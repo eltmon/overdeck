@@ -103,6 +103,9 @@ vi.mock('./components/sessionFeed/SessionFeedSidebar', () => ({
     </aside>
   ),
 }));
+vi.mock('./components/frame/deck/useProjectScope', () => ({
+  useProjectScope: () => ({ projectIssueIds: [], projectConvIdSet: new Set<number>() }),
+}));
 vi.mock('./components/search/SearchModal', () => ({ SearchModal: () => null }));
 vi.mock('./components/CommandPalette', () => ({
   CommandPalette: ({ isOpen, onOpenConversationHit }: { isOpen: boolean; onOpenConversationHit: (hit: ConversationPaletteOpenRequest) => void }) => (isOpen ? <div data-testid="command-palette">
@@ -224,7 +227,7 @@ function renderApp() {
     },
   });
 
-  render(
+  return render(
     <QueryClientProvider client={client}>
       <DialogProvider>
         <App />
@@ -614,7 +617,7 @@ describe('App primary routing', () => {
   });
 });
 
-describe('App feed column removed (PAN-5293)', () => {
+describe('App activity feed column (PAN-6612)', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/');
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
@@ -632,27 +635,69 @@ describe('App feed column removed (PAN-5293)', () => {
     }));
   });
 
-  // PAN-5293 F-D22: the off-deck feed column and its History toggle are gone;
-  // the feed is the Feed tab on /activity.
-  it('renders no feed column', () => {
+  it.each(['/command-deck', '/flywheel', '/work/list', '/god-view'])('shows the History control and feed on %s', (path) => {
+    window.history.replaceState(null, '', path);
     renderApp();
-
-    expect(screen.queryByTestId('session-feed-sidebar')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Toggle activity feed' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('right-column')).toBeInTheDocument();
   });
 
-  it('has no Activity-feed toggle in the top bar', () => {
-    renderApp();
-
-    expect(screen.queryByLabelText('Toggle activity feed')).toBeNull();
+  it.each(['true', 'false'])('restores saved %s, then persists toggle and close across remount', (saved) => {
+    localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', saved);
+    const first = renderApp();
+    expect(!!screen.queryByTestId('right-column')).toBe(saved === 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle activity feed' }));
+    expect(localStorage.getItem('overdeck.ui.sessionFeedSidebarOpen')).toBe(String(saved !== 'true'));
+    first.unmount();
+    const second = renderApp();
+    expect(!!screen.queryByTestId('right-column')).toBe(saved !== 'true');
+    if (saved === 'true') {
+      fireEvent.click(screen.getByRole('button', { name: 'Toggle activity feed' }));
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Close activity feed' }));
+    expect(localStorage.getItem('overdeck.ui.sessionFeedSidebarOpen')).toBe('false');
+    second.unmount();
   });
 
-  it('ignores an old stored open state', () => {
-    window.localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'true');
-    window.history.replaceState(null, '', '/flywheel');
-
+  it('toggles with ] outside editing and leaves typed text alone', () => {
     renderApp();
+    const toggle = screen.getByRole('button', { name: 'Toggle activity feed' });
+    fireEvent.keyDown(document, { key: ']' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    const editable = document.createElement('div');
+    editable.setAttribute('contenteditable', 'true');
+    const monaco = document.createElement('div');
+    monaco.className = 'monaco-editor';
+    const terminal = document.createElement('div');
+    terminal.className = 'xterm';
+    for (const element of [document.createElement('input'), document.createElement('textarea'), editable, monaco, terminal]) {
+      document.body.appendChild(element);
+      element.focus();
+      fireEvent.keyDown(element, { key: ']' });
+      expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      element.remove();
+    }
+  });
 
-    expect(screen.queryByTestId('session-feed-sidebar')).toBeNull();
+  it('does not toggle while the palette or search is open', async () => {
+    renderApp();
+    const toggle = screen.getByRole('button', { name: 'Toggle activity feed' });
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+    expect(await screen.findByTestId('command-palette')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: ']' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+    fireEvent.keyDown(document, { key: '/' });
+    fireEvent.keyDown(document, { key: ']' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('guards the frame open preference write', () => {
+    renderApp();
+    const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('unavailable'); });
+    expect(() => fireEvent.click(screen.getByRole('button', { name: 'Toggle activity feed' }))).not.toThrow();
+    expect(screen.queryByTestId('right-column')).toBeNull();
+    storage.mockRestore();
   });
 
   it('reaches the feed through /activity', async () => {

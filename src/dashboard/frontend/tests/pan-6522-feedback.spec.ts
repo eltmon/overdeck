@@ -109,6 +109,7 @@ async function installFixtures(page: Page, theme: 'light' | 'dark' = 'light'): P
     localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(entry));
     localStorage.setItem('overdeck:ui-mode', 'advanced');
     localStorage.setItem('overdeck.ui.theme', scheme as string);
+    localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
   }, [cacheEntry, theme] as const);
   await page.route('**/api/settings', async (route) => {
     const response = await route.fetch();

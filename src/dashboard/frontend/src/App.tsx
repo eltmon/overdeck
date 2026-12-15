@@ -23,6 +23,8 @@ import { takeAddProjectReturnTo, useAddProjectDialog } from './components/projec
 import { requestLauncherFocusAfterCreate } from './components/Stage/launcherFocusStore';
 import { Tab } from './components/Header';
 import { LeftColumn } from './components/frame/LeftColumn';
+import { RightColumn, readSessionFeedSidebarOpen, SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY } from './components/frame/RightColumn';
+import { useShortcut } from './lib/shortcuts/registry';
 
 import { useCodexAutoRetry } from './hooks/useCodexAutoRetry';
 import { CostWarningStyles } from './components/shared/costWarning';
@@ -225,6 +227,13 @@ function DesktopApp() {
   // the app-bar search to that project (PAN-1593).
   const [searchProjectPrefix, setSearchProjectPrefix] = useState<string | null>(null);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  const [isSessionFeedSidebarOpen, setIsSessionFeedSidebarOpen] = useState(readSessionFeedSidebarOpen);
+  const setSessionFeedSidebarOpen = (open: boolean) => {
+    setIsSessionFeedSidebarOpen(open);
+    try { localStorage.setItem(SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY, String(open)); }
+    catch { /* storage unavailable */ }
+  };
+  const toggleSessionFeedSidebar = () => setSessionFeedSidebarOpen(!isSessionFeedSidebarOpen);
   const [paletteInitialScope, setPaletteInitialScope] = useState<'all' | 'conversations'>('all');
   const [pendingConversationTarget, setPendingConversationTarget] = useState<PendingConversationTarget | null>(null);
 
@@ -435,6 +444,12 @@ function DesktopApp() {
   const [shortcutsSheetOpen, setShortcutsSheetOpen] = useState(false);
   const openShortcutsSheet = useCallback(() => setShortcutsSheetOpen(true), []);
   useAppShortcuts({ isPaletteOpen, activeTab, openShortcutsSheet, setActiveTab, setIsSearchOpen, setIsPaletteOpen, setPaletteInitialScope });
+  useShortcut({
+    id: 'frame.activity-feed', keys: { mac: ']', other: ']' }, scope: 'not-editing',
+    label: 'Toggle activity feed', group: 'General',
+    when: () => !isPaletteOpen && !isSearchOpen,
+    run: toggleSessionFeedSidebar,
+  });
 
   // Listen for menu actions from desktop app (open-settings, etc.)
   useEffect(() => {
@@ -554,6 +569,8 @@ function DesktopApp() {
       <AppChrome
         activeTab={activeTab}
         selectedProjectKey={selectedProjectKey}
+        isSessionFeedSidebarOpen={isSessionFeedSidebarOpen}
+        onToggleSessionFeedSidebar={toggleSessionFeedSidebar}
         onPaletteOpen={() => { setPaletteInitialScope('all'); setIsPaletteOpen(true); }}
         onOpenSettings={() => setActiveTab('settings')}
         onProjectCreated={handleProjectCreated}
@@ -575,7 +592,7 @@ function DesktopApp() {
         />
         <main
           data-drawer-open={drawerOpen ? 'true' : undefined}
-          className="relative flex-1 flex overflow-hidden data-[drawer-open=true]:before:pointer-events-none data-[drawer-open=true]:before:absolute data-[drawer-open=true]:before:inset-0 data-[drawer-open=true]:before:z-[80] data-[drawer-open=true]:before:bg-primary/[0.04] data-[drawer-open=true]:before:backdrop-blur-[2px]"
+          className="relative min-w-0 flex-1 flex overflow-hidden data-[drawer-open=true]:before:pointer-events-none data-[drawer-open=true]:before:absolute data-[drawer-open=true]:before:inset-0 data-[drawer-open=true]:before:z-[80] data-[drawer-open=true]:before:bg-primary/[0.04] data-[drawer-open=true]:before:backdrop-blur-[2px]"
         >
           <ConversationLinkOpenerProvider>
           <AppRoutes
@@ -608,6 +625,7 @@ function DesktopApp() {
           />
           </ConversationLinkOpenerProvider>
         </main>
+        {isSessionFeedSidebarOpen && <RightColumn selectedProjectKey={selectedProjectKey} onClose={() => setSessionFeedSidebarOpen(false)} />}
         <UiCommandsHost />
         <OpenPathHost />
         </DeckNavigationProvider>
