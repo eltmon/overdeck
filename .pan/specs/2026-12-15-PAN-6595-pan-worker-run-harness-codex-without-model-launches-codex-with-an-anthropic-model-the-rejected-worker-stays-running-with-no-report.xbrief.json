@@ -1,0 +1,626 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T14:16:06Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6595: Codex workers run a model Codex can serve, and a failed Codex turn reaches the parent",
+    "updated": "2026-12-15T14:20:20.185Z"
+  },
+  "plan": {
+    "id": "pan-6595",
+    "title": "pan worker run --harness codex without --model launches Codex with an Anthropic model; the rejected worker stays 'running' with no report",
+    "status": "proposed",
+    "uid": "07c04da4-f04b-4022-8a0e-5287f9ea4452",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-15T14:16:06Z",
+    "updated": "2026-12-15T14:20:20.185Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6595",
+        "label": "PAN-6595",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "workers",
+      "codex",
+      "model-routing",
+      "app-server"
+    ],
+    "narratives": {
+      "Problem": "A worker started with --harness codex and no --model gets the role's Anthropic model, which Codex rejects. The app-server host only logs the failed turn, so the worker stays running with no report and its parent waits without end. A writable Codex worker also cannot commit, because Codex keeps git data read-only.",
+      "Proposal": "Check the model against the harness's served providers in startWorker, use a fitting roles.worker.model entry or refuse before anything is created. Let the Codex app-server host write a failed report and stop the worker when its own turn fails. Give writable Codex workers write access to a linked worktree's git data.",
+      "NonGoals": "- No change to canUseHarness, resolveHarness, pan start --harness, conversations, planning or review model checks.\n- No failure reports for Codex agents that are not workers, for lanes, for codex.transport tui, or for other harnesses.\n- No handling of an app-server crash or of a turn/start request rejected before a turn exists.\n- No fix for the idle backstop of pan worker wait in CLI processes.\n- No commit rights for Codex in a standalone repository, and no added network access for workers.\n- No clamp on workers when the operator chose Codex full access.\n- No hardcoded model id and no file-size allowlist raise."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Only entries in roles.worker.model may replace an unfit model; otherwise the start is refused.",
+        "rationale": "The issue allows either resolving from configuration or failing loudly. Workhorse slots and other roles' models were not chosen for workers, and the repo forbids falling through to a model the operator did not choose."
+      },
+      {
+        "summary": "The model check lives in startWorker, not spawnRun.",
+        "rationale": "Every worker door calls startWorker, and it creates the worktree before spawnRun, so a later check would leave a stray worktree."
+      },
+      {
+        "summary": "canUseHarness and resolveHarness stay unchanged.",
+        "rationale": "Existing tests assert that codex is allowed for every provider, and the linked-machine Antigravity guard treats a resolveHarness throw as its own refusal."
+      },
+      {
+        "summary": "Every failed owner turn ends in a failed report and a stopped worker, whatever the error code.",
+        "rationale": "The issue asks for stopped or blocked. Codex retries transient errors before it fails a turn, and a stopped worker can be resumed with pan tell."
+      },
+      {
+        "summary": "Writable Codex workers may commit in linked worktrees; standalone repositories stay read-only and are documented.",
+        "rationale": "The issue comment offers either choice. The default worker directory is a linked worktree. A standalone .git would also expose hooks and config, which git runs outside the sandbox."
+      },
+      {
+        "summary": "The commit and network limits are promised only for the workspace-write sandbox.",
+        "rationale": "Full access is an explicit operator setting that removes the sandbox, so the plan documents it and does not override it."
+      },
+      {
+        "summary": "A provider route in Settings does not make a model fit a harness.",
+        "rationale": "The route only picks a harness. Overdeck configures no other model provider for Codex, so the first turn would fail."
+      },
+      {
+        "summary": "Workers get no network access from this change.",
+        "rationale": "A worker does not push unless its brief says so, so the smaller permission is enough."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The surface is 9 source or generated files, 8 test files and 8 documentation files; the subsystem count comes from those files sitting in separate directories. The issue asks for the model check and the failed-turn report together, and its comment asks for the commit decision in the same change. All three change one command, pan worker run, and share its help text and the same documentation pages, so sibling issues would edit the same files and leave the help text describing behavior that had not shipped.",
+      "canonicalFilename": "2026-12-15-PAN-6595-pan-worker-run-harness-codex-without-model-launches-codex-with-an-anthropic-model-the-rejected-worker-stays-running-with-no-report.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "resolve-worker-model",
+        "title": "Choose a worker model the named harness can run",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:16:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6595",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/worker/model.ts",
+            "src/lib/agents/worker/__tests__/model.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/worker/__tests__/model.test.ts",
+            "npm run lint:changed",
+            "bash scripts/lint-circular-deps.sh"
+          ],
+          "expected_outputs": [
+            "model.test.ts passes",
+            "lint:changed exits 0",
+            "no new import cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "See the PAN-6595 PRD in .pan/drafts/, WI-1. Add resolveWorkerModel() in the new module src/lib/agents/worker/model.ts, following WI-1 steps 1-7 in order. Compare servedModelProviders with getProviderForModel(model).name and ignore providerHarnesses (D4). Only roles.worker.model entries may supply a substitute; never search workhorse slots or other roles. Do not change canUseHarness or resolveHarness (D3) and do not compare harness names with string literals."
+        },
+        "items": [
+          {
+            "id": "resolve-worker-model.ac1",
+            "title": "Given harness `codex`, no model and roles.worker.model resolving to claude-opus-5-5 (as a literal and through `workhorse:mid`), resolveWorkerModel rejects with exactly `--harness codex needs --model: roles.worker.model claude-opus-5-5 is an Anthropic model that Codex cannot run.`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resolve-worker-model.ac2",
+            "title": "Given a 70/30 list of claude-opus-5-5 and gpt-6-sol, resolveWorkerModel with harness `codex` returns gpt-6-sol for ten different issue ids.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resolve-worker-model.ac3",
+            "title": "Given a configured pick the harness can run, resolveWorkerModel returns it unchanged; given an Anthropic pick while providerHarnesses routes anthropic to codex, it still rejects for harness `codex`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resolve-worker-model.ac4",
+            "title": "Given an explicit claude-opus-5-5 with harness `codex`, resolveWorkerModel rejects with a message naming both flags; given an explicit gpt-6-sol it returns gpt-6-sol and never calls the policy dependency.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resolve-worker-model.ac5",
+            "title": "When the policy denies a configured pick and no other entry fits, the thrown message contains the policy's reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-worker-model-check",
+        "title": "Check the model in startWorker before anything is created",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:16:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6595",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/worker/start.ts",
+            "src/lib/agents/worker/__tests__/start.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/worker/__tests__/start.test.ts src/lib/planning/__tests__/plan-critic-dispatch.test.ts src/dashboard/server/__tests__/machines-work-workers.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all three test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "See the PAN-6595 PRD in .pan/drafts/, WI-2. Add the resolveWorkerModel seam to StartWorkerDeps, call it before resolveEffort when options.harness is set, and pass the resulting model to both resolveEffort and spawnRun. It must run before allocateWorkerId and createItemWorktree so a refusal leaves nothing behind."
+        },
+        "items": [
+          {
+            "id": "start-worker-model-check.ac1",
+            "title": "When the resolver throws, startWorker rejects with the same message, and allocateWorkerId, createItemWorktree and spawnRun are never called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-worker-model-check.ac2",
+            "title": "When the resolver returns gpt-6-sol for harness `codex`, spawnRun receives model `gpt-6-sol` and harness `codex`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-worker-model-check.ac3",
+            "title": "When no harness is given, startWorker never calls the resolver and spawnRun receives `model: undefined`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "worker-turn-failure",
+        "title": "Report and stop a worker whose Codex turn failed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:16:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6595",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/codex/worker-turn-failure.ts",
+            "src/lib/codex/__tests__/worker-turn-failure.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/codex/__tests__/worker-turn-failure.test.ts",
+            "npm run lint:changed",
+            "bash scripts/lint-circular-deps.sh"
+          ],
+          "expected_outputs": [
+            "worker-turn-failure.test.ts passes",
+            "lint:changed exits 0",
+            "no new import cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "See the PAN-6595 PRD in .pan/drafts/, WI-3. Add failedTurn() and createWorkerTurnObserver() in src/lib/codex/worker-turn-failure.ts with the injected dependencies listed there. Order on a failed turn: skip if the worker reported during this turn, write the failed report, wait until state.json no longer says `starting` (spawnRun saves `running` last), save `stopped` with cause `system`, call stopHost. Tests use injected deps and the trimmed fixture in the PRD, never the raw capture file."
+        },
+        "items": [
+          {
+            "id": "worker-turn-failure.ac1",
+            "title": "Given the PRD's failed turn/completed fixture, the observer writes exactly one `failed` report containing Codex's message and `modelNotFound`, then saves status `stopped`, then calls stopHost once, in that order.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-turn-failure.ac2",
+            "title": "Given turn status `completed` or `interrupted`, the observer records no report and never calls stopHost.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-turn-failure.ac3",
+            "title": "Given a report written after the turn started, a failed turn records nothing and the worker keeps running; given a report from before the turn, the failed report is recorded.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-turn-failure.ac4",
+            "title": "Given a state that reads `starting` twice and then `running`, the observer saves `stopped` only after it reads `running`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-turn-failure.ac5",
+            "title": "When writeReport rejects, stopHost is still called; for the id `agent-pan-1` createWorkerTurnObserver returns undefined.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "host-turn-failure-wiring",
+        "title": "Connect the turn observer to the Codex app-server host",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:16:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6595",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/codex/app-server-host.ts",
+            "src/lib/codex/__tests__/app-server-host.test.ts",
+            "src/lib/agents/worker/__tests__/wait.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/codex/__tests__/app-server-host.test.ts src/lib/agents/worker/__tests__/wait.test.ts",
+            "npm run lint:changed",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "lint:changed exits 0",
+            "file-size guard passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "See the PAN-6595 PRD in .pan/drafts/, WI-4. Add the onOwnerNotification option, call it from attachManagerEvents for owner-thread notifications only, and pass createWorkerTurnObserver from main() with a stopHost that runs host.stop() and then process.exit(0). Keep the file at or under 1000 lines (989 now). Do not call stopAgent from the host: it closes the host's own pane before the state is saved."
+        },
+        "items": [
+          {
+            "id": "host-turn-failure-wiring.ac1",
+            "title": "When the manager emits an owner-thread `turn/completed`, the host passes it to onOwnerNotification; when the same event comes from a sub-agent thread, the host never calls it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-turn-failure-wiring.ac2",
+            "title": "Given a waiting parent under fake timers, a `failed` report that appears after the wait starts resolves waitForWorkerReport within one 2 s poll.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-turn-failure-wiring.ac3",
+            "title": "`bash scripts/lint-file-size.sh` exits 0 with scripts/file-size-allowlist.txt unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-worker-commit-sandbox",
+        "title": "Let a writable Codex worker commit in a linked worktree",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:16:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6595",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/agent-isolation/codex.ts",
+            "src/lib/agents/runtime-command.ts",
+            "src/lib/agents/spawn.ts",
+            "src/lib/codex/__tests__/thread-permissions.test.ts",
+            "src/lib/agents/__tests__/runtime-command-codex-clamp.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/codex/__tests__/thread-permissions.test.ts src/lib/agents/__tests__/runtime-command-codex-clamp.test.ts",
+            "npm run lint:changed",
+            "bash scripts/lint-file-size.sh",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "lint:changed exits 0",
+            "file-size guard passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "worker-run-help",
+            "worker-docs"
+          ]
+        },
+        "narrative": {
+          "Action": "See the PAN-6595 PRD in .pan/drafts/, WI-5. Add workerMayCommit() and codexWorkerCommitSandbox() to agent-isolation/codex.ts, use them in getCodexLauncherFields for role `worker` through a new last parameter gitGuardMode, and pass options.gitGuardMode on the existing call line in spawn.ts. Leave codexBranchPushSandbox and its role set unchanged: it also turns the network on. Unknown read-only status means no git writes. Run the WI-5 implementation checkpoint with `codex sandbox`; if codex is missing, say so in the PR."
+        },
+        "items": [
+          {
+            "id": "codex-worker-commit-sandbox.ac1",
+            "title": "Given a linked worktree or a subdirectory of one under `workspace-write`, codexWorkerCommitSandbox returns the worktree git dir and the common `objects`, `refs` and `logs`, with networkAccess false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-worker-commit-sandbox.ac2",
+            "title": "Given a linked worktree, codexWorkerCommitSandbox returns roots that exclude the common git dir itself, its `hooks` and its `config`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-worker-commit-sandbox.ac3",
+            "title": "Given a standalone repository, including one nested inside a linked worktree, codexWorkerCommitSandbox returns undefined.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-worker-commit-sandbox.ac4",
+            "title": "Given a worker with gitGuardMode `read-only`, or with no mode and no worker.json, getCodexLauncherFields passes no sandboxWorkspaceWrite to initCodexHome.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-worker-commit-sandbox.ac5",
+            "title": "Given a resumed worker whose worker.json records `readOnly: false`, getCodexLauncherFields passes the linked worktree's git roots to initCodexHome.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "worker-run-help",
+        "title": "State the model rule and commit limits in pan worker run --help",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:16:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6595",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/worker.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "tests/unit/cli/worker-command.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/worker-command.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "worker-command.test.ts passes",
+            "slash-command manifest matches",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "See the PAN-6595 PRD in .pan/drafts/, WI-6. Change the --model and --harness descriptions and add the addHelpText block exactly as written in the PRD, then regenerate packages/contracts/src/composer-commands.generated.ts with `node scripts/generate-slash-commands.mjs --from-source` and commit it."
+        },
+        "items": [
+          {
+            "id": "worker-run-help.ac1",
+            "title": "`pan worker run --help` prints that --model is required when --harness cannot run the configured worker model.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-run-help.ac2",
+            "title": "`pan worker run --help` prints that in the Workspace and Auto-review modes a Codex worker can commit in a linked git worktree but not in a standalone repository, and that Full access has no such limits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-run-help.ac3",
+            "title": "`bash scripts/lint-slash-commands.sh --from-source` exits 0 on the committed tree.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "worker-docs",
+        "title": "Document the model rule, the failed-turn report and Codex commits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:16:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6595",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "reference/workers.mdx",
+            "sync-sources/skills/pan-worker/SKILL.md",
+            "configuration/harnesses.mdx",
+            "configuration/model-routing.mdx",
+            "configuration/permissions.mdx",
+            "docs/AGENT-ISOLATION.md",
+            "docs/CODEX-APP-SERVER-PROTOCOL.md",
+            "changelog.d/pan-6595.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "See the PAN-6595 PRD in .pan/drafts/, WI-7. Edit the eight files listed in WI-7 at the places it names. Quote the refusal text and the help text as they ship. Follow changelog.d/README.md for the changelog entry."
+        },
+        "items": [
+          {
+            "id": "worker-docs.ac1",
+            "title": "reference/workers.mdx contains the exact FR-3 refusal text and a weighted `roles.worker.model` example that includes an OpenAI model.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-docs.ac2",
+            "title": "reference/workers.mdx and the pan-worker skill state that when a Codex turn fails the worker records a `failed` report, `run` and `wait` exit 4, and the worker stops.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-docs.ac3",
+            "title": "Each of configuration/permissions.mdx and docs/AGENT-ISOLATION.md contains a passage saying that under the workspace-write sandbox a writable Codex worker can commit only in a linked worktree and gets no network access, and that Full access removes those limits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-docs.ac4",
+            "title": "docs/CODEX-APP-SERVER-PROTOCOL.md shows the failed-turn event order, and changelog.d/pan-6595.md contains a `#### Fixed` section that links issue 6595.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "resolve-worker-model",
+        "to": "start-worker-model-check",
+        "type": "blocks"
+      },
+      {
+        "from": "worker-turn-failure",
+        "to": "host-turn-failure-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "start-worker-model-check",
+        "to": "worker-run-help",
+        "type": "blocks"
+      },
+      {
+        "from": "host-turn-failure-wiring",
+        "to": "worker-run-help",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-worker-commit-sandbox",
+        "to": "worker-run-help",
+        "type": "blocks"
+      },
+      {
+        "from": "worker-run-help",
+        "to": "worker-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
