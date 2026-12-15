@@ -236,35 +236,58 @@ describe('PAN-5825: GitLab merge status', () => {
 });
 
 describe('readApprovalStandsAtHead', () => {
+  const noWorkspaceEvidence = async () => null;
+
   it('is true for a verdict marker at the head', async () => {
     const { deps, readReviews } = gateDeps(conflictingFacts({ mergeable: true }));
-    expect(await readApprovalStandsAtHead('PAN-1', deps)).toBe(true);
+    expect(await readApprovalStandsAtHead('PAN-1', { ...deps, findWorkBeyondPrHead: noWorkspaceEvidence })).toBe(true);
     expect(readReviews).not.toHaveBeenCalled();
   });
 
   it('is true for a GitHub review of the head', async () => {
     const { deps } = gateDeps(conflictingFacts({ approvedAtHead: undefined, mergeable: true }), reviewOf(HEAD));
-    expect(await readApprovalStandsAtHead('PAN-1', deps)).toBe(true);
+    expect(await readApprovalStandsAtHead('PAN-1', { ...deps, findWorkBeyondPrHead: noWorkspaceEvidence })).toBe(true);
   });
 
   it('is false when the approving review names an older commit', async () => {
     const { deps } = gateDeps(conflictingFacts({ approvedAtHead: undefined, mergeable: true }), reviewOf(OLD));
-    expect(await readApprovalStandsAtHead('PAN-1', deps)).toBe(false);
+    expect(await readApprovalStandsAtHead('PAN-1', { ...deps, findWorkBeyondPrHead: noWorkspaceEvidence })).toBe(false);
   });
 
   it('reads the facts by branch so neither cache answers with a pre-push head', async () => {
     const getFacts = vi.fn(async () => conflictingFacts({ mergeable: true }));
-    await readApprovalStandsAtHead('PAN-1', { getFacts });
+    await readApprovalStandsAtHead('PAN-1', { getFacts, findWorkBeyondPrHead: noWorkspaceEvidence });
     expect(getFacts).toHaveBeenCalledWith('PAN-1', { preferBranch: 'feature/pan-1' });
   });
 
   it('is undefined when the facts carry an error', async () => {
     const { deps } = gateDeps(emptyPrFacts('PAN-1', 'gh failed'));
-    expect(await readApprovalStandsAtHead('PAN-1', deps)).toBeUndefined();
+    expect(await readApprovalStandsAtHead('PAN-1', { ...deps, findWorkBeyondPrHead: noWorkspaceEvidence })).toBeUndefined();
   });
 
   it('is undefined for a GitLab MR without a marker', async () => {
     const { deps } = gateDeps(conflictingFacts({ forge: 'gitlab', approvedAtHead: undefined }));
-    expect(await readApprovalStandsAtHead('PAN-1', deps)).toBeUndefined();
+    expect(await readApprovalStandsAtHead('PAN-1', { ...deps, findWorkBeyondPrHead: noWorkspaceEvidence })).toBeUndefined();
+  });
+
+  it('is false for a marker at the forge head when a newer commit was pushed (PAN-6527)', async () => {
+    const { deps, readReviews } = gateDeps(conflictingFacts({ mergeable: true }));
+    const findWorkBeyondPrHead = vi.fn(async () => ({ kind: 'pushed' as const, branch: 'feature/pan-1', tip: 'ffff' }));
+    expect(await readApprovalStandsAtHead('PAN-1', { ...deps, findWorkBeyondPrHead })).toBe(false);
+    expect(readReviews).not.toHaveBeenCalled();
+  });
+
+  it('is false for a review of the forge head when a newer commit was pushed (PAN-6527)', async () => {
+    const { deps } = gateDeps(conflictingFacts({ approvedAtHead: undefined, mergeable: true }), reviewOf(HEAD));
+    const findWorkBeyondPrHead = async () => ({ kind: 'pushed' as const, branch: 'feature/pan-1', tip: 'ffff' });
+    expect(await readApprovalStandsAtHead('PAN-1', { ...deps, findWorkBeyondPrHead })).toBe(false);
+  });
+
+  it('passes includeUnpushed to the workspace check', async () => {
+    const facts = conflictingFacts({ mergeable: true });
+    const { deps } = gateDeps(facts);
+    const findWorkBeyondPrHead = vi.fn(async () => null);
+    await readApprovalStandsAtHead('PAN-1', { ...deps, findWorkBeyondPrHead }, { includeUnpushed: true });
+    expect(findWorkBeyondPrHead).toHaveBeenCalledWith('PAN-1', expect.objectContaining({ headSha: facts.headSha, headBranch: facts.headBranch }), { includeUnpushed: true });
   });
 });

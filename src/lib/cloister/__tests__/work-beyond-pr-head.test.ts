@@ -6,6 +6,8 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { defaultGit, type GitRunner } from '../factory-release-git.js';
+import { readApprovalStandsAtHead } from '../merge-gate.js';
+import { emptyPrFacts, type GitHubReviewsAtHead, type PrFacts } from '../pr-facts.js';
 import { findWorkBeyondPrHead } from '../work-beyond-pr-head.js';
 
 let root: string;
@@ -194,5 +196,38 @@ describe('findWorkBeyondPrHead (PAN-6527)', () => {
 
     const result = await findWorkBeyondPrHead('PAN-1', { headSha: head, headBranch: 'feature/pan-1' }, { includeUnpushed: true }, { roots: roots() });
     expect(result).toEqual({ kind: 'unpushed', branch: 'feature/pan-1', tip });
+  });
+
+  it('replays PAN-6512: an approved old head right after a push is not standing', async () => {
+    const headA = commit(workspace, 'a');
+    git(workspace, 'push', '-q', 'origin', 'feature/pan-1');
+    commit(workspace, 'b');
+    git(workspace, 'push', '-q', 'origin', 'feature/pan-1');
+
+    const facts: PrFacts = {
+      ...emptyPrFacts('PAN-1'),
+      forge: 'github',
+      url: 'https://github.com/eltmon/overdeck/pull/6512',
+      number: 6512,
+      exists: true,
+      open: true,
+      headSha: headA,
+      headBranch: 'feature/pan-1',
+      reviewDecision: 'APPROVED',
+      approved: true,
+      approvedAtHead: undefined,
+    };
+    const reviews: GitHubReviewsAtHead = {
+      headRefOid: headA,
+      reviews: [{ state: 'APPROVED', author: { login: 'eltmon' }, authorAssociation: 'OWNER', commit: { oid: headA } }],
+    };
+
+    const result = await readApprovalStandsAtHead('PAN-1', {
+      getFacts: async () => facts,
+      readReviews: async () => reviews,
+      overdeckLogins: async () => [],
+      findWorkBeyondPrHead: (id, pr, options) => findWorkBeyondPrHead(id, pr, options, { roots: roots() }),
+    });
+    expect(result).toBe(false);
   });
 });
