@@ -1,0 +1,35 @@
+{
+  "version": "1",
+  "issueId": "PAN-6621",
+  "created": "2026-12-15T16:37:26.820Z",
+  "updated": "2026-12-15T17:23:34.352Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "geometry-tolerance": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6621",
+      "claimedAt": "2026-12-15T17:00:52.326Z",
+      "doneAt": "2026-12-15T17:23:34.351Z"
+    },
+    "geometry-tolerance.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T16:53:05.319Z"
+    },
+    "geometry-tolerance.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T16:53:05.319Z"
+    },
+    "geometry-tolerance.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T17:23:34.351Z"
+    },
+    "geometry-tolerance.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T17:23:34.351Z"
+    }
+  }
+}
