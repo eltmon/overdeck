@@ -46,6 +46,14 @@ afterEach(() => {
 });
 
 describe('waitForWorkerReport', () => {
+  it('returns a failed report on the first poll after the wait starts', async () => {
+    const { deps, reports } = harness();
+    const promise = waitForWorkerReport(ID, { afterSeq: 0 }, deps);
+    expect(await settle(promise, 0)).toBe('pending');
+    reports.push(report(1, 'failed'));
+    expect(await settle(promise, 2_000)).toEqual({ kind: 'report', report: report(1, 'failed') });
+  });
+
   it('returns the report that appears after three polls', async () => {
     const { deps, reports } = harness();
     const promise = waitForWorkerReport(ID, { afterSeq: 0 }, deps);

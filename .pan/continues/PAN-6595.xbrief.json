@@ -1,0 +1,167 @@
+{
+  "version": "1",
+  "issueId": "PAN-6595",
+  "created": "2026-12-15T14:21:11.313Z",
+  "updated": "2026-12-15T15:33:41.846Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "resolve-worker-model": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6595",
+      "claimedAt": "2026-12-15T14:21:11.313Z",
+      "doneAt": "2026-12-15T14:31:27.100Z"
+    },
+    "resolve-worker-model.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:31:27.100Z"
+    },
+    "resolve-worker-model.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:31:27.100Z"
+    },
+    "resolve-worker-model.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:31:27.100Z"
+    },
+    "resolve-worker-model.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:31:27.100Z"
+    },
+    "resolve-worker-model.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:31:27.100Z"
+    },
+    "start-worker-model-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6595",
+      "claimedAt": "2026-12-15T14:31:45.393Z",
+      "doneAt": "2026-12-15T14:36:18.615Z"
+    },
+    "start-worker-model-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:36:18.615Z"
+    },
+    "start-worker-model-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:36:18.615Z"
+    },
+    "start-worker-model-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:36:18.615Z"
+    },
+    "worker-turn-failure": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6595",
+      "claimedAt": "2026-12-15T14:36:27.054Z",
+      "doneAt": "2026-12-15T14:43:53.266Z"
+    },
+    "worker-turn-failure.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:43:53.266Z"
+    },
+    "worker-turn-failure.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:43:53.266Z"
+    },
+    "worker-turn-failure.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:43:53.266Z"
+    },
+    "worker-turn-failure.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:43:53.266Z"
+    },
+    "worker-turn-failure.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:43:53.266Z"
+    },
+    "host-turn-failure-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6595",
+      "claimedAt": "2026-12-15T14:56:31.970Z",
+      "doneAt": "2026-12-15T15:00:01.197Z"
+    },
+    "host-turn-failure-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:00:01.197Z"
+    },
+    "host-turn-failure-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:00:01.197Z"
+    },
+    "host-turn-failure-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:00:01.197Z"
+    },
+    "codex-worker-commit-sandbox": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6595",
+      "claimedAt": "2026-12-15T15:00:07.793Z",
+      "doneAt": "2026-12-15T15:32:50.768Z"
+    },
+    "worker-run-help": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6595",
+      "claimedAt": "2026-12-15T15:05:48.145Z",
+      "doneAt": "2026-12-15T15:33:41.845Z"
+    },
+    "worker-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6595",
+      "claimedAt": "2026-12-15T15:08:30.405Z",
+      "doneAt": "2026-12-15T15:33:41.845Z"
+    },
+    "codex-worker-commit-sandbox.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:32:50.768Z"
+    },
+    "codex-worker-commit-sandbox.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:32:50.768Z"
+    },
+    "codex-worker-commit-sandbox.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:32:50.768Z"
+    },
+    "codex-worker-commit-sandbox.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:32:50.768Z"
+    },
+    "codex-worker-commit-sandbox.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:32:50.768Z"
+    },
+    "worker-run-help.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:33:41.845Z"
+    },
+    "worker-run-help.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:33:41.845Z"
+    },
+    "worker-run-help.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:33:41.845Z"
+    },
+    "worker-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:33:41.845Z"
+    },
+    "worker-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:33:41.845Z"
+    },
+    "worker-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:33:41.845Z"
+    },
+    "worker-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:33:41.845Z"
+    }
+  }
+}
