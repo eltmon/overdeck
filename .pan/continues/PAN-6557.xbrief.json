@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6557",
   "created": "2026-12-15T14:15:56.745Z",
-  "updated": "2026-12-15T14:46:38.224Z",
+  "updated": "2026-12-15T14:55:53.135Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -200,7 +200,7 @@
     "browser-spec": {
       "status": "in_progress",
       "claimedBy": "agent-pan-6557",
-      "claimedAt": "2026-12-15T14:46:38.224Z"
+      "claimedAt": "2026-12-15T14:55:53.135Z"
     }
   }
 }
