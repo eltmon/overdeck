@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6596",
   "created": "2026-12-15T04:25:06.512Z",
-  "updated": "2026-12-15T04:25:06.512Z",
+  "updated": "2026-12-15T04:25:56.442Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,22 @@
   "sessionHistory": [],
   "items": {
     "vendor-okf-v0-2-0": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6596",
-      "claimedAt": "2026-12-15T04:25:06.512Z"
+      "claimedAt": "2026-12-15T04:25:06.512Z",
+      "doneAt": "2026-12-15T04:25:56.442Z"
+    },
+    "vendor-okf-v0-2-0.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T04:25:56.442Z"
+    },
+    "vendor-okf-v0-2-0.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T04:25:56.442Z"
+    },
+    "vendor-okf-v0-2-0.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T04:25:56.442Z"
     }
   }
 }
