@@ -14,7 +14,7 @@
 
 ## Critical Operational Facts
 
-- **Terminal backend:** Herdr is the default and is strict — no binary/socket means launches fail with `pan install` in the error, never a silent tmux fallback; `pan install`/`pan sync` own the binary, `~/.config/herdr/config.toml` (`resume_agents_on_restore = false`), the `<session>-herdr.service` unit and the pilot integrations; `pan doctor` FAILs when Herdr is selected but unavailable. tmux only via `terminal.backend: tmux`; legacy tmux agents live on `tmux -L overdeck`.
+- **Terminal backend:** Herdr is the default. Launches require its binary and session socket and never fall back to tmux. On macOS and Linux, the dashboard installs a missing Herdr at startup for the default home with Herdr selected (except root, peer dashboards, CI and Vitest). Home's **Set up** and `pan install` use the same installer. `pan install` and `pan sync` manage the binary, `~/.config/herdr/config.toml` (`resume_agents_on_restore = false`), the `<session>-herdr.service` unit and pilot integrations. `pan doctor` fails if selected Herdr is unavailable. Select tmux with `terminal.backend: tmux`. Legacy tmux agents live on `tmux -L overdeck`.
 - **Dashboard runs Node 22 dist only — never Bun, never tsx** (`@lydell/node-pty` + circular ESM). `pan up`/`pan reload` handle it; after server changes run `npm run build` first.
 - **Releases:** always `pan release stable --version X.Y.Z`, then push main + tag. Never manual tags, `npm version`, or `--no-verify`; hooks enforce it.
 - **Deep-wipe** (`POST /api/issues/:id/deep-wipe`) destroys workspace, branches, and tracker state irreversibly. Never call it — or any destructive HTTP request — speculatively.

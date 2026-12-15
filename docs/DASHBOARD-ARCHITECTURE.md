@@ -4161,6 +4161,17 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
 - **Prerequisite catalog.** `GET /api/prerequisites` reuses the host-tool
   catalog for 5 minutes, single-flight; `?refresh=1` (the setup banner's and
   the Get set up card's Re-check) bypasses and replaces it.
+- **Setup installs.** The dashboard startup check and Home share one in-memory
+  installer (`services/setup-installs.ts`). `GET /api/prereqs/installs` reports
+  each target's block reason, if any, and job state (`idle`, `running`,
+  `succeeded` or `failed`). The admin-only `POST /api/prereqs/installs/:target`
+  starts a job for `herdr`, `tmux`, `gh` or `socat` or returns its running job
+  (202). A blocked target returns 409 and an unknown one returns 400.
+  Home checks status every two seconds while a job runs. On success or failure,
+  the server clears the host tools cache (`refreshHostTools`), first-run check
+  memo (`resetFirstRunCheckMemo`) and prerequisite catalog
+  (`invalidatePrerequisiteCatalog`). Home then fetches `GET /api/prerequisites`
+  again so the rows reflect the tools the server can use.
 - **Spawn counts.** `services/child-spawn-counter.ts` counts every async
   spawn by source (`git`, `gh`, `glab`, `other`) on the `child_process`
   diagnostics channel. Each 60 s event-loop sample carries the window's counts

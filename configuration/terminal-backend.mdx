@@ -50,6 +50,20 @@ When Herdr is selected but unavailable, the line is logged as an error that
 contains `UNAVAILABLE:`, the missing piece, and the fix (`pan install`, or set
 `terminal.backend: tmux`).
 
+## When the dashboard installs Herdr
+
+On macOS and Linux, the dashboard makes one automatic install attempt per
+process at startup if all of these conditions hold.
+
+- You use the Herdr backend and the `herdr` binary is missing.
+- You use the default Overdeck home (`~/.overdeck`) and run as a user other than root.
+- This is the main dashboard, not a peer dashboard.
+- Neither `CI` nor `VITEST` is set to a nonempty value.
+
+You can follow progress on Home under **Get set up**. If Herdr is already
+installed but its session server is stopped, click **Set up** on the agents
+row to start it. This leaves any running session server alone.
+
 ## What `pan install` and `pan sync` do
 
 Both commands run the same Herdr setup:
@@ -107,7 +121,8 @@ Overdeck compares the installed version with `https://herdr.dev/latest.json`
   this home. When one is running, it prints the manual steps instead.
 - The binary is shared, so only the default home updates it. A `pan sync`
   started by the dashboard skips the update and the integration installs.
-- `pan up` never updates.
+- `pan up` leaves an existing binary unchanged. The dashboard it starts can
+  install a missing binary under the conditions above.
 
 **Nothing ever restarts the session server automatically.** A restart closes
 every agent pane, so it is always your call: run
