@@ -4,15 +4,15 @@
     "created": "2026-12-15T16:04:51.902Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6621: correct only the collapsed-pane ratio tolerance",
-    "updated": "2026-12-15T16:36:34.695Z"
+    "updated": "2026-12-15T16:36:59.179Z"
   },
   "plan": {
     "id": "pan-6621",
     "title": "Correct the collapsed-pane ratio assertion",
-    "status": "proposed",
+    "status": "running",
     "uid": "f7154cfd-29b0-4ab5-a4bc-64c295865d3b",
     "author": "agent:gpt-6-astra",
-    "sequence": 3,
+    "sequence": 6,
     "created": "2026-12-15T16:04:51.902Z",
     "references": [
       {
@@ -127,7 +127,7 @@
       }
     ],
     "edges": [],
-    "updated": "2026-12-15T16:36:34.695Z"
+    "updated": "2026-12-15T16:36:59.179Z"
   },
-  "status": "proposed"
+  "status": "active"
 }

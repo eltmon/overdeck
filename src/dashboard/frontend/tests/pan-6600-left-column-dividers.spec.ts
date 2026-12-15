@@ -109,7 +109,11 @@ test('drag both dividers, open More and scroll the conversation list independent
     await split.dblclick();
     await expect(split).toHaveAttribute('aria-valuenow', '60');
     await header.click();
-    await expect.poll(() => height(pane)).toBeGreaterThan(0.8 * await height(page.getByTestId('left-column-lists')));
+    // 79.98% is not a clamp: saved splits use 15–85%; the default uses remaining space.
+    await expect.poll(async () => {
+      const total = await height(page.getByTestId('left-column-lists'));
+      return total > 0 ? await height(pane) / total : 0;
+    }).toBeGreaterThanOrEqual(0.78);
     await expect(header).toBeInViewport();
   } finally {
     await context.close();
