@@ -118,7 +118,8 @@ export function ColumnDivider({
     const drag = dragRef.current;
     if (!drag) return;
     const deltaY = event.clientY - drag.startY;
-    if (deltaY !== 0) movedRef.current = true;
+    if (deltaY === 0 && !movedRef.current) return;
+    movedRef.current = true;
     onDragPreview(drag.startValue, deltaY);
   };
   const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -144,8 +145,8 @@ export function ColumnDivider({
         aria-orientation="horizontal"
         aria-label={label}
         aria-valuenow={valueNow}
-        aria-valuemin={valueMin}
-        aria-valuemax={valueMax}
+        aria-valuemin={valueNow === undefined ? undefined : valueMin}
+        aria-valuemax={valueNow === undefined ? undefined : valueMax}
         tabIndex={0}
         data-testid={testId}
         className="group absolute inset-x-0 -top-1 flex h-2 cursor-row-resize touch-none select-none items-center justify-center outline-none"
@@ -166,21 +167,11 @@ export function ColumnDivider({
         />
         <span
           aria-hidden
-          className="pointer-events-none h-0.5 w-8 rounded-full bg-transparent transition-colors group-hover:bg-muted-foreground group-focus-visible:bg-muted-foreground"
+          className="pointer-events-none h-0.5 w-8 rounded-full bg-transparent transition-colors group-hover:bg-muted-foreground group-focus-visible:bg-muted-foreground group-active:bg-muted-foreground"
         />
       </div>
     </div>
   );
-}
-
-interface TopMetrics {
-  rendered: number;
-  natural: number;
-}
-
-interface SplitMetrics {
-  convHeight: number;
-  listsHeight: number;
 }
 
 export interface UseColumnDividersResult {
@@ -203,30 +194,44 @@ export interface UseColumnDividersResult {
   lowerNatural: number | null;
 }
 
-export function useColumnDividers(): UseColumnDividersResult {
+export function useColumnDividers(collapsed: boolean, hasLower: boolean): UseColumnDividersResult {
   const topRef = useRef<HTMLDivElement | null>(null);
   const topContentRef = useRef<HTMLDivElement | null>(null);
   const [topHeight, setTopHeight] = useState<number | null>(readTopHeight);
   const topHeightRef = useRef(topHeight);
-  useEffect(() => {
-    topHeightRef.current = topHeight;
-  }, [topHeight]);
-  const [topMetrics, setTopMetrics] = useState<TopMetrics | null>(null);
+  const listsRef = useRef<HTMLDivElement | null>(null);
+  const convRef = useRef<HTMLDivElement | null>(null);
+  const lowerContentRef = useRef<HTMLDivElement | null>(null);
+  const [split, setSplit] = useState<number | null>(readSplit);
+  const splitRef = useRef(split);
+  const [topValueNow, setTopValueNow] = useState<number>();
+  const [topValueMax, setTopValueMax] = useState<number>();
+  const [splitValueNow, setSplitValueNow] = useState<number>();
+  const [lowerNatural, setLowerNatural] = useState<number | null>(null);
 
+  // Expanding the rail or leaving All projects mounts new elements to observe.
   useEffect(() => {
+    if (collapsed || typeof ResizeObserver === 'undefined') return;
     const top = topRef.current;
     const content = topContentRef.current;
-    if (!top || !content || typeof ResizeObserver === 'undefined') return;
+    const lists = listsRef.current;
+    const conv = convRef.current;
+    const lower = hasLower ? lowerContentRef.current : null;
+    if (!top || !content || !lists || !conv) return;
+
     const observer = new ResizeObserver(() => {
-      setTopMetrics({
-        rendered: Math.ceil(top.getBoundingClientRect().height),
-        natural: Math.ceil(content.getBoundingClientRect().height),
-      });
+      const total = lists.getBoundingClientRect().height;
+      const height = conv.getBoundingClientRect().height;
+      setTopValueNow(Math.ceil(top.getBoundingClientRect().height));
+      setTopValueMax(Math.ceil(content.getBoundingClientRect().height));
+      setSplitValueNow(lower && total > 0 ? Math.round(height / total * 100) : undefined);
+      setLowerNatural(lower ? Math.ceil(lower.getBoundingClientRect().height) : null);
     });
-    observer.observe(top);
-    observer.observe(content);
+    for (const element of [top, content, lists, conv, lower]) {
+      if (element) observer.observe(element);
+    }
     return () => observer.disconnect();
-  }, []);
+  }, [collapsed, hasLower]);
 
   const naturalTopHeight = () => topContentRef.current?.getBoundingClientRect().height ?? 0;
   const renderedTopHeight = () => topRef.current?.getBoundingClientRect().height ?? 0;
@@ -234,7 +239,9 @@ export function useColumnDividers(): UseColumnDividersResult {
   const topDivider: ColumnDividerHandlers = {
     onDragStart: renderedTopHeight,
     onDragPreview: (startValue, deltaY) => {
-      setTopHeight(clampTopHeight(startValue + deltaY, naturalTopHeight()));
+      // A drag beyond the edge stops at the minimum. Only invalid stored values reset.
+      topHeightRef.current = clampTopHeight(Math.max(TOP_MIN_HEIGHT, startValue + deltaY), naturalTopHeight());
+      setTopHeight(topHeightRef.current);
     },
     onDragEnd: (moved) => {
       if (!moved) return;
@@ -251,42 +258,6 @@ export function useColumnDividers(): UseColumnDividersResult {
     },
   };
 
-  const listsRef = useRef<HTMLDivElement | null>(null);
-  const convRef = useRef<HTMLDivElement | null>(null);
-  const lowerContentRef = useRef<HTMLDivElement | null>(null);
-  const [split, setSplit] = useState<number | null>(readSplit);
-  const splitRef = useRef(split);
-  useEffect(() => {
-    splitRef.current = split;
-  }, [split]);
-  const [splitMetrics, setSplitMetrics] = useState<SplitMetrics | null>(null);
-  const [lowerNatural, setLowerNatural] = useState<number | null>(null);
-
-  useEffect(() => {
-    const lists = listsRef.current;
-    const conv = convRef.current;
-    if (!lists || !conv || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => {
-      setSplitMetrics({
-        convHeight: conv.getBoundingClientRect().height,
-        listsHeight: lists.getBoundingClientRect().height,
-      });
-    });
-    observer.observe(lists);
-    observer.observe(conv);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const content = lowerContentRef.current;
-    if (!content || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => {
-      setLowerNatural(Math.ceil(content.getBoundingClientRect().height));
-    });
-    observer.observe(content);
-    return () => observer.disconnect();
-  }, []);
-
   const renderedSplitPercent = () => {
     const total = listsRef.current?.getBoundingClientRect().height ?? 0;
     const conv = convRef.current?.getBoundingClientRect().height ?? 0;
@@ -298,7 +269,8 @@ export function useColumnDividers(): UseColumnDividersResult {
     onDragPreview: (startValue, deltaY) => {
       const total = listsRef.current?.getBoundingClientRect().height ?? 0;
       const deltaPercent = total > 0 ? (deltaY / total) * 100 : 0;
-      setSplit(clampSplit(startValue + deltaPercent));
+      splitRef.current = clampSplit(Math.max(SPLIT_MIN, startValue + deltaPercent));
+      setSplit(splitRef.current);
     },
     onDragEnd: (moved) => {
       if (!moved) return;
@@ -320,17 +292,15 @@ export function useColumnDividers(): UseColumnDividersResult {
     topContentRef,
     topHeight,
     topDivider,
-    topValueNow: topMetrics?.rendered,
+    topValueNow,
     topValueMin: TOP_MIN_HEIGHT,
-    topValueMax: topMetrics?.natural,
+    topValueMax,
     listsRef,
     convRef,
     lowerContentRef,
     split,
     splitDivider,
-    splitValueNow: splitMetrics && splitMetrics.listsHeight > 0
-      ? Math.round((splitMetrics.convHeight / splitMetrics.listsHeight) * 100)
-      : undefined,
+    splitValueNow,
     splitValueMin: SPLIT_MIN,
     splitValueMax: SPLIT_MAX,
     lowerNatural,

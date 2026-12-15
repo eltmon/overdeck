@@ -147,16 +147,16 @@ export function LeftColumn({
   const shownWidth = collapsed ? LEFT_COLUMN_COLLAPSED_WIDTH : width;
   const hidden = isDrawer && !drawerOpen;
 
-  const {
-    topRef, topContentRef, topHeight, topDivider, topValueNow, topValueMin, topValueMax,
-    listsRef, convRef, lowerContentRef, split, splitDivider, splitValueNow, splitValueMin, splitValueMax, lowerNatural,
-  } = useColumnDividers();
   // Shown for Project, No project deck and All projects deck; hidden for no project
   // selected, the drawer and the collapsed rail (PAN-6600 FR-6).
   const topDividerShown = !collapsed && !isDrawer && selectedProject !== null;
   // Issues and Workspaces belong to one project, so the All projects deck has no lower pane.
   const hasLower = selectedProject !== null && selectedProject !== ALL_PROJECTS_KEY;
   const splitShown = !collapsed && !isDrawer && hasLower;
+  const {
+    topRef, topContentRef, topHeight, topDivider, topValueNow, topValueMin, topValueMax,
+    listsRef, convRef, lowerContentRef, split, splitDivider, splitValueNow, splitValueMin, splitValueMax, lowerNatural,
+  } = useColumnDividers(collapsed, hasLower);
   const convStyle: CSSProperties = !hasLower
     ? { flex: '1 1 0' }
     : splitShown && split !== null
@@ -242,7 +242,7 @@ export function LeftColumn({
                 <ConversationsSection selectedProject={selectedProject} />
               )}
             </div>
-            {hasLower && splitShown && (
+            {splitShown && (
               <ColumnDivider
                 label="Resize conversation list"
                 testId="left-column-split-divider"
@@ -257,8 +257,8 @@ export function LeftColumn({
             {hasLower && (
               <div className="min-h-0 overflow-y-auto" data-testid="left-column-lower" style={{ flex: '1 1 0' }}>
                 <div ref={lowerContentRef}>
-                  <IssuesSection selectedProject={selectedProject!} />
-                  <WorkspacesSection selectedProject={selectedProject!} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace} />
+                  <IssuesSection selectedProject={selectedProject} />
+                  <WorkspacesSection selectedProject={selectedProject} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace} />
                 </div>
               </div>
             )}
