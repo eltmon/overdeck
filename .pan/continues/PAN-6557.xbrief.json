@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6557",
   "created": "2026-12-15T14:15:56.745Z",
-  "updated": "2026-12-15T14:29:29.361Z",
+  "updated": "2026-12-15T14:31:23.218Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,9 +118,22 @@
       "doneAt": "2026-12-15T14:29:27.925Z"
     },
     "install-routes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6557",
-      "claimedAt": "2026-12-15T14:29:29.360Z"
+      "claimedAt": "2026-12-15T14:29:29.360Z",
+      "doneAt": "2026-12-15T14:31:23.218Z"
+    },
+    "install-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:31:23.218Z"
+    },
+    "install-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:31:23.218Z"
+    },
+    "install-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:31:23.218Z"
     }
   }
 }
