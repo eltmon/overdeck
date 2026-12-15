@@ -16,9 +16,19 @@ on:
 # PAN-4618: cancel a superseded run's workflow instead of letting it keep a
 # runner until completion. A quick follow-up push (or PR update) replaces the
 # in-flight run for the same ref/PR rather than queuing behind it.
+#
+# PAN-6630: `main` gets its own group per commit (the `github.sha` arm),
+# instead of sharing one group per ref like PR and uat/** runs. Auto-merge
+# can land a PR on main every 10-15 minutes while a full run takes ~35
+# minutes. Disabling cancel-in-progress for a *shared* main group is not
+# enough: GitHub's concurrency queue also replaces a *pending* run in the
+# same group, so a third push landing before the first run finishes would
+# still cancel the middle one. A per-commit group means a main run never
+# shares a slot with another main run, so every main push that starts a run
+# gets a verdict for its own commit.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || (github.ref == 'refs/heads/main' && github.sha) || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # PAN-1659: skip the heavy docs-index build in CI. The docs-RAG index is a
 # repo-wide, publish-time artifact (built by prepublishOnly / build-for-publish.mjs
@@ -232,8 +242,11 @@ jobs:
   # continue-on-error. It runs on every CI-triggering push to main and on PRs
   # that touch the server, lib, CLI, dependencies, the smoke or this workflow
   # (D11); other PRs report it SKIPPED. GitHub's Free plan allows 5 concurrent
-  # macOS jobs, so the filter and the workflow's cancel-in-progress keep the
-  # queue short.
+  # macOS jobs. The PR path filter and the shared per-PR concurrency group
+  # keep PR usage low; main pushes (PAN-6630) each get their own concurrency
+  # group so they run in parallel rather than cancelling each other, so a
+  # burst of merges can briefly hold more than one macOS slot at main's
+  # 10-15 minute merge cadence against a ~35 minute run.
   bare-host-macos:
     runs-on: macos-latest
     needs: [build, bare-host-changes]

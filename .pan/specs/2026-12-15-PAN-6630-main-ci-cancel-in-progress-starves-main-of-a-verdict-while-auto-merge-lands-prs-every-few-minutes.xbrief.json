@@ -1,0 +1,68 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T21:47:18.956Z",
+    "updated": "2026-12-15T21:47:31.528Z",
+    "author": "overdeck/auto-start",
+    "description": "Auto-synthesized minimal plan for PAN-6630: main CI cancel-in-progress starves main of a verdict while auto-merge lands PRs every few minutes",
+    "inspectionPolicy": "never"
+  },
+  "plan": {
+    "id": "pan-6630",
+    "title": "main CI cancel-in-progress starves main of a verdict while auto-merge lands PRs every few minutes",
+    "status": "running",
+    "uid": "51aa2890-260e-4a06-ab8a-0edff93e8563",
+    "author": "overdeck/auto-start",
+    "sequence": 3,
+    "created": "2026-12-15T21:47:18.956Z",
+    "updated": "2026-12-15T21:47:31.528Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6630",
+        "label": "PAN-6630",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "auto-start"
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-15-PAN-6630-main-ci-cancel-in-progress-starves-main-of-a-verdict-while-auto-merge-lands-prs-every-few-minutes.xbrief.json"
+    },
+    "narratives": {
+      "Problem": "`.github/workflows/ci.yml` lines 19-21 set `concurrency: { group: ci-${{ github.event.pull_request.number || github.ref }}, cancel-in-progress: true }`. On `main`, every push cancels the CI run of the push before it.\n\nOn 2026-12-15, auto-merge landed PRs on `main` every 10-15 minutes, and a full CI run takes about 35 minutes. Several `main` runs in a row ended `cancelled`: 42888fe59, b10b675b9, 268fd9378, 0e5d76a6d. So `main` went hours with no verdict on its newest commits. That stalls the deploy rule (`pan reload` only after a completed-success run), releases (a tag needs a green commit), and every deploy-and-close chain. The merge door keeps merging on the older verdict, so the stall gets worse as more merges land.\n\n**Fix:** keep cancel-in-progress for PR runs and disable it for `main`:\n\n```yaml\nconcurrency:\n  group: ci-${{ github.event.pull_request.number || github.ref }}\n  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n```\n\nEvery `main` commit then gets its own verdict. Runner cost goes up only for `main` pushes. Check other workflows triggered on `main` push (`grep -n cancel-in-progress .github/workflows/*.yml`) and apply the same rule where a `main` verdict is consumed. Update docs/PIPELINE-GATES.md (or the CI section that describes main's verdict) to say `main` runs are never cancelled.\n\nNote: edits under `.github/workflows/` must be pushed over SSH, because the gh OAuth token lacks the `workflow` scope.\n\nAcceptance: ci.yml has the conditional; two quick pushes to `main` both complete with a verdict.",
+      "Proposal": "Implement the issue directly from the tracker-provided title and body."
+    },
+    "items": [
+      {
+        "id": "auto-start",
+        "title": "Implement issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T21:47:18.956Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-6630",
+          "requiresInspection": false,
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "`.github/workflows/ci.yml` lines 19-21 set `concurrency: { group: ci-${{ github.event.pull_request.number || github.ref }}, cancel-in-progress: true }`. On `main`, every push cancels the CI run of the push before it.\n\nOn 2026-12-15, auto-merge landed PRs on `main` every 10-15 minutes, and a full CI run takes about 35 minutes. Several `main` runs in a row ended `cancelled`: 42888fe59, b10b675b9, 268fd9378, 0e5d76a6d. So `main` went hours with no verdict on its newest commits. That stalls the deploy rule (`pan reload` only after a completed-success run), releases (a tag needs a green commit), and every deploy-and-close chain. The merge door keeps merging on the older verdict, so the stall gets worse as more merges land.\n\n**Fix:** keep cancel-in-progress for PR runs and disable it for `main`:\n\n```yaml\nconcurrency:\n  group: ci-${{ github.event.pull_request.number || github.ref }}\n  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n```\n\nEvery `main` commit then gets its own verdict. Runner cost goes up only for `main` pushes. Check other workflows triggered on `main` push (`grep -n cancel-in-progress .github/workflows/*.yml`) and apply the same rule where a `main` verdict is consumed. Update docs/PIPELINE-GATES.md (or the CI section that describes main's verdict) to say `main` runs are never cancelled.\n\nNote: edits under `.github/workflows/` must be pushed over SSH, because the gh OAuth token lacks the `workflow` scope.\n\nAcceptance: ci.yml has the conditional; two quick pushes to `main` both complete with a verdict."
+        },
+        "items": [
+          {
+            "id": "auto-start.ac1",
+            "title": "Issue's stated fix implemented with tests",
+            "status": "pending",
+            "created": "2026-12-15T21:47:18.956Z",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

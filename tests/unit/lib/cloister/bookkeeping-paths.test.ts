@@ -36,6 +36,24 @@ describe('BOOKKEEPING_PATH_GLOBS', () => {
   });
 });
 
+describe('ci.yml concurrency (PAN-6630)', () => {
+  it('gives main its own per-commit group, and keeps a shared cancel-in-progress group for PRs and uat/** batches', () => {
+    const workflow = parse(readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8')) as {
+      concurrency: { group: string; 'cancel-in-progress': string };
+    };
+    // A shared ref/PR group alone is not enough: GitHub's concurrency queue also
+    // replaces a *pending* run in the same group, so a third push landing before
+    // the first run finishes would still cancel the middle one even with
+    // cancel-in-progress disabled for a shared main group. The github.sha arm
+    // gives every main run its own group, so it never shares a slot with
+    // another main run.
+    expect(workflow.concurrency.group).toBe(
+      "ci-${{ github.event.pull_request.number || (github.ref == 'refs/heads/main' && github.sha) || github.ref }}",
+    );
+    expect(workflow.concurrency['cancel-in-progress']).toBe("${{ github.ref != 'refs/heads/main' }}");
+  });
+});
+
 describe('isBookkeepingPath', () => {
   it.each([
     ['.pan/backlog/sequence.md', true],
