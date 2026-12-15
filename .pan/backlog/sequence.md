@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-15T04:39:29.000Z · model: claude-opus-5-5 · open: 831_
+_Last sequenced: 2026-12-15T05:09:35.000Z · model: claude-opus-5-5 · open: 831_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -632,8 +632,8 @@ _Last sequenced: 2026-12-15T04:39:29.000Z · model: claude-opus-5-5 · open: 831
 | 580 | PAN-5141 | M | medium | ok |  |  | Reviewer pairing code: multi-day, reusable, restart-safe code so app store review can pair unattended. |
 | 582 | PAN-1839 | M | medium | ok |  |  | Settings → Providers: show each provider's default harness in the collapsed row (no expand needed) |
 | 583 | PAN-1776 | M | medium | ok |  |  | Hot-updatable message delivery: version-stamped supervisors + server-side delivery logic |
-| 587 | PAN-4409 | M | medium | ok |  | PAN-6596 | Overdeck integration on OKF v0.2.0 (injector trust tiers, new verbs); okf v0.2.0 is out, so do it after PAN-6596 vendors it. |
-| 588 | PAN-4410 | M | medium | ok |  | PAN-4409 | Migrate eltmon/overdeck-knowledge to OKF v0.2 and refresh stale concepts; last link in the OKF chain |
+| 587 | PAN-4409 | M | medium | ok |  | PAN-6596 | After PAN-6596 vendors okf v0.2.0: injector filters and trust tiers, --ingest/--lint/--review flags, conditional ensureMnemos. |
+| 588 | PAN-4410 | M | medium | needs-refinement |  | PAN-4409 | Migrate overdeck-knowledge to OKF v0.2; pan knowledge sync does nothing until then. Open: who pushes write_mode direct commits. |
 | 589 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
 | 590 | PAN-4878 | XS | low | ok |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
 | 591 | PAN-1754 | M | medium | ok |  |  | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
@@ -1166,7 +1166,7 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-15T04:39:29.000Z",
+  "generatedAt": "2026-12-15T05:09:35.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 831,
@@ -9190,8 +9190,8 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "dependsOn": [
         "PAN-6596"
       ],
-      "why": "Overdeck integration on OKF v0.2.0 (injector trust tiers, new verbs); okf v0.2.0 is out, so do it after PAN-6596 vendors it.",
-      "rationale": "The external blocker eltmon/okf#9 shipped in okf v0.2.0; rank is unchanged because the in-pipeline PAN-6596 vendors that release first and may cover part of this scope.",
+      "why": "After PAN-6596 vendors okf v0.2.0: injector filters and trust tiers, --ingest/--lint/--review flags, conditional ensureMnemos.",
+      "rationale": "Rank is unchanged: PAN-6596 (#6598) takes over the vendoring step and the write_mode part of the role step, so the remaining scope is smaller and clearly listed, but it still waits for that PR to land.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -9201,11 +9201,12 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "size": "M",
       "importance": "medium",
       "score": 42,
-      "condition": "ok",
+      "condition": "needs-refinement",
       "dependsOn": [
         "PAN-4409"
       ],
-      "why": "Migrate eltmon/overdeck-knowledge to OKF v0.2 and refresh stale concepts; last link in the OKF chain",
+      "why": "Migrate overdeck-knowledge to OKF v0.2; pan knowledge sync does nothing until then. Open: who pushes write_mode direct commits.",
+      "rationale": "Rank is unchanged because it still follows PAN-4409; the new comment shows sync is a no-op on the v0.1 bundle and that the first v0.2 write breaks the bundle's own CI, and it leaves open who pushes direct-mode commits, so the condition is now needs-refinement.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13080,8 +13081,15 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "from": "PAN-6596",
       "to": "PAN-4409",
       "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.85
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6596",
+      "to": "PAN-4410",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-6596",
