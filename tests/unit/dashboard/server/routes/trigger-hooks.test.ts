@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { jsonResponse } from '../../../../../src/dashboard/server/http-helpers.js';
 import { triggerDeliveryDependencies, triggerHooksRouteLayer } from '../../../../../src/dashboard/server/routes/trigger-hooks.js';
+import { assessCpuPressure } from '../../../../../src/lib/cloister/cpu-pressure.js';
 import { sharedSignedReplayGuard } from '../../../../../src/lib/signed-delivery-replay.js';
 import { _resetTriggerRateLimitsForTests } from '../../../../../src/lib/triggers/deliver.js';
 import { createTrigger } from '../../../../../src/lib/triggers/store.js';
@@ -35,7 +36,7 @@ vi.mock('../../../../../src/lib/overdeck/conversation-reads.js', () => ({
   getConversationRead: mocks.read,
 }));
 vi.mock('../../../../../src/lib/cloister/cpu-pressure.js', () => ({
-  assessCpuPressure: vi.fn(async () => ({ saturated: false })),
+  assessCpuPressure: vi.fn(async () => ({ saturated: true, signal: 'psi-some-avg60', reading: 95, threshold: 50, psiSomeAvg10: 95 })),
 }));
 
 let home: string;
@@ -197,6 +198,20 @@ describe('POST /hooks/:id/:secret (PAN-4648)', () => {
     const response = await post(`/hooks/trg_ffffffffffff/${'0'.repeat(64)}`, body);
     expect(response).toMatchObject({ status: 404, body: { error: 'not found' } });
     expect(pulled).toBeLessThanOrEqual(1);
+  });
+
+  it('accepts project and conversation events while the CPU is saturated, without reading CPU pressure (PAN-6599)', async () => {
+    const project = await createTrigger({ name: 'ci-project', target: { kind: 'project', projectKey: 'overdeck' }, template: 'Handle this.' });
+    const conversation = await createTrigger({ name: 'ci-conversation', target: { kind: 'conversation', conversation: '20261101-0007' } });
+
+    const projectResponse = await post(project.hookPath, 'go');
+    const conversationResponse = await post(conversation.hookPath, 'build failed');
+
+    expect(projectResponse.status).toBe(202);
+    expect(conversationResponse.status).toBe(202);
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    expect(mocks.message).toHaveBeenCalledTimes(1);
+    expect(assessCpuPressure).not.toHaveBeenCalled();
   });
 });
 

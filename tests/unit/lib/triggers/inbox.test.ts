@@ -63,7 +63,6 @@ function deps(record: TriggerRecord = trigger()) {
   const delivery: TriggerDeliveryDeps = {
     readTriggers: async () => [record],
     now: () => NOW,
-    cpuPressure: async () => ({ saturated: false }),
     pendingInputKinds: async () => [],
     sendMessage: async (conversation, message) => {
       sent.push({ conversation, message });
