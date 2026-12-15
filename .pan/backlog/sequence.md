@@ -1,13 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-15T06:10:14.000Z · model: claude-opus-5-5 · open: 831_
+_Last sequenced: 2026-12-15T07:07:19.000Z · model: claude-opus-5-5 · open: 830_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
-| 1 | PAN-6596 | S | medium | ok |  |  | Vendor okf v0.2.0 with the pinned script and fix Overdeck callers the new CLI breaks; gives PAN-4409 its v0.2 base. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -847,10 +846,6 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
 
-### PAN-6596 (rank 1)
-
-New in-pipeline issue with no prior rank, so it is pinned at rank 1 like the other new in-pipeline work; okf v0.2.0 is released and the work is a scripted re-vendor plus a caller check with clear acceptance. It overlaps PAN-4409 (Overdeck integration on v0.2.0), and PAN-4410 already covers the bundle migration its body defers.
-
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1159,6 +1154,10 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 
 New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
 
+### PAN-5972 (rank 19)
+
+PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1166,10 +1165,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-15T06:10:14.000Z",
+  "generatedAt": "2026-12-15T07:07:19.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 831,
+  "openCount": 830,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1197,19 +1196,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
-    },
-    {
-      "issue": "PAN-6596",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Vendor okf v0.2.0 with the pinned script and fix Overdeck callers the new CLI breaks; gives PAN-4409 its v0.2 base.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1 like the other new in-pipeline work; okf v0.2.0 is released and the work is a scripted re-vendor plus a caller check with clear acceptance. It overlaps PAN-4409 (Overdeck integration on v0.2.0), and PAN-4410 already covers the bundle migration its body defers.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-5566",
@@ -6938,7 +6924,7 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "condition": "ok",
       "dependsOn": [],
       "why": "Every /okf command and pan knowledge fail when the first python3 lacks PyYAML; pan install must supply it and pan doctor report it.",
-      "rationale": "New issue with no prior rank: it stops every okf command on machines whose first python3 lacks PyYAML, so it ranks with the other mid-tier setup bugs and ahead of the OKF integration work (PAN-4409); it can start without PAN-6596, but the v0.2 scripts define which interpreter call it must fix.",
+      "rationale": "Rank is unchanged: PAN-6596 merged okf v0.2.0, so every okf command now starts with okf.py and fails at its first step when the first python3 lacks PyYAML; it stays with the other mid-tier setup bugs, ahead of the OKF integration work (PAN-4409).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13074,27 +13060,6 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6596",
-      "to": "PAN-4409",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6596",
-      "to": "PAN-4410",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6596",
-      "to": "PAN-6597",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
     },
     {
       "from": "PAN-750",
