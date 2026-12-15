@@ -56,6 +56,64 @@ describe('nextAttempt', () => {
   });
 });
 
+// PAN-6606 WI-2: a 429 holds retryNotBefore for the full backoff; other failures keep only
+// Retry-After, so markPlanUsageDue still reads at once after a saved key or source change.
+describe('nextAttempt throttled (429) retry floor', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('holds a throttled unit for the full backoff when Retry-After is absent or shorter', () => {
+    let state: Pick<UnitState, 'failures' | 'retryNotBefore'> = { failures: 0, retryNotBefore: 0 };
+    const retryAfterSecs: Array<number | null> = [null, 10, null, 10, null, null, null];
+    const expectedSeconds = [30, 60, 120, 240, 480, 900, 900];
+    for (let i = 0; i < expectedSeconds.length; i += 1) {
+      const attemptAt = Date.now();
+      const next = nextAttempt(state, { ok: false, retryAfterSec: retryAfterSecs[i], throttled: true }, attemptAt, 5);
+      expect(next.nextDueAt - attemptAt).toBe(expectedSeconds[i] * 1000);
+      expect(next.retryNotBefore - attemptAt).toBe(expectedSeconds[i] * 1000);
+      state = next;
+      vi.advanceTimersByTime(expectedSeconds[i] * 1000);
+    }
+  });
+
+  it('honors Retry-After beyond the exponential cap', () => {
+    const attemptAt = Date.now();
+    const next = nextAttempt({ failures: 0, retryNotBefore: 0 }, { ok: false, retryAfterSec: 1800, throttled: true }, attemptAt, 5);
+    expect(next.nextDueAt - attemptAt).toBe(1_800_000);
+    expect(next.retryNotBefore - attemptAt).toBe(1_800_000);
+  });
+
+  it('keeps only Retry-After as the hard deadline for other failures', () => {
+    const attemptAt = Date.now();
+    const next = nextAttempt({ failures: 0, retryNotBefore: 0 }, { ok: false, retryAfterSec: null }, attemptAt, 5);
+    expect(next.retryNotBefore).toBe(attemptAt);
+    expect(next.nextDueAt).toBe(attemptAt + 30_000);
+  });
+
+  it('never turns authentication parking into a hard floor', () => {
+    let state = { failures: 0, retryNotBefore: 0, authRejections: 0 };
+    const attemptAt = Date.now();
+    state = nextAttempt(state, { ok: false, retryAfterSec: null, authRejected: true }, attemptAt, 5);
+    state = nextAttempt(state, { ok: false, retryAfterSec: null, authRejected: true }, attemptAt, 5);
+    const parked = nextAttempt(state, { ok: false, retryAfterSec: null, authRejected: true, throttled: true }, attemptAt, 5);
+    expect(parked.nextDueAt).toBe(attemptAt + PLAN_USAGE_AUTH_PARK_MS);
+    expect(parked.retryNotBefore - attemptAt).toBeLessThanOrEqual(900_000);
+  });
+
+  it('resets failure count on success without shortening an existing throttled deadline', () => {
+    const attemptAt = Date.now();
+    const throttled = nextAttempt({ failures: 0, retryNotBefore: 0 }, { ok: false, retryAfterSec: null, throttled: true }, attemptAt, 5);
+    const ok = nextAttempt(throttled, { ok: true }, attemptAt, 5);
+    expect(ok.failures).toBe(0);
+    expect(ok.retryNotBefore).toBe(throttled.retryNotBefore);
+  });
+});
+
 describe('toAccount keep-good expiry', () => {
   const window: PlanUsageWindow = {
     id: 'session',

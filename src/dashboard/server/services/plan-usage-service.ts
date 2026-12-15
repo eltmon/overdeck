@@ -393,7 +393,7 @@ function applyResponse(
 ): UnitOutcome {
   if (response.status < 200 || response.status > 299) {
     failAccount(record, httpError(labels, response.status), response.status);
-    return { ok: false, retryAfterSec: response.retryAfterSec };
+    return { ok: false, retryAfterSec: response.retryAfterSec, throttled: response.status === 429 };
   }
   const reading = parse(response.body);
   if (!reading) {
