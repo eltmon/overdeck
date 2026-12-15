@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6595",
   "created": "2026-12-15T14:21:11.313Z",
-  "updated": "2026-12-15T14:31:27.100Z",
+  "updated": "2026-12-15T14:31:45.393Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "resolve-worker-model.ac5": {
       "status": "completed",
       "doneAt": "2026-12-15T14:31:27.100Z"
+    },
+    "start-worker-model-check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6595",
+      "claimedAt": "2026-12-15T14:31:45.393Z"
     }
   }
 }
