@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6141",
   "created": "2026-12-15T23:04:03.872Z",
-  "updated": "2026-12-15T23:52:04.268Z",
+  "updated": "2026-12-15T23:55:58.704Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -271,9 +271,30 @@
       "doneAt": "2026-12-15T23:51:59.756Z"
     },
     "slack-connect-docs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6141",
-      "claimedAt": "2026-12-15T23:52:04.268Z"
+      "claimedAt": "2026-12-15T23:52:04.268Z",
+      "doneAt": "2026-12-15T23:55:58.704Z"
+    },
+    "slack-connect-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:55:58.704Z"
+    },
+    "slack-connect-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:55:58.704Z"
+    },
+    "slack-connect-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:55:58.704Z"
+    },
+    "slack-connect-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:55:58.704Z"
+    },
+    "slack-connect-docs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:55:58.704Z"
     }
   }
 }
