@@ -25,8 +25,8 @@ import { useIssueCosts } from '../frame/deck/useIssueCosts';
 import { fetchConversations, useProjectScope } from '../frame/deck/useProjectScope';
 import { openIssueTabIn, useIssueSessionActions } from '../frame/deck/useIssueSessionActions';
 import { useCreateConversation } from '../frame/deck/useCreateConversation';
-import { withDeckHistoryMode } from '../../lib/deckHistory';
-import { conversationRouteKey } from '../../lib/linkedConversation';
+import { readDeckHistoryEntry, withDeckHistoryMode } from '../../lib/deckHistory';
+import { getCockpitRouteFromPath, getConversationRouteState } from '../../App/routes';
 
 interface CommandDeckProps {
   /** Deep-link conversation ID — selects this conversation on mount */
@@ -75,12 +75,10 @@ export function CommandDeck({
   convId,
   pendingConversationTarget = null,
   onPendingConversationTargetConsumed,
-  onConvIdChange,
   selectedProject = null,
   onSelectProject,
   onProjectPrefixChange,
   cockpitIssue = null,
-  onCockpitChange,
   conversationViewMode,
 }: CommandDeckProps) {
   const selectedFeature = useCommandDeckSelection((s) => s.selectedFeature);
@@ -153,6 +151,9 @@ export function CommandDeck({
   useEffect(() => {
     if (!convId) { appliedConvId.current = null; return; }
     if (!registeredProjectsFetched || registeredProjectsError) return;
+    if (getConversationRouteState().convId !== convId) return;
+    const saved = readDeckHistoryEntry();
+    if (saved && !pendingConversationTarget) return;
     // The view mode is part of the deep link: switching ?view=terminal on an
     // already-open conversation must re-apply, not be skipped as "unchanged".
     const deepLinkKey = `${convId}::${conversationViewMode ?? 'conversation'}`;
@@ -202,28 +203,13 @@ export function CommandDeck({
     hasAutoSelected.current = true;
   }, [conversations, convId, selectedConversation, selectedFeature, selectedProject]);
 
-  // Sync URL when selected conversation changes (user clicks, draft promoted, etc.)
-  // Use a ref to track the previous value so we only call onConvIdChange when it actually changes.
-  const prevSelectedRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!onConvIdChange) return;
-    if (selectedConversation === prevSelectedRef.current) return;
-    prevSelectedRef.current = selectedConversation;
-    if (!selectedConversation) {
-      onConvIdChange(null);
-      return;
-    }
-    const conv = conversations.find((c) => c.name === selectedConversation);
-    if (conv) {
-      if (convId === String(conv.id) || convId === conv.name) return;
-      onConvIdChange(conversationRouteKey(conv));
-    }
-  }, [selectedConversation, conversations, onConvIdChange, convId]);
-
   // PAN-2005: apply the cockpit deep-link (/command-deck/<proj>/<issue>) on mount
   // and popstate — select the project and open (or focus) the issue's cockpit tab.
   useEffect(() => {
     if (!cockpitIssue) { appliedCockpit.current = null; return; }
+    if (readDeckHistoryEntry()) return;
+    const currentCockpit = getCockpitRouteFromPath();
+    if (currentCockpit?.project !== cockpitIssue.project || currentCockpit.issue !== cockpitIssue.issue) return;
     // Wait until deck keys are loaded so the project segment normalizes correctly
     // on the FIRST apply (else we'd lock onto the raw repo key and never re-resolve).
     if (registeredProjects.length === 0) return;
@@ -247,19 +233,6 @@ export function CommandDeck({
     openIssueTabIn(deckKey, cockpitIssue.issue, cockpitIssue.issue);
     });
   }, [cockpitIssue, onSelectProject, registeredProjects]);
-
-  // PAN-2005: sync the URL when the selected issue changes (tree click, etc.).
-  // Defined after the conversation-route sync above so the issue path wins when
-  // both fire on the same selection change (selecting a feature nulls the conv).
-  const prevFeatureRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!onCockpitChange) return;
-    if (selectedFeature === prevFeatureRef.current) return;
-    prevFeatureRef.current = selectedFeature;
-    if (selectedFeature && selectedProject) {
-      onCockpitChange(selectedProject, selectedFeature);
-    }
-  }, [selectedFeature, selectedProject, onCockpitChange]);
 
   // PAN-5293 F-D1: clear the store on unmount or the next mount's URL sync sees a leftover;
   // resetting the deep-link guards lets StrictMode's second effect pass re-apply the link.
@@ -294,7 +267,6 @@ export function CommandDeck({
   // its deep-link and URL-sync effects do not re-apply it.
   const onConversationCreated = useCallback((conv: Conversation) => {
     appliedConvId.current = `${String(conv.id)}::${conversationViewMode ?? 'conversation'}`;
-    prevSelectedRef.current = conv.name;
   }, [conversationViewMode]);
   const { create: createInDeck, createForAgent: createDeckConversation } = useCreateConversation(selectedProject, onConversationCreated);
 

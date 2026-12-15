@@ -8,6 +8,29 @@ export interface DeckHistoryEntry {
   path: string;
 }
 
+export interface HistoryPane {
+  paneId: string;
+  paneType: string;
+  conversationId?: string;
+  issueId?: string;
+  viewMode?: DeckHistoryEntry['viewMode'];
+}
+export interface PaneNavigation {
+  deckKey: string;
+  pane: HistoryPane | undefined;
+  previous: HistoryPane | undefined;
+  mode: DeckHistoryMode;
+}
+const listeners = new Set<(event: PaneNavigation) => void>();
+export function subscribePaneNavigation(listener: (event: PaneNavigation) => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+export function publishPaneNavigation(deckKey: string, pane: HistoryPane | undefined, previous?: HistoryPane, origin = mode): void {
+  if (pane?.paneId === previous?.paneId && pane?.viewMode === previous?.viewMode) return;
+  for (const listener of listeners) listener({ deckKey, pane, previous, mode: origin });
+}
+
 let mode: DeckHistoryMode = 'push';
 
 export function withDeckHistoryMode<T>(next: DeckHistoryMode, action: () => T): T {

@@ -278,6 +278,10 @@ function renderCommandDeck(
   }),
 ) {
 
+  const path = props?.convId ? `/conv/${props.convId}`
+    : props?.cockpitIssue ? `/command-deck/${props.cockpitIssue.project}/${props.cockpitIssue.issue}`
+    : '/command-deck';
+  window.history.replaceState(null, '', path);
   // Provide minimal fetch mocks for the hooks
   vi.stubGlobal(
     'fetch',
@@ -736,6 +740,24 @@ describe('CommandDeck — project-scoped deck (PAN-1561)', () => {
     expect(fetch).toHaveBeenCalledWith('/api/conversations/2669', expect.anything());
   });
 
+  it('ignores a delayed deep-link result after navigation to a saved Browser pane', async () => {
+    const pendingProjects = deferred<unknown>();
+    registeredProjectsResponse = pendingProjects.promise;
+    const onSelectProject = vi.fn();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderCommandDeck({ selectedProject: 'test-project', convId: '1', onSelectProject }, queryClient);
+    await waitFor(() => expect(queryClient.getQueryData(['conversations'])).toBeTruthy());
+    usePanesStore.getState().ensureHome('test-project');
+    const browser = usePanesStore.getState().addPane('test-project', { paneType: 'browser', label: 'Browser' });
+    const path = '/command-deck/test-project';
+    window.history.replaceState({ overdeckDeck: { version: 1, deckKey: 'test-project', paneId: browser, path } }, '', path);
+    await act(async () => { pendingProjects.resolve(defaultRegisteredProjects); });
+    await screen.findByTestId('stage');
+    expect(onSelectProject).not.toHaveBeenCalled();
+    expect(usePanesStore.getState().activePaneByWorkspace['test-project']).toBe(browser);
+    expect(window.location.pathname).toBe(path);
+  });
+
   it('returns the created conversation name and opens its agent pane', async () => {
     renderCommandDeck({ selectedProject: 'test-project' });
     await screen.findByTestId('stage');
@@ -868,6 +890,7 @@ describe('CommandDeck — project-scoped deck (PAN-1561)', () => {
     await screen.findAllByTestId('project-node');
     await waitFor(() => expect(queryClient.getQueryData(['conversations'])).toBeTruthy());
     warm.unmount();
+    window.history.replaceState(null, '', '/conv/1');
 
     render(
       <StrictMode>
@@ -887,6 +910,7 @@ describe('CommandDeck — project-scoped deck (PAN-1561)', () => {
     await screen.findAllByTestId('project-node');
     await waitFor(() => expect(queryClient.getQueryData(['conversations'])).toBeTruthy());
     warm.unmount();
+    window.history.replaceState(null, '', '/command-deck/test-project/PAN-821');
 
     render(
       <StrictMode>
