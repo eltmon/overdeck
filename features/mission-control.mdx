@@ -162,10 +162,12 @@ itself is never capped.
 
 ## Activity feed
 
-The **Activity** page (`/activity`) opens on the **Feed** tab. It has three scopes:
+Use the top bar's History icon (**Activity Feed**) or press `]` outside a text field, editor or terminal to keep the feed beside the current view. Drag its left edge to resize it from the 320 px default within 240–640 px. The panel remembers whether it is open (`overdeck.ui.sessionFeedSidebarOpen`) and its width (`overdeck.ui.sessionFeedSidebarWidth`). Below 900 px it overlays the page from the right; click outside it or use **Close activity feed** to close it. Selecting an entry leaves the panel open.
+
+The **Activity** page (`/activity`) remains available and opens on the **Feed** tab. Both the panel and page have these scopes:
 
 - **Needs you**: everything waiting on you, with the same cards as Decisions.
-- **Project**: activity for the selected project's issues and conversations.
+- **Project**: activity for the selected project's issues and conversations. This scope hides when no project, **No project** or **All projects** is selected.
 - **Global**: activity across every project.
 
 Within a scope, **All**, **Chats** and **Activity** narrow the feed. The page remembers the tab you last picked. The log streams (Activity Log, Detailed and TTS) appear as more tabs only when experimental features are on.

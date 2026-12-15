@@ -1,0 +1,294 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T15:20:14.349Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6612: Restore the right-hand activity feed beside every desktop view",
+    "updated": "2026-12-15T15:23:16.474Z"
+  },
+  "plan": {
+    "id": "pan-6612",
+    "title": "Restore the right-hand activity feed",
+    "status": "running",
+    "uid": "0573530a-8a1f-433b-b3cc-a06852fcc392",
+    "author": "agent:gpt-6-astra",
+    "sequence": 5,
+    "created": "2026-12-15T15:20:14.349Z",
+    "updated": "2026-12-15T15:23:16.474Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6612",
+        "label": "PAN-6612",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6612.md",
+        "label": "Executable PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "activity-feed",
+      "restoration"
+    ],
+    "metadata": {
+      "sizeJustification": "This is one inseparable frame restoration with only three production files: App.tsx, AppChrome.tsx and RightColumn.tsx. The seven path-derived subsystems count frontend tests, the required CI test list, developer docs, user docs and the changelog as separate subsystems. Splitting those into sibling issues would ship the operator's explicitly requested restoration without its regression evidence or required documentation. Fourteen scoped files include one conditional THE-CUT file that is unchanged unless a relocation row appears. The operator explicitly requested two or three items; this plan has three with only one true dependency.",
+      "canonicalFilename": "2026-12-15-PAN-6612-restore-the-right-hand-activity-feed.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The November redesign removed the right-hand feed and its History button. The operator cannot keep activity visible beside their conversation, although the Activity page still exists.",
+      "Proposal": "Restore the historical History control and open preference in App/AppChrome, with one small RightColumn wrapping the unchanged SessionFeedSidebar. Follow ActivityFeedTab project scoping and LeftColumn width/drawer conventions. Deliver three items: complete restoration with unit tests, browser evidence, and documentation.",
+      "NonGoals": "- No changes to feed internals, data fetching, ordering, filtering, Needs-you semantics or navigateToFeedEntry.\n- No removal or redesign of the Activity page.\n- No duplicate Command Deck rail, detached window, or panel in the separate mobile/shared/standalone/popout shells.\n- No new server state, APIs, dependencies, shared stores or cross-viewer preference synchronization.\n- No redesign/mockup round, left-column refactor or cross-panel width-budget system.\n- No broad feed storage hardening, live scope/tab synchronization between feed instances or unrelated documentation cleanup."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use three items and restore the old control rather than redesigning it.",
+        "rationale": "The operator explicitly requested a small restoration and fast planning; the existing feed already supplies all content and navigation."
+      },
+      {
+        "summary": "Restore the historical open-by-default preference and existing key on all DesktopApp routes.",
+        "rationale": "The parent of 062bf2882ea defaults missing preferences to true. Saved false remains closed; the narrow desktop drawer follows the same state."
+      },
+      {
+        "summary": "Use ] outside editing as the toggle shortcut; use a 320 px default with 240–640 px resizing.",
+        "rationale": "The shortcut complements the existing [ navigation control, is not Chrome-reserved, and has no production collision found. The default matches the old feed width and the bounds match LeftColumn."
+      },
+      {
+        "summary": "Render embedded SessionFeedSidebar with its header and onClose, copying ActivityFeedTab scope props.",
+        "rationale": "Embedded mode already fills its parent and still honors onClose. This avoids modifying feed internals or introducing another fixed-width layer."
+      },
+      {
+        "summary": "Leave THE-CUT unchanged unless a matching relocation row appears before implementation.",
+        "rationale": "The verified base has no PAN-5293 or Awareness relocation row; the issue's instruction is conditional."
+      }
+    ],
+    "items": [
+      {
+        "id": "restore-panel",
+        "title": "Restore the frame activity panel",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T15:20:14.349Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6612",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "browser-proof"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.tsx",
+            "src/dashboard/frontend/src/components/frame/RightColumn.tsx",
+            "src/dashboard/frontend/src/App.test.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/RightColumn.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/dashboard/frontend/src/App.test.tsx src/dashboard/frontend/src/App/AppChrome.test.tsx src/dashboard/frontend/src/components/frame/__tests__/RightColumn.test.tsx src/dashboard/frontend/src/components/__tests__/ActivityFeedTab.test.tsx src/dashboard/frontend/src/components/sessionFeed/__tests__/SessionFeedSidebar.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "Changed-file lint exits 0 without new manual memoization or file-size exceptions.",
+            "The five named component suites pass, including toggle, scoping, width and drawer regressions.",
+            "Typecheck exits 0 with required AppChrome props supplied by callers."
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Execute PRD WI-1 in .pan/drafts/pan-6612.md. Restore the historical History button and open state from 062bf2882ea^ without route exclusions. Keep production edits to App.tsx, AppChrome.tsx and new frame/RightColumn.tsx. DesktopApp owns the guarded open preference and always-registered ] shortcut (not-editing, disabled during palette/search); AppChrome receives isSessionFeedSidebarOpen/onToggleSessionFeedSidebar. Mount RightColumn after main inside DeckNavigationProvider, add min-w-0 to main, and do not remount the conversation tree. RightColumn scopes exactly like ActivityFeedTab and renders SessionFeedSidebar embedded with header, scopeSwitcher and onClose, leaving onSelect at its existing navigateToFeedEntry default. Width is 320 initially, finite-number validated and clamped 240–640; left-edge pointer movement computes startWidth + startX - currentX and saves the latest width on completion. Below 900 px use a fixed right drawer capped to viewport width, z-50 with z-40 overlay and no resize handle. Keep open state and desktop width across breakpoint/navigation changes. Use the exact storage keys and test IDs in the PRD. Replace obsolete App/AppChrome removal assertions, add RightColumn coverage and its sorted frontend CI subset entry. Do not change feed internals or LeftColumn. New frame storage failures are tested with the feed mocked, since unchanged feed internals have their own unguarded accesses."
+        },
+        "items": [
+          {
+            "id": "restore-panel.ac1",
+            "title": "Given Command Deck, flywheel, backlog or God View, App renders the History toggle and panel without exclusions, persists true/false across remount, defaults missing state to open, and closes through the existing feed button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restore-panel.ac2",
+            "title": "RightColumn passes the same selected-project issue and conversation sets as ActivityFeedTab, hides Project for null/No project/All projects, preserves panel presence on feed navigation, and preserves the Activity page Feed host.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restore-panel.ac3",
+            "title": "Width defaults to 320, grows on leftward drag, clamps to 240–640, persists the last drag value across remount, falls back for malformed/non-finite values, and stops changing after drag cancel or unmount.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restore-panel.ac4",
+            "title": "At 899 px the panel renders a fixed viewport-fitting right drawer with dismissible overlay and no resize handle; at 900 px it renders in flow, preserving open state and desktop width across breakpoint changes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restore-panel.ac5",
+            "title": "The button renders its pressed state and ] tooltip; the registered ] shortcut toggles outside editing, preserves input in text/contenteditable/Monaco/terminal surfaces, and refuses toggles during palette/search; new frame storage failures do not throw with the feed mocked.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-proof",
+        "title": "Verify the panel beside a conversation in Chromium",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T15:20:14.349Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6612",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6612-activity-panel.spec.ts",
+            "src/dashboard/frontend/tests/pan-5293-left-column.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run build",
+            "npx playwright test --config src/dashboard/frontend/playwright.config.ts src/dashboard/frontend/tests/pan-6612-activity-panel.spec.ts"
+          ],
+          "expected_outputs": [
+            "Build exits 0 and the isolated fixture serves this branch's frontend.",
+            "The new Playwright spec passes and produces conversation-feed-open.png and drawer-open.png under .tmp/pan-6612; the test role records visual inspection."
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Execute PRD WI-2. Add a CI-discovered Playwright spec with no exclusion marker using tests/fixtures/isolated-dashboard.ts, branch build, isolated server/home and fresh browser contexts. Route deterministic project/conversation/transcript reads and seed a current snapshot; close /ws/rpc so it cannot replace fixture state. Never launch a real agent or add production test hooks. Use two conversations to prove navigateToFeedEntry changes route without closing. Assert a visible conversation message and non-overlapping feed/main rectangles at 1440 px, saved true/false and resized width after reload, and drawer behavior at 899 versus 900 px. Seed preferences only when absent. Verify /activity while the side panel is open using host-scoped locators. Save and inspect .tmp/pan-6612/conversation-feed-open.png and drawer-open.png. Replace the legacy pan-5293 spec's absent-toggle assertion and scope its Awareness tablist to activity-feed-tab, leaving its existing CI exclusion unchanged. All setup must be reproducible inside the isolated context; never depend on another agent's browser or the operator's dashboard."
+        },
+        "items": [
+          {
+            "id": "browser-proof.ac1",
+            "title": "The Chromium spec renders a visible fixture conversation message beside the open panel, follows a feed entry without closing it, and restores both open/closed state and dragged width after reload.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac2",
+            "title": "The spec renders the right overlay at 899 px and in-flow column at 900 px, closes through the overlay, preserves main width under the drawer without page overflow, and renders the Activity Feed tab with both hosts open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac3",
+            "title": "The spec produces conversation-feed-open.png and drawer-open.png under .tmp/pan-6612, the test-role report records their visual inspection, and the legacy left-column spec expects the restored toggle to be visible.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "document-panel",
+        "title": "Document the restored activity panel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T15:20:14.349Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6612",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MISSION-CONTROL.md",
+            "features/mission-control.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6612.md",
+            "docs/THE-CUT.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "Documentation lint and whitespace checks exit 0.",
+            "The three activity/layout sections describe the restored side panel and the changelog contains a Fixed entry linked to issue 6612."
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Execute PRD WI-3. Replace the two-panel layout description in docs/MISSION-CONTROL.md and extend the Activity feed sections of features/mission-control.mdx and docs/DASHBOARD-ARCHITECTURE.md to name the History button, ] outside editing, default-open behavior, 320 px default and 240–640 px resizing, both browser-local preference keys, below-900 right overlay, project scoping, and navigation without closing. Retain /activity as an alternative. Add changelog.d/pan-6612.md using the README's Fixed format and issue link. THE-CUT has no matching PAN-5293 rail row at the planning base: do not edit it unless a matching row appears on main before implementation, in which case name both panel and page. Keep unrelated legacy cleanup out; do not edit changelog.mdx or raise file-size limits."
+        },
+        "items": [
+          {
+            "id": "document-panel.ac1",
+            "title": "Each user and developer activity section contains the History button and ] shortcut, remembered open state and width, the below-900 drawer and project scopes, and preserves /activity as an alternative with navigation that leaves the panel open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-panel.ac2",
+            "title": "The lowercase changelog fragment renders a Fixed entry linked to issue 6612, documentation lint exits 0, and THE-CUT either has no matching relocation row or names both feed homes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "restore-panel",
+        "to": "browser-proof",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

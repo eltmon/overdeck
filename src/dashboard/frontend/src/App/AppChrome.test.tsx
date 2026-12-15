@@ -70,11 +70,13 @@ const { AppChrome } = await import('./AppChrome');
 const { useDashboardStore } = await import('../lib/store');
 const { PALETTE_SEARCH_PLACEHOLDER, paletteKeycap } = await import('./appChromeLabels');
 
-function renderChrome(overrides: { activeTab?: Tab; onPaletteOpen?: () => void; onGoHome?: () => void } = {}) {
+function renderChrome(overrides: { activeTab?: Tab; onPaletteOpen?: () => void; onGoHome?: () => void; isSessionFeedSidebarOpen?: boolean; onToggleSessionFeedSidebar?: () => void } = {}) {
   return render(
     <AppChrome
       activeTab={overrides.activeTab ?? 'home'}
       selectedProjectKey="overdeck"
+      isSessionFeedSidebarOpen={overrides.isSessionFeedSidebarOpen ?? true}
+      onToggleSessionFeedSidebar={overrides.onToggleSessionFeedSidebar ?? vi.fn()}
       onPaletteOpen={overrides.onPaletteOpen ?? vi.fn()}
       onOpenSettings={vi.fn()}
       onProjectCreated={vi.fn()}
@@ -146,13 +148,18 @@ describe('AppChrome top bar (PAN-5292)', () => {
     }
   });
 
-  it('has no Activity-feed toggle on any page (PAN-5293 F-D22)', () => {
-    const { unmount } = renderChrome({ activeTab: 'flywheel' });
-    expect(screen.queryByRole('button', { name: 'Toggle activity feed' })).toBeNull();
+  it('shows the Activity feed toggle on every page with pressed state and ] tooltip', () => {
+    const onToggleSessionFeedSidebar = vi.fn();
+    const { unmount } = renderChrome({ activeTab: 'flywheel', onToggleSessionFeedSidebar });
+    const toggle = screen.getByRole('button', { name: 'Toggle activity feed' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toHaveAttribute('title', 'Activity Feed (])');
+    fireEvent.click(toggle);
+    expect(onToggleSessionFeedSidebar).toHaveBeenCalledOnce();
     unmount();
 
-    renderChrome({ activeTab: 'command-deck' });
-    expect(screen.queryByRole('button', { name: 'Toggle activity feed' })).toBeNull();
+    renderChrome({ activeTab: 'command-deck', isSessionFeedSidebarOpen: false });
+    expect(screen.getByRole('button', { name: 'Toggle activity feed' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('opens the palette from the search box, which names what it searches and shows the palette keycap', () => {
