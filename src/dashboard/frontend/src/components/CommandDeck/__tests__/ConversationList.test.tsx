@@ -4,6 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
+import successorStyles from '../styles/conversation-successors.module.css';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConversationList, updateConversationTitle } from '../ConversationList';
@@ -64,8 +65,6 @@ vi.mock('../styles/command-deck.module.css', () => ({
     featureCost: 'featureCost',
     convProjectGroupHeader: 'convProjectGroupHeader',
     convProjectGroupOpen: 'convProjectGroupOpen',
-    convTreeDepth1: 'convTreeDepth1',
-    convTreeDepth2: 'convTreeDepth2',
   },
 }));
 
@@ -618,18 +617,18 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
 
   it('renders one toggle and three nested lanes; the toggle collapses them and persists the choice', () => {
     renderRows([parent, lane(11, { sessionAlive: true, status: 'active' }), lane(12), lane(13)]);
-    expect(screen.getByRole('button', { name: '▸ 3 lanes' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show 3 lanes of Orchestrator' })).toBeInTheDocument();
     expect(screen.queryByText('Lane 12')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '▸ 3 lanes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show 3 lanes of Orchestrator' }));
     expect(screen.getByText('Lane 11')).toBeInTheDocument();
     expect(screen.getByText('Lane 12')).toBeInTheDocument();
     expect(screen.getByText('Lane 13')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '▾ 3 lanes' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Hide 3 lanes of Orchestrator' })).toHaveAttribute('aria-expanded', 'true');
 
-    fireEvent.click(screen.getByRole('button', { name: '▾ 3 lanes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide 3 lanes of Orchestrator' }));
     expect(screen.queryByText('Lane 12')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '▸ 3 lanes' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Show 3 lanes of Orchestrator' })).toHaveAttribute('aria-expanded', 'false');
     expect(JSON.parse(localStorage.getItem('commandDeck.groups.collapsed') ?? '[]')).toEqual(['orchestrator']);
   });
 
@@ -637,28 +636,41 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
     const lanes = Array.from({ length: 100 }, (_, index) => lane(11 + index));
     renderRows([parent, ...lanes, lane(200, { parentConversationId: 11 })]);
 
-    fireEvent.click(screen.getByRole('button', { name: /^▸ \d+ lanes/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Show \d+ lanes/ }));
 
-    const toggle = screen.getByRole('button', { name: /^▾ / });
+    const toggle = screen.getByRole('button', { name: /^Hide / });
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const mounted = document.querySelectorAll('[data-component="conversation-list-rows"] [data-index]').length;
     expect(mounted).toBeGreaterThan(10);
     expect(mounted).toBeLessThan(50);
-    const nested = document.querySelector('[data-component="conversation-list-rows"] .convTreeDepth1');
+    const nested = document.querySelector(`[data-component="conversation-list-rows"] .${successorStyles.convTreeDepth1}`);
     expect(nested).not.toBeNull();
     expect(nested).toHaveAttribute('data-section');
+  });
+
+  it('toggles disclosure with Enter and Space', async () => {
+    renderRows([parent, lane(11)]);
+    const user = userEvent.setup();
+    const toggle = screen.getByRole('button', { name: 'Show 1 lane of Orchestrator' });
+    toggle.focus();
+    await user.keyboard('{Enter}');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Lane 11')).toBeInTheDocument();
+    await user.keyboard(' ');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Lane 11')).not.toBeInTheDocument();
   });
 
   it('collapses a group with a working successor by default', () => {
     const successor = { ...mockConversation, id: 20, name: 'successor', tmuxSession: 'conv-successor', title: 'Successor', parentConversationId: 10, sessionAlive: true, status: 'active', isWorking: true };
     renderRows([parent, successor]);
-    expect(screen.getByRole('button', { name: '▸ 1 successor · 1 working' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show 1 successor · 1 working of Orchestrator' })).toBeInTheDocument();
     expect(screen.queryByText('Successor')).not.toBeInTheDocument();
   });
 
   it('collapses a group whose descendants have all ended', () => {
     renderRows([parent, lane(11, { laneReport: { seq: 1, at: 'x', status: 'done' } }), lane(12)]);
-    expect(screen.getByRole('button', { name: '▸ 2 lanes · 1 reported' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show 2 lanes · 1 reported of Orchestrator' })).toBeInTheDocument();
     expect(screen.queryByText('Lane 11')).not.toBeInTheDocument();
   });
 
@@ -666,7 +678,7 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
     renderRows([parent, lane(11, { sessionAlive: true, status: 'active' })]);
-    const toggle = screen.getByRole('button', { name: '▸ 1 lane' });
+    const toggle = screen.getByRole('button', { name: 'Show 1 lane of Orchestrator' });
     fireEvent.click(toggle);
     expect(screen.getByText('Lane 11')).toBeInTheDocument();
   });
@@ -674,7 +686,7 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
   it('expands a group with a successor that needs you', () => {
     const successor = { ...mockConversation, id: 21, name: 'successor', tmuxSession: 'conv-successor', title: 'Successor', parentConversationId: 10, pendingInputCount: 1 };
     renderRows([parent, successor]);
-    expect(screen.getByRole('button', { name: '▾ 1 successor · 1 needs you' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hide 1 successor · 1 needs you of Orchestrator' })).toBeInTheDocument();
     expect(screen.getByText('Successor')).toBeInTheDocument();
   });
 
@@ -682,7 +694,7 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
     const successorA = { ...mockConversation, id: 22, name: 'successor-a', tmuxSession: 'conv-successor-a', title: 'Successor A', parentConversationId: 10 };
     const successorB = { ...mockConversation, id: 23, name: 'successor-b', tmuxSession: 'conv-successor-b', title: 'Successor B', parentConversationId: 10 };
     renderRows([parent, successorA, successorB], 'successor-a');
-    expect(screen.getByRole('button', { name: '▸ 2 successors' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show 2 successors of Orchestrator' })).toBeInTheDocument();
     expect(screen.getByText('Successor A')).toBeInTheDocument();
     expect(screen.queryByText('Successor B')).not.toBeInTheDocument();
   });

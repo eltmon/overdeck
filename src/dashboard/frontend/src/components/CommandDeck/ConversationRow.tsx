@@ -27,6 +27,7 @@ import { conversationMetaSlots } from './conversationMeta';
 import { ConversationMetaLine } from './ConversationMetaLine';
 import { useMoneyFormat } from '../../lib/displayCurrency';
 import styles from './styles/command-deck.module.css';
+import successorStyles from './styles/conversation-successors.module.css';
 import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
 import { ConversationStatusSlot } from './ConversationStatusSlot';
 import { ConversationProviderTag } from './ConversationProviderTag';
@@ -55,7 +56,9 @@ interface ConversationRowProps {
   /** PAN-4639 D14: part of the current multi-selection (top-level rows only). */
   isMultiSelected?: boolean;
   mutations: ConversationMutations;
-  variant?: 'flat' | 'nested';
+  variant?: 'flat' | 'nested' | 'successor';
+  parentLabel?: string;
+  latest?: boolean;
   /** Registered projects for the Move submenu (PAN-1577). Fetched once by the
    * list/container rather than per-row to avoid a duplicate request per row. */
   registeredProjects?: readonly RegisteredProject[];
@@ -115,8 +118,13 @@ function lineageCaption(
   orphanOf: number | null,
   flattenedFrom: number | null,
   criticOf: number | null,
+  parentLabel?: string,
 ): { text: string; href: string | null } | null {
   const run = conv.gauntletRun ?? '';
+  const sourceId = conv.parentConversationId ?? flattenedFrom;
+  if (!conv.laneKey && sourceId !== null && criticOf === null) {
+    return { text: `Continued from ${parentLabel ?? conv.parentConversationName ?? `conversation ${sourceId}`}`, href: `/conv/${sourceId}` };
+  }
   if (flattenedFrom !== null) {
     if (criticOf !== null) return { text: `critic of #${flattenedFrom} · ${run}`, href: null };
     return conv.laneKey
@@ -138,6 +146,8 @@ export function ConversationRow({
   isMultiSelected = false,
   mutations,
   variant = 'flat',
+  parentLabel,
+  latest = false,
   registeredProjects = [],
   orphanOf = null,
   flattenedFrom = null,
@@ -204,8 +214,9 @@ export function ConversationRow({
   const isAwaitingPermission = useDashboardStore((s) => s.conversationsAwaitingPermissionByName?.[conv.name] ?? false);
   const requestAskUserQuestionReopen = useAskUserQuestionUiStore((s) => s.requestReopen);
 
-  const isNested = variant === 'nested';
-  const caption = lineageCaption(conv, orphanOf, flattenedFrom, criticOf);
+  const isNested = variant !== 'flat';
+  const isSuccessor = variant === 'successor';
+  const caption = lineageCaption(conv, orphanOf, flattenedFrom, criticOf, parentLabel);
   // PAN-4223 WI-22 (D28): a critic shows its verdict; a builder links to its newest critic's verdict.
   const isJudge = conv.laneRole === 'critic' || conv.laneRole === 'verifier';
   const latestVerdict = conv.laneRole === 'builder' ? conv.laneLatestVerdict ?? null : null;
@@ -445,7 +456,7 @@ export function ConversationRow({
     <>
     <button
       ref={rowRef}
-      className={itemClass}
+      className={`${itemClass} ${isSuccessor ? successorStyles.successorRow : ''}`}
       onClick={(e) => {
         if (leavingKind) return;
         if (onRowClick) onRowClick(e, conv.name);
@@ -547,6 +558,14 @@ export function ConversationRow({
           onBlur={() => commitRename()}
           aria-label={`Rename ${conv.name}`}
         />
+      ) : isSuccessor ? (
+        <span className={styles.conversationMain}>
+          <span className={`${styles.conversationName} ${mutations.isRetitlePending(conv.name) ? styles.titleRegenerating : ''}`}>{conv.title ?? conv.name}</span>
+          <span className={successorStyles.providerLine}>
+            <ConversationProviderTag harness={conv.harness} model={conv.model} />
+            {leavingLabel}
+          </span>
+        </span>
       ) : isNested ? (
         // Nested project-tree rows stay single-line and ultra-compact.
         <>
@@ -683,10 +702,11 @@ export function ConversationRow({
       </span>
     </button>
     {caption && (
-      <div className={styles.lineageCaption}>
+      <div className={successorStyles.lineageCaption}>
         {caption.href
-          ? <a href={caption.href} className={styles.lineageCaptionLink}>{caption.text}</a>
+          ? <a href={caption.href} title={caption.text} className={successorStyles.lineageCaptionLink}>{caption.text}</a>
           : <span>{caption.text}</span>}
+        {latest && <span className={successorStyles.latest}>Latest</span>}
       </div>
     )}
 

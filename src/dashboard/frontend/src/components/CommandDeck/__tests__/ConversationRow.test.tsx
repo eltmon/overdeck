@@ -441,14 +441,14 @@ describe('ConversationRow lanes and successors (PAN-4223 WI-10)', () => {
   });
 
   it('links a successor back to its predecessor', () => {
-    renderLineage({ parentConversationId: 42 });
-    const link = screen.getByRole('link', { name: 'continues ← #42' });
+    renderLineage({ parentConversationId: 42, parentConversationName: 'Design review' });
+    const link = screen.getByRole('link', { name: 'Continued from Design review' });
     expect(link).toHaveAttribute('href', '/conv/42');
   });
 
   it('marks a flattened successor and a flattened lane with their real parent', () => {
     renderLineage({ parentConversationId: 9 }, { variant: 'nested', flattenedFrom: 9 });
-    expect(screen.getByRole('link', { name: '↳ continued from #9' })).toHaveAttribute('href', '/conv/9');
+    expect(screen.getByRole('link', { name: 'Continued from conversation 9' })).toHaveAttribute('href', '/conv/9');
     expect(screen.queryByText(/continues ←/)).not.toBeInTheDocument();
   });
 
@@ -975,5 +975,16 @@ describe('ConversationRow status slot (PAN-6564)', () => {
   it('puts the glyph in a fixed-width slot on flat and nested rows', () => {
     renderRow({ sessionAlive: true });
     expect(document.querySelector('[data-status-kind="idle"]')).toHaveClass(styles.conversationStatusSlot);
+  });
+});
+
+describe('successor presentation', () => {
+  it('renders readable successor ancestry with provider metadata and a neutral Latest marker', () => {
+    renderRow({ parentConversationId: 42, parentConversationName: 'source', harness: 'codex', model: 'gpt-5.5', forkStatus: 'failed' },
+      { variant: 'successor', parentLabel: 'Design review with a long title', latest: true });
+    expect(screen.getByRole('link', { name: 'Continued from Design review with a long title' })).toHaveAttribute('href', '/conv/42');
+    expect(screen.getByTestId('conversation-provider-tag')).toHaveTextContent('GPT-5.5');
+    expect(screen.getByText('Latest')).toBeInTheDocument();
+    expect(screen.getByTitle('test-conversation')).toBeInTheDocument();
   });
 });
