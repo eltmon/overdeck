@@ -291,6 +291,7 @@ function outcomeOf(accounts: readonly CollectedAccount[]): UnitOutcome {
     ok: false,
     retryAfterSec: retryAfterSec > 0 ? retryAfterSec : null,
     authRejected: failed.some((account) => isAuthStatus(account.httpStatus)),
+    throttled: failed.some((account) => account.httpStatus === 429),
   };
 }
 
@@ -308,7 +309,7 @@ function failUnit(unitId: string, error: string, httpStatus = 0, retryAfterSec: 
     record.fetching = false;
     failAccount(record, error, httpStatus);
   }
-  return { ok: false, retryAfterSec, authRejected: isAuthStatus(httpStatus) };
+  return { ok: false, retryAfterSec, authRejected: isAuthStatus(httpStatus), throttled: httpStatus === 429 };
 }
 
 async function runCollector(rt: CollectorRuntimeDeps, unitId: string, collector: PlanUsageCollector): Promise<UnitOutcome> {

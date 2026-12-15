@@ -132,14 +132,14 @@ export interface UnitState {
   failures: number;
   nextDueAt: number;
   lastAttemptAt: number | null;
-  /** The provider's Retry-After deadline (ms); not even a manual refresh polls before it. */
+  /** The provider's Retry-After deadline (ms), or after a 429 the full backoff; nothing polls before it. */
   retryNotBefore: number;
   /** Consecutive reads the provider refused (401/403). */
   authRejections: number;
 }
 
-/** `authRejected`: the provider refused the credential (401/403). */
-export type UnitOutcome = { ok: true } | { ok: false; retryAfterSec: number | null; authRejected?: boolean };
+/** `authRejected`: the provider refused the credential (401/403). `throttled`: the provider answered HTTP 429. */
+export type UnitOutcome = { ok: true } | { ok: false; retryAfterSec: number | null; authRejected?: boolean; throttled?: boolean };
 
 /** After this many consecutive 401/403 answers a unit is parked (PAN-6055 security review). */
 export const PLAN_USAGE_AUTH_PARK_AFTER = 3;
@@ -172,7 +172,10 @@ export function nextAttempt(
   const backoff = Math.min(PLAN_USAGE_BACKOFF_BASE_MS * 2 ** (failures - 1), PLAN_USAGE_BACKOFF_MAX_MS);
   const retryAfterMs = (outcome.retryAfterSec ?? 0) * 1000;
   const wait = authRejections >= PLAN_USAGE_AUTH_PARK_AFTER ? PLAN_USAGE_AUTH_PARK_MS : Math.max(backoff, retryAfterMs);
-  return { failures, nextDueAt: nowMs + wait, retryNotBefore: nowMs + retryAfterMs, authRejections };
+  // A 429 holds the unit for its whole backoff (PAN-6606); other failures keep only Retry-After,
+  // so a saved key or source change (markPlanUsageDue) still reads at once.
+  const hardWait = outcome.throttled ? Math.max(backoff, retryAfterMs) : retryAfterMs;
+  return { failures, nextDueAt: nowMs + wait, retryNotBefore: nowMs + hardWait, authRejections };
 }
 
 // ─── Upstream reads ──────────────────────────────────────────────────────────
