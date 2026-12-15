@@ -31,6 +31,7 @@ src/App/hooks/usePermissionNotifications.test.tsx
 src/App/routes.bots.test.tsx
 src/App/routes.legacy-redirect.test.ts
 src/App/routes.linked.test.ts
+src/App/deckHistory.test.tsx
 src/App/routes.loop.test.tsx
 src/App/topbar/AgentsMenu.test.tsx
 src/App/topbar/Breadcrumb.test.tsx
@@ -943,6 +944,7 @@ src/lib/__tests__/useDecisions.fleet.test.tsx
 src/lib/__tests__/useDecisions.test.ts
 src/lib/__tests__/useSharedTick.test.tsx
 src/lib/__tests__/useVirtualList.test.tsx
+src/lib/__tests__/wsTransport-dispose.test.ts
 src/lib/__tests__/wsTransport-native.test.ts
 src/lib/__tests__/wsTransport-pairing.test.ts
 src/lib/decisionContext.test.ts
@@ -1008,3 +1010,5 @@ src/components/skills/AvailablePacksSection.test.tsx
 src/components/skills/LiveLoadNotice.test.tsx
 src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx
 src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx
+src/components/Stage/Stage.test.tsx
+src/lib/uiCommands/revealBrowserTab.test.ts
