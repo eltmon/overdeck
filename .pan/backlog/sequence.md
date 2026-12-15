@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-15T15:04:40.665Z · model: gpt-6 · open: 838_
+_Last sequenced: 2026-12-15T16:35:41.097Z · model: gpt-6 · open: 844_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -15,6 +15,8 @@ _Last sequenced: 2026-12-15T15:04:40.665Z · model: gpt-6 · open: 838_
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 9 | PAN-6497 | S | high | ok |  |  | Vitest worker console-RPC teardown error fails PR test shards after all tests pass; third stray source since #3815/#3669. |
 | 9 | PAN-6527 | S | critical | ok |  |  | Review request right after a push reads a stale GitHub head; stalled PAN-6512, PAN-6513 and PAN-630 (already-passed, tests-requeued). |
+| 9 | PAN-6614 | S | critical | ok |  |  | Same-family critic refusal blocks PAN-6606 planning; allow the configured critic while keeping required critique and launch checks. |
+| 9 | PAN-6621 | XS | critical | ok |  |  | Divider height assertion fails main CI by 0.04 px and delayed the release; add clamp-aware tolerance without changing product behavior. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
@@ -55,7 +57,7 @@ _Last sequenced: 2026-12-15T15:04:40.665Z · model: gpt-6 · open: 838_
 | 15 | PAN-6129 | M | high | ok |  |  | Resumed agents reuse launch-time isolation policy; post-reboot reviewers still recreate .git/config.lock; security fixes miss them. |
 | 15 | PAN-6339 | S | high | ok |  |  | PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time. |
 | 15 | PAN-6464 | M | high | ok |  |  | Advisory CodeRabbit feedback lands after approval, so every PR re-pushes and pays a second verify, review and CI cycle. |
-| 15 | PAN-6606 | M | high | ok |  |  | Every Claude statusline retries a stale usage cache without backoff, sustaining account-wide 429s; use stdin and fix server backoff. |
+| 15 | PAN-6606 | M | high | ok |  | PAN-6614 | Every Claude statusline retries a stale usage cache without backoff, sustaining account-wide 429s; use stdin and fix server backoff. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
 | 16 | PAN-6007 | S | high | ok |  |  | pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits. |
@@ -265,6 +267,8 @@ _Last sequenced: 2026-12-15T15:04:40.665Z · model: gpt-6 · open: 838_
 | 150 | PAN-6582 | L | medium | ok |  |  | Burn down src/dashboard/server wall-clock waits (82 files, 202 lines) to eventually()/fake timers. After PAN-6580. |
 | 150 | PAN-6583 | L | medium | ok |  |  | Burn down src/lib wall-clock waits (81 files, 209 lines) to eventually()/fake timers; lowers CI flake risk. After PAN-6580. |
 | 150 | PAN-6584 | L | medium | ok |  |  | Burn down tests/ wall-clock waits (90 files, 190 lines) to eventually()/fake timers. After PAN-6580. |
+| 150 | PAN-6610 | M | medium | ok |  |  | Browser Back skips the opener after a browser pane opens; push one entry per user navigation and restore panes on Back/Forward. |
+| 150 | PAN-6612 | M | medium | ok |  |  | Restore the activity feed beside every view, with saved width and a mobile drawer, so operators can watch work while conversing. |
 | 153 | PAN-4302 | M | high | ok |  |  | ~19 files exec gh directly, bypassing runGh: spend is unattributed and keeps hitting GitHub during quota pause. Follow-up to PAN-4291 |
 | 154 | PAN-2080 | M | high | needs-refinement |  | PAN-2079 | External transports (email/Slack/push/TTS) still plausible; its stated dependency on the PAN-2079 Inbox spine is undercut by boot… |
 | 155 | PAN-5048 | M | high | ok |  |  | Needs-you drops an unanswered AskUserQuestion seconds after its phone push; the phone shows 'already answered' with no card. |
@@ -301,6 +305,7 @@ _Last sequenced: 2026-12-15T15:04:40.665Z · model: gpt-6 · open: 838_
 | 199 | PAN-3274 | S | high | needs-refinement |  |  | A test-role agent spawned and never ran a turn, holding an approved CI-green issue out of the merge gate behind a stale failed verdict. |
 | 200 | PAN-5488 | S | high | ok |  |  | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
 | 200 | PAN-5544 | S | high | ok |  |  | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
+| 200 | PAN-6611 | M | medium | ok |  |  | Indent and link conversation successors clearly; add persistent detach actions while preserving transcript and origin history. |
 | 201 | PAN-5548 | XS | high | ok |  |  | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
 | 203 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
 | 204 | PAN-3174 | S | high | ok |  |  | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
@@ -396,6 +401,7 @@ _Last sequenced: 2026-12-15T15:04:40.665Z · model: gpt-6 · open: 838_
 | 287 | PAN-570 | XS | medium | needs-refinement |  | PAN-2642 | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
 | 288 | PAN-6574 | XS | medium | ok |  |  | Linear integration member list returns app users (Linear bot, Overdeck app); filter app and deactivated users from the picker. |
+| 289 | PAN-6619 | S | medium | ok |  |  | Open Linear app installs beyond its owner workspace; verify a second workspace on a suitable machine and independent revocation. |
 | 290 | PAN-6150 | S | medium | ok |  |  | Linear agent: register the Linear app, set Worker secrets, live end-to-end check. Last of campaign lane B Linear chain. |
 | 291 | PAN-6507 | M | medium | ok |  |  | GitHub Issues delegation; PAN-6146 intake is done. PRD committed; held while the order book drains for the npm checkpoint. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
@@ -886,6 +892,14 @@ New CI flake that turns green PR test shards red, which bounces PRs back as veri
 
 Raised from rank 11 to 9: a third occurrence on PAN-630 (PR #6540) on 2026-12-14 shows the stale-head read also hits the tests-requeued branch of requestReviewGuarded, not only already-passed, so every fix pushed right after an approval can strand an in-flight campaign issue until the Flywheel re-requests about 12 minutes later. The fix stays small (compare against the pushed branch tip), so it ranks with the other critical pipeline-stall fixes.
 
+### PAN-6614 (rank 9)
+
+New at rank 9 because the critic-family restriction blocks the active statusline fix and other planning that uses an explicitly configured same-family critic.
+
+### PAN-6621 (rank 9)
+
+New at rank 9 because a sub-pixel assertion failure on main delayed the release, making this small substrate repair a shipping blocker with no outstanding prerequisite.
+
 ### PAN-3522 (rank 10)
 
 Raised from rank 79 to 10 because a new comment records two more restart loops on 2026-12-05 that stalled post-planning start retries (one start slipped 17.5 hours) and lost a conflict repair, so it now blocks the pipeline like PAN-5987 and PAN-6177 beside it.
@@ -1158,14 +1172,6 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
 
 New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.
 
-### PAN-6423 (rank 18)
-
-New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.
-
-### PAN-4544 (rank 19)
-
-Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1173,10 +1179,10 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-15T15:04:40.665Z",
+  "generatedAt": "2026-12-15T16:35:41.097Z",
   "model": "gpt-6",
   "pass": "incremental",
-  "openCount": 838,
+  "openCount": 844,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1306,6 +1312,32 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "Review request right after a push reads a stale GitHub head; stalled PAN-6512, PAN-6513 and PAN-630 (already-passed, tests-requeued).",
       "rationale": "Raised from rank 11 to 9: a third occurrence on PAN-630 (PR #6540) on 2026-12-14 shows the stale-head read also hits the tests-requeued branch of requestReviewGuarded, not only already-passed, so every fix pushed right after an approval can strand an in-flight campaign issue until the Flywheel re-requests about 12 minutes later. The fix stays small (compare against the pushed branch tip), so it ranks with the other critical pipeline-stall fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6614",
+      "rank": 9,
+      "size": "S",
+      "importance": "critical",
+      "score": 85,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Same-family critic refusal blocks PAN-6606 planning; allow the configured critic while keeping required critique and launch checks.",
+      "rationale": "New at rank 9 because the critic-family restriction blocks the active statusline fix and other planning that uses an explicitly configured same-family critic.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6621",
+      "rank": 9,
+      "size": "XS",
+      "importance": "critical",
+      "score": 84,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Divider height assertion fails main CI by 0.04 px and delayed the release; add clamp-aware tolerance without changing product behavior.",
+      "rationale": "New at rank 9 because a sub-pixel assertion failure on main delayed the release, making this small substrate repair a shipping blocker with no outstanding prerequisite.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1836,7 +1868,9 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "importance": "high",
       "score": 76,
       "condition": "ok",
-      "dependsOn": [],
+      "dependsOn": [
+        "PAN-6614"
+      ],
       "why": "Every Claude statusline retries a stale usage cache without backoff, sustaining account-wide 429s; use stdin and fix server backoff.",
       "rationale": "New issue enters at rank 15 with high importance because 36 sessions sustain usage-endpoint throttling and the temporary mitigation disappears on restart.",
       "gate": "auto",
@@ -4567,6 +4601,32 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "planning": "auto"
     },
     {
+      "issue": "PAN-6610",
+      "rank": 150,
+      "size": "M",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Browser Back skips the opener after a browser pane opens; push one entry per user navigation and restore panes on Back/Forward.",
+      "rationale": "New at rank 150 because broken browser history disrupts everyday conversation navigation, with a clear reproduction and bounded acceptance tests.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6612",
+      "rank": 150,
+      "size": "M",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Restore the activity feed beside every view, with saved width and a mobile drawer, so operators can watch work while conversing.",
+      "rationale": "New at rank 150 because restoring the existing activity panel recovers operator visibility across views without rebuilding the feed itself.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4302",
       "rank": 153,
       "size": "M",
@@ -5019,6 +5079,19 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues.",
       "rationale": "New issue. The Flywheel's default-deny security rail only holds for the maintainer, so every other operator's loop either skips their own issues or acts ungated; the fix (render the operator's forge login at sync or read it from flywheel status) is small and well-scoped, so it ranks with the other Flywheel correctness work near PAN-4365.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6611",
+      "rank": 200,
+      "size": "M",
+      "importance": "medium",
+      "score": 55,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Indent and link conversation successors clearly; add persistent detach actions while preserving transcript and origin history.",
+      "rationale": "New at rank 200 because successor clarity and safe detach actions improve conversation management, while pipeline blockers have greater shipping impact.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6223,6 +6296,19 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "dependsOn": [],
       "why": "Linear integration member list returns app users (Linear bot, Overdeck app); filter app and deactivated users from the picker.",
       "rationale": "New small query filter found in the PAN-6150 live check, follow-up to the PAN-6528 member listing.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6619",
+      "rank": 289,
+      "size": "S",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Open Linear app installs beyond its owner workspace; verify a second workspace on a suitable machine and independent revocation.",
+      "rationale": "New at rank 289 because the 15 private-workspace checks passed and public installation opens the completed Linear integration to users, with owner rollout confirmation and second-workspace verification still required.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13013,6 +13099,13 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "confidence": 0.6
     },
     {
+      "from": "PAN-6150",
+      "to": "PAN-6619",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-6302",
       "to": "PAN-6303",
       "type": "informs",
@@ -13216,6 +13309,13 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "confidence": 1
     },
     {
+      "from": "PAN-6569",
+      "to": "PAN-6619",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-6586",
       "to": "PAN-6582",
       "type": "informs",
@@ -13263,6 +13363,20 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6600",
+      "to": "PAN-6612",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6600",
+      "to": "PAN-6621",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-6601",
@@ -13326,6 +13440,27 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.65
+    },
+    {
+      "from": "PAN-6610",
+      "to": "PAN-3016",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.75
+    },
+    {
+      "from": "PAN-6614",
+      "to": "PAN-6606",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6619",
+      "to": "PAN-6523",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.8
     },
     {
       "from": "PAN-750",

@@ -54,7 +54,7 @@ function formatPsi(value: number | null | undefined): string {
  * gates nothing; the dispatch doors read CPU pressure directly (stateless
  * assessCpuPressure). The activity-feed text used to imply otherwise.
  */
-const GOVERNOR_SCOPE = 'The governor itself only reports. CPU pressure also refuses new lane launches (unless --force), warns before an agent start, and — only when resources.governor_cpu_hold_dispatch is on — holds Flywheel-started agents. Conversations, operator pan start, and dashboard Start are never blocked.';
+const GOVERNOR_SCOPE = 'The governor itself only reports. CPU pressure adds a warning to a new lane launch and before an agent start, and — only when resources.governor_cpu_hold_dispatch is on — holds Flywheel-started agents. Lane launches, conversations, operator pan start, and dashboard Start are never refused for CPU pressure.';
 
 const CALIBRATION_LOG_INTERVAL_MS = 5 * 60_000;
 

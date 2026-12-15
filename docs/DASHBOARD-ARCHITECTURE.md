@@ -1569,7 +1569,7 @@ and tells a dead dashboard from a starved one.
   the spawn, not from when `pan restart` finished its own health wait. A first healthy
   answer does not end this hold, because the successor's boot work starts
   after it. Second, while host CPU is saturated (`assessCpuPressure`, the same
-  `resources.governor_cpu_psi_hold_avg60` threshold the lane door uses), the
+  `resources.governor_cpu_psi_hold_avg60` threshold the lane warning uses), the
   watchdog logs the dashboard as starved and waits until the timeout streak
   has lasted `OVERDECK_SUPERVISOR_STARVED_MAX_MS` (15 min). A pressure reading
   that fails counts as not saturated.
@@ -3562,6 +3562,25 @@ root pads `env(safe-area-inset-top)`.
 - **Width.** 264 px by default. Dragging the right edge resizes it between 240
   and 640 px. The width persists in `localStorage` key
   `overdeck.ui.leftColumnWidth`.
+- **Navigation height.** Drag the top divider to resize the navigation menu
+  and New conversation button together. They scroll below the fixed project
+  switcher. `overdeck.ui.leftColumnTopHeight` stores a maximum height in pixels,
+  from 40 px up to the content's natural height. Reaching that height clears
+  the key. The lists keep at least 160 px when the window shrinks.
+- **Conversation list height.** Drag the divider between Conversations and
+  Issues to set `overdeck.ui.leftColumnListsSplit` to 15–85% of the lists area.
+  Issues and Workspaces share a separate scrolling pane. By default,
+  Conversations takes its natural height up to 60% of the area, plus any
+  space the lower pane leaves unused. A `ResizeObserver` measures the lower
+  pane's content so collapsing Issues frees space for Conversations.
+- **Controls.** Both horizontal dividers save their positions in
+  `localStorage`. Double-click either divider to clear its key and restore
+  its default. With the divider focused, the Up and Down arrow keys move it
+  by 16 px for navigation or 5 percentage points for Conversations.
+  Project and No project decks show both dividers. All projects shows only
+  the top divider and gives Conversations the full lists area. The collapsed
+  rail, drawer and initial view with no selection hide both dividers.
+  A hidden divider ignores its saved position.
 - **Collapsed.** `[` (shortcut `frame.collapse`) toggles a 48 px strip: the
   project mark (opens the switcher menu), nav icons with titles, a `+` New
   conversation icon and the footer icons, with no lists. The state persists in
@@ -3658,9 +3677,9 @@ Top to bottom:
    whether this is a source checkout), **Rebuild** (source checkout only), the
    freshness indicator, and `?` for the shortcuts sheet.
 
-Conversations, Issues and Workspaces share one scroll area. With no project
-selected, that area shows "Pick a project to see its conversations and issues"
-instead. In the collapsed strip it is not rendered.
+Conversations scrolls separately from Issues and Workspaces. With no project
+selected, the lists area shows "Pick a project to see its conversations and
+issues" instead. The collapsed strip hides the lists.
 
 ### Deck controller modules
 
@@ -4239,10 +4258,9 @@ Pipeline row scanned the whole store, and long lists mounted every row. PRD:
   header and item rows; the Pipeline keeps its phase headers sticky with a
   `rangeExtractor` that always includes the header of the phase at
   `rangeStart`, and Kanban columns over 25 cards keep the dragged card in
-  range. A list that grows with its content and scrolls inside a shared
-  ancestor (`ConversationList` in the left column) passes
-  `findScrollParent(list)` as the scroll element and the list itself as
-  `getListElement`, so offsets are measured from the list's own top.
+  range. For `ConversationList`, `findScrollParent(list)` finds the
+  Conversations pane. Its header and controls scroll with the rows, so
+  `getListElement` returns the list itself to measure offsets from its top.
   Virtualized today: the Kanban all, backlog and canceled lists, flat Kanban
   columns over 25 cards, the Pipeline, the ActivityPanel streams and the
   ConversationList. Since PAN-6485 an expanded group's nested child and lane
