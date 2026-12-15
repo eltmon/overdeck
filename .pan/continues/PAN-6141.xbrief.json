@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6141",
   "created": "2026-12-15T23:04:03.872Z",
-  "updated": "2026-12-15T23:14:26.323Z",
+  "updated": "2026-12-15T23:18:17.676Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -45,9 +45,10 @@
       "doneAt": "2026-12-15T23:14:26.323Z"
     },
     "install-host-base": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6141",
-      "claimedAt": "2026-12-15T23:13:46.466Z"
+      "claimedAt": "2026-12-15T23:13:46.466Z",
+      "doneAt": "2026-12-15T23:18:17.676Z"
     },
     "slack-env-config.ac1": {
       "status": "completed",
@@ -60,6 +61,14 @@
     "slack-env-config.ac3": {
       "status": "completed",
       "doneAt": "2026-12-15T23:14:26.323Z"
+    },
+    "install-host-base.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:18:17.676Z"
+    },
+    "install-host-base.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:18:17.676Z"
     }
   }
 }
