@@ -68,7 +68,7 @@ export async function runTriggersAdd(name: string, options: TriggersAddOptions):
   const requested = options.conversation !== undefined
     ? { kind: 'conversation', conversation: options.conversation }
     : { kind: 'project', projectKey: options.project, model: options.model, harness: options.harness, effort: options.effort };
-  const resolved = setup.resolveTriggerTarget(requested);
+  const resolved = await setup.resolveTriggerTarget(requested);
   if (!resolved.ok) return fail(resolved.error);
   if (options.inbox) return addWithInbox(name, requested, template, options);
 

@@ -81,7 +81,7 @@ export async function createTriggerFromBody(
   body: Record<string, unknown>,
   directory: InboxDirectoryPort | null,
 ): Promise<{ status: number; json: Record<string, unknown> }> {
-  const resolved = resolveTriggerTarget(body.target);
+  const resolved = await resolveTriggerTarget(body.target);
   if (!resolved.ok) return { status: 400, json: { error: resolved.error } };
   if (body.inbox !== undefined && typeof body.inbox !== 'boolean') return { status: 400, json: { error: 'inbox must be a boolean' } };
   let created: Awaited<ReturnType<typeof createTrigger>>;

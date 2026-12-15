@@ -168,3 +168,63 @@ describe('trigger inbox (PAN-2356 WI-20)', () => {
     expect(created.trigger.id).toMatch(/^trg_/);
   });
 });
+
+describe('jira trigger targets (PAN-6508)', () => {
+  const JIRA = { kind: 'jira', projectKey: 'web', startLabel: 'overdeck', allowedActors: [{ id: 'acc-1', name: 'Dana' }] } as const;
+
+  it('stores a Jira target with no template and no signature check', async () => {
+    const created = await createTrigger({ name: 'web-jira', target: { ...JIRA, allowedActors: [...JIRA.allowedActors] } });
+    expect(created.trigger.target).toEqual(JIRA);
+    expect(created.generatedSigningSecret).toBeNull();
+    const [stored] = await listTriggers();
+    expect(stored).toMatchObject({ target: JIRA, template: null, verify: 'none', signingSecret: null });
+  });
+
+  it('refuses a Jira target with a signature check or a template and leaves triggers.json unchanged', async () => {
+    await createTrigger({ name: 'first', target: { kind: 'conversation', conversation: '20261101-0001' } });
+    const before = await readFile(triggersPath(), 'utf8');
+    const target = { ...JIRA, allowedActors: [...JIRA.allowedActors] };
+
+    for (const extra of [{ verify: 'github' as const }, { verify: 'stripe' as const }, { template: 'Do {{body}}' }, { signingSecret: 'abcdefgh12' }]) {
+      await expect(createTrigger({ name: 'web-jira', target, ...extra })).rejects.toThrow('A Jira trigger takes no prompt template and no signature check');
+    }
+    expect(await readFile(triggersPath(), 'utf8')).toBe(before);
+  });
+
+  it('refuses a Jira target with no allowed people, too many, or a start label with a space', async () => {
+    const tooMany = Array.from({ length: 51 }, (_, index) => ({ id: `acc-${index}`, name: `P${index}` }));
+    await expect(createTrigger({ name: 'j', target: { ...JIRA, allowedActors: [] } })).rejects.toThrow('1-50 allowed Jira users');
+    await expect(createTrigger({ name: 'j', target: { ...JIRA, allowedActors: tooMany } })).rejects.toThrow('1-50 allowed Jira users');
+    await expect(createTrigger({ name: 'j', target: { ...JIRA, allowedActors: [{ id: ' ', name: 'x' }] } })).rejects.toThrow('needs an id');
+    await expect(createTrigger({ name: 'j', target: { ...JIRA, allowedActors: [...JIRA.allowedActors], startLabel: 'two words' } })).rejects.toThrow('one word');
+    await expect(listTriggers()).resolves.toEqual([]);
+  });
+
+  it('lists a file of conversation and project triggers exactly as written before Jira targets existed', async () => {
+    const records = [
+      {
+        id: 'trg_0123456789ab',
+        name: 'ci',
+        secretHash: 'a'.repeat(64),
+        target: { kind: 'conversation', conversation: '20261101-0001' },
+        template: null,
+        verify: 'github',
+        signingSecret: 'abcdefgh12',
+        createdAt: '2026-10-01T00:00:00.000Z',
+      },
+      {
+        id: 'trg_0123456789ac',
+        name: 'deploys',
+        secretHash: 'b'.repeat(64),
+        target: { kind: 'project', projectKey: 'overdeck', model: 'claude-opus-5-5' },
+        template: 'Deploy: {{body}}',
+        verify: 'none',
+        signingSecret: null,
+        createdAt: '2026-10-02T00:00:00.000Z',
+        inbox: { id: 'ib_0123456789abcdef', createdAt: '2026-10-02T00:00:00.000Z' },
+      },
+    ];
+    await writeFile(triggersPath(), JSON.stringify({ v: 1, triggers: records }));
+    await expect(listTriggers()).resolves.toEqual(records);
+  });
+});
