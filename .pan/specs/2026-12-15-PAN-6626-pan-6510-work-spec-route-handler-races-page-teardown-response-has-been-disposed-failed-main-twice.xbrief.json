@@ -4,17 +4,17 @@
     "created": "2026-12-15T20:34:01Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6626: pan-6510-work.spec route handler races page teardown ('Response has been disposed'); failed main twice",
-    "updated": "2026-12-15T20:46:06.046Z"
+    "updated": "2026-12-15T20:54:42.435Z"
   },
   "plan": {
     "id": "pan-6626",
     "title": "pan-6510-work.spec route handler races page teardown ('Response has been disposed'); failed main twice",
-    "status": "proposed",
+    "status": "running",
     "uid": "305c5573-f189-48d9-af98-3e940b5515f8",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-15T20:34:01Z",
-    "updated": "2026-12-15T20:46:06.046Z",
+    "updated": "2026-12-15T20:54:42.435Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6626",
@@ -773,5 +773,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
