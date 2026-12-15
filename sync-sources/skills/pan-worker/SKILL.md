@@ -67,6 +67,16 @@ pan worker list --parent conv-orchestrator --json
 `--name`, `--detach`, `--timeout <seconds>`, `--stop-after-report`, `--machine <label|auto>`,
 `--needs <tags>`, `--push-first`, `--ignore-unpushed`.
 
+- **Model choice.** With `--harness`, Overdeck keeps the normal `roles.worker.model` pick if it fits.
+  Otherwise it picks from compatible entries by weight. If none fit, pass a compatible `--model`.
+  Overdeck rejects an incompatible provider before creating the worker.
+- **Failed Codex turn.** If the worker's own app-server turn fails before it reports, the worker
+  records a `failed` report and stops. Both `run` and `wait` exit 4. Use `pan tell` to resume the
+  same thread or start another worker with `--model` to change models.
+- **Codex commits.** In Workspace and Auto-review, a writable worker can commit without approval only
+  in a linked worktree or a subdirectory of one. Standalone repositories keep `.git` read-only.
+  Workers get no network access, and `--read-only` gets no extra Git write access. With isolation
+  off, Full access removes those sandbox limits even for `--read-only` workers.
 - **Primary checkout refusal.** A read-write worker's `--cwd` that resolves (symlinks followed) to a
   project's primary checkout is refused with `--cwd <path> is the primary checkout of <project>; use a
   worktree`. `--read-only` workers are not checked.
