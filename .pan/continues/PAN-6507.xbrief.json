@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6507",
   "created": "2026-12-15T14:16:47.223Z",
-  "updated": "2026-12-15T14:36:04.428Z",
+  "updated": "2026-12-15T14:36:05.674Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "shared-agents.ac3": {
       "status": "completed",
       "doneAt": "2026-12-15T14:36:04.427Z"
+    },
+    "run-store": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6507",
+      "claimedAt": "2026-12-15T14:36:05.673Z"
     }
   }
 }
