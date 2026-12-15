@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6595",
   "created": "2026-12-15T14:21:11.313Z",
-  "updated": "2026-12-15T14:36:27.054Z",
+  "updated": "2026-12-15T14:43:53.266Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,30 @@
       "doneAt": "2026-12-15T14:36:18.615Z"
     },
     "worker-turn-failure": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6595",
-      "claimedAt": "2026-12-15T14:36:27.054Z"
+      "claimedAt": "2026-12-15T14:36:27.054Z",
+      "doneAt": "2026-12-15T14:43:53.266Z"
+    },
+    "worker-turn-failure.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:43:53.266Z"
+    },
+    "worker-turn-failure.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:43:53.266Z"
+    },
+    "worker-turn-failure.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:43:53.266Z"
+    },
+    "worker-turn-failure.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:43:53.266Z"
+    },
+    "worker-turn-failure.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:43:53.266Z"
     }
   }
 }
