@@ -7,7 +7,8 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { decodeDelegation, type DerivedIssueState } from '@overdeck/contracts';
 
 import type { RallyArtifact, RallyArtifactResolution, RallyPost } from '../../../../lib/tracker/rally-discussion.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
@@ -25,6 +26,7 @@ import {
 } from '../factory-rally.js';
 import { IntegrationLedgerStore } from '../integration-ledger.js';
 import { RallyDelegationStore } from '../rally-delegations.js';
+import { startRallyDelegation, type RallyDelegationService } from '../rally-delegation-service.js';
 
 const NOW = Date.UTC(2026, 12 - 1, 15, 12, 0, 0);
 const WORKSPACE = '12345';
@@ -468,5 +470,165 @@ describe('receiveRallyPost (PAN-6509 WI-7)', () => {
     expect(h.rally.posts).toEqual([]);
     expect(h.logs).toContain('[rally-delegation] 900 reply_failed');
     expect(await receiveRallyPost(post('900', US100), CONTEXT, h.deps)).toBe('ignored');
+  });
+});
+
+describe('Rally delegation end to end (PAN-6509 WI-10)', () => {
+  let dir: string;
+  let h: Harness;
+  let delegation: boolean;
+  let derived: Map<string, DerivedIssueState>;
+  let service: RallyDelegationService | null;
+
+  /** The service around the harness: one tick reads `h.rally.feed`; nothing but `tick()` runs it. */
+  function start(ledger: Harness['deps']['ledger'] = h.ledger): RallyDelegationService {
+    const { port: _port, store: _store, ledger: _ledger, allowedUsers: _allowed, now: _now, log: _log, ...handler } = h.deps;
+    service = startRallyDelegation({
+      ledger,
+      store: h.store,
+      settings: async () => ({ delegation, allowedUsers: h.allowed }),
+      rallyConfig: () => ({ apiKey: 'key', workspace: `/workspace/${WORKSPACE}` }),
+      port: () => h.rally,
+      derivedState: (issueId) => derived.get(issueId) ?? null,
+      handler,
+      now: () => h.now,
+      log: (line) => h.logs.push(line),
+    });
+    return service;
+  }
+
+  /** The first tick after turning delegation on only starts the cursor. */
+  async function turnOn(svc: RallyDelegationService): Promise<void> {
+    await svc.tick();
+    h.now += 60_000;
+  }
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    dir = await mkdtemp(join(tmpdir(), 'pan-6509-e2e-'));
+    h = harness(dir);
+    delegation = true;
+    derived = new Map();
+    service = null;
+  });
+  afterEach(async () => {
+    service?.stop();
+    vi.useRealTimers();
+    for (const launch of h.launches) launch.done.resolve();
+    await h.idle();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('rally preserves state on refusal or retry', async () => {
+    // (a) The ledger write fails once: nothing launches or replies; the next tick acts once.
+    let failApply = true;
+    const flakyLedger: Harness['deps']['ledger'] = {
+      apply: (result, now) => {
+        if (failApply) {
+          failApply = false;
+          return Promise.reject(new Error('disk full'));
+        }
+        return h.ledger.apply(result, now);
+      },
+      release: (key) => h.ledger.release(key),
+      snapshot: () => h.ledger.snapshot(),
+    };
+    const svc = start(flakyLedger);
+    await turnOn(svc);
+    h.rally.feed = [post('900', US100, { createdAt: h.now - 1000 })];
+    await svc.tick();
+    expect(h.launches).toEqual([]);
+    expect(h.rally.posts).toEqual([]);
+    expect(h.logs).toContain('[rally-delegation] 900 ledger_failed');
+    h.now += 60_000;
+    await svc.tick();
+    await svc.tick();
+    expect(h.launches.map((launch) => launch.args)).toEqual([['start', 'US100', '--plan', 'auto']]);
+    expect(h.rally.posts.map(({ artifactRef, html }) => ({ artifactRef, html }))).toEqual([
+      { artifactRef: US100.ref, html: rallyReplyText('started', 'US100', url('US100'), 'Web <App>') },
+    ]);
+
+    // (d) Overdeck's own posts, read back, cause nothing; one even begins like a command.
+    const own = h.rally.posts[0]!;
+    h.rally.feed.push({ id: own.id, text: own.html.replace(/<[^>]*>/g, ''), createdAt: h.now - 500, userId: '501', artifactRef: US100.ref });
+    h.rally.feed.push({ id: own.id, text: '@overdeck start', createdAt: h.now - 400, userId: '501', artifactRef: US100.ref });
+    h.now += 60_000;
+    await svc.tick();
+    expect(h.launches).toHaveLength(1);
+    expect(h.rally.posts).toHaveLength(1);
+
+    // (f) Once US100 is merged, exactly one result goes to its artifact ref over three ticks.
+    const pr = { url: 'https://github.com/acme/web/pull/12', number: 12, reviewState: 'approved', checks: 'green', mergeable: true } as const;
+    derived.set('US100', { issueId: 'US100', state: 'in-review', pr } as DerivedIssueState);
+    await svc.tick();
+    derived.set('US100', { issueId: 'US100', state: 'merged', pr: { ...pr, merged: true } } as DerivedIssueState);
+    for (let i = 0; i < 3; i += 1) {
+      h.now += 60_000;
+      await svc.tick();
+    }
+    const results = h.rally.posts.filter((item) => item.html.includes('is merged'));
+    expect(results.map(({ artifactRef, html }) => ({ artifactRef, html }))).toEqual([
+      { artifactRef: US100.ref, html: 'US100 is done. <a href="https://github.com/acme/web/pull/12">Pull request #12</a> is merged.' },
+    ]);
+    expect(await h.store.run('US100')).toMatchObject({ state: 'finished' });
+  });
+
+  it('answers an unproven author once with the dashboard link and starts nothing', async () => {
+    // (b)
+    h.rally.serverSetAuthor = false;
+    const svc = start();
+    await turnOn(svc);
+    h.rally.feed = [post('900', US100, { createdAt: h.now - 1000 })];
+    await svc.tick();
+    h.now += 60_000;
+    await svc.tick();
+    expect(h.launches).toEqual([]);
+    expect(await h.store.activeRuns()).toEqual([]);
+    expect(h.rally.posts.map(({ artifactRef, html }) => ({ artifactRef, html }))).toEqual([
+      { artifactRef: US100.ref, html: rallyReplyText('identity_unproven', 'US100', url('US100')) },
+    ]);
+    expect(h.rally.posts[0]!.html).toContain(`<a href="${url('US100')}">Open US100 in Overdeck</a>`);
+  });
+
+  it('touches nothing without opt-in (control)', async () => {
+    // (c)
+    delegation = false;
+    h.rally.feed = [post('900', US100, { createdAt: h.now - 1000 })];
+    const svc = start();
+    for (let i = 0; i < 3; i += 1) {
+      await svc.tick();
+      h.now += 60_000;
+    }
+    expect(h.rally.calls).toEqual([]);
+    expect(h.launches).toEqual([]);
+    expect(await h.store.activeRuns()).toEqual([]);
+    await expect(h.store.cursor()).resolves.toBeNull();
+    expect((await h.ledger.snapshot()).ledger.seen).toEqual({});
+  });
+
+  it('keeps a Slack request through the same ledger apart from Rally', async () => {
+    // (e) The Slack contract fixture: a mention linking acme/web#42.
+    const slackBody = {
+      type: 'event_callback',
+      team_id: 'T1',
+      api_app_id: 'A1',
+      event_id: 'Ev1',
+      event_time: 1_700_000_000,
+      event: { type: 'app_mention', user: 'U1', channel: 'C1', ts: '1700000000.000100', text: '<@UAPP> please fix <https://github.com/acme/web/issues/42|acme/web#42>' },
+    };
+    const slack = decodeDelegation(
+      { v: 2, eventId: '0f8fad5b-d9cb-469f-a165-70867728950e', provider: 'slack', installationId: 'T1', receivedAt: h.now, actorId: 'U1', body: JSON.stringify(slackBody) },
+      { provider: 'slack', installationId: 'T1', capabilities: { start: true } },
+    );
+    const svc = start();
+    await turnOn(svc);
+    const effects = await h.ledger.apply(slack, h.now);
+    expect(effects).toHaveLength(1);
+    expect(effects[0]).toMatchObject({ kind: 'run', command: { provider: 'slack', action: 'start', subject: { tracker: 'github', ref: 'acme/web#42' } } });
+    await svc.tick();
+    expect(h.launches).toEqual([]);
+    expect(await h.store.activeRuns()).toEqual([]);
+    expect(h.rally.posts).toEqual([]);
+    expect(Object.keys((await h.ledger.snapshot()).ledger.seen)).toEqual(['slack:T1:Ev1']);
   });
 });
