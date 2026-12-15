@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6596",
   "created": "2026-12-15T04:25:06.512Z",
-  "updated": "2026-12-15T04:25:56.442Z",
+  "updated": "2026-12-15T04:26:24.969Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "vendor-okf-v0-2-0.ac3": {
       "status": "completed",
       "doneAt": "2026-12-15T04:25:56.442Z"
+    },
+    "okf-cli-ship-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6596",
+      "claimedAt": "2026-12-15T04:26:24.969Z"
     }
   }
 }
