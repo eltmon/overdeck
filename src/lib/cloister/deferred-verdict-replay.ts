@@ -56,6 +56,10 @@ export function deferredVerdictReplayEnv(callerId: string | null, base: NodeJS.P
     delete env.OVERDECK_ISSUE_ID;
     delete env.OVERDECK_SESSION_TYPE;
   }
+  // PAN-6464: a replay that met a `pending` CodeRabbit status would otherwise exit
+  // VERDICT_HELD_EXIT_CODE, journal review.verdict-replay-gave-up, and lose a verdict
+  // the reviewer already gave. The verdict was already held once, dispatched normally.
+  env.OVERDECK_VERDICT_REPLAY = '1';
   return env;
 }
 

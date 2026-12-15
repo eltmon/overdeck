@@ -23,6 +23,7 @@ const {
   lastPipelineEntry,
   lastPipelineStep,
   openStackReclaim,
+  pipelineRunInFlight,
   reclaimRestoresOnTurn,
   reclaimedInEpisode,
   pipelineJournalPath,
@@ -280,10 +281,51 @@ describe('journal read cache (PAN-6441 FR-2)', () => {
 });
 
 describe('isPipelineStepEntry (PAN-6144)', () => {
-  it('is false for stack.reclaimed and planning.finalized, true for review.dispatched', () => {
+  it('is false for stack.reclaimed, planning.finalized and feedback.held, true for review.dispatched', () => {
     expect(isPipelineStepEntry({ type: 'stack.reclaimed' })).toBe(false);
     expect(isPipelineStepEntry({ type: 'planning.finalized' })).toBe(false);
+    expect(isPipelineStepEntry({ type: 'feedback.held' })).toBe(false);
     expect(isPipelineStepEntry({ type: 'review.dispatched' })).toBe(true);
+  });
+});
+
+describe('pipelineRunInFlight (PAN-6464)', () => {
+  it('does not expire a verification pass on age, CI failure or unrelated delivery', () => {
+    const entries = [{ at: '2026-12-15T11:50:00.000Z', type: 'verification.passed' as const, issueId: 'PAN-1' }];
+    expect(pipelineRunInFlight(entries)).toBe(true);
+    const at = '2026-12-15T12:36:00.000Z';
+    expect(pipelineRunInFlight([...entries,
+      { issueId: 'PAN-1', at, type: 'verification.failed', data: { via: 'ci' } },
+      { issueId: 'PAN-1', at, type: 'feedback.delivered' },
+    ])).toBe(true);
+  });
+
+  it('respects a quick dispatch after an older terminal outcome until the next verdict', () => {
+    const entries = [{ at: '2026-12-15T11:50:00.000Z', type: 'review.verdict' as const, issueId: 'PAN-1' }];
+    const dispatched = '2026-12-15T12:00:00.000Z';
+    expect(pipelineRunInFlight(entries, dispatched)).toBe(true);
+    entries.push({ ...entries[0], at: '2026-12-15T12:36:00.000Z' });
+    expect(pipelineRunInFlight(entries, dispatched)).toBe(false);
+  });
+
+  it('is true for a review.verdict-deferred tail and false for review.verdict, verification.failed and review.halted', () => {
+    const at = '2026-12-15T11:59:00.000Z';
+    expect(pipelineRunInFlight([{ at, type: 'review.verdict-deferred', issueId: 'PAN-1' }])).toBe(true);
+    expect(pipelineRunInFlight([{ at, type: 'review.verdict', issueId: 'PAN-1' }])).toBe(false);
+    expect(pipelineRunInFlight([{ at, type: 'verification.failed', issueId: 'PAN-1' }])).toBe(false);
+    expect(pipelineRunInFlight([{ at, type: 'review.halted', issueId: 'PAN-1' }])).toBe(false);
+  });
+
+  it('skips a trailing feedback.held and decides from the review.dispatched entry beneath it', () => {
+    const entries = [
+      { at: '2026-12-15T11:59:00.000Z', type: 'review.dispatched' as const, issueId: 'PAN-1' },
+      { at: '2026-12-15T11:59:30.000Z', type: 'feedback.held' as const, issueId: 'PAN-1' },
+    ];
+    expect(pipelineRunInFlight(entries)).toBe(true);
+  });
+
+  it('is false with no entries', () => {
+    expect(pipelineRunInFlight([])).toBe(false);
   });
 });
 

@@ -47,11 +47,15 @@ export async function spawnDeferredSync(config: {
  * this BEFORE it starts the dashboard, so the dashboard's pane inventory finds
  * a server at boot (review finding 8). `pan sync --if-changed` returns before
  * any step when its inputs are unchanged, so this cannot be left to it. Never
- * installs, updates, or restarts anything.
+ * installs, updates, or restarts anything: the dashboard installs a missing
+ * Herdr when it starts (PAN-6557). `host` describes that dashboard process.
  */
-export async function ensureHerdrBeforeDashboard(): Promise<void> {
+export async function ensureHerdrBeforeDashboard(
+  host: { readonly uid: number | undefined; readonly env: NodeJS.ProcessEnv } = { uid: process.getuid?.(), env: process.env },
+): Promise<void> {
   try {
     const { ensureHerdr, isHerdrSetupSkipped } = await import('../lib/herdr-setup/ensure.js');
+    const { herdrAutoInstallAllowed } = await import('../lib/setup-installer.js');
     const { HERDR_DOWN_HINT } = await import('./herdr-report.js');
     const herdr = await ensureHerdr({ mode: 'up' });
     if (isHerdrSetupSkipped(herdr)) {
@@ -59,6 +63,8 @@ export async function ensureHerdrBeforeDashboard(): Promise<void> {
     } else if (herdr.server.running) {
       console.log(chalk.green(`✓ Herdr session server '${herdr.session}' running (${herdr.server.managedBy ?? 'unknown'})`));
       for (const warning of herdr.warnings) console.log(chalk.dim(`  ⚠ ${warning}`));
+    } else if (herdr.binary?.action === 'missing' && herdrAutoInstallAllowed({ session: herdr.session, ...host })) {
+      console.log(chalk.dim('Herdr is not installed yet; the dashboard installs it when it starts.'));
     } else {
       const state = herdr.server.stateUnknown ? 'state unknown' : 'not running';
       console.log(chalk.yellow(`⚠ Herdr session server ${state}: ${herdr.server.reason ?? 'unknown reason'}`));

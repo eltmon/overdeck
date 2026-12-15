@@ -155,6 +155,32 @@ export function parseCodeRabbitComment(body: string): { severity?: string; title
 /** Runs `gh` with argv; resolves stdout. */
 export type GhRunner = (args: string[]) => Promise<string>;
 
+function jsonLines<T>(stdout: string): T[] {
+  return stdout.split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line) as T);
+}
+
+interface CodeRabbitCommentRow {
+  id?: number;
+  in_reply_to_id?: number | null;
+  body?: string | null;
+  path?: string;
+  line?: number | null;
+  original_line?: number | null;
+  html_url?: string;
+}
+
+/** A PR comment row (as read by `fetchCodeRabbitReviewThreads`/`fetchCodeRabbitHeadThreads`) to a thread. */
+function toThread(row: CodeRabbitCommentRow): CodeRabbitThread {
+  const line = row.line ?? row.original_line;
+  return {
+    id: row.id as number,
+    ...(row.path ? { path: row.path } : {}),
+    ...(typeof line === 'number' ? { line } : {}),
+    ...parseCodeRabbitComment(row.body ?? ''),
+    ...(row.html_url ? { url: row.html_url } : {}),
+  };
+}
+
 /**
  * The top-level inline threads of one CodeRabbit review: replies are left
  * out. An empty array means the review has no inline findings (a summary
@@ -174,31 +200,48 @@ export async function fetchCodeRabbitReviewThreads(
     'api', '--paginate', `repos/${repo}/pulls/${prNumber}/comments?per_page=100`,
     '--jq', `.[] | select(.pull_request_review_id == ${reviewId}) | {id, in_reply_to_id, body, path, line, original_line, html_url}`,
   ]);
-  const rows = stdout.split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line) as {
-    id?: number;
-    in_reply_to_id?: number | null;
-    body?: string | null;
-    path?: string;
-    line?: number | null;
-    original_line?: number | null;
-    html_url?: string;
-  });
+  const rows = jsonLines<CodeRabbitCommentRow>(stdout);
   return rows
     .filter((row) => typeof row.id === 'number' && row.in_reply_to_id == null)
-    .map((row) => {
-      const line = row.line ?? row.original_line;
-      return {
-        id: row.id as number,
-        ...(row.path ? { path: row.path } : {}),
-        ...(typeof line === 'number' ? { line } : {}),
-        ...parseCodeRabbitComment(row.body ?? ''),
-        ...(row.html_url ? { url: row.html_url } : {}),
-      };
-    });
+    .map(toThread);
 }
 
-function jsonLines<T>(stdout: string): T[] {
-  return stdout.split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line) as T);
+/** `not-reviewed`: CodeRabbit answered without reviewing (rate limited, skipped, failed). */
+export type CodeRabbitHeadStatus = 'absent' | 'pending' | 'completed' | 'not-reviewed';
+
+/**
+ * PAN-6464: CodeRabbit's state on one head, read from its commit status
+ * (context `CodeRabbit`). The combined-status endpoint returns only the
+ * newest status per context, so no history-walking is needed.
+ */
+export async function fetchCodeRabbitHeadStatus(repo: string, headSha: string, gh: GhRunner): Promise<CodeRabbitHeadStatus> {
+  const stdout = await gh([
+    'api', `repos/${repo}/commits/${headSha}/status?per_page=100`,
+    '--jq', '[.statuses[] | select(.context == "CodeRabbit")][0] // empty | {state, description}',
+  ]);
+  if (!stdout.trim()) return 'absent';
+  const row = JSON.parse(stdout) as { state?: string; description?: string | null };
+  if (row.state === 'pending') return 'pending';
+  return row.state === 'success' && /^review completed/i.test(row.description ?? '') ? 'completed' : 'not-reviewed';
+}
+
+/**
+ * PAN-6464: the top-level inline threads CodeRabbit posted on exactly this
+ * head. Filtered by `original_commit_id`, not `commit_id`: GitHub moves
+ * `commit_id` forward on later pushes (seen on #6463), but `original_commit_id`
+ * stays the head the comment was posted against.
+ */
+export async function fetchCodeRabbitHeadThreads(
+  repo: string,
+  prNumber: number,
+  headSha: string,
+  gh: GhRunner,
+): Promise<CodeRabbitThread[]> {
+  const stdout = await gh([
+    'api', '--paginate', `repos/${repo}/pulls/${prNumber}/comments?per_page=100`,
+    '--jq', `.[] | select(.user.login == "${CODERABBIT_BOT_LOGIN}" and .in_reply_to_id == null and .original_commit_id == "${headSha}") | {id, body, path, line, original_line, html_url}`,
+  ]);
+  return jsonLines<CodeRabbitCommentRow>(stdout).map(toThread);
 }
 
 async function fetchLaterCommits(repo: string, prNumber: number, since: string, gh: GhRunner): Promise<SettlementCommit[]> {

@@ -1,5 +1,6 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { workerFactsPath } from '../agents/worker/ids.js';
 import { GIT_COMMON_WRITABLE_ENTRIES } from './policy.js';
 
 /**
@@ -57,6 +58,31 @@ export function codexBranchPushSandbox(role: string | undefined, sandboxMode: Co
     for (const root of linkedWorktreeGitRoots(checkout)) writableRoots.add(root);
   }
   return { networkAccess: true, writableRoots: [...writableRoots] };
+}
+
+/** On first launch the guard mode is known. On resume only explicit writable facts count. */
+export function workerMayCommit(agentId: string, gitGuardMode?: 'default' | 'read-only'): boolean {
+  if (gitGuardMode !== undefined) return gitGuardMode === 'default';
+  try {
+    return JSON.parse(readFileSync(workerFactsPath(agentId), 'utf8'))?.readOnly === false;
+  } catch {
+    return false;
+  }
+}
+
+/** Workers can commit in linked worktrees without gaining network access (PAN-6595). */
+export function codexWorkerCommitSandbox(
+  sandboxMode: CodexLaunchPermissions['sandboxMode'],
+  cwd: string | undefined,
+): CodexSandboxWorkspaceWrite | undefined {
+  if (sandboxMode !== 'workspace-write' || !cwd) return undefined;
+  // Stop at the nearest repository, even when its .git is a standalone directory.
+  let checkout = resolve(cwd);
+  while (!existsSync(join(checkout, '.git')) && dirname(checkout) !== checkout) {
+    checkout = dirname(checkout);
+  }
+  const roots = new Set([checkout, ...childDirectories(cwd)].flatMap(linkedWorktreeGitRoots));
+  return roots.size ? { networkAccess: false, writableRoots: [...roots] } : undefined;
 }
 
 /** A polyrepo workspace holds one linked worktree per child repository. */
