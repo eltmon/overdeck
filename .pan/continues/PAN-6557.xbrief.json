@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6557",
   "created": "2026-12-15T14:15:56.745Z",
-  "updated": "2026-12-15T14:20:03.191Z",
+  "updated": "2026-12-15T14:20:04.450Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,6 +58,11 @@
     "herdr-server-env.ac2": {
       "status": "completed",
       "doneAt": "2026-12-15T14:20:03.191Z"
+    },
+    "setup-installer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6557",
+      "claimedAt": "2026-12-15T14:20:04.450Z"
     }
   }
 }
