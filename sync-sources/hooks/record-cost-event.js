@@ -36491,23 +36491,78 @@ function normalizeComputerUseConfig(raw, current) {
 }
 //#endregion
 //#region ../../src/lib/config-yaml/integrations.ts
-const DEFAULT_NORMALIZED_INTEGRATIONS = { linear: { delegation: false } };
-/** Fold one layer; a non-mapping block or a non-boolean `delegation` throws at load, like `computer_use`. */
-function normalizeIntegrationsConfig(raw, current) {
-	if (raw === null || raw === void 0) return current;
-	if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("config.yaml: integrations must be a mapping");
-	const linear = raw.linear;
-	if (linear === null || linear === void 0) return current;
-	if (typeof linear !== "object" || Array.isArray(linear)) throw new Error("config.yaml: integrations.linear must be a mapping");
-	if (linear.delegation === void 0) return current;
-	if (typeof linear.delegation !== "boolean") throw new Error(`config.yaml: integrations.linear.delegation must be true or false (got: ${String(linear.delegation)})`);
+const DEFAULT_NORMALIZED_INTEGRATIONS = {
+	linear: { delegation: false },
+	rally: {
+		delegation: false,
+		allowedUsers: []
+	}
+};
+/** A copy of `config` that shares no array with it (defaults and merges must not alias the default list). */
+function cloneIntegrationsConfig(config) {
 	return {
-		...current,
-		linear: {
-			...current.linear,
-			delegation: linear.delegation
+		linear: { ...config.linear },
+		rally: {
+			...config.rally,
+			allowedUsers: [...config.rally.allowedUsers]
 		}
 	};
+}
+function isMapping$2(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function delegationOf(value, key) {
+	if (typeof value !== "boolean") throw new Error(`config.yaml: ${key} must be true or false (got: ${String(value)})`);
+	return value;
+}
+/** Rally user ObjectIDs: positive safe integers or digit strings, stored as strings without duplicates. */
+function allowedUsersOf(value) {
+	const key = "integrations.rally.allowed_users";
+	if (!Array.isArray(value)) throw new Error(`config.yaml: ${key} must be a list of Rally user ObjectIDs`);
+	const ids = [];
+	for (const entry of value) {
+		let id = null;
+		if (typeof entry === "number" && Number.isSafeInteger(entry) && entry > 0) id = String(entry);
+		else if (typeof entry === "string" && /^\d+$/.test(entry.trim()) && /[1-9]/.test(entry)) id = entry.trim().replace(/^0+/, "");
+		if (id === null) throw new Error(`config.yaml: ${key} must be a list of Rally user ObjectIDs (got: ${String(entry)})`);
+		if (!ids.includes(id)) ids.push(id);
+	}
+	return ids;
+}
+/** Fold one layer; `linear` and `rally` fold independently. A bad value throws at load, naming the key. */
+function normalizeIntegrationsConfig(raw, current) {
+	if (raw === null || raw === void 0) return current;
+	if (!isMapping$2(raw)) throw new Error("config.yaml: integrations must be a mapping");
+	let next = current;
+	const linear = raw["linear"];
+	if (linear !== null && linear !== void 0) {
+		if (!isMapping$2(linear)) throw new Error("config.yaml: integrations.linear must be a mapping");
+		if (linear["delegation"] !== void 0) next = {
+			...next,
+			linear: {
+				...next.linear,
+				delegation: delegationOf(linear["delegation"], "integrations.linear.delegation")
+			}
+		};
+	}
+	const rally = raw["rally"];
+	if (rally !== null && rally !== void 0) {
+		if (!isMapping$2(rally)) throw new Error("config.yaml: integrations.rally must be a mapping");
+		let rallyNext = next.rally;
+		if (rally["delegation"] !== void 0) rallyNext = {
+			...rallyNext,
+			delegation: delegationOf(rally["delegation"], "integrations.rally.delegation")
+		};
+		if (rally["allowed_users"] !== void 0) rallyNext = {
+			...rallyNext,
+			allowedUsers: allowedUsersOf(rally["allowed_users"])
+		};
+		if (rallyNext !== next.rally) next = {
+			...next,
+			rally: rallyNext
+		};
+	}
+	return next;
 }
 //#endregion
 //#region ../../src/lib/config-yaml/push-config.ts
@@ -36690,7 +36745,7 @@ const DEFAULT_CONFIG = {
 	jev: { ...DEFAULT_NORMALIZED_JEV },
 	security: { semgrep: { ...DEFAULT_NORMALIZED_SECURITY.semgrep } },
 	computerUse: { ...DEFAULT_NORMALIZED_COMPUTER_USE },
-	integrations: { linear: { ...DEFAULT_NORMALIZED_INTEGRATIONS.linear } },
+	integrations: cloneIntegrationsConfig(DEFAULT_NORMALIZED_INTEGRATIONS),
 	enabledProviders: new Set(["anthropic"]),
 	defaultConversationModel: "claude-sonnet-5-5",
 	statusReviewModel: "claude-sonnet-5-5",
@@ -37666,7 +37721,7 @@ function mergeConfigs(...configs) {
 		jev: { ...DEFAULT_CONFIG.jev },
 		security: { semgrep: { ...DEFAULT_CONFIG.security.semgrep } },
 		computerUse: { ...DEFAULT_CONFIG.computerUse },
-		integrations: { linear: { ...DEFAULT_CONFIG.integrations.linear } },
+		integrations: cloneIntegrationsConfig(DEFAULT_CONFIG.integrations),
 		harnesses: { ...DEFAULT_CONFIG.harnesses },
 		enabledProviders: new Set(DEFAULT_CONFIG.enabledProviders),
 		providerHarnesses: { ...DEFAULT_CONFIG.providerHarnesses },
