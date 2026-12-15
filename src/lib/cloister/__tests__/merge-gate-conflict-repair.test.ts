@@ -255,8 +255,9 @@ describe('readApprovalStandsAtHead', () => {
   });
 
   it('reads the facts by branch so neither cache answers with a pre-push head', async () => {
-    const getFacts = vi.fn(async () => conflictingFacts({ mergeable: true }));
-    await readApprovalStandsAtHead('PAN-1', { getFacts, findWorkBeyondPrHead: noWorkspaceEvidence });
+    const { deps } = gateDeps(conflictingFacts({ mergeable: true }), reviewOf(HEAD));
+    const getFacts = vi.fn(deps.getFacts);
+    await readApprovalStandsAtHead('PAN-1', { ...deps, getFacts, findWorkBeyondPrHead: noWorkspaceEvidence });
     expect(getFacts).toHaveBeenCalledWith('PAN-1', { preferBranch: 'feature/pan-1' });
   });
 

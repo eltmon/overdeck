@@ -41,10 +41,11 @@ async function workBeyondHeadIn(root: WorkspaceRepoRoot, headSha: string, includ
   if (!includeUnpushed) return null;
   const local = await readRef(`refs/heads/${branch}`);
   if (!local || local === head || await isAncestor(root.dir, head, local, git) !== true) return null;
-  // Each commit's own change, as the polyrepo merge door judges commits above a reviewed head.
+  // A narrow clone may lack the target ref. An unknown exclusion would invalidate the entire log.
+  const target = await readRef(`refs/remotes/origin/${root.targetBranch}^{commit}`);
   const log = await git([
     'log', '--no-show-signature', '--no-merges', '--format=', '--raw', '-z', '--no-renames', '--ignore-submodules=none',
-    local, `^${head}`, `^refs/remotes/origin/${root.targetBranch}`,
+    local, `^${head}`, ...(target ? [`^${target}`] : []),
   ], root.dir, GIT_TIMEOUT_MS);
   return log.code === 0 && pathsNeedingReview(parseRawDiffZ(log.stdout)).length > 0 ? { kind: 'unpushed', branch, tip: local } : null;
 }
@@ -75,7 +76,9 @@ export async function findWorkBeyondPrHead(
   }
   for (const root of roots) {
     if (root.degradedPolyrepo || root.sourceBranch !== pr.headBranch) continue;
-    const found = await workBeyondHeadIn(root, pr.headSha, options.includeUnpushed === true, deps.git ?? defaultGit);
+    // A rejected Git call leaves this root unknown. Other roots may still have the commit.
+    const found = await workBeyondHeadIn(root, pr.headSha, options.includeUnpushed === true, deps.git ?? defaultGit)
+      .catch(() => null);
     if (found) return found;
   }
   return null;

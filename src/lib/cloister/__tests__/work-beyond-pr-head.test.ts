@@ -136,16 +136,42 @@ describe('findWorkBeyondPrHead (PAN-6527)', () => {
     expect(result).toBeNull();
   });
 
-  it('reports an unpushed code commit only with includeUnpushed', async () => {
+  it.each(['present', 'absent'])('reports unpushed code only with includeUnpushed when the target ref is %s', async (target) => {
     const head = commit(workspace, 'a');
     git(workspace, 'push', '-q', 'origin', 'feature/pan-1');
     const tip = commit(workspace, 'b');
+    if (target === 'absent') git(workspace, 'update-ref', '-d', 'refs/remotes/origin/main');
 
     const withoutOption = await findWorkBeyondPrHead('PAN-1', { headSha: head, headBranch: 'feature/pan-1' }, {}, { roots: roots() });
     expect(withoutOption).toBeNull();
 
     const withOption = await findWorkBeyondPrHead('PAN-1', { headSha: head, headBranch: 'feature/pan-1' }, { includeUnpushed: true }, { roots: roots() });
     expect(withOption).toEqual({ kind: 'unpushed', branch: 'feature/pan-1', tip });
+  });
+
+  it('rejects the approval marker over unpushed code when the target ref is missing', async () => {
+    const headSha = commit(workspace, 'a');
+    git(workspace, 'push', '-q', 'origin', 'feature/pan-1');
+    commit(workspace, 'b');
+    git(workspace, 'update-ref', '-d', 'refs/remotes/origin/main');
+
+    const facts: PrFacts = {
+      ...emptyPrFacts('PAN-1'),
+      forge: 'github',
+      url: 'https://github.com/eltmon/overdeck/pull/1',
+      number: 1,
+      exists: true,
+      open: true,
+      headSha,
+      headBranch: 'feature/pan-1',
+      approvedAtHead: true,
+    };
+    const result = await readApprovalStandsAtHead('PAN-1', {
+      getFacts: async () => facts,
+      readReviews: async () => ({ headRefOid: headSha, reviews: [] }),
+      findWorkBeyondPrHead: (id, pr, options) => findWorkBeyondPrHead(id, pr, options, { roots: roots() }),
+    }, { includeUnpushed: true });
+    expect(result).toBe(false);
   });
 
   it('ignores unpushed review-free bookkeeping commits and unpushed merges of the target branch', async () => {
@@ -186,6 +212,13 @@ describe('findWorkBeyondPrHead (PAN-6527)', () => {
       args[0] === 'merge-base' ? Promise.resolve({ stdout: '', code: 128 }) : defaultGit(args, cwd, timeoutMs);
 
     const result = await findWorkBeyondPrHead('PAN-1', { headSha: head, headBranch: 'feature/pan-1' }, {}, { roots: roots(), git: flakyGit });
+    expect(result).toBeNull();
+  });
+
+  it('returns null when the Git runner rejects', async () => {
+    const headSha = commit(workspace, 'a');
+    const reject: GitRunner = async () => { throw new Error('Git unavailable'); };
+    const result = await findWorkBeyondPrHead('PAN-1', { headSha, headBranch: 'feature/pan-1' }, {}, { roots: roots(), git: reject });
     expect(result).toBeNull();
   });
 
