@@ -126,6 +126,23 @@ describe('RightColumn', () => {
     view.unmount();
   });
 
+  it('ends an active drag when the panel enters drawer mode', () => {
+    render(<RightColumn selectedProjectKey={null} onClose={vi.fn()} />);
+    fireEvent.pointerDown(screen.getByTestId('right-column-resize'), { pointerId: 1, clientX: 500 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 450 });
+    expect(screen.getByTestId('right-column')).toHaveStyle({ width: '370px' });
+
+    act(() => setNarrow(true));
+    expect(screen.queryByTestId('right-column-resize')).toBeNull();
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 300 });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 300 });
+    expect(screen.getByTestId('right-column')).toHaveStyle({ width: '370px' });
+    expect(localStorage.getItem(SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY)).toBeNull();
+
+    act(() => setNarrow(false));
+    expect(screen.getByTestId('right-column')).toHaveStyle({ width: '370px' });
+  });
+
   it('guards new storage reads and writes while the existing feed is mocked', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('unavailable'); });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('unavailable'); });

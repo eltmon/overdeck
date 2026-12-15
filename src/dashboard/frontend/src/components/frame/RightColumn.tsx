@@ -46,6 +46,9 @@ export function RightColumn({ selectedProjectKey, onClose }: { selectedProjectKe
   const cleanupDragRef = useRef<(() => void) | null>(null);
 
   useEffect(() => () => cleanupDragRef.current?.(), []);
+  useEffect(() => {
+    if (drawer) cleanupDragRef.current?.();
+  }, [drawer]);
 
   const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (drawer) return;
