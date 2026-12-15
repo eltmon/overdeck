@@ -19,6 +19,7 @@ import { mkdir, open } from 'node:fs/promises';
 import { access } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
+import { withoutGitRepoExecGuard } from '../git-repo-exec-guard.js';
 import { getOverdeckHome } from '../paths.js';
 import { DEFAULT_HERDR_SESSION_NAME } from '../terminal-backends/select.js';
 import { defaultHerdrExec, readHerdrStatus, type HerdrExec } from './status.js';
@@ -122,6 +123,25 @@ function herdrServerLogPath(session: string, overdeckHome: string = getOverdeckH
   return join(overdeckHome, 'logs', `herdr-${session}.log`);
 }
 
+/** Variables only the dashboard or the desktop app may see; an agent pane must not inherit them. */
+const DASHBOARD_ONLY_ENV = [
+  'ELECTRON_RUN_AS_NODE',
+  'OVERDECK_MODE',
+  'OVERDECK_AUTH_TOKEN',
+  'OVERDECK_DESKTOP_BROWSER_EVENTS_FD',
+  'OVERDECK_DESKTOP_BROWSER_COMMANDS_FD',
+];
+
+/**
+ * The environment of a detached server, and so of every pane in it (PAN-6557): the caller's, without
+ * the dashboard's git guard and private variables. Provider API keys stay, as `pan up` passes them.
+ */
+export function herdrServerEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env = withoutGitRepoExecGuard({ ...base });
+  for (const key of DASHBOARD_ONLY_ENV) delete env[key];
+  return env;
+}
+
 /**
  * Start the server so nothing that stops the caller can stop it. `detached`
  * gives the intermediate `sh` a new session and process group; `sh` then
@@ -142,6 +162,7 @@ export async function defaultSpawnDetached(
     const child = spawnImpl('/bin/sh', ['-c', '"$0" "$@" </dev/null &', binary, ...args], {
       detached: true,
       stdio: ['ignore', log.fd, log.fd],
+      env: herdrServerEnv(),
     });
     child.on('error', () => { /* surfaced by the socket wait */ });
     child.unref();
