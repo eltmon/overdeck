@@ -43,7 +43,7 @@
     "narratives": {
       "Problem": "The Home Get set up card shows pan install and brew install tmux and asks the operator to run them in a terminal. Nothing installs a missing Herdr by itself once a sync manifest exists: pan up never installs it, and the automatic sync skips when its inputs are unchanged.",
       "Proposal": "Add single-flight install jobs on the server for Herdr, tmux, gh and socat, with a status route the card polls. Start the Herdr job at dashboard start when the binary is missing. Card rows start a job, or show a command with the reason Overdeck cannot do that step. Fix the PATH and environment gaps that would make an installed tool unusable.",
-      "NonGoals": "- Installing Homebrew, Docker, bubblewrap or a coding agent\n- Running sudo or asking for a password in the dashboard\n- Changing the commands SetupChecklistBanner shows on other tabs\n- Changing pan install, pan sync or POST /api/prereqs/install\n- Updating tools that are already installed (except that the Herdr pass may update a stopped default-home Herdr under the `pan sync` policy)\n- Restarting a running Herdr server\n- Starting a stopped Herdr server at dashboard start when its binary is already installed"
+      "NonGoals": "- Installing Homebrew, Docker, bubblewrap or a coding agent\n- Running sudo or asking for a password in the dashboard\n- Changing the commands SetupChecklistBanner shows on other tabs\n- Changing pan install, pan sync or POST /api/prereqs/install\n- Updating tools that are already installed (except that the Herdr pass may update a stopped default-home Herdr, exactly as `pan install` does)\n- Restarting a running Herdr server\n- Starting a stopped Herdr server at dashboard start when its binary is already installed"
     },
     "autoDecisions": [
       {
@@ -191,7 +191,7 @@
           ]
         },
         "narrative": {
-          "Action": "PRD W2 exactly: the exported types, createSetupInstaller(deps) with report() and start(target, trigger), the block rules table, the job rules (single job per target, detail from setupOutputTracker cut to 200 characters, onSettled after the final state, one shared queue for tmux and gh), defaultSetupInstallRunners() and herdrAutoInstallAllowed(). Herdr runs ensureHerdr({ mode: 'sync' }) and succeeds only when report.server.running. Only update an existing binary if the default home's server is confirmed stopped. Leave it unchanged if running or status is unknown. brew runs through runPiped with a 15-minute timeout, NONINTERACTIVE=1 and HOMEBREW_NO_ENV_HINTS=1. Never call sudo. Tests inject run for job rules and vi.mock ensureHerdr, runPiped, findExecutableOnPath and ensureSocatInstalled for the runners; no real install runs."
+          "Action": "PRD W2 exactly: the exported types, createSetupInstaller(deps) with report() and start(target, trigger), the block rules table, the job rules (single job per target, detail from setupOutputTracker cut to 200 characters, onSettled after the final state, one shared queue for tmux and gh), defaultSetupInstallRunners() and herdrAutoInstallAllowed(). Herdr runs ensureHerdr({ mode: install }) and succeeds only when report.server.running. brew runs through runPiped with a 15-minute timeout, NONINTERACTIVE=1 and HOMEBREW_NO_ENV_HINTS=1. Never call sudo. Tests inject run for job rules and vi.mock ensureHerdr, runPiped, findExecutableOnPath and ensureSocatInstalled for the runners; no real install runs."
         },
         "items": [
           {
@@ -556,7 +556,7 @@
           ]
         },
         "narrative": {
-          "Action": "PRD W7. Create useSetupInstalls() returning { targets, ranThisVisit, requestErrors, install }. Query key setup-installs, polled every 2000 ms only while a job runs. The queryFn compares with the previous cached value: a target that stopped running cancels any pending prerequisites query before invalidating it once, and ranThisVisit stays true after any running job. A response without a targets object throws, so targets is null; the query sets retry: false. install(target) posts with dashboardMutationJsonHeaders. Use promise chains, not try/finally. List the test in scripts/frontend-test-subset.txt in sorted position."
+          "Action": "PRD W7. Create useSetupInstalls() returning { targets, ranThisVisit, requestErrors, install }. Query key setup-installs, polled every 2000 ms only while a job runs. The queryFn compares with the previous cached value: a target that stopped running invalidates the prerequisites query once, and ranThisVisit stays true after any running job. A response without a targets object throws, so targets is null; the query sets retry: false. install(target) posts with dashboardMutationJsonHeaders. Use promise chains, not try/finally. List the test in scripts/frontend-test-subset.txt in sorted position."
         },
         "items": [
           {
