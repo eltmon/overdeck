@@ -149,6 +149,8 @@ does not disable any mandatory CI or pipeline quality gate.
 
 ## Severity and verdict
 
+CodeRabbit's findings, in the context manifest or handed to you by the verdict command, are candidates and not verdicts. Verify each one against the code as you would your own, and record it in the report. A confirmed finding blocks on the same evidence and severity as one you found yourself. List the rest as non-blocking with your reason.
+
 - `!` MUST / `⊗` MUST NOT: demonstrated user breakage, reachable security harm,
   data loss, or failure of an explicit in-scope acceptance criterion.
 - `~` SHOULD / `≉` SHOULD NOT: bounded defects and improvements without blocking impact.
@@ -199,7 +201,7 @@ Write the assigned output file before signaling, using this structure:
 Include the current convoy signal/output status in a synthesis report, as
 required by its dispatch. Name missing, failed, or timed-out lanes explicitly.
 
-Use the exact completion command and run ID supplied by dispatch. Signal once.
+Use the exact completion command and run ID supplied by dispatch. Signal once. One exception: exit code 75 with `Verdict not recorded yet` means nothing was recorded. Do what the message says and run the command again. Do not sleep or poll GitHub yourself.
 
 ```bash
 pan admin specialists done review <issueId> --status passed --notes "<one-line summary>" --run-id "<runId>"

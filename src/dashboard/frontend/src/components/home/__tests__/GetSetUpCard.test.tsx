@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GetSetUpCard, hasRequiredFailing, useGetSetUpReport, type GetSetUpReport } from '../GetSetUpCard';
@@ -10,6 +10,12 @@ import {
   CODING_AGENT_INSTALL,
   codingAgentChecks,
 } from './codingAgentFixtures';
+import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
+import type { SetupInstallStatus, SetupInstallTarget, SetupInstallTargets } from '../useSetupInstalls';
+
+vi.mock('../../../lib/wsTransport', () => ({
+  dashboardMutationJsonHeaders: async () => ({ 'x-overdeck-csrf-token': 'csrf' }),
+}));
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -57,6 +63,47 @@ function renderCard(report: unknown) {
     </QueryClientProvider>,
   );
   return fetchMock;
+}
+
+const IDLE: SetupInstallStatus = { block: null, job: { state: 'idle' } };
+const STARTED = '2026-12-15T10:00:00.000Z';
+
+function installTargets(overrides: Partial<SetupInstallTargets> = {}): SetupInstallTargets {
+  return { herdr: IDLE, tmux: IDLE, gh: IDLE, socat: IDLE, ...overrides };
+}
+
+/** A report where the named catalog tools are missing. */
+function missingReport(ids: string[], overrides: Record<string, unknown> = {}) {
+  const base = baseReport();
+  return {
+    ...base,
+    checks: base.checks.map((check) => (ids.includes(check.id) ? { ...check, found: false, version: null } : check)),
+    ...(ids.includes('herdr') ? { backend: { name: 'herdr', available: false, reason: 'missing' } } : {}),
+    ...overrides,
+  };
+}
+
+/** Renders the card with each API answering its own body; the install status is known from the start. */
+function renderWithInstalls(report: unknown, targets: SetupInstallTargets) {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') return { ok: true, status: 202, json: async () => IDLE };
+    return { ok: true, status: 200, json: async () => (url === '/api/prereqs/installs' ? { targets } : report) };
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  queryClient.setQueryData(['setup-installs'], { targets, ranThisVisit: false });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <GetSetUpCard />
+    </QueryClientProvider>,
+  );
+  const posted = (target: SetupInstallTarget) =>
+    fetchMock.mock.calls.filter(([url, init]) => url === `/api/prereqs/installs/${target}` && init?.method === 'POST').length;
+  return { fetchMock, posted };
+}
+
+async function findRow(label: string | RegExp): Promise<HTMLElement> {
+  return (await screen.findByText(label)).closest<HTMLElement>('[data-setup-row]')!;
 }
 
 describe('GetSetUpCard', () => {
@@ -182,6 +229,122 @@ describe('GetSetUpCard', () => {
     });
   });
 
+  describe('installs (PAN-6557)', () => {
+    const S = SIMPLE_STRINGS.setup;
+
+    it('Set up on macOS installs Herdr and tmux on the server and shows no command', async () => {
+      const { posted } = renderWithInstalls(missingReport(['herdr', 'tmux'], { platform: 'darwin' }), installTargets());
+      for (const [label, target] of [['Herdr is not ready', 'herdr'], ['Install tmux (plain terminals)', 'tmux']] as const) {
+        const row = within(await findRow(label));
+        fireEvent.click(row.getByRole('button', { name: 'Set up' }));
+        await waitFor(() => expect(posted(target)).toBe(1));
+      }
+      expect(screen.queryByText('pan install')).not.toBeInTheDocument();
+      expect(screen.queryByText('brew install tmux')).not.toBeInTheDocument();
+    });
+
+    it('a running job shows the spinner, the text and the latest line, and no button', async () => {
+      const job = { state: 'running', trigger: 'button', startedAt: STARTED, detail: '==> Pouring tmux' } as const;
+      renderWithInstalls(missingReport(['tmux'], { platform: 'darwin' }), installTargets({ tmux: { block: null, job } }));
+      await screen.findByText('==> Pouring tmux');
+      const row = within(await findRow('Install tmux (plain terminals)'));
+      expect(row.getByLabelText('installing')).toBeInTheDocument();
+      expect(row.getByText('Installing…')).toBeInTheDocument();
+      expect(row.queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    it('a failed job shows its message, the command and Try again', async () => {
+      const job = { state: 'failed', trigger: 'button', startedAt: STARTED, finishedAt: STARTED, message: 'Error: no bottle' } as const;
+      const { posted } = renderWithInstalls(
+        missingReport(['tmux'], { platform: 'darwin' }),
+        installTargets({ tmux: { block: null, job } }),
+      );
+      await screen.findByText('The install did not finish: Error: no bottle');
+      const row = within(await findRow('Install tmux (plain terminals)'));
+      expect(row.getByText(S.runInstead)).toBeInTheDocument();
+      expect(row.getByText('brew install tmux')).toBeInTheDocument();
+      fireEvent.click(row.getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(posted('tmux')).toBe(1));
+    });
+
+    it('a refused request shows like a failed job', async () => {
+      const { fetchMock } = renderWithInstalls(missingReport(['tmux'], { platform: 'darwin' }), installTargets());
+      const answer = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (url, init) =>
+        init?.method === 'POST' ? { ok: false, status: 401, json: async () => IDLE } : answer(url, init));
+      const row = within(await findRow('Install tmux (plain terminals)'));
+      fireEvent.click(row.getByRole('button', { name: 'Set up' }));
+      expect(await row.findByText('The install did not finish: Overdeck could not start it (HTTP 401).')).toBeInTheDocument();
+      expect(row.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+      expect(row.getByText('brew install tmux')).toBeInTheDocument();
+    });
+
+    it('Linux without Homebrew shows the command and the administrator reason', async () => {
+      const blocked: SetupInstallStatus = { block: 'needs-admin', job: { state: 'idle' } };
+      const { posted } = renderWithInstalls(missingReport(['tmux']), installTargets({ tmux: blocked }));
+      const row = within(await findRow('Install tmux (plain terminals)'));
+      fireEvent.click(row.getByRole('button', { name: 'Set up' }));
+      expect(row.getByText(S.reasonNeedsAdmin)).toBeInTheDocument();
+      expect(row.getByText('sudo apt install tmux')).toBeInTheDocument();
+      expect(posted('tmux')).toBe(0);
+    });
+
+    it('macOS without Homebrew shows the Homebrew install command first, and the Homebrew reason', async () => {
+      const blocked: SetupInstallStatus = { block: 'needs-homebrew', job: { state: 'idle' } };
+      renderWithInstalls(missingReport(['tmux'], { platform: 'darwin' }), installTargets({ tmux: blocked }));
+      const rowElement = await findRow('Install tmux (plain terminals)');
+      const row = within(rowElement);
+      fireEvent.click(row.getByRole('button', { name: 'Set up' }));
+      expect(row.getByText(S.reasonNeedsHomebrew)).toBeInTheDocument();
+      expect([...rowElement.querySelectorAll('code')].map((code) => code.textContent)).toEqual([
+        '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"',
+        'brew install tmux',
+      ]);
+    });
+
+    it('an unknown install status shows the command and says so', async () => {
+      renderCard(missingReport(['tmux']));
+      const row = within(await findRow('Install tmux (plain terminals)'));
+      fireEvent.click(row.getByRole('button', { name: 'Set up' }));
+      expect(row.getByText(S.reasonUnknown)).toBeInTheDocument();
+      expect(row.getByText('sudo apt install tmux')).toBeInTheDocument();
+    });
+
+    it('a missing gh installs; an installed gh that is signed out shows the login command and reason', async () => {
+      const auth = (installed: boolean) => ({ claude: { ok: true, detail: '' }, gh: { installed, ok: false } });
+      const missing = renderWithInstalls(missingReport(['gh'], { platform: 'darwin', auth: auth(false) }), installTargets());
+      const label = 'Log in to the GitHub CLI (gh)';
+      const row = within(await findRow(label));
+      fireEvent.click(row.getByRole('button', { name: 'Set up' }));
+      await waitFor(() => expect(missing.posted('gh')).toBe(1));
+      cleanup();
+
+      renderWithInstalls(baseReport({ auth: auth(true) }), installTargets());
+      const signedOut = within(await findRow(label));
+      fireEvent.click(signedOut.getByRole('button', { name: 'Set up' }));
+      expect(signedOut.getByText('gh auth login')).toBeInTheDocument();
+      expect(signedOut.getByText(S.reasonSignIn)).toBeInTheDocument();
+    });
+
+    const BWRAP = 'sudo apt-get install -y bubblewrap';
+    const isolation = { inUse: true, ready: false, bubblewrap: { found: false, command: BWRAP }, socat: { ready: true, command: null } };
+    it.each([
+      ['sign-in', caseReport('C'), 'Log in to Claude Code', 'claude', S.reasonSignIn],
+      ['coding-agent (none)', caseReport('B'), /^Agents need a coding agent/, CODING_AGENT_INSTALL.claude, S.reasonChooseAgent],
+      ['coding-agent (default)', caseReport('A'), /^Your default model needs/, CODING_AGENT_INSTALL.claude, S.reasonChooseAgent],
+      ['bubblewrap', baseReport({ isolation }), 'Install bubblewrap (agent isolation)', BWRAP, S.reasonNeedsAdmin],
+      ['docker on Linux', baseReport(), 'Docker (optional)', 'https://docs.docker.com', S.reasonNeedsAdmin],
+      ['docker on macOS', baseReport({ platform: 'darwin' }), 'Docker (optional)', 'Install Docker Desktop', S.reasonDockerDesktop],
+    ])('the %s row shows its command with the reason', async (_row, report, label, command, reason) => {
+      renderWithInstalls(report, installTargets());
+      const row = within(await findRow(label));
+      expect(row.queryByText(reason)).not.toBeInTheDocument();
+      fireEvent.click(row.getByRole('button', { name: 'Set up' }));
+      expect(row.getByText(command)).toBeInTheDocument();
+      expect(row.getByText(reason)).toBeInTheDocument();
+    });
+  });
+
   it('shows the low-memory sentence when memory is low', async () => {
     renderCard(baseReport({ memory: { availableGb: 3, warnGb: 4, low: true } }));
     expect(await screen.findByText('Free memory: 3 GB')).toBeInTheDocument();
@@ -262,6 +425,29 @@ describe('useGetSetUpReport showCard (PAN-6202 D2)', () => {
 
   it('case A: a ready Codex keeps the strip', async () => {
     expect(await probe(caseReport('A'))).toBe('showCard:false requiredFailing:false');
+  });
+
+  it('an install that ran in this visit keeps the card and its finished rows once every check passes (PAN-6557)', async () => {
+    const started = { state: 'running', trigger: 'boot', startedAt: STARTED, detail: null } as const;
+    const ended = { state: 'succeeded', trigger: 'boot', startedAt: STARTED, finishedAt: STARTED } as const;
+    let finished = false;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const targets = installTargets({ herdr: { block: null, job: finished ? ended : started } });
+      const report = finished ? baseReport() : missingReport(['herdr']);
+      return { ok: true, status: 200, json: async () => (url === '/api/prereqs/installs' ? { targets } : report) };
+    }));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Probe />
+        <GetSetUpCard />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByLabelText('installing')).toBeInTheDocument();
+    finished = true;
+    await act(() => queryClient.invalidateQueries({ queryKey: ['setup-installs'] }));
+    expect(await screen.findByText('Herdr is ready')).toBeInTheDocument();
+    expect(screen.getByTestId('probe')).toHaveTextContent('showCard:true requiredFailing:false');
   });
 
   it('case C: a signed-out Claude shows the card and fails setup', async () => {

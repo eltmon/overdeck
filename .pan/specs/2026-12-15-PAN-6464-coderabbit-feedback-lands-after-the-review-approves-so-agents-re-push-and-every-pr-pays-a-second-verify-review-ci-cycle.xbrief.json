@@ -1,0 +1,821 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T14:13:05Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6464: one feedback round per head when CodeRabbit reviews a PR",
+    "updated": "2026-12-15T14:55:59.816Z"
+  },
+  "plan": {
+    "id": "pan-6464",
+    "title": "CodeRabbit feedback lands after the review approves, so agents re-push and every PR pays a second verify+review+CI cycle",
+    "status": "running",
+    "uid": "9c3e73d8-1036-4db0-b35a-8ffc5614dd1a",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 6,
+    "created": "2026-12-15T14:13:05Z",
+    "updated": "2026-12-15T14:55:59.816Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6464",
+        "label": "PAN-6464",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "pipeline",
+      "review",
+      "coderabbit",
+      "feedback-delivery"
+    ],
+    "metadata": {
+      "sizeJustification": "The hold, the release and the follow-up fallback are one protocol. Shipping the hold without the release would leave CodeRabbit findings undelivered, and shipping the verdict wait without the relay hold would leave the #6450 case broken. Most of the counted subsystems are single documentation files; the code stays in src/lib/cloister and one CLI command.",
+      "canonicalFilename": "2026-12-15-PAN-6464-coderabbit-feedback-lands-after-the-review-approves-so-agents-re-push-and-every-pr-pays-a-second-verify-review-ci-cycle.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "CodeRabbit findings reach the work agent after the approval (#6463, #6457) or while the review is still running (#6450). The agent pushes a fix, which discards the approval and costs another verification, CI run and review of 20 to 30 minutes.",
+      "Proposal": "The approval waits, at most 10 minutes, while CodeRabbit says it is reviewing the head, and the reviewer weighs its findings before the verdict. While a run is in flight the relay holds CodeRabbit's threads and releases them when the run ends. Threads that reach an approved head come with reply-only instructions, and a held review that merges becomes a follow-up issue.",
+      "NonGoals": "- Do not wait before the review is dispatched.\n- Do not make any merge gate read CodeRabbit state.\n- Do not delay a verdict when CodeRabbit is absent, rate limited, skipped or unreadable.\n- Do not wait when CodeRabbit has posted no status on the head yet.\n- Do not add a config key for the wait.\n- Do not change GitLab, polyrepo or strike reviews.\n- Do not relay a review that was posted while the dashboard was down.\n- Do not change the dashboard route POST /api/specialists/done.\n- Do not change CodeRabbit's quota, profile or triggers."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Option 1 of the issue, with the wait at the verdict instead of before the review starts",
+        "rationale": "Measured on 200 merged PRs: CodeRabbit finishes a median 4.4 minutes after the approval but 9 to 10 minutes after verification passes, so waiting at the verdict costs about half as much and only when CodeRabbit is still reviewing."
+      },
+      {
+        "summary": "The relay to the work agent is also held while a run is in flight",
+        "rationale": "On #6450 the findings reached the agent 20 minutes before the approval and the agent pushed while the review ran. A wait at the review alone would not have prevented that push."
+      },
+      {
+        "summary": "The wait is capped at 10 minutes per review attempt, as a constant",
+        "rationale": "It covers 36 of the 40 late reviews that were already running at the approval. The issue asks for a bounded timeout and nobody asked for a setting."
+      },
+      {
+        "summary": "Findings on an approved head get reply-only instructions, with one exception for serious defects",
+        "rationale": "The issue says an approved PR must not start a second cycle for advisory feedback. Unanswered threads already become follow-up issues after the merge (PAN-5218)."
+      },
+      {
+        "summary": "The bounded hold is compatible with the project memory 'never hold a merge waiting for it'",
+        "rationale": "The issue is newer and asks for a bounded wait. Only the approval is held, only while CodeRabbit itself reports pending, and an absent or rate-limited CodeRabbit never delays anything."
+      },
+      {
+        "summary": "No wait when CodeRabbit has not posted a status yet",
+        "rationale": "It affects 5 of 45 late cases, and waiting there would slow every project that does not use CodeRabbit. Those findings take the reply-only path."
+      }
+    ],
+    "items": [
+      {
+        "id": "journal-held",
+        "title": "Add the feedback.held journal entry and the run-in-flight check",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:13:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6464",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/pipeline-journal.ts",
+            "src/lib/flywheel/board.ts",
+            "src/cli/commands/show.ts",
+            "src/lib/cloister/__tests__/pipeline-journal.test.ts",
+            "tests/unit/lib/flywheel/board.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/pipeline-journal.test.ts tests/unit/lib/flywheel/board.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pipeline-journal.test.ts and board.test.ts pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6464.md, WI-1. Add the feedback.held type, exclude it in isPipelineStepEntry (not in isHousekeepingEntry), add pipelineRunInFlight with RUN_IN_FLIGHT_MAX_MS of 45 minutes, and add its label in board.ts and its case in show.ts. Leave isReviewInFlightEntry unchanged."
+        },
+        "items": [
+          {
+            "id": "journal-held.ac1",
+            "title": "Given a journal whose last step is verification.passed 10 minutes ago, pipelineRunInFlight returns true; at 46 minutes it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journal-held.ac2",
+            "title": "pipelineRunInFlight returns true for a review.verdict-deferred tail and false for review.verdict, verification.failed and review.halted tails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journal-held.ac3",
+            "title": "Given feedback.held appended after review.dispatched, lastPipelineEntry returns the review.dispatched entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journal-held.ac4",
+            "title": "pan show prints \"coderabbit feedback held until the review ends\" for a feedback.held entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "head-reads",
+        "title": "Read CodeRabbit's status and threads for one head",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:13:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6464",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/coderabbit-ingestion.ts",
+            "tests/unit/lib/cloister/coderabbit-ingestion.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/coderabbit-ingestion.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "coderabbit-ingestion.test.ts passes with the head status and head thread cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6464.md, WI-2. Add fetchCodeRabbitHeadStatus and fetchCodeRabbitHeadThreads to coderabbit-ingestion.ts. Filter threads by original_commit_id, not commit_id, and share one private row-to-thread mapper with fetchCodeRabbitReviewThreads."
+        },
+        "items": [
+          {
+            "id": "head-reads.ac1",
+            "title": "fetchCodeRabbitHeadStatus returns pending, completed, not-reviewed (rate limited and skipped) and absent for the five status answers in the PRD glossary",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "head-reads.ac2",
+            "title": "fetchCodeRabbitHeadThreads sends a filter on login coderabbitai[bot], a null in_reply_to_id and the given original_commit_id, and returns the mapped threads",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "head-reads.ac3",
+            "title": "Given a gh call that rejects, both functions reject with the same error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "verdict-hold",
+        "title": "Decide whether an approval must wait for CodeRabbit",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:13:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6464",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/coderabbit-verdict-hold.ts",
+            "tests/unit/lib/cloister/coderabbit-verdict-hold.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/coderabbit-verdict-hold.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "coderabbit-verdict-hold.test.ts passes using only injected now and sleep"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "hold-at-door"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6464.md, WI-3. Create coderabbit-verdict-hold.ts with holdApprovalForCodeRabbit, the three limits (10 min per review attempt, 60 s per command, 15 s poll), the coderabbit-hold.json state keyed by context.json generatedAt and the coderabbit-findings.txt list. The findings file must not end in .md because review-convergence.ts counts .md files in that folder as reviewer reports."
+        },
+        "items": [
+          {
+            "id": "verdict-hold.ac1",
+            "title": "Given a status that stays pending, one call returns waiting after 60 s of injected sleep and reads the status at most 5 times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verdict-hold.ac2",
+            "title": "Given firstHeldAt 10 minutes ago and a pending status, the call returns no hold; when context.json has a new generatedAt, the old state is ignored and the call returns waiting",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verdict-hold.ac3",
+            "title": "Given completed with 2 threads, one already listed in context.json, the call returns findings naming 1 thread, stores it in coderabbit-findings.txt, and the next call returns no hold",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verdict-hold.ac4",
+            "title": "Given an absent, rate-limited or skipped status, or no run id, the call returns no hold without sleeping",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verdict-hold.ac5",
+            "title": "Given a failing gh call or an unwritable state file, the call returns no hold and never throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hold-at-door",
+        "title": "Hold the approval in pan admin specialists done review",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:13:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6464",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/specialists/done.ts",
+            "src/lib/cloister/deferred-verdict-replay.ts",
+            "tests/cli/commands/specialists/done.test.ts",
+            "src/lib/cloister/__tests__/deferred-verdict-replay.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/cli/commands/specialists/done.test.ts tests/cli/commands/specialists/done-strike-target.test.ts src/cli/commands/__tests__/specialists-done-forge-lookup.test.ts src/cli/commands/__tests__/specialists-done-polyrepo.test.ts src/lib/cloister/__tests__/deferred-verdict-replay.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all five named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6464.md, WI-4. In doneCommand, call holdApprovalForCodeRabbit right above the line that computes the approve or request-changes verdict, under the exact conditions in the PRD, and exit 75 with its message when it holds. Set OVERDECK_VERDICT_REPLAY=1 in deferredVerdictReplayEnv so a replay is never held."
+        },
+        "items": [
+          {
+            "id": "hold-at-door.ac1",
+            "title": "Given a hold, a passed verdict from the review agent prints the hold message, exits 75, posts no review and records no journal entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-at-door.ac2",
+            "title": "Given no hold, the same command posts the approval and records review.verdict as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-at-door.ac3",
+            "title": "A blocked verdict, an operator verdict, a strike, a polyrepo issue and a run with OVERDECK_VERDICT_REPLAY=1 are recorded when the hold function would have held them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-at-door.ac4",
+            "title": "deferredVerdictReplayEnv returns OVERDECK_VERDICT_REPLAY=1 for an agent caller and for an operator caller",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "relay-stages",
+        "title": "Give the CodeRabbit relay its held, approved and rework stages",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:13:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6464",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/coderabbit-feedback.ts",
+            "tests/unit/lib/cloister/coderabbit-feedback.test.ts",
+            "src/lib/flywheel/board.ts",
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "tests/unit/lib/flywheel/board.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/coderabbit-feedback.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts tests/unit/lib/flywheel/board.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "coderabbit-feedback.test.ts passes for the three stages",
+            "delivery-no-loss-audit.test.ts and board.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "FR-8",
+            "FR-12"
+          ],
+          "foundationFor": [
+            "held-release",
+            "release-on-rejection"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6464.md, WI-5. Resolve the stage in runRelay (approval proven at the exact head first, then run in flight, then rework), journal feedback.held and send nothing while held, extract deliverCodeRabbitThreads, make target resolution and delivery options depend on the stage, and write the approved and rework texts from the PRD."
+        },
+        "items": [
+          {
+            "id": "relay-stages.ac1",
+            "title": "Given a verification.passed tail and no approval, the relay records one feedback.held entry with repo, prNumber, reviewId and threads, and sends no message; a repeat of the same review adds no second entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-stages.ac2",
+            "title": "Given an approval on the exact head and a verification.passed tail, the relay sends the approved text, whose feedback file contains \"Do not push\" and the follow-up instruction",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-stages.ac3",
+            "title": "Given no run in flight and no approval, the relay sends the rework text, which contains \"Do this before your next `pan review request`\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-stages.ac4",
+            "title": "Given an unreadable approval, the relay sends the approved text only when the newest review.verdict is APPROVED at the head in the webhook payload; for any other head it records held or sends the rework text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-stages.ac5",
+            "title": "Given the approved stage, delivery passes owesRework false and revives no agent; when nobody accepts it the journal records feedback.undelivered with stage approved and no Needs-you is raised",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "followup-held",
+        "title": "Treat a held review that merged as a follow-up candidate",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:13:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6464",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/advisory-followup-settlement.ts",
+            "tests/unit/lib/cloister/advisory-followup-settlement.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/advisory-followup-settlement.test.ts tests/unit/lib/cloister/advisory-followup.test.ts tests/unit/lib/cloister/advisory-followup-patrol.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three advisory-followup test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6464.md, WI-7. Add feedback.held to CANDIDATE_TYPES in advisory-followup-settlement.ts, let only a reply settle a finding the agent was never shown, and update the comments that list the candidate types and settlement rules."
+        },
+        "items": [
+          {
+            "id": "followup-held.ac1",
+            "title": "Given a feedback.held entry, a later commit to the thread file and a later note naming the thread, settleAdvisoryDelivery returns unsettled; given a reply on the thread, it returns settled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "followup-held.ac2",
+            "title": "Given feedback.undelivered with stage approved, the same commit leaves it unsettled; given feedback.undelivered without a stage, the commit still returns settled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "followup-held.ac3",
+            "title": "Given feedback.held followed by feedback.delivered under one key, advisoryCandidates returns only the delivered entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "held-release",
+        "title": "Release held CodeRabbit reviews when the run ends",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:13:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6464",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/coderabbit-held-release.ts",
+            "src/lib/cloister/deacon-lite.ts",
+            "tests/unit/lib/cloister/coderabbit-held-release.test.ts",
+            "tests/unit/lib/cloister/deacon-lite.test.ts",
+            "src/lib/cloister/__tests__/deacon-lite-slow-reaper.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/coderabbit-held-release.test.ts tests/unit/lib/cloister/deacon-lite.test.ts src/lib/cloister/__tests__/deacon-lite-slow-reaper.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three named test files pass, including the #6450, #6457 and #6463 replays"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-9",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6464.md, WI-6 and \"Incident replays\". Create coderabbit-held-release.ts with heldCodeRabbitReviews, releaseHeldCodeRabbitReviews and the releaseHeldCodeRabbitFeedback routine, and register the routine in runDeaconLite right before recoverAdvisoryFollowups. Keep deacon-lite.ts under 1000 lines."
+        },
+        "items": [
+          {
+            "id": "held-release.ac1",
+            "title": "Given a held review and a verification.failed tail, the routine delivers it as rework and the journal records feedback.delivered under the same key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-release.ac2",
+            "title": "Given a run in flight, a merge.completed entry, or a review.verdict younger than 2 minutes, the routine sends nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-release.ac3",
+            "title": "Given a review.verdict older than 2 minutes, the routine sends the approved text when the head is approved and sends nothing when the approval cannot be read; once the hold is older than 45 minutes it sends the rework text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-release.ac4",
+            "title": "Given one workspace whose release throws, the routine still releases the next workspace and never throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-release.ac5",
+            "title": "Given the #6450, #6457 and #6463 timelines in a real journal, the routine returns the outcomes listed in the PRD section \"Incident replays\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-on-rejection",
+        "title": "Release held findings together with a rejection",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:13:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6464",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/specialists/done.ts",
+            "tests/cli/commands/specialists/done.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/cli/commands/specialists/done.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "done.test.ts passes with the two release cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6464.md, WI-8. After the deliverReviewVerdictFeedback try/catch in the blocked and failed branch of doneCommand, call releaseHeldCodeRabbitReviews with stage rework inside its own try/catch and the existing feedback deadline."
+        },
+        "items": [
+          {
+            "id": "release-on-rejection.ac1",
+            "title": "Given a blocked verdict, releaseHeldCodeRabbitReviews receives the issue, the workspace and stage rework after the review feedback was sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-on-rejection.ac2",
+            "title": "Given a release that throws, the command logs a warning and the recorded verdict survives with exit code 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-on-rejection.ac3",
+            "title": "Given a passed verdict, the command sends no held release",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reviewer-instructions",
+        "title": "Tell the reviewer about exit 75 and CodeRabbit findings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:13:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6464",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "roles/review.md",
+            "src/lib/cloister/review-agent.ts",
+            "src/lib/cloister/__tests__/review-agent-verdict-hold-prompt.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/review-agent-verdict-hold-prompt.test.ts",
+            "npm run lint:prompts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "review-agent-verdict-hold-prompt.test.ts passes",
+            "lint:prompts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6464.md, WI-9. Add the two passages to roles/review.md, add VERDICT_HELD_PROMPT_LINE after the verdict commands in buildReviewRolePrompt and buildSelfReviewPrompt, export buildSelfReviewPrompt for tests, and put a Prompt-Change trailer on the commit."
+        },
+        "items": [
+          {
+            "id": "reviewer-instructions.ac1",
+            "title": "buildReviewRolePrompt and buildSelfReviewPrompt each return a prompt that contains the exit code 75 line after the two verdict commands",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reviewer-instructions.ac2",
+            "title": "roles/review.md contains the CodeRabbit candidate rule under \"Severity and verdict\" and the exit code 75 exception under \"Report contract\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reviewer-instructions.ac3",
+            "title": "The commit that changes roles/review.md contains a Prompt-Change trailer, and scripts/check-prompt-change-trailer.sh exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the verdict hold, the held relay and the approved stage",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:13:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6464",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "integrations/ci.mdx",
+            "features/issue-pipeline.mdx",
+            ".coderabbit.yaml",
+            ".overdeck/memory/coderabbit-advisory-not-blocking.md",
+            "changelog.d/pan-6464.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:no-coderabbit-merge-gate"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:no-coderabbit-merge-gate reports no CodeRabbit references in merge-gate files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6464.md, WI-10. Describe the new behavior in each listed file, add the feedback.held journal row and deacon-lite routine 14, and fix the heading count and its two references in docs/PIPELINE-GATES.md. Keep the operator rule and quote in the memory file unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/PIPELINE-GATES.md contains the 60 s and 10 min limits, the cases that never hold, the three relay stages, a feedback.held journal row and a fourteenth deacon-lite routine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "The \"#deacon-lite-\" link in docs/PIPELINE-GATES.md resolves to the renamed heading",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "When a reader opens integrations/ci.mdx or features/issue-pipeline.mdx, the CodeRabbit section shows that an approval waits at most 10 minutes while CodeRabbit is reviewing the commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": ".coderabbit.yaml and the project memory fact each contain the bounded exception, and changelog.d/pan-6464.md contains one entry under \"#### Fixed\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "head-reads",
+        "to": "verdict-hold",
+        "type": "blocks"
+      },
+      {
+        "from": "verdict-hold",
+        "to": "hold-at-door",
+        "type": "blocks"
+      },
+      {
+        "from": "journal-held",
+        "to": "relay-stages",
+        "type": "blocks"
+      },
+      {
+        "from": "journal-held",
+        "to": "followup-held",
+        "type": "blocks"
+      },
+      {
+        "from": "relay-stages",
+        "to": "held-release",
+        "type": "blocks"
+      },
+      {
+        "from": "followup-held",
+        "to": "held-release",
+        "type": "blocks"
+      },
+      {
+        "from": "held-release",
+        "to": "release-on-rejection",
+        "type": "blocks"
+      },
+      {
+        "from": "hold-at-door",
+        "to": "release-on-rejection",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

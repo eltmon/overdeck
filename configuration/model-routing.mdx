@@ -125,6 +125,11 @@ role's distribution; it always resolves its own setting. In Settings, the
 role card's button reads `Use distribution` (and `Use single model` to go
 back to one entry).
 
+For `pan worker run --harness` without `--model`, Overdeck keeps the usual
+pick if the harness can run it. Otherwise it applies the same spawn key
+and weights to the compatible entries in `roles.worker.model`. If none
+fit, [start the worker](/reference/workers#choosing-a-model) with a compatible `--model`.
+
 ## Which harness runs a model
 
 A **harness** is the coding-agent CLI that runs a model. `resolveHarness`

@@ -166,9 +166,25 @@ export const SIMPLE_STRINGS = {
     memoryPrefix: 'Free memory: ',
     memoryLow: 'New agents may wait for memory to free up.',
     runThis: 'Run this in a terminal, then re-check:',
+    // PAN-6557 — Set up installs what it can; a row that shows a command says why.
+    installing: 'Installing…',
+    installFailed: 'The install did not finish: ',
+    tryAgain: 'Try again',
+    runInstead: 'You can also run this in a terminal, then re-check:',
+    reasonSignIn: 'You sign in with your own account, so Overdeck cannot do this step for you.',
+    reasonChooseAgent:
+      'Which coding agent to use is your choice, and each one needs your own account, so Overdeck does not pick one for you.',
+    reasonNeedsAdmin:
+      "This comes from your system's package manager, which needs an administrator password. The dashboard cannot ask for one.",
+    reasonNeedsHomebrew:
+      'Overdeck installs this with Homebrew, which is not available here. Installing Homebrew needs your password.',
+    reasonDockerDesktop: 'Docker Desktop has its own installer, and you accept its terms when you open it.',
+    reasonPlatform: 'Overdeck cannot install this on this operating system.',
+    reasonUnknown: 'Overdeck could not check whether it can install this itself.',
     // PAN-6033 — the quiet strip at the bottom of Home once setup passes.
     setUpDone: 'Set up',
     setUpAnywhere: 'Set up Anywhere',
     dockerMissing: 'Docker is not installed',
+    terminalsMissing: 'The terminal helper is not installed',
   },
 } as const;
