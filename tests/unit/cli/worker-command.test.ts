@@ -248,6 +248,24 @@ describe('registration', () => {
     expect(worker.helpInformation()).toContain('run');
   });
 
+  it('explains model compatibility, commit permissions and failed turns in run --help', () => {
+    const program = new Command();
+    registerWorkerCommands(program, () => makeDeps().deps);
+    const worker = program.commands.find((command) => command.name() === 'worker')!;
+    const run = worker.commands.find((command) => command.name() === 'run')!;
+    let output = '';
+    run.configureOutput({ writeOut: text => { output += text; } });
+    run.outputHelp();
+    const help = output.replace(/\s+/g, ' ');
+    expect(help).toContain('required when --harness cannot run that model');
+    expect(help).toContain("it must be able to run the worker's model");
+    expect(help).toContain('Workspace and Auto-review permission modes');
+    expect(help).toContain('a writable worker can commit when its directory is a linked git worktree');
+    expect(help).toContain('In a standalone repository those modes keep .git read-only');
+    expect(help).toContain('Full access has no such limits');
+    expect(help).toContain('records a failed report (exit 4) and stops');
+  });
+
   it('pan worker run --help prints --effort <level> with its default chain (PAN-4256)', () => {
     const program = new Command();
     registerWorkerCommands(program, () => makeDeps().deps);

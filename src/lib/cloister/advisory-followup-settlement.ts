@@ -2,9 +2,10 @@
  * PAN-5218: which advisory review findings did the work agent leave unsettled
  * when the PR merged?
  *
- * A CodeRabbit relay journals `feedback.delivered` (or `feedback.undelivered`
- * when no agent could take it) with the PR, the review and every relayed
- * thread. After the merge, each thread is settled when any of these holds:
+ * The relay journals the PR, review and threads with feedback.held,
+ * feedback.delivered or feedback.undelivered. Only a reply settles a held
+ * thread or approved feedback that reached nobody (PAN-6464). For other
+ * candidates, any of these settles a thread after merge:
  *
  * - T: someone other than CodeRabbit replied on the thread;
  * - P: a single-parent PR commit authored later than the delivery changed the
@@ -22,7 +23,7 @@ export const ADVISORY_FOLLOWUP_KINDS: readonly string[] = ['coderabbit'];
 
 export interface AdvisoryThreadRecord { id: number; path?: string; line?: number; severity?: string; title: string; url?: string }
 
-/** The `data` of a feedback.delivered / feedback.undelivered entry for an advisory kind (FR-2, FR-3). */
+/** The `data` of a held, delivered or undelivered entry for an advisory kind (FR-2, FR-3). */
 export interface AdvisoryDeliveryData {
   kind: string; dedupKey: string; agentId?: string; reason?: string;
   repo: string; prNumber: number; reviewId: number; reviewUrl?: string;
@@ -40,9 +41,9 @@ export interface PullRequestSettlementFacts {
 
 export type AdvisorySettlement =
   | { outcome: 'already-filed' | 'already-failed' | 'legacy' | 'settled'; dedupKey: string }
-  | { outcome: 'unsettled'; dedupKey: string; at: string; data: AdvisoryDeliveryData; threads: AdvisoryThreadRecord[] };
+  | { outcome: 'unsettled'; unseen: boolean; dedupKey: string; at: string; data: AdvisoryDeliveryData; threads: AdvisoryThreadRecord[] };
 
-const CANDIDATE_TYPES = new Set<string>(['feedback.delivered', 'feedback.undelivered']);
+const CANDIDATE_TYPES = new Set<string>(['feedback.delivered', 'feedback.undelivered', 'feedback.held']);
 
 function dedupKeyOf(entry: PipelineJournalEntry): string | null {
   const key = entry.data?.dedupKey;
@@ -54,7 +55,7 @@ function isAdvisoryKind(entry: PipelineJournalEntry): boolean {
   return typeof kind === 'string' && ADVISORY_FOLLOWUP_KINDS.includes(kind);
 }
 
-/** The latest feedback.delivered / feedback.undelivered entry per advisory dedupKey, oldest first. */
+/** The latest held, delivered or undelivered entry per advisory dedupKey, oldest first. */
 export function advisoryCandidates(entries: readonly PipelineJournalEntry[]): PipelineJournalEntry[] {
   const latest = new Map<string, PipelineJournalEntry>();
   for (const entry of entries) {
@@ -130,10 +131,13 @@ export function settleAdvisoryDelivery(
     if (typeof note === 'string') for (const id of threadIdsNamedInNote(note)) named.add(id);
   }
 
+  // A file change or note cannot settle a finding the agent was never shown.
+  const unseen = candidate.type === 'feedback.held'
+    || (candidate.type === 'feedback.undelivered' && candidate.data?.stage === 'approved');
   const unsettled = data.threads.filter((thread) =>
     !replied.has(thread.id)
-    && !(thread.path && changedFiles.has(thread.path))
-    && !named.has(thread.id));
+    && (unseen || !(thread.path && changedFiles.has(thread.path)))
+    && (unseen || !named.has(thread.id)));
   if (unsettled.length === 0) return { outcome: 'settled', dedupKey };
-  return { outcome: 'unsettled', dedupKey, at: candidate.at, data, threads: unsettled };
+  return { outcome: 'unsettled', unseen, dedupKey, at: candidate.at, data, threads: unsettled };
 }

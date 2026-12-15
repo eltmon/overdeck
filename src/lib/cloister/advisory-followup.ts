@@ -125,7 +125,9 @@ export function advisoryFollowupBody(
   return [
     `CodeRabbit posted these findings on PR #${data.prNumber} (${prUrl}), review ${data.reviewUrl ?? `${prUrl}#pullrequestreview-${data.reviewId}`}.`,
     `They were relayed to ${relayedTo} at ${settlement.at}, and the PR merged before they were settled:`,
-    'no reply on the thread, no later commit to the file, and no re-review request naming the thread.',
+    settlement.unseen
+      ? 'Only a reply from someone other than CodeRabbit settles a thread the agent never received. We found no such reply.'
+      : 'We found no reply on the thread, later commit to the file or re-review request naming the thread.',
     '',
     'CodeRabbit is advisory. For each finding, fix it or close it with a reason.',
     '',

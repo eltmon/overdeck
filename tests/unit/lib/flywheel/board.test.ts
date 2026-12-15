@@ -65,7 +65,7 @@ describe('activity labels (FR-5)', () => {
       'review.verdict-deferred', 'review.verdict-replay-gave-up',
       'review.stalled', 'review.stall-escalated', 'review.dispatch-failed', 'review.resume-declined',
       'review.approval-carried', 'review.stale-approval-rerequested', 'review.skipped-merged',
-      'uat.verdict', 'feedback.delivered', 'feedback.skipped',
+      'uat.verdict', 'feedback.delivered', 'feedback.skipped', 'feedback.held',
       'feedback.undelivered', 'feedback.followup_filed', 'feedback.followup_failed',
       'merge.attempted', 'merge.completed', 'merge.failed',
       'strike.landed',
@@ -360,6 +360,8 @@ describe('deriveBlocker (D11)', () => {
     expect(deriveBlocker(facts({ journal: [entry('feedback.undelivered', 'x')], panes: liveWork }))?.text).toBe('review feedback not delivered');
     expect(deriveBlocker(facts({ journal: [entry('feedback.undelivered', 'x', { kind: 'CodeRabbit-review' })], panes: liveWork }))?.text)
       .toBe('CodeRabbit feedback not delivered');
+    expect(deriveBlocker(facts({ journal: [entry('feedback.undelivered', 'x', { kind: 'coderabbit', stage: 'approved' })], panes: liveWork }))?.kind)
+      .not.toBe('feedback-undelivered');
   });
 
   it('rule 9: a failed merge with its reason', () => {

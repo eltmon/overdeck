@@ -45,18 +45,20 @@ overdeck up
 
 `overdeck up` starts the dashboard and opens it in your browser. `pan up` does the same thing. Add `--detach` to run it in the background, and stop it later with `overdeck down`. See [pan up](/cli/core-commands#pan-up) for every option.
 
-Agents run in the Herdr terminal backend, and `overdeck up` does not install it. Run `overdeck install` once to install Herdr and the other tools Overdeck uses. If the **Get set up** card on Home shows **Finish setup so agents can start**, run the command it gives.
+Overdeck uses Herdr to run agents. On a [standard macOS or Linux setup](/configuration/terminal-backend#when-the-dashboard-installs-herdr), the dashboard installs Herdr automatically at startup if it's missing. If **Get set up** on Home still says **Finish setup so agents can start**, click **Set up** on that row.
 
 ### Requirements
 
 - **Node.js 22.16 or later** and **git** are required.
 - **A coding agent** — Claude Code, Codex, Pi, OpenCode or another supported CLI, installed and signed in — runs agents. You need at least one to start agents; without one, Home, projects, workspaces and plain terminals still work, and the **Get set up** card lists install commands. See [Harnesses](/configuration/harnesses).
-- **Herdr**, the default terminal backend, is installed by `overdeck install`.
+- **Herdr** is the default terminal backend. You can also install it with `overdeck install` before starting the dashboard.
 - **socat** and **bubblewrap** are needed on Linux by the Claude Code sandbox that agent isolation uses. `overdeck install` and `overdeck sync` install socat into `~/.overdeck/bin/isolation` from a build Overdeck publishes, after checking it against a pinned checksum. bubblewrap must come from your distribution's package: when agent isolation is on, `overdeck install` in a terminal installs it with your package manager as its last step, and sudo asks for your password once. `overdeck sync`, and `overdeck install` without a terminal, never ask for a password: when bubblewrap is missing, they print the command to run, and while agent isolation is on, the **Get set up** card shows the same command. macOS needs neither.
 - **tmux** is needed only for plain terminals in the dashboard, and for agents when `terminal.backend: tmux`.
 - **Docker** and the **GitHub CLI** (`gh`) are optional. Without Docker, workspace containers are unavailable.
 
-The **Get set up** card on Home lists what is still missing and shows the command that fixes each item. `overdeck install` installs the tools Overdeck needs; the card itself runs nothing. The card stays at the top of Home while something required is missing or while no coding agent is installed. Once every required check passes, it becomes one line at the bottom of Home, with a **Re-check** button. There is no Hide button: the card goes away by itself when setup is done.
+On Home, **Set up** installs Herdr on macOS and Linux. With Homebrew available, it also installs tmux for plain terminals and the GitHub CLI. Each row shows progress and updates when the install finishes. If a row shows a command, it explains why you need to run it yourself. After a manual step, click **Re-check**.
+
+The card stays at the top of Home while a required check fails, when no coding agent is installed, or after an install during this visit. Otherwise, look for the setup line at the bottom of Home. If tmux or Docker is missing, click **Set up** there to reopen the card.
 
 ## What happens next
 

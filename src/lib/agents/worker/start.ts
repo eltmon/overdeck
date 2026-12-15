@@ -25,6 +25,7 @@ import { removeAgentStateDir } from '../state-dir-removal.js';
 import { resolveEffort, type EffortConfigSlice } from '../resolve-effort.js';
 import { writeWorkerFacts as writeFacts, type WorkerFacts } from './facts.js';
 import { agentsRoot, allocateWorkerId, workerDir, workerNumber } from './ids.js';
+import { resolveWorkerModel } from './model.js';
 
 export { readWorkerFacts, type WorkerFacts } from './facts.js';
 
@@ -80,6 +81,7 @@ export interface StartWorkerDeps {
   findPrimaryCheckout?: (path: string) => Promise<PrimaryCheckoutMatch | null>;
   now?: () => Date;
   effortConfig?: EffortConfigSlice;
+  resolveWorkerModel?: typeof resolveWorkerModel;
 }
 
 /** An agent id, a conversation tmux session, or `claude-session:<uuid>` (NFR-8). */
@@ -150,11 +152,16 @@ export async function startWorker(options: StartWorkerOptions, deps: StartWorker
     }
   }
 
+  // PAN-6595: a named harness must be able to run the model. Refuse here, before an id or a worktree exists.
+  const model = options.harness
+    ? await (deps.resolveWorkerModel ?? resolveWorkerModel)({ issueId, harness: options.harness, model: options.model })
+    : options.model;
+
   const workerEffort = resolveEffort({
     explicit: options.effort,
     role: 'worker',
     issueId,
-    model: options.model,
+    model,
     harness: options.harness,
     config: deps.effortConfig,
   });
@@ -187,7 +194,7 @@ export async function startWorker(options: StartWorkerOptions, deps: StartWorker
       workspace: cwd,
       agentId: id,
       prompt: `${options.prompt}\n\n${reportFooter(id)}`,
-      model: options.model,
+      model,
       harness: options.harness,
       ...(options.parentId ? { parentId: options.parentId } : {}),
       gitGuardMode: readOnly ? 'read-only' : 'default',

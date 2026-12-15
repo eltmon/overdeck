@@ -31,7 +31,11 @@ A commit status is treated as a CI test check when its link points at `dagger.cl
 
 ## CodeRabbit
 
-CodeRabbit's own checks are advisory and never block a merge. When CodeRabbit posts a review with inline comments on a `feature/` branch pull request, Overdeck relays the findings to the issue's work agent, which answers each thread with a fix or a reason and then requests review again. If there is no agent to receive the relay, Needs you shows it instead; a review posted while the dashboard is down is not relayed later.
+CodeRabbit is advisory and never blocks a merge. On a GitHub feature pull request, the reviewer works alongside CodeRabbit. An approval waits up to 10 minutes per review attempt while CodeRabbit is reviewing the current commit. The reviewer checks new findings before approving. If CodeRabbit is silent, skips the review or hits its rate limit, approval proceeds immediately.
+
+Overdeck holds inline findings during verification and review. If the reviewer requests changes, the work agent gets the findings with that feedback. Once the commit is approved, the agent replies to rejected or trivial findings and leaves worthwhile ones for follow-up. It avoids pushing to the approved branch unless merging would break users, lose data or open a security hole.
+
+If no agent can take rework, Overdeck shows it in Needs you. Feedback on an approved commit never restarts a stopped agent. Overdeck cannot relay a webhook it missed while the dashboard was down.
 
 After a pull request merges, any CodeRabbit thread nobody answered becomes a follow-up issue, created automatically. This needs the GitHub App to have Issues: Read and write access on the repository, or Needs you reports the failure. See [Feedback the work agent receives](/features/issue-pipeline) for the rest of the review feedback loop.
 

@@ -17,7 +17,7 @@ vi.mock('../../activity-logger.js', () => ({ emitActivityEntry: mocks.emitActivi
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: mocks.notifyPipeline }));
 
 const { appendPipelineEntry, lastPipelineEntry, readPipelineJournal } = await import('../pipeline-journal.js');
-const { replayDeferredReviewVerdict } = await import('../deferred-verdict-replay.js');
+const { deferredVerdictReplayEnv, replayDeferredReviewVerdict } = await import('../deferred-verdict-replay.js');
 
 const NOW = Date.parse('2026-09-27T12:00:00.000Z');
 const MINUTE = 60_000;
@@ -71,6 +71,18 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   rmSync(workspace, { recursive: true, force: true });
+});
+
+describe('deferredVerdictReplayEnv (PAN-6464 hold-at-door.ac4)', () => {
+  it('sets OVERDECK_VERDICT_REPLAY=1 for an agent caller', () => {
+    expect(deferredVerdictReplayEnv('agent-pan-4222-review', {}).OVERDECK_VERDICT_REPLAY).toBe('1');
+  });
+
+  it('sets OVERDECK_VERDICT_REPLAY=1 for an operator caller (null callerId)', () => {
+    const env = deferredVerdictReplayEnv(null, { OVERDECK_AGENT_ID: 'stale' });
+    expect(env.OVERDECK_VERDICT_REPLAY).toBe('1');
+    expect(env.OVERDECK_AGENT_ID).toBeUndefined();
+  });
 });
 
 describe('replayDeferredReviewVerdict (PAN-4263)', () => {

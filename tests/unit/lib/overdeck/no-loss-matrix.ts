@@ -792,6 +792,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/prereqs',                          kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Prerequisites check; outside 8 remodel domains' },
   { surface: 'GET /api/prereqs/:feature',                 kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Prerequisites check; outside 8 remodel domains' },
   { surface: 'POST /api/prereqs/install',                 kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Prerequisites install; outside 8 remodel domains' },
+  { surface: 'GET /api/prereqs/installs',                 kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Get set up install jobs (PAN-6557); in-memory, outside 8 remodel domains' },
+  { surface: 'POST /api/prereqs/installs/:target',        kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Get set up install jobs (PAN-6557); in-memory, outside 8 remodel domains' },
 
   // ── projects.ts ───────────────────────────────────────────────────────────
   { surface: 'GET /api/projects/:projectKey/session-tree',          kind: 'http', disposition: 'RELOCATE',    door: 'Conversations (session tree)' },
