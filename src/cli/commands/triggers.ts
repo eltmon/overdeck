@@ -1,7 +1,7 @@
 /**
  * `pan triggers` — manage webhook triggers (PAN-4648).
  *
- *   pan triggers add <name> (--conversation <name-or-id> | --project <key>) [--inbox] [options]
+ *   pan triggers add <name> (--conversation <name-or-id> | --project <key> | --jira-project <key>) [--inbox] [options]
  *   pan triggers list [--json]
  *   pan triggers remove <id>
  *   pan triggers set-secret <id> [--secret <value>]
@@ -17,6 +17,11 @@
  * holds the overdeck.ai directory socket that creates the inbox; it prints the inbox URL in place
  * of the Funnel lines.
  *
+ * `add --jira-project` (PAN-6508) creates a Jira trigger: adding the start label to a Jira issue
+ * starts it, and `/overdeck` comments stop, steer or answer it. `--allow` (repeatable, default
+ * `me`) names the Jira users who may act. `add` prints the two Jira automation rules to paste
+ * into Jira with the real URL, and warns when the Jira token's owner is allowed (D-18).
+ *
  * `src/cli/index.ts` imports this module at startup to register the verbs, so
  * it imports only Commander types and chalk statically. Everything else loads
  * inside each handler.
@@ -29,6 +34,9 @@ const DOCS_PAGE = 'configuration/triggers.mdx';
 export interface TriggersAddOptions {
   conversation?: string;
   project?: string;
+  jiraProject?: string;
+  startLabel?: string;
+  allow?: string[];
   prompt?: string;
   promptFile?: string;
   verify?: string;
@@ -59,18 +67,48 @@ async function readTemplate(options: TriggersAddOptions): Promise<string | null>
   return options.prompt ?? null;
 }
 
+type JiraRule = { name: string; trigger: string; condition: string; url: string; body: string };
+
+/** The two Jira automation rules, ready to paste (PAN-6508 section 7). */
+function printJiraRules(rules: readonly JiraRule[]): void {
+  console.log('\nIn the Jira project, create two automation rules. Each uses the action "Send web request":');
+  console.log(`  POST ${rules[0]?.url ?? ''}`);
+  console.log('  header Content-Type: application/json, web request body "Custom data". Mark the URL as hidden where Jira offers it.');
+  rules.forEach((rule, index) => {
+    console.log(`\n  ${index + 1}. ${rule.name}`);
+    console.log(`     Trigger:   ${rule.trigger}`);
+    console.log(`     Condition: ${rule.condition}`);
+    console.log(`     Body:      ${rule.body}`);
+  });
+}
+
+/** D-18: anything that comments with the token owner's account acts as that person. */
+function printTokenOwnerWarning(): void {
+  console.log(chalk.yellow(
+    "\nWarning: the Jira token's owner is allowed to act. Anything that comments with that Jira account, " +
+    "an agent with Jira tools included, then acts as that person and can answer the agent's own question. " +
+    'Use a separate Jira account for Overdeck and leave it off --allow when that matters.',
+  ));
+}
+
 export async function runTriggersAdd(name: string, options: TriggersAddOptions): Promise<void> {
-  if ((options.conversation === undefined) === (options.project === undefined)) {
-    return fail('Pass exactly one of --conversation <name-or-id> or --project <key>.');
+  const targets = [options.conversation, options.project, options.jiraProject].filter((value) => value !== undefined);
+  if (targets.length !== 1) {
+    return fail('Pass exactly one of --conversation <name-or-id>, --project <key> or --jira-project <key>.');
   }
   const template = await readTemplate(options);
   const setup = await import('../../lib/triggers/setup.js');
   const requested = options.conversation !== undefined
     ? { kind: 'conversation', conversation: options.conversation }
-    : { kind: 'project', projectKey: options.project, model: options.model, harness: options.harness, effort: options.effort };
+    : options.jiraProject !== undefined
+      ? { kind: 'jira', projectKey: options.jiraProject, startLabel: options.startLabel, allow: options.allow }
+      : { kind: 'project', projectKey: options.project, model: options.model, harness: options.harness, effort: options.effort };
   const resolved = await setup.resolveTriggerTarget(requested);
   if (!resolved.ok) return fail(resolved.error);
-  if (options.inbox) return addWithInbox(name, requested, template, options);
+  const jira = resolved.target.kind === 'jira' ? resolved.target : null;
+  if (options.inbox) {
+    return addWithInbox(name, requested, template, options, jira ? { startLabel: jira.startLabel, tokenOwnerAllowed: resolved.tokenOwnerAllowed } : null);
+  }
 
   const { createTrigger } = await import('../../lib/triggers/store.js');
   let created: Awaited<ReturnType<typeof createTrigger>>;
@@ -91,8 +129,10 @@ export async function runTriggersAdd(name: string, options: TriggersAddOptions):
   const baseUrl = setup.triggerFunnelBaseUrl(readSavedTrustedOriginsSync());
   const localUrl = `http://127.0.0.1:${setup.triggerDashboardPort()}${hookPath}`;
   const funnelCommand = setup.triggerFunnelCommand();
+  const jiraRules = jira ? setup.jiraAutomationRules(jira, `${baseUrl ?? setup.TRIGGER_FUNNEL_PLACEHOLDER_BASE}${hookPath}`) : null;
   if (options.json) {
-    console.log(JSON.stringify({ trigger, hookPath, url: baseUrl ? `${baseUrl}${hookPath}` : null, localUrl, funnelCommand, generatedSigningSecret }));
+    const url = baseUrl ? `${baseUrl}${hookPath}` : null;
+    console.log(JSON.stringify({ trigger, hookPath, url, localUrl, funnelCommand, generatedSigningSecret, ...(jiraRules ? { jiraRules } : {}) }));
     return;
   }
   console.log(`Created trigger ${trigger.id} ("${trigger.name}")`);
@@ -105,12 +145,20 @@ export async function runTriggersAdd(name: string, options: TriggersAddOptions):
   if (trigger.verify === 'stripe' && !trigger.signingSecretSet) {
     console.log(`  Stripe: run \`pan triggers set-secret ${trigger.id}\` with the endpoint's whsec_ secret before events can arrive.`);
   }
+  if (jiraRules) printJiraRules(jiraRules);
+  if (jira && resolved.tokenOwnerAllowed) printTokenOwnerWarning();
   console.log(`\nPublish /hooks with Tailscale Funnel:\n  ${funnelCommand}`);
   console.log('\nThe URL is shown once. Save it now.');
 }
 
 /** `add --inbox`: create through the dashboard, which asks the directory for the inbox. */
-async function addWithInbox(name: string, target: Record<string, unknown>, template: string | null, options: TriggersAddOptions): Promise<void> {
+async function addWithInbox(
+  name: string,
+  target: Record<string, unknown>,
+  template: string | null,
+  options: TriggersAddOptions,
+  jira: { startLabel: string; tokenOwnerAllowed: boolean } | null,
+): Promise<void> {
   const { callDashboard, errorText, isDashboardUnreachable } = await import('./dashboard-call.js');
   let response: Response;
   try {
@@ -129,8 +177,10 @@ async function addWithInbox(name: string, target: Record<string, unknown>, templ
     inboxUrl: string;
     generatedSigningSecret: string | null;
   };
+  const { jiraAutomationRules } = await import('../../lib/triggers/setup.js');
+  const jiraRules = jira ? jiraAutomationRules(jira, created.inboxUrl) : null;
   if (options.json) {
-    console.log(JSON.stringify(created));
+    console.log(JSON.stringify(jiraRules ? { ...created, jiraRules } : created));
     return;
   }
   const { trigger, inboxUrl, generatedSigningSecret } = created;
@@ -142,7 +192,23 @@ async function addWithInbox(name: string, target: Record<string, unknown>, templ
   if (trigger.verify === 'stripe' && !trigger.signingSecretSet) {
     console.log(`  Stripe: run \`pan triggers set-secret ${trigger.id}\` with the endpoint's whsec_ secret before events can arrive.`);
   }
+  if (jiraRules) printJiraRules(jiraRules);
+  if (jira?.tokenOwnerAllowed) printTokenOwnerWarning();
   console.log('\nThe inbox holds events for 24 hours while this machine is offline. The URL is shown once. Save it now.');
+}
+
+function targetText(target: { kind: string; conversation?: string; projectKey?: string; startLabel?: string; allowedActors?: unknown[] }): string {
+  if (target.kind === 'conversation') return `conversation ${target.conversation}`;
+  if (target.kind === 'jira') {
+    const people = target.allowedActors?.length ?? 0;
+    return `jira ${target.projectKey} (label ${target.startLabel}, ${people} ${people === 1 ? 'person' : 'people'})`;
+  }
+  return `project ${target.projectKey}`;
+}
+
+/** Commander collector for a repeatable option. */
+function collect(value: string, previous: string[] | undefined): string[] {
+  return [...(previous ?? []), value];
 }
 
 export async function runTriggersList(options: { json?: boolean }): Promise<void> {
@@ -165,7 +231,7 @@ export async function runTriggersList(options: { json?: boolean }): Promise<void
   const rows = triggers.map((t) => [
     t.id,
     t.name,
-    t.target.kind === 'conversation' ? `conversation ${t.target.conversation}` : `project ${t.target.projectKey}`,
+    targetText(t.target),
     t.verify,
     t.verify === 'none' ? '-' : t.signingSecretSet ? 'secret set' : 'secret not set',
     t.createdAt,
@@ -222,12 +288,15 @@ export async function runTriggersSetSecret(
 export function registerTriggersCommands(program: Command): void {
   const triggers = program
     .command('triggers')
-    .description(`Manage webhook triggers that message or start conversations (see ${DOCS_PAGE})`);
+    .description(`Manage webhook triggers that message or start conversations, or run Jira issues (see ${DOCS_PAGE})`);
   triggers
     .command('add <name>')
     .description('Create a trigger and print its secret URL once')
     .option('--conversation <name-or-id>', 'Send each event as a message to this conversation')
     .option('--project <key>', 'Start a new conversation in this project for each event')
+    .option('--jira-project <key>', 'Run Jira issues of this project from Jira automation rules (label to start, /overdeck comments)')
+    .option('--start-label <label>', 'Jira label that starts an issue (with --jira-project; default overdeck)')
+    .option('--allow <who>', 'Jira user who may act: me, an account id, a name or an email (repeatable; default me)', collect)
     .option('--prompt <text>', 'Prompt template placed before the event (required for --project)')
     .option('--prompt-file <path>', 'Read the prompt template from a file')
     .option('--verify <kind>', 'Signature check: none, github or stripe', 'none')
@@ -236,7 +305,7 @@ export function registerTriggersCommands(program: Command): void {
     .option('--harness <name>', 'Harness for conversations a project trigger starts')
     .option('--effort <level>', 'Reasoning effort for conversations a project trigger starts')
     .option('--inbox', 'Hold events while this machine is offline in an overdeck.ai inbox (Anywhere plan; needs the dashboard)')
-    .option('--json', 'Print { trigger, hookPath, url, localUrl, funnelCommand, generatedSigningSecret } as JSON')
+    .option('--json', 'Print { trigger, hookPath, url, localUrl, funnelCommand, generatedSigningSecret, jiraRules? } as JSON')
     .action((name: string, options: TriggersAddOptions) => runTriggersAdd(name, options));
   triggers
     .command('list')
