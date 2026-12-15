@@ -216,7 +216,7 @@ function DesktopApp() {
     setConversationRoute(null, 'conversation', false);
     usePanesStore.getState().ensureHome(project.key);
     requestLauncherFocusAfterCreate(target.tab, project.key);
-  }, [queryClient, setConversationRoute]);
+  }, [queryClient, setConversationRoute, setSelectedProjectKey, commandDeckPathRef]);
   const [_planDialogIssueId, setPlanDialogIssueId] = useState<string | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isUpdateDialogOpen, setIsUpdateDialogOpen] = useState(false);
