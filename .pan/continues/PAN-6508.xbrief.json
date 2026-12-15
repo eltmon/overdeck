@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6508",
   "created": "2026-12-15T23:04:13.256Z",
-  "updated": "2026-12-15T23:41:59.198Z",
+  "updated": "2026-12-15T23:42:04.305Z",
   "gitState": {
     "branch": "feature/pan-6508",
     "sha": "12c7f0e0186",
@@ -332,6 +332,11 @@
     "jira-delegations.ac5": {
       "status": "completed",
       "doneAt": "2026-12-15T23:41:59.197Z"
+    },
+    "recorded-requests": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6508",
+      "claimedAt": "2026-12-15T23:42:04.305Z"
     }
   }
 }
