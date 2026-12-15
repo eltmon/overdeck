@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-15T23:38:43.071441Z · model: claude-opus-5-5 · open: 834_
+_Last sequenced: 2026-12-15T23:59:33.116627Z · model: claude-opus-5-5 · open: 833_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -8,7 +8,6 @@ _Last sequenced: 2026-12-15T23:38:43.071441Z · model: claude-opus-5-5 · open: 
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6626 | S | critical | ok |  |  | pan-6510-work.spec route handler races page teardown; failed main twice, and red main blocks every merge. In pipeline; pinned. |
-| 1 | PAN-6628 | S | critical | ok |  |  | Restored activity panel duplicates feed rows on /activity; PAN-5803 spec fails every run, so main CI goes red. In pipeline; pinned. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -854,10 +853,6 @@ New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN
 
 New in-pipeline issue, pinned at rank 1 with the other in-pipeline work. The flaky Playwright spec has failed main CI twice (3c309d65b, cfeced00b); a red main empties the merge gate for every approved PR, so the fix is critical substrate work. The body gives an exact fix (unrouteAll ignoreErrors, guarded route.fetch handlers across specs) and a mechanical acceptance check.
 
-### PAN-6628 (rank 1)
-
-New in-pipeline issue, pinned at rank 1 with the other in-pipeline work. PAN-6612's restored right-hand panel renders the same Needs-you rows as the /activity feed tab, so the PAN-5803 Playwright spec hits a strict-mode violation on every run; a red main blocks every merge.
-
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1162,6 +1157,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 
 PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
 
+### PAN-6084 (rank 19)
+
+Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1169,10 +1168,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-15T23:38:43.071441Z",
+  "generatedAt": "2026-12-15T23:59:33.116627Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 834,
+  "openCount": 833,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1211,19 +1210,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "dependsOn": [],
       "why": "pan-6510-work.spec route handler races page teardown; failed main twice, and red main blocks every merge. In pipeline; pinned.",
       "rationale": "New in-pipeline issue, pinned at rank 1 with the other in-pipeline work. The flaky Playwright spec has failed main CI twice (3c309d65b, cfeced00b); a red main empties the merge gate for every approved PR, so the fix is critical substrate work. The body gives an exact fix (unrouteAll ignoreErrors, guarded route.fetch handlers across specs) and a mechanical acceptance check.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6628",
-      "rank": 1,
-      "size": "S",
-      "importance": "critical",
-      "score": 82,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Restored activity panel duplicates feed rows on /activity; PAN-5803 spec fails every run, so main CI goes red. In pipeline; pinned.",
-      "rationale": "New in-pipeline issue, pinned at rank 1 with the other in-pipeline work. PAN-6612's restored right-hand panel renders the same Needs-you rows as the /activity feed tab, so the PAN-5803 Playwright spec hits a strict-mode violation on every run; a red main blocks every merge.",
       "gate": "auto",
       "planning": "auto"
     },
