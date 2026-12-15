@@ -29,6 +29,8 @@ test.afterAll(async () => { await dashboard?.stop(); });
 async function openDeck(page: Page) {
   await page.addInitScript(() => localStorage.setItem('overdeck:bots-hint-seen', '1'));
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
+  // The isolated home lacks sync inputs. A late setup banner would resize the lists mid-drag.
+  await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false, reason: '' } }));
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [project] }));
   await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: issues }));
   await page.route('**/api/pipeline/membership?*', (route) => route.fulfill({ json: { status: 'ok' } }));
@@ -109,7 +111,15 @@ test('drag both dividers, open More and scroll the conversation list independent
     await split.dblclick();
     await expect(split).toHaveAttribute('aria-valuenow', '60');
     await header.click();
-    await expect.poll(() => height(pane)).toBeGreaterThan(0.8 * await height(page.getByTestId('left-column-lists')));
+    const lists = page.getByTestId('left-column-lists');
+    await expect(header).toHaveAttribute('aria-expanded', 'false');
+    // With Issues collapsed and no workspaces, Conversations gets the remaining
+    // space. The divider rounds the measured Issues height up to a whole pixel.
+    const issuesSection = page.getByTestId('left-issues');
+    await expect.poll(async () => {
+      const remaining = await height(lists) - await height(issuesSection);
+      return Math.abs(await height(pane) - remaining);
+    }).toBeLessThan(1);
     await expect(header).toBeInViewport();
   } finally {
     await context.close();
