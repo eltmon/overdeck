@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6464",
   "created": "2026-12-15T14:21:02.580Z",
-  "updated": "2026-12-15T14:39:21.631Z",
+  "updated": "2026-12-15T14:39:30.264Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "verdict-hold.ac5": {
       "status": "completed",
       "doneAt": "2026-12-15T14:39:21.630Z"
+    },
+    "hold-at-door": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6464",
+      "claimedAt": "2026-12-15T14:39:30.264Z"
     }
   }
 }
