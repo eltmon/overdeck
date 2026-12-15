@@ -15,7 +15,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import type { DashboardSnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { closeContextQuietly } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
 
@@ -72,7 +71,13 @@ async function installFixtures(
 
 async function newPage(browser: Browser, viewport = { width: 1440, height: 900 }) {
   const context = await browser.newContext({ viewport });
-  return { context, page: await context.newPage() };
+  const page = await context.newPage();
+  const close = async () => {
+    // Closing the context disposes responses that the settings route may still be reading.
+    await page.unrouteAll({ behavior: 'wait' });
+    await context.close();
+  };
+  return { page, close };
 }
 
 function pathAndSearch(page: Page): string {
@@ -98,7 +103,7 @@ test.afterAll(async () => {
 
 test.describe('PAN-6510 Work destination', () => {
   test('legacy Board, Pipeline and Loop links open their Work tab', async ({ browser }) => {
-    const { context, page } = await newPage(browser);
+    const { page, close } = await newPage(browser);
     await installFixtures(page);
     for (const [from, to, tab] of [
       ['/board', '/work/board', 'board'],
@@ -109,11 +114,11 @@ test.describe('PAN-6510 Work destination', () => {
       await expect(page.getByTestId(`work-tab-${tab}`)).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
       expect(pathAndSearch(page)).toBe(to);
     }
-    await closeContextQuietly(context);
+    await close();
   });
 
   test('tabs, search, project and G B keep the filters, and Back restores them', async ({ browser }) => {
-    const { context, page } = await newPage(browser);
+    const { page, close } = await newPage(browser);
     await installFixtures(page);
     await page.goto(`${dashboard.baseUrl}/work/board`);
     await expect(page.getByTestId('issue-card-PAN-1')).toBeVisible({ timeout: 30_000 });
@@ -142,12 +147,12 @@ test.describe('PAN-6510 Work destination', () => {
     expect(route(page)).toEqual({ path: '/work/list', params: { project: 'overdeck', q: 'board' } });
     await expect(page.getByTestId('work-search')).toHaveValue('board');
     await expect(page.getByTestId('work-project')).toHaveValue('overdeck');
-    await closeContextQuietly(context);
+    await close();
   });
 
   test('the Work header fits at 390 and 1440 px in light and dark', async ({ browser }) => {
     for (const theme of ['light', 'dark'] as const) {
-      const { context, page } = await newPage(browser, { width: 390, height: 844 });
+      const { page, close } = await newPage(browser, { width: 390, height: 844 });
       await installFixtures(page, { theme });
       await page.goto(`${dashboard.baseUrl}/work/board`);
       for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
@@ -158,12 +163,12 @@ test.describe('PAN-6510 Work destination', () => {
         const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
         expect(scrollWidth, `${theme} at ${viewport.width} px`).toBeLessThanOrEqual(viewport.width);
       }
-      await closeContextQuietly(context);
+      await close();
     }
   });
 
   test('an empty Board shows its columns, and Analytics says it is unavailable when off', async ({ browser }) => {
-    const { context, page } = await newPage(browser);
+    const { page, close } = await newPage(browser);
     await installFixtures(page, { withIssues: false, experimental: false });
     await page.goto(`${dashboard.baseUrl}/work/board`);
     await expect(page.locator('[data-testid^="kanban-column-"]').first()).toBeVisible({ timeout: 30_000 });
@@ -174,6 +179,6 @@ test.describe('PAN-6510 Work destination', () => {
     await expect(page.getByTestId('work-analytics-unavailable')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('button', { name: 'Open Settings' })).toBeVisible();
     expect(pathAndSearch(page)).toBe('/work/analytics?project=overdeck');
-    await closeContextQuietly(context);
+    await close();
   });
 });

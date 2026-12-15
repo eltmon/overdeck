@@ -31641,10 +31641,10 @@ function wrapDatabase(raw) {
 			if (options?.simple) return readFirstColumn(rows[0]);
 			return rows;
 		},
-		transaction: (fn) => {
+		transaction: (fn, mode) => {
 			return (...args) => {
 				if (transactionDepth === 0) {
-					raw.exec("BEGIN");
+					raw.exec(mode === "immediate" ? "BEGIN IMMEDIATE" : "BEGIN");
 					transactionDepth = 1;
 					let committed = false;
 					try {
@@ -45605,6 +45605,72 @@ const killSession = (name) => tryPromise({
 });
 const getAgentSessions = () => listSessions().pipe(map$1((sessions) => sessions.filter((s) => s.name.startsWith("agent-"))));
 //#endregion
+//#region ../../src/lib/overdeck/conversation-select.ts
+const LEGACY_CONVERSATION_SELECT = `
+  SELECT
+    c.rowid AS legacy_id,
+    c.id,
+    c.name,
+    c.cwd,
+    c.issue_id,
+    c.harness,
+    c.model,
+    c.effort,
+    c.title,
+    c.title_source,
+    c.created_at,
+    c.archived_at,
+    c.handoff_doc_path,
+    c.handoff_target_conv_id,
+    c.cleared_to_conv_id,
+    c.tmux_session,
+    c.status,
+    c.ended_at,
+    c.last_attached_at,
+    c.session_file,
+    c.total_cost,
+    c.total_tokens,
+    c.fork_status,
+    c.fork_error,
+    c.fork_retry_count,
+    c.fork_request,
+    c.fork_fallback_reason,
+    c.delivery_method,
+    c.spawn_error,
+    c.workspace_id,
+    c.project_key,
+    c.bare_context,
+    c.skip_claude_md,
+    c.skill_overrides,
+    c.parent_conversation_id,
+    p.rowid AS parent_legacy_id,
+    p.name AS parent_name,
+    (SELECT COUNT(*) FROM conversations child WHERE child.parent_conversation_id = c.id AND child.lane_key IS NULL) AS direct_successor_count,
+    c.original_parent_conversation_id,
+    c.original_parent_label,
+    original.rowid AS original_parent_legacy_id,
+    c.gauntlet_run,
+    c.lane_key,
+    c.lane_role,
+    b.rowid AS critic_of_legacy_id,
+    b.name AS critic_of_name,
+    c.origin,
+    c.vault_owner_label,
+    c.environment_id,
+    c.released_to,
+    (
+      SELECT cf.locator
+      FROM conversation_files cf
+      WHERE cf.conversation_id = c.id
+      ORDER BY (cf.harness = 'claude-code') DESC, cf.created_at DESC, cf.id DESC
+      LIMIT 1
+    ) AS claude_session_id
+  FROM conversations c
+  LEFT JOIN conversations original ON original.id = c.original_parent_conversation_id
+  LEFT JOIN conversations p ON p.id = c.parent_conversation_id
+  LEFT JOIN conversations b ON b.id = c.critic_of_conversation_id
+`;
+//#endregion
 //#region ../../src/lib/overdeck/conversation-started-by.ts
 /** D3: classify rows that predate `started_by`. Idempotent; never writes `operator`. */
 const CONVERSATION_STARTED_BY_BACKFILL_SQL = `UPDATE conversations SET started_by = CASE
@@ -46526,8 +46592,8 @@ function getOverdeckDatabasePath() {
 /**
 * Runtime infrastructure for the canonical overdeck.db cache.
 * Schema top-ups tolerate idempotency errors, log unexpected failures without
-* blocking boot, and getOverdeckDatabaseSync follows them with a report-only
-* schema audit that warns about drift without mutating the database.
+* blocking later top-ups. Writable open validates the conversation projection
+* before caching; getOverdeckDatabaseSync also reports other schema drift.
 */
 const overdeckEvents = sqliteTable("events", {
 	sequence: integer("sequence").primaryKey({ autoIncrement: true }),
@@ -46630,6 +46696,9 @@ function ensureRuntimeIndexesSync(db) {
 	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `idx_conversation_schedules_due` ON `conversation_schedules` (`enabled`, `next_run_at`)");
 	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `idx_conversation_schedules_conversation` ON `conversation_schedules` (`conversation_id`)");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `parent_conversation_id` text REFERENCES `conversations`(`id`)");
+	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `original_parent_conversation_id` text");
+	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `original_parent_label` text");
+	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `conversations_original_parent_idx` ON `conversations` (`original_parent_conversation_id`)");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `gauntlet_run` text");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `lane_key` text");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `lane_role` text");
@@ -46835,17 +46904,23 @@ function getOverdeckDatabase(dbPath = getOverdeckDatabasePath(), options = {}) {
 	const dir = dirname$1(dbPath);
 	if (!existsSync$1(dir)) mkdirSync$1(dir, { recursive: true });
 	const db = openDatabase(dbPath);
-	applyConnectionPragmas(db, {
-		...OVERDECK_WRITE_PRAGMAS,
-		cacheSizeKiB: isMainThread ? 64e3 : 16e3
-	});
-	runOverdeckMigrationSync(db);
-	ensureRuntimeIndexesSync(db);
-	overdeckDbSync = {
-		path: dbPath,
-		db
-	};
-	return db;
+	try {
+		applyConnectionPragmas(db, {
+			...OVERDECK_WRITE_PRAGMAS,
+			cacheSizeKiB: isMainThread ? 64e3 : 16e3
+		});
+		runOverdeckMigrationSync(db);
+		ensureRuntimeIndexesSync(db);
+		db.prepare(`${LEGACY_CONVERSATION_SELECT} LIMIT 0`).all();
+		overdeckDbSync = {
+			path: dbPath,
+			db
+		};
+		return db;
+	} catch (error) {
+		db.close();
+		throw error;
+	}
 }
 function getOverdeckDatabaseReadOnlySync(dbPath) {
 	if (overdeckReadOnlyDbSync?.path === dbPath) return overdeckReadOnlyDbSync.db;

@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { subscribePaneNavigation, withDeckHistoryMode } from './deckHistory'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import {
   usePanesStore,
   closeConversationPanes,
@@ -358,5 +359,37 @@ describe('browser panes (PAN-6039 §6.6, D-18)', () => {
     expect(owners[plain]).toEqual({ kind: 'floating', group: plain })
     expect(owners[floating]).toEqual({ kind: 'floating', group: floating })
     expect(owners[grouped]).toEqual({ kind: 'floating', group: 'other-pane' })
+  })
+})
+
+
+describe('pane navigation notifications', () => {
+  it('publishes final state once for add plus focus, with silent hydration and metadata', () => {
+    const events = vi.fn(() => expect(activeId()).toBe(panes().at(-1)?.paneId))
+    const stop = subscribePaneNavigation(events)
+    try {
+      const store = usePanesStore.getState()
+      store.ensureHome(WS)
+      expect(events).not.toHaveBeenCalled()
+      const paneId = store.addPane(WS, { paneType: 'agent', conversationId: 'A', label: 'A' })
+      store.setActivePane(WS, paneId)
+      store.addPane(WS, { paneType: 'agent', conversationId: 'A', label: 'A' })
+      store.updatePane(WS, paneId, { label: 'new title', browserTabId: 'tab-1' })
+      expect(events).toHaveBeenCalledTimes(1)
+      expect(events).toHaveBeenCalledWith(expect.objectContaining({ mode: 'push', pane: expect.objectContaining({ paneId }) }))
+    } finally { stop() }
+  })
+
+  it('marks restoration and close fallback without a user push', () => {
+    const events = vi.fn()
+    const stop = subscribePaneNavigation(events)
+    try {
+      const store = usePanesStore.getState()
+      store.ensureHome(WS)
+      const id = withDeckHistoryMode('restore', () => store.addPane(WS, { paneType: 'agent', conversationId: 'B', label: 'B' }))
+      expect(events).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'restore' }))
+      store.closePane(WS, id)
+      expect(events).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'replace', pane: expect.objectContaining({ paneType: 'home' }) }))
+    } finally { stop() }
   })
 })

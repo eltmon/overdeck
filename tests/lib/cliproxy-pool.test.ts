@@ -6,7 +6,7 @@ vi.mock('../../src/lib/cliproxy.js', async (importOriginal) => {
   return { ...actual, readManagementKey: () => readManagementKey() };
 });
 
-const { readPool, listPoolAccounts, setAccountPriority, POOL_REQUEST_TIMEOUT_MS } =
+const { readPool, listPoolAccounts, setAccountPriority, POOL_REQUEST_TIMEOUT_MS, resetPoolUsageBackoffForTests } =
   await import('../../src/lib/cliproxy-pool.js');
 
 // Built at runtime so no secret-shaped literal is committed.
@@ -94,12 +94,14 @@ function apiCallBodies(fetchMock: ReturnType<typeof stubFetch>): ApiCallBody[] {
 
 beforeEach(() => {
   readManagementKey.mockResolvedValue(MANAGEMENT_KEY);
+  resetPoolUsageBackoffForTests();
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   readManagementKey.mockReset();
+  resetPoolUsageBackoffForTests();
 });
 
 describe('readPool', () => {

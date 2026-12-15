@@ -222,7 +222,29 @@ describe('linear agent api (PAN-6147)', () => {
         { hostname: 'gitlab.com', repositoryFullName: 'acme/api' },
       ],
     });
-    expect(h.sent[0]?.body.query).toContain('CandidateRepositoryInput');
+    expect(h.sent[0]?.body.query).toContain('[CandidateRepository!]!');
+    expect(h.sent[0]?.body.query).not.toContain('CandidateRepositoryInput');
+  });
+
+  it('suggestRepositories keeps a suggestion whose hostname is null', async () => {
+    const h = harness();
+    h.answer(200, {
+      data: {
+        issueRepositorySuggestions: {
+          suggestions: [
+            { repositoryFullName: 'llc/app', hostname: null, confidence: 0.8 },
+            { repositoryFullName: 'acme/unknown', hostname: null, confidence: 0.5 },
+            { repositoryFullName: 'acme/missing', confidence: 0.4 },
+          ],
+        },
+      },
+    });
+    const suggestions = await h.api.suggestRepositories('ws-1', {
+      issueUuid: 'uuid-42',
+      sessionId: 'sess-1',
+      candidates: [{ hostname: 'git.example.com', repositoryFullName: 'llc/app' }],
+    });
+    expect(suggestions).toEqual([{ repositoryFullName: 'llc/app', hostname: 'git.example.com', confidence: 0.8 }]);
   });
 });
 

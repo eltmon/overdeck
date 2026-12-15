@@ -110,11 +110,15 @@ export function PaneLayoutView(props: PaneLayoutViewProps) {
       <div
         className={styles.splitPanel}
         style={{ flex: '1 1 0', minWidth: 0, minHeight: 0 }}
-        onMouseDownCapture={() => onFocus(paneId)}
+        onMouseDownCapture={(event) => {
+          if (!(event.target as Element).closest('[data-pane-close]')) onFocus(paneId)
+        }}
         // Keyboard focus activates the pane too, so a Tab-then-Enter on a
         // pane's control (e.g. the conversation header's Changes) acts on
         // that pane, as a click would (PAN-5291).
-        onFocusCapture={() => { if (focusedPaneId !== paneId) onFocus(paneId) }}
+        onFocusCapture={(event) => {
+          if (focusedPaneId !== paneId && !(event.target as Element).closest('[data-pane-close]')) onFocus(paneId)
+        }}
       >
         {showHeaders && (
           <div className={`${styles.splitHeader} ${focused ? styles.splitHeaderFocused : ''}`}>
@@ -148,6 +152,7 @@ export function PaneLayoutView(props: PaneLayoutViewProps) {
               onClick={(e) => { e.stopPropagation(); onCloseLeaf(paneId) }}
               title="Close pane"
               aria-label="Close pane"
+              data-pane-close
             >
               <X size={13} />
             </button>

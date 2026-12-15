@@ -95,7 +95,7 @@ describe('ConversationList poll isolation', () => {
         <ConversationList selectedConversation={null} onSelectConversation={vi.fn()} />
       </QueryClientProvider>,
     );
-    fireEvent.click(await screen.findByRole('button', { name: '▸ 3 lanes' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Show 3 lanes of Conversation P' }));
     await screen.findByText('Conversation L3');
     rowRenders.clear();
 

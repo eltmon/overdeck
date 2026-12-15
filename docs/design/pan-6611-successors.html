@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en" data-theme="broadsheet"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Successors · synthetic interaction preview</title>
+<style>@font-face {
+  font-family: 'Geist Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('../../src/dashboard/frontend/public/fonts/Geist-Variable.woff2') format('woff2-variations'), url('../../src/dashboard/frontend/public/fonts/Geist-Variable.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Geist Mono Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('../../src/dashboard/frontend/public/fonts/GeistMono-Variable.woff2') format('woff2-variations'), url('../../src/dashboard/frontend/public/fonts/GeistMono-Variable.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 1000;
+  src: url('../../src/dashboard/frontend/public/fonts/DMSans-Variable.woff2') format('woff2-variations'), url('../../src/dashboard/frontend/public/fonts/DMSans-Variable.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Space Grotesk';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url('../../src/dashboard/frontend/public/fonts/SpaceGrotesk-Variable.woff2') format('woff2-variations'), url('../../src/dashboard/frontend/public/fonts/SpaceGrotesk-Variable.woff2') format('woff2');
+}
+
+
+:root,
+[data-theme="ledger"] {
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-mono: "SF Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --font-mono-ui: "SF Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+[data-theme="broadsheet"] {
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-display: "Geist Variable", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "SF Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --font-mono-ui: "SFMono-Regular", "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+}
+[data-theme="broadsheet"] {
+  --background: hsl(0 0% 96.5%);
+  --foreground: hsl(35 10% 14%);
+  --card: hsl(30 8% 94.5%);
+  --card-foreground: hsl(35 10% 14%);
+  --popover: hsl(30 8% 94.5%);
+  --popover-foreground: hsl(35 10% 14%);
+  --secondary: hsl(30 8% 94.5%);
+  --secondary-foreground: hsl(35 10% 14%);
+  --muted: hsl(30 8% 94.5%);
+  --muted-foreground: hsl(35 5% 42%);
+  --border: hsl(30 4% 88.5%);
+  --input: hsl(30 4% 88.5%);
+
+  /* F-8: four-tier text ramp (foreground > body-foreground > muted-foreground
+     > faint-foreground, each step lighter, approaching --background) plus a
+     darkened, text-safe variant of --primary. Hue 264 is unchanged from
+     --primary itself (the lime-accent swap is an explicitly deferred
+     decision, not part of this token) — only lightness and chroma drop so
+     it reads as ink, not as an interactive control. oklch(0.42 0.19 264)
+     contrasts ~8.3:1 against this theme's hsl(0 0% 96.5%) background, well
+     past the ~4.5:1 body-text floor. */
+  --body-foreground: hsl(35 8% 28%);
+  --faint-foreground: hsl(35 3% 62%);
+  --primary-ink: oklch(0.42 0.19 264);
+  /* PAN-4650 D-4650-19: title bar and banner surface of a conversation another machine owns. */
+  --surface-remote: color-mix(in srgb, var(--card), var(--foreground) 5%);
+}
+.dark[data-theme="broadsheet"],
+.dark [data-theme="broadsheet"] {
+  --background: hsl(0 0% 12.5%);
+  --foreground: hsl(30 8% 94%);
+  --card: hsl(0 0% 17%);
+  --card-foreground: hsl(30 8% 94%);
+  --popover: hsl(0 0% 18%);
+  --popover-foreground: hsl(30 8% 94%);
+  --secondary: hsl(0 0% 17.3%);
+  --secondary-foreground: hsl(30 8% 94%);
+  --muted: hsl(0 0% 15%);
+  --muted-foreground: hsl(30 2% 66%);
+  --border: hsl(0 0% 22.7%);
+  --input: hsl(0 0% 22.7%);
+
+  /* oklch(0.7 0.19 264) contrasts ~5.8:1 against this theme's
+     hsl(0 0% 12.5%) background — a lightened blue, not the same value as
+     light mode's darkened one, so --primary-ink stays readable across the
+     theme's own dark/light toggle. */
+  --body-foreground: hsl(30 2% 88%);
+  --faint-foreground: hsl(30 1% 48%);
+  --primary-ink: oklch(0.7 0.19 264);
+  /* PAN-4650 D-4650-19: title bar and banner surface of a conversation another machine owns. */
+  --surface-remote: color-mix(in srgb, var(--card), var(--foreground) 5%);
+}
+:root { --info: #3b82f6; }
+:root { --destructive: #ef4444; }
+*{box-sizing:border-box}body{margin:24px;background:var(--background);color:var(--foreground);font:400 13px/1.6 var(--font-sans)}h1{font-size:22px;font-weight:500}p{max-width:70ch}button,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--border);border-radius:4px;padding:5px 8px;cursor:pointer}button:hover{background:var(--muted)}:focus-visible{outline:2px solid var(--foreground);outline-offset:2px}a{color:inherit;text-underline-offset:3px}::selection{background:var(--border)}.controls{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}.list{width:264px;background:var(--card);border:1px solid var(--border);padding:6px 0}.row{position:relative;padding:6px 8px;min-width:0}.row.selected{background:var(--border)}.row[data-depth="1"]{margin-left:18px}.row[data-depth="2"]{margin-left:36px}.row[data-depth]:before{content:"";position:absolute;left:-10px;top:0;bottom:0;border-left:1px solid var(--border)}.row[data-depth]:after{content:"";position:absolute;left:-10px;top:18px;width:8px;border-top:1px solid var(--border)}.title{display:flex;gap:6px;align-items:center;min-width:0}.title>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;font-size:12px}.status{width:7px;height:7px;border-radius:50%;background:var(--muted-foreground);flex-shrink:0}.status.live{background:var(--info)}.status.failed{background:var(--destructive)}.provider{font:10px/1.6 var(--font-mono-ui);color:var(--muted-foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px}.provider svg{width:11px;height:11px;flex-shrink:0}.source{display:flex;gap:6px;font-size:10px;color:var(--muted-foreground);min-width:0}.source a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.latest{flex-shrink:0;color:var(--foreground)}.more{border:0;background:none;padding:0 4px;flex-shrink:0}.more svg{width:14px;height:14px}.group{width:100%;display:flex;align-items:center;gap:6px;border:0;border-radius:0;text-align:left;font-size:11px;color:var(--muted-foreground)}.group svg{width:12px;height:12px}.group[aria-expanded="false"] svg{transform:rotate(-90deg)}.lane{font-size:10px;color:var(--muted-foreground)}.note{color:var(--muted-foreground)}dialog{background:var(--popover);color:var(--foreground);border:1px solid var(--border);border-radius:6px;padding:8px}dialog::backdrop{background:transparent}.menu{display:flex;flex-direction:column;gap:4px}#feedback{min-height:24px}
+</style>
+<h1>Conversation successors</h1><p>Synthetic interaction preview. This is proposed behavior, not a running dashboard or an approved design.</p>
+<div class="controls"><label>List width <select id="width"><option>240</option><option selected>264</option><option>320</option></select></label><button id="theme">Switch to dark</button><button id="reset">Reset examples</button></div>
+<div id="list" class="list"></div><p id="feedback" role="status"></p>
+<p class="note">Conformance: the existing dense row and shared menu remain. Successors use neutral 18/36px guides and full source names. Provider metadata moves to its own 10px line at every width, preserving title space. Lanes remain compact. Latest is neutral and prefers active, then nonfailed, then failed successors by creation time and ID. There is no second status signal.</p>
+<p class="note">Use the disclosure with Enter or Space. The selected child stays visible when collapsed. A simulated move retains the source note and keeps grandchildren attached. Fonts and light/dark neutral tokens come from the dashboard's index.css; source links select the parent in this preview.</p>
+<dialog id="menu"><div class="menu"><button id="detach">Move to main list</button><button id="cancel">Cancel</button></div></dialog>
+<script>
+const chevron='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+const dots='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>';
+const terminal='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 5 6 6-6 6m9 0h7"/></svg>';
+let rows,collapsedRoots=new Set(),selected=2,target;
+function reset(){rows=[{id:1,title:'Design review for the conversation workspace',model:'GPT-6 Astra · Codex',status:'ended'}, {id:2,parent:1,title:'Continue the implementation',model:'GPT-6 Astra · Codex',status:'live'}, {id:3,parent:2,title:'Long nested successor label with implementation details',model:'Gemini 3.5 Flash Lite · Pi',status:'ended'}, {id:4,parent:1,title:'Earlier attempt',model:'Opus 5.5 · Claude Code',status:'failed'}, {id:5,parent:1,title:'Architecture verification',model:'GPT-6 Astra · Codex',status:'ended',lane:true}];collapsedRoots.clear();selected=2;render()}
+function render(){const roots=rows.filter(r=>!r.parent);
+function descendants(id){return rows.filter(r=>r.parent===id).flatMap(r=>[r,...descendants(r.id)])}
+function row(r,depth,latest){const parent=rows.find(x=>x.id==r.parent);const source=parent?.title||r.source;return `<div class="row ${r.id===selected?'selected':''}" ${depth?`data-depth="${Math.min(depth,2)}"`:''} data-id="${r.id}"><div class="title"><i class="status ${r.status}" title="${r.status}"></i><span title="${r.title}">${r.title}</span>${r.parent&&!r.lane?`<button class="more" aria-label="Actions for ${r.title}" data-menu="${r.id}">${dots}</button>`:''}</div><div class="provider" title="${r.model}">${terminal}${r.model}</div>${r.lane?'<div class="lane">Verifier lane · Ended</div>':source?`<div class="source"><a href="#" data-parent="${parent?.id||r.sourceId}" title="Continued from ${source}">Continued from ${source}</a>${r.id===latest?'<span class="latest">Latest</span>':''}</div>`:''}</div>`}
+function children(id,depth,collapsed,latest){return rows.filter(r=>r.parent===id).map(r=>(!collapsed||r.id===selected?row(r,depth,latest):'')+children(r.id,depth+1,collapsed,latest)).join('')}
+document.querySelector('#list').innerHTML=roots.map(r=>{
+  const group=descendants(r.id),candidates=group.filter(r=>!r.lane),lanes=group.length-candidates.length;
+  const collapsed=collapsedRoots.has(r.id);
+  const latest=candidates.sort((a,b)=>(a.status==='live'?0:a.status==='failed'?2:1)-(b.status==='live'?0:b.status==='failed'?2:1)||b.id-a.id)[0]?.id;
+  const count=`${candidates.length} successor${candidates.length===1?'':'s'}${lanes?` · ${lanes} lane${lanes===1?'':'s'}`:''}`;
+  return row(r,0)+(group.length?`<button class="group" data-disclosure="${r.id}" aria-expanded="${!collapsed}" aria-label="${collapsed?'Show':'Hide'} ${count} of ${r.title}">${chevron}${count}</button>`+children(r.id,1,collapsed,latest):'');
+}).join('');
+document.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>{target=+b.dataset.menu;document.querySelector('#menu').showModal()});
+document.querySelectorAll('[data-parent]').forEach(a=>a.onclick=e=>{e.preventDefault();selected=+a.dataset.parent;render()});
+document.querySelectorAll('[data-disclosure]').forEach(b=>b.onclick=()=>{
+  const id=+b.dataset.disclosure;
+  if(collapsedRoots.has(id))collapsedRoots.delete(id);else collapsedRoots.add(id);
+  render();document.querySelector(`[data-disclosure="${id}"]`).focus();
+});}
+document.querySelector('#width').onchange=e=>document.querySelector('#list').style.width=e.target.value+'px';document.querySelector('#theme').onclick=e=>{const dark=document.documentElement.classList.toggle('dark');e.target.textContent=dark?'Switch to light':'Switch to dark'};document.querySelector('#reset').onclick=reset;document.querySelector('#cancel').onclick=()=>document.querySelector('#menu').close();document.querySelector('#detach').onclick=()=>{const r=rows.find(x=>x.id===target);r.source=rows.find(x=>x.id===r.parent).title;r.sourceId=r.parent;r.parent=null;document.querySelector('#menu').close();render();document.querySelector('#feedback').textContent=r.title+' moved to the main list. Source history retained.'};reset();
+</script></html>

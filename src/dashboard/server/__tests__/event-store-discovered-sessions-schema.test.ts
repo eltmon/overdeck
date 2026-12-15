@@ -12,7 +12,6 @@ import {
   findDiscoveredSessions,
   upsertDiscoveredSession,
 } from '../../../lib/overdeck/discovered-sessions.js';
-import { openDatabase } from '../../../lib/database/driver.js';
 import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../lib/overdeck/infra.js';
 
 let TEST_HOME: string;
@@ -78,30 +77,26 @@ describe('event-store database startup schema', () => {
 
   it('top-ups existing overdeck databases with discovered session harness', () => {
     const dbPath = join(TEST_HOME, 'existing-overdeck.db');
-    const seedDb = openDatabase(dbPath);
+    const seedDb = getOverdeckDatabase(dbPath);
     try {
       seedDb.exec(`
-        -- PAN-3917: events is the fresh-vs-existing sentinel now that the
-        -- state-layer mirror tables (agents, review_status, ...) are dropped.
-        CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT);
-        CREATE TABLE discovered_sessions (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          jsonl_path TEXT NOT NULL UNIQUE,
-          scanned_at INTEGER NOT NULL
-        );
+        -- Keep a complete existing database; only this column predates the upgrade.
+        ALTER TABLE discovered_sessions DROP COLUMN harness;
         INSERT INTO discovered_sessions (jsonl_path, scanned_at)
         VALUES ('/legacy/existing.jsonl', 1782950400000);
       `);
+      expect(seedDb.prepare('PRAGMA table_info(discovered_sessions)').all<{ name: string }>()
+        .map(column => column.name)).not.toContain('harness');
     } finally {
-      seedDb.close();
+      closeOverdeckDatabase();
     }
 
     const db = getOverdeckDatabase(dbPath);
     const row = db
-      .prepare(`SELECT harness FROM discovered_sessions WHERE jsonl_path = ?`)
-      .get('/legacy/existing.jsonl') as { harness: string };
+      .prepare(`SELECT harness, scanned_at FROM discovered_sessions WHERE jsonl_path = ?`)
+      .get('/legacy/existing.jsonl') as { harness: string; scanned_at: number };
 
-    expect(row.harness).toBe('claude-code');
+    expect(row).toEqual({ harness: 'claude-code', scanned_at: 1782950400000 });
     closeOverdeckDatabase();
   });
 });

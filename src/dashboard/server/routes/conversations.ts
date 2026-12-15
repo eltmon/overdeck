@@ -1,3 +1,4 @@
+import { detachConversation } from '../../../lib/overdeck/conversation-detach.js';
 import { conversationSubagentInputRoutes } from './conversation-subagent-input.js';
 import { conversationDiffRoutes } from './conversation-diffs.js';
 import { conversationSkillRoutes } from './conversation-skills.js';
@@ -748,7 +749,7 @@ const patchConversationRoute = HttpRouter.add(
     const body = yield* readJsonBody;
     return yield* Effect.promise(async () => {
       try {
-        const result = patchConversationTitle(name, body);
+        const result = Object.hasOwn(body, 'operation') ? detachConversation(name, body) : patchConversationTitle(name, body);
         return jsonResponse(result.body, { status: result.status });
       } catch (error: unknown) {
         const msg = error instanceof Error ? error.message : String(error);

@@ -1,0 +1,131 @@
+{
+  "version": "1",
+  "issueId": "PAN-6606",
+  "created": "2026-12-15T17:02:45.462Z",
+  "updated": "2026-12-15T20:30:51.691Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "statusline-local": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6606",
+      "claimedAt": "2026-12-15T17:02:45.462Z",
+      "doneAt": "2026-12-15T17:23:52.931Z"
+    },
+    "statusline-local.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T17:23:52.931Z"
+    },
+    "statusline-local.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T17:23:52.931Z"
+    },
+    "statusline-local.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T17:23:52.931Z"
+    },
+    "statusline-local.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T17:23:52.931Z"
+    },
+    "statusline-local.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T17:23:52.931Z"
+    },
+    "retry-floor": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6606",
+      "claimedAt": "2026-12-15T17:24:02.663Z",
+      "doneAt": "2026-12-15T17:34:16.266Z"
+    },
+    "retry-floor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T17:34:16.266Z"
+    },
+    "retry-floor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T17:34:16.266Z"
+    },
+    "retry-floor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T17:34:16.266Z"
+    },
+    "retry-floor.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T17:34:16.266Z"
+    },
+    "retry-floor.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T17:34:16.266Z"
+    },
+    "manual-backoff": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6606",
+      "claimedAt": "2026-12-15T17:34:31.464Z",
+      "doneAt": "2026-12-15T18:48:47.935Z"
+    },
+    "manual-backoff.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T18:48:47.935Z"
+    },
+    "manual-backoff.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T18:48:47.935Z"
+    },
+    "manual-backoff.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T18:48:47.935Z"
+    },
+    "manual-backoff.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T18:48:47.935Z"
+    },
+    "pool-cooldown": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6606",
+      "claimedAt": "2026-12-15T18:49:10.586Z",
+      "doneAt": "2026-12-15T19:59:10.070Z"
+    },
+    "pool-cooldown.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T19:59:10.070Z"
+    },
+    "pool-cooldown.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T19:59:10.070Z"
+    },
+    "pool-cooldown.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T19:59:10.070Z"
+    },
+    "pool-cooldown.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T19:59:10.070Z"
+    },
+    "pool-cooldown.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T19:59:10.070Z"
+    },
+    "pool-cooldown.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-15T19:59:10.070Z"
+    },
+    "usage-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6606",
+      "claimedAt": "2026-12-15T19:59:30.211Z",
+      "doneAt": "2026-12-15T20:30:51.690Z"
+    },
+    "usage-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T20:30:51.690Z"
+    },
+    "usage-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T20:30:51.690Z"
+    }
+  }
+}
