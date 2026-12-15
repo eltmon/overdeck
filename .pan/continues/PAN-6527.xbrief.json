@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6527",
   "created": "2026-12-15T14:20:20.170Z",
-  "updated": "2026-12-15T14:20:20.171Z",
+  "updated": "2026-12-15T14:28:30.735Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "work-beyond-head": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6527",
-      "claimedAt": "2026-12-15T14:20:20.170Z"
+      "claimedAt": "2026-12-15T14:20:20.170Z",
+      "doneAt": "2026-12-15T14:28:30.735Z"
+    },
+    "work-beyond-head.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:28:30.735Z"
+    },
+    "work-beyond-head.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:28:30.735Z"
+    },
+    "work-beyond-head.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:28:30.735Z"
+    },
+    "work-beyond-head.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:28:30.735Z"
+    },
+    "work-beyond-head.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:28:30.735Z"
     }
   }
 }
