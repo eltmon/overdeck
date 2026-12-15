@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6595",
   "created": "2026-12-15T14:21:11.313Z",
-  "updated": "2026-12-15T14:44:00.032Z",
+  "updated": "2026-12-15T14:56:31.970Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,7 +82,7 @@
     "host-turn-failure-wiring": {
       "status": "in_progress",
       "claimedBy": "agent-pan-6595",
-      "claimedAt": "2026-12-15T14:44:00.032Z"
+      "claimedAt": "2026-12-15T14:56:31.970Z"
     }
   }
 }
