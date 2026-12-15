@@ -361,8 +361,12 @@ Detachment changes only current parent and first provenance. It leaves titles,
 transcripts, session identity, fork requests, handoff targets, runtime and triage
 fields intact. Fork completion and recovery do not reattach a moved successor.
 The frontend refetches existing list/details queries after success, preserving
-selection and restoring row focus. Filters remain in force; future idle-settle
-grouping follows the new display hierarchy.
+selection. The owning virtual list scrolls the refreshed row into view before
+restoring focus, unless the user moved focus elsewhere while the request was
+pending. Filters remain in force; future idle-settle grouping follows the new
+display hierarchy. Writable database initialization compiles the conversation
+projection after schema top-ups; missing required columns fail initialization
+and close the handle so the next open can retry the upgrade.
 
 Key functions:
 - `handleConversationSummaryFork()` (`src/lib/overdeck/conversation-forks.ts`) — request handler; reserves the new session with `reserveSummaryForkSession()`, then starts the pipeline with that `sessionId`

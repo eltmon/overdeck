@@ -981,6 +981,20 @@ describe('ConversationRow status slot (PAN-6564)', () => {
 });
 
 describe('successor presentation', () => {
+  it.each([false, true])('keeps fallback details on a successor (live: %s)', sessionAlive => {
+    renderRow({ parentConversationId: 42, forkFallbackReason: 'handoff rejected', sessionAlive }, { variant: 'successor' });
+    const warning = screen.getByTitle(/summary fork.*handoff rejected/);
+    expect(warning).toHaveTextContent(/fallback: handoff rejected/i);
+    expect(warning.title).toContain('.rejected.md');
+    expect(warning.querySelector('svg')).toBeNull();
+  });
+
+  it('announces stalled successor status with one visual status indicator', () => {
+    renderRow({ parentConversationId: 42, stalledSince: '2026-12-01T00:00:00Z' }, { variant: 'successor' });
+    expect(screen.getByLabelText('Agent stalled in test-conversation')).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-status-kind="stuck"]')).toHaveLength(1);
+  });
+
   it('renders readable successor ancestry with provider metadata and a neutral Latest marker', () => {
     renderRow({ parentConversationId: 42, parentConversationName: 'source', harness: 'codex', model: 'gpt-5.5', forkStatus: 'failed' },
       { variant: 'successor', parentLabel: 'Design review with a long title', latest: true });

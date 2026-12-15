@@ -1230,6 +1230,75 @@ describe('ConversationList virtualized rows (PAN-6446)', () => {
     localStorage.removeItem('commandDeck.sections.expanded');
   });
 
+  it.each(['detach', 'detach-successors'].flatMap(operation => [false, true].map(moveFocus => ({ operation, moveFocus }))))(
+    'handles focus after $operation beyond overscan (user moved focus: $moveFocus)', async ({ operation, moveFocus }) => {
+      const bulk = operation === 'detach-successors';
+      const target = bulk ? 'source' : 'child';
+      let conversations = [
+        ...manyConversations(100),
+        { ...mockConversation, id: 2000, name: 'source', title: 'Source', createdAt: '2023-01-01',
+          sessionAlive: !bulk, directSuccessorCount: 1, parentConversationId: null },
+        { ...mockConversation, id: 2001, name: 'child', title: 'Child', createdAt: '2023-01-02',
+          sessionAlive: bulk, parentConversationId: 2000 },
+      ];
+      let completePatch!: () => void;
+      const patchReady = new Promise<void>(resolve => { completePatch = resolve; });
+      let patchStarted = false;
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url).endsWith('/api/dashboard/session')) return new Response(JSON.stringify({ csrfToken: 'test' }));
+        if (init?.method === 'PATCH') {
+          patchStarted = true;
+          await patchReady;
+          conversations = conversations.map(c => c.name === 'child' ? { ...c, parentConversationId: null } : c);
+          return new Response(JSON.stringify({ success: true, changedNames: ['child'], count: 1 }));
+        }
+        return new Response(JSON.stringify(url === '/api/conversations' ? conversations : []));
+      }));
+      const client = makeClient();
+      client.setQueryData(['conversations'], conversations);
+      render(<QueryClientProvider client={client}>
+        <div data-testid="scroll-parent" style={{ overflowY: 'auto', height: 600 }}>
+          <ConversationList selectedConversation={target} onSelectConversation={() => {}} />
+        </div>
+        <textarea aria-label="Composer" />
+      </QueryClientProvider>);
+      const scroller = screen.getByTestId('scroll-parent');
+      // Supply layout and native scroll events that happy-dom does not implement.
+      Object.defineProperty(scroller, 'scrollHeight', { configurable: true, get: () =>
+        parseFloat(document.querySelector<HTMLElement>('[data-component="conversation-list-rows"] > div')!.style.height) });
+      Object.defineProperty(scroller, 'clientHeight', { configurable: true, get: () => 600 });
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        const top = this.dataset.component === 'conversation-list-rows' ? -scroller.scrollTop : 0;
+        return { top, bottom: top + 600, left: 0, right: 300, width: 300, height: 600, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+      });
+      vi.spyOn(scroller, 'scrollTo').mockImplementation((options: ScrollToOptions | number) => {
+        scroller.scrollTop = typeof options === 'number' ? options : options.top ?? 0;
+        queueMicrotask(() => fireEvent.scroll(scroller));
+      });
+      const targetRow = () => document.querySelector<HTMLButtonElement>(`[data-conversation-name="${target}"]`);
+      expect(targetRow()).not.toBeNull();
+      fireEvent.contextMenu(targetRow()!);
+      fireEvent.click(screen.getByRole('menuitem', { name: bulk ? 'Detach all successors' : 'Move to main list', exact: true }));
+      await waitFor(() => expect(patchStarted).toBe(true));
+      if (moveFocus) screen.getByRole('textbox', { name: 'Composer' }).focus();
+      await act(async () => completePatch());
+      await waitFor(() => expect(conversations.find(c => c.name === 'child')).toMatchObject({ parentConversationId: null }));
+      await waitFor(() => expect(client.getQueryData(['conversations'])).toEqual(conversations));
+      await waitFor(() => expect(client.isMutating()).toBe(0));
+      if (moveFocus) {
+        expect(screen.getByRole('textbox', { name: 'Composer' })).toHaveFocus();
+        expect(scroller.scrollTop).toBe(0);
+      } else {
+        await waitFor(() => {
+          expect(scroller.scrollTop).toBeGreaterThan(4000);
+          expect(targetRow()).toHaveFocus();
+        });
+      }
+      expect(document.querySelectorAll('[data-conversation-name]').length).toBeLessThan(40);
+      expect(client.getQueryData(['conversations'])).toEqual(conversations);
+      client.clear();
+    });
+
   it('mounts fewer than 40 rows for 300 conversations', () => {
     renderMany(manyConversations(300));
     const titles = renderedTitles();

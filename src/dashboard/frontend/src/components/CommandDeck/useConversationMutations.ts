@@ -239,6 +239,7 @@ export interface ConversationMutations {
 export function useConversationMutations(
   selectedConversation: string | null,
   onSelectConversation: (name: string | null) => void,
+  onDetachSuccess?: (name: string) => void,
 ): ConversationMutations {
   const queryClient = useQueryClient();
   const [forkTarget, setForkTarget] = useState<Conversation | null>(null);
@@ -545,6 +546,18 @@ export function useConversationMutations(
   });
   const detachMutation = useMutation({
     mutationKey: DETACH_MUTATION_KEY,
+    onMutate: ({ name }: DetachInput) => {
+      let ownsFocus = true;
+      const trackFocus = (event: FocusEvent) => {
+        const target = event.target;
+        if (target instanceof Element && target !== document.body
+          && target.closest('[data-conversation-name]')?.getAttribute('data-conversation-name') !== name) {
+          ownsFocus = false;
+        }
+      };
+      document.addEventListener('focusin', trackFocus);
+      return { ownsFocus: () => ownsFocus, release: () => document.removeEventListener('focusin', trackFocus) };
+    },
     mutationFn: async ({ name, operation }: DetachInput) => {
       const response = await fetch(`/api/conversations/${encodeURIComponent(name)}`, {
         method: 'PATCH', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify({ operation }),
@@ -552,17 +565,16 @@ export function useConversationMutations(
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not move conversation to the main list');
     },
-    onSuccess: async (_data, { name }) => {
+    onSuccess: async (_data, { name }, context) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['conversations'] }),
         queryClient.invalidateQueries({ queryKey: ['conversation'] }),
         queryClient.invalidateQueries({ queryKey: ['popout-conversation'] }),
       ]);
-      requestAnimationFrame(() => {
-        document.querySelector<HTMLButtonElement>(`[data-conversation-name="${CSS.escape(name)}"]`)?.focus();
-      });
+      if (context?.ownsFocus()) onDetachSuccess?.(name);
     },
     onError: (error: Error) => toast.error(error.message),
+    onSettled: (_data, _error, _variables, context) => context?.release(),
   });
   const pendingDetachNames = useMutationState<string>({
     filters: { mutationKey: DETACH_MUTATION_KEY, status: 'pending' },

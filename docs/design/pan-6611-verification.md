@@ -49,8 +49,9 @@ No new typography, color, border, or spacing tokens were introduced.
 
 Impeccable `detect --json` ran once on ConversationList, ConversationRow,
 conversation-successors.module.css, and ConversationAboutDrawer and returned
-`[]`. The browser review found no remaining blocking layout or interaction
-issue in the changed surface.
+`[]`. The initial six-record browser review did not exercise focus beyond overscan or
+stalled successors. Specialist review found those gaps; the follow-up below
+records the corrections and expanded verification.
 
 ## Checks
 
@@ -67,3 +68,45 @@ issue in the changed surface.
   selected-child collapsed policy are exercised in the browser.
 - Full build, full typecheck, and changed-file lint pass. The frontend was rebuilt
   and its relevant component tests rerun after the browser-driven layout fixes.
+
+## Review follow-up
+
+Specialist review reproduced lost focus when detachment moved a row beyond the
+virtual window and found that stalled successors had lost their accessible
+label. CI also found a render-count test using the old disclosure name. All
+three are fixed. No requirements were deferred. Test fixture corrections
+included absolute session URLs, asynchronous native scroll events, singular
+successor labels, and waiting for the refetched list before checking focus.
+
+The list now receives a pending focus request, locates the refreshed flat index,
+scrolls it into view, and focuses the mounted row. Both single and bulk detachment
+retain deliberate focus changes to the composer while the request is pending.
+The 100-intervening-row browser cases use real PATCH routes and preserve sort
+choice and stored triage. The existing six-record journey still verifies reload,
+server restart, permissions and content identity.
+
+Successors retain visible stalled-time text, its accessible name, and fallback
+reason/recovery tooltips. Both captions are neutral; the existing status glyph
+is the only colored status indicator. Inspected the [240px warning state](pan-6611-review-warnings.png)
+and [bulk-detach focus below 100 intervening rows](pan-6611-review-bulk-focus.png)
+in the isolated built dashboard. Warning text wraps within the row; the final
+focused parent is visible at the bottom of the scrolled list.
+
+The synthetic preview now stores disclosure state by root, calculates counts
+and Latest per group, and preserves the original source ID. Its browser test
+promotes the middle row, toggles both groups independently, and follows a
+retained grandchild source link back to the correct parent.
+
+Database open now compiles the shared conversation projection with LIMIT 0 after
+top-ups, before caching the writable handle. Fault-injection tests block each
+provenance column and the older project_key column in turn: initialization
+fails, closes each attempted handle, and retries successfully after the fault
+is removed. Duplicate-column errors remain idempotent. The standalone cost hook
+was regenerated because it bundles this initialization path.
+
+Follow-up validation: 193 frontend tests in five named files and 78 backend tests
+in five named files passed. All four Playwright cases passed (the existing
+persistence/permissions journey, two virtual-window detach cases, and the preview
+interaction case). Full project typecheck, frontend/server builds, regenerated
+hook checks, changed-file lint, and lint on the final test refinements passed.
+No full host suite was run; CI owns that check.

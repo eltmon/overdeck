@@ -195,3 +195,101 @@ test('successor actions preserve content, history, permissions, focus and persis
     await dashboard?.stop({ keepHome: true });
   }
 });
+
+for (const bulk of [false, true]) {
+  test(`detaching ${bulk ? 'all successors' : 'one successor'} restores focus beyond the virtual window`, async ({ browser }, testInfo) => {
+    const home = testInfo.outputPath('home');
+    const fakeHome = testInfo.outputPath('fake-home');
+    mkdirSync(home, { recursive: true }); mkdirSync(fakeHome, { recursive: true });
+    const dashboard = await startIsolatedDashboard({ home, env: { HOME: fakeHome } });
+    const db = openDatabase(join(home, OVERDECK_DB_FILENAME));
+    const context = await browser.newContext({ viewport: { width: 1100, height: 900 } });
+    const page = await context.newPage();
+    const target = bulk ? 'source' : 'child';
+    try {
+      const insert = db.prepare(`INSERT INTO conversations
+        (id, name, title, cwd, created_at, ended_at, status, harness, model, parent_conversation_id, started_by)
+        VALUES (?, ?, ?, ?, ?, ?, 'ended', 'codex', 'gpt-6-astra', ?, 'agent')`);
+      const old = Date.parse('2023-01-01');
+      for (const name of ['source', 'child']) insert.run(name, name, name, home, old, old, name === 'child' ? 'source' : null);
+      for (let i = 0; i < 100; i++) insert.run(`other-${i}`, `other-${i}`, `Other ${i}`, home, old + 86_400_000, old + 86_400_000, null);
+      const before = db.prepare('SELECT * FROM conversations ORDER BY id').all<Record<string, unknown>>();
+      await page.addInitScript(() => localStorage.setItem('overdeck:bots-hint-seen', '1'));
+      let showWarnings = false;
+      // Synthetic liveness elevates the attached group; writes still use the real route.
+      await page.route('**/api/conversations', async route => {
+        const response = await route.fetch();
+        const rows = await response.json();
+        await route.fulfill({ response, json: rows.map((c: Record<string, unknown>) =>
+          c.name === 'child' && showWarnings ? { ...c, stalledSince: '2026-12-01T00:00:00Z', forkFallbackReason: 'handoff-request-failed' }
+            : c.name === (bulk ? 'child' : 'source') ? { ...c, sessionAlive: true } : c) });
+      });
+      await page.goto(`${dashboard.baseUrl}/command-deck/__all-projects__`);
+      await expect(row(page, 'source')).toBeVisible({ timeout: 30_000 });
+      await page.getByRole('combobox', { name: 'Sort conversations' }).selectOption('created');
+      const disclosure = page.getByRole('button', { name: /Show.*successor.*source/ });
+      if (await disclosure.count()) await disclosure.press('Enter');
+      await row(page, target).click();
+      await expect(row(page, target)).toHaveClass(/ItemSelected/);
+      const scroller = row(page, target).locator('xpath=ancestor::*').filter({ has: page.locator('[data-component="conversation-list-rows"]') });
+      await row(page, target).click({ button: 'right' });
+      const response = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith(`/${target}`));
+      await page.getByRole('menuitem', { name: bulk ? 'Detach all successors' : 'Move to main list', exact: true }).click();
+      expect((await response).status()).toBe(200);
+      await expect.poll(() => scroller.evaluateAll(elements => Math.max(...elements.map(el => el.scrollTop)))).toBeGreaterThan(3000);
+      await expect(row(page, target)).toBeFocused();
+      await expect(row(page, target)).toBeInViewport();
+      expect(await page.locator('[data-conversation-name]').count()).toBeLessThan(40);
+      await expect(page.getByRole('combobox', { name: 'Sort conversations' })).toHaveValue('created');
+      const after = db.prepare('SELECT * FROM conversations ORDER BY id').all<Record<string, unknown>>();
+      for (const original of before) {
+        const current = after.find(c => c.id === original.id)!;
+        for (const field of ['archived_at', 'settled_at', 'settle_reason', 'snoozed_until']) expect(current[field]).toEqual(original[field]);
+      }
+      expect(after.find(c => c.id === 'child')?.parent_conversation_id).toBeNull();
+      await page.screenshot({ path: testInfo.outputPath('restored-focus.png') });
+      if (!bulk) {
+        // Reattach only this isolated fixture to inspect warning text on a successor.
+        db.prepare("UPDATE conversations SET parent_conversation_id = 'source' WHERE id = 'child'").run();
+        showWarnings = true;
+        await page.reload();
+        await expect(row(page, 'child').getByLabel('Agent stalled in child')).toBeVisible();
+        await expect(row(page, 'child').getByTitle(/summary fork.*handoff-request-failed/)).toBeVisible();
+        await page.getByTestId('left-column').evaluate(el => { el.style.width = '240px'; el.style.minWidth = '240px'; });
+        expect(await row(page, 'child').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await page.screenshot({ path: testInfo.outputPath('successor-warnings.png') });
+      }
+    } finally {
+      db.close();
+      await context.close();
+      await dashboard.stop({ keepHome: true });
+    }
+  });
+}
+
+test('preview promoted groups have independent disclosures and counts', async ({ page }) => {
+  await page.setContent(readFileSync(new URL('../../../../docs/design/pan-6611-successors.html', import.meta.url), 'utf8'));
+  await page.getByRole('button', { name: `Actions for ${childTitle}`, exact: true }).click();
+  await page.getByRole('button', { name: 'Move to main list', exact: true }).click();
+  const source = page.locator('[data-disclosure="1"]');
+  const promoted = page.locator('[data-disclosure="2"]');
+  await expect(source).toHaveText('1 successor · 1 lane');
+  await expect(promoted).toHaveText('1 successor');
+  await expect(page.locator('[data-id="3"] .latest')).toBeVisible();
+  await expect(page.locator('[data-id="4"] .latest')).toBeVisible();
+  await promoted.press('Space');
+  await expect(promoted).toHaveAttribute('aria-expanded', 'false');
+  await expect(promoted).toBeFocused();
+  await expect(page.locator('[data-id="3"]')).toHaveCount(0);
+  await expect(page.locator('[data-id="4"]')).toBeVisible();
+  await source.press('Enter');
+  await expect(source).toHaveAttribute('aria-expanded', 'false');
+  await promoted.press('Enter');
+  await expect(page.locator('[data-id="3"]')).toBeVisible();
+  await expect(page.locator('[data-id="4"]')).toHaveCount(0);
+  await expect(source).toHaveAttribute('aria-expanded', 'false');
+  await page.locator('[data-menu="3"]').click();
+  await page.getByRole('button', { name: 'Move to main list', exact: true }).click();
+  await page.locator('[data-id="3"] [data-parent]').click();
+  await expect(page.locator('[data-id="2"]')).toHaveClass(/selected/);
+});

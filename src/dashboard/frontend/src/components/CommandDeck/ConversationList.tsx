@@ -508,7 +508,8 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   const [sort, setSort] = useState<SortOption>(loadSort);
   const [tab, setTab] = useState<ListTab>(loadTab);
 
-  const mutations = useConversationMutations(selectedConversation, onSelectConversation);
+  const [pendingFocus, setPendingFocus] = useState<string | null>(null);
+  const mutations = useConversationMutations(selectedConversation, onSelectConversation, setPendingFocus);
   const queryClient = useQueryClient();
 
   const { data: conversations = [], isLoading } = useQuery({
@@ -789,13 +790,13 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
         dragDeckKey={row === node ? deckKeyOf?.(node.conv) : undefined}
       />
     );
-    rendered.push({ key: `conv-${node.conv.id}`, estimate: hasDescendants ? 78 : 56, node: itemFor(node) });
+    rendered.push({ key: `conv-${node.conv.id}`, conversationName: node.conv.name, estimate: hasDescendants ? 78 : 56, node: itemFor(node) });
     if (!hasDescendants) return;
     const visibleChildren = collapsed
       ? node.descendants.filter((child) => child.conv.name === selectedConversation)
       : node.descendants;
     for (const child of visibleChildren) {
-      rendered.push({ key: `conv-${child.conv.id}`, estimate: child.conv.laneKey ? 32 : 66, node: itemFor(child) });
+      rendered.push({ key: `conv-${child.conv.id}`, conversationName: child.conv.name, estimate: child.conv.laneKey ? 32 : 66, node: itemFor(child) });
     }
   };
 
@@ -934,7 +935,8 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
             : 'No conversations yet'}
         </div>
       ) : (
-        <VirtualConversationRows className={styles.conversationList} rows={conversationRows} />
+        <VirtualConversationRows className={styles.conversationList} rows={conversationRows}
+          pendingFocus={pendingFocus} onFocusHandled={() => setPendingFocus(null)} />
       )}
       <HiddenMachinesFooter />
 

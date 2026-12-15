@@ -390,6 +390,28 @@ export function ConversationRow({
     </span>
   ) : null;
 
+  const fallbackBadge = conv.forkFallbackReason && !conv.forkStatus && (
+    fallbackBadgeTone(conv) === 'alert' ? (
+      <span
+        className={isSuccessor ? successorStyles.providerLine : styles.conversationForkFailed}
+        title={`Intended handoff fell back to summary fork: ${conv.forkFallbackReason}. Look in ~/.overdeck/handoffs/ for the .rejected.md file to see what the authoring session emitted.`}
+      >
+        {!isSuccessor && <TriangleAlert size={10} />}
+        <span>Fallback: {conv.forkFallbackReason}</span>
+      </span>
+    ) : (
+      // PAN-3736: the conversation is demonstrably alive, so the degraded
+      // seed is history rather than a live failure — say so quietly.
+      <span
+        className={isSuccessor ? successorStyles.providerLine : styles.conversationForkFallbackNote}
+        title={`Seeded via summary fork instead of the intended handoff: ${conv.forkFallbackReason}. This conversation has been running since; look in ~/.overdeck/handoffs/ for the .rejected.md file to see what the authoring session emitted.`}
+      >
+        {!isSuccessor && <Info size={10} />}
+        <span>Seeded via fallback: {conv.forkFallbackReason}</span>
+      </span>
+    )
+  );
+
   const forkBadges = (
     <>
       {stalledLabel && (
@@ -419,27 +441,7 @@ export function ConversationRow({
           <span>Spawn failed</span>
         </span>
       )}
-      {conv.forkFallbackReason && !conv.forkStatus && (
-        fallbackBadgeTone(conv) === 'alert' ? (
-          <span
-            className={styles.conversationForkFailed}
-            title={`Intended handoff fell back to summary fork: ${conv.forkFallbackReason}. Look in ~/.overdeck/handoffs/ for the .rejected.md file to see what the authoring session emitted.`}
-          >
-            <TriangleAlert size={10} />
-            <span>Fallback: {conv.forkFallbackReason}</span>
-          </span>
-        ) : (
-          // PAN-3736: the conversation is demonstrably alive, so the degraded
-          // seed is history rather than a live failure — say so quietly.
-          <span
-            className={styles.conversationForkFallbackNote}
-            title={`Seeded via summary fork instead of the intended handoff: ${conv.forkFallbackReason}. This conversation has been running since; look in ~/.overdeck/handoffs/ for the .rejected.md file to see what the authoring session emitted.`}
-          >
-            <Info size={10} />
-            <span>Seeded via fallback: {conv.forkFallbackReason}</span>
-          </span>
-        )
-      )}
+      {fallbackBadge}
       {conv.transcriptMissing && (
         <span
           className={styles.conversationForkFailed}
@@ -566,6 +568,8 @@ export function ConversationRow({
             <ConversationProviderTag harness={conv.harness} model={conv.model} />
             {leavingLabel}
           </span>
+          {stalledLabel && <span className={successorStyles.providerLine} aria-label={`Agent stalled in ${conv.name}`}>{stalledLabel}</span>}
+          {fallbackBadge}
         </span>
       ) : isNested ? (
         // Nested project-tree rows stay single-line and ultra-compact.
