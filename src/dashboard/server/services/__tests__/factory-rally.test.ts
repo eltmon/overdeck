@@ -221,6 +221,29 @@ describe('parseRallyCommand (PAN-6509 D-4)', () => {
   });
 });
 
+describe('the replies documented in configuration/issue-trackers.mdx (PAN-6509 WI-11)', () => {
+  const docsUrl = 'https://overdeck.localhost/issues/US100';
+  const docsLink = `<a href="${docsUrl}">Open US100 in Overdeck</a>`;
+
+  it('match the worked example and the refusal examples', () => {
+    expect(rallyReplyText('started', 'US100', docsUrl, 'Enterprise Application')).toBe(
+      `Overdeck started US100 in Enterprise Application. Updates appear here. ${docsLink}`,
+    );
+    expect(rallyReplyText('identity_unproven', 'US100', docsUrl)).toBe(
+      `Overdeck did not start US100, because Rally does not confirm who wrote this post. Start it from the dashboard. ${docsLink}`,
+    );
+    expect(rallyReplyText('not_allowed', 'US100', docsUrl)).toBe(
+      `Overdeck did not start US100, because this Rally user may not start work on this machine. Someone with access can start it there. ${docsLink}`,
+    );
+    expect(rallyReplyText('unsupported', 'US100', docsUrl)).toBe(
+      `Overdeck only accepts "@overdeck start" here. Use Overdeck for anything else. ${docsLink}`,
+    );
+    expect(rallyReplyText('pipeline_unavailable', 'US100', docsUrl)).toBe(
+      `Overdeck did not start US100, because this version cannot run Rally work items yet. ${docsLink}`,
+    );
+  });
+});
+
 describe('rallyPipelineReady (PAN-6509 D-9)', () => {
   it('is true for a dashed id and false for a Rally id until PAN-6605 lands', () => {
     expect(rallyPipelineReady('PAN-1')).toBe(true);
