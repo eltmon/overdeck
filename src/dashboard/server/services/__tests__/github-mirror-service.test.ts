@@ -1,0 +1,151 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { DerivedIssueState } from '@overdeck/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
+import { GitHubIssueApiError } from '../../../../lib/github-issue-comments.js';
+import { GitHubDelegationStore, type GitHubDelegationRecord } from '../github-delegations.js';
+import { startGitHubMirror, TICK_MS, type GitHubMirror } from '../github-mirror-service.js';
+
+const key = '9001:acme/web#42';
+const issueId = 'WEB-42';
+const pr = { url: 'https://github.com/acme/web/pull/57', number: 57, reviewState: 'approved', checks: 'green', mergeable: true } as const;
+const question = { question: 'Which @team? token: private', header: '', multiSelect: false, options: [{ label: 'SQLite', description: '' }] };
+
+let directory: string;
+let store: GitHubDelegationStore;
+let mirror: GitHubMirror;
+let state: DerivedIssueState['state'];
+let questions: PendingQuestion[];
+let repositories: string[];
+const comments = new Map<number, string>();
+const create = vi.fn(async (_owner: string, _repo: string, _number: number, body: string) => {
+  const id = comments.size + 1;
+  comments.set(id, body);
+  return id;
+});
+const edit = vi.fn(async (_owner: string, _repo: string, id: number, body: string) => { comments.set(id, body); });
+const find = vi.fn(async (_owner: string, _repo: string, _number: number, marker: string) =>
+  [...comments].find(([, body]) => body.startsWith(marker))?.[0] ?? null);
+
+function start(dashboardUrl = 'https://overdeck.localhost') {
+  return startGitHubMirror({
+    store, dashboardUrl, create, edit, find, repositories: async () => repositories,
+    botLogin: async () => 'overdeck-agent[bot]', runningAgent: async () => 'agent-web-42',
+    pendingQuestions: async () => questions, derivedState: () => ({ issueId, state, pr }), log: vi.fn(),
+  });
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  vi.clearAllMocks();
+  directory = await mkdtemp(join(tmpdir(), 'github-mirror-'));
+  store = new GitHubDelegationStore(() => join(directory, 'runs.json'));
+  const run: GitHubDelegationRecord = {
+    key, installationId: '9001', repository: 'acme/web', number: 42, isPrivate: false, issueId, projectKey: 'web',
+    runId: 'run-1', state: 'started', note: 'message_sent', requestedBy: 'alice', statusCommentId: null,
+    statusHash: null, statusDirty: true, question: null, postedKeys: [], lastState: null, createdAt: Date.now(), updatedAt: Date.now(),
+  };
+  await store.update(key, () => run, Date.now());
+  state = 'working';
+  repositories = ['acme/web'];
+  questions = [];
+  comments.clear();
+  mirror = start();
+});
+
+afterEach(async () => {
+  mirror.stop();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  await rm(directory, { recursive: true, force: true });
+});
+
+describe('GitHub mirror', () => {
+  it('edits one status, sends one result, and ends on merge', async () => {
+    await mirror.reconcileNow(key);
+    await vi.advanceTimersByTimeAsync(TICK_MS);
+    await mirror.reconcileNow();
+    expect(find).toHaveBeenCalledTimes(1);
+    expect(edit).not.toHaveBeenCalled();
+    for (state of ['in-review', 'ready', 'merged'] as const) await mirror.reconcileNow();
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(edit).toHaveBeenCalledTimes(3);
+    expect(comments.get(1)).toContain('WEB-42: merged.');
+    expect(comments.get(2)).toContain('@alice WEB-42 is ready: [#57](' + pr.url + ')');
+    expect(await store.pending()).toEqual([]);
+  });
+
+  it('ignores an old merge and finishes a subsequent close without a result', async () => {
+    state = 'merged';
+    await mirror.reconcileNow();
+    await mirror.reconcileNow();
+    expect(comments.get(1)).toContain('starting.');
+    state = 'working';
+    await mirror.reconcileNow();
+    state = 'closed';
+    await mirror.reconcileNow();
+    expect(comments.size).toBe(1);
+    expect(comments.get(1)).toContain('closed without a merge');
+    expect((await store.get(key))?.state).toBe('finished');
+  });
+
+  it('finds the marker when the first write after create failed', async () => {
+    vi.spyOn(store, 'update').mockRejectedValueOnce(new Error('disk full'));
+    await Promise.all([mirror.reconcileNow(), mirror.reconcileNow()]);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(find).toHaveBeenCalledTimes(2);
+    expect((await store.get(key))?.statusCommentId).toBe(1);
+  });
+
+  it('hides a private dashboard host on a public repository and stops when disabled', async () => {
+    await mirror.reconcileNow();
+    expect(comments.get(1)).toContain('https://overdeck.localhost/issues/WEB-42');
+    mirror.stop();
+    mirror = start('https://internal.example.com');
+    await mirror.reconcileNow();
+    expect(comments.get(1)).not.toContain('internal.example.com');
+    expect(comments.get(1)).toContain('Open this issue in the Overdeck dashboard.');
+    repositories = [];
+    state = 'ready';
+    await mirror.reconcileNow();
+    expect(comments.size).toBe(1);
+  });
+
+  it.each([['operator-decision:x', 1], ['deft-menu:y', 1], ['q1', 2]] as const)('keeps %s with %i prompts in Overdeck', async (toolId, count) => {
+    questions = [{ toolId, timestamp: '', questions: Array(count).fill(question) }];
+    await mirror.reconcileNow();
+    expect(comments.size).toBe(1);
+    expect(comments.get(1)).toContain('A decision is waiting in Overdeck.');
+  });
+
+  it('posts a redacted question once and remembers the answer target', async () => {
+    questions = [{ toolId: 'q1', timestamp: '', questions: [question] }];
+    await mirror.reconcileNow();
+    await mirror.reconcileNow();
+    expect(comments.size).toBe(2);
+    expect(comments.get(1)).toContain('1. SQLite');
+    expect(comments.get(1)).not.toMatch(/@team|private/);
+    expect(await store.get(key)).toMatchObject({ question: { toolId: 'q1', postedAt: Date.now() }, postedKeys: ['q:q1'] });
+  });
+
+  it('retries transient failures, pauses refusals until a change, and replaces a deleted status', async () => {
+    create.mockRejectedValueOnce(new GitHubIssueApiError('create', 'transient', 502))
+      .mockRejectedValueOnce(new GitHubIssueApiError('create', 'refused', 403));
+    await mirror.reconcileNow();
+    await mirror.reconcileNow();
+    await mirror.reconcileNow();
+    expect(create).toHaveBeenCalledTimes(2);
+    await store.update(key, (run) => ({ ...run!, note: 'already_running' }), Date.now());
+    await mirror.reconcileNow();
+    comments.clear();
+    state = 'in-review';
+    edit.mockRejectedValueOnce(new GitHubIssueApiError('edit', 'not_found', 404));
+    await mirror.reconcileNow();
+    expect((await store.get(key))?.statusCommentId).toBeNull();
+    await mirror.reconcileNow();
+    expect(comments.get(1)).toContain('in review');
+  });
+});
