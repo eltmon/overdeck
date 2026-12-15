@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6141",
   "created": "2026-12-15T23:04:03.872Z",
-  "updated": "2026-12-15T23:09:02.313Z",
+  "updated": "2026-12-15T23:13:46.467Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -42,6 +42,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6141",
       "claimedAt": "2026-12-15T23:09:02.313Z"
+    },
+    "install-host-base": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6141",
+      "claimedAt": "2026-12-15T23:13:46.466Z"
     }
   }
 }
