@@ -185,5 +185,6 @@ export const SIMPLE_STRINGS = {
     setUpDone: 'Set up',
     setUpAnywhere: 'Set up Anywhere',
     dockerMissing: 'Docker is not installed',
+    terminalsMissing: 'The terminal helper is not installed',
   },
 } as const;

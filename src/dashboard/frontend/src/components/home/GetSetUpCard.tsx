@@ -311,12 +311,14 @@ export interface GetSetUpReportState {
   requiredFailing: boolean;
   /** No coding agent is installed: Home shows the card, but nothing is failing (PAN-6202 D2). */
   needsCodingAgent: boolean;
-  /** Home shows the full card instead of the strip. */
+  /** Home shows the full card instead of the strip; also after an install ran in this visit (PAN-6557). */
   showCard: boolean;
   /** A coding agent is ready but the default model's is not: its display name (PAN-6202 FR-8), else null. */
   defaultAgentNotReady: string | null;
   /** The optional Docker check ran and Docker was not found. */
   dockerMissing: boolean;
+  /** The tmux check ran and tmux was not found, so plain terminals cannot open (PAN-6557). */
+  terminalsMissing: boolean;
   recheck: () => Promise<void>;
   isRefreshing: boolean;
 }
@@ -329,6 +331,7 @@ export function useGetSetUpReport(): GetSetUpReportState {
   const simple = useUiMode((state) => state.mode) === 'simple';
   const queryClient = useQueryClient();
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const { ranThisVisit } = useSetupInstalls();
   const { data: report } = useQuery({
     queryKey: ['prerequisites'],
     queryFn: async (): Promise<GetSetUpReport> => {
@@ -343,11 +346,12 @@ export function useGetSetUpReport(): GetSetUpReportState {
   const valid = !!report && Array.isArray(report.checks);
   const requiredFailing = valid ? hasRequiredFailing(report) : false;
   const needsCodingAgent = valid && report.codingAgents?.state === 'none-installed';
-  const showCard = requiredFailing || needsCodingAgent;
+  const showCard = requiredFailing || needsCodingAgent || ranThisVisit;
   const codingAgents = valid ? report.codingAgents : null;
   const defaultAgent = codingAgents?.state === 'ready' ? findDefaultAgent(codingAgents) : undefined;
   const defaultAgentNotReady = defaultAgent && !defaultAgent.ready ? agentName(defaultAgent, simple) : null;
   const dockerMissing = valid ? findCheck(report.checks, 'docker')?.found === false : false;
+  const terminalsMissing = valid ? findCheck(report.checks, 'tmux')?.found === false : false;
 
   const recheck = async () => {
     setIsRefreshing(true);
@@ -362,7 +366,18 @@ export function useGetSetUpReport(): GetSetUpReportState {
     }
   };
 
-  return { report, valid, requiredFailing, needsCodingAgent, showCard, defaultAgentNotReady, dockerMissing, recheck, isRefreshing };
+  return {
+    report,
+    valid,
+    requiredFailing,
+    needsCodingAgent,
+    showCard,
+    defaultAgentNotReady,
+    dockerMissing,
+    terminalsMissing,
+    recheck,
+    isRefreshing,
+  };
 }
 
 export function GetSetUpCard({ onOpenSettings }: { onOpenSettings?: () => void } = {}) {

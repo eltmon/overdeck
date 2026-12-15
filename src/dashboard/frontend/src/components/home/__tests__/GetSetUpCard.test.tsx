@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GetSetUpCard, hasRequiredFailing, useGetSetUpReport, type GetSetUpReport } from '../GetSetUpCard';
@@ -425,6 +425,29 @@ describe('useGetSetUpReport showCard (PAN-6202 D2)', () => {
 
   it('case A: a ready Codex keeps the strip', async () => {
     expect(await probe(caseReport('A'))).toBe('showCard:false requiredFailing:false');
+  });
+
+  it('an install that ran in this visit keeps the card and its finished rows once every check passes (PAN-6557)', async () => {
+    const started = { state: 'running', trigger: 'boot', startedAt: STARTED, detail: null } as const;
+    const ended = { state: 'succeeded', trigger: 'boot', startedAt: STARTED, finishedAt: STARTED } as const;
+    let finished = false;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const targets = installTargets({ herdr: { block: null, job: finished ? ended : started } });
+      const report = finished ? baseReport() : missingReport(['herdr']);
+      return { ok: true, status: 200, json: async () => (url === '/api/prereqs/installs' ? { targets } : report) };
+    }));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Probe />
+        <GetSetUpCard />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByLabelText('installing')).toBeInTheDocument();
+    finished = true;
+    await act(() => queryClient.invalidateQueries({ queryKey: ['setup-installs'] }));
+    expect(await screen.findByText('Herdr is ready')).toBeInTheDocument();
+    expect(screen.getByTestId('probe')).toHaveTextContent('showCard:true requiredFailing:false');
   });
 
   it('case C: a signed-out Claude shows the card and fails setup', async () => {
