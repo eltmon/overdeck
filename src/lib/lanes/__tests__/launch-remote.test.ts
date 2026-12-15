@@ -177,6 +177,21 @@ describe('launchLane on another machine (PAN-4638 WI-4)', () => {
     expect(existsSync(join(remoteLanesRoot(), spec.name))).toBe(false);
   });
 
+  it('sends force to the owner and passes an older owner\'s 429 through (PAN-6599)', async () => {
+    const { deps } = harness({
+      launch: vi.fn(async (spec: Spec) => (spec.force
+        ? { status: 201, body: { name: spec.name, cwd: ownerCwd(spec), branch: spec.branch, warnings: [] } }
+        : { status: 429, body: { error: 'cpu-saturated: psi-some-avg60 55 is at or above 50' } })),
+    });
+
+    const refused = await rejection(launchLane(request(root(), { key: 'force1', machine: 'desk' }), deps));
+    expect(refused.status).toBe(429);
+    expect(refused.message).toBe('desk: cpu-saturated: psi-some-avg60 55 is at or above 50');
+
+    const launched = await launchLane(request(root(), { key: 'force2', machine: 'desk', force: true }), deps);
+    expect(launched.conversation.name).toBeTruthy();
+  });
+
   it('an unreached owner rethrows the transport error and removes the claim', async () => {
     const { deps } = harness({ launch: vi.fn(async () => { throw new Error('link offline'); }) });
     await expect(launchLane(request(root(), { key: 'b3', machine: 'desk' }), deps)).rejects.toThrow('link offline');
