@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6557",
   "created": "2026-12-15T14:15:56.745Z",
-  "updated": "2026-12-15T14:43:44.611Z",
+  "updated": "2026-12-15T14:43:45.873Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -182,6 +182,11 @@
     "card-rows.ac5": {
       "status": "completed",
       "doneAt": "2026-12-15T14:43:44.611Z"
+    },
+    "strip-visibility": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6557",
+      "claimedAt": "2026-12-15T14:43:45.873Z"
     }
   }
 }
