@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6595",
   "created": "2026-12-15T14:21:11.313Z",
-  "updated": "2026-12-15T15:08:30.405Z",
+  "updated": "2026-12-15T15:32:50.769Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,9 +98,10 @@
       "doneAt": "2026-12-15T15:00:01.197Z"
     },
     "codex-worker-commit-sandbox": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6595",
-      "claimedAt": "2026-12-15T15:00:07.793Z"
+      "claimedAt": "2026-12-15T15:00:07.793Z",
+      "doneAt": "2026-12-15T15:32:50.768Z"
     },
     "worker-run-help": {
       "status": "in_progress",
@@ -111,6 +112,26 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6595",
       "claimedAt": "2026-12-15T15:08:30.405Z"
+    },
+    "codex-worker-commit-sandbox.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:32:50.768Z"
+    },
+    "codex-worker-commit-sandbox.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:32:50.768Z"
+    },
+    "codex-worker-commit-sandbox.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:32:50.768Z"
+    },
+    "codex-worker-commit-sandbox.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:32:50.768Z"
+    },
+    "codex-worker-commit-sandbox.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:32:50.768Z"
     }
   }
 }
