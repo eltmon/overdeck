@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6557",
   "created": "2026-12-15T14:15:56.745Z",
-  "updated": "2026-12-15T14:18:33.302Z",
+  "updated": "2026-12-15T14:19:09.853Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,22 @@
       "doneAt": "2026-12-15T14:18:17.798Z"
     },
     "homebrew-path": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6557",
-      "claimedAt": "2026-12-15T14:18:33.302Z"
+      "claimedAt": "2026-12-15T14:18:33.302Z",
+      "doneAt": "2026-12-15T14:19:09.853Z"
+    },
+    "homebrew-path.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:19:09.853Z"
+    },
+    "homebrew-path.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:19:09.853Z"
+    },
+    "homebrew-path.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:19:09.853Z"
     }
   }
 }
