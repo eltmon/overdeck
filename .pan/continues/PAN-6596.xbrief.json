@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6596",
   "created": "2026-12-15T04:25:06.512Z",
-  "updated": "2026-12-15T04:29:21.622Z",
+  "updated": "2026-12-15T04:31:09.981Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -42,9 +42,26 @@
       "doneAt": "2026-12-15T04:29:10.613Z"
     },
     "wiki-sources-objects": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6596",
-      "claimedAt": "2026-12-15T04:29:21.622Z"
+      "claimedAt": "2026-12-15T04:29:21.622Z",
+      "doneAt": "2026-12-15T04:31:09.981Z"
+    },
+    "wiki-sources-objects.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T04:31:09.981Z"
+    },
+    "wiki-sources-objects.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T04:31:09.981Z"
+    },
+    "wiki-sources-objects.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T04:31:09.981Z"
+    },
+    "wiki-sources-objects.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T04:31:09.981Z"
     }
   }
 }
