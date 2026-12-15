@@ -41,7 +41,7 @@ export interface PullRequestSettlementFacts {
 
 export type AdvisorySettlement =
   | { outcome: 'already-filed' | 'already-failed' | 'legacy' | 'settled'; dedupKey: string }
-  | { outcome: 'unsettled'; dedupKey: string; at: string; data: AdvisoryDeliveryData; threads: AdvisoryThreadRecord[] };
+  | { outcome: 'unsettled'; unseen: boolean; dedupKey: string; at: string; data: AdvisoryDeliveryData; threads: AdvisoryThreadRecord[] };
 
 const CANDIDATE_TYPES = new Set<string>(['feedback.delivered', 'feedback.undelivered', 'feedback.held']);
 
@@ -139,5 +139,5 @@ export function settleAdvisoryDelivery(
     && (unseen || !(thread.path && changedFiles.has(thread.path)))
     && (unseen || !named.has(thread.id)));
   if (unsettled.length === 0) return { outcome: 'settled', dedupKey };
-  return { outcome: 'unsettled', dedupKey, at: candidate.at, data, threads: unsettled };
+  return { outcome: 'unsettled', unseen, dedupKey, at: candidate.at, data, threads: unsettled };
 }

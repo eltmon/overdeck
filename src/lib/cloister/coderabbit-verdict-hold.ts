@@ -65,7 +65,7 @@ interface ReviewContextForHold {
   codeRabbitFindings: CodeRabbitFinding[];
 }
 
-const defaultGh: GhRunner = async (args) => (await runGh(args, { caller: 'other', timeout: 20_000 })).stdout;
+const GH_TIMEOUT_MS = 20_000;
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 function readReviewContext(reviewDir: string): ReviewContextForHold | null {
@@ -138,7 +138,6 @@ function head8(headSha: string): string {
 export async function holdApprovalForCodeRabbit(input: VerdictHoldInput, deps: VerdictHoldDeps = {}): Promise<VerdictHold> {
   const now = deps.now ?? (() => Date.now());
   const sleep = deps.sleep ?? defaultSleep;
-  const gh = deps.gh ?? defaultGh;
   const log = deps.log ?? (() => {});
 
   try {
@@ -151,8 +150,36 @@ export async function holdApprovalForCodeRabbit(input: VerdictHoldInput, deps: V
 
     const holdState = readHoldState(reviewDir, context.generatedAt);
     const sliceStartedAt = now();
+    const firstHeldAt = holdState.firstHeldAt ? Date.parse(holdState.firstHeldAt) : sliceStartedAt;
+    if (!Number.isFinite(firstHeldAt)) return { hold: false, reason: 'invalid-hold-time' };
+    const attemptDeadline = firstHeldAt + VERDICT_HOLD_MAX_MS;
+    const deadline = Math.min(sliceStartedAt + VERDICT_HOLD_SLICE_MS, attemptDeadline);
+    const gh: GhRunner = deps.gh ?? (async args => {
+      const timeout = Math.min(GH_TIMEOUT_MS, deadline - now());
+      if (timeout <= 0) throw new Error('CodeRabbit read deadline reached');
+      return (await runGh(args, { caller: 'other', timeout })).stdout;
+    });
 
+    let polled = false;
     for (;;) {
+      const remaining = deadline - now();
+      if (remaining <= 0) {
+        if (now() >= attemptDeadline) return { hold: false, reason: 'max-wait-reached' };
+        const remainingMin = Math.max(1, Math.ceil((attemptDeadline - now()) / 60_000));
+        return {
+          hold: true,
+          kind: 'waiting',
+          message: `Verdict not recorded yet: CodeRabbit is still reviewing ${head8(input.headSha)}. `
+            + `Run the same command again now; it does the waiting for you. `
+            + `Overdeck stops waiting ${remainingMin} min from now at the latest.`,
+        };
+      }
+      // Do not start a final poll that cannot fit its request timeout.
+      if (polled && remaining < GH_TIMEOUT_MS) {
+        await sleep(remaining);
+        continue;
+      }
+
       let status;
       try {
         status = await fetchCodeRabbitHeadStatus(input.repo, input.headSha, gh);
@@ -164,24 +191,13 @@ export async function holdApprovalForCodeRabbit(input: VerdictHoldInput, deps: V
       if (status === 'absent' || status === 'not-reviewed') return { hold: false, reason: status };
 
       if (status === 'pending') {
+        polled = true;
         if (!holdState.firstHeldAt) {
-          holdState.firstHeldAt = new Date(now()).toISOString();
+          holdState.firstHeldAt = new Date(firstHeldAt).toISOString();
           if (!writeHoldState(reviewDir, holdState)) return { hold: false, reason: 'hold-state-unwritable' };
         }
-        const firstHeldAtMs = Date.parse(holdState.firstHeldAt);
-        const waitedTotalMs = now() - firstHeldAtMs;
-        if (waitedTotalMs >= VERDICT_HOLD_MAX_MS) return { hold: false, reason: 'max-wait-reached' };
-        if (now() - sliceStartedAt >= VERDICT_HOLD_SLICE_MS) {
-          const remainingMin = Math.max(1, Math.ceil((VERDICT_HOLD_MAX_MS - waitedTotalMs) / 60_000));
-          return {
-            hold: true,
-            kind: 'waiting',
-            message: `Verdict not recorded yet: CodeRabbit is still reviewing ${head8(input.headSha)}. `
-              + `Run the same command again now; it does the waiting for you. `
-              + `Overdeck stops waiting ${remainingMin} min from now at the latest.`,
-          };
-        }
-        await sleep(VERDICT_HOLD_POLL_MS);
+        const delay = Math.min(VERDICT_HOLD_POLL_MS, deadline - now());
+        if (delay > 0) await sleep(delay);
         continue;
       }
 

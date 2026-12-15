@@ -111,17 +111,25 @@ describe('relayCodeRabbitReview', () => {
 
   it('uses only the newest matching approval when the forge cannot answer', async () => {
     const verdict = { ...passed, type: 'review.verdict' as const, data: { verdict: 'APPROVED', headSha: 'abcdef1' } };
-    for (const [sha, expected] of [['abcdef123', 'approved'], ['abcdef2', 'rework'], [undefined, 'rework']] as const) {
-      const deps = makeDeps({ readJournal: () => [verdict], approvedAtHead: async () => undefined });
-      await relayCodeRabbitReview({ ...EVENT, headSha: sha }, deps);
-      expect(deps.resolveTarget).toHaveBeenCalledWith('PAN-1', expected);
+    const matching = makeDeps({ readJournal: () => [verdict], approvedAtHead: async () => undefined });
+    await relayCodeRabbitReview({ ...EVENT, headSha: 'abcdef123' }, matching);
+    expect(matching.resolveTarget).toHaveBeenCalledWith('PAN-1', 'approved');
+
+    for (const sha of ['abcdef2', undefined, 'abcdef123']) {
+      const journal: PipelineJournalEntry[] = [verdict];
+      if (sha === 'abcdef123') journal.push({ ...verdict, data: { verdict: 'CHANGES_REQUESTED' } });
+      const deps = makeDeps({
+        readJournal: () => journal,
+        appendEntry: (_path, entry) => {
+          const stamped = { ...entry, at: passed.at };
+          journal.push(stamped);
+          return stamped;
+        },
+        approvedAtHead: async () => { throw new Error('offline'); },
+      });
+      await expect(relayCodeRabbitReview({ ...EVENT, headSha: sha }, deps)).resolves.toMatchObject({ kind: 'held' });
+      expect(deps.resolveTarget).not.toHaveBeenCalled();
     }
-    const deps = makeDeps({
-      readJournal: () => [verdict, { ...verdict, data: { verdict: 'BLOCKED' } }],
-      approvedAtHead: async () => { throw new Error('offline'); },
-    });
-    await relayCodeRabbitReview({ ...EVENT, headSha: 'abcdef123' }, deps);
-    expect(deps.resolveTarget).toHaveBeenCalledWith('PAN-1', 'rework');
   });
 
   it('records undelivered approved feedback without raising Needs-you', async () => {

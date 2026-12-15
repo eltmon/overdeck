@@ -18,9 +18,11 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { getAgentState } from '../agents/agent-state-read.js';
 import { messageAgent, type MessageDeliveryOutcome } from '../agents/messaging.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
+import { advisoryCandidates, advisoryDeliveryData } from './advisory-followup-settlement.js';
 import { fetchCodeRabbitReviewThreads, type CodeRabbitThread, type GhRunner } from './coderabbit-ingestion.js';
 import { feedbackAlreadyDelivered, recordFeedbackDelivered, recordFeedbackUndelivered } from './feedback-delivery-record.js';
 import {
@@ -29,7 +31,7 @@ import {
   type IssueFeedbackTarget,
 } from './feedback-target.js';
 import { writeFeedbackFile, type WriteFeedbackResult } from './feedback-writer.js';
-import { appendPipelineEntry, pipelineRunInFlight, readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
+import { appendPipelineEntry, pipelineRunInFlight, tryReadPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
 
 export type CodeRabbitRelayStage = 'approved' | 'held' | 'rework';
 type DeliveryStage = Exclude<CodeRabbitRelayStage, 'held'>;
@@ -63,10 +65,10 @@ export interface CodeRabbitFeedbackDeps {
   alreadyDelivered?: (workspacePath: string, dedupKey: string) => boolean;
   recordDelivered?: typeof recordFeedbackDelivered;
   recordUndelivered?: typeof recordFeedbackUndelivered;
-  readJournal?: typeof readPipelineJournal;
+  readJournal?: typeof tryReadPipelineJournal;
   appendEntry?: typeof appendPipelineEntry;
   approvedAtHead?: (issueId: string) => Promise<boolean | undefined>;
-  now?: () => number;
+  reviewDispatchedAt?: (issueId: string, workspacePath: string) => string | undefined;
   resolveTarget?: (issueId: string, stage: DeliveryStage) => Promise<IssueFeedbackTarget>;
   deliver?: (agentId: string, message: string, dedupKey: string, stage: DeliveryStage) => Promise<MessageDeliveryOutcome>;
   surfaceNeedsYou?: (issueId: string, reason: string, details: Record<string, unknown>) => Promise<void>;
@@ -173,26 +175,69 @@ export function relayCodeRabbitReview(
 }
 
 async function readApproval(issueId: string): Promise<boolean | undefined> {
-  const { resetPrFactsCache, getPrFacts, forgeApprovalAtHead } = await import('./pr-facts.js');
-  resetPrFactsCache();
-  const facts = await getPrFacts(issueId);
+  const { getPrFacts, forgeApprovalAtHead } = await import('./pr-facts.js');
+  const facts = await getPrFacts(issueId, {}, { fresh: true });
   return facts.approvedAtHead === true ? true : forgeApprovalAtHead(facts);
 }
 
-/** Only a matching webhook head can corroborate a journal approval when GitHub is unavailable. */
-export async function approvalAtHead(
-  issueId: string, entries: readonly PipelineJournalEntry[], headSha?: string, deps: CodeRabbitFeedbackDeps = {},
-): Promise<boolean | undefined> {
+function reviewDispatchedAt(issueId: string, workspacePath: string): string | undefined {
+  const reviewer = getAgentState(`agent-${issueId.toLowerCase()}-review`);
+  return reviewer?.workspace === workspacePath ? reviewer.reviewDispatchedAt : undefined;
+}
+
+export function runActive(
+  issueId: string, workspacePath: string, entries: readonly PipelineJournalEntry[], deps: CodeRabbitFeedbackDeps,
+): boolean {
   try {
-    const approved = await (deps.approvedAtHead ?? readApproval)(issueId);
-    if (approved !== undefined) return approved;
+    return pipelineRunInFlight(entries, (deps.reviewDispatchedAt ?? reviewDispatchedAt)(issueId, workspacePath));
   } catch {
-    // Fall through to the newest verdict only.
+    return true; // An unreadable reviewer state is not evidence of an ended run.
   }
+}
+
+/** A negative answer only applies to the pipeline state we asked about. */
+export async function approvalAtHead(issueId: string, deps: CodeRabbitFeedbackDeps): Promise<boolean | undefined> {
+  try {
+    return await (deps.approvedAtHead ?? readApproval)(issueId);
+  } catch {
+    return undefined;
+  }
+}
+
+function journalApproves(entries: readonly PipelineJournalEntry[], headSha?: string): boolean {
   const verdict = entries.findLast(entry => entry.type === 'review.verdict')?.data;
   const sha = verdict?.headSha;
-  if (verdict?.verdict === 'APPROVED' && typeof sha === 'string' && sha.length >= 7 && headSha?.startsWith(sha)) return true;
-  return undefined;
+  return verdict?.verdict === 'APPROVED' && typeof sha === 'string' && sha.length >= 7 && !!headSha?.startsWith(sha);
+}
+
+async function holdReview(
+  event: CodeRabbitReviewEvent, threads: readonly CodeRabbitThread[], dedupKey: string,
+  workspacePath: string, deps: CodeRabbitFeedbackDeps, reason: string,
+): Promise<CodeRabbitRelayOutcome> {
+  const { issueId } = event;
+  const details = reviewDetails(event, threads);
+  const read = deps.readJournal ?? tryReadPipelineJournal;
+  const saved = () => {
+    const latest = advisoryCandidates(read(workspacePath) ?? []).find(entry => entry.data?.dedupKey === dedupKey);
+    if (latest?.type !== 'feedback.held') return false;
+    const data = advisoryDeliveryData(latest);
+    return data?.reviewId === event.reviewId && data.threads.length === threads.length
+      && threads.every((thread, index) => data.threads[index]?.id === thread.id);
+  };
+  try {
+    if (saved()) return { kind: 'held', threads: threads.length };
+    (deps.appendEntry ?? appendPipelineEntry)(workspacePath, {
+      type: 'feedback.held', issueId, source: SOURCE, data: { kind: 'coderabbit', dedupKey, reason, ...details },
+    });
+    // appendPipelineEntry returns the stamped event even if persistence failed.
+    if (saved()) return { kind: 'held', threads: threads.length };
+  } catch (err) {
+    (deps.log ?? console.warn)(`[${SOURCE}] ${issueId}: could not save review ${event.reviewId}: ${String(err)}`);
+  }
+  const failure = `Could not save ${threads.length} CodeRabbit finding(s) for later delivery. Do not push. `
+    + `Check the review after the run ends: ${details.reviewUrl}`;
+  await (deps.surfaceNeedsYou ?? surfaceIssueFeedbackNeedsYou)(issueId, failure, { specialist: 'coderabbit', dedupKey, ...details });
+  return { kind: 'needs-you', reason: failure, threads: threads.length };
 }
 
 async function runRelay(event: CodeRabbitReviewEvent, dedupKey: string, deps: CodeRabbitFeedbackDeps): Promise<CodeRabbitRelayOutcome> {
@@ -215,20 +260,24 @@ async function runRelay(event: CodeRabbitReviewEvent, dedupKey: string, deps: Co
     return { kind: 'no-findings' };
   }
 
-  const entries = (deps.readJournal ?? readPipelineJournal)(workspacePath);
-  const approved = await approvalAtHead(issueId, entries, event.headSha, deps);
-  if (!approved && pipelineRunInFlight(entries, deps.now?.())) {
-    const latest = entries.findLast(entry => entry.data?.dedupKey === dedupKey
-      && ['feedback.held', 'feedback.delivered', 'feedback.undelivered'].includes(entry.type));
-    if (latest?.type !== 'feedback.held') {
-      (deps.appendEntry ?? appendPipelineEntry)(workspacePath, {
-        type: 'feedback.held', issueId, source: SOURCE,
-        data: { kind: 'coderabbit', dedupKey, reason: 'held while verification or review was running', ...reviewDetails(event, threads) },
-      });
-    }
-    return { kind: 'held', threads: threads.length };
+  const read = deps.readJournal ?? tryReadPipelineJournal;
+  const before = read(workspacePath)?.length;
+  const approved = await approvalAtHead(issueId, deps);
+  const entries = read(workspacePath);
+  if (entries?.some(entry => entry.type === 'feedback.delivered' && entry.data?.dedupKey === dedupKey)) {
+    return { kind: 'already-delivered' };
   }
-  return deliverCodeRabbitThreads(event, threads, approved ? 'approved' : 'rework', dedupKey, workspacePath, deps);
+  if (!entries || entries.length !== before || entries.some(entry => entry.type === 'merge.completed')) {
+    return holdReview(event, threads, dedupKey, workspacePath, deps, 'pipeline changed or could not be verified during approval lookup');
+  }
+  if (approved === true || (approved === undefined && journalApproves(entries, event.headSha))) {
+    return deliverCodeRabbitThreads(event, threads, 'approved', dedupKey, workspacePath, deps);
+  }
+  if (approved === undefined || runActive(issueId, workspacePath, entries, deps)) {
+    return holdReview(event, threads, dedupKey, workspacePath, deps,
+      approved === undefined ? 'approval could not be verified' : 'held while verification or review was running');
+  }
+  return deliverCodeRabbitThreads(event, threads, 'rework', dedupKey, workspacePath, deps);
 }
 
 function reviewDetails(event: CodeRabbitReviewEvent, threads: readonly CodeRabbitThread[]) {
@@ -247,6 +296,14 @@ export async function deliverCodeRabbitThreads(
   const log = deps.log ?? console.log;
   const details = { ...reviewDetails(event, threads), stage };
   const surface = deps.surfaceNeedsYou ?? surfaceIssueFeedbackNeedsYou;
+  // Writing the file and resolving a live target can both span a new dispatch.
+  const read = deps.readJournal ?? tryReadPipelineJournal;
+  const before = stage === 'rework' ? read(workspacePath)?.length : undefined;
+  const reworkChanged = () => {
+    if (stage !== 'rework') return false;
+    const entries = read(workspacePath);
+    return !entries || entries.length !== before || runActive(issueId, workspacePath, entries, deps);
+  };
   const undelivered = async (reason: string, feedbackPath?: string): Promise<CodeRabbitRelayOutcome> => {
     (deps.recordUndelivered ?? recordFeedbackUndelivered)(workspacePath, {
       issueId, kind: 'coderabbit', dedupKey, reason, source: SOURCE, details,
@@ -268,6 +325,7 @@ export async function deliverCodeRabbitThreads(
     summary: `CodeRabbit: ${threads.length} finding(s) on PR #${event.prNumber}`,
     markdownBody: buildCodeRabbitFeedbackBody(event, threads, stage),
   });
+  if (reworkChanged()) return holdReview(event, threads, dedupKey, workspacePath, deps, 'pipeline changed while writing feedback');
   if (!file.success || !file.filePath) {
     return undelivered(`CodeRabbit posted ${threads.length} finding(s) on PR #${event.prNumber}, and the feedback file could not be written: ${file.error ?? 'unknown error'}`);
   }
@@ -275,6 +333,7 @@ export async function deliverCodeRabbitThreads(
   const target = deps.resolveTarget
     ? await deps.resolveTarget(issueId, stage)
     : await resolveIssueFeedbackTarget(issueId, stage === 'approved' ? { revivePipelinePausedAgent: async () => false } : undefined);
+  if (reworkChanged()) return holdReview(event, threads, dedupKey, workspacePath, deps, 'pipeline changed during target selection');
   if (!('agentId' in target)) {
     return undelivered(`CodeRabbit posted ${threads.length} finding(s) on PR #${event.prNumber}, and no work agent can take them: ${target.reason}`, file.filePath);
   }

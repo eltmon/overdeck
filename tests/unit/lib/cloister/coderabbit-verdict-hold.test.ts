@@ -120,6 +120,20 @@ describe('holdApprovalForCodeRabbit — the pending wait (PAN-6464 verdict-hold.
     sleep.mock.calls.forEach(([ms]) => expect(ms).toBe(VERDICT_HOLD_POLL_MS));
   });
 
+  it('counts slow status reads against both deadlines', async () => {
+    let clock = 0;
+    const deps = {
+      now: () => clock,
+      sleep: async (ms: number) => { clock += ms; },
+      gh: async () => { clock += 14_000; return PENDING_STATUS; },
+    };
+    expect(await holdApprovalForCodeRabbit(input(), deps)).toMatchObject({ hold: true, kind: 'waiting' });
+    expect(clock).toBe(VERDICT_HOLD_SLICE_MS);
+    clock = VERDICT_HOLD_MAX_MS - 16_000;
+    expect(await holdApprovalForCodeRabbit(input(), deps)).toEqual({ hold: false, reason: 'max-wait-reached' });
+    expect(clock).toBe(VERDICT_HOLD_MAX_MS);
+  });
+
   it('answers no hold once the 10-minute attempt limit is reached, without sleeping', async () => {
     writeFileSync(join(reviewDir, 'coderabbit-hold.json'), JSON.stringify({
       attempt: '2026-12-15T00:00:00.000Z',
@@ -134,7 +148,7 @@ describe('holdApprovalForCodeRabbit — the pending wait (PAN-6464 verdict-hold.
 
     expect(result).toEqual({ hold: false, reason: 'max-wait-reached' });
     expect(sleep).not.toHaveBeenCalled();
-    expect(statusCallCount(gh)).toBe(1);
+    expect(statusCallCount(gh)).toBe(0);
   });
 
   it('ignores a stale hold state from an earlier attempt and waits again on a new generatedAt', async () => {

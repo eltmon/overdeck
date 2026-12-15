@@ -100,12 +100,12 @@
           ]
         },
         "narrative": {
-          "Action": "Follow PRD .pan/drafts/PAN-6464.md, WI-1. Add the feedback.held type, exclude it in isPipelineStepEntry (not in isHousekeepingEntry), add pipelineRunInFlight with RUN_IN_FLIGHT_MAX_MS of 45 minutes, and add its label in board.ts and its case in show.ts. Leave isReviewInFlightEntry unchanged."
+          "Action": "Follow PRD .pan/drafts/PAN-6464.md, WI-1. Add the feedback.held type, exclude it in isPipelineStepEntry (not in isHousekeepingEntry), add pipelineRunInFlight using review dispatch and terminal events, and add its label in board.ts and its case in show.ts. Leave isReviewInFlightEntry unchanged."
         },
         "items": [
           {
             "id": "journal-held.ac1",
-            "title": "Given a journal whose last step is verification.passed 10 minutes ago, pipelineRunInFlight returns true; at 46 minutes it returns false",
+            "title": "Given a journal whose last step is verification.passed 10 minutes ago, pipelineRunInFlight stays true at 46 minutes until a terminal event. A newer quick dispatch starts another run.",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
@@ -240,7 +240,7 @@
         "items": [
           {
             "id": "verdict-hold.ac1",
-            "title": "Given a status that stays pending, one call returns waiting after 60 s of injected sleep and reads the status at most 5 times",
+            "title": "Given a status that stays pending, one call returns waiting after 60 s including status read latency and reads the status at most 5 times",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
@@ -392,12 +392,12 @@
           ]
         },
         "narrative": {
-          "Action": "Follow PRD .pan/drafts/PAN-6464.md, WI-5. Resolve the stage in runRelay (approval proven at the exact head first, then run in flight, then rework), journal feedback.held and send nothing while held, extract deliverCodeRabbitThreads, make target resolution and delivery options depend on the stage, and write the approved and rework texts from the PRD."
+          "Action": "Follow PRD .pan/drafts/PAN-6464.md, WI-5. Resolve the stage in runRelay (approval proven at the exact head first, then run in flight, then rework), recheck after approval lookup, verify feedback.held by readback and send nothing while held, extract deliverCodeRabbitThreads, make target resolution and delivery options depend on the stage, and write the approved and rework texts from the PRD."
         },
         "items": [
           {
             "id": "relay-stages.ac1",
-            "title": "Given a verification.passed tail and no approval, the relay records one feedback.held entry with repo, prNumber, reviewId and threads, and sends no message; a repeat of the same review adds no second entry",
+            "title": "Given a verification.passed tail and no approval, the relay records one feedback.held entry with repo, prNumber, reviewId and threads, and sends no message; a repeat adds no second entry. A failed write raises Needs-you with no-push instructions. A new run during approval lookup prevents delivery.",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
@@ -421,7 +421,7 @@
           },
           {
             "id": "relay-stages.ac4",
-            "title": "Given an unreadable approval, the relay sends the approved text only when the newest review.verdict is APPROVED at the head in the webhook payload; for any other head it records held or sends the rework text",
+            "title": "Given an unreadable approval, the relay sends the approved text only when the newest review.verdict is APPROVED at the head in the webhook payload; otherwise it holds the review without rework",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
@@ -544,7 +544,7 @@
           },
           {
             "id": "held-release.ac2",
-            "title": "Given a run in flight, a merge.completed entry, or a review.verdict younger than 2 minutes, the routine sends nothing",
+            "title": "Given a run in flight even after 45 minutes, a merge.completed entry, or a review.verdict younger than 2 minutes, the routine sends nothing",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
@@ -552,7 +552,7 @@
           },
           {
             "id": "held-release.ac3",
-            "title": "Given a review.verdict older than 2 minutes, the routine sends the approved text when the head is approved and sends nothing when the approval cannot be read; once the hold is older than 45 minutes it sends the rework text",
+            "title": "Given a review.verdict older than 2 minutes, the routine sends the approved text when the head is approved and sends nothing when the approval cannot be read; even after 45 minutes it waits for a confirmed approval state before releasing",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"

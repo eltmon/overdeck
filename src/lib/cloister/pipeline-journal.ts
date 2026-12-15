@@ -256,20 +256,25 @@ export function lastPipelineStep(entries: readonly PipelineJournalEntry[]): Pipe
   return null;
 }
 
-/** PAN-6464: a run that has not ended. Quick reviews journal no `review.dispatched`, so `verification.passed` is the tail for the whole review. */
-const RUN_IN_FLIGHT_TYPES: ReadonlySet<PipelineJournalEntryType> = new Set<PipelineJournalEntryType>([
+// A quick review may start well after verification.passed and has no dispatch
+// row. Only a terminal run event closes it. Feedback and CI reports are independent.
+const RUN_IN_FLIGHT_TYPES = new Set<PipelineJournalEntryType>([
   'review.requested', 'verification.started', 'verification.passed',
-  'review.dispatched', 'review.redispatched', 'review.verdict-deferred',
+  'review.dispatched', 'review.redispatched', 'review.verdict-deferred', 'review.stalled',
 ]);
-/** A tail older than this belongs to a run that died without saying so. Matches PARENT_REVIEW_TIMEOUT_MS. */
-export const RUN_IN_FLIGHT_MAX_MS = 45 * 60_000;
+const RUN_ENDED_TYPES = new Set<PipelineJournalEntryType>([
+  'verification.failed', 'verification.refused', 'verification.deferred', 'review.verdict',
+  'review.halted', 'review.aborted', 'review.dispatch-failed', 'review.resume-declined',
+  'review.synthesis-gave-up', 'review.verdict-replay-gave-up', 'review.approval-carried',
+  'review.skipped-merged', 'merge.completed',
+]);
 
-/** PAN-6464: whether the last pipeline step is a run that has not ended yet. */
-export function pipelineRunInFlight(entries: readonly PipelineJournalEntry[], now = Date.now()): boolean {
-  const last = lastPipelineStep(entries);
-  if (!last || !RUN_IN_FLIGHT_TYPES.has(last.type)) return false;
-  const at = Date.parse(last.at);
-  return Number.isFinite(at) && now - at < RUN_IN_FLIGHT_MAX_MS;
+export function pipelineRunInFlight(entries: readonly PipelineJournalEntry[], reviewDispatchedAt?: string): boolean {
+  const last = entries.findLast(entry => entry.data?.via !== 'ci'
+    && (RUN_IN_FLIGHT_TYPES.has(entry.type) || RUN_ENDED_TYPES.has(entry.type)));
+  if (last && RUN_IN_FLIGHT_TYPES.has(last.type)) return true;
+  // The quick reviewer can have a newer dispatch than the last recorded outcome.
+  return !!reviewDispatchedAt && (!last || !(Date.parse(last.at) >= Date.parse(reviewDispatchedAt)));
 }
 
 /** Why a reclaim stopped containers. An entry without `reason` predates PAN-5250 and is a memory reclaim. */

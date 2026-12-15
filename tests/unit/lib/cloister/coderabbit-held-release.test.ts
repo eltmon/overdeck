@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +8,7 @@ import {
   heldCodeRabbitReviews, releaseHeldCodeRabbitFeedback, releaseHeldCodeRabbitReviews,
 } from '../../../../src/lib/cloister/coderabbit-held-release.js';
 import { holdApprovalForCodeRabbit } from '../../../../src/lib/cloister/coderabbit-verdict-hold.js';
-import { appendPipelineEntry, readPipelineJournal } from '../../../../src/lib/cloister/pipeline-journal.js';
+import { appendPipelineEntry, pipelineJournalPath, readPipelineJournal } from '../../../../src/lib/cloister/pipeline-journal.js';
 
 const issueId = 'PAN-1';
 const event = { issueId, repo: 'eltmon/overdeck', prNumber: 6450, reviewId: 100, headRef: 'feature/pan-1' };
@@ -32,7 +32,8 @@ function setup() {
     approvedAtHead: vi.fn(async (): Promise<boolean | undefined> => false),
     fetchThreads: async () => threads,
     writeFeedback: vi.fn(async () => ({ success: true, filePath: join(workspace, 'feedback.md') })),
-    resolveTarget: async () => ({ agentId: 'agent-pan-1' }),
+    resolveTarget: vi.fn(async () => ({ agentId: 'agent-pan-1' })),
+    surfaceNeedsYou: vi.fn(async () => {}),
     deliver: vi.fn(async () => ({ delivered: true })),
     log: vi.fn(),
   };
@@ -106,7 +107,8 @@ describe('held CodeRabbit feedback', () => {
   it.each(['review.verdict', 'feedback.delivered'] as const)('allows two minutes after %s before approved delivery', async type => {
     const deps = setup();
     await hold(deps);
-    appendPipelineEntry(workspace, { issueId, type });
+    appendPipelineEntry(workspace, { issueId, type: 'review.verdict' });
+    if (type === 'feedback.delivered') appendPipelineEntry(workspace, { issueId, type });
     deps.approvedAtHead.mockResolvedValue(true);
     vi.advanceTimersByTime(119_000);
     expect(await releaseHeldCodeRabbitFeedback(Date.now(), deps)).toEqual([]);
@@ -116,19 +118,94 @@ describe('held CodeRabbit feedback', () => {
     expect(deps.deliver).toHaveBeenCalledWith('agent-pan-1', expect.stringContaining('Do not push'), expect.any(String), 'approved');
   });
 
-  it('waits for GitHub until each unknown hold reaches 45 minutes', async () => {
+  it('reports the review link and no-push instructions if the journal silently rejects an append', async () => {
+    const deps = setup();
+    appendPipelineEntry(workspace, { issueId, type: 'verification.passed' });
+    const path = pipelineJournalPath(workspace);
+    chmodSync(path, 0o400);
+    try {
+      await expect(relayCodeRabbitReview(event, deps)).resolves.toMatchObject({ kind: 'needs-you', threads: 3 });
+    } finally {
+      chmodSync(path, 0o600);
+    }
+    expect(heldCodeRabbitReviews(readPipelineJournal(workspace))).toHaveLength(0);
+    expect(deps.surfaceNeedsYou).toHaveBeenCalledWith(issueId, expect.stringContaining('Do not push'),
+      expect.objectContaining({ threads, reviewUrl: expect.stringContaining('pullrequestreview-100') }));
+    expect(deps.resolveTarget).not.toHaveBeenCalled();
+    expect(deps.deliver).not.toHaveBeenCalled();
+  });
+
+  it('holds when verification starts during the approval lookup', async () => {
+    const deps = setup();
+    appendPipelineEntry(workspace, { issueId, type: 'verification.failed' });
+    deps.approvedAtHead.mockImplementationOnce(async () => {
+      appendPipelineEntry(workspace, { issueId, type: 'verification.started' });
+      return false;
+    });
+    await expect(relayCodeRabbitReview(event, deps)).resolves.toEqual({ kind: 'held', threads: 3 });
+    expect(readPipelineJournal(workspace).map(e => e.type)).toEqual(['verification.failed', 'verification.started', 'feedback.held']);
+    expect(deps.resolveTarget).not.toHaveBeenCalled();
+    expect(deps.deliver).not.toHaveBeenCalled();
+  });
+
+  it('stops before messaging if a new review begins during target selection', async () => {
+    const deps = setup();
+    deps.resolveTarget.mockImplementationOnce(async () => {
+      appendPipelineEntry(workspace, { issueId, type: 'review.requested' });
+      return { agentId: 'agent-pan-1' };
+    });
+    await expect(relayCodeRabbitReview(event, deps)).resolves.toEqual({ kind: 'held', threads: 3 });
+    expect(deps.deliver).not.toHaveBeenCalled();
+  });
+
+  it('does not act on a stale negative lookup when an approval arrives during the read', async () => {
+    const deps = setup();
+    deps.approvedAtHead.mockImplementationOnce(async () => {
+      appendPipelineEntry(workspace, { issueId, type: 'review.verdict', data: { verdict: 'APPROVED', headSha: 'abcdef1' } });
+      return false;
+    });
+    await relayCodeRabbitReview({ ...event, headSha: 'abcdef123' }, deps);
+    expect(deps.deliver).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), 'rework');
+    expect(readPipelineJournal(workspace).at(-1)?.type).toBe('feedback.held');
+  });
+
+  it('keeps an unknown approval held past 45 minutes, then releases as approved once confirmed', async () => {
     const deps = setup();
     await hold(deps);
-    vi.advanceTimersByTime(5 * 60_000);
-    await relayCodeRabbitReview({ ...event, reviewId: 101 }, deps);
     appendPipelineEntry(workspace, { issueId, type: 'review.verdict', data: { verdict: 'APPROVED', headSha: 'aaaaaaa' } });
     deps.approvedAtHead.mockResolvedValue(undefined);
-    vi.advanceTimersByTime(3 * 60_000);
+    vi.advanceTimersByTime(46 * 60_000);
     expect(await releaseHeldCodeRabbitFeedback(Date.now(), deps)).toEqual([]);
-    vi.advanceTimersByTime(38 * 60_000);
+    expect(deps.resolveTarget).not.toHaveBeenCalled();
+    expect(deps.deliver).not.toHaveBeenCalled();
+    deps.approvedAtHead.mockResolvedValue(true);
+    expect(await releaseHeldCodeRabbitFeedback(Date.now(), deps)).toHaveLength(1);
+    expect(deps.deliver).toHaveBeenCalledWith('agent-pan-1', expect.stringContaining('Do not push'), expect.any(String), 'approved');
+  });
+
+  it('keeps a delayed quick review active across unrelated feedback until a terminal outcome', async () => {
+    const deps = setup();
+    appendPipelineEntry(workspace, { issueId, type: 'verification.passed' });
+    await relayCodeRabbitReview(event, deps);
+    vi.advanceTimersByTime(10 * 60_000);
+    appendPipelineEntry(workspace, { issueId, type: 'feedback.delivered', data: { kind: 'uat' } });
+    vi.advanceTimersByTime(36 * 60_000);
+    expect(await releaseHeldCodeRabbitFeedback(Date.now(), deps)).toEqual([]);
+    await expect(relayCodeRabbitReview({ ...event, reviewId: 101 }, deps)).resolves.toMatchObject({ kind: 'held' });
+    expect(deps.resolveTarget).not.toHaveBeenCalled();
+    appendPipelineEntry(workspace, { issueId, type: 'review.verdict', data: { verdict: 'CHANGES_REQUESTED' } });
+    vi.advanceTimersByTime(121_000);
     await releaseHeldCodeRabbitFeedback(Date.now(), deps);
-    expect(deps.deliver).toHaveBeenCalledWith('agent-pan-1', expect.any(String), codeRabbitDedupKey(issueId, 100), 'rework');
-    expect(heldCodeRabbitReviews(readPipelineJournal(workspace)).map(entry => entry.data?.reviewId)).toEqual([101]);
+    expect(deps.deliver).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not let a rejection release feedback into a newer run', async () => {
+    const deps = setup();
+    await hold(deps);
+    appendPipelineEntry(workspace, { issueId, type: 'review.verdict', data: { verdict: 'CHANGES_REQUESTED' } });
+    appendPipelineEntry(workspace, { issueId, type: 'review.requested' });
+    expect(await releaseHeldCodeRabbitReviews(issueId, workspace, { stage: 'rework' }, deps)).toBe(0);
+    expect(deps.resolveTarget).not.toHaveBeenCalled();
   });
 
   it('continues after a workspace read failure and a failed release in the next workspace', async () => {

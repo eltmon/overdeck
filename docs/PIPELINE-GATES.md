@@ -2092,8 +2092,9 @@ The reviewer works in parallel with CodeRabbit. Only the review agent's
 approval command can wait for CodeRabbit to finish reviewing the current
 commit on a GitHub feature PR.
 
-While the status is `pending`, `holdApprovalForCodeRabbit` checks it every
-15 seconds. Each command waits up to 60 seconds. Exit 75 with
+While the status is `pending`, `holdApprovalForCodeRabbit` checks it
+at intervals of at least 15 seconds. Each command budgets 60 seconds,
+including GitHub reads. Exit 75 with
 `Verdict not recorded yet` tells the reviewer to follow the message and
 retry. The total wait is at most 10 minutes per review attempt. A recovered
 attempt keeps its start time. A new dispatch on the same commit gets a new
@@ -2122,11 +2123,15 @@ checks these stages in order.
    open a security hole. Delivery never restarts a stopped agent, clears an
    operator stop or raises Needs-you.
 2. **Held.** During verification or review the relay records `feedback.held`
-   once per review and sends nothing. A blocked or failed verdict releases
+   once per review and confirms that it can read the saved threads. If the
+   write fails, Needs-you shows the review link and warns against pushing.
+   The relay also holds findings if approval is unknown or the journal
+   changes during the lookup. A blocked or failed verdict tries to release
    the findings as rework after sending the rejection. Otherwise
    [deacon-lite](#deacon-lite-fourteen-routines) releases them after the run.
-3. **Rework.** Without approval or an active run, the agent fixes accepted
-   findings and replies on the threads it rejects. It finishes before
+3. **Rework.** Once GitHub confirms the commit is unapproved and no run
+   is active, the agent fixes accepted findings and replies on the threads
+   it rejects. It finishes before
    requesting another review and avoids pushes during verification or review.
    After a change, it names the thread IDs in
    `pan review request <id> -m "CodeRabbit <thread ids>: …"`.
@@ -3964,9 +3969,11 @@ running is skipped and logged, never stacked.
     and runs in progress. It waits two minutes after a verdict or feedback
     step so the verdict command can finish its own delivery. It checks the
     current commit for approval and releases held reviews as approved or
-    rework. If GitHub cannot answer, it retries on the next tick and sends
-    each hold as rework after 45 minutes. A run with no new pipeline step
-    for 45 minutes also stops holding feedback.
+    rework. If GitHub cannot answer, it retries on the next tick. A quick
+    review may start long after verification passes. The watcher checks the
+    review dispatch time and waits for a verdict or other terminal outcome,
+    even after 45 minutes. If the PR merges first, the follow-up filer
+    handles the held threads.
 
 While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all
