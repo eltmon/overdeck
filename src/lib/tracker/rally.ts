@@ -7,6 +7,7 @@
 
 import { Effect } from 'effect';
 import { RallyRestApi } from './rally-api.js';
+import { exactFormattedIdRows } from './rally-artifact.js';
 import type {
   Issue,
   IssueFilters,
@@ -273,10 +274,10 @@ export class RallyTracker implements IssueTracker {
 
     return self.restApi.query(query).pipe(
       Effect.flatMap((result) => {
-        if (!result.QueryResult.Results || result.QueryResult.Results.length === 0) {
-          return Effect.fail(new IssueNotFoundError({ id, tracker: 'rally' }));
-        }
-        return Effect.succeed(self.normalizeIssue(result.QueryResult.Results[0]));
+        // PAN-6509: a FormattedID query matches the number only, so DE100 can answer US100.
+        const artifact = exactFormattedIdRows(result.QueryResult.Results ?? [], id)[0];
+        if (artifact === undefined) return Effect.fail(new IssueNotFoundError({ id, tracker: 'rally' }));
+        return Effect.succeed(self.normalizeIssue(artifact));
       }),
       // Preserve legacy behaviour: convert generic API failures to not-found.
       Effect.catchTag('TrackerError', () =>
@@ -309,11 +310,9 @@ export class RallyTracker implements IssueTracker {
 
     return self.restApi.query(query).pipe(
       Effect.flatMap((result): Effect.Effect<Issue, IssueNotFoundError | TrackerError | TrackerAuthError> => {
-        if (!result.QueryResult.Results || result.QueryResult.Results.length === 0) {
-          return Effect.fail(new IssueNotFoundError({ id, tracker: 'rally' }));
-        }
-
-        const artifact = result.QueryResult.Results[0];
+        // PAN-6509: only the artifact whose FormattedID is exactly `id` may be written.
+        const artifact = exactFormattedIdRows(result.QueryResult.Results ?? [], id)[0];
+        if (artifact === undefined) return Effect.fail(new IssueNotFoundError({ id, tracker: 'rally' }));
         const updatePayload: Record<string, unknown> = {};
 
         if (update.title !== undefined) updatePayload.Name = update.title;
@@ -495,7 +494,8 @@ export class RallyTracker implements IssueTracker {
 
     const query: any = {
       type: 'artifact',
-      fetch: ['ObjectID', '_ref', 'Discussion'],
+      // FormattedID is fetched for the exact match below (PAN-6509).
+      fetch: ['ObjectID', 'FormattedID', '_ref', 'Discussion'],
       query: `(FormattedID = "${escapeQueryValue(issueId)}")`,
     };
 
@@ -503,13 +503,12 @@ export class RallyTracker implements IssueTracker {
 
     return self.restApi.query(query).pipe(
       Effect.flatMap((result) => {
-        if (!result.QueryResult.Results || result.QueryResult.Results.length === 0) {
+        const artifact = exactFormattedIdRows(result.QueryResult.Results ?? [], issueId)[0];
+        if (artifact === undefined) {
           return Effect.fail(
             trackerErr('addComment', `Issue not found: ${issueId}`),
           );
         }
-
-        const artifact = result.QueryResult.Results[0];
 
         return self.restApi
           .create({
