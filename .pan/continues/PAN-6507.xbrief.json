@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6507",
   "created": "2026-12-15T14:16:47.223Z",
-  "updated": "2026-12-15T14:38:10.615Z",
+  "updated": "2026-12-15T14:38:12.184Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -122,6 +122,11 @@
     "run-store.ac5": {
       "status": "completed",
       "doneAt": "2026-12-15T14:38:10.615Z"
+    },
+    "intake-start": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6507",
+      "claimedAt": "2026-12-15T14:38:12.184Z"
     }
   }
 }
