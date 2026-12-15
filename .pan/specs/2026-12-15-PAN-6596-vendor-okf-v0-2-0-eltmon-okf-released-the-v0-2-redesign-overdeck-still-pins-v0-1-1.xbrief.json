@@ -4,17 +4,17 @@
     "created": "2026-12-15T04:24:14Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6596: Vendor okf v0.2.0",
-    "updated": "2026-12-15T04:24:25.283Z"
+    "updated": "2026-12-15T04:24:44.457Z"
   },
   "plan": {
     "id": "pan-6596",
     "title": "Vendor okf v0.2.0 (eltmon/okf released the v0.2 redesign; Overdeck still pins v0.1.1)",
-    "status": "proposed",
+    "status": "running",
     "uid": "08cdb370-3d0b-4282-ba2e-d6bdd66d6a19",
     "author": "agent:claude-opus-5-5",
-    "sequence": 3,
+    "sequence": 6,
     "created": "2026-12-15T04:24:14Z",
-    "updated": "2026-12-15T04:24:25.283Z",
+    "updated": "2026-12-15T04:24:44.457Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6596",
@@ -832,5 +832,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
