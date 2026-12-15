@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6150",
   "created": "2026-12-14T10:10:50.255Z",
-  "updated": "2026-12-15T15:44:12.734Z",
+  "updated": "2026-12-15T15:44:16.604Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -306,6 +306,11 @@
     "live-token-expiry.ac3": {
       "status": "completed",
       "doneAt": "2026-12-15T15:44:12.733Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6150",
+      "claimedAt": "2026-12-15T15:44:16.604Z"
     }
   }
 }
