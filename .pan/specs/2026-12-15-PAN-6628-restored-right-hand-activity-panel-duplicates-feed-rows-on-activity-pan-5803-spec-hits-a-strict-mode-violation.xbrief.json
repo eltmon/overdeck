@@ -1,0 +1,68 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T21:18:52.738Z",
+    "updated": "2026-12-15T21:19:12.138Z",
+    "author": "overdeck/auto-start",
+    "description": "Auto-synthesized minimal plan for PAN-6628: Restored right-hand activity panel duplicates feed rows on /activity; PAN-5803 spec hits a strict-mode violation",
+    "inspectionPolicy": "never"
+  },
+  "plan": {
+    "id": "pan-6628",
+    "title": "Restored right-hand activity panel duplicates feed rows on /activity; PAN-5803 spec hits a strict-mode violation",
+    "status": "running",
+    "uid": "aa3a97ed-d37f-47ad-afcb-d511c988d844",
+    "author": "overdeck/auto-start",
+    "sequence": 3,
+    "created": "2026-12-15T21:18:52.738Z",
+    "updated": "2026-12-15T21:19:12.138Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6628",
+        "label": "PAN-6628",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "auto-start"
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-15-PAN-6628-restored-right-hand-activity-panel-duplicates-feed-rows-on-activity-pan-5803-spec-hits-a-strict-mode-violation.xbrief.json"
+    },
+    "narratives": {
+      "Problem": "PAN-6612 (#6618, merged b10b675b9) restored the right-hand activity feed panel (`data-testid=\"right-column\"`). On `/activity`, that panel and the page's own feed tab (`data-testid=\"activity-feed-tab\"`) now both render the Needs-you rows. Any spec that looks up a feed row by test id alone now matches two elements.\n\n**Failure:** `src/dashboard/frontend/tests/pan-5803-restart-recovery-dialog.spec.ts:140` fails with `strict mode violation: getByTestId('backend-restart-card') resolved to 2 elements`. One match is `getByTestId('activity-feed-tab').getByTestId('backend-restart-card')`, the other is `getByTestId('right-column').getByTestId('backend-restart-card')`. It is seen on PR #6607 at 924ab49df, which merged main after b10b675b9. It fails on every run, so `main` CI will fail on it too.\n\n**Fix:**\n1. In `pan-5803-restart-recovery-dialog.spec.ts`, scope the card lookups to the page tab the test clicked: `page.getByTestId('activity-feed-tab').getByTestId('backend-restart-card')`, and the same for every later lookup in that test.\n2. Grep `src/dashboard/frontend/tests` for other specs that query Needs-you or activity-feed row test ids (`backend-restart-card`, `needs-you`, `activity-feed`, `decision-`) without a container scope, and scope them the same way. Run each touched spec locally.\n3. Do not remove or hide the right-hand panel. The operator asked for it back (PAN-6612). Product behavior stays as merged.\n\nAcceptance: `pan-5803-restart-recovery-dialog.spec.ts` passes, and no spec queries a feed-row test id without a container scope.",
+      "Proposal": "Implement the issue directly from the tracker-provided title and body."
+    },
+    "items": [
+      {
+        "id": "auto-start",
+        "title": "Implement issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T21:18:52.738Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-6628",
+          "requiresInspection": false,
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "PAN-6612 (#6618, merged b10b675b9) restored the right-hand activity feed panel (`data-testid=\"right-column\"`). On `/activity`, that panel and the page's own feed tab (`data-testid=\"activity-feed-tab\"`) now both render the Needs-you rows. Any spec that looks up a feed row by test id alone now matches two elements.\n\n**Failure:** `src/dashboard/frontend/tests/pan-5803-restart-recovery-dialog.spec.ts:140` fails with `strict mode violation: getByTestId('backend-restart-card') resolved to 2 elements`. One match is `getByTestId('activity-feed-tab').getByTestId('backend-restart-card')`, the other is `getByTestId('right-column').getByTestId('backend-restart-card')`. It is seen on PR #6607 at 924ab49df, which merged main after b10b675b9. It fails on every run, so `main` CI will fail on it too.\n\n**Fix:**\n1. In `pan-5803-restart-recovery-dialog.spec.ts`, scope the card lookups to the page tab the test clicked: `page.getByTestId('activity-feed-tab').getByTestId('backend-restart-card')`, and the same for every later lookup in that test.\n2. Grep `src/dashboard/frontend/tests` for other specs that query Needs-you or activity-feed row test ids (`backend-restart-card`, `needs-you`, `activity-feed`, `decision-`) without a container scope, and scope them the same way. Run each touched spec locally.\n3. Do not remove or hide the right-hand panel. The operator asked for it back (PAN-6612). Product behavior stays as merged.\n\nAcceptance: `pan-5803-restart-recovery-dialog.spec.ts` passes, and no spec queries a feed-row test id without a container scope."
+        },
+        "items": [
+          {
+            "id": "auto-start.ac1",
+            "title": "Issue's stated fix implemented with tests",
+            "status": "pending",
+            "created": "2026-12-15T21:18:52.738Z",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

@@ -21,6 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
 
@@ -68,8 +69,9 @@ async function pinDesignLanguage(page: Page, language: 'broadsheet' | 'ledger'):
   // reconcileFromServer (useDesignLanguage.ts) overwrites localStorage with
   // the server's ui.theme on mount, so both must agree on the language.
   await page.route('**/api/settings', async (route) => {
-    const response = await route.fetch();
-    const json = await response.json();
+    const fetched = await fetchForRoute(route, (response) => response.json());
+    if (!fetched) return;
+    const { response, body: json } = fetched;
     await route.fulfill({ response, json: { ...json, ui: { ...json.ui, theme: language } } });
   });
 }
@@ -160,7 +162,7 @@ test.describe('PAN-6223 composer limits readout geometry', () => {
         });
       }
 
-      await context.close();
+      await closeContextQuietly(context);
     });
   }
 });

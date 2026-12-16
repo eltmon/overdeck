@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-15T23:08:34.461464Z · model: claude-opus-5-5 · open: 833_
+_Last sequenced: 2026-12-15T23:59:33.116627Z · model: claude-opus-5-5 · open: 833_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -8,7 +8,6 @@ _Last sequenced: 2026-12-15T23:08:34.461464Z · model: claude-opus-5-5 · open: 
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6626 | S | critical | ok |  |  | pan-6510-work.spec route handler races page teardown; failed main twice, and red main blocks every merge. In pipeline; pinned. |
-| 1 | PAN-6628 | S | critical | ok |  |  | Restored activity panel duplicates feed rows on /activity; PAN-5803 spec fails every run, so main CI goes red. In pipeline; pinned. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -398,6 +397,7 @@ _Last sequenced: 2026-12-15T23:08:34.461464Z · model: claude-opus-5-5 · open: 
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
 | 293 | PAN-6508 | M | medium | ok |  |  | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
 | 294 | PAN-6601 | L | medium | ok |  | PAN-6141 | Slack machine handler: a mention starts an issue or conversation; the PR and answer return to the thread. |
+| 294 | PAN-6632 | S | medium | ok |  | PAN-6508 | Add-trigger dialog can't create Jira triggers yet; UI follow-up to PAN-6508, which it is blocked by. Mockup first. |
 | 295 | PAN-6603 | M | medium | ok |  | PAN-6141, PAN-6601 | Slack install, allowlist, channel defaults in Settings and pan integrations, plus docs. No Slack install is possible without it. |
 | 296 | PAN-6602 | M | medium | ok |  | PAN-6601 | Slack questions and permission prompts by DM with buttons. New answer path that approves tool use, so needs deep inspection. |
 | 297 | PAN-6604 | S | medium | ok |  | PAN-6141, PAN-6601, PAN-6602, PAN-6603 | Register the Slack app, set Worker secrets, run the live check. Needs operator sign-in and Worker deploy. |
@@ -853,10 +853,6 @@ New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN
 
 New in-pipeline issue, pinned at rank 1 with the other in-pipeline work. The flaky Playwright spec has failed main CI twice (3c309d65b, cfeced00b); a red main empties the merge gate for every approved PR, so the fix is critical substrate work. The body gives an exact fix (unrouteAll ignoreErrors, guarded route.fetch handlers across specs) and a mechanical acceptance check.
 
-### PAN-6628 (rank 1)
-
-New in-pipeline issue, pinned at rank 1 with the other in-pipeline work. PAN-6612's restored right-hand panel renders the same Needs-you rows as the /activity feed tab, so the PAN-5803 Playwright spec hits a strict-mode violation on every run; a red main blocks every merge.
-
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1161,6 +1157,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 
 PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
 
+### PAN-6084 (rank 19)
+
+Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1168,7 +1168,7 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-15T23:08:34.461464Z",
+  "generatedAt": "2026-12-15T23:59:33.116627Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 833,
@@ -1210,19 +1210,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "dependsOn": [],
       "why": "pan-6510-work.spec route handler races page teardown; failed main twice, and red main blocks every merge. In pipeline; pinned.",
       "rationale": "New in-pipeline issue, pinned at rank 1 with the other in-pipeline work. The flaky Playwright spec has failed main CI twice (3c309d65b, cfeced00b); a red main empties the merge gate for every approved PR, so the fix is critical substrate work. The body gives an exact fix (unrouteAll ignoreErrors, guarded route.fetch handlers across specs) and a mechanical acceptance check.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6628",
-      "rank": 1,
-      "size": "S",
-      "importance": "critical",
-      "score": 82,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Restored activity panel duplicates feed rows on /activity; PAN-5803 spec fails every run, so main CI goes red. In pipeline; pinned.",
-      "rationale": "New in-pipeline issue, pinned at rank 1 with the other in-pipeline work. PAN-6612's restored right-hand panel renders the same Needs-you rows as the /activity feed tab, so the PAN-5803 Playwright spec hits a strict-mode violation on every run; a red main blocks every merge.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6244,6 +6231,21 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       ],
       "why": "Slack machine handler: a mention starts an issue or conversation; the PR and answer return to the thread.",
       "rationale": "New issue split from PAN-6141; it makes Slack requests run work and gates the other Slack parts, so it ranks first after PAN-6141.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6632",
+      "rank": 294,
+      "size": "S",
+      "importance": "medium",
+      "score": 40,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6508"
+      ],
+      "why": "Add-trigger dialog can't create Jira triggers yet; UI follow-up to PAN-6508, which it is blocked by. Mockup first.",
+      "rationale": "New issue: a dashboard follow-up to in-pipeline PAN-6508 that reuses its POST /api/triggers jira target, so it ranks directly behind PAN-6508 and cannot start until that merges.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13072,6 +13074,13 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-6508",
+      "to": "PAN-6632",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-6509",

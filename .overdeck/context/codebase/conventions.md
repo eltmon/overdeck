@@ -107,7 +107,9 @@
   → `scripts/run-playwright-ci.mjs`) unless its first line is `// playwright-ci: exclude <reason>`;
   adding a spec edits no shared file (PAN-6567). To put issues/agents in the store there, seed
   `localStorage['pan-snapshot-cache-v1']` with `addInitScript` and close `/ws/rpc`
-  (`pan-4523-river-bands.spec.ts`); never add a production store hook.
+  (`pan-4523-river-bands.spec.ts`); never add a production store hook. Proxy handlers use
+  `fetchForRoute`/`closeContextQuietly` (`tests/fixtures/route-teardown.ts`), never raw
+  `route.fetch()` (PAN-6626).
 
 - Wall-clock tests (real child-process sleeps or deadlines) go in `<name>.slow.test.ts`;
   `vitest.config.ts` excludes them unless `VITEST_INCLUDE_SLOW=1`, and CI runs only the slow files
