@@ -312,6 +312,14 @@ Default output also prints the last few entries from the pipeline journal, an ap
 
 `pan reopen` is for an issue that is closed, completed or cancelled, not one already in progress. For an open issue, use whichever row above matches what actually stopped: `pan recover` or `pan resume` for a stopped work agent, `pan review restart` only when reviewers are missing. Reopening re-enters the pipeline, adds the `in-progress` label and posts a comment, and refuses an already-open issue unless you pass `--force`. The pipeline simply picks the issue back up from its branch and PR; no specialist state needs restoring, because none was ever stored.
 
+## Software factory pilot
+
+The software factory campaign lets the pipeline take work from GitHub, Jira, Rally and Linear, enforce acceptance evidence at merge, hold on run budgets, share ownership across a team and verify a deployed release. Before trusting any of that, a test-only harness runs each of those real entry points end to end against synthetic data: a fake comment, a fake label, a fake trial assignment, never a real repository, Jira site or Rally workspace. Slack is checked at its shared decode-and-dedupe contract only — its machine-side handler is not on this head yet, so that path is reported pending, not claimed working. It adds no command, route or dashboard view — there is nothing to turn on, and nothing it does reaches your projects.
+
+The same harness also proves a quieter point: each of those features behaves exactly as it did before, for a project that has not opted in. For every feature, the harness checks one representative disabled configuration and confirms it still shows the old, single-user behavior.
+
+The harness also carries the rules for an eventual controlled trial — assigning comparable low-risk fixes evenly between the factory and the existing pipeline, and deciding whether to expand from the measured results — but no real trial has run yet; what ships today is the fixture harness and the decision rule, proven against synthetic data only. The full developer reference, including the worked example, is in [PIPELINE-GATES.md](https://github.com/eltmon/overdeck/blob/main/docs/PIPELINE-GATES.md#software-factory-pilot-pan-6523).
+
 ## Get help
 
 Join the [Overdeck Discord](https://discord.gg/ZpHE2ZTv5P) or file an issue on [GitHub Issues](https://github.com/eltmon/overdeck/issues).

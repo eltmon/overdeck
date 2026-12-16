@@ -1,0 +1,1163 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-16T02:24:05.584Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6523: Validate the software factory across providers and publish the pilot scorecard",
+    "updated": "2026-12-16T02:24:46.189Z"
+  },
+  "plan": {
+    "id": "pan-6523",
+    "title": "Validate the software factory across providers and publish the pilot scorecard",
+    "status": "running",
+    "uid": "28b8413c-3cba-4a9e-a87d-e7e6eb814439",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-16T02:24:05.584Z",
+    "updated": "2026-12-16T02:24:46.189Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6523",
+        "label": "PAN-6523",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6523/.pan/drafts/pan-6523.md",
+        "label": "PRD draft (.pan/drafts/pan-6523.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6505",
+        "label": "PAN-6505 epic",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "software-factory",
+      "pilot",
+      "integration-tests",
+      "delegation",
+      "scorecard"
+    ],
+    "narratives": {
+      "Problem": "The software factory campaign (PAN-6505) shipped intakes for GitHub, Jira, Rally, Linear and Slack plus acceptance evidence at merge, budgets, shared ownership and release checks, each tested alone. Nothing exercises them together with synthetic data, proves the old single-user pipeline still behaves the same with the features off, or defines how a controlled trial would decide whether to expand the factory.",
+      "Proposal": "Add a test-only pilot harness under tests/integration/: nine slices drive the real entry points (delegateGitHub, delegateJira, receiveRallyPost, delegateLinear, decodeDelegation with the real ledger for Slack, evaluateIssueMergeGate through its injected deps, evaluateScope, transferOwnership/claimDecision, the release checks) with fakes that count side effects, each with a features-disabled control. A seeded trial manifest assigns 20 low-risk fixes 10/10 in complexity blocks, and a scorecard separates observed from pending results and applies a fixed decision rule. runFactoryPilot combines them into a redacted report taken at the candidate head and pasted into the PR. Docs describe the harness, the trial rules and a worked example.",
+      "NonGoals": "- Running the real 20-issue trial, choosing real issues, or publishing real trial results\n- Any effectiveness claim from synthetic data\n- A CLI verb, HTTP route, dashboard view or config key for the pilot or the trial\n- Editing src/lib/cloister/merge-gate.ts or any other src/ or packages/ production module\n- Live checks against Slack, Linear, GitHub, Jira or Rally services\n- Implementing the Slack machine-side handler (reported pending)\n- External publication of the scorecard beyond the PR body and repo docs"
+    },
+    "autoDecisions": [
+      {
+        "summary": "D-1: no product surface; harness, manifest and scorecard live under tests/integration/",
+        "rationale": "AC-1 and AC-2 are tests and AC-3 is docs; neither the issue nor the epic PRD asks for an operator command, route or view, and a real trial is out of scope."
+      },
+      {
+        "summary": "D-2: 'connect at evaluateIssueMergeGate' means calling the real gate through MergeGateDeps; merge-gate.ts is not edited",
+        "rationale": "The gate already injects acceptanceEvidence (merge-gate.ts line 64); wiring test code into the production merge gate would be wrong."
+      },
+      {
+        "summary": "D-3: one slice per real entry point, sharing one invariant (one start per event, zero new side effects on repeat, audit kept)",
+        "rationale": "Providers have no uniform envelope: Jira never calls decodeDelegation, Linear keeps v1, GitHub and Rally build v2 on the machine."
+      },
+      {
+        "summary": "D-4: Slack machine side reported pending",
+        "rationale": "Only the connect Worker intake and the contract are on main (PAN-6141 part 1); PAN-6604 is open. Claiming an unobserved path would violate the implementation checkpoint."
+      },
+      {
+        "summary": "D-5: scorecard folds DeliveryAttempt rows itself; null measures mean unknown",
+        "rationale": "deriveDeliveryMetrics lives in a React frontend file that root Vitest cannot import; the contract rule that null is unknown keeps pending data separate."
+      },
+      {
+        "summary": "D-6: the pilot report is a run-time artifact pasted into the PR body; docs carry the fixed-seed worked example",
+        "rationale": "A report naming the exact candidate head cannot be committed at that head."
+      },
+      {
+        "summary": "D-12: a slice that exposes a real production defect stays red; file an issue and pan ask, never weaken the check",
+        "rationale": "This issue changes no production code, so a defect cannot be fixed here, and weakening a check would hide it."
+      },
+      {
+        "summary": "D-13: real IntegrationLedgerStore and real work-ownership store on temp paths; fake only process and network boundaries",
+        "rationale": "A stub ledger that answers duplicate by itself proves nothing about dedupe or audit preservation."
+      },
+      {
+        "summary": "D-14: the published seed-6523 scorecard leaves 6 assignments pending (insufficient-data) and always prints the no-claim line for synthetic data",
+        "rationale": "Synthetic data must never publish an expand decision; the expand, hold and stopped branches are proven by direct scoreTrial calls."
+      },
+      {
+        "summary": "D-8: decision order stopped > insufficient-data > expand (median effort <= 0.8x control, cost within cap, zero critical escapes) > hold",
+        "rationale": "Encodes the epic AC-27 expansion rule and the no-real-data, no-claim rule as a checkable function."
+      },
+      {
+        "summary": "D-10: assignment requires exactly 20 opted-in low-risk candidates in even complexity blocks, seeded mulberry32 shuffle, alternating arms",
+        "rationale": "Guarantees the 10/10 split inside every block deterministically; refusals are returned values, never throws."
+      },
+      {
+        "summary": "Docs go in docs/PIPELINE-GATES.md, features/issue-pipeline.mdx and changelog.d/pan-6523.md; no new docs page",
+        "rationale": "The PRD names those two pages; the changelog file name follows changelog.d/README.md (lowercase id), correcting the PRD draft; staying within the 25-file projected surface."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-16-PAN-6523-validate-the-software-factory-across-providers-and-publish-the-pilot-scorecard.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "pilot-contract",
+        "title": "Pilot contract: slice types, runFactoryPilot and the redacted report",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-16T02:24:05.584Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6523",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "slice-channels",
+            "slice-github",
+            "slice-jira",
+            "slice-rally",
+            "slice-linear",
+            "slice-evidence",
+            "slice-budgets",
+            "slice-ownership",
+            "slice-release",
+            "pilot-run"
+          ],
+          "files_scope": [
+            "tests/integration/factory-pilot.ts",
+            "tests/integration/__tests__/factory-pilot.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/__tests__/factory-pilot.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-pilot.test.ts passes its three stub-slice tests",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 1 and 'Target contract' (item-1 stage, see Staging). Create tests/integration/factory-pilot.ts exporting SliceCheck, SliceOutcome, PilotSlice, PilotReport (no scorecard field yet), runFactoryPilot(slices, { head, now }), formatPilotReport(report) and redactionSentinel() (built at runtime from ['PILOT','PRIVATE',String(6523)].join('-')). runFactoryPilot runs slices in the given order, catches a throw as one fail check 'slice-threw' whose detail is the error constructor name only, counts observed pass/fail across enabled and disabled checks, and lists pending checks separately. formatPilotReport prints 'Head: <head>', one line '<slice> <enabled|disabled> <check> <status>' per check, 'Observed: <pass> pass, <fail> fail', then 'Pending:' and one line per pending check; it never prints detail text that contains the sentinel. Module header names PAN-6523 and the docs section 'Software factory pilot (PAN-6523)' in docs/PIPELINE-GATES.md. Create tests/integration/__tests__/factory-pilot.test.ts with stub slices only and the three tests named in the PRD. Import nothing from tests/integration/factory-pilot/trial.ts."
+        },
+        "items": [
+          {
+            "id": "pilot-contract.ac1",
+            "title": "Given a stub slice whose run() throws a TypeError, when runFactoryPilot runs it, then the report records one fail check named slice-threw with detail TypeError and the remaining slices still run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pilot-contract.ac2",
+            "title": "Given stub slices with pass, fail and pending checks, when runFactoryPilot returns, then observed counts only pass and fail checks and pending lists each pending check by slice and check name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pilot-contract.ac3",
+            "title": "Given a stub slice whose check detail contains redactionSentinel(), when formatPilotReport renders the report, then the output contains the Head line and the check line but not the sentinel string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "trial-manifest",
+        "title": "Trial manifest: seeded blocked assignment of 20 fixes, ten per arm",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-16T02:24:05.584Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6523",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/factory-pilot/trial.ts",
+            "tests/integration/factory-pilot/trial.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/factory-pilot/trial.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "trial.test.ts passes the assignment and refusal tests",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2 and decision D-10. Create tests/integration/factory-pilot/trial.ts with TrialCandidate { issueId, projectKey, complexity: 'trivial'|'simple'|'medium' }, TrialManifest { v: 1, seed, projects, costCapUsd, windowDays: 7, assignments: Array<{ issueId, projectKey, complexity, arm: 'factory'|'control' }> }, createTrialManifest({ candidates, projects, costCapUsd }, seed) and validateTrialManifest(raw: unknown). Use an inline mulberry32 PRNG seeded from seed; never Math.random. Group candidates by complexity, shuffle each block with the PRNG (Fisher-Yates), alternate factory/control within each block. Refusals are returned values { ok: false, reason } with reason wrong-count | duplicate-issue | not-opted-in | not-low-risk | odd-block, checked in that order; nothing throws. validateTrialManifest returns { ok: false, reason: 'malformed' } for any shape mismatch and re-checks the 10/10 split."
+        },
+        "items": [
+          {
+            "id": "trial-manifest.ac1",
+            "title": "Given 20 opted-in candidates in even complexity blocks and seed 6523, when createTrialManifest runs twice, then both calls return identical manifests with exactly 10 factory and 10 control assignments and an even split inside every complexity block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-manifest.ac2",
+            "title": "Given 19 candidates, a duplicate issue id, a project not in projects, a complexity outside trivial/simple/medium, or an odd-sized block, when createTrialManifest runs, then it returns ok false with reason wrong-count, duplicate-issue, not-opted-in, not-low-risk or odd-block respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-manifest.ac3",
+            "title": "Given a manifest whose arms are split 11/9 or whose v is not 1, when validateTrialManifest reads it, then it returns ok false with reason malformed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "trial-scorecard",
+        "title": "Trial scorecard: observed versus pending, protocol checks and the expansion decision",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-16T02:24:05.584Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6523",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/factory-pilot/trial.ts",
+            "tests/integration/factory-pilot/trial.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/factory-pilot/trial.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "trial.test.ts passes the scorecard decision tests",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 3 and decisions D-5, D-8, D-9, D-11. In tests/integration/factory-pilot/trial.ts add TrialObservation { issueId, reviewRecordedAt?, evidenceRevealedAt?, safetyReviewAt?, releasedAt?, criticalEscape? }, TrialScorecard { decision: 'stopped'|'insufficient-data'|'hold'|'expand', arms: { factory, control } each with observed count, medianReviewMinutes (number|null), totalCostUsd (number|null), criticalEscapes; pending: string[] (issue ids); violations: Array<{ issueId, rule: 'review-before-reveal'|'safety-before-release' }> }, scoreTrial(manifest, attempts: readonly DeliveryAttempt[], observations, now) and formatScorecard(scorecard). Import DeliveryAttempt as a type from @overdeck/contracts. Attempt cost = cashUsd + planUsd + unknownUsd; unpricedEvents > 0 means unknown cost. reviewMinutes null means unknown, never zero. Even-count median = mean of the two middle values. An assignment with no attempt is pending. formatScorecard prints 'Decision: <decision>', per-arm lines, 'Pending: <ids>' and, when no assignment is observed, the exact line 'No effectiveness claim: no observed trial data.'"
+        },
+        "items": [
+          {
+            "id": "trial-scorecard.ac1",
+            "title": "Given a manifest where one observed assignment has criticalEscape true, when scoreTrial runs, then the decision is stopped regardless of the other measures",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-scorecard.ac2",
+            "title": "Given an assignment merged 6 days before now and another merged 7 days before now, when scoreTrial runs, then the first is listed in pending and the second counts as observed, and a cancelled attempt counts as observed in its arm with its effort and cost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-scorecard.ac3",
+            "title": "Given all 20 assignments observed with factory median reviewMinutes exactly 80% of control, factory cost within costCapUsd and no critical escape, when scoreTrial runs, then the decision is expand, and with factory median at 81% of control the decision is hold",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-scorecard.ac4",
+            "title": "Given a control observation whose evidenceRevealedAt is before reviewRecordedAt, or a released assignment without safetyReviewAt, when scoreTrial runs, then violations records review-before-reveal or safety-before-release for that issue and the decision is insufficient-data",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-scorecard.ac5",
+            "title": "Given no attempts at all, when formatScorecard renders the scorecard, then it prints Decision: insufficient-data and the line No effectiveness claim: no observed trial data.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slice-channels",
+        "title": "Channels slice: Slack contract path and the shared delegation ledger",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-16T02:24:05.584Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6523",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/factory-pilot/channels.ts",
+            "tests/integration/factory-pilot/channels.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/factory-pilot/channels.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "channels.test.ts passes with every enabled and disabled check asserted",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 4 and decisions D-3, D-4. Build a synthetic Slack envelope v2 (app mention) and run decodeDelegation (packages/contracts/src/factory-bridge.ts) then the real IntegrationLedgerStore (src/dashboard/server/services/integration-ledger.ts) constructed with a path function into a per-test directory from fs/promises.mkdtemp under os.tmpdir(); remove it in afterEach. Checks: slack-start-decodes, redelivery-is-duplicate, same-event-id-other-provider-is-distinct, spoofed-actor-rejected, cross-install-rejected, release-keeps-audit, and slack-machine-handler with status pending and detail \"entry point not on candidate head\". Disabled control: an install with no capabilities yields a dashboard effect, never run. Import PilotSlice, SliceOutcome and redactionSentinel from tests/integration/factory-pilot.ts. Export `channelsSlice: PilotSlice` (name 'channels'). Copy fake shapes from the existing per-module tests named in the PRD Implementation map; never import another test file. D-13: fake only process/network boundaries (launch, forge, tracker, Linear API, agent messaging, team membership); the dedupe ledger is always a real IntegrationLedgerStore on a mkdtemp path. D-12: if a check fails because the production entry point misbehaves, keep the check correct and failing, file an issue and raise it with pan ask PAN-6523; never weaken it. Inject now; no real waits (D-7). Embed redactionSentinel() in every synthetic body, comment and token, and assert no SliceCheck.detail contains it. See PRD work item for the exact check names."
+        },
+        "items": [
+          {
+            "id": "slice-channels.ac1",
+            "title": "Given the same Slack envelope applied twice to one IntegrationLedgerStore, when the second apply resolves, then it returns zero effects and the ledger audit holds one run entry and one duplicate entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-channels.ac2",
+            "title": "Given a Slack envelope whose actorId differs from the body user, or whose installationId differs from the install, when decodeDelegation runs, then it returns ok false with code spoofed_actor or cross_install and the ledger records a rejected audit entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-channels.ac3",
+            "title": "Given ledger.release(key) after a run, when the audit is read, then the audit length is unchanged and a redelivery of the same envelope runs again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-channels.ac4",
+            "title": "Given an install without the start capability, when the decoded result is applied, then the only effect has kind dashboard, and the slice outcome lists slack-machine-handler as pending",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slice-github",
+        "title": "GitHub slice: a mention starts once through delegateGitHub",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-16T02:24:05.584Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6523",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/factory-pilot/github.ts",
+            "tests/integration/factory-pilot/github.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/factory-pilot/github.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github.test.ts passes with every enabled and disabled check asserted",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 5. Call delegateGitHub (src/dashboard/server/services/factory-github.ts) with a verified issue_comment mention and fake GitHubDelegationDeps counting launch, store().update and messageAgent calls, with ledger() returning a real IntegrationLedgerStore on a temp path; permissionOf resolves immediately so no PERMISSION_RETRY_WAITS_MS wait runs; await runtime idle before counting. Checks: mention-starts-once, redelivery-is-duplicate, unsigned-ignored. Disabled control: config() returns no repositories. Import PilotSlice, SliceOutcome and redactionSentinel from tests/integration/factory-pilot.ts. Export `githubSlice: PilotSlice` (name 'github'). Copy fake shapes from the existing per-module tests named in the PRD Implementation map; never import another test file. D-13: fake only process/network boundaries (launch, forge, tracker, Linear API, agent messaging, team membership); the dedupe ledger is always a real IntegrationLedgerStore on a mkdtemp path. D-12: if a check fails because the production entry point misbehaves, keep the check correct and failing, file an issue and raise it with pan ask PAN-6523; never weaken it. Inject now; no real waits (D-7). Embed redactionSentinel() in every synthetic body, comment and token, and assert no SliceCheck.detail contains it. See PRD work item for the exact check names."
+        },
+        "items": [
+          {
+            "id": "slice-github.ac1",
+            "title": "Given a verified mention by a permitted user on a configured repository, when delegateGitHub runs, then the receipt kind is done and the fake launch count is 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-github.ac2",
+            "title": "Given the same delivery a second time, when delegateGitHub runs, then the receipt kind is duplicate and the launch count stays 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-github.ac3",
+            "title": "Given verified false, or a config with no repositories, when delegateGitHub runs, then the receipt kind is ignored with zero ledger writes and zero launches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slice-jira",
+        "title": "Jira slice: a start label starts once through deliverJira",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-16T02:24:05.584Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6523",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/factory-pilot/jira.ts",
+            "tests/integration/factory-pilot/jira.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/factory-pilot/jira.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "jira.test.ts passes with every enabled and disabled check asserted",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 6. Call deliverJira(target, rawBody, deps, siteOf) (src/dashboard/server/services/factory-jira.ts, line 626) with a label delivery body, a siteOf returning a site whose fake tracker's label history names an allowed actor, fake JiraDelegationDeps counting launches, and a real IntegrationLedgerStore. Checks: label-starts-once, redelivery-is-duplicate, wrong-prefix-unproven, actor-not-allowed-dashboard. Disabled control: siteOf for a project whose tracker is not Jira returns 410 target gone. Import PilotSlice, SliceOutcome and redactionSentinel from tests/integration/factory-pilot.ts. Export `jiraSlice: PilotSlice` (name 'jira'). Copy fake shapes from the existing per-module tests named in the PRD Implementation map; never import another test file. D-13: fake only process/network boundaries (launch, forge, tracker, Linear API, agent messaging, team membership); the dedupe ledger is always a real IntegrationLedgerStore on a mkdtemp path. D-12: if a check fails because the production entry point misbehaves, keep the check correct and failing, file an issue and raise it with pan ask PAN-6523; never weaken it. Inject now; no real waits (D-7). Embed redactionSentinel() in every synthetic body, comment and token, and assert no SliceCheck.detail contains it. See PRD work item for the exact check names."
+        },
+        "items": [
+          {
+            "id": "slice-jira.ac1",
+            "title": "Given a label delivery whose newest label change by an allowed actor added the start label, when deliverJira runs, then it returns status 202 and the launch count is 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-jira.ac2",
+            "title": "Given the same delivery again, when deliverJira runs, then it returns status 200 with duplicate true and the launch count stays 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-jira.ac3",
+            "title": "Given an issue key with another project's prefix, when delegateJira runs, then the receipt is unproven with reason project_mismatch; given an actor not on the allowed list, then the receipt is failed with outcome not_allowed; both with zero launches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-jira.ac4",
+            "title": "Given a siteOf for a project whose tracker is not Jira, when deliverJira runs, then it returns status 410 with zero launches and zero ledger writes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slice-rally",
+        "title": "Rally slice: an @overdeck post starts once through receiveRallyPost",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-16T02:24:05.584Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6523",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/factory-pilot/rally.ts",
+            "tests/integration/factory-pilot/rally.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/factory-pilot/rally.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "rally.test.ts passes with every enabled and disabled check asserted",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 7. Call receiveRallyPost (src/dashboard/server/services/factory-rally.ts) with a fresh '@overdeck start' post on an artifact the fake port resolves and proves (ConversationPost.User read-only), and fake RallyDelegationDeps counting launches, port calls and replies, with ledger a real IntegrationLedgerStore on a temp path. Use the dashed artifact id US-123. Checks: post-starts-once, claimed-post-ignored, stale-post-ignored, and dashless-ids with status pending and detail PAN-6605. Disabled control: a post created before context.floor. Import PilotSlice, SliceOutcome and redactionSentinel from tests/integration/factory-pilot.ts. Export `rallySlice: PilotSlice` (name 'rally'). Copy fake shapes from the existing per-module tests named in the PRD Implementation map; never import another test file. D-13: fake only process/network boundaries (launch, forge, tracker, Linear API, agent messaging, team membership); the dedupe ledger is always a real IntegrationLedgerStore on a mkdtemp path. D-12: if a check fails because the production entry point misbehaves, keep the check correct and failing, file an issue and raise it with pan ask PAN-6523; never weaken it. Inject now; no real waits (D-7). Embed redactionSentinel() in every synthetic body, comment and token, and assert no SliceCheck.detail contains it. See PRD work item for the exact check names."
+        },
+        "items": [
+          {
+            "id": "slice-rally.ac1",
+            "title": "Given a fresh @overdeck start post on a proven artifact, when receiveRallyPost runs, then it returns handled and the launch count is 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-rally.ac2",
+            "title": "Given the same post again after it was claimed, when receiveRallyPost runs, then it returns ignored and the launch count stays 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-rally.ac3",
+            "title": "Given a post older than RALLY_POST_MAX_AGE_MS or created before context.floor, when receiveRallyPost runs, then it returns ignored with zero port calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-rally.ac4",
+            "title": "Given the slice outcome, when it is read, then dashless-ids is listed with status pending and detail PAN-6605",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slice-linear",
+        "title": "Linear slice: a delegated session starts once through delegateLinear",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-16T02:24:05.584Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6523",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/factory-pilot/linear.ts",
+            "tests/integration/factory-pilot/linear.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/factory-pilot/linear.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "linear.test.ts passes with every enabled and disabled check asserted",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 8. Decode a synthetic Linear created-session envelope with decodeDelegation, apply it through a real IntegrationLedgerStore on a temp path, and pass the run effect to delegateLinear (src/dashboard/server/services/factory-linearStart.ts) with an IntegrationHandlerContext whose tokens is a fake client and fake LinearStartDeps counting launches and posted activities. Checks: delegated-session-starts-once, redelivery-is-duplicate, stop-signal-stops. Disabled control: an install without the start capability. Import PilotSlice, SliceOutcome and redactionSentinel from tests/integration/factory-pilot.ts. Export `linearSlice: PilotSlice` (name 'linear'). Copy fake shapes from the existing per-module tests named in the PRD Implementation map; never import another test file. D-13: fake only process/network boundaries (launch, forge, tracker, Linear API, agent messaging, team membership); the dedupe ledger is always a real IntegrationLedgerStore on a mkdtemp path. D-12: if a check fails because the production entry point misbehaves, keep the check correct and failing, file an issue and raise it with pan ask PAN-6523; never weaken it. Inject now; no real waits (D-7). Embed redactionSentinel() in every synthetic body, comment and token, and assert no SliceCheck.detail contains it. See PRD work item for the exact check names."
+        },
+        "items": [
+          {
+            "id": "slice-linear.ac1",
+            "title": "Given a created session delegated to Overdeck, when the effect reaches delegateLinear, then the outcome kind is done and the launch count is 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-linear.ac2",
+            "title": "Given the same envelope applied again, when the ledger applies it, then it returns zero effects and delegateLinear is not called a second time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-linear.ac3",
+            "title": "Given an install without the start capability, when the envelope is decoded and applied, then the effect kind is dashboard and delegateLinear is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slice-evidence",
+        "title": "Evidence slice: a new head invalidates acceptance evidence at the real merge gate",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-16T02:24:05.584Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6523",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/factory-pilot/evidence.ts",
+            "tests/integration/factory-pilot/evidence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/factory-pilot/evidence.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "evidence.test.ts passes with every enabled and disabled check asserted",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 9 and decision D-2. Call evaluateIssueMergeGate (src/lib/cloister/merge-gate.ts) with MergeGateDeps getFacts (a green, approved, mergeable PR; mergeability not pending so no MERGEABILITY_REREAD_MS wait), isDeftPipeline false, repoGuards ok, ciTestsRequired false, and acceptanceEvidence built from assessRequiredEvidence and decideAcceptanceMerge (src/lib/cloister/factory-proof.ts) over one required criterion and one passing receipt at head A. Do not edit merge-gate.ts. Checks: enforce-ready-at-evidence-head, enforce-refuses-new-head, observe-never-refuses. Disabled control: mode disabled. Import PilotSlice, SliceOutcome and redactionSentinel from tests/integration/factory-pilot.ts. Export `evidenceSlice: PilotSlice` (name 'evidence'). Copy fake shapes from the existing per-module tests named in the PRD Implementation map; never import another test file. D-13: fake only process/network boundaries (launch, forge, tracker, Linear API, agent messaging, team membership); the dedupe ledger is always a real IntegrationLedgerStore on a mkdtemp path. D-12: if a check fails because the production entry point misbehaves, keep the check correct and failing, file an issue and raise it with pan ask PAN-6523; never weaken it. Inject now; no real waits (D-7). Embed redactionSentinel() in every synthetic body, comment and token, and assert no SliceCheck.detail contains it. See PRD work item for the exact check names."
+        },
+        "items": [
+          {
+            "id": "slice-evidence.ac1",
+            "title": "Given enforce mode and a passing receipt at head A, when the gate evaluates the PR at head A, then ready is true and acceptance.ok is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-evidence.ac2",
+            "title": "Given enforce mode and the same receipt, when the gate evaluates the PR at head B, then ready is false and the reason contains stale",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-evidence.ac3",
+            "title": "Given observe mode at head B, when the gate evaluates, then ready is true and the acceptance field is attached; given disabled mode, then ready is true and no acceptance field is present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slice-budgets",
+        "title": "Budget slice: run limits hold at launch and retry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-16T02:24:05.584Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6523",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/factory-pilot/budgets.ts",
+            "tests/integration/factory-pilot/budgets.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/factory-pilot/budgets.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "budgets.test.ts passes with every enabled and disabled check asserted",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 10. Use parseRunBudget, hasLimits and evaluateScope (src/lib/cloister/factory-limits.ts) with an injected now. Checks: spend-exhausted-holds, retries-exhausted-holds, unknown-key-unreadable, under-limit-admits. Disabled control: empty limits. Import PilotSlice, SliceOutcome and redactionSentinel from tests/integration/factory-pilot.ts. Export `budgetsSlice: PilotSlice` (name 'budgets'). Copy fake shapes from the existing per-module tests named in the PRD Implementation map; never import another test file. D-13: fake only process/network boundaries (launch, forge, tracker, Linear API, agent messaging, team membership); the dedupe ledger is always a real IntegrationLedgerStore on a mkdtemp path. D-12: if a check fails because the production entry point misbehaves, keep the check correct and failing, file an issue and raise it with pan ask PAN-6523; never weaken it. Inject now; no real waits (D-7). Embed redactionSentinel() in every synthetic body, comment and token, and assert no SliceCheck.detail contains it. See PRD work item for the exact check names."
+        },
+        "items": [
+          {
+            "id": "slice-budgets.ac1",
+            "title": "Given max_usd 5 with settled 5, when evaluateScope runs, then it returns a spend-exhausted finding",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-budgets.ac2",
+            "title": "Given max_retries 1 with one retry used on a retry launch, when evaluateScope runs, then it returns a retries-exhausted finding",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-budgets.ac3",
+            "title": "Given a budget object with an unknown key, when parseRunBudget reads it and evaluateScope runs, then the finding is limits-unreadable naming that key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-budgets.ac4",
+            "title": "Given empty limits, when hasLimits and evaluateScope run, then hasLimits returns false and evaluateScope returns no findings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slice-ownership",
+        "title": "Ownership slice: transfers bump revisions and stale writes are refused and audited",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-16T02:24:05.584Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6523",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/factory-pilot/ownership.ts",
+            "tests/integration/factory-pilot/ownership.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/factory-pilot/ownership.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ownership.test.ts passes with every enabled and disabled check asserted",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 11. Call transferOwnership and claimDecision (src/dashboard/server/services/factory-queue.ts) as a member actor with fake FactoryQueueDeps whose readOwnership, readProjectOwnership, peekOwnership and updateOwnership are the real functions from src/lib/teams/work-ownership.ts with OVERDECK_HOME stubbed (vi.stubEnv) to a mkdtemp directory (call _resetWorkOwnershipForTests in afterEach), whose appendTeamAudit pushes to an array, whose membership grants the actor access, and isPeer false. Checks: transfer-bumps-revision, stale-revision-conflict, refusal-is-audited. Disabled control: a project not shared with any team (readTeamLinks has no link for it). Import PilotSlice, SliceOutcome and redactionSentinel from tests/integration/factory-pilot.ts. Export `ownershipSlice: PilotSlice` (name 'ownership'). Copy fake shapes from the existing per-module tests named in the PRD Implementation map; never import another test file. D-13: fake only process/network boundaries (launch, forge, tracker, Linear API, agent messaging, team membership); the dedupe ledger is always a real IntegrationLedgerStore on a mkdtemp path. D-12: if a check fails because the production entry point misbehaves, keep the check correct and failing, file an issue and raise it with pan ask PAN-6523; never weaken it. Inject now; no real waits (D-7). Embed redactionSentinel() in every synthetic body, comment and token, and assert no SliceCheck.detail contains it. See PRD work item for the exact check names."
+        },
+        "items": [
+          {
+            "id": "slice-ownership.ac1",
+            "title": "Given a task owned at revision 1, when transferOwnership runs with expectedRevision 1, then the stored record has revision 2 and the new owner",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-ownership.ac2",
+            "title": "Given the same transfer repeated with expectedRevision 1, when it runs, then it is refused as a conflict and the stored record is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-ownership.ac3",
+            "title": "Given a refused transfer, when the audit array is read, then it gained exactly one denied entry and keeps every earlier entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-ownership.ac4",
+            "title": "Given a project not shared with any team, when transferOwnership runs for a member actor, then the reply status is 403 with not-shared and no ownership record is written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slice-release",
+        "title": "Release slice: release checks classify a deployed revision and a failure drafts a regression",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-16T02:24:05.584Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6523",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/factory-pilot/release.ts",
+            "tests/integration/factory-pilot/release.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/factory-pilot/release.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "release.test.ts passes with every enabled and disabled check asserted",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 12. Use classifyReleaseCheck and resolveReleaseVerificationConfig (src/lib/cloister/factory-release-checks.ts) and buildRegressionDraft (src/dashboard/server/services/factory-release.ts). Checks: matching-revision-passes, status-mismatch-fails, revision-mismatch-unknown, failed-release-drafts-regression. Disabled control: a project without verification.release. Import PilotSlice, SliceOutcome and redactionSentinel from tests/integration/factory-pilot.ts. Export `releaseSlice: PilotSlice` (name 'release'). Copy fake shapes from the existing per-module tests named in the PRD Implementation map; never import another test file. D-13: fake only process/network boundaries (launch, forge, tracker, Linear API, agent messaging, team membership); the dedupe ledger is always a real IntegrationLedgerStore on a mkdtemp path. D-12: if a check fails because the production entry point misbehaves, keep the check correct and failing, file an issue and raise it with pan ask PAN-6523; never weaken it. Inject now; no real waits (D-7). Embed redactionSentinel() in every synthetic body, comment and token, and assert no SliceCheck.detail contains it. See PRD work item for the exact check names."
+        },
+        "items": [
+          {
+            "id": "slice-release.ac1",
+            "title": "Given a probe with the expected status and a revision header that prefixes the deployed sha, when classifyReleaseCheck runs, then it returns outcome pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-release.ac2",
+            "title": "Given a probe with another status, when classifyReleaseCheck runs, then it returns outcome fail with reason status-mismatch; given another revision, then outcome unknown with reason revision-mismatch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-release.ac3",
+            "title": "Given a failed check run, when buildRegressionDraft runs, then it produces a draft naming the failing check and the draft text does not contain redactionSentinel()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slice-release.ac4",
+            "title": "Given a project without verification.release, when resolveReleaseVerificationConfig runs, then it returns enabled false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pilot-run",
+        "title": "Run the pilot over every slice and the synthetic trial",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-16T02:24:05.584Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6523",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/factory-pilot.ts",
+            "tests/integration/__tests__/factory-pilot.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/__tests__/factory-pilot.test.ts",
+            "npx vitest run tests/integration/factory-pilot/channels.test.ts tests/integration/factory-pilot/github.test.ts tests/integration/factory-pilot/jira.test.ts tests/integration/factory-pilot/rally.test.ts tests/integration/factory-pilot/linear.test.ts",
+            "npx vitest run tests/integration/factory-pilot/evidence.test.ts tests/integration/factory-pilot/budgets.test.ts tests/integration/factory-pilot/ownership.test.ts tests/integration/factory-pilot/release.test.ts tests/integration/factory-pilot/trial.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-pilot.test.ts passes 'pilot applies the configured behavior' and 'pilot preserves state on refusal or retry'",
+            "all nine slice tests and trial.test.ts pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 13. Change runFactoryPilot to the final signature runFactoryPilot(slices, trial, { head, now }) where trial carries source: 'synthetic' | 'recorded', and add PilotReport.scorecard (TrialScorecard | null, computed by scoreTrial) and PilotReport.trialSource; formatPilotReport appends formatScorecard output and, when the source is synthetic, prints 'Trial data: synthetic' and 'No effectiveness claim: no observed trial data.' whatever the decision (D-14). In tests/integration/__tests__/factory-pilot.test.ts import the nine slices, build a synthetic 20-candidate input with seed 6523 and synthetic DeliveryAttempt rows that leave exactly 6 assignments pending (so the published decision is insufficient-data), prove the expansion rule by calling scoreTrial directly on a fully observed variant (factory median at 80% of control gives expand, at 81% gives hold), and add the two tests named in AC-1 and AC-2 verbatim. Keep item 1's stub tests passing. When process.env.FACTORY_PILOT_REPORT is an absolute path, the first test writes formatPilotReport(report) there with fs/promises.writeFile; head = process.env.FACTORY_PILOT_HEAD ?? 'synthetic'. No skipIf: the write is a plain if inside the test. Record the exact scorecard text the synthetic data produces; item 14 copies it into the docs."
+        },
+        "items": [
+          {
+            "id": "pilot-run.ac1",
+            "title": "AC-1. tests/integration/__tests__/factory-pilot.test.ts contains test 'pilot applies the configured behavior', which verifies all fixtures (nine slices, zero observed fail, slack-machine-handler pending), the 10/10 assignment, seven-day windows and failed attempts, and asserts, by calling scoreTrial on a fully observed variant, that the decision is expand only with at least 20% lower median review effort, cost within the agreed cap and zero critical escapes; the report built from the seed-6523 synthetic data shows decision insufficient-data and prints No effectiveness claim: no observed trial data.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pilot-run.ac2",
+            "title": "AC-2. The same file contains test 'pilot preserves state on refusal or retry', which repeats a request through the slices and asserts the resulting observable state and the exact side-effect counts (launches stay 1, audit entries kept), and runs the existing path without opt-in as a control that produces zero launches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pilot-run.ac3",
+            "title": "Given FACTORY_PILOT_HEAD and FACTORY_PILOT_REPORT set, when the suite runs, then the file at FACTORY_PILOT_REPORT contains Head: <that head> and Trial data: synthetic, never contains Decision: expand, and contains no redactionSentinel() string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the pilot, the trial rules and the worked scorecard example",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-16T02:24:05.584Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6523",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "features/issue-pipeline.mdx",
+            "changelog.d/pan-6523.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check origin/main...HEAD"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no errors",
+            "git diff --check prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 14. Append '## Software factory pilot (PAN-6523)' to docs/PIPELINE-GATES.md covering: the nine slices and their check names, the trial manifest format and assignment rule (D-10), the decision rule (D-8), protocol checks (D-9), the seven-day observation window (D-11), the worked example (the seed-6523 scorecard text exactly as pilot-run's test asserts it), limitations (synthetic data only, Slack machine side pending, PAN-6605 dash-less Rally ids), disabled behavior, and recovery (rerun with FACTORY_PILOT_HEAD and FACTORY_PILOT_REPORT). Add '## Software factory pilot' to features/issue-pipeline.mdx before '## Get help': three short user paragraphs linking the developer section on GitHub. Add changelog.d/pan-6523.md with one '#### Improved' bullet per changelog.d/README.md. Keep the common engineering rules unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "AC-3. Each named page exists, every link in the new sections resolves to an existing file or heading, the worked example in docs/PIPELINE-GATES.md shows the same decision, per-arm medians and pending list that pilot-run's test asserts, and git diff --check passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/PIPELINE-GATES.md contains a section titled Software factory pilot (PAN-6523) that states the expand rule (at least 20% lower median review effort, cost within cap, zero critical escapes) and the line No effectiveness claim: no observed trial data.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6523.md contains exactly one #### Improved heading with one bullet linking issue 6523, and npm run lint:docs accepts it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "pilot-contract",
+        "to": "slice-channels",
+        "type": "blocks"
+      },
+      {
+        "from": "pilot-contract",
+        "to": "slice-github",
+        "type": "blocks"
+      },
+      {
+        "from": "pilot-contract",
+        "to": "slice-jira",
+        "type": "blocks"
+      },
+      {
+        "from": "pilot-contract",
+        "to": "slice-rally",
+        "type": "blocks"
+      },
+      {
+        "from": "pilot-contract",
+        "to": "slice-linear",
+        "type": "blocks"
+      },
+      {
+        "from": "pilot-contract",
+        "to": "slice-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "pilot-contract",
+        "to": "slice-budgets",
+        "type": "blocks"
+      },
+      {
+        "from": "pilot-contract",
+        "to": "slice-ownership",
+        "type": "blocks"
+      },
+      {
+        "from": "pilot-contract",
+        "to": "slice-release",
+        "type": "blocks"
+      },
+      {
+        "from": "trial-manifest",
+        "to": "trial-scorecard",
+        "type": "blocks"
+      },
+      {
+        "from": "pilot-contract",
+        "to": "pilot-run",
+        "type": "blocks"
+      },
+      {
+        "from": "trial-scorecard",
+        "to": "pilot-run",
+        "type": "blocks"
+      },
+      {
+        "from": "slice-channels",
+        "to": "pilot-run",
+        "type": "blocks"
+      },
+      {
+        "from": "slice-github",
+        "to": "pilot-run",
+        "type": "blocks"
+      },
+      {
+        "from": "slice-jira",
+        "to": "pilot-run",
+        "type": "blocks"
+      },
+      {
+        "from": "slice-rally",
+        "to": "pilot-run",
+        "type": "blocks"
+      },
+      {
+        "from": "slice-linear",
+        "to": "pilot-run",
+        "type": "blocks"
+      },
+      {
+        "from": "slice-evidence",
+        "to": "pilot-run",
+        "type": "blocks"
+      },
+      {
+        "from": "slice-budgets",
+        "to": "pilot-run",
+        "type": "blocks"
+      },
+      {
+        "from": "slice-ownership",
+        "to": "pilot-run",
+        "type": "blocks"
+      },
+      {
+        "from": "slice-release",
+        "to": "pilot-run",
+        "type": "blocks"
+      },
+      {
+        "from": "pilot-run",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
