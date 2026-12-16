@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6644",
   "created": "2026-12-16T22:51:22.658Z",
-  "updated": "2026-12-16T23:03:07.753Z",
+  "updated": "2026-12-16T23:03:13.814Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "bubble-disconnected-label.ac3": {
       "status": "completed",
       "doneAt": "2026-12-16T23:03:07.753Z"
+    },
+    "stall-connection-gate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6644",
+      "claimedAt": "2026-12-16T23:03:13.814Z"
     }
   }
 }
