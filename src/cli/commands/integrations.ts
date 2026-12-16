@@ -58,6 +58,8 @@ export interface InstallRow {
 
 interface RequestRow {
   readonly at: number;
+  /** The provider that sent the request (`RecordedRequest.provider`); jira gets its own text (PAN-6508). */
+  readonly provider: string;
   readonly action: string;
   readonly disposition: 'run' | 'dashboard';
   readonly actorId: string;

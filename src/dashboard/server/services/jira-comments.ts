@@ -116,7 +116,7 @@ function noteText(run: Run): string {
   return notes[run.note].replace('{who}', run.requestedBy.name || run.requestedBy.id).replaceAll('{issue}', run.issueId);
 }
 
-function prLink(pr: NonNullable<DerivedIssueState['pr']>): string {
+function prLink(pr: { readonly number: number; readonly url: string }): string {
   return `[#${pr.number}](${pr.url})`;
 }
 
