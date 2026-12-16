@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6523",
   "created": "2026-12-16T02:25:07.874Z",
-  "updated": "2026-12-16T03:16:03.207Z",
+  "updated": "2026-12-16T03:16:05.837Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -172,6 +172,11 @@
     "slice-channels.ac4": {
       "status": "completed",
       "doneAt": "2026-12-16T03:16:03.207Z"
+    },
+    "slice-evidence": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6523",
+      "claimedAt": "2026-12-16T03:16:05.837Z"
     }
   }
 }
