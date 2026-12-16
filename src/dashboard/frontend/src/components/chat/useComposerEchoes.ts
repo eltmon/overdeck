@@ -5,6 +5,7 @@ import type { ChatMessage, SubagentSummary } from './chat-types';
 import type { MessagesResponse } from './messagesQuery';
 import { useComposerStore, useConversationOptimistic, useConversationFailed } from '../../lib/composerStore';
 import { TURN_STALL_MS } from '../../lib/workingPhase';
+import { deriveConnectionPhase, useConnectionState } from '../../lib/connectionState';
 
 /** PAN-6644: a tool call still running holds the transcript file unchanged, so the server's 5 s `streaming` heuristic reads false mid-turn. */
 export const PENDING_TOOL_BUSY_MS = 30 * 60_000;
@@ -90,7 +91,15 @@ export function useComposerEchoes(
     if (!pending) return;
     let cancelled = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    // A live feed can also be disconnected, not merely stale — the phone
+    // losing its connection to the machine (PAN-6644) proves nothing either
+    // way, so the check defers instead of marking not-found.
+    const connectionNotLive = () => deriveConnectionPhase(useConnectionState.getState()) !== 'live';
     const expire = async () => {
+      if (connectionNotLive()) {
+        retryTimer = setTimeout(() => setCheckRetry((n) => n + 1), TURN_STALL_MS);
+        return;
+      }
       if (sourceClient && sourceKey && sourceFn) {
         const fresh = await readTranscript({ queryClient: sourceClient, queryKey: sourceKey, queryFn: sourceFn });
         if (cancelled) return;
@@ -103,6 +112,10 @@ export function useComposerEchoes(
           .some((message) => message.id === pending.id && message.deliveryState === 'accepted');
         // The agent is working, so the message may still be queued behind a tool call.
         if (!stillUnmatched || fresh.streaming || hasRunningTool(fresh)) return;
+      }
+      if (connectionNotLive()) {
+        retryTimer = setTimeout(() => setCheckRetry((n) => n + 1), TURN_STALL_MS);
+        return;
       }
       markNotFoundInTranscript(conversationName, pending.id);
     };

@@ -4,15 +4,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetComposerStore, useComposerStore } from '../../../lib/composerStore';
 import { TURN_STALL_MS } from '../../../lib/workingPhase';
 import { useComposerEchoes, hasRunningTool, type TranscriptSource } from '../useComposerEchoes';
+import { useConnectionState } from '../../../lib/connectionState';
 import type { MessagesResponse } from '../messagesQuery';
 import type { ChatMessage, WorkLogEntry } from '../chat-types';
 
 const CONV = 'echo-hook';
 const EMPTY: ChatMessage[] = [];
 const store = () => useComposerStore.getState();
+// PAN-6644: the store defaults to phase 'delayed' (streamLive: false); every
+// pre-existing test here expects the not-found/stall checks to run live.
+const setLivePhase = () => useConnectionState.setState({ serverReachable: true, streamLive: true, restarting: false, sessionAuthFailed: false });
 
 describe('transcript confirmation delays', () => {
-  beforeEach(() => { vi.useFakeTimers(); resetComposerStore(); });
+  beforeEach(() => { vi.useFakeTimers(); resetComposerStore(); setLivePhase(); });
   afterEach(() => { vi.useRealTimers(); });
 
   it('never turns accepted delivery into a failed send while the conversation is streaming', async () => {
@@ -74,7 +78,7 @@ describe('transcript confirmation delays', () => {
 });
 
 describe('server transcript check before not-found', () => {
-  beforeEach(() => { vi.useFakeTimers(); resetComposerStore(); });
+  beforeEach(() => { vi.useFakeTimers(); resetComposerStore(); setLivePhase(); });
   afterEach(() => { vi.useRealTimers(); });
 
   const accept = () => {
@@ -186,6 +190,67 @@ describe('server transcript check before not-found', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(queryFn).toHaveBeenCalledTimes(2);
     expect(store().byConversation[CONV].failed).toMatchObject([{ notFoundInTranscript: true }]);
+  });
+});
+
+describe('connection phase gates the not-found mark (PAN-6644)', () => {
+  beforeEach(() => { vi.useFakeTimers(); resetComposerStore(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const accept = () => {
+    store().addOptimistic(CONV, 'hello', 0, { clientMessageId: 'id', echoBaselineIds: [] });
+    store().acknowledgeOptimistic(CONV, 'hello', 'id');
+  };
+  const response = (messages: ChatMessage[], streaming: boolean): MessagesResponse => ({ messages, workLog: [], streaming });
+  const sourceFor = (queryFn: TranscriptSource['queryFn']): TranscriptSource => ({
+    queryClient: new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } }),
+    queryKey: ['conversation-messages', CONV],
+    queryFn,
+  });
+
+  it('does not warn and does not read the transcript while the phase is delayed (AC1)', async () => {
+    accept();
+    useConnectionState.setState({ serverReachable: true, streamLive: false, restarting: false, sessionAuthFailed: false });
+    const queryFn = vi.fn(async () => response([], false));
+    const source = sourceFor(queryFn);
+    renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, { ...source }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    expect(queryFn).not.toHaveBeenCalled();
+    expect(store().byConversation[CONV]?.failed ?? []).toEqual([]);
+  });
+
+  it('warns once the phase returns to live and the read comes back idle with no record (AC2)', async () => {
+    accept();
+    useConnectionState.setState({ serverReachable: true, streamLive: false, restarting: false, sessionAuthFailed: false });
+    const queryFn = vi.fn(async () => response([], false));
+    const source = sourceFor(queryFn);
+    renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, { ...source }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    expect(queryFn).not.toHaveBeenCalled();
+
+    setLivePhase();
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    expect(store().byConversation[CONV].failed).toMatchObject([{ text: 'hello', notFoundInTranscript: true }]);
+  });
+
+  it('creates no not-found entry when the phase drops to unreachable while the read is in flight (AC3)', async () => {
+    accept();
+    setLivePhase();
+    let resolveRead!: (value: MessagesResponse) => void;
+    const queryFn = vi.fn(() => new Promise<MessagesResponse>((resolve) => { resolveRead = resolve; }));
+    const source = sourceFor(queryFn);
+    renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, { ...source }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    expect(queryFn).toHaveBeenCalledTimes(1);
+
+    useConnectionState.setState({ serverReachable: false, streamLive: true, restarting: false, sessionAuthFailed: false });
+    await act(async () => {
+      resolveRead(response([], false));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(store().byConversation[CONV]?.failed ?? []).toEqual([]);
   });
 });
 
