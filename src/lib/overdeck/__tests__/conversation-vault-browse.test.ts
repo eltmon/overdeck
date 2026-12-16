@@ -78,7 +78,9 @@ function input(id: string, extra: Partial<Parameters<typeof upsertVaultBrowseRow
 
 beforeAll(() => {
   mkdirSync(CWD, { recursive: true });
-});
+  // Run the fresh database migration outside the first insert's timeout.
+  getOverdeckDatabase();
+}, 20_000);
 
 afterAll(() => {
   closeOverdeckDatabase();
@@ -87,8 +89,9 @@ afterAll(() => {
 });
 
 describe('browse-row door (PAN-4436 WI-3)', () => {
-  it('inserts an ended vault row with no conversation files', () => {
+  it('inserts an ended vault row with no conversation files', ({ onTestFinished }) => {
     const id = vaultId(1);
+    onTestFinished(() => { removeVaultBrowseRow(id); });
     expect(upsertVaultBrowseRow(input(id))).toBe('inserted');
     const row = getConversationByName(`vault-${id}`);
     expect(row).toMatchObject({

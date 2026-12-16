@@ -1,0 +1,361 @@
+{
+  "version": "1",
+  "issueId": "PAN-6507",
+  "created": "2026-12-15T14:16:47.223Z",
+  "updated": "2026-12-15T16:20:52.012Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-15T15:37Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-15T15:37:39.565Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-15T15:39Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-15T15:39:11.293Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "gpt-6-astra",
+      "timestamp": "2026-12-15T15:46:58.977Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-15T16:08Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-15T16:08:38.626Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "gpt-6-astra",
+      "timestamp": "2026-12-15T16:20:52.012Z"
+    }
+  ],
+  "items": {
+    "contract-github": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6507",
+      "claimedAt": "2026-12-15T14:16:47.223Z",
+      "doneAt": "2026-12-15T14:22:33.863Z"
+    },
+    "contract-github.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:22:33.863Z"
+    },
+    "contract-github.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:22:33.863Z"
+    },
+    "contract-github.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:22:33.863Z"
+    },
+    "contract-github.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:22:33.863Z"
+    },
+    "contract-github.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:22:33.863Z"
+    },
+    "config-github": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6507",
+      "claimedAt": "2026-12-15T14:22:35.172Z",
+      "doneAt": "2026-12-15T14:27:04.729Z"
+    },
+    "config-github.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:27:04.729Z"
+    },
+    "config-github.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:27:04.729Z"
+    },
+    "config-github.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:27:04.729Z"
+    },
+    "config-github.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:27:04.729Z"
+    },
+    "comment-api": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6507",
+      "claimedAt": "2026-12-15T14:27:12.214Z",
+      "doneAt": "2026-12-15T14:31:27.852Z"
+    },
+    "comment-api.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:31:27.852Z"
+    },
+    "comment-api.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:31:27.852Z"
+    },
+    "comment-api.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:31:27.852Z"
+    },
+    "comment-api.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:31:27.852Z"
+    },
+    "shared-agents": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6507",
+      "claimedAt": "2026-12-15T14:31:28.867Z",
+      "doneAt": "2026-12-15T14:36:04.427Z"
+    },
+    "shared-agents.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:36:04.427Z"
+    },
+    "shared-agents.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:36:04.427Z"
+    },
+    "shared-agents.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:36:04.427Z"
+    },
+    "run-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6507",
+      "claimedAt": "2026-12-15T14:36:05.673Z",
+      "doneAt": "2026-12-15T14:38:10.615Z"
+    },
+    "run-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:38:10.615Z"
+    },
+    "run-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:38:10.615Z"
+    },
+    "run-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:38:10.615Z"
+    },
+    "run-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:38:10.615Z"
+    },
+    "run-store.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:38:10.615Z"
+    },
+    "intake-start": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6507",
+      "claimedAt": "2026-12-15T14:38:12.184Z",
+      "doneAt": "2026-12-15T14:46:03.708Z"
+    },
+    "intake-start.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:46:03.708Z"
+    },
+    "intake-start.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:46:03.708Z"
+    },
+    "intake-start.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:46:03.708Z"
+    },
+    "intake-start.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:46:03.708Z"
+    },
+    "intake-start.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:46:03.708Z"
+    },
+    "replies-stop": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6507",
+      "claimedAt": "2026-12-15T14:57:05.832Z",
+      "doneAt": "2026-12-15T15:02:13.782Z"
+    },
+    "replies-stop.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:02:13.782Z"
+    },
+    "replies-stop.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:02:13.782Z"
+    },
+    "replies-stop.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:02:13.782Z"
+    },
+    "replies-stop.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:02:13.782Z"
+    },
+    "replies-stop.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:02:13.782Z"
+    },
+    "issue-mirror": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6507",
+      "claimedAt": "2026-12-15T15:02:15.554Z",
+      "doneAt": "2026-12-15T15:08:31.280Z"
+    },
+    "issue-mirror.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:08:31.280Z"
+    },
+    "issue-mirror.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:08:31.280Z"
+    },
+    "issue-mirror.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:08:31.280Z"
+    },
+    "issue-mirror.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:08:31.280Z"
+    },
+    "issue-mirror.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:08:31.280Z"
+    },
+    "webhook-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6507",
+      "claimedAt": "2026-12-15T15:08:32.742Z",
+      "doneAt": "2026-12-15T15:10:46.850Z"
+    },
+    "webhook-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:10:46.850Z"
+    },
+    "webhook-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:10:46.850Z"
+    },
+    "webhook-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:10:46.850Z"
+    },
+    "webhook-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:10:46.850Z"
+    },
+    "acceptance-tests": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6507",
+      "claimedAt": "2026-12-15T15:10:48.261Z",
+      "doneAt": "2026-12-15T15:15:59.637Z"
+    },
+    "acceptance-tests.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:15:59.637Z"
+    },
+    "acceptance-tests.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:15:59.637Z"
+    },
+    "acceptance-tests.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:15:59.637Z"
+    },
+    "acceptance-tests.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:15:59.637Z"
+    },
+    "acceptance-tests.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:15:59.637Z"
+    },
+    "doctor-readiness": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6507",
+      "claimedAt": "2026-12-15T15:16:01.221Z",
+      "doneAt": "2026-12-15T15:18:42.030Z"
+    },
+    "doctor-readiness.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:18:42.030Z"
+    },
+    "doctor-readiness.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:18:42.030Z"
+    },
+    "doctor-readiness.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:18:42.030Z"
+    },
+    "doctor-readiness.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:18:42.030Z"
+    },
+    "app-manifest": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6507",
+      "claimedAt": "2026-12-15T15:18:43.693Z",
+      "doneAt": "2026-12-15T15:20:33.248Z"
+    },
+    "app-manifest.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:20:33.248Z"
+    },
+    "app-manifest.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:20:33.248Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6507",
+      "claimedAt": "2026-12-15T15:20:34.561Z",
+      "doneAt": "2026-12-15T15:22:58.514Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:22:58.514Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:22:58.514Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:22:58.514Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:22:58.514Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-15T15:37:39Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6507\n\nPull request: https://github.com/eltmon/overdeck/pull/6615 (head `ba16352b`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/152653360932/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49575798247/job/152653360932  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts\u001b[2m > \u001b[22mGET /api/anywhere/integrations/:provider/:workspaceId/members (PAN-6528 WI-4)\u001b[2m > \u001b[22manswers 404 for an unknown workspace and 400 for a bad provider or workspace id\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts\u001b[2m > \u001b[22mGET /api/anywhere/integrations/:provider/:workspaceId/members (PAN-6528 WI-4)\u001b[2m > \u001b[22manswers 404 for an unknown workspace and 400 for a bad provider or workspace id\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected 404 to be 400 // Object.is equality\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- 400\u001b[39m\n\u001b[31m+ 404\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts:\u001b[2m502:90\u001b[22m\u001b[39m\n    \u001b[90m500|\u001b[39m     \u001b[34mexpect\u001b[39m(unknown\u001b[33m.\u001b[39mstatus)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[34m404\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m501|\u001b[39m     \u001b[34mexpect\u001b[39m(unknown\u001b[33m.\u001b[39mjson\u001b[33m.\u001b[39mcode)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[32m'unknown_install'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m502|\u001b[39m     expect((await call('GET', '/api/anywhere/integrations/github/ws-1/…\n    \u001b[90m   |\u001b[39m                                                                                          \u001b[31m^\u001b[39m\n    \u001b[90m503|\u001b[39m     expect((await call('GET', '/api/anywhere/integrations/linear/bad%2…\n\n    \u001b[90m504|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[34mtokenFrames\u001b[39m())\u001b[33m.\u001b[39m\u001b[34mtoHaveLength\u001b[39m(\u001b[34m0\u001b[39m)\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m965 passed\u001b[39m\u001b[22m\u001b[90m (966)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-15T15:39:11Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6507\n\n# Review — PAN-6507\n\n## Verdict: CHANGES REQUESTED — mentions received during resume can be consumed before the agent exists\n\n## Context\n- Run ID: agent-pan-6507-review-ba16352b\n- Manifest: `.pan/review/agent-pan-6507-review-ba16352b/context.json`\n- Branch: `feature/pan-6507`\n- Workspace: `/home/eltmon/Projects/overdeck/workspaces/feature-pan-6507`\n- HEAD reviewed: `ba16352ba8b5da7d730280470e64acae99dbdf74`\n- Merge base with `origin/main`: `735ff3a155f43aa4b7b720889d5c636eb2bb6862`\n- PR: https://github.com/eltmon/overdeck/pull/6615\n- One reviewer; no delegation. All 36 changed files reviewed across all four dimensions. No prior review report was supplied.\n\n## Blocking Findings\n\n### [correctness] Hold every incoming mention until the in-flight resume succeeds — `src/dashboard/server/services/factory-github.ts:518`\n- Severity: ! MUST\n- Classification / requirement scope: implementation defect; in_pr_scope; FR-2, NFR-1, `replies-stop.ac5` under overlapping requests.\n- Trigger and changed-code connection: An authorized mention starts a resume of a stopped agent. Before that command finishes bringing up its session, another authorized mention arrives. `receive()` has already claimed the second event at line 363. `start()` treats `inflight.has(issueId)` as `running` and immediately calls `queueReply()` at line 525. The per-request queue serializes launches but does not wait for their completion, which is intentional for the HTTP response and needs a separate delivery barrier.\n- Expected / observed / impact: Both accepted texts should reach the resumed agent, once and in arrival order, after resume succeeds. Instead `reply()` sees no running agent at lines 614–615 and returns `message_failed` for the second text. The second receipt is still `done attached`, its ledger claim remains, and the completion follower only schedules the original mention. Redelivering the second event is a duplicate. The first text's later `message_sent` note can also replace the visible failure note, leaving the second request lost.\n- Evidence: Static trace from the authenticated entry point through the ledger, per-record queue, start and reply paths. The isolated `probes/resume-replies.cjs` executes the actual extracted `start`, `queueReply`, and `reply` functions with controlled launcher completion and an agent lookup that returns null until completion. It produced one resume, receipts `resumed` and `attached`, notes `[message_failed, message_sent]`, and only the first text delivered. This is not a live launch; launch, store and delivery dependencies are fixtures. Those conditions are reachable while `launchIssueCommand()` has spawned a resume whose completion promise is still pending, and `runningAgentOf()` finds no live work/planning agent. Existing tests hide that interval by always returning `agent-web-42` from their `runningAgent` fixture.\n- Fix: Put all messages received during a start/resume behind that operation's successful-completion barrier, preserving request order in the per-issue delivery queue. Reserve the original mention's position too; simply delaying later mentions can reverse their order. A failed start or intervening stop must not send them. Add a regression with two mentions, a pending resume, no running agent before completion, and assertions for both texts delivered exactly once in order afterward.\n\n### [requirements] Preserve the triggering text on a fresh start instead of assuming the planner rereads it — `src/dashboard/server/services/factory-github.ts:542`\n- Severity: ! MUST\n- Classification / requirement scope: specification defect implemented faithfully; in_pr_scope; FR-2. The existing first-page comment reader is pre-existing, but this PR newly relies on it as the only delivery path for an accepted request.\n- Flawed explicit requirement: PRD D-13 says, “After `pan start`, it is not delivered: the planner reads the issue’s comments.” That assumption is false for comments beyond the initial page. Correct the decision as part of the fix; do not treat the author's compliance with it as an implementation deviation.\n- Trigger and changed-code connection: A writer posts `@overdeck-agent implement SQLite only, do not add Redis` as comment 51 or later on an enabled, open, unplanned issue. The new intake decodes and authorizes that text, launches `pan start <ID> --plan auto`, but only a resume forwards `command.text` at line 542. The fresh-start arguments carry no text.\n- Expected / observed / impact: The accepted request's scope must reach the new planning/work session. The production planning route at `src/lib/overdeck/planning-sessions.ts:324` asks for 50 comments. `src/dashboard/server/services/github-client.ts:333` makes one request with `per_page=50`, ignores the next-page Link header, and returns only that page. Thus the new session is seeded without the triggering instruction, even though the intake reports a successful start. It can plan and implement the old issue scope instead. A comment-read error also falls back to no comments at planning-sessions.ts:326; that is another reason rereading cannot guarantee delivery.\n- Evidence: Traced `pan start`'s unplanned route in `src/cli/commands/start.ts:669`, the planning route, the actual client, and prompt composition in `src/lib/planning/spawn-planning-session.ts:219`. The isolated `probes/fresh-start.cjs` executes the actual extracted client implementation with a 50-comment page and an advertised second page containing the trigger. It returns 50 comments, omits comment 51, and performs one fetch. The actual extracted fresh-start function then returns `done started` with zero forwarded messages. The probe uses fake HTTP and launcher dependencies; it establishes missing input, not a live agent's eventual choices. No production path guarantees that an agent later refetches the omitted comment.\n- Fix: Amend D-13 to guarantee delivery of the already-authorized incoming text on a fresh start. Seed the new session or deliver that text once, wrapped as untrusted tracker text and keyed by the event, after the target is ready. Keep the no-raw-text-persistence rule. This can be solved in the delegation path without changing the explicitly excluded IssueTracker/GitHubTracker interfaces. Cover a fresh start triggered beyond the first comment page, and a failed comment-context read, so success cannot silently discard the request.\n\n### [verification] Update the existing unknown-provider test for the newly valid GitHub provider — `packages/contracts/src/factory-bridge.ts:23`\n- Severity: ! MUST\n- Classification / requirement scope: validation gap; in_pr_scope; FR-3, normal required CI test gate.\n- Trigger and changed-code connection: Adding `github` to the provider enum makes the existing integrations members route accept it as a known provider. The unchanged assertion in `src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts:502` still expects a 400 bad-provider response for GitHub. The route now correctly returns 404 unknown_install instead.\n- Evidence: Exact-head CI `test-shard (4/4)` failed at that assertion, expected 400 and received 404. The pipeline's feedback appeared during the final coverage check. A concurrent, uncommitted change in that test already changes the GitHub expectation to 404/unknown_install and adds a genuinely invalid-provider 400 assertion. That change was not written by this reviewer and is outside the reviewed commit.\n- Fix: Commit and verify the corrected provider regression test, then obtain passing CI on the new head. Do not revert the intended GitHub provider support.\n\n## Non-blocking Findings\nNone. The requested live GitHub demonstration remains unverified under the PRD's explicit fallback to PAN-6523; no live App permissions or host services were changed. This is separate from the two demonstrated blockers.\n\n## Coverage\n\n### Review dimensions and second pass\n- Correctness: traced decoding, normalization, real callers, atomic store writes, event claims/releases, detached launch completion, per-record and per-agent queues, stop/resume ordering, question matching, mirror recovery and terminal states. The second pass found the two missing delivery guarantees above.\n- Security: checked HMAC verification, unsigned development bypass remaining unable to delegate, tracked-repository and global opt-in boundaries, installation validation, live write/admin permission checks, actor-id matching, bot/PR/edit exclusions, untrusted-text wrapping, privileged-question exclusions, sanitized errors, file modes and public dashboard-link suppression. No additional reachable security defect found. No model-selection or dependency changes.\n- Requirements/UX: checked all 55 manifest criteria and nine non-goals, setup documentation, doctor warnings, disabled behavior, refusal/retry feedback, and the complete start/question/result path. Shared Linear behavior and its original tests were checked. The fresh-start design defect is in D-13 even though the narrower fixture assertions pass.\n- Performance: examined body-bounded mention parsing, sequential retry waits, detached HTTP dispatch, async process and file operations, the bounded 1,000-record store and 50 posted keys, mirror serialization, change-hash suppression and comment pagination. No demonstrated performance blocker. Existing synchronous project/config readers and full comment-page searches were traced; no child-process blocking call was added. No new frontend code.\n- Second coverage pass: rechecked defaults, global/project overrides, case normalization, persistence failure paths, restart deduplication, actual planner and CLI entry points, and all changed-file entries below. No uncovered files or coverage gaps.\n\n### Changed-file ledger\n| File | Disposition and evidence |\n| --- | --- |\n| `configuration/issue-trackers.mdx` | Reviewed setup, consent, command examples, limits, disabling and recovery against implementation. |\n| `src/dashboard/server/routes/webhooks.ts` | Reviewed raw-body/signature handoff, existing handlers, detached failures and replay release; route tests passed. |\n| `src/lib/config-yaml/defaults.ts` | Reviewed independent provider defaults and fresh repository-array copies. |\n| `src/lib/config-yaml/integrations.ts` | Reviewed validation, lower-case deduplication, independent provider folding and optional assignee. |\n| `src/lib/config-yaml/merge.ts` | Reviewed default copies and global-only behavior through existing stripProjectSecurity. |\n| `packages/contracts/src/factory-bridge.ts` | Reviewed every changed region, Markdown exclusions, event/actor fields, stop recognition, adapter selection and reply codec; contract tests passed. |\n| `scripts/create-github-app.mjs` | Reviewed issues:write and both issue event additions; syntax check passed; script not executed. |\n| `scripts/update-github-app-webhooks.mjs` | Reviewed both event additions; syntax check passed; script not executed. |\n| `src/cli/commands/doctor-github-delegation.ts` | Reviewed disabled short circuit, project lookup, installation grants/events, safe warnings and remedy URLs. |\n| `src/cli/commands/doctor.ts` | Reviewed import and insertion in the existing check collection. |\n| `src/dashboard/server/services/anywhere-boot.ts` | Reviewed primary-only boot before directory start and shutdown cleanup; signed-out local integration remains available. |\n| `src/dashboard/server/services/delegation-agents.ts` | Compared moved helpers with baseline, traced actual launch, lifecycle, messaging and answer doors; regression and audit tests passed. |\n| `src/dashboard/server/services/factory-github.ts` | Reviewed entire new intake, action and reply module; two blockers above; 211-test feature batch includes its acceptance fixtures. |\n| `src/dashboard/server/services/factory-linearReply.ts` | Reviewed all moved-helper call sites, exports, answer formatting and fallback behavior against baseline. |\n| `src/dashboard/server/services/factory-linearStart.ts` | Reviewed all moved-helper call sites, exports and dependency defaults against baseline. |\n| `src/dashboard/server/services/github-delegations.ts` | Reviewed schema, permissions, atomic replacement, promise queue, corrupt input and bounds; store tests passed. |\n| `src/dashboard/server/services/github-mirror-service.ts` | Reviewed all renderers, marker recovery, question/redaction policy, result guard, concurrent saves, refusal handling and timer shutdown. |\n| `src/lib/github-app.ts` | Reviewed the two added exports and traced underlying timeout, pagination, token resolution and quota accounting. |\n| `src/lib/github-issue-comments.ts` | Reviewed encoded paths, App REST writes, marker author check, permissions, sanitized typed errors and installation lookup. |\n| `sync-sources/hooks/record-cost-event.js` | Reviewed changed generated regions; they match integration normalization/default/merge source changes. |\n| `.overdeck/context/codebase/architecture.md` | Reviewed added local GitHub integration module descriptions. |\n| `.pan/continues/PAN-6507.xbrief.json` | Reviewed parsed checklist/timestamps; planning-state artifact, not runtime execution code. |\n| `.pan/drafts/pan-6507.md` | Reviewed requirements, decisions, implementation sections, work items and explicit live-check fallback; D-13 correction required. |\n| `.pan/specs/2026-12-15-PAN-6507-delegate-work-and-get-progress-from-github-issues.xbrief.json` | Reviewed parsed plan, all items/criteria, traces, scope, commands and dependency edges against draft and manifest. |\n| `changelog.d/pan-6507.md` | Reviewed user-facing summary and issue link. |\n| `docs/CONNECT-SERVICE.md` | Reviewed local signed entrance, unsupported Worker provider, modules, store and retry semantics; added relative module links exist. |\n| `packages/contracts/src/__tests__/factory-bridge.test.ts` | Reviewed changed provider expectation and all added GitHub/Markdown cases; passed unchanged Linear/Slack cases too. |\n| `src/cli/commands/__tests__/doctor-github-delegation.test.ts` | Reviewed disabled, missing-grant/project/App, lookup rejection and successful row assertions; passed. |\n| `src/dashboard/server/services/__tests__/delegation-agents.test.ts` | Reviewed keyed fallback and delivery-result cases; passed. |\n| `src/dashboard/server/services/__tests__/factory-github.test.ts` | Reviewed complete fixtures and assertions, including real ledger/store/mirror; passed. Always-live agent fixture misses pending-resume loss. |\n| `src/dashboard/server/services/__tests__/github-delegations.test.ts` | Reviewed restart, write failure, concurrent writes, corruption and retention assertions; passed. |\n| `src/dashboard/server/services/__tests__/github-mirror-service.test.ts` | Reviewed lifecycle, marker recovery, privacy, decisions, redaction and failure assertions with fake timers; passed. |\n| `src/lib/__tests__/github-issue-comments.test.ts` | Reviewed App REST arguments, marker/author filtering, permissions and sanitized failure cases; passed. Pagination fixture mocks the existing all-pages helper. |\n| `src/lib/config-yaml/__tests__/integrations.test.ts` | Reviewed default, normalization, malformed input and project-security tests; passed. |\n| `tests/unit/dashboard/routes/webhooks.test.ts` | Reviewed exact signed body, unsigned dev flag, cadence and replay-release tests; passed. |\n| `tests/unit/lib/agents/delivery-no-loss-audit.test.ts` | Reviewed moved call-site allowlist entries; audit passed. |\n\n### Acceptance-criterion evidence\n\nNumbers follow the manifest order; IDs follow the committed xBRIEF. “Met” means supported by the cited static check and/or passing focused fixture, not a live GitHub launch.\n\n| # / ID | Status | Evidence |\n| --- | --- | --- |\n| 1 / `contract-github.ac1` | Met | Contract comment decode assertion checks event id, subject, reply address and stripped mention. |\n| 2 / `contract-github.ac2` | Met | Contract parameterized quote/lazy quote/code/fence/HTML exclusion cases. |\n| 3 / `contract-github.ac3` | Met | Contract exact-stop cases and longer-message case. |\n| 4 / `contract-github.ac4` | Met | Contract edit/PR/bot/marker/assignee exclusion cases. |\n| 5 / `contract-github.ac5` | Met | Contract spoofed_actor checks plus unchanged Linear/Slack fixture tests. |\n| 6 / `config-github.ac1` | Met | Config default assertion covers both providers. |\n| 7 / `config-github.ac2` | Met | GitHub-only configuration test covers lower-case deduplication and Linear default. |\n| 8 / `config-github.ac3` | Met | Config malformed repositories table checks named error. |\n| 9 / `config-github.ac4` | Met | Config project-layer test plus production stripProjectSecurity trace. |\n| 10 / `comment-api.ac1` | Met | Comment API permission and 404 tests. |\n| 11 / `comment-api.ac2` | Met | Comment API marker/author fixture with 104 comments; traced existing all-pages HTTP loop. |\n| 12 / `comment-api.ac3` | Met | Comment API failure table covers 5xx/429/timeouts/quota and refused 403/422. |\n| 13 / `comment-api.ac4` | Met | Comment API sanitized message/stack/cause assertion. |\n| 14 / `shared-agents.ac1` | Met | Original factory-linearStart and factory-linearReply tests passed without edits. |\n| 15 / `shared-agents.ac2` | Met | Shared deliverOnce keyed refusal test checks exactly one unkeyed retry. |\n| 16 / `shared-agents.ac3` | Met | Delivery audit passed; lint:circular passed with no new cycles. |\n| 17 / `run-store.ac1` | Met | Store reopen test verifies same record and mode 0600. |\n| 18 / `run-store.ac2` | Met | Store failed-rename test checks rejection and unchanged memory. |\n| 19 / `run-store.ac3` | Met | Store concurrent updates test verifies both values. |\n| 20 / `run-store.ac4` | Met | Store invalid JSON/version tests verify corrupt aside and empty state. |\n| 21 / `run-store.ac5` | Met | Store retention test preserves started and prunes old finished record. |\n| 22 / `intake-start.ac1` | Met | Intake disabled/unverified tests assert no GitHub calls, files or launches. |\n| 23 / `intake-start.ac2` | Met | Concurrent assignment/mention test checks one start launch. |\n| 24 / `intake-start.ac3` | Met | Intake read-only actor test checks denied audit and no launch/comment refresh. |\n| 25 / `intake-start.ac4` | Met | Fake-timer permission failure test checks three attempts, unclaimed key and one request. |\n| 26 / `intake-start.ac5` | Met | Intake project ambiguity/Jira/closed tests. |\n| 27 / `replies-stop.ac1` | Met | Reply test checks second option label and exact tool id, once across redelivery. |\n| 28 / `replies-stop.ac2` | Met | Reply parameterized privileged/multiple/stale/replaced question cases check one keyed message. |\n| 29 / `replies-stop.ac3` | Met | Stop tests control start completion and kill success/failure. |\n| 30 / `replies-stop.ac4` | Met | Unrelated-agent stop test checks no launch and nothing_to_stop. |\n| 31 / `replies-stop.ac5` | Unmet for overlapping mentions | Single-mention resume fixture passes, but the source-extracted overlapping-mention probe loses the second text before resume exits. See finding 1. |\n| 32 / `issue-mirror.ac1` | Met | Mirror progression fixture checks one status and one final PR result through merged. |\n| 33 / `issue-mirror.ac2` | Met | Mirror unchanged-tick assertion checks no redundant find/edit. |\n| 34 / `issue-mirror.ac3` | Met | Mirror store-write-failure fixture and restarted acceptance fixture recover marker without duplicate. |\n| 35 / `issue-mirror.ac4` | Met | Mirror public-host and local-host tests. |\n| 36 / `issue-mirror.ac5` | Met | Mirror privileged/multiple-question tests retain dashboard decision notice. |\n| 37 / `webhook-wiring.ac1` | Met | Route signed-delivery test checks exact raw body and verified=true. |\n| 38 / `webhook-wiring.ac2` | Met | Route unsigned development test checks verified=false; intake independently ignores it. |\n| 39 / `webhook-wiring.ac3` | Met | Route throwing delegation test checks cadence reset and HTTP 200. |\n| 40 / `webhook-wiring.ac4` | Met | Route unavailable/retry/done fixture checks released and confirmed replay keys. |\n| 41 / `acceptance-tests.ac1` | Met | Named configured-behavior fixture checks launches, status/result and excluded senders/events. |\n| 42 / `acceptance-tests.ac2` | Met | Named refusal/retry fixture uses new ledger/store instances and marker recovery. |\n| 43 / `acceptance-tests.ac3` | Met | Refusal/retry fixture checks no launch and authenticated local dashboard link text. |\n| 44 / `acceptance-tests.ac4` | Met | Untouched disabled fixture checks zero network/files/launches. |\n| 45 / `acceptance-tests.ac5` | Met | Cross-provider fixture checks Slack/Linear command and distinct ledger key, no GitHub comment. |\n| 46 / `doctor-readiness.ac1` | Met | Doctor disabled fixture checks empty rows and no lookups. |\n| 47 / `doctor-readiness.ac2` | Met | Doctor missing-grant fixture checks both omissions and App settings URL. |\n| 48 / `doctor-readiness.ac3` | Met | Doctor successful registered-project fixture. |\n| 49 / `doctor-readiness.ac4` | Met | Doctor rejection fixture checks warning and later successful row; catch contains errors. |\n| 50 / `app-manifest.ac1` | Met | Create script diff contains issues:write, issues and issue_comment. |\n| 51 / `app-manifest.ac2` | Met | Update script diff contains both events; node --check passed for both scripts. |\n| 52 / `docs.ac1` | Met | Documentation contains config, App setup, status/question/result examples consistent with tested behavior. |\n| 53 / `docs.ac2` | Met | Documentation limits/recovery explicitly describe empty-list off, no automatic retry and a new mention. |\n| 54 / `docs.ac3` | Met | CONNECT-SERVICE documents local POST and Worker integration_not_configured. |\n| 55 / `docs.ac4` | Met | lint:docs and git diff --check passed; added module links resolve. |\n\nAll nine non-goals were checked. There is no new public route, UI, verb, shared App/OAuth flow, Worker implementation edit, IssueTracker/GitHubTracker edit or live App mutation. Privileged decisions stay out of GitHub answer handling. Stored run/ledger fields and log paths were checked for raw-content disclosure. The source-extracted probes only use fixture data.\n\n## Verification\n- Exact local and remote PR head both matched `ba16352ba8b5da7d730280470e64acae99dbdf74`.\n- `npx vitest run` with the nine feature/contract/config/API/route files: **9 files, 211 tests passed**. No full suite was run.\n- Separate focused run of the unchanged `factory-linearStart.test.ts`, `factory-linearReply.test.ts`, and changed `delivery-no-loss-audit.test.ts`: **3 files, 48 tests passed**.\n- `npm run lint:effect-diagnostics`: **passed, 227 known findings, none new**. The sandbox could not write its shared gate-admission record and the tool reported proceeding without admission; the diagnostic result itself completed successfully. Focused Vitest runs used the normal shared admission queue with escalated filesystem access.\n- `npm run lint:circular`: **passed, 64 baselined cycles and no new cycles**.\n- `npm run lint:docs`: **passed**.\n- `git diff --check`: **passed**.\n- `node --check scripts/create-github-app.mjs` and `node --check scripts/update-github-app-webhooks.mjs`: **passed**. Neither script was executed.\n- `node .pan/review/agent-pan-6507-review-ba16352b/probes/fresh-start.cjs`: **reproduced missing initial text**. One comment-page fetch, 50 comments, trigger absent; one fresh start and zero text deliveries.\n- `node .pan/review/agent-pan-6507-review-ba16352b/probes/resume-replies.cjs`: **reproduced lost concurrent reply**. One resume; first request delivered, second request failed before agent readiness and was never retried.\n- `gh pr checks 6615`: exact-head `overdeck/test` passed installation/typechecking. The initial CI inspection had pending test shards, build and core/effect lint. Before signaling, CI feedback reported **test-shard (4/4) failed** on this exact head in the existing unknown-provider assertion; see finding 3. Other initially pending checks are not claimed green. A PR watch was registered. CodeRabbit was rate-limited and had no inline findings at inspection; it is advisory.\n- Tests are included by the normal root Vitest `src/**/__tests__`, `packages/**/src/__tests__` and `tests/**` patterns. No tests were excluded or rewritten.\n- No live GitHub workflow, host dashboard restart, real agent launch/kill or App permission change was performed. No source, tests, config, branch or commit was edited by this reviewer. At the final check, another process had modified the continues artifact with CI feedback and the existing anywhere-integrations test with a proposed fix. Those uncommitted changes are preserved and excluded from this verdict on ba16352b. Review artifacts and probes are under this run's review directory.\n\n## Scope Note\nBoth findings concern delivery of already-authorized GitHub text. Finding 1 needs a completion-aware delivery queue. Finding 2 also needs the explicit D-13 decision corrected. They are distinct paths and require separate regression cases; the passing fixtures do not establish either guarantee. The newly failed broader CI result adds the separate validation blocker above. The concurrent test fix does not resolve either message-loss reproduction.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6507/.pan/review/agent-pan-6507-review-ba16352b/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6507 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-15T16:08:38Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6507\n\nPull request: https://github.com/eltmon/overdeck/pull/6615 (head `9b68cbfc`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/152670823032/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49580457852/job/152670823032  \n```\n) (tmux: server)\nTerminate orphan process: pid (11249) (tmux: server)\nTerminate orphan process: pid (12020) (tmux: server)\nTerminate orphan process: pid (14450) (tmux: server)\nTerminate orphan process: pid (14473) (tmux: server)\nTerminate orphan process: pid (17409) (tmux: server)\nTerminate orphan process: pid (17608) (tmux: server)\nTerminate orphan process: pid (17841) (tmux: server)\nTerminate orphan process: pid (23412) (tmux: server)\nTerminate orphan process: pid (23488) (tmux: server)\nTerminate orphan process: pid (35684) (tmux: server)\nTerminate orphan process: pid (49673) (tmux: server)\nTerminate orphan process: pid (53454) (tmux: server)\nTerminate orphan process: pid (61682) (tmux: server)\nTerminate orphan process: pid (62893) (tmux: server)\nTerminate orphan process: pid (63107) (tmux: server)\nTerminate orphan process: pid (64087) (tmux: server)\nTerminate orphan process: pid (64693) (tmux: server)\nTerminate orphan process: pid (71094) (tmux: server)\nTerminate orphan process: pid (73717) (tmux: server)\nTerminate orphan process: pid (73838) (tmux: server)\nTerminate orphan process: pid (77787) (tmux: server)\nTerminate orphan process: pid (79236) (tmux: server)\nTerminate orphan process: pid (80249) (tmux: server)\nTerminate orphan process: pid (94094) (tmux: server)\nTerminate orphan process: pid (97102) (tmux: server)\nTerminate orphan process: pid (111717) (tmux: server)\nTerminate orphan process: pid (111811) (tmux: server)\nTerminate orphan process: pid (132705) (tmux: server)\nTerminate orphan process: pid (146135) (tmux: server)\nTerminate orphan process: pid (250560) (tmux: server)\nTerminate orphan process: pid (256104) (tmux: server)\nTerminate orphan process: pid (260166) (tmux: server)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ],
+  "agentModel": "gpt-6-astra"
+}

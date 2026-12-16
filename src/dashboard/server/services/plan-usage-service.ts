@@ -393,7 +393,7 @@ function applyResponse(
 ): UnitOutcome {
   if (response.status < 200 || response.status > 299) {
     failAccount(record, httpError(labels, response.status), response.status);
-    return { ok: false, retryAfterSec: response.retryAfterSec };
+    return { ok: false, retryAfterSec: response.retryAfterSec, throttled: response.status === 429 };
   }
   const reading = parse(response.body);
   if (!reading) {
@@ -857,8 +857,9 @@ export async function refreshPlanUsage({ manual }: { manual: boolean }): Promise
       const state = units.get(id)!;
       if (state.lastAttemptAt !== null && nowMs - state.lastAttemptAt < PLAN_USAGE_MANUAL_MIN_MS) continue;
       if (nowMs < state.retryNotBefore) continue;
-      // Collector, hub and HTTP-source units keep their failure backoff (many read unofficial endpoints).
-      if (id.includes(':') && state.failures > 0 && nowMs < state.nextDueAt) continue;
+      // Every unit keeps its failure backoff on manual refresh (PAN-6606); only a healthy unit's
+      // 60 s floor above lets a refresh read early.
+      if (state.failures > 0 && nowMs < state.nextDueAt) continue;
       state.nextDueAt = nowMs;
       for (const record of unitRecords(id)) {
         if (record.status !== 'not_configured') record.fetching = true;

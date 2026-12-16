@@ -73,7 +73,7 @@ export function listHandoffSuccessorNames(issueId: string): string[] {
   const issue = issueId.toUpperCase();
   const rows = getOverdeckDatabase().prepare(`
     SELECT c.name AS name, c.issue_id AS issueId, c.title AS title FROM conversations c
-    WHERE c.parent_conversation_id IS NOT NULL
+    WHERE (c.parent_conversation_id IS NOT NULL OR c.original_parent_conversation_id IS NOT NULL)
       AND c.handoff_doc_path IS NOT NULL
       AND c.lane_role IS NULL
       AND c.origin <> 'vault'
@@ -124,10 +124,11 @@ function rootName(conv: LegacyConversation, getById: (id: number) => LegacyConve
   const visited = new Set<number>([conv.id]);
   let current = conv;
   for (let hop = 0; hop < MAX_ANCESTRY_HOPS; hop++) {
-    if (current.parentConversationId === null) return current.name;
-    if (visited.has(current.parentConversationId)) return null;
-    visited.add(current.parentConversationId);
-    const parent = getById(current.parentConversationId);
+    const parentId = current.parentConversationId ?? current.originalParentConversationId ?? null;
+    if (parentId === null) return current.originalParentConversationUuid ? null : current.name;
+    if (visited.has(parentId)) return null;
+    visited.add(parentId);
+    const parent = getById(parentId);
     if (!parent) return null;
     current = parent;
   }

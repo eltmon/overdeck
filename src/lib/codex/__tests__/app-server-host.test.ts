@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CodexAppServerHost, codexNotificationCost, installHostExitHandlers, parseArgs } from '../app-server-host.js';
+import { CodexAppServerHost, type CodexAppServerHostOptions, codexNotificationCost, installHostExitHandlers, parseArgs } from '../app-server-host.js';
 import { EFFORT_LEVELS } from '@overdeck/contracts';
 import {
   CodexAppServerManager,
@@ -813,7 +813,7 @@ describe('CodexAppServerHost', () => {
 
   describe('owner thread tree with no native CLI attached (PAN-3835 review)', () => {
     /** A real manager over a scripted stdio app-server, the way work and review agents run. */
-    async function startOwner() {
+    async function startOwner(onOwnerNotification?: CodexAppServerHostOptions['onOwnerNotification']) {
       const app = createFakeAppServer((message, server) => {
         if (message.method === 'initialize') server.send({ id: message.id, result: {} });
         if (message.method === 'thread/start') server.send({ id: message.id, result: { thread: { id: 'owner' } } });
@@ -822,11 +822,25 @@ describe('CodexAppServerHost', () => {
       const manager = new CodexAppServerManager({ cwd: '/tmp', readVersion: async () => '0.153.4', spawnProcess: () => app.child });
       const recordActivity = vi.fn((_agentId: string, _activity: { at?: string; costSoFar?: number }) => true);
       const { stdout, lines } = captureStdout();
-      const host = makeHost(manager as unknown as FakeManager, { recordActivity, stdout, model: 'gpt-5.6-sol', effort: 'high' });
+      const host = makeHost(manager as unknown as FakeManager, { recordActivity, stdout, onOwnerNotification, model: 'gpt-5.6-sol', effort: 'high' });
       await manager.start();
       await host.handleOp({ op: 'message', content: 'delegate this', model: 'gpt-5.6-sol' });
       return { app, manager, host, recordActivity, lines };
     }
+
+    it('forwards only the owner’s failed turn to the worker observer', async () => {
+      const observe = vi.fn();
+      const { app } = await startOwner(observe);
+      app.send({ method: 'thread/started', params: { thread: { id: 'sub', parentThreadId: 'owner' } } });
+      observe.mockClear();
+      const failed = (threadId: string) => ({
+        method: 'turn/completed', params: { threadId, turn: { id: 'turn-1', status: 'failed' } },
+      });
+      app.send(failed('sub'));
+      expect(observe).not.toHaveBeenCalled();
+      app.send(failed('owner'));
+      expect(observe).toHaveBeenCalledExactlyOnceWith(failed('owner'));
+    });
 
     it('surfaces a sub-agent approval request so the parent turn can continue', async () => {
       const { app, host } = await startOwner();

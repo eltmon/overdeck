@@ -30,7 +30,7 @@
 
 import type { PlanUsageBreakdownRow, PlanUsageCredits, PlanUsageResetCredits, PlanUsageWindow } from '@overdeck/contracts';
 import { CLIPROXY_BASE_URL, CliproxyError, readManagementKey } from './cliproxy.js';
-import { CLAUDE_OAUTH_USAGE_URL, CLAUDE_USAGE_USER_AGENT, parseClaudeOAuthUsage } from './plan-usage/claude.js';
+import { CLAUDE_OAUTH_USAGE_URL, CLAUDE_USAGE_USER_AGENT, parseClaudeOAuthUsage, parseRetryAfter } from './plan-usage/claude.js';
 import { CODEX_WHAM_USAGE_URL, parseCodexWhamUsage } from './plan-usage/codex.js';
 import { GROK_BILLING_URL, parseGrokBilling } from './plan-usage/grok.js';
 
@@ -88,6 +88,84 @@ export interface PoolAccountList {
 
 export const POOL_REQUEST_TIMEOUT_MS = 15_000;
 const USAGE_READ_CONCURRENCY = 4;
+
+// ─── Per-account and per-target throttling (PAN-6606) ───────────────────────
+// Process-local, in-memory only: no persistence, no cross-process locking.
+// A 429 on a usage read holds just that account; a 429 on the account
+// listing (`GET auth-files`) holds that management target's listings.
+
+const POOL_THROTTLE_BASE_MS = 30_000;
+const POOL_THROTTLE_MAX_MS = 900_000;
+
+interface PoolBackoff {
+  failures: number;
+  retryNotBefore: number;
+  /** Set for account throttles only: the fixed error to re-show during cooldown. */
+  error?: string;
+}
+
+/** Account key: baseUrl + provider + name + authIndex — collision-safe, never a credential. */
+const accountThrottles = new Map<string, PoolBackoff>();
+/** Listing key: baseUrl only — shared by every account at that management target. */
+const listingThrottles = new Map<string, PoolBackoff>();
+
+/** Strips trailing slashes so the default local URL and an explicit equivalent share a key. */
+function normalizeBaseUrl(baseUrl: string | undefined): string {
+  return (baseUrl ?? CLIPROXY_BASE_URL).replace(/\/+$/, '');
+}
+
+function accountThrottleKey(baseUrl: string | undefined, provider: string, name: string, authIndex: string): string {
+  return `${normalizeBaseUrl(baseUrl)}\u0000${provider}\u0000${name}\u0000${authIndex}`;
+}
+
+function recordPoolBackoff(map: Map<string, PoolBackoff>, key: string, retryAfterMs: number, nowMs: number, error?: string): void {
+  const prior = map.get(key);
+  const failures = (prior?.failures ?? 0) + 1;
+  const backoff = Math.min(POOL_THROTTLE_BASE_MS * 2 ** (failures - 1), POOL_THROTTLE_MAX_MS);
+  map.set(key, { failures, retryNotBefore: nowMs + Math.max(backoff, retryAfterMs), error });
+}
+
+/** `Retry-After` in ms, from a header value already extracted case-insensitively; 0 when absent/invalid. */
+function retryAfterMsFrom(value: string | null): number {
+  const seconds = parseRetryAfter(value, Date.now());
+  return seconds === null ? 0 : seconds * 1000;
+}
+
+/** Case-insensitive lookup into an upstream envelope's header map; accepts a scalar or its first string entry. */
+function envelopeHeaderValue(header: unknown, name: string): string | null {
+  if (!isRecord(header)) return null;
+  const lower = name.toLowerCase();
+  for (const [key, value] of Object.entries(header)) {
+    if (key.toLowerCase() !== lower) continue;
+    if (typeof value === 'string') return value;
+    if (Array.isArray(value)) {
+      const first = value.find((entry) => typeof entry === 'string');
+      return typeof first === 'string' ? first : null;
+    }
+    return null;
+  }
+  return null;
+}
+
+/** Drop throttle entries for accounts no longer listed (removed) or now disabled at `baseUrl`. */
+function pruneAccountThrottles(baseUrl: string | undefined, listed: readonly ListedAccount[]): void {
+  const base = normalizeBaseUrl(baseUrl);
+  const prefix = `${base}\u0000`;
+  const present = new Set(
+    listed.filter((entry) => !entry.account.disabled)
+      .map((entry) => `${entry.account.provider}\u0000${entry.account.name}\u0000${entry.account.authIndex}`),
+  );
+  for (const key of accountThrottles.keys()) {
+    if (!key.startsWith(prefix)) continue;
+    if (!present.has(key.slice(prefix.length))) accountThrottles.delete(key);
+  }
+}
+
+/** Test seam: clear both throttle maps so fixtures in different test files never share a cooldown. */
+export function resetPoolUsageBackoffForTests(): void {
+  accountThrottles.clear();
+  listingThrottles.clear();
+}
 
 /** Where and how one pool read talks to a management API: the local CLIProxy, or a hub (PAN-6055). */
 interface ManagementTarget {
@@ -176,13 +254,28 @@ async function listAccounts(
   target?: ManagementTarget,
   onRefused?: (status: number | null) => void,
 ): Promise<ListedAccount[] | null> {
+  const listingKey = normalizeBaseUrl(target?.baseUrl);
+  const listingThrottle = listingThrottles.get(listingKey);
+  if (listingThrottle && Date.now() < listingThrottle.retryNotBefore) {
+    onRefused?.(429);
+    return null;
+  }
   const response = await fetchWithTimeout(managementUrl('auth-files', target?.baseUrl), {
     method: 'GET',
     headers: { Authorization: `Bearer ${managementKey}` },
     ...(target?.hub ? { redirect: 'error' as const } : {}),
   }, target?.signal);
-  if (!response || !response.ok) {
-    onRefused?.(response ? response.status : null);
+  if (!response) {
+    onRefused?.(null);
+    return null;
+  }
+  if (response.status === 429) {
+    recordPoolBackoff(listingThrottles, listingKey, retryAfterMsFrom(response.headers.get('retry-after')), Date.now());
+  } else {
+    listingThrottles.delete(listingKey);
+  }
+  if (!response.ok) {
+    onRefused?.(response.status);
     return null;
   }
   let body: unknown;
@@ -216,6 +309,7 @@ export async function listPoolAccounts(): Promise<PoolAccountList> {
   if (!managementKey) return { managementAvailable: false, accounts: [] };
   const listed = await listAccounts(managementKey);
   if (!listed) return { managementAvailable: false, accounts: [] };
+  pruneAccountThrottles(undefined, listed);
   return { managementAvailable: true, accounts: listed.map((entry) => entry.account) };
 }
 
@@ -281,8 +375,9 @@ function grokReading(body: unknown) {
   return reading ? { windows: reading.windows, credits: null, limitReached: false } : null;
 }
 
-async function readUsage(managementKey: string, entry: ListedAccount, target?: ManagementTarget): Promise<PoolAccount> {
+async function readUsageOnce(managementKey: string, entry: ListedAccount, target?: ManagementTarget): Promise<PoolAccount> {
   const account: PoolAccount = { ...entry.account, usageRead: true };
+  const key = accountThrottleKey(target?.baseUrl, entry.account.provider, entry.account.name, entry.account.authIndex);
   const { url, header } = usageRequest(entry);
   const response = await fetchWithTimeout(managementUrl('api-call', target?.baseUrl), {
     method: 'POST',
@@ -290,19 +385,41 @@ async function readUsage(managementKey: string, entry: ListedAccount, target?: M
     body: JSON.stringify({ auth_index: entry.account.authIndex, method: 'GET', url, header }),
     ...(target?.hub ? { redirect: 'error' as const } : {}),
   }, target?.signal);
-  if (!response) return { ...account, error: 'usage request failed or timed out' };
-  if (!response.ok) return { ...account, error: `HTTP ${response.status} from management API` };
+  if (!response) {
+    accountThrottles.delete(key); // Timeout/network error: not a 429, end any consecutive-429 series.
+    return { ...account, error: 'usage request failed or timed out' };
+  }
+  if (!response.ok) {
+    if (response.status === 429) {
+      recordPoolBackoff(accountThrottles, key, retryAfterMsFrom(response.headers.get('retry-after')), Date.now(), 'HTTP 429 from management API');
+    } else {
+      accountThrottles.delete(key);
+    }
+    return { ...account, error: `HTTP ${response.status} from management API` };
+  }
 
   let envelope: unknown;
   try {
     envelope = await response.json();
   } catch {
+    accountThrottles.delete(key);
     return { ...account, error: 'unreadable usage response' };
   }
-  if (!isRecord(envelope)) return { ...account, error: 'unreadable usage response' };
+  if (!isRecord(envelope)) {
+    accountThrottles.delete(key);
+    return { ...account, error: 'unreadable usage response' };
+  }
   const statusCode = numberOrNull(envelope.status_code);
-  if (statusCode === null) return { ...account, error: 'unreadable usage response' };
+  if (statusCode === null) {
+    accountThrottles.delete(key);
+    return { ...account, error: 'unreadable usage response' };
+  }
+  if (statusCode === 429) {
+    // Keep the management 429 branch before response.json() above: its body can be absent or untrusted.
+    recordPoolBackoff(accountThrottles, key, retryAfterMsFrom(envelopeHeaderValue(envelope.header, 'retry-after')), Date.now(), 'HTTP 429 from provider');
+  }
   if (statusCode < 200 || statusCode > 299) {
+    if (statusCode !== 429) accountThrottles.delete(key);
     return { ...account, error: `HTTP ${statusCode} from provider` };
   }
 
@@ -310,6 +427,7 @@ async function readUsage(managementKey: string, entry: ListedAccount, target?: M
   try {
     body = typeof envelope.body === 'string' ? JSON.parse(envelope.body) : envelope.body;
   } catch {
+    accountThrottles.delete(key);
     return { ...account, error: 'unreadable usage response' };
   }
   const reading = account.provider === 'codex'
@@ -317,7 +435,11 @@ async function readUsage(managementKey: string, entry: ListedAccount, target?: M
     : isGrokProvider(account.provider)
       ? grokReading(body)
       : parseClaudeOAuthUsage(body, Date.now());
-  if (!reading) return { ...account, error: 'unreadable usage response' };
+  if (!reading) {
+    accountThrottles.delete(key);
+    return { ...account, error: 'unreadable usage response' };
+  }
+  accountThrottles.delete(key);
   const breakdown = 'breakdown' in reading ? reading.breakdown : [];
   // Codex keeps the raw plan_type the panel already shows; Claude rows carry no plan.
   const plan = account.provider === 'codex' && isRecord(body) ? stringOrNull(body.plan_type) ?? account.plan : account.plan;
@@ -328,6 +450,23 @@ async function readUsage(managementKey: string, entry: ListedAccount, target?: M
     usage: { windows: reading.windows, credits: reading.credits, breakdown, resetCredits: 'resetCredits' in reading ? reading.resetCredits ?? null : null },
     plan,
   };
+}
+
+/**
+ * Guard in front of `readUsageOnce`: while this account's key (target + provider
+ * + name + authIndex) is in cooldown from a prior 429, return a deferred
+ * account with no request at all, carrying the same fixed error that started
+ * the cooldown. Each caller still uses its own management key, signal and
+ * redirect policy when the request does go out (no cross-call single-flight,
+ * PAN-6606 critique response).
+ */
+async function readUsage(managementKey: string, entry: ListedAccount, target?: ManagementTarget): Promise<PoolAccount> {
+  const key = accountThrottleKey(target?.baseUrl, entry.account.provider, entry.account.name, entry.account.authIndex);
+  const throttle = accountThrottles.get(key);
+  if (throttle && Date.now() < throttle.retryNotBefore) {
+    return { ...entry.account, usageRead: true, usage: null, windows: [], error: throttle.error ?? null };
+  }
+  return readUsageOnce(managementKey, entry, target);
 }
 
 async function mapWithConcurrency<T, R>(
@@ -378,6 +517,7 @@ export async function readPool(options: ReadPoolOptions = {}): Promise<PoolSnaps
     const rejected = refusedStatus === 401 || refusedStatus === 403;
     return { checkedAt, managementAvailable: false, accounts: [], managementError: rejected ? 'rejected' : 'unreachable' };
   }
+  pruneAccountThrottles(target?.baseUrl, listed);
 
   const accounts = await mapWithConcurrency(listed, USAGE_READ_CONCURRENCY, (entry) =>
     usageReadable(entry.account, options.readGrok === true) && !options.skipUsage?.(entry.account)

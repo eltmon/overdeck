@@ -22,7 +22,7 @@ matters.
 
 ### The conversation list
 
-The left column lists your conversations. Every row has two lines, and the same
+The left column lists your conversations. Top-level rows have two lines, and the same
 things always sit in the same place, so you can scan a column of rows at a
 glance.
 
@@ -66,6 +66,42 @@ colleague.
 | **Context window meter** | See how much of the window is used, your cue that a handoff is coming |
 | **Bookmarks** | Hover a message and click the bookmark icon below its role icon, or press `Ctrl Alt B`; reopen the list from the header's **Bookmarks** button |
 | **Citations** | Select text in a reply (or your own message), click **Cite** (or press `C`), add an optional comment, and it goes out with your next prompt |
+
+### Organizing successors
+
+A **successor** is a conversation created by forking or handing off another
+conversation. Successors appear beneath their source with connecting lines and a
+**Continued from** link. Their model and harness appear on a compact metadata
+line. Lane agents keep their compact rows.
+
+The disclosure button shows the number of displayed successors. Click it, or
+focus it and press Enter or Space, to expand or collapse the group. A selected
+successor stays visible when you collapse its group. **Latest** marks the newest
+active successor, otherwise the newest nonfailed one, otherwise the newest failed
+one. It does not indicate whether the agent is working; the status glyph does.
+
+Use a row's **⋯** menu or right-click the row:
+
+- **Move to main list** moves that successor out of its source's group. It works
+  for pending, held, failed, and ended successors too.
+- **Detach all successors** moves the parent's direct successors, including
+  archived conversations. The action also works on a nested parent. It excludes
+  actual lane rows and leaves grandchildren attached to their immediate parents.
+
+For example, if Design review has Implementation as a successor, and
+Implementation has Tests as a successor, detaching all successors of Design
+review moves Implementation to the main list. Tests stays under Implementation.
+
+Both actions preserve the title, transcript, session, running work, and existing
+project, favorites, archive, and triage values. Current filters still apply:
+an archived successor stays archived, so it does not appear in the active list.
+The move does not restart the agent or undo a fork. Normal background work and
+idle settling can still change its status later. Read-only copies cannot move.
+
+After moving a successor, open its header's **⋯ → About this conversation** to
+see **Continued from** and the original source's title. This history appears even
+when no summary is available. The title snapshot stays readable if the source
+is renamed or removed; it links to the source while that source still exists.
 
 ### The header and status line
 
@@ -1044,7 +1080,7 @@ button takes you to the conversation.
 
 ### Starting fresh
 
-`--fresh` starts a clean conversation that takes only the source's project, cwd, model and effort, not its context. No handoff document is authored, no summary is generated, the source transcript is never read, and the successor has no parent link (no `continues ← #<id>`). The focus is delivered verbatim as the successor's first message:
+`--fresh` starts a clean conversation that takes only the source's project, cwd, model and effort, not its context. No handoff document is authored, no summary is generated, the source transcript is never read, and the successor has no parent link (no **Continued from** caption). The focus is delivered verbatim as the successor's first message:
 
 ```bash
 pan handoff self --fresh build a new Dwarf Fortress fort

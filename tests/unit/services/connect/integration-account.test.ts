@@ -857,7 +857,9 @@ describe('Slack beside Linear (PAN-6141 WI-7)', () => {
     expect(t.db.prepare('SELECT provider, workspace_id FROM integration_installs').all()).toEqual([{ provider: 'slack', workspace_id: 'T1' }]);
     expect((await t.internal(INTERNAL.integrationRemoved, { provider: 'slack', workspaceId: 'T1' })).status).toBe(200);
     expect(t.db.prepare('SELECT * FROM integration_installs').all()).toEqual([]);
-    expect((await t.internal(INTERNAL.integrationRemoved, { provider: 'teams', workspaceId: 'T1' })).status).toBe(400);
+    for (const provider of ['teams', 'github']) {
+      expect((await t.internal(INTERNAL.integrationRemoved, { provider, workspaceId: 'T1' })).status).toBe(400);
+    }
     expect((await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash: 'a'.repeat(64), stage: 'new', provider: 'teams' })).status).toBe(400);
   });
 });

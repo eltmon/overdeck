@@ -131,6 +131,31 @@ describe('ensureHerdrBeforeDashboard (PAN-3956 review finding 8)', () => {
     expect(text).not.toContain('until pan install succeeds');
   });
 
+  const MISSING = {
+    session: 'overdeck',
+    binary: { path: null, version: null, action: 'missing' },
+    server: { running: false, reason: "the 'herdr' binary is not installed — run `pan install`" },
+    warnings: [],
+  };
+
+  it('says the dashboard installs a missing Herdr instead of asking for pan install (PAN-6557)', async () => {
+    const lines = captureLog();
+    ensureHerdrMock.mockResolvedValueOnce(MISSING);
+    await ensureHerdrBeforeDashboard({ uid: 501, env: {} });
+    const text = lines.join('\n');
+    expect(text).toContain('Herdr is not installed yet; the dashboard installs it when it starts.');
+    expect(text).not.toContain('pan install');
+  });
+
+  it('keeps the pan install hint when the dashboard will not install Herdr (PAN-6557)', async () => {
+    const lines = captureLog();
+    ensureHerdrMock.mockResolvedValueOnce(MISSING);
+    await ensureHerdrBeforeDashboard({ uid: 501, env: { OVERDECK_DISABLE_DEACON: '1' } });
+    const text = lines.join('\n');
+    expect(text).not.toContain('the dashboard installs it');
+    expect(text).toContain('until pan install succeeds');
+  });
+
   it('never throws, so pan up still starts the dashboard', async () => {
     captureLog();
     ensureHerdrMock.mockRejectedValueOnce(new Error('boom'));

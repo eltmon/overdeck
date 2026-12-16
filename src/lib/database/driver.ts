@@ -21,7 +21,8 @@ export interface SqliteDatabase {
   exec(sql: string): void;
   prepare(sql: string): SqliteStatement;
   pragma(sql: string, options?: { simple?: boolean }): unknown;
-  transaction<TArgs extends unknown[], TResult>(fn: (...args: TArgs) => TResult): (...args: TArgs) => TResult;
+  /** Immediate mode reserves the writer before the first read. Nested calls use the outer transaction's mode. */
+  transaction<TArgs extends unknown[], TResult>(fn: (...args: TArgs) => TResult, mode?: 'deferred' | 'immediate'): (...args: TArgs) => TResult;
   loadExtension(path: string): void;
   close(): void;
 }
@@ -249,10 +250,10 @@ function wrapDatabase(raw: RawDatabase): SqliteDatabase {
       }
       return rows;
     },
-    transaction: <TArgs extends unknown[], TResult>(fn: (...args: TArgs) => TResult) => {
+    transaction: <TArgs extends unknown[], TResult>(fn: (...args: TArgs) => TResult, mode?: 'deferred' | 'immediate') => {
       return (...args: TArgs): TResult => {
         if (transactionDepth === 0) {
-          raw.exec('BEGIN');
+          raw.exec(mode === 'immediate' ? 'BEGIN IMMEDIATE' : 'BEGIN');
           transactionDepth = 1;
           let committed = false;
           try {

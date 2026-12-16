@@ -126,25 +126,28 @@ this turn" send modes, and the context ring. Each appears as soon as the new con
   message until your plan's usage limit resets, using the reset time of any session already stopped
   at the limit.
 
-**The Get set up card** is titled "Get set up" with the subtitle "A few things make Overdeck work
-best. Nothing here stops you from starting." Its rows cover signing in to the coding agent your default
-model runs on (a Claude login for Claude Code, `codex login` for Codex, a provider API key for Pi), the
-coding agent itself (which agents are ready, or install commands for Claude Code, Codex, Pi and OpenCode
-when none is installed), connecting GitHub,
-getting agents ready (shown only when the terminal backend is not tmux), installing a terminal
-helper, and Docker (optional). On Linux, while agent isolation is on, it also has a row each for
-bubblewrap and socat, the agent sandbox's tools, with the exact command to install each; Advanced mode adds a row for reaching the machine remotely when no
-machine is linked and Tailscale is not ready yet. A memory line warns that new agents may wait when free memory is low. **Set up**
-expands a row to the command that fixes it (the card itself runs nothing; `pan install` installs the tools Overdeck needs), and
-**Re-check** re-runs the checks. The card shows at the top of Home while a required check fails or
-no coding agent is installed; a coding agent that is installed but not signed in counts as failing, and
-having none installed is only a note, because Home, projects and terminals work without one. Once every
-required check passes it shrinks to one line at the bottom of Home, with **Re-check**, **Set up
-Anywhere** while no machine is linked, the name of a missing optional tool (such as Docker), and, when
-another coding agent is ready but your default model's is not, a notice such as "Default model needs Claude
-Code"; each has a
-**Set up** button that brings the full card back. There is no Hide button. On every
-other view, a top banner offers the same checklist whenever a required tool is missing.
+**The Get set up card** on Home shows which tools are ready. Click **Set up** on a row to
+install Herdr on macOS or Linux, or to install tmux (the plain terminal helper) or the GitHub CLI
+through Homebrew. When Linux agent isolation is on, the card also installs socat. Each row shows
+progress and updates automatically. If an install fails, the row shows the error, **Try again**,
+and a command you can use instead.
+
+When a row shows a command, it explains why the step needs your input. For example, you choose
+your coding agent and sign in with your own account. If none is installed, the card lists
+commands for Claude Code, Codex, Pi and OpenCode. Docker Desktop asks you to accept its terms,
+and installing bubblewrap for Linux agent isolation needs an administrator password. After a
+manual step, click **Re-check**.
+
+The card stays at the top of Home while a required check fails, including when your coding agent
+needs you to sign in. It also stays visible after an install during this visit so you can see the
+results. Having no coding agent shows the card with a note because you can still use Home,
+projects and plain terminals. The card warns when low memory may delay new agents. Advanced mode
+also offers remote access setup when no machine is linked and Tailscale isn't ready.
+
+Otherwise, a line at the bottom of Home offers **Re-check** and, when needed, **Set up Anywhere**.
+It names a missing tmux or Docker and tells you if your default model needs a different coding
+agent. Click **Set up** beside a missing tool to reopen the card. Other views show a banner
+with commands when a required tool is missing.
 
 ## Work
 

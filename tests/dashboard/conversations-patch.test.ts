@@ -152,3 +152,16 @@ describe('PATCH /api/conversations/:name', () => {
     expect(canReplaceTitle(getConversationByName('ai-conv')!)).toBe(false);
   });
 });
+
+// The operation branch invokes the same persistent door as the real PATCH handler.
+it('moves a successor through the detach operation while preserving rename behavior', async () => {
+  const { detachConversation } = await import('../../src/lib/overdeck/conversation-detach.js');
+  const { createConversation, getConversationByName } = await import('../../src/lib/overdeck/conversations.js');
+  createConversation({ name: 'source', tmuxSession: 'source', cwd: TEST_HOME });
+  createConversation({ name: 'child', tmuxSession: 'child', cwd: TEST_HOME, parentName: 'source' });
+  expect(detachConversation('child', { operation: 'detach' })).toMatchObject({ status: 200, body: { count: 1 } });
+  expect(getConversationByName('child')?.parentConversationId).toBeNull();
+  expect(patchConversationTitle('child', {}).status).toBe(200);
+  expect(patchConversationTitle('child', { title: 'Moved' }).status).toBe(200);
+  expect(getConversationByName('child')?.originalParentLabel).toBe('source');
+});

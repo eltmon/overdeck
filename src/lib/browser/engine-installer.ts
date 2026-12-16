@@ -21,17 +21,19 @@
  * the `followUp` sentence). Every finished job writes the **install record**
  * (`<OVERDECK_HOME>/browser/engine-install.json`), which `pan doctor` reads.
  */
-import { spawn as nodeSpawn } from 'node:child_process';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import type { BrowserEngineInstall, BrowserEngineInstallTrigger } from '@overdeck/contracts';
 
 import { getOverdeckHome } from '../paths.js';
+import { runPiped, setupOutputTracker, type SpawnPiped } from '../piped-run.js';
 import { readBrowserConfig } from './config.js';
 import { type BrowserEngineFailure, type BrowserEngineResolution, defaultEngineDeps, resolveEngine } from './engine.js';
 import { browserSetupCommand } from './preview-browser-host.js';
 import { type BrowserSetupResult, defaultBrowserSetupDeps, runSetup } from './setup.js';
+
+export { setupOutputTracker };
 
 export const INSTALL_TIMEOUT_MS = 15 * 60_000;
 export const AUTO_RETRY_AFTER_FAILURE_MS = 10 * 60_000;
@@ -87,28 +89,6 @@ const AUTOMATIC_TRIGGERS: ReadonlySet<BrowserEngineInstallTrigger> = new Set(['f
 export function parseInstallProgress(line: string): number | null {
   const match = /(\d{1,3})% of /.exec(line);
   return match ? Math.min(100, Number(match[1])) : null;
-}
-
-const ANSI_COLOUR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
-
-/**
- * Tracks a setup run's output for its failure message: Playwright's first `Error:` line (the root
- * cause, such as `Error: connect ECONNREFUSED`), else the last non-empty line. Colour codes are
- * stripped. `line` answers the cleaned text, or null for a blank line.
- */
-export function setupOutputTracker(): { readonly line: (raw: string) => string | null; readonly failure: () => string } {
-  let firstError = '';
-  let lastLine = '';
-  return {
-    line: (raw) => {
-      const text = raw.replace(ANSI_COLOUR, '').trim();
-      if (text === '') return null;
-      lastLine = text;
-      if (firstError === '' && text.startsWith('Error: ')) firstError = text;
-      return text;
-    },
-    failure: () => firstError || lastLine,
-  };
 }
 
 /** The `engine_installing` failure an operation answers while a job runs. */
@@ -229,12 +209,6 @@ export function createEngineInstaller(deps: EngineInstallerDeps): BrowserEngineI
   };
 }
 
-type SpawnSetupChild = (
-  command: string,
-  args: string[],
-  options: { stdio: ['ignore', 'pipe', 'pipe'] },
-) => Pick<ReturnType<typeof nodeSpawn>, 'stdout' | 'stderr' | 'once' | 'kill'>;
-
 /**
  * A setup `run` that pipes the child's output to `onLine`, line by line (NFR-1: async spawn
  * only). The child inherits `process.env` unchanged (NFR-2): under the desktop app that carries
@@ -244,50 +218,9 @@ type SpawnSetupChild = (
 export function pipedSetupRun(
   onLine: (line: string) => void,
   timeoutMs: number = INSTALL_TIMEOUT_MS,
-  spawn: SpawnSetupChild = nodeSpawn,
+  spawn?: SpawnPiped,
 ): (command: string, args: readonly string[]) => Promise<number> {
-  return (command, args) =>
-    new Promise<number>((resolve) => {
-      let settled = false;
-      const finish = (code: number) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve(code);
-      };
-      let child: ReturnType<SpawnSetupChild>;
-      try {
-        child = spawn(command, [...args], { stdio: ['ignore', 'pipe', 'pipe'] });
-      } catch (error) {
-        onLine(error instanceof Error ? error.message : String(error));
-        resolve(1);
-        return;
-      }
-      const timer = setTimeout(() => {
-        child.kill('SIGKILL');
-        onLine(TIMEOUT_LINE);
-        finish(1);
-      }, timeoutMs);
-      for (const stream of [child.stdout, child.stderr]) {
-        if (!stream) continue;
-        let pending = '';
-        stream.on('data', (chunk: Buffer | string) => {
-          pending += chunk.toString();
-          const lines = pending.split(/\r\n|\r|\n/);
-          pending = lines.pop() ?? '';
-          for (const line of lines) onLine(line);
-        });
-        stream.on('end', () => {
-          if (pending !== '') onLine(pending);
-          pending = '';
-        });
-      }
-      child.once('error', (error: Error) => {
-        onLine(error.message);
-        finish(1);
-      });
-      child.once('close', (code: number | null) => finish(code ?? 1));
-    });
+  return (command, args) => runPiped(command, args, { onLine, timeoutMs, timeoutLine: TIMEOUT_LINE, spawn });
 }
 
 /** `<OVERDECK_HOME>/browser/engine-install.json`. */

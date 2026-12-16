@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse as parseToml } from '@iarna/toml';
 import { initCodexHome } from '../../runtimes/codex.js';
-import { codexBranchPushSandbox, codexLaunchPermissions, type CodexPermissionMode } from '../../agent-isolation/codex.js';
+import { codexBranchPushSandbox, codexLaunchPermissions, codexWorkerCommitSandbox, type CodexPermissionMode } from '../../agent-isolation/codex.js';
 import { readCodexThreadPermissions } from '../thread-permissions.js';
 
 let base: string;
@@ -129,5 +129,33 @@ describe('codexBranchPushSandbox (PAN-5567)', () => {
     expect(config.sandbox_workspace_write).toMatchObject({ network_access: true, writable_roots: expect.arrayContaining([gitDir]) });
     // The table sits after the top-level keys, so they still parse as top-level.
     expect(config).toMatchObject({ approval_policy: 'on-request', sandbox_mode: 'workspace-write', approvals_reviewer: 'auto_review' });
+  });
+});
+
+describe('codexWorkerCommitSandbox (PAN-6595)', () => {
+  it('grants only local commit roots from the checkout, its subdirectory or its polyrepo parent', () => {
+    const { workspace, gitDir, commonDir } = linkedWorktree();
+    const subdir = join(workspace, 'src', 'lib');
+    mkdirSync(subdir, { recursive: true });
+    for (const cwd of [workspace, subdir, join(base, 'repo', 'workspaces')]) {
+      expect(codexWorkerCommitSandbox('workspace-write', cwd)).toEqual({
+        networkAccess: false,
+        writableRoots: [gitDir, join(commonDir, 'objects'), join(commonDir, 'refs'), join(commonDir, 'logs')],
+      });
+    }
+  });
+
+  it('stops at a standalone repository even inside a linked worktree', () => {
+    const { workspace } = linkedWorktree();
+    for (const repo of [join(base, 'plain'), join(workspace, 'nested')]) {
+      mkdirSync(join(repo, '.git'), { recursive: true });
+      mkdirSync(join(repo, 'src'));
+      expect(codexWorkerCommitSandbox('workspace-write', repo)).toBeUndefined();
+      expect(codexWorkerCommitSandbox('workspace-write', join(repo, 'src'))).toBeUndefined();
+    }
+  });
+
+  it.each(['read-only', 'danger-full-access'] as const)('does not alter %s', mode => {
+    expect(codexWorkerCommitSandbox(mode, linkedWorktree().workspace)).toBeUndefined();
   });
 });

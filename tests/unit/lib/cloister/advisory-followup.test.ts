@@ -105,6 +105,16 @@ describe('fileAdvisoryFollowups', () => {
     expect(again.fetchFacts).not.toHaveBeenCalled();
   });
 
+  it.each(['feedback.held', 'feedback.undelivered'] as const)('explains reply-only settlement for %s despite a later commit', async type => {
+    const unseen = candidate(900, [thread(11, 'src/a.ts')], { type }, { agentId: undefined, stage: 'approved' });
+    const deps = harness([unseen, MERGED], {
+      fetchFacts: async () => ({ commits: [{ sha: 's', authoredAt: LATER, files: ['src/a.ts'] }], repliedThreadIds: [] }),
+    });
+    await fileAdvisoryFollowups('PAN-1', WS, deps);
+    expect(createdBody(deps)).toContain('Only a reply');
+    expect(createdBody(deps)).not.toContain('no later commit');
+  });
+
   it('files nothing when every thread is settled, and never re-reads the forge for it', async () => {
     const journal = [candidate(900, [thread(11, 'src/a.ts'), thread(12, 'src/b.ts')]), MERGED];
     const deps = harness(journal, {

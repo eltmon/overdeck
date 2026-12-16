@@ -42,6 +42,9 @@ import { IntegrationInstalls, setIntegrationInstalls } from './integration-insta
 import { IntegrationLedgerStore, setIntegrationLedger } from './integration-ledger.js';
 import { IntegrationTokens, setIntegrationTokens } from './integration-tokens.js';
 import { type LinearConversationRelay, startLinearConversationRelay } from './linear-conversation-relay.js';
+import { setGitHubMirror } from './factory-github.js';
+import { GitHubDelegationStore, setGitHubDelegations } from './github-delegations.js';
+import { type GitHubMirror, startGitHubMirror } from './github-mirror-service.js';
 import { LinearMirrorLedger } from './linear-mirror-ledger.js';
 import { type LinearMirror, startLinearMirror } from './linear-mirror-service.js';
 import { LinearSessionStore, setLinearSessions } from './linear-sessions.js';
@@ -76,6 +79,7 @@ let integrationTokens: IntegrationTokens | null = null;
 let integrationIntake: IntegrationIntake | null = null;
 let linearSessions: LinearSessionStore | null = null;
 let unregisterLinearHandler: (() => void) | null = null;
+let githubMirror: GitHubMirror | null = null;
 let linearMirror: LinearMirror | null = null;
 let linearRelay: LinearConversationRelay | null = null;
 let reconcileTimer: NodeJS.Timeout | null = null;
@@ -160,6 +164,14 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
   // PAN-6528 D-2: one ledger store, shared with the management routes through the accessor.
   const integrationLedger = new IntegrationLedgerStore();
   setIntegrationLedger(integrationLedger);
+  // GitHub App deliveries use the local signed webhook, even when signed out of overdeck.ai.
+  const githubDelegations = new GitHubDelegationStore();
+  setGitHubDelegations(githubDelegations);
+  githubMirror = startGitHubMirror({
+    store: githubDelegations,
+    dashboardUrl: process.env['DASHBOARD_URL'] ?? `http://localhost:${dashboardPort()}`,
+  });
+  setGitHubMirror(githubMirror);
   integrationIntake = new IntegrationIntake(directory, {
     keyPair: ensureMachineKey,
     environmentId: async () => (await ensureEnvironmentIdentity()).environmentId,
@@ -293,6 +305,10 @@ export function stopAnywhere(): void {
   integrationIntake?.stop();
   integrationIntake = null;
   setIntegrationLedger(null);
+  githubMirror?.stop();
+  githubMirror = null;
+  setGitHubMirror(null);
+  setGitHubDelegations(null);
   linearMirror?.stop();
   linearMirror = null;
   linearRelay?.stop();

@@ -1209,7 +1209,9 @@ door that does not exist; a real record read door would be a separate change.
   file. It adopts a candidate only after a lineage check finds a shared entry uuid with
   the current file. It never adopts a /clear session, a session in another project dir,
   or a session another conversation owns (`src/lib/overdeck/conversation-fork-adoption.ts`).
-  `setConversationClaudeSessionId` is the one write door: it makes the id current
+  `setConversationClaudeSessionId` uses `BEGIN IMMEDIATE` to reserve the SQLite writer
+  before reading the current locator. This keeps a concurrent dashboard write from
+  invalidating the read during session rotation. It makes the id current
   without duplicating a locator row (the cost ledger sums every row) and notifies the
   live stream, so an open Conversation tab switches to the new transcript with a reset
   snapshot. Resume launches `--resume <current locator>`. Stop still matches the process
@@ -1569,7 +1571,7 @@ and tells a dead dashboard from a starved one.
   the spawn, not from when `pan restart` finished its own health wait. A first healthy
   answer does not end this hold, because the successor's boot work starts
   after it. Second, while host CPU is saturated (`assessCpuPressure`, the same
-  `resources.governor_cpu_psi_hold_avg60` threshold the lane door uses), the
+  `resources.governor_cpu_psi_hold_avg60` threshold the lane warning uses), the
   watchdog logs the dashboard as starved and waits until the timeout streak
   has lasted `OVERDECK_SUPERVISOR_STARVED_MAX_MS` (15 min). A pressure reading
   that fails counts as not saturated.
@@ -2330,7 +2332,9 @@ is replaced. The transcript link is appended with the async `appendSessionIdToHi
 
 ## Activity feed
 
-The feed renders on the **Feed** tab of `/activity` (PAN-5293). `ActivityPanel`
+The feed renders in the desktop frame's right activity panel and on the **Feed** tab of `/activity`. The top bar's History button and the `]` shortcut outside editing toggle the frame panel on every desktop route, including Command Deck, backlog and God View. `DesktopApp` persists open state under `overdeck.ui.sessionFeedSidebarOpen` (missing or invalid means open). `RightColumn` (`components/frame/RightColumn.tsx`) persists width under `overdeck.ui.sessionFeedSidebarWidth`, starting at 320 px and clamping left-edge drag to 240–640 px. Below 900 px it renders a right overlay drawer within the viewport; its overlay or feed close button dismisses it. Feed entry navigation leaves it open. The `/activity` page remains available, and both feed hosts may be open together.
+
+`ActivityPanel`
 (`components/ActivityPanel.tsx`) shows Feed first and selects it by default; the
 last stream choice persists in `localStorage` key `overdeck.ui.activityStream`.
 Feed is the only stream unless experimental features are on. Then the Activity
@@ -2354,8 +2358,7 @@ same agent-request card (`components/chat/PendingAgentRequestCard.tsx`)
 pins to the top of the owner's `ConversationPanel` (PAN-5541 WI-6). Project
 and Global show one merged feed with three tabs: All, Chats and Activity. The
 Git, Files and Comments tabs are gone because no source ever wrote rows for
-them; a stored hidden tab falls back to All. The Command Deck has no feed
-column, and the top bar has no feed toggle.
+them; a stored hidden tab falls back to All. `RightColumn` embeds the same `SessionFeedSidebar` with its own header and close button. Both hosts use `isRealProjectKey` and `useProjectScope` to pass the selected project's issue and conversation sets. Null, No project and All projects hide Project; selecting a feed entry uses the existing navigation path without closing the panel.
 
 **Issue titles in notifications (PAN-6118).** The event store stamps the
 issue title into `activity.entry` `message` and `activity.tts` `utterance` at
@@ -3268,7 +3271,17 @@ User docs: `features/usage.mdx`.
   OAuth usage, ChatGPT wham usage, `readPool()`), each with its own 10 s timeout,
   backoff (30 s × 2ⁿ⁻¹ up to 15 min, never shorter than `Retry-After`) and
   `usage.refresh_minutes` schedule, and pauses upstream polls while idle (no
-  client interest for 30 min, no running agent, no active conversation). Parsers
+  client interest for 30 min, no running agent, no active conversation). A 429
+  holds the unit's `retryNotBefore` (`plan-usage-records.ts`) for its whole
+  backoff — `UnitOutcome.throttled`, set only on an actual HTTP 429 — so
+  `markPlanUsageDue` and a manual refresh cannot read it sooner than that
+  (PAN-6606); every other failure keeps only `Retry-After` as the hard floor,
+  so a saved key, source edit or access change still reads at once. Manual
+  refresh (`refreshPlanUsage({ manual: true })`) enforces this failure backoff
+  on every unit, native `claude`/`codex`/`pool` included, not only the S2
+  `collector:`/`hub:`/`http:` units below. This per-unit state is process-local
+  and in memory only: it is lost, and every unit reads at once, across a
+  dashboard restart. Parsers
   live in `src/lib/plan-usage/` (`claude.ts`, `codex.ts`); the pool reader uses
   the same parsers. After each pool read the service applies reset-first routing
   to that same reading (`applyPoolRouting`) and stores it (`setPoolSnapshot`),
@@ -3307,11 +3320,28 @@ User docs: `features/usage.mdx`.
   app-server host writes each `account/rateLimits/updated` to
   `codex-<agentId>.json`. The service ingests fresh drops (under 15 min old) on
   every tick and also merges live Codex rollout `token_count.rate_limits`
-  (scanned at most once a minute). After each Claude OAuth read it writes the
-  raw body to `~/.overdeck/cache/plan-usage/claude-native.json`, and to
-  `claude-native.ttl` its refresh interval plus 60 s; `statusline.sh` reads the
-  body instead of polling Anthropic for that long. Per-agent Codex drops older
-  than 15 min are deleted.
+  (scanned at most once a minute). After each successful Claude OAuth read
+  only — a failed read never overwrites it — the service writes the raw body
+  to `~/.overdeck/cache/plan-usage/claude-native.json`, and to
+  `claude-native.ttl` its refresh interval plus 60 s. `statusline.sh` (PAN-6606)
+  reads only `claude-native.json`, at any age, labeling it `(stale)` past 15
+  minutes; `claude-native.ttl` is compatibility data the server still writes
+  for an older installed script and the current one no longer consumes. The
+  script makes no usage request of any kind — stdin windows (zero included)
+  take precedence over the cache, with an independently absent window left
+  absent — so it is never a source of upstream request volume. Per-agent Codex
+  drops older than 15 min are deleted.
+- **Pool-account cooldowns (PAN-6606).** `src/lib/cliproxy-pool.ts` keeps two
+  process-local, in-memory maps, never persisted or shared across processes:
+  one per account (keyed by normalized management base URL, provider, name
+  and `authIndex`), one per management-listing target (base URL only). A 429
+  on an account's usage read, or on that target's `GET auth-files`, records a
+  30 s-doubling-to-900-s deadline honoring a longer `Retry-After`; every
+  `readPool`/`listPoolAccounts` caller skips the request until it clears and
+  gets back the account's stored fixed error, never a fabricated fresh
+  reading. This is a different scope from the unit floors above: one account
+  going into cooldown never holds back another account or the whole pool, and
+  neither cooldown map survives a dashboard or process restart.
 - **Fixture mode.** With `OVERDECK_PLAN_USAGE_FIXTURE=<absolute path>` the
   service publishes that snapshot file (decoded with the contracts schema,
   source `fixture`) and makes no upstream call, also in a peer dashboard
@@ -3562,6 +3592,25 @@ root pads `env(safe-area-inset-top)`.
 - **Width.** 264 px by default. Dragging the right edge resizes it between 240
   and 640 px. The width persists in `localStorage` key
   `overdeck.ui.leftColumnWidth`.
+- **Navigation height.** Drag the top divider to resize the navigation menu
+  and New conversation button together. They scroll below the fixed project
+  switcher. `overdeck.ui.leftColumnTopHeight` stores a maximum height in pixels,
+  from 40 px up to the content's natural height. Reaching that height clears
+  the key. The lists keep at least 160 px when the window shrinks.
+- **Conversation list height.** Drag the divider between Conversations and
+  Issues to set `overdeck.ui.leftColumnListsSplit` to 15–85% of the lists area.
+  Issues and Workspaces share a separate scrolling pane. By default,
+  Conversations takes its natural height up to 60% of the area, plus any
+  space the lower pane leaves unused. A `ResizeObserver` measures the lower
+  pane's content so collapsing Issues frees space for Conversations.
+- **Controls.** Both horizontal dividers save their positions in
+  `localStorage`. Double-click either divider to clear its key and restore
+  its default. With the divider focused, the Up and Down arrow keys move it
+  by 16 px for navigation or 5 percentage points for Conversations.
+  Project and No project decks show both dividers. All projects shows only
+  the top divider and gives Conversations the full lists area. The collapsed
+  rail, drawer and initial view with no selection hide both dividers.
+  A hidden divider ignores its saved position.
 - **Collapsed.** `[` (shortcut `frame.collapse`) toggles a 48 px strip: the
   project mark (opens the switcher menu), nav icons with titles, a `+` New
   conversation icon and the footer icons, with no lists. The state persists in
@@ -3658,9 +3707,9 @@ Top to bottom:
    whether this is a source checkout), **Rebuild** (source checkout only), the
    freshness indicator, and `?` for the shortcuts sheet.
 
-Conversations, Issues and Workspaces share one scroll area. With no project
-selected, that area shows "Pick a project to see its conversations and issues"
-instead. In the collapsed strip it is not rendered.
+Conversations scrolls separately from Issues and Workspaces. With no project
+selected, the lists area shows "Pick a project to see its conversations and
+issues" instead. The collapsed strip hides the lists.
 
 ### Deck controller modules
 
@@ -3708,25 +3757,33 @@ design brief with the measured slot widths is
 
 ### openInDeck
 
-`openInDeck(target)` is the one door into the deck. `App.tsx` implements it,
-because it holds the route state, and provides it through
-`DeckNavigationProvider`. The caller first opens or focuses the Stage pane
-through `panesStore` (`openConversationTab`, `openIssueTabIn`,
-`openSessionPaneIn`, `openTerminalTabIn`). `openInDeck` then only switches the
-project, shows the deck and writes the URL.
+`App/useDeckHistory.ts` owns `openInDeck(target)`, exposed through
+`DeckNavigationProvider`. Callers choose a pane through `panesStore`, then
+open its deck. `lib/deckHistory.ts` writes the final destination once;
+`CommandDeck` mirrors selection without a competing URL-sync effect.
 
-`deckNavigationActions(state, target)` decides the steps:
+- **push:** explicit conversation, project, issue or pane visits add an entry.
+  Re-selecting the same deck, pane and view mode adds none.
+- **replace:** hydration, alias normalization, automatic selection and pane
+  closure repair the current entry without adding a visit.
+- **restore:** popstate and deep-link application suppress navigation writes.
+  The synchronous mode scope restores its previous value in `finally`.
 
-1. If the target's project is not the selected project: `select-project`
-   first. It does not reset the pane to Home, because the caller chose it.
-2. Off the deck (`activeTab !== 'command-deck'`): `show-deck`, then the
-   target's route: `/conv/<routeKey>` for a conversation,
-   `/command-deck/<project>/<issue>` for an issue, `/command-deck/<project>`
-   for a project.
-3. On the deck: a conversation still writes its route, so re-clicking the open
-   conversation resyncs the `/conv` URL. An issue or a project does nothing
-   more, because `CommandDeck`'s selection URL-sync effect writes the cockpit
-   URL.
+The local `history.state.overdeckDeck` locator stores version 1, deck key,
+pane ID, optional view mode and path, preserving unrelated state keys.
+Different panes can share a project URL and still have separate visits. On Back,
+Forward or reload, a valid locator wins over asynchronous route lookup. `revealDeckPane` makes the saved pane visible in the current split;
+history does not restore old split geometry. A missing pane falls back to Home,
+then an existing pane or an empty deck, replacing the entry without reopening
+browser resources. Entries without a locator use URL restoration.
+
+Conversation creation caches its returned ID/name mapping before opening its pane.
+Creation and palette opens suppress intermediate pane changes, then commit the
+final destination once. Split close controls skip pointer and keyboard activation,
+so closing an unfocused region cannot insert a visit. Only initial pane hydration
+annotates an existing entry; a new pane never overwrites the outgoing empty deck.
+Cockpit project aliases are replaced after resolution, and stale reveal targets
+leave the current split untouched.
 
 ### One owner per subscription, poll and shortcut
 
@@ -4161,6 +4218,17 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
 - **Prerequisite catalog.** `GET /api/prerequisites` reuses the host-tool
   catalog for 5 minutes, single-flight; `?refresh=1` (the setup banner's and
   the Get set up card's Re-check) bypasses and replaces it.
+- **Setup installs.** The dashboard startup check and Home share one in-memory
+  installer (`services/setup-installs.ts`). `GET /api/prereqs/installs` reports
+  each target's block reason, if any, and job state (`idle`, `running`,
+  `succeeded` or `failed`). The admin-only `POST /api/prereqs/installs/:target`
+  starts a job for `herdr`, `tmux`, `gh` or `socat` or returns its running job
+  (202). A blocked target returns 409 and an unknown one returns 400.
+  Home checks status every two seconds while a job runs. On success or failure,
+  the server clears the host tools cache (`refreshHostTools`), first-run check
+  memo (`resetFirstRunCheckMemo`) and prerequisite catalog
+  (`invalidatePrerequisiteCatalog`). Home then fetches `GET /api/prerequisites`
+  again so the rows reflect the tools the server can use.
 - **Spawn counts.** `services/child-spawn-counter.ts` counts every async
   spawn by source (`git`, `gh`, `glab`, `other`) on the `child_process`
   diagnostics channel. Each 60 s event-loop sample carries the window's counts
@@ -4239,10 +4307,9 @@ Pipeline row scanned the whole store, and long lists mounted every row. PRD:
   header and item rows; the Pipeline keeps its phase headers sticky with a
   `rangeExtractor` that always includes the header of the phase at
   `rangeStart`, and Kanban columns over 25 cards keep the dragged card in
-  range. A list that grows with its content and scrolls inside a shared
-  ancestor (`ConversationList` in the left column) passes
-  `findScrollParent(list)` as the scroll element and the list itself as
-  `getListElement`, so offsets are measured from the list's own top.
+  range. For `ConversationList`, `findScrollParent(list)` finds the
+  Conversations pane. Its header and controls scroll with the rows, so
+  `getListElement` returns the list itself to measure offsets from its top.
   Virtualized today: the Kanban all, backlog and canceled lists, flat Kanban
   columns over 25 cards, the Pipeline, the ActivityPanel streams and the
   ConversationList. Since PAN-6485 an expanded group's nested child and lane

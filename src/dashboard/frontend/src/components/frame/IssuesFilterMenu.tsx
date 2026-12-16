@@ -44,7 +44,9 @@ export function IssuesFilterMenu({ filter, onFilterChange }: IssuesFilterMenuPro
             aria-label="Filter issues"
             onClose={() => setOpen(false)}
             returnFocusRef={triggerRef}
-            className="absolute right-0 top-full z-[1000] mt-1 w-[180px]"
+            anchorRef={triggerRef}
+            anchorSide="bottom-end"
+            className="fixed z-[1000] w-[180px]"
           >
             {(Object.keys(FILTER_LABELS) as TreeSessionFilter[]).map((value) => (
               <MenuItemButton

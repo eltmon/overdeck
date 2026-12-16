@@ -499,7 +499,10 @@ describe('GET /api/anywhere/integrations/:provider/:workspaceId/members (PAN-652
     const unknown = await call('GET', '/api/anywhere/integrations/linear/ws-missing/members');
     expect(unknown.status).toBe(404);
     expect(unknown.json.code).toBe('unknown_install');
-    expect((await call('GET', '/api/anywhere/integrations/github/ws-1/members')).status).toBe(400);
+    const github = await call('GET', '/api/anywhere/integrations/github/ws-1/members');
+    expect(github.status).toBe(404);
+    expect(github.json.code).toBe('unknown_install');
+    expect((await call('GET', '/api/anywhere/integrations/invalid-provider/ws-1/members')).status).toBe(400);
     expect((await call('GET', '/api/anywhere/integrations/linear/bad%20id/members')).status).toBe(400);
     expect(tokenFrames()).toHaveLength(0);
   });

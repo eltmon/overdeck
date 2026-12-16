@@ -41,7 +41,7 @@ export type PipelineJournalEntryType =
   | 'review.verdict-deferred' | 'review.verdict-replay-gave-up'
   | 'review.stalled' | 'review.stall-escalated' | 'review.dispatch-failed' | 'review.resume-declined'
   | 'review.approval-carried' | 'review.stale-approval-rerequested' | 'review.skipped-merged'
-  | 'uat.verdict' | 'feedback.delivered' | 'feedback.skipped'
+  | 'uat.verdict' | 'feedback.delivered' | 'feedback.skipped' | 'feedback.held'
   | 'feedback.undelivered' | 'feedback.followup_filed' | 'feedback.followup_failed'
   | 'merge.attempted' | 'merge.completed' | 'merge.failed'
   | 'strike.landed'
@@ -239,11 +239,13 @@ export function isHousekeepingEntry(entry: Pick<PipelineJournalEntry, 'type'>): 
 
 /**
  * PAN-6144: a pipeline step, as the last-step readers mean it. `stack.*`
- * housekeeping and `planning.finalized` (a planner fact written at finalize)
- * are journaled beside the pipeline and never end or replace a step.
+ * housekeeping, `planning.finalized` (a planner fact written at finalize) and
+ * `feedback.held` (PAN-6464: CodeRabbit feedback queued while a run is in
+ * flight, not a step the run took) are journaled beside the pipeline and
+ * never end or replace a step.
  */
 export function isPipelineStepEntry(entry: Pick<PipelineJournalEntry, 'type'>): boolean {
-  return !isHousekeepingEntry(entry) && entry.type !== 'planning.finalized';
+  return !isHousekeepingEntry(entry) && entry.type !== 'planning.finalized' && entry.type !== 'feedback.held';
 }
 
 /** The last entry that is a pipeline step (non-step entries skipped), or null. */
@@ -252,6 +254,27 @@ export function lastPipelineStep(entries: readonly PipelineJournalEntry[]): Pipe
     if (isPipelineStepEntry(entries[index])) return entries[index];
   }
   return null;
+}
+
+// A quick review may start well after verification.passed and has no dispatch
+// row. Only a terminal run event closes it. Feedback and CI reports are independent.
+const RUN_IN_FLIGHT_TYPES = new Set<PipelineJournalEntryType>([
+  'review.requested', 'verification.started', 'verification.passed',
+  'review.dispatched', 'review.redispatched', 'review.verdict-deferred', 'review.stalled',
+]);
+const RUN_ENDED_TYPES = new Set<PipelineJournalEntryType>([
+  'verification.failed', 'verification.refused', 'verification.deferred', 'review.verdict',
+  'review.halted', 'review.aborted', 'review.dispatch-failed', 'review.resume-declined',
+  'review.synthesis-gave-up', 'review.verdict-replay-gave-up', 'review.approval-carried',
+  'review.skipped-merged', 'merge.completed',
+]);
+
+export function pipelineRunInFlight(entries: readonly PipelineJournalEntry[], reviewDispatchedAt?: string): boolean {
+  const last = entries.findLast(entry => entry.data?.via !== 'ci'
+    && (RUN_IN_FLIGHT_TYPES.has(entry.type) || RUN_ENDED_TYPES.has(entry.type)));
+  if (last && RUN_IN_FLIGHT_TYPES.has(last.type)) return true;
+  // The quick reviewer can have a newer dispatch than the last recorded outcome.
+  return !!reviewDispatchedAt && (!last || !(Date.parse(last.at) >= Date.parse(reviewDispatchedAt)));
 }
 
 /** Why a reclaim stopped containers. An entry without `reason` predates PAN-5250 and is a memory reclaim. */

@@ -1,4 +1,4 @@
-import { Menu, Moon, Search, Sun } from 'lucide-react';
+import { History, Menu, Moon, Search, Sun } from 'lucide-react';
 import { DeaconFrozenChip, DeaconPauseToggle } from '../components/DeaconPauseToggle';
 import { NewBuildBanner } from '../components/NewBuildBanner';
 import { LowCostModePill } from '../components/LowCostModePill';
@@ -37,6 +37,8 @@ import { CliproxyDownBanner, DegradedModeHost, MissingTrackerKeysBanner } from '
 interface AppChromeProps {
   activeTab: Tab;
   selectedProjectKey: string | null;
+  isSessionFeedSidebarOpen: boolean;
+  onToggleSessionFeedSidebar: () => void;
   /** Open the command palette (the top bar's search box, PAN-5292 E-D15). */
   onPaletteOpen: () => void;
   onOpenSettings: () => void;
@@ -49,6 +51,8 @@ interface AppChromeProps {
 export function AppChrome({
   activeTab,
   selectedProjectKey,
+  isSessionFeedSidebarOpen,
+  onToggleSessionFeedSidebar,
   onPaletteOpen,
   onOpenSettings,
   onProjectCreated,
@@ -161,6 +165,17 @@ export function AppChrome({
             </HealthSection>
           </SystemHealthPill>
           <ThemeToggleButton />
+          <button
+            type="button"
+            onClick={onToggleSessionFeedSidebar}
+            aria-label="Toggle activity feed"
+            aria-pressed={isSessionFeedSidebarOpen}
+            title="Activity Feed (])"
+            data-testid="topbar-activity-feed"
+            className={`rounded-md p-1.5 transition-colors hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring ${isSessionFeedSidebarOpen ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            <History className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
       </div>
     </>

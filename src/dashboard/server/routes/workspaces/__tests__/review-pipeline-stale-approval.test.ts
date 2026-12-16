@@ -102,7 +102,7 @@ describe('requestReviewGuarded — head-bound approval (PAN-4384)', () => {
       approvalStandsAtHead,
     });
 
-    expect(approvalStandsAtHead).toHaveBeenCalledWith('PAN-4317');
+    expect(approvalStandsAtHead).toHaveBeenCalledWith('PAN-4317', {}, { includeUnpushed: false });
     expect(routeMocks.getWorkspaceInfoForIssue).toHaveBeenCalledWith('PAN-4317');
     expect(outcome).toEqual({ kind: 'no-workspace' });
   });
@@ -145,8 +145,38 @@ describe('requestReviewGuarded — head-bound approval (PAN-4384)', () => {
     routeMocks.readApprovalStandsAtHead.mockResolvedValue(false);
     const outcome = await requestReviewGuarded('pan-4317', { source: 'api', derived: approved('green') });
 
-    expect(routeMocks.readApprovalStandsAtHead).toHaveBeenCalledWith('PAN-4317');
+    expect(routeMocks.readApprovalStandsAtHead).toHaveBeenCalledWith('PAN-4317', {}, { includeUnpushed: false });
     expect(outcome).toEqual({ kind: 'no-workspace' });
+  });
+
+  it('starts the pipeline instead of re-queuing tests when the approval is stale and checks are not green (PAN-6527)', async () => {
+    const outcome = await requestReviewGuarded('PAN-4317', {
+      source: 'pan-review-request',
+      derived: approved('pending'),
+      approvalStandsAtHead: async () => false,
+    });
+
+    expect(outcome).toEqual({ kind: 'no-workspace' });
+    expect(routeMocks.spawnRun).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['pan-review-request', true],
+    ['pan-done', true],
+    ['stale-approval', false],
+    ['webhook', false],
+    ['deacon-lite', false],
+    ['conflict-repair', false],
+    ['pan-unpause', false],
+  ] as const)('counts unpushed commits only for pan review request and pan done: %s -> includeUnpushed %s', async (source, includeUnpushed) => {
+    const approvalStandsAtHead = vi.fn(async () => true);
+    await requestReviewGuarded('PAN-4317', {
+      source,
+      derived: approved('green'),
+      approvalStandsAtHead,
+    });
+
+    expect(approvalStandsAtHead).toHaveBeenCalledWith('PAN-4317', {}, { includeUnpushed });
   });
 });
 

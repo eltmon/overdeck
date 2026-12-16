@@ -131,6 +131,14 @@ describe('pan lane start', () => {
     expect(err).toEqual([refused]);
   });
 
+  it('prints the CPU warning of a launch and exits 0 (PAN-6599)', async () => {
+    const { deps, err } = harness({ env: { OVERDECK_CONVERSATION: 'conv-abc' } });
+    const warning = 'CPU is saturated (psi-some-avg60 55 ≥ 50) on the machine this lane runs on; the lane may run slowly.';
+    (deps.fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(json(201, { ...LAUNCHED, warnings: [warning] }));
+    expect(await laneStartCommand({ key: '663', role: 'builder', prompt: 'go', run: 'hotel', wait: false }, deps)).toBe(0);
+    expect(err).toEqual([`warning: ${warning}`]);
+  });
+
   it('waits until the lane leaves starting, and exits 1 with the spawn error when it fails to start', async () => {
     const started = harness({ env: { OVERDECK_CONVERSATION: 'conv-abc' } });
     const fetchStarted = started.deps.fetch as unknown as ReturnType<typeof vi.fn>;

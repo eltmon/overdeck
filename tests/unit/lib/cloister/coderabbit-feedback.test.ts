@@ -22,6 +22,15 @@ import {
   type CodeRabbitThread,
 } from '../../../../src/lib/cloister/coderabbit-ingestion.js';
 
+import type { PipelineJournalEntry } from '../../../../src/lib/cloister/pipeline-journal.js';
+import { messageAgent } from '../../../../src/lib/agents/messaging.js';
+import { resolveIssueFeedbackTarget } from '../../../../src/lib/cloister/feedback-target.js';
+
+vi.mock('../../../../src/lib/agents/messaging.js', () => ({ messageAgent: vi.fn() }));
+vi.mock('../../../../src/lib/cloister/feedback-target.js', () => ({
+  resolveIssueFeedbackTarget: vi.fn(), surfaceIssueFeedbackNeedsYou: vi.fn(),
+}));
+
 const WS = '/projects/overdeck/workspaces/feature-pan-1';
 const EVENT: CodeRabbitReviewEvent = {
   issueId: 'PAN-1', repo: 'eltmon/overdeck', prNumber: 42, reviewId: 900, headRef: 'feature/pan-1',
@@ -41,6 +50,8 @@ function makeDeps(overrides: Partial<CodeRabbitFeedbackDeps> = {}) {
     workspacePathFor: vi.fn(() => WS),
     fetchThreads: vi.fn(async () => THREADS),
     writeFeedback: vi.fn(async () => ({ success: true, filePath: `${WS}/.pan/feedback/003-coderabbit-findings.md` })),
+    approvedAtHead: async () => false,
+    readJournal: () => [],
     alreadyDelivered: vi.fn(() => false),
     recordDelivered: vi.fn(),
     recordUndelivered: vi.fn(),
@@ -57,6 +68,79 @@ beforeEach(() => __resetCodeRabbitRelaysForTests());
 afterEach(() => vi.clearAllMocks());
 
 describe('relayCodeRabbitReview', () => {
+  const passed: PipelineJournalEntry = { issueId: EVENT.issueId, at: new Date().toISOString(), type: 'verification.passed' };
+
+  it('holds one complete record per review during a run without contacting an agent', async () => {
+    const journal = [passed];
+    const deps = makeDeps({
+      readJournal: () => journal,
+      appendEntry: (_path, entry) => {
+        const stamped = { ...entry, at: passed.at };
+        journal.push(stamped);
+        return stamped;
+      },
+    });
+    for (let i = 0; i < 2; i++) {
+      await expect(relayCodeRabbitReview(EVENT, deps)).resolves.toEqual({ kind: 'held', threads: 2 });
+    }
+    expect(journal).toHaveLength(2);
+    expect(journal[1]).toMatchObject({
+      type: 'feedback.held', data: { ...DETAILS, kind: 'coderabbit', dedupKey: codeRabbitDedupKey('PAN-1', 900) },
+    });
+    expect(deps.writeFeedback).not.toHaveBeenCalled();
+    expect(deps.resolveTarget).not.toHaveBeenCalled();
+    expect(deps.deliver).not.toHaveBeenCalled();
+  });
+
+  it('prioritizes approval over verification.passed and never revives or assigns rework', async () => {
+    const deps = makeDeps({
+      readJournal: () => [passed], approvedAtHead: async () => true, resolveTarget: undefined, deliver: undefined,
+    });
+    vi.mocked(resolveIssueFeedbackTarget).mockResolvedValueOnce({ agentId: 'agent-pan-1' });
+    vi.mocked(messageAgent).mockResolvedValueOnce({ delivered: true });
+    await expect(relayCodeRabbitReview(EVENT, deps)).resolves.toMatchObject({ kind: 'delivered' });
+    const opts = vi.mocked(resolveIssueFeedbackTarget).mock.calls[0][1];
+    await expect(opts?.revivePipelinePausedAgent?.('agent-pan-1', 'PAN-1')).resolves.toBe(false);
+    expect(messageAgent).toHaveBeenCalledWith('agent-pan-1', expect.stringContaining('Do not push'), 'coderabbit-feedback',
+      expect.objectContaining({ owesRework: false }));
+    expect(deps.writeFeedback).toHaveBeenCalledWith(expect.objectContaining({
+      markdownBody: expect.stringMatching(/Do not push[\s\S]*leave its thread unanswered[\s\S]*follow-up issue/),
+    }));
+    expect(deps.recordDelivered).toHaveBeenCalledWith(WS, expect.objectContaining({ details: { ...DETAILS, stage: 'approved' } }));
+  });
+
+  it('uses only the newest matching approval when the forge cannot answer', async () => {
+    const verdict = { ...passed, type: 'review.verdict' as const, data: { verdict: 'APPROVED', headSha: 'abcdef1' } };
+    const matching = makeDeps({ readJournal: () => [verdict], approvedAtHead: async () => undefined });
+    await relayCodeRabbitReview({ ...EVENT, headSha: 'abcdef123' }, matching);
+    expect(matching.resolveTarget).toHaveBeenCalledWith('PAN-1', 'approved');
+
+    for (const sha of ['abcdef2', undefined, 'abcdef123']) {
+      const journal: PipelineJournalEntry[] = [verdict];
+      if (sha === 'abcdef123') journal.push({ ...verdict, data: { verdict: 'CHANGES_REQUESTED' } });
+      const deps = makeDeps({
+        readJournal: () => journal,
+        appendEntry: (_path, entry) => {
+          const stamped = { ...entry, at: passed.at };
+          journal.push(stamped);
+          return stamped;
+        },
+        approvedAtHead: async () => { throw new Error('offline'); },
+      });
+      await expect(relayCodeRabbitReview({ ...EVENT, headSha: sha }, deps)).resolves.toMatchObject({ kind: 'held' });
+      expect(deps.resolveTarget).not.toHaveBeenCalled();
+    }
+  });
+
+  it('records undelivered approved feedback without raising Needs-you', async () => {
+    for (const resolveTarget of [async () => ({ reason: 'stopped' }), async () => ({ agentId: 'agent-pan-1' })]) {
+      const deps = makeDeps({ approvedAtHead: async () => true, resolveTarget, deliver: async () => ({ delivered: false }) });
+      await expect(relayCodeRabbitReview(EVENT, deps)).resolves.toMatchObject({ kind: 'undelivered' });
+      expect(deps.recordUndelivered).toHaveBeenCalledWith(WS, expect.objectContaining({ details: { ...DETAILS, stage: 'approved' } }));
+      expect(deps.surfaceNeedsYou).not.toHaveBeenCalled();
+    }
+  });
+
   it('writes every thread to a feedback file and delivers it keyed by the review', async () => {
     const deps = makeDeps();
 
@@ -71,10 +155,10 @@ describe('relayCodeRabbitReview', () => {
       markdownBody: expect.stringContaining('Thread 11 · src/a.ts:7 [Major]: Guard the null case'),
     }));
     const key = codeRabbitDedupKey('PAN-1', 900);
-    expect(deps.deliver).toHaveBeenCalledWith('agent-pan-1', expect.stringContaining('MUST READ'), key);
+    expect(deps.deliver).toHaveBeenCalledWith('agent-pan-1', expect.stringContaining('MUST READ'), key, 'rework');
     expect(deps.recordDelivered).toHaveBeenCalledWith(WS, {
       issueId: 'PAN-1', kind: 'coderabbit', dedupKey: key, agentId: 'agent-pan-1', source: 'coderabbit-feedback',
-      details: DETAILS,
+      details: { ...DETAILS, stage: 'rework' },
     });
     expect(deps.recordUndelivered).not.toHaveBeenCalled();
     expect(deps.surfaceNeedsYou).not.toHaveBeenCalled();
@@ -97,7 +181,7 @@ describe('relayCodeRabbitReview', () => {
       expect(deps.recordUndelivered).toHaveBeenCalledTimes(1);
       expect(deps.recordUndelivered).toHaveBeenCalledWith(WS, {
         issueId: 'PAN-1', kind: 'coderabbit', dedupKey: codeRabbitDedupKey('PAN-1', 900), reason,
-        source: 'coderabbit-feedback', details: DETAILS,
+        source: 'coderabbit-feedback', details: { ...DETAILS, stage: 'rework' },
       });
       expect(deps.surfaceNeedsYou).toHaveBeenCalledTimes(1);
       expect(deps.recordDelivered).not.toHaveBeenCalled();
@@ -182,6 +266,7 @@ describe('buildCodeRabbitFeedbackBody', () => {
     expect(body).toContain('- Thread 12 · src/b.ts: Typo in the log line');
     expect(body).toContain('gh api repos/eltmon/overdeck/pulls/42/comments/<thread id>/replies -f body="<reason>"');
     expect(body).toContain('pan review request PAN-1');
+    expect(body).toContain('Do this before your next `pan review request`');
     expect(body).toContain('If you only replied, you are done.');
     expect(body).toContain('If PR #42 has already merged when you read this');
     expect(body).toContain('after the merge Overdeck files a follow-up issue');
@@ -192,7 +277,7 @@ describe('buildCodeRabbitFeedbackBody', () => {
     const deps = makeDeps();
     await relayCodeRabbitReview(EVENT, deps);
     expect(deps.deliver).toHaveBeenCalledWith(
-      'agent-pan-1', expect.stringContaining('pan review request PAN-1 -m "CodeRabbit <thread ids>:'), expect.any(String),
+      'agent-pan-1', expect.stringContaining('pan review request PAN-1 -m "CodeRabbit <thread ids>:'), expect.any(String), 'rework',
     );
   });
 });

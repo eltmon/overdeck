@@ -133,10 +133,11 @@ test.describe('PAN-5803 restart-recovery dialog', () => {
     await page.addInitScript((id) => localStorage.setItem('overdeck.restartRecovery.seenIncident', id), `reboot:${SNAPSHOT.lostAt}`);
     await page.goto(`${dashboard!.baseUrl}/activity`);
     const dialog = page.getByRole('dialog', { name: 'Resume what was running before the restart?' });
-    const needsTab = page.getByRole('tab', { name: /Needs you/ });
+    const activityFeed = page.getByTestId('activity-feed-tab');
+    const needsTab = activityFeed.getByRole('tab', { name: /Needs you/ });
     await expect(needsTab).toBeVisible({ timeout: 30_000 });
     await needsTab.click();
-    const card = page.getByTestId('backend-restart-card');
+    const card = activityFeed.getByTestId('backend-restart-card');
     await expect(card).toBeVisible({ timeout: 30_000 });
     await expect(card).toContainText('Unclean restart');
     await expect(card).toContainText('4 stopped: Flywheel, Boot resume dialog handoff, Calendar sync rollout, +1');

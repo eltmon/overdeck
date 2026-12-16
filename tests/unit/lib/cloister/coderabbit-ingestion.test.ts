@@ -5,6 +5,8 @@ import { exec } from 'node:child_process';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   fetchCodeRabbitFindings,
+  fetchCodeRabbitHeadStatus,
+  fetchCodeRabbitHeadThreads,
   fetchPullRequestSettlementFacts,
   type CodeRabbitFinding,
   type GhRunner,
@@ -206,5 +208,75 @@ describe('fetchPullRequestSettlementFacts (PAN-5218)', () => {
     }));
     expect(facts.commits).toBeNull();
     expect(facts.repliedThreadIds).toEqual([11]);
+  });
+});
+
+describe('fetchCodeRabbitHeadStatus (PAN-6464)', () => {
+  const statusGh = (body: string): GhRunner => vi.fn(async () => body);
+
+  it('reads pending while CodeRabbit is still reviewing', async () => {
+    const gh = statusGh(JSON.stringify({ state: 'pending', description: 'Review in progress' }));
+    await expect(fetchCodeRabbitHeadStatus('eltmon/overdeck', 'a'.repeat(40), gh)).resolves.toBe('pending');
+  });
+
+  it('reads completed from "Review completed"', async () => {
+    const gh = statusGh(JSON.stringify({ state: 'success', description: 'Review completed' }));
+    await expect(fetchCodeRabbitHeadStatus('eltmon/overdeck', 'a'.repeat(40), gh)).resolves.toBe('completed');
+  });
+
+  it('reads not-reviewed from a rate-limited success', async () => {
+    const gh = statusGh(JSON.stringify({ state: 'success', description: 'Review rate limited' }));
+    await expect(fetchCodeRabbitHeadStatus('eltmon/overdeck', 'a'.repeat(40), gh)).resolves.toBe('not-reviewed');
+  });
+
+  it('reads not-reviewed from a skipped success', async () => {
+    const gh = statusGh(JSON.stringify({ state: 'success', description: 'Review skipped: 153 files exceed the limit of 100' }));
+    await expect(fetchCodeRabbitHeadStatus('eltmon/overdeck', 'a'.repeat(40), gh)).resolves.toBe('not-reviewed');
+  });
+
+  it('reads absent when the head has no CodeRabbit status at all', async () => {
+    const gh = statusGh('');
+    await expect(fetchCodeRabbitHeadStatus('eltmon/overdeck', 'a'.repeat(40), gh)).resolves.toBe('absent');
+  });
+});
+
+describe('fetchCodeRabbitHeadThreads (PAN-6464)', () => {
+  const HEAD = 'a'.repeat(40);
+  const OTHER_HEAD = 'b'.repeat(40);
+
+  it('keeps a top-level CodeRabbit thread on this head, and filters by the jq query', async () => {
+    const gh = vi.fn(async () => JSON.stringify({
+      id: 10, body: 'Unused import.', path: 'src/a.ts', line: 7, html_url: 'https://github.com/x/10',
+    }));
+    const threads = await fetchCodeRabbitHeadThreads('eltmon/overdeck', 42, HEAD, gh);
+    expect(threads).toEqual([{ id: 10, path: 'src/a.ts', line: 7, title: 'Unused import.', url: 'https://github.com/x/10' }]);
+    const call = gh.mock.calls[0][0] as string[];
+    const jq = call[call.indexOf('--jq') + 1];
+    expect(jq).toContain('.user.login == "coderabbitai[bot]"');
+    expect(jq).toContain('.in_reply_to_id == null');
+    expect(jq).toContain(`.original_commit_id == "${HEAD}"`);
+  });
+
+  it('leaves out a reply and another head\'s thread (simulating gh\'s own select)', async () => {
+    const allRows = [
+      { id: 10, in_reply_to_id: null, login: 'coderabbitai[bot]', original_commit_id: HEAD, body: 'A finding.', html_url: 'https://github.com/x/10' },
+      { id: 11, in_reply_to_id: 10, login: 'coderabbitai[bot]', original_commit_id: HEAD, body: 'A reply.', html_url: 'https://github.com/x/11' },
+      { id: 12, in_reply_to_id: null, login: 'coderabbitai[bot]', original_commit_id: OTHER_HEAD, body: 'Another head.', html_url: 'https://github.com/x/12' },
+    ];
+    const gh: GhRunner = vi.fn(async (args: string[]) => {
+      const jq = args[args.indexOf('--jq') + 1];
+      const wantedCommit = /original_commit_id == "([0-9a-f]{40})"/.exec(jq)![1];
+      return allRows
+        .filter((row) => row.login === 'coderabbitai[bot]' && row.in_reply_to_id === null && row.original_commit_id === wantedCommit)
+        .map(({ id, body, html_url }) => JSON.stringify({ id, body, html_url }))
+        .join('\n');
+    });
+    const threads = await fetchCodeRabbitHeadThreads('eltmon/overdeck', 42, HEAD, gh);
+    expect(threads).toEqual([{ id: 10, title: 'A finding.', url: 'https://github.com/x/10' }]);
+  });
+
+  it('rejects when the read fails, leaving the decision to the caller', async () => {
+    const gh: GhRunner = vi.fn(async () => { throw new Error('gh: 502'); });
+    await expect(fetchCodeRabbitHeadThreads('eltmon/overdeck', 42, HEAD, gh)).rejects.toThrow('gh: 502');
   });
 });

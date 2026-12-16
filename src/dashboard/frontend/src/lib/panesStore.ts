@@ -18,6 +18,7 @@ import type { BrowserTabOwner } from '@overdeck/contracts'
 import { create } from 'zustand'
 import { closeBrowserTab, listOwnerTabs } from './browserTabsApi'
 import { ALL_PROJECTS_KEY } from './deckKeys'
+import { currentDeckHistoryMode, publishPaneNavigation } from './deckHistory'
 
 export type WorkspaceId = string
 export type PaneId = string
@@ -395,6 +396,7 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
     // stored panes are kept (and de-duplicated against) instead of replaced.
     if (isHomeless(workspaceId) && !(workspaceId in get().panesByWorkspace)) get().ensureHome(workspaceId)
     touchWorkspace(workspaceId)
+    const previous = get().panesByWorkspace[workspaceId]?.find(p => p.paneId === get().activePaneByWorkspace[workspaceId])
     // Opening a pane that already exists must focus it, never add a duplicate
     // (PAN-1561). Agent panes key on the conversation; issue tabs on the issue;
     // the issue-scoped singleton panes (files/commits/plan/docs) key on
@@ -423,6 +425,7 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
         activePaneByWorkspace: { ...s.activePaneByWorkspace, [workspaceId]: dup.paneId },
       }))
       schedulePersist(workspaceId, existingPanes, dup.paneId)
+      publishPaneNavigation(workspaceId, dup, previous)
       return dup.paneId
     }
     const paneId = generatePaneId()
@@ -445,10 +448,12 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
         activePaneByWorkspace: { ...s.activePaneByWorkspace, [workspaceId]: paneId },
       }
     })
+    publishPaneNavigation(workspaceId, newPane, previous)
     return paneId
   },
 
   closePane: (workspaceId, paneId) => {
+    const previous = get().panesByWorkspace[workspaceId]?.find(p => p.paneId === get().activePaneByWorkspace[workspaceId])
     set((s) => {
       const existing = s.panesByWorkspace[workspaceId]
       if (!existing) return s
@@ -469,9 +474,12 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
         activePaneByWorkspace: withActive(s.activePaneByWorkspace, workspaceId, activeId),
       }
     })
+    const next = get().panesByWorkspace[workspaceId]?.find(p => p.paneId === get().activePaneByWorkspace[workspaceId])
+    publishPaneNavigation(workspaceId, next, previous, currentDeckHistoryMode() === 'restore' ? 'restore' : 'replace')
   },
 
   setActivePane: (workspaceId, paneId) => {
+    const previous = get().panesByWorkspace[workspaceId]?.find(p => p.paneId === get().activePaneByWorkspace[workspaceId])
     touchWorkspace(workspaceId)
     set((s) => {
       const panes = s.panesByWorkspace[workspaceId]
@@ -481,9 +489,12 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
         activePaneByWorkspace: { ...s.activePaneByWorkspace, [workspaceId]: paneId },
       }
     })
+    const next = get().panesByWorkspace[workspaceId]?.find(p => p.paneId === get().activePaneByWorkspace[workspaceId])
+    publishPaneNavigation(workspaceId, next, previous)
   },
 
   updatePane: (workspaceId, paneId, patch) => {
+    const previous = get().panesByWorkspace[workspaceId]?.find(p => p.paneId === get().activePaneByWorkspace[workspaceId])
     set((s) => {
       const existing = s.panesByWorkspace[workspaceId]
       if (!existing || !existing.some((p) => p.paneId === paneId)) return s
@@ -495,6 +506,10 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
       schedulePersist(workspaceId, panes, activeId)
       return { panesByWorkspace: { ...s.panesByWorkspace, [workspaceId]: panes } }
     })
+    if (patch.viewMode !== undefined) {
+      const next = get().panesByWorkspace[workspaceId]?.find(p => p.paneId === get().activePaneByWorkspace[workspaceId])
+      publishPaneNavigation(workspaceId, next, previous)
+    }
   },
 }))
 

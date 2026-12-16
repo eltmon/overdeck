@@ -761,8 +761,9 @@ async function stateOp(body: Record<string, unknown>, ctx: IntegrationHost): Pro
   }
 }
 
+/** A provider this Worker serves (PAN-6141); GitHub delegation runs on the machine and never reaches it. */
 function providerOf(value: unknown): IntegrationProvider {
-  if (typeof value !== 'string' || !(DELEGATION_PROVIDERS as readonly string[]).includes(value)) throw new BadInternal();
+  if (typeof value !== 'string' || !(SERVED_INTEGRATION_PROVIDERS as readonly string[]).includes(value)) throw new BadInternal();
   return value as IntegrationProvider;
 }
 

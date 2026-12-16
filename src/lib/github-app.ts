@@ -283,7 +283,7 @@ export function getAppRateLimit(): Promise<unknown> {
   return githubApi<unknown>('/rate_limit');
 }
 
-async function githubApi<T>(
+export async function githubApi<T>(
   path: string,
   init: RequestInit = {},
   extraHeaders: Record<string, string> = {}
@@ -323,7 +323,7 @@ async function githubApiAllCheckRunPages(path: string): Promise<NonNullable<GitH
   return allRuns;
 }
 
-async function githubApiAllPages<T>(path: string): Promise<T[]> {
+export async function githubApiAllPages<T>(path: string): Promise<T[]> {
   const token = await installationTokenForApiPath(path);
   const allItems: T[] = [];
   let nextPath: string | null = withPerPage(path, 100);

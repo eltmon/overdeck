@@ -1,3 +1,5 @@
+import { revealDeckPane } from '../../lib/revealDeckPane'
+import { withDeckHistoryMode } from '../../lib/deckHistory'
 import { useEffect, useMemo, useCallback, useState, type ReactNode } from 'react'
 import {
   usePanesStore,
@@ -324,17 +326,7 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
   // Selecting a tab focuses its pane. While split: if the pane is already a
   // visible region, focus it; otherwise load it into the focused region (the
   // tab "opens" in that group, editor-style).
-  const handleSelectPane = useCallback(
-    (paneId: string) => {
-      if (layout && leafCount(layout) > 1 && !hasLeaf(layout, paneId)) {
-        const leaves = collectLeafIds(layout)
-        const focus = leaves.includes(activeId) ? activeId : leaves[0]
-        if (focus) setLayout(replaceLeaf(layout, focus, paneId))
-      }
-      setActivePane(deckKey, paneId)
-    },
-    [layout, activeId, deckKey, setActivePane, setLayout],
-  )
+  const handleSelectPane = (paneId: string) => revealDeckPane(deckKey, paneId)
   // PAN-5186: panes opened from inside a pane (explorer files) land in the grid
   // too. A pane outside the split replaces a region other than the opener's.
   // PAN-6445: deck actions read the layout and active pane from the stores at
@@ -643,7 +635,7 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
   // Close one region of the split (the tab itself stays open). Collapsing to a
   // single leaf exits split mode and promotes the survivor to active.
   const closeLeaf = useCallback(
-    (paneId: string) => {
+    (paneId: string) => withDeckHistoryMode('replace', () => {
       if (!layout) return
       const next = removeLeaf(layout, paneId)
       if (next && leafCount(next) > 1) {
@@ -654,7 +646,7 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
         setLayout(null)
         if (survivor) setActivePane(deckKey, survivor)
       }
-    },
+    }),
     [layout, activeId, deckKey, setActivePane, setLayout],
   )
 
@@ -730,13 +722,13 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
   )
 
   // Close every closable tab (HOME/permanent panes stay). Also clears any split.
-  const closeAllPanes = useCallback(() => {
+  const closeAllPanes = useCallback(() => withDeckHistoryMode('replace', () => {
     const all = usePanesStore.getState().panesByWorkspace[deckKey] ?? []
     for (const p of all) {
       if (!p.isPermanent && p.paneType !== 'home') closePane(deckKey, p.paneId)
     }
     setLayout(null)
-  }, [deckKey, closePane, setLayout])
+  }), [deckKey, closePane, setLayout])
 
   // Reverse sync (PAN-1591): when the active tab is a conversation, highlight it
   // in the rail so the deck and the conversation list stay in lockstep.
