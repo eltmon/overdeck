@@ -485,19 +485,15 @@ async function currentRun(request: Request): Promise<JiraDelegationRecord | null
 async function start(request: Request, project: Project): Promise<ActionResult> {
   const { deps, issueId } = request;
   const { inflight } = deps.runtime;
-  // D-11: a start while this record's run is started joins it and launches nothing.
-  const current = await request.store.get(request.key);
-  if (current?.state === 'started') {
-    await openRun(request, 'already_running');
-    return { kind: 'done', outcome: 'attached' };
-  }
   const action = inflight.get(issueId) ? 'running' : await deps.workAgentAction(issueId);
   if (action === 'blocked') {
     await note(request, 'agent_blocked');
     return { kind: 'failed', outcome: 'agent_blocked' };
   }
   if (action === 'running') {
-    // An agent started elsewhere (the dashboard): open a run and join it.
+    // D-11: join the record's started run, or open one for an agent started elsewhere (the
+    // dashboard). Nothing is launched. A started record whose agent is gone falls through and
+    // starts or resumes the agent inside the same run, as factory-github.ts does.
     await openRun(request, 'already_running');
     return { kind: 'done', outcome: 'attached' };
   }

@@ -270,6 +270,8 @@ describe('delegateJira intake (PAN-6508)', () => {
     world.restart();
     expect(await world.deliver(world.siteA, label('WEB-1'))).toEqual({ kind: 'duplicate' });
     expect(world.commands()).toHaveLength(1);
+    // The recorded site-B request survives the restart too.
+    expect(await world.requests()).toEqual([expect.objectContaining({ provider: 'jira', installationId: SITE_B, disposition: 'dashboard' })]);
 
     // A person who is not allowed: recorded once, nothing launched, the record says why.
     world.jiraA.labelled('WEB-2', '600', MALLORY);
@@ -351,6 +353,19 @@ describe('delegateJira intake (PAN-6508)', () => {
 
     await world.launches[0]!.exit(1);
     expect(await world.record(SITE_A)).toMatchObject({ state: 'failed', note: 'start_failed' });
+  });
+
+  it('restarts the agent inside the same run when the record says started but the agent is gone', async () => {
+    world.jiraA.labelled('WEB-1', '500');
+    world.jiraA.commented('WEB-1', '904', '/overdeck start');
+    await world.deliver(world.siteA, label('WEB-1'));
+    await world.launches[0]!.exit(0);
+    const run = await world.record(SITE_A);
+
+    world.agentAction = 'resume';
+    expect(await world.deliver(world.siteA, comment('WEB-1', '904'))).toEqual({ kind: 'done', outcome: 'resumed', issue: 'WEB-1' });
+    expect(world.commands()).toEqual([['start', 'WEB-1', '--plan', 'auto'], ['resume', 'WEB-1']]);
+    expect(await world.record(SITE_A)).toMatchObject({ runId: run!.runId, runStartedAt: run!.runStartedAt, state: 'started', note: 'resuming' });
   });
 
   it('opens a run that joins an agent started from the dashboard, and resumes a stopped agent', async () => {
