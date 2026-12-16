@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-16T01:23:27.917613Z · model: claude-opus-5-5 · open: 831_
+_Last sequenced: 2026-12-16T01:50:53.753376Z · model: claude-opus-5-5 · open: 832_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -392,14 +392,15 @@ _Last sequenced: 2026-12-16T01:23:27.917613Z · model: claude-opus-5-5 · open: 
 | 288 | PAN-6574 | XS | medium | ok |  |  | Linear integration member list returns app users (Linear bot, Overdeck app); filter app and deactivated users from the picker. |
 | 289 | PAN-6619 | S | medium | ok |  |  | Open Linear app installs beyond its owner workspace; verify a second workspace on a suitable machine and independent revocation. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
-| 292 | PAN-6141 | M | medium | ok |  |  | Slack bot: @mention or DM Overdeck to start work; approvals by DM. Its PAN-6146 shared intake is done. |
+| 292 | PAN-6141 | M | medium | ok |  |  | Slack bot merged in PR #6634 (verifying on main); 8 unsettled CodeRabbit findings moved to PAN-6636. |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
 | 293 | PAN-6508 | M | medium | ok |  |  | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
-| 294 | PAN-6601 | L | medium | ok |  | PAN-6141 | Slack machine handler: a mention starts an issue or conversation; the PR and answer return to the thread. |
+| 293 | PAN-6636 | M | medium | ok |  |  | 8 CodeRabbit findings (1 Major) on merged Slack bot PR #6634: failed account registration leaves an active Slack install. |
+| 294 | PAN-6601 | L | medium | ok |  |  | Slack machine handler: a mention starts an issue or conversation; the PR and answer return to the thread. |
 | 294 | PAN-6632 | S | medium | ok |  | PAN-6508 | Add-trigger dialog can't create Jira triggers yet; UI follow-up to PAN-6508, which it is blocked by. Mockup first. |
-| 295 | PAN-6603 | M | medium | ok |  | PAN-6141, PAN-6601 | Slack install, allowlist, channel defaults in Settings and pan integrations, plus docs. No Slack install is possible without it. |
+| 295 | PAN-6603 | M | medium | ok |  | PAN-6601 | Slack install, allowlist, channel defaults in Settings and pan integrations, plus docs. No Slack install is possible without it. |
 | 296 | PAN-6602 | M | medium | ok |  | PAN-6601 | Slack questions and permission prompts by DM with buttons. New answer path that approves tool use, so needs deep inspection. |
-| 297 | PAN-6604 | S | medium | ok |  | PAN-6141, PAN-6601, PAN-6602, PAN-6603 | Register the Slack app, set Worker secrets, run the live check. Needs operator sign-in and Worker deploy. |
+| 297 | PAN-6604 | S | medium | ok |  | PAN-6601, PAN-6602, PAN-6603 | Register the Slack app, set Worker secrets, run the live check. Needs operator sign-in and Worker deploy. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 300 | PAN-6553 | M | medium | ok |  |  | 8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each. |
@@ -442,7 +443,7 @@ _Last sequenced: 2026-12-16T01:23:27.917613Z · model: claude-opus-5-5 · open: 
 | 345 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
-| 352 | PAN-6523 | L | medium | ok |  | PAN-6508, PAN-6141, PAN-6604, PAN-6605 | Cross-provider pilot scorecard; final campaign check after the GitHub, Jira, Rally, Linear and Slack intakes. |
+| 352 | PAN-6523 | L | medium | ok |  | PAN-6508, PAN-6604, PAN-6605 | Cross-provider pilot scorecard; final campaign check after the GitHub, Jira, Rally, Linear and Slack intakes. |
 | 358 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
 | 362 | PAN-4306 | M | medium | ok |  |  | Move phase/role/cleanup telemetry from activity.entry to activity.detailed so it stops evicting news; blocked by PAN-4300 |
 | 363 | PAN-3701 | L | high | ok |  |  | Four separate first-party LLM client stacks; consolidate onto effect/unstable/ai LanguageModel + ExecutionPlan. PRD written. |
@@ -1166,10 +1167,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-16T01:23:27.917613Z",
+  "generatedAt": "2026-12-16T01:50:53.753376Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 831,
+  "openCount": 832,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -6174,8 +6175,8 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "score": 54,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Slack bot: @mention or DM Overdeck to start work; approvals by DM. Its PAN-6146 shared intake is done.",
-      "rationale": "Body now names PAN-6146 as its intake dependency, so dependsOn gains it (github-ref); rank 292 already follows PAN-6146. PAN-6146 closed as completed on 2026-12-14, so the why no longer calls it pending; rank unchanged.",
+      "why": "Slack bot merged in PR #6634 (verifying on main); 8 unsettled CodeRabbit findings moved to PAN-6636.",
+      "rationale": "PR #6634 merged and the issue closed, so it no longer blocks the Slack machine handler, settings and live-check children; rank unchanged while it verifies on main.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6205,17 +6206,28 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "planning": "auto"
     },
     {
+      "issue": "PAN-6636",
+      "rank": 293,
+      "size": "M",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "8 CodeRabbit findings (1 Major) on merged Slack bot PR #6634: failed account registration leaves an active Slack install.",
+      "rationale": "New auto-filed follow-up to the just-merged PAN-6141; one Major install-lifecycle finding, ranked beside the Slack children it hardens.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-6601",
       "rank": 294,
       "size": "L",
       "importance": "medium",
       "score": 52,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6141"
-      ],
+      "dependsOn": [],
       "why": "Slack machine handler: a mention starts an issue or conversation; the PR and answer return to the thread.",
-      "rationale": "New issue split from PAN-6141; it makes Slack requests run work and gates the other Slack parts, so it ranks first after PAN-6141.",
+      "rationale": "Its only dependency PAN-6141 merged (PR #6634), so dependsOn drops it and it is now unblocked; rank kept.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6242,11 +6254,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "score": 48,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6141",
         "PAN-6601"
       ],
       "why": "Slack install, allowlist, channel defaults in Settings and pan integrations, plus docs. No Slack install is possible without it.",
-      "rationale": "New issue split from PAN-6141; it follows PAN-6601, which owns the channel-default config, and nobody can install Slack until it ships.",
+      "rationale": "PAN-6141 merged (PR #6634), so dependsOn drops it; remaining dependencies still hold the rank.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6273,13 +6284,12 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "score": 44,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6141",
         "PAN-6601",
         "PAN-6602",
         "PAN-6603"
       ],
       "why": "Register the Slack app, set Worker secrets, run the live check. Needs operator sign-in and Worker deploy.",
-      "rationale": "New issue split from PAN-6141; it is the live check at the end of the Slack chain, so it ranks after all four prerequisites.",
+      "rationale": "PAN-6141 merged (PR #6634), so dependsOn drops it; remaining dependencies still hold the rank.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6821,12 +6831,11 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "condition": "ok",
       "dependsOn": [
         "PAN-6508",
-        "PAN-6141",
         "PAN-6604",
         "PAN-6605"
       ],
       "why": "Cross-provider pilot scorecard; final campaign check after the GitHub, Jira, Rally, Linear and Slack intakes.",
-      "rationale": "Rank unchanged; PAN-6507 and PAN-6509 (Rally delegation) merged, so they leave the dependency list. Remaining prerequisites are still open.",
+      "rationale": "PAN-6141 merged (PR #6634), so dependsOn drops it; remaining dependencies still hold the rank.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12886,6 +12895,13 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "confidence": 1
     },
     {
+      "from": "PAN-6141",
+      "to": "PAN-6636",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-6302",
       "to": "PAN-6303",
       "type": "informs",
@@ -13157,6 +13173,13 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.8
+    },
+    {
+      "from": "PAN-6636",
+      "to": "PAN-6603",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
