@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-16T01:50:53.753376Z · model: claude-opus-5-5 · open: 832_
+_Last sequenced: 2026-12-16T02:21:00.481926Z · model: claude-opus-5-5 · open: 832_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -392,12 +392,12 @@ _Last sequenced: 2026-12-16T01:50:53.753376Z · model: claude-opus-5-5 · open: 
 | 288 | PAN-6574 | XS | medium | ok |  |  | Linear integration member list returns app users (Linear bot, Overdeck app); filter app and deactivated users from the picker. |
 | 289 | PAN-6619 | S | medium | ok |  |  | Open Linear app installs beyond its owner workspace; verify a second workspace on a suitable machine and independent revocation. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
-| 292 | PAN-6141 | M | medium | ok |  |  | Slack bot merged in PR #6634 (verifying on main); 8 unsettled CodeRabbit findings moved to PAN-6636. |
+| 292 | PAN-6638 | M | medium | ok |  |  | 8 CodeRabbit findings (2 Major) on merged Jira delegation PR #6637: unverified stop state, completion needs intermediate state. |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
 | 293 | PAN-6508 | M | medium | ok |  |  | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
 | 293 | PAN-6636 | M | medium | ok |  |  | 8 CodeRabbit findings (1 Major) on merged Slack bot PR #6634: failed account registration leaves an active Slack install. |
 | 294 | PAN-6601 | L | medium | ok |  |  | Slack machine handler: a mention starts an issue or conversation; the PR and answer return to the thread. |
-| 294 | PAN-6632 | S | medium | ok |  | PAN-6508 | Add-trigger dialog can't create Jira triggers yet; UI follow-up to PAN-6508, which it is blocked by. Mockup first. |
+| 294 | PAN-6632 | S | medium | ok |  |  | Add-trigger dialog can't create Jira triggers yet; UI follow-up to PAN-6508, now merged, so it can start. Mockup first. |
 | 295 | PAN-6603 | M | medium | ok |  | PAN-6601 | Slack install, allowlist, channel defaults in Settings and pan integrations, plus docs. No Slack install is possible without it. |
 | 296 | PAN-6602 | M | medium | ok |  | PAN-6601 | Slack questions and permission prompts by DM with buttons. New answer path that approves tool use, so needs deep inspection. |
 | 297 | PAN-6604 | S | medium | ok |  | PAN-6601, PAN-6602, PAN-6603 | Register the Slack app, set Worker secrets, run the live check. Needs operator sign-in and Worker deploy. |
@@ -443,7 +443,7 @@ _Last sequenced: 2026-12-16T01:50:53.753376Z · model: claude-opus-5-5 · open: 
 | 345 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
-| 352 | PAN-6523 | L | medium | ok |  | PAN-6508, PAN-6604, PAN-6605 | Cross-provider pilot scorecard; final campaign check after the GitHub, Jira, Rally, Linear and Slack intakes. |
+| 352 | PAN-6523 | L | medium | ok |  | PAN-6604, PAN-6605 | Cross-provider pilot scorecard; final campaign check after the GitHub, Jira, Rally, Linear and Slack intakes. |
 | 358 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
 | 362 | PAN-4306 | M | medium | ok |  |  | Move phase/role/cleanup telemetry from activity.entry to activity.detailed so it stops evicting news; blocked by PAN-4300 |
 | 363 | PAN-3701 | L | high | ok |  |  | Four separate first-party LLM client stacks; consolidate onto effect/unstable/ai LanguageModel + ExecutionPlan. PRD written. |
@@ -1167,7 +1167,7 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-16T01:50:53.753376Z",
+  "generatedAt": "2026-12-16T02:21:00.481926Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 832,
@@ -6168,15 +6168,15 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "planning": "auto"
     },
     {
-      "issue": "PAN-6141",
+      "issue": "PAN-6638",
       "rank": 292,
       "size": "M",
       "importance": "medium",
-      "score": 54,
+      "score": 52,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Slack bot merged in PR #6634 (verifying on main); 8 unsettled CodeRabbit findings moved to PAN-6636.",
-      "rationale": "PR #6634 merged and the issue closed, so it no longer blocks the Slack machine handler, settings and live-check children; rank unchanged while it verifies on main.",
+      "why": "8 CodeRabbit findings (2 Major) on merged Jira delegation PR #6637: unverified stop state, completion needs intermediate state.",
+      "rationale": "New auto-filed follow-up to the just-merged PAN-6508; two Major lifecycle findings, ranked beside PAN-6508 and the sibling PAN-6636.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6238,11 +6238,9 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "importance": "medium",
       "score": 40,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6508"
-      ],
-      "why": "Add-trigger dialog can't create Jira triggers yet; UI follow-up to PAN-6508, which it is blocked by. Mockup first.",
-      "rationale": "New issue: a dashboard follow-up to in-pipeline PAN-6508 that reuses its POST /api/triggers jira target, so it ranks directly behind PAN-6508 and cannot start until that merges.",
+      "dependsOn": [],
+      "why": "Add-trigger dialog can't create Jira triggers yet; UI follow-up to PAN-6508, now merged, so it can start. Mockup first.",
+      "rationale": "PAN-6508 merged in PR #6637, so this Jira trigger dialog follow-up is unblocked and keeps its rank beside it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6830,7 +6828,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "score": 40,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6508",
         "PAN-6604",
         "PAN-6605"
       ],
@@ -12833,13 +12830,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
     },
     {
       "from": "PAN-6139",
-      "to": "PAN-6141",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6139",
       "to": "PAN-6601",
       "type": "contains",
       "source": "github-ref",
@@ -12863,41 +12853,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "from": "PAN-6139",
       "to": "PAN-6604",
       "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6141",
-      "to": "PAN-6523",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6141",
-      "to": "PAN-6601",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6141",
-      "to": "PAN-6603",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6141",
-      "to": "PAN-6604",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6141",
-      "to": "PAN-6636",
-      "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
@@ -13001,13 +12956,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-6141",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6508",
       "type": "contains",
       "source": "github-ref",
@@ -13059,6 +13007,13 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "from": "PAN-6508",
       "to": "PAN-6632",
       "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6508",
+      "to": "PAN-6638",
+      "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
@@ -13180,6 +13135,13 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6638",
+      "to": "PAN-6632",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-750",
