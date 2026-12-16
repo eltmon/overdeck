@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6644",
   "created": "2026-12-16T22:51:22.658Z",
-  "updated": "2026-12-16T23:23:20.292Z",
+  "updated": "2026-12-16T23:23:25.647Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -164,6 +164,11 @@
     "shell-banner-in-flow.ac4": {
       "status": "completed",
       "doneAt": "2026-12-16T23:23:20.292Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6644",
+      "claimedAt": "2026-12-16T23:23:25.647Z"
     }
   }
 }
