@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6508",
   "created": "2026-12-15T23:04:13.256Z",
-  "updated": "2026-12-15T23:59:06.941Z",
+  "updated": "2026-12-16T00:02:47.606Z",
   "gitState": {
     "branch": "feature/pan-6508",
     "sha": "12c7f0e0186",
@@ -404,9 +404,30 @@
       "doneAt": "2026-12-15T23:59:04.991Z"
     },
     "jira-stop-reply": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6508",
-      "claimedAt": "2026-12-15T23:59:06.941Z"
+      "claimedAt": "2026-12-15T23:59:06.941Z",
+      "doneAt": "2026-12-16T00:02:47.605Z"
+    },
+    "jira-stop-reply.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-16T00:02:47.605Z"
+    },
+    "jira-stop-reply.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-16T00:02:47.605Z"
+    },
+    "jira-stop-reply.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-16T00:02:47.605Z"
+    },
+    "jira-stop-reply.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-16T00:02:47.605Z"
+    },
+    "jira-stop-reply.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-16T00:02:47.605Z"
     }
   }
 }
