@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6508",
   "created": "2026-12-15T23:04:13.256Z",
-  "updated": "2026-12-16T00:17:26.216Z",
+  "updated": "2026-12-16T00:17:27.216Z",
   "gitState": {
     "branch": "feature/pan-6508",
     "sha": "12c7f0e0186",
@@ -476,6 +476,11 @@
     "delivery-boot.ac4": {
       "status": "completed",
       "doneAt": "2026-12-16T00:17:26.215Z"
+    },
+    "docs-user": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6508",
+      "claimedAt": "2026-12-16T00:17:27.216Z"
     }
   }
 }
