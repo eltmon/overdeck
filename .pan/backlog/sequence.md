@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-16T02:21:00.481926Z · model: claude-opus-5-5 · open: 832_
+_Last sequenced: 2026-12-16T03:00:49.253180Z · model: claude-opus-5-5 · open: 831_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -394,7 +394,6 @@ _Last sequenced: 2026-12-16T02:21:00.481926Z · model: claude-opus-5-5 · open: 
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
 | 292 | PAN-6638 | M | medium | ok |  |  | 8 CodeRabbit findings (2 Major) on merged Jira delegation PR #6637: unverified stop state, completion needs intermediate state. |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
-| 293 | PAN-6508 | M | medium | ok |  |  | Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint. |
 | 293 | PAN-6636 | M | medium | ok |  |  | 8 CodeRabbit findings (1 Major) on merged Slack bot PR #6634: failed account registration leaves an active Slack install. |
 | 294 | PAN-6601 | L | medium | ok |  |  | Slack machine handler: a mention starts an issue or conversation; the PR and answer return to the thread. |
 | 294 | PAN-6632 | S | medium | ok |  |  | Add-trigger dialog can't create Jira triggers yet; UI follow-up to PAN-6508, now merged, so it can start. Mockup first. |
@@ -1167,10 +1166,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-16T02:21:00.481926Z",
+  "generatedAt": "2026-12-16T03:00:49.253180Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 832,
+  "openCount": 831,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -6189,19 +6188,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "condition": "ok",
       "dependsOn": [],
       "why": "Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403)",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6508",
-      "rank": 293,
-      "size": "M",
-      "importance": "medium",
-      "score": 46,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Jira delegation with status/comment replies. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12956,13 +12942,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-6508",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6523",
       "type": "contains",
       "source": "github-ref",
@@ -12993,27 +12972,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "from": "PAN-6505",
       "to": "PAN-6604",
       "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6508",
-      "to": "PAN-6523",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6508",
-      "to": "PAN-6632",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6508",
-      "to": "PAN-6638",
-      "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
