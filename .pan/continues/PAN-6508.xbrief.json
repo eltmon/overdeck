@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6508",
   "created": "2026-12-15T23:04:13.256Z",
-  "updated": "2026-12-16T00:02:53.239Z",
+  "updated": "2026-12-16T00:09:10.834Z",
   "gitState": {
     "branch": "feature/pan-6508",
     "sha": "12c7f0e0186",
@@ -430,9 +430,30 @@
       "doneAt": "2026-12-16T00:02:47.605Z"
     },
     "jira-mirror": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6508",
-      "claimedAt": "2026-12-16T00:02:53.239Z"
+      "claimedAt": "2026-12-16T00:02:53.239Z",
+      "doneAt": "2026-12-16T00:09:10.833Z"
+    },
+    "jira-mirror.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-16T00:09:10.833Z"
+    },
+    "jira-mirror.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-16T00:09:10.833Z"
+    },
+    "jira-mirror.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-16T00:09:10.833Z"
+    },
+    "jira-mirror.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-16T00:09:10.833Z"
+    },
+    "jira-mirror.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-16T00:09:10.833Z"
     }
   }
 }
