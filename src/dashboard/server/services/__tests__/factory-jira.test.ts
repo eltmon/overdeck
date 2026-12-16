@@ -7,11 +7,15 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { decodeDelegation } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import { JiraTracker } from '../../../../lib/tracker/jira.js';
-import type { JiraTriggerTarget } from '../../../../lib/triggers/store.js';
+import { _resetTriggerRateLimitsForTests, deliverTriggerEvent } from '../../../../lib/triggers/deliver.js';
+import { REPLAY_SCOPES, SignedReplayGuard } from '../../../../lib/signed-delivery-replay.js';
+import { hashUrlSecret, type JiraTriggerTarget, type TriggerRecord } from '../../../../lib/triggers/store.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
 import {
   delegateJira,
@@ -37,7 +41,7 @@ const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
 interface Launch {
   readonly args: readonly string[];
   readonly cwd: string;
-  exit(code: number): Promise<void>;
+  exit(code: number, waitForIdle?: boolean): Promise<void>;
 }
 
 interface FakeIssue {
@@ -120,6 +124,8 @@ class World {
   readonly siteA: JiraSite = { target: target('web'), prefix: 'WEB', tracker: this.jiraA.tracker('WEB') };
   readonly siteB: JiraSite = { target: target('web-b'), prefix: 'WEB', tracker: this.jiraB.tracker('WEB') };
   agentAction: WorkAgentAction = 'start';
+  /** What deps.now() answers. */
+  clock = NOW;
   questions: PendingQuestion[] = [];
   readonly answer = vi.fn<JiraDelegationDeps['answerQuestion']>(async () => ({ body: {} }));
   readonly message = vi.fn<JiraDelegationDeps['messageAgent']>(async () => ({ delivered: true, queuedToMail: false }));
@@ -155,19 +161,19 @@ class World {
       answerQuestion: this.answer,
       messageAgent: this.message,
       launch: async (args, { cwd }) => {
-        let exit!: (code: number) => Promise<void>;
+        let exit!: (code: number, waitForIdle?: boolean) => Promise<void>;
         const completion = new Promise<void>((resolve, reject) => {
-          exit = async (code) => {
+          exit = async (code, waitForIdle = true) => {
             if (code === 0) resolve();
             else reject(new Error(`exit ${code}`));
-            await this.runtime.idle();
+            if (waitForIdle) await this.runtime.idle();
           };
         });
         this.launches.push({ args, cwd, exit });
         return { completion };
       },
       refresh: (key) => this.refreshed.push(key),
-      now: () => NOW,
+      now: () => this.clock,
       newId: () => `00000000-0000-4000-8000-${String((this.ids += 1)).padStart(12, '0')}`,
       log: (line) => this.lines.push(line),
       runtime: this.runtime,
@@ -353,5 +359,167 @@ describe('delegateJira intake (PAN-6508)', () => {
     expect(await delegateJira(world.siteA, label('WEB-1'), broken)).toEqual({ kind: 'unavailable', reason: 'local_failure', retryAfterSeconds: 300 });
     expect(world.launches).toEqual([]);
     expect(await world.deliver(world.siteA, label('WEB-1'))).toEqual({ kind: 'done', outcome: 'started', issue: 'WEB-1' });
+  });
+});
+
+function question(toolId: string): PendingQuestion {
+  return {
+    toolId,
+    timestamp: '2026-12-15T11:59:00.000Z',
+    questions: [{ question: 'Which database?', header: 'DB', multiSelect: false, options: [{ label: 'Postgres', description: '' }, { label: 'SQLite', description: '' }] }],
+  };
+}
+
+describe('Jira stop and replies (PAN-6508 WI-7)', () => {
+  /** A run started from a label two minutes before NOW; comments are made 30 s before NOW. */
+  async function startedRun(): Promise<JiraDelegationRecord> {
+    world.jiraA.labelled('WEB-1', '500', DANA, 0);
+    world.clock = NOW - 120_000;
+    world.jiraA.issues.get('WEB-1')!.histories[0]!['created'] = at(120_000);
+    expect(await world.deliver(world.siteA, label('WEB-1'))).toMatchObject({ outcome: 'started' });
+    world.clock = NOW;
+    return (await world.record(SITE_A))!;
+  }
+
+  it('jira preserves state on refusal or retry', async () => {
+    // Control: a trigger without the Jira target takes its own path and never reaches Jira.
+    _resetTriggerRateLimitsForTests();
+    const delegate = vi.fn();
+    const conversationTrigger: TriggerRecord = {
+      id: 'trg_000000000001',
+      name: 'ci',
+      secretHash: hashUrlSecret('a'.repeat(64)),
+      target: { kind: 'conversation', conversation: '20261101-0001' },
+      template: null,
+      verify: 'none',
+      signingSecret: null,
+      createdAt: '2026-11-01T00:00:00.000Z',
+    };
+    const sendMessage = vi.fn(async () => ({ status: 200, body: {} }));
+    const control = await deliverTriggerEvent(
+      { triggerId: conversationTrigger.id, urlSecret: 'a'.repeat(64), headers: {}, rawBody: Buffer.from('{"v":1,"event":"label","issue":"WEB-1"}') },
+      {
+        readTriggers: async () => [conversationTrigger],
+        now: () => NOW,
+        pendingInputKinds: async () => [],
+        sendMessage,
+        startConversation: vi.fn(),
+        log: () => undefined,
+        replayGuard: new SignedReplayGuard(REPLAY_SCOPES.triggers, () => join(home, 'replays.json')),
+        delegateJira: delegate,
+      },
+    );
+    expect(control.status).toBe(202);
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect(delegate).not.toHaveBeenCalled();
+    expect(world.jiraA.requests).toEqual([]);
+
+    // A stop written before the current run started stops nothing; the run stays started.
+    world.jiraA.commented('WEB-1', '800', '/overdeck stop');
+    world.jiraA.comments.get('800')!['created'] = at(300_000);
+    const run = await startedRun();
+    expect(await world.deliver(world.siteA, comment('WEB-1', '800'))).toEqual({ kind: 'failed', outcome: 'nothing_to_stop', issue: 'WEB-1' });
+    expect(await world.record(SITE_A)).toMatchObject({ runId: run.runId, state: 'started', note: 'nothing_to_stop' });
+
+    // An unproven sender (someone else edited the stop) and a repeat change nothing.
+    world.jiraA.commented('WEB-1', '801', '/overdeck stop', DANA, { updateAuthor: MALLORY });
+    expect(await world.deliver(world.siteA, comment('WEB-1', '801'))).toMatchObject({ kind: 'unproven', reason: 'edited' });
+    expect(await world.deliver(world.siteA, comment('WEB-1', '800'))).toEqual({ kind: 'duplicate' });
+    expect(world.commands()).toEqual([['start', 'WEB-1', '--plan', 'auto']]);
+    expect(await world.record(SITE_A)).toMatchObject({ runId: run.runId, state: 'started' });
+
+    // A real stop waits for the start, launches pan kill once, and ends the run when it exits 0.
+    world.jiraA.commented('WEB-1', '802', '/overdeck stop');
+    expect(await world.deliver(world.siteA, comment('WEB-1', '802'))).toEqual({ kind: 'done', outcome: 'stopping', issue: 'WEB-1' });
+    expect(world.commands()).toHaveLength(1);
+    // The stop follower waits for the kill, so the start's exit must not wait for idle.
+    await world.launches[0]!.exit(0, false);
+    await eventually(() => expect(world.commands()).toEqual([['start', 'WEB-1', '--plan', 'auto'], ['kill', 'WEB-1']]));
+    await world.launches[1]!.exit(0);
+    expect(await world.record(SITE_A)).toMatchObject({ runId: run.runId, state: 'stopped', note: 'stopped' });
+    expect(await world.deliver(world.siteA, comment('WEB-1', '802'))).toEqual({ kind: 'duplicate' });
+    expect(world.commands()).toHaveLength(2);
+
+    // A reply with no run notes no_run and messages nobody.
+    world.jiraA.commented('WEB-1', '803', '/overdeck use Postgres');
+    expect(await world.deliver(world.siteA, comment('WEB-1', '803'))).toEqual({ kind: 'failed', outcome: 'no_run', issue: 'WEB-1' });
+    expect(world.message).not.toHaveBeenCalled();
+    expect(world.answer).not.toHaveBeenCalled();
+  });
+
+  it('answers a posted question with the option a reply names, and sends other text as one message', async () => {
+    await startedRun();
+    await world.launches[0]!.exit(0);
+    world.questions = [question('toolu_1')];
+    await world.store.update(jiraDelegationKey(SITE_A, 'WEB-1'), (current) => ({ ...current!, question: { toolId: 'toolu_1', postedAt: NOW - 60_000 } }), NOW);
+
+    world.jiraA.commented('WEB-1', '810', '/overdeck 1');
+    expect(await world.deliver(world.siteA, comment('WEB-1', '810'))).toEqual({ kind: 'done', outcome: 'reply_queued', issue: 'WEB-1' });
+    await world.runtime.idle();
+    expect(world.answer).toHaveBeenCalledTimes(1);
+    expect(world.answer).toHaveBeenCalledWith('agent-web-1', { answers: ['Postgres'], toolUseId: 'toolu_1' });
+    expect(await world.record(SITE_A)).toMatchObject({ question: null, note: 'answer_sent' });
+
+    world.jiraA.commented('WEB-1', '811', 'overdeck: also add an index');
+    await world.deliver(world.siteA, comment('WEB-1', '811'));
+    await world.runtime.idle();
+    expect(world.message).toHaveBeenCalledTimes(1);
+    const [agentId, text, caller, opts] = world.message.mock.calls[0]!;
+    expect([agentId, caller, opts]).toEqual(['agent-web-1', 'jira-reply', { dedupKey: 'jira:comment:811' }]);
+    expect(text).toContain('source=jira');
+    expect(text).toContain('also add an index');
+    expect(await world.deliver(world.siteA, comment('WEB-1', '811'))).toEqual({ kind: 'duplicate' });
+    await world.runtime.idle();
+    expect(world.message).toHaveBeenCalledTimes(1);
+    expect(world.answer).toHaveBeenCalledTimes(1);
+  });
+
+  it('never answers a pan ask decision from Jira: the reply reaches the agent only as a message', async () => {
+    await startedRun();
+    await world.launches[0]!.exit(0);
+    world.questions = [question('operator-decision:abc')];
+    await world.store.update(jiraDelegationKey(SITE_A, 'WEB-1'), (current) => ({ ...current!, question: { toolId: 'operator-decision:abc', postedAt: NOW - 60_000 } }), NOW);
+
+    world.jiraA.commented('WEB-1', '820', '/overdeck 1');
+    await world.deliver(world.siteA, comment('WEB-1', '820'));
+    await world.runtime.idle();
+
+    expect(world.answer).not.toHaveBeenCalled();
+    expect(world.message).toHaveBeenCalledTimes(1);
+    expect(await world.record(SITE_A)).toMatchObject({ note: 'message_sent' });
+  });
+
+  it('notes usage help for a bare /overdeck and launches nothing', async () => {
+    await startedRun();
+    world.jiraA.commented('WEB-1', '830', '/overdeck');
+    expect(await world.deliver(world.siteA, comment('WEB-1', '830'))).toEqual({ kind: 'failed', outcome: 'usage', issue: 'WEB-1' });
+    expect(await world.record(SITE_A)).toMatchObject({ state: 'started', note: 'usage' });
+    expect(world.commands()).toHaveLength(1);
+  });
+
+  it('records an unsupported word for the dashboard without running it', async () => {
+    await startedRun();
+    world.jiraA.commented('WEB-1', '840', '/overdeck merge');
+    expect(await world.deliver(world.siteA, comment('WEB-1', '840'))).toEqual({ kind: 'failed', outcome: 'unsupported', issue: 'WEB-1' });
+    expect(await world.record(SITE_A)).toMatchObject({ state: 'started', note: 'unsupported' });
+    expect((await world.requests()).map((request) => request.disposition)).toEqual(['dashboard']);
+  });
+
+  it('keeps a Slack mention of a GitHub issue on the Slack adapter and sends no Jira request', () => {
+    const body = {
+      type: 'event_callback',
+      team_id: 'T1',
+      api_app_id: 'A1',
+      event_id: 'Ev1',
+      event_time: 1_700_000_000,
+      event: { type: 'app_mention', user: 'U1', channel: 'C1', ts: '1700000000.000100', text: '<@UAPP> please fix <https://github.com/acme/web/issues/42|acme/web#42>' },
+    };
+    const result = decodeDelegation(
+      { v: 2, eventId: '0f8fad5b-d9cb-469f-a165-70867728950e', provider: 'slack', installationId: 'T1', receivedAt: 1_700_000_000_000, actorId: 'U1', body: JSON.stringify(body) },
+      { provider: 'slack', installationId: 'T1' },
+    );
+    expect(result).toMatchObject({ ok: true, command: { provider: 'slack', subject: { tracker: 'github', ref: 'acme/web#42' }, replyTo: { kind: 'slack-thread' } } });
+    expect(world.jiraA.requests).toEqual([]);
+    expect(world.jiraB.requests).toEqual([]);
   });
 });

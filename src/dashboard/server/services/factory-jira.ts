@@ -28,6 +28,12 @@
  *    `delegation-agents.ts` (`pan start <KEY> --plan auto`, `pan resume <KEY>`, or join the agent).
  *    A throw before anything was launched frees the ledger key and answers `unavailable`.
  *
+ * Stop and replies (WI-7, FR-5) act only on the issue's current run: with no `started` record, or
+ * for a comment written before the run started, a stop notes `nothing_to_stop` and a reply notes
+ * `no_run`. A stop waits for an in-flight start, then launches `pan kill <KEY>`. A reply answers the
+ * question the mirror posted when it is answerable and the comment is newer (`/overdeck 1` picks
+ * option 1), else reaches the agent as one keyed message in the tracker-text envelope.
+ *
  * Comments are the mirror's work (`jira-mirror-service.ts`): this module writes the record and asks
  * for a refresh. Logs carry one line per delivery, `[jira-agent] <deliveryId> <outcome>`: never a
  * name, a text or a token.
@@ -38,12 +44,16 @@ import { delegationKey, type DelegationCommand, type DelegationDecodeResult } fr
 import { Effect } from 'effect';
 
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
 import { IssueNotFoundError, TrackerAuthError } from '../../../lib/tracker/interface.js';
 import type { JiraTracker } from '../../../lib/tracker/jira.js';
 import type { JiraTriggerTarget } from '../../../lib/triggers/store.js';
 import { INBOX_MAX_AGE_MS } from '../../../lib/triggers/inbox.js';
 import {
+  answerableFromTracker,
+  answerFor,
   answerQuestionAsOperator,
+  deliverOnce,
   DeliveryQueue,
   InflightStarts,
   launchIssueCommand,
@@ -51,6 +61,7 @@ import {
   pendingQuestionsOf,
   runningAgentOf,
   workAgentAction,
+  type InflightStart,
   type LaunchedCommand,
   type WorkAgentAction,
 } from './delegation-agents.js';
@@ -203,6 +214,8 @@ interface Request {
   readonly actor: { readonly id: string; readonly name: string };
   /** When the label change or the comment was made. */
   readonly madeAt: number;
+  /** `label:<history id>` or `comment:<comment id>`. */
+  readonly eventId: string;
 }
 
 type ActionResult = { readonly kind: 'done' | 'failed'; readonly outcome: string };
@@ -263,6 +276,7 @@ async function receive(site: JiraSite, delivery: JiraDelivery, deliveryId: strin
     issueId,
     actor: { id: proof.actorId, name: proof.actorName },
     madeAt: proof.createdAt,
+    eventId: proof.eventId,
   };
 
   // 9. Recorded, not run.
@@ -432,20 +446,34 @@ async function openRun(request: Request, value: JiraNote): Promise<string> {
   return record!.runId;
 }
 
+type Project = { readonly projectKey: string; readonly projectPath: string };
+
 async function runCommand(request: Request, command: JiraCommand | null): Promise<ActionResult> {
   if (request.deps.runtime.stopping.has(request.key)) return { kind: 'failed', outcome: 'stopping' };
-  if (command === null || command.kind === 'start') return start(request);
-  return { kind: 'failed', outcome: 'unsupported' };
-}
-
-async function start(request: Request): Promise<ActionResult> {
-  const { deps, issueId } = request;
-  const { inflight } = deps.runtime;
-  const project = deps.resolveProject(issueId);
+  const project = request.deps.resolveProject(request.issueId);
   if (project === null) {
     await note(request, 'prefix_conflict');
     return { kind: 'failed', outcome: 'prefix_conflict' };
   }
+  if (command === null || command.kind === 'start') return start(request, project);
+  if (command.kind === 'stop') return stop(request, project);
+  if (command.kind === 'reply') return replyTo(request, command.text);
+  if (command.kind === 'usage') {
+    await note(request, 'usage');
+    return { kind: 'failed', outcome: 'usage' };
+  }
+  return { kind: 'failed', outcome: 'unsupported' };
+}
+
+/** The record's run when it is started and began before the request was made (FR-5), else null. */
+async function currentRun(request: Request): Promise<JiraDelegationRecord | null> {
+  const run = await request.store.get(request.key);
+  return run?.state === 'started' && request.madeAt >= run.runStartedAt ? run : null;
+}
+
+async function start(request: Request, project: Project): Promise<ActionResult> {
+  const { deps, issueId } = request;
+  const { inflight } = deps.runtime;
   // D-11: a start while this record's run is started joins it and launches nothing.
   const current = await request.store.get(request.key);
   if (current?.state === 'started') {
@@ -489,4 +517,82 @@ async function startFailed(request: Request, runId: string): Promise<void> {
     request.deps.now(),
   );
   request.deps.refresh(request.key);
+}
+
+async function stop(request: Request, project: Project): Promise<ActionResult> {
+  const { deps, store, key, issueId } = request;
+  const run = await currentRun(request);
+  if (run === null) {
+    await note(request, 'nothing_to_stop');
+    return { kind: 'failed', outcome: 'nothing_to_stop' };
+  }
+  await note(request, 'stopping');
+  deps.runtime.stopping.add(key);
+  const startExit = deps.runtime.inflight.claimForStop(issueId);
+  async function kill(): Promise<void> {
+    if (startExit) await startExit;
+    const launched = await deps.launch(['kill', issueId], { issueId, cwd: project.projectPath });
+    await launched.completion;
+  }
+  async function finish(ok: boolean): Promise<void> {
+    await store.update(key, (current) => current?.runId === run?.runId && current?.state === 'started'
+      ? { ...current, state: ok ? 'stopped' : 'started', note: ok ? 'stopped' : 'stop_failed', statusDirty: true }
+      : null, deps.now());
+    deps.refresh(key);
+  }
+  deps.runtime.follow(kill().then(() => finish(true), () => finish(false)).finally(() => deps.runtime.stopping.delete(key)));
+  return { kind: 'done', outcome: 'stopping' };
+}
+
+async function replyTo(request: Request, text: string): Promise<ActionResult> {
+  const run = await currentRun(request);
+  if (run === null) {
+    await note(request, 'no_run');
+    return { kind: 'failed', outcome: 'no_run' };
+  }
+  await request.store.update(request.key, (current) => (current ? { ...current, requestedBy: request.actor } : null), request.deps.now());
+  queueReply(request, run.runId, text, request.deps.runtime.inflight.get(request.issueId));
+  return { kind: 'done', outcome: 'reply_queued' };
+}
+
+/** One reply per agent at a time, after the issue's in-flight start; the record's note says how it went. */
+function queueReply(request: Request, runId: string, text: string, launch: InflightStart | undefined): void {
+  const { deps, key, store, issueId } = request;
+  deps.runtime.follow(deps.runtime.deliveries.run(issueId, async () => {
+    if (launch) {
+      await launch.completion;
+      if (launch.stopping) return;
+    }
+    const run = await store.get(key);
+    if (run?.runId !== runId || run.state !== 'started' || deps.runtime.stopping.has(key)) return;
+    const outcome = await reply(request, run.question, text).catch(() => 'message_failed' as const);
+    await store.update(key, (current) => {
+      if (current?.runId !== runId || current.state !== 'started' || deps.runtime.stopping.has(key)) return null;
+      const answered = outcome === 'answer_sent' && current.question?.toolId === run.question?.toolId;
+      return { ...current, question: answered ? null : current.question, note: outcome, statusDirty: true };
+    }, deps.now());
+    deps.refresh(key);
+  }));
+}
+
+async function reply(request: Request, posted: JiraDelegationRecord['question'], text: string): Promise<JiraNote> {
+  const { deps, issueId } = request;
+  const agentId = await deps.runningAgent(issueId);
+  if (!agentId) return 'message_failed';
+  if (posted && request.madeAt >= posted.postedAt) {
+    const set = (await deps.pendingQuestions(agentId)).find((q) => q.toolId === posted.toolId);
+    if (set && answerableFromTracker(set)) {
+      const option = /^\d+$/.test(text) ? set.questions[0]?.options[Number(text) - 1] : undefined;
+      const answer = answerFor(set, 0, option?.label ?? text);
+      const { status = 200, body } = await deps.answerQuestion(agentId, { answers: [answer], toolUseId: set.toolId });
+      if (status >= 200 && status < 300 && body['deliveryOk'] !== false) return 'answer_sent';
+      if ((status !== 404 && status !== 409) || body['code'] === 'owned-by-other' || body['code'] === 'decision-busy') {
+        return 'message_failed';
+      }
+    }
+  }
+  const envelope = buildTrackerTextEnvelope({ source: 'jira', kind: 'comment', text: text.slice(0, 8000) });
+  const message = `A person commented on the Jira issue ${issueId}. Their comment:\n${envelope}`;
+  const result = await deliverOnce(deps.messageAgent, agentId, message, { caller: 'jira-reply', dedupKey: `jira:${request.eventId}` });
+  return `message_${result}`;
 }
