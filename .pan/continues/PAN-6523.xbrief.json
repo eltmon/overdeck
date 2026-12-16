@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6523",
+  "created": "2026-12-16T02:25:07.874Z",
+  "updated": "2026-12-16T02:25:07.874Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "pilot-contract": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6523",
+      "claimedAt": "2026-12-16T02:25:07.874Z"
+    }
+  }
+}
