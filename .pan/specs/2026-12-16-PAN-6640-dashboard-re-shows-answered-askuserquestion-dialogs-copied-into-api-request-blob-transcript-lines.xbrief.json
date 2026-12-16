@@ -1,0 +1,275 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-16T14:16:47Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6640: Dashboard re-shows answered AskUserQuestion dialogs copied into api-request-blob transcript lines",
+    "updated": "2026-12-16T14:19:30.148Z"
+  },
+  "plan": {
+    "id": "pan-6640",
+    "title": "Dashboard re-shows answered AskUserQuestion dialogs copied into api-request-blob transcript lines",
+    "status": "running",
+    "uid": "d72fe692-1233-4f66-be7d-a22c189447ce",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-16T14:16:47Z",
+    "updated": "2026-12-16T14:19:30.148Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6640",
+        "label": "PAN-6640",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6641",
+        "label": "PAN-6641 (follow-up: other blob-reading walkers)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "bug",
+      "pending-input",
+      "askuserquestion",
+      "transcript",
+      "claude-code"
+    ],
+    "narratives": {
+      "Problem": "scanPendingInputs (src/lib/agent-enrichment.ts) reads tool_use and tool_result blocks from every transcript record's message.content, whatever the record type. Claude Code now writes api-request-blob records: timestamp-less copies of past model requests that repeat old AskUserQuestion, ExitPlanMode and EnterPlanMode tool_use blocks. When the original question and its answer fall outside the scan's 512 KB tail window and only the blob copy is inside, the scanner reports an already-answered question as pending, dated the current time. On 2026-12-16 conversation 20261215-b37f showed the operator a question answered the day before, and the operator answered it twice.",
+      "Proposal": "Allowlist by record type inside scanPendingInputs: read tool_use blocks only from type 'assistant' records and tool_result blocks only from type 'user' records; skip every other record type. First give explicit types to the typeless fixtures in three existing test files so every commit stays green, then land the filter with a new test file whose blob-only transcripts fail on the unfixed code. Document the record selection in docs/DASHBOARD-ARCHITECTURE.md and add changelog.d/pan-6640.md. Full detail: .pan/drafts/PAN-6640.md.",
+      "NonGoals": "- Changing the other blob-reading walkers (src/lib/memory/compress.ts, src/lib/conversations/jsonl-async.ts, src/lib/conversations/enrichment/enrich-session.ts, src/dashboard/server/services/conversation-attachments.ts); tracked in PAN-6641\n- Removing or changing the new Date().toISOString() timestamp fallback in scanPendingInputs\n- Changing the pi/ohmypi ask path (isPiMessageEntry / scanPiEntry), the codex pending-input path or the Deft menu reader\n- Changing the 512 KB tail window size\n- Changing the conversation search indexer or the conversation message parser\n- Any frontend change\n- Raising any cap in scripts/file-size-allowlist.txt"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Filter with an allowlist (assistant for tool_use, user for tool_result), not a denylist of api-request-blob.",
+        "rationale": "The issue body prescribes it, and Claude Code adds new housekeeping record types often (22 distinct types in the evidence transcript); an allowlist stays correct when the next copy-carrying type appears. A survey of 300 recent transcripts found real tool_use only in assistant records and real tool_result only in user records."
+      },
+      {
+        "summary": "Type the typeless fixtures in three existing test files in a separate first item.",
+        "rationale": "The allowlist ignores records without a type; typing fixtures first keeps every commit green and makes fixtures match real transcripts, which always carry type."
+      },
+      {
+        "summary": "Put the new tests in a new file src/lib/__tests__/scan-pending-inputs-api-request-blob.test.ts.",
+        "rationale": "The issue says 'the scanPendingInputs test file' but there are several; sibling files are named scan-pending-inputs-<topic>.test.ts, and the plan-mode cases need scanPendingInputs itself rather than getPendingQuestions."
+      },
+      {
+        "summary": "Prove the regression with blob-only transcripts in addition to the issue's literal 'answered then blob' test.",
+        "rationale": "The literal test passes on the unfixed code because askAnswered already holds the id; the incident needed the original records outside the tail window, which a blob-only file reproduces without 512 KB padding."
+      },
+      {
+        "summary": "Keep the new Date().toISOString() timestamp fallback.",
+        "rationale": "After the filter only assistant records register questions and those always carry timestamps; removing the fallback is outside the issue."
+      },
+      {
+        "summary": "Leave the other blob-reading walkers out of scope and file PAN-6641 for them.",
+        "rationale": "The issue scopes the fix to readers that can match blob copies of dialogs; memory compression, session metadata counts, enrichment excerpts and attachment paths show no dialog. Usage-limit, delivery-outcome, Deft and the conversation parser were verified to filter by type already."
+      }
+    ],
+    "items": [
+      {
+        "id": "type-fixtures",
+        "title": "Add explicit record types to the typeless scanner test fixtures",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-16T14:16:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6640",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/lib/agent-enrichment-pending-inputs.test.ts",
+            "tests/lib/auq-hook-detector-contract.test.ts",
+            "tests/lib/agent-enrichment-jsonl-identity.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/agent-enrichment-pending-inputs.test.ts tests/lib/auq-hook-detector-contract.test.ts tests/lib/agent-enrichment-jsonl-identity.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "agent-enrichment-pending-inputs.test.ts, auq-hook-detector-contract.test.ts and agent-enrichment-jsonl-identity.test.ts pass on the unfixed scanner",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/PAN-6640.md). In the three files, add type: 'assistant' to every fixture record whose message.content array holds a tool_use block (inline or via askToolUse(...)), and type: 'user' to every fixture record whose message.content array holds a tool_result block (inline or via toolResult(...)), when the record has no type. Search anchors: 'message: { content: [askToolUse' and 'message: { content: [toolResult' in tests/lib/agent-enrichment-pending-inputs.test.ts (22 matches) and tests/lib/auq-hook-detector-contract.test.ts; id: 'pending-auq' in writePendingAuqTranscript in tests/lib/agent-enrichment-jsonl-identity.test.ts. Leave typed records, assertions and helper bodies unchanged. Do not touch src/lib/agent-enrichment.ts in this item."
+        },
+        "items": [
+          {
+            "id": "type-fixtures.ac1",
+            "title": "Given the three files, when grepped, then every fixture record whose message.content holds a tool_use block carries type: 'assistant' and every one holding a tool_result block carries type: 'user'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "type-fixtures.ac2",
+            "title": "Given the unfixed scanner on this commit, when npx vitest run is given the three files, then all three pass with no assertion or helper body changed in the diff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "blob-filter",
+        "title": "Read tool calls only from assistant records and tool results only from user records in scanPendingInputs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-16T14:16:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6640",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agent-enrichment.ts",
+            "src/lib/__tests__/scan-pending-inputs-api-request-blob.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/scan-pending-inputs-api-request-blob.test.ts src/lib/__tests__/scan-pending-inputs-pi.test.ts src/lib/__tests__/scan-pending-inputs-last-record.test.ts src/lib/__tests__/scan-pending-inputs-cache.test.ts tests/lib/agent-enrichment-pending-inputs.test.ts tests/lib/auq-hook-detector-contract.test.ts tests/lib/agent-enrichment-jsonl-identity.test.ts",
+            "npm run lint:changed",
+            "wc -l src/lib/agent-enrichment.ts"
+          ],
+          "expected_outputs": [
+            "all seven named test files pass",
+            "lint:changed exits 0",
+            "src/lib/agent-enrichment.ts has at most 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. First add src/lib/__tests__/scan-pending-inputs-api-request-blob.test.ts with the six named tests from the PRD (blob-only AUQ; answered AUQ then blob; real AUQ keeps its record timestamp despite a later blob copy; ExitPlanMode blob-only and answered-then-blob; EnterPlanMode blob-only; blob tool_result copy does not answer a real pending AUQ). Blob lines use the evidence shape { type: 'api-request-blob', sessionId, hash, message: { role, content } } with no timestamp. Run it on the unfixed code: tests 1, 3, 5, 6 and the blob-only case of test 4 must fail (implementation checkpoint; if one passes, fix the fixture, never the assertion). Then in scanPendingInputs (src/lib/agent-enrichment.ts, after 'if (!Array.isArray(messageContent)) continue', about line 623) add: const readsToolUse = entry.type === 'assistant'; const readsToolResult = entry.type === 'user'; if (!readsToolUse && !readsToolResult) continue; and gate 'if (item.type === 'tool_use')' with readsToolUse and the tool_result branch with readsToolResult, with a PAN-6640 comment naming api-request-blob. Change nothing else: keep the isPiMessageEntry and isUserTextEntry steps above, the PAN-1520 deny handling and the new Date().toISOString() fallback. Record the failing-then-passing runs in the commit message body."
+        },
+        "items": [
+          {
+            "id": "blob-filter.ac1",
+            "title": "Given a transcript whose only line is an api-request-blob copy of an AskUserQuestion tool_use, when scanPendingInputs runs, then it returns askUserQuestions equal to []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blob-filter.ac2",
+            "title": "Given an assistant record with an unanswered AskUserQuestion at 2026-12-15T14:33:49.913Z followed by a blob copy of it, when scanPendingInputs runs, then it returns that one question with timestamp 2026-12-15T14:33:49.913Z",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blob-filter.ac3",
+            "title": "Given a transcript holding only a blob copy of an ExitPlanMode tool_use or only a blob copy of an EnterPlanMode tool_use, when scanPendingInputs runs, then exitPlanModePending is false, pendingProposedPlan is undefined and enterPlanModeOpen is false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blob-filter.ac4",
+            "title": "Given a real pending AskUserQuestion followed by a blob whose user-role content copies a tool_result for it, when scanPendingInputs runs, then the question is still returned as pending",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blob-filter.ac5",
+            "title": "Given the fix, when the new test file runs on the parent commit, then tests 1, 3, 5, 6 and the blob-only ExitPlanMode case fail, and after the fix all seven verify_commands test files pass with agent-enrichment.ts at most 1000 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-blob-records",
+        "title": "Document the record types the pending-input scan reads and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-16T14:16:47Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6640",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6640.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'Which records the scan reads (PAN-6640)' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints one matching line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In docs/DASHBOARD-ARCHITECTURE.md, directly after the paragraph that starts '**Which turn answers a denied question (PAN-5802).**' (about line 2464), add the PRD's paragraph starting '**Which records the scan reads (PAN-6640).**': scanPendingInputs reads tool_use blocks only from assistant records and tool_result blocks only from user records; Claude Code's api-request-blob records are timestamp-less copies of past requests that can sit inside the 512 KB tail window while the question they copy and its answer do not; every other record type is skipped. Create changelog.d/pan-6640.md with exactly one '#### Fixed' heading and the PRD's bullet linking https://github.com/eltmon/overdeck/issues/6640, following changelog.d/README.md."
+        },
+        "items": [
+          {
+            "id": "docs-blob-records.ac1",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when read after the PAN-5802 paragraph, then a paragraph starting '**Which records the scan reads (PAN-6640).**' names assistant, user and api-request-blob and states that other record types are skipped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-blob-records.ac2",
+            "title": "Given changelog.d/pan-6640.md, when npm run lint:docs runs, then it exits 0 and the file holds one '#### Fixed' bullet linking issue 6640",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "type-fixtures",
+        "to": "blob-filter",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-16-PAN-6640-dashboard-re-shows-answered-askuserquestion-dialogs-copied-into-api-request-blob-transcript-lines.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

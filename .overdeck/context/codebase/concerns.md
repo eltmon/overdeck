@@ -613,6 +613,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   (`overdeck/conversation-list.ts`) take the last `user`/`assistant` record's
   timestamp for live rows, with the modified time only as a fallback.
   Never date conversation activity by transcript modified time.
+- Claude Code writes `api-request-blob` transcript records: timestamp-less copies of
+  past model requests whose `message.content` repeats old `tool_use`/`tool_result`
+  blocks under `role: 'user'|'assistant'`. A reader that selects by `message.role`
+  or reads any record's content sees old turns twice. Real tool calls live only in
+  `type: 'assistant'` records and real results only in `type: 'user'` records; select
+  by top-level `type` (PAN-5850 indexer, PAN-6640 pending-input scan, PAN-6641).
 - AskUserQuestion modal = deny-reason markers: `scanPendingInputs`
   (`src/lib/agent-enrichment.ts`) treats an `is_error` AUQ tool_result as pending
   only if it contains `PAN-1520` or `surfaced to the operator`. Any hook deny that

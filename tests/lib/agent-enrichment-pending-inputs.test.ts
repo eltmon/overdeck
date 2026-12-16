@@ -84,7 +84,7 @@ function toolResult(toolUseId: string, opts: { content?: string; is_error?: bool
 describe('getPendingQuestions — AskUserQuestion lifecycle', () => {
   it('returns a pending question when no tool_result has arrived', async () => {
     const path = writeJsonlSession('a.jsonl', [
-      { timestamp: '2026-05-26T01:00:00Z', message: { content: [askToolUse('t1', ['A', 'B'])] } },
+      { timestamp: '2026-05-26T01:00:00Z', type: 'assistant', message: { content: [askToolUse('t1', ['A', 'B'])] } },
     ])
     const result = await getPendingQuestions(path)
     expect(result).toHaveLength(1)
@@ -93,8 +93,8 @@ describe('getPendingQuestions — AskUserQuestion lifecycle', () => {
 
   it('does NOT return the question after a real (non-hook) tool_result arrives', async () => {
     const path = writeJsonlSession('a.jsonl', [
-      { timestamp: '2026-05-26T01:00:00Z', message: { content: [askToolUse('t1', ['A', 'B'])] } },
-      { timestamp: '2026-05-26T01:00:05Z', message: { content: [toolResult('t1', { content: 'A' })] } },
+      { timestamp: '2026-05-26T01:00:00Z', type: 'assistant', message: { content: [askToolUse('t1', ['A', 'B'])] } },
+      { timestamp: '2026-05-26T01:00:05Z', type: 'user', message: { content: [toolResult('t1', { content: 'A' })] } },
     ])
     const result = await getPendingQuestions(path)
     expect(result).toHaveLength(0)
@@ -106,8 +106,8 @@ describe('getPendingQuestions — AskUserQuestion lifecycle', () => {
     // actually answered yet" and keep the question pending.
     const denyReason = extractHookDenyReason()
     const path = writeJsonlSession('a.jsonl', [
-      { timestamp: '2026-05-26T01:00:00Z', message: { content: [askToolUse('t1', ['A', 'B'])] } },
-      { timestamp: '2026-05-26T01:00:01Z', message: { content: [toolResult('t1', { content: denyReason, is_error: true })] } },
+      { timestamp: '2026-05-26T01:00:00Z', type: 'assistant', message: { content: [askToolUse('t1', ['A', 'B'])] } },
+      { timestamp: '2026-05-26T01:00:01Z', type: 'user', message: { content: [toolResult('t1', { content: denyReason, is_error: true })] } },
     ])
     const result = await getPendingQuestions(path)
     expect(result).toHaveLength(1)
@@ -117,9 +117,10 @@ describe('getPendingQuestions — AskUserQuestion lifecycle', () => {
   it('handles tool_result with content as array-of-blocks (Claude SDK shape)', async () => {
     const denyText = 'See PAN-1520 — restate the question to the operator in plain text.'
     const path = writeJsonlSession('a.jsonl', [
-      { timestamp: '2026-05-26T01:00:00Z', message: { content: [askToolUse('t1', ['A', 'B'])] } },
+      { timestamp: '2026-05-26T01:00:00Z', type: 'assistant', message: { content: [askToolUse('t1', ['A', 'B'])] } },
       {
         timestamp: '2026-05-26T01:00:01Z',
+        type: 'user',
         message: {
           content: [{
             type: 'tool_result',
@@ -136,9 +137,9 @@ describe('getPendingQuestions — AskUserQuestion lifecycle', () => {
 
   it('returns only the most recent AUQ when several have been answered', async () => {
     const path = writeJsonlSession('a.jsonl', [
-      { timestamp: '2026-05-26T01:00:00Z', message: { content: [askToolUse('t1', ['A', 'B'])] } },
-      { timestamp: '2026-05-26T01:00:01Z', message: { content: [toolResult('t1', { content: 'A' })] } },
-      { timestamp: '2026-05-26T01:00:10Z', message: { content: [askToolUse('t2', ['Yes', 'No'])] } },
+      { timestamp: '2026-05-26T01:00:00Z', type: 'assistant', message: { content: [askToolUse('t1', ['A', 'B'])] } },
+      { timestamp: '2026-05-26T01:00:01Z', type: 'user', message: { content: [toolResult('t1', { content: 'A' })] } },
+      { timestamp: '2026-05-26T01:00:10Z', type: 'assistant', message: { content: [askToolUse('t2', ['Yes', 'No'])] } },
     ])
     const result = await getPendingQuestions(path)
     expect(result.map((r) => r.toolId)).toEqual(['t2'])
@@ -210,8 +211,8 @@ describe('getPendingQuestions — AskUserQuestion lifecycle', () => {
   it('KEEPS the question pending when the deny hook reason contains only the stable phrase', async () => {
     const denyReason = 'Your question has been surfaced to the operator in the Overdeck dashboard, where they answer it directly.'
     const path = writeJsonlSession('a.jsonl', [
-      { timestamp: '2026-05-26T01:00:00Z', message: { content: [askToolUse('t1', ['A', 'B'])] } },
-      { timestamp: '2026-05-26T01:00:01Z', message: { content: [toolResult('t1', { content: denyReason, is_error: true })] } },
+      { timestamp: '2026-05-26T01:00:00Z', type: 'assistant', message: { content: [askToolUse('t1', ['A', 'B'])] } },
+      { timestamp: '2026-05-26T01:00:01Z', type: 'user', message: { content: [toolResult('t1', { content: denyReason, is_error: true })] } },
     ])
     const result = await getPendingQuestions(path)
     expect(result).toHaveLength(1)
@@ -414,7 +415,7 @@ describe('agent-enrichment scan — plan mode + missing files', () => {
     const path = join(testDir, 'malformed.jsonl')
     writeFileSync(path, [
       'not-json-{',
-      JSON.stringify({ timestamp: '2026-05-26T01:00:00Z', message: { content: [askToolUse('t1', ['A'])] } }),
+      JSON.stringify({ timestamp: '2026-05-26T01:00:00Z', type: 'assistant', message: { content: [askToolUse('t1', ['A'])] } }),
       '}',
     ].join('\n'), 'utf-8')
     const result = await getPendingQuestions(path)
