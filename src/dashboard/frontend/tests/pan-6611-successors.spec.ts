@@ -5,6 +5,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import { openDatabase, type SqliteDatabase } from '../../../lib/database/driver.js';
 import { OVERDECK_DB_FILENAME } from '../../../lib/overdeck/paths.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { fetchForRoute } from './fixtures/route-teardown.js';
 
 test.setTimeout(240_000);
 const sourceTitle = 'Design review for the conversation workspace';
@@ -72,8 +73,9 @@ test('successor actions preserve content, history, permissions, focus and persis
     // Only read responses supply live visuals; every PATCH goes to the real server.
     const installReadRoutes = async () => {
       await context.route('**/api/conversations', async route => {
-        const response = await route.fetch();
-        const rows = await response.json();
+        const fetched = await fetchForRoute(route, (response) => response.json());
+        if (!fetched) return;
+        const { response, body: rows } = fetched;
         await route.fulfill({ response, json: rows.map((c: Record<string, unknown>) => c.name === 'child'
           ? { ...c, sessionAlive: true, isWorking: true, endedAt: null }
           : c.name === 'grandchild' ? { ...c, forkStatus: 'summarizing' } : c) });
@@ -236,8 +238,9 @@ for (const { bulk, destination, nested = false } of [
       let showWarnings = false;
       // Synthetic liveness/pending input elevates the group; writes still use the real route.
       const readConversations = async (route: Route) => {
-        const response = await route.fetch();
-        const rows = await response.json();
+        const fetched = await fetchForRoute(route, (response) => response.json());
+        if (!fetched) return;
+        const { response, body: rows } = fetched;
         await route.fulfill({ response, json: rows.map((c: Record<string, unknown>) =>
           nested ? (c.name === 'grandchild' ? { ...c, pendingInputCount: 1 } : c)
             : c.name === 'child' && showWarnings ? { ...c, stalledSince: '2026-12-01T00:00:00Z', forkFallbackReason: 'handoff-request-failed' }

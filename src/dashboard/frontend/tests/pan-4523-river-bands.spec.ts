@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import type { DashboardSnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
 
@@ -96,8 +97,9 @@ async function installFixtures(page: Page): Promise<void> {
   // isolated server's fresh temp home always starts with it off. Pass the
   // real response through, just forcing the one flag this spec needs.
   await page.route('**/api/settings', async (route) => {
-    const response = await route.fetch();
-    const json = await response.json();
+    const fetched = await fetchForRoute(route, (response) => response.json());
+    if (!fetched) return;
+    const { response, body: json } = fetched;
     await route.fulfill({
       response,
       json: { ...json, experimental: { ...json.experimental, experimentalFeatures: true } },
@@ -197,6 +199,6 @@ test.describe('PAN-4523 river bands', () => {
 
     await page.screenshot({ path: SCREENSHOT_PATH });
 
-    await context.close();
+    await closeContextQuietly(context);
   });
 });

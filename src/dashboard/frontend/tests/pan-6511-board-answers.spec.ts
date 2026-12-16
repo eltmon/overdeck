@@ -17,6 +17,7 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import type { DashboardSnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
 
@@ -86,8 +87,9 @@ async function installFixtures(
     localStorage.setItem('overdeck.ui.theme', scheme as string);
   }, [cacheEntry, theme] as const);
   await page.route('**/api/settings', async (route) => {
-    const response = await route.fetch();
-    const json = await response.json();
+    const fetched = await fetchForRoute(route, (response) => response.json());
+    if (!fetched) return;
+    const { response, body: json } = fetched;
     await route.fulfill({ response, json });
   });
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: REGISTERED_PROJECTS }));
@@ -136,7 +138,7 @@ test.describe('PAN-6511 Board answers', () => {
 
     await expect.poll(() => answerRequests).toBe(1);
     await expect(page.locator('[role="dialog"]')).toHaveCount(0);
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   test('the board-decision card fits at 390 px in dark', async ({ browser }) => {
@@ -148,7 +150,7 @@ test.describe('PAN-6511 Board answers', () => {
     expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true);
     const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(scrollWidth).toBeLessThanOrEqual(390);
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   test('a denied answer shows the error and keeps the typed text', async ({ browser }) => {
@@ -167,7 +169,7 @@ test.describe('PAN-6511 Board answers', () => {
     const alert = card.getByRole('alert');
     await expect(alert).toContainText('Forbidden');
     await expect(card.getByLabel('Your answer')).toHaveValue('Use Postgres');
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   test('no agents renders no strip but shows the Board columns; a never-bootstrapped page shows the skeleton', async ({ browser }) => {
@@ -178,7 +180,7 @@ test.describe('PAN-6511 Board answers', () => {
     await expect(page.locator('[data-testid^="kanban-column-"]').first()).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('[data-component="needs-you-strip"]')).toHaveCount(0);
     await expect(page.getByTestId('board-decision')).toHaveCount(0);
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   test('a page with no cached snapshot and a stalled RPC connection shows the Board skeleton, never a board-decision', async ({ browser }) => {
@@ -189,8 +191,9 @@ test.describe('PAN-6511 Board answers', () => {
     // stays false for as long as this test looks (PAN-6511 D-9 fallback: hold
     // the loading state by never resolving it, rather than racing a timer).
     await page.route('**/api/settings', async (route) => {
-      const response = await route.fetch();
-      const json = await response.json();
+      const fetched = await fetchForRoute(route, (response) => response.json());
+      if (!fetched) return;
+      const { response, body: json } = fetched;
       await route.fulfill({ response, json });
     });
     await page.route('**/api/registered-projects', (route) => route.fulfill({ json: REGISTERED_PROJECTS }));
@@ -201,7 +204,7 @@ test.describe('PAN-6511 Board answers', () => {
     await expect(page.locator('.animate-pulse').first()).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('[data-testid^="issue-card-"]')).toHaveCount(0);
     await expect(page.getByTestId('board-decision')).toHaveCount(0);
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   test('Review changes on a ready card opens the drawer on the Changes tab', async ({ browser }) => {
@@ -211,6 +214,6 @@ test.describe('PAN-6511 Board answers', () => {
 
     await page.getByTestId('board-review-changes-PAN-2').click();
     await expect(page.getByTestId('drawer-tab-changes')).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
-    await context.close();
+    await closeContextQuietly(context);
   });
 });

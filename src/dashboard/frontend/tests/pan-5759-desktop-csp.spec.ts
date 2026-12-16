@@ -32,6 +32,7 @@ import { test, expect, type Browser, type BrowserContextOptions, type Page } fro
 import type { DashboardSnapshot } from '@overdeck/contracts';
 import { dashboardScriptPolicy, servedFileEtag } from '../../../../apps/desktop/src/csp-policy';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 
 test.setTimeout(60_000);
 
@@ -89,9 +90,10 @@ async function openWithPolicy(
       await route.fallback();
       return;
     }
-    const response = await route.fetch();
+    const fetched = await fetchForRoute(route, (response) => response.text());
+    if (!fetched) return;
+    const { response, body } = fetched;
     const headers = response.headers();
-    const body = await response.text();
     if (!(headers['content-type'] ?? '').includes('text/html') || headers['content-security-policy'] !== undefined) {
       await route.fulfill({ response, body });
       return;
@@ -124,7 +126,7 @@ async function openWithPolicy(
     record.workerUrls.push(worker.url());
     worker.on('console', (message) => onConsole(message.text()));
   });
-  return { page, record, close: () => context.close() };
+  return { page, record, close: () => closeContextQuietly(context) };
 }
 
 function violations(page: Page): Promise<Violation[]> {
@@ -216,8 +218,9 @@ test('/autopreso loads Excalidraw and draws under the policy', async ({ browser 
         await route.fallback();
         return;
       }
-      const response = await route.fetch();
-      const json = await response.json();
+      const fetched = await fetchForRoute(route, (response) => response.json());
+      if (!fetched) return;
+      const { response, body: json } = fetched;
       await route.fulfill({ response, json: { ...json, experimental: { ...json.experimental, experimentalFeatures: true } } });
     });
     await page.goto(`${dashboard.baseUrl}/autopreso`, { waitUntil: 'domcontentloaded' });

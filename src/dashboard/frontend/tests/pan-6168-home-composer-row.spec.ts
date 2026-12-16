@@ -17,6 +17,7 @@ import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
 
@@ -57,8 +58,9 @@ async function installFixtures(page: Page, mode: Mode, options: FixtureOptions =
 
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [project] }));
   await page.route('**/api/settings', async (route) => {
-    const response = await route.fetch();
-    const json = await response.json();
+    const fetched = await fetchForRoute(route, (response) => response.json());
+    if (!fetched) return;
+    const { response, body: json } = fetched;
     await route.fulfill({
       response,
       json: { ...json, models: { ...json.models, default_conversation_model: 'claude-fable-5' } },
@@ -208,7 +210,7 @@ test.describe('PAN-6168 Home composer toolbar row', () => {
 
         await screenshot(test.info(), card, `${mode}-${width}`);
       } finally {
-        await context.close();
+        await closeContextQuietly(context);
       }
     });
   }
@@ -222,7 +224,7 @@ test.describe('PAN-6168 Home composer toolbar row', () => {
       await expectSendOnFirstRow(page, card, 700);
       await screenshot(test.info(), card, 'simple-700');
     } finally {
-      await context.close();
+      await closeContextQuietly(context);
     }
   });
 
@@ -236,7 +238,7 @@ test.describe('PAN-6168 Home composer toolbar row', () => {
         await expectSendOnFirstRow(page, card, 390);
         await screenshot(test.info(), card, `${mode}-390`);
       } finally {
-        await context.close();
+        await closeContextQuietly(context);
       }
     });
   }
@@ -256,7 +258,7 @@ test.describe('PAN-6168 Home composer toolbar row', () => {
 
       await screenshot(test.info(), card, 'simple-1280-long-project');
     } finally {
-      await context.close();
+      await closeContextQuietly(context);
     }
   });
 
@@ -274,7 +276,7 @@ test.describe('PAN-6168 Home composer toolbar row', () => {
       await expect(effort.locator('[aria-hidden="true"]')).toBeVisible();
       await expect(effort.locator('[class*="pickerLabelFull"]').first()).toBeHidden();
     } finally {
-      await context.close();
+      await closeContextQuietly(context);
     }
   });
 
@@ -292,7 +294,7 @@ test.describe('PAN-6168 Home composer toolbar row', () => {
       await expect(effort.getByText('Thinking: high')).toBeVisible();
       await expect(effort.locator('[aria-hidden="true"]')).toBeHidden();
     } finally {
-      await context.close();
+      await closeContextQuietly(context);
     }
   });
 });
