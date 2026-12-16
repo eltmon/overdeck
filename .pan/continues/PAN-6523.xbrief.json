@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6523",
   "created": "2026-12-16T02:25:07.874Z",
-  "updated": "2026-12-16T03:22:33.337Z",
+  "updated": "2026-12-16T03:22:39.206Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -212,6 +212,11 @@
     "slice-budgets.ac4": {
       "status": "completed",
       "doneAt": "2026-12-16T03:22:33.337Z"
+    },
+    "slice-ownership": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6523",
+      "claimedAt": "2026-12-16T03:22:39.206Z"
     }
   }
 }
