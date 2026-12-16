@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6523",
   "created": "2026-12-16T02:25:07.874Z",
-  "updated": "2026-12-16T02:47:34.934Z",
+  "updated": "2026-12-16T02:55:21.140Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "slice-github.ac3": {
       "status": "completed",
       "doneAt": "2026-12-16T02:47:34.934Z"
+    },
+    "slice-jira": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6523",
+      "claimedAt": "2026-12-16T02:55:21.140Z"
     }
   }
 }
