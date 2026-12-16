@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-16T16:03:30.899104Z · model: claude-opus-5-5 · open: 833_
+_Last sequenced: 2026-12-16T16:33:32.254849Z · model: claude-opus-5-5 · open: 832_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -13,7 +13,6 @@ _Last sequenced: 2026-12-16T16:03:30.899104Z · model: claude-opus-5-5 · open: 
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 9 | PAN-6497 | S | high | ok |  |  | Vitest worker console-RPC teardown error fails PR test shards after all tests pass; third stray source since #3815/#3669. |
-| 9 | PAN-6643 | S | high | ok |  |  | useDeckHistory cache subscriber replaces /conv/<name> with /conv/<id> on a cache miss; flakes CI e2e and blocks PAN-6640 PR. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
@@ -873,10 +872,6 @@ Its prerequisite PAN-6177 merged (PR #6489, phase and whole-collection bounds), 
 
 New CI flake that turns green PR test shards red, which bounces PRs back as verification feedback and slows every merge; it takes rank 9, freed by the closed PAN-6482, because a reliable CI suite is pipeline substrate and the fix is a scoped scaffolding change with clear acceptance.
 
-### PAN-6643 (rank 9)
-
-New issue: a root-caused, timing-sensitive frontend race that fails the test-e2e job on CI and currently blocks the in-pipeline PAN-6640 PR, so it ranks with the other CI-reddening flakes near the top; the fix (skip the replace when the conversation is unresolved) is small and the body names exact files and lines.
-
 ### PAN-3522 (rank 10)
 
 Raised from rank 79 to 10 because a new comment records two more restart loops on 2026-12-05 that stalled post-planning start retries (one start slipped 17.5 hours) and lost a conflict repair, so it now blocks the pipeline like PAN-5987 and PAN-6177 beside it.
@@ -1161,6 +1156,10 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 
 PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
 
+### PAN-6084 (rank 19)
+
+Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1168,10 +1167,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-16T16:03:30.899104Z",
+  "generatedAt": "2026-12-16T16:33:32.254849Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 833,
+  "openCount": 832,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1275,19 +1274,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "dependsOn": [],
       "why": "Vitest worker console-RPC teardown error fails PR test shards after all tests pass; third stray source since #3815/#3669.",
       "rationale": "New CI flake that turns green PR test shards red, which bounces PRs back as verification feedback and slows every merge; it takes rank 9, freed by the closed PAN-6482, because a reliable CI suite is pipeline substrate and the fix is a scoped scaffolding change with clear acceptance.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6643",
-      "rank": 9,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "useDeckHistory cache subscriber replaces /conv/<name> with /conv/<id> on a cache miss; flakes CI e2e and blocks PAN-6640 PR.",
-      "rationale": "New issue: a root-caused, timing-sensitive frontend race that fails the test-e2e job on CI and currently blocks the in-pipeline PAN-6640 PR, so it ranks with the other CI-reddening flakes near the top; the fix (skip the replace when the conversation is unresolved) is small and the body names exact files and lines.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13104,13 +13090,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.7
-    },
-    {
-      "from": "PAN-6643",
-      "to": "PAN-6640",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.8
     },
     {
       "from": "PAN-750",
