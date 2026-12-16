@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-16T04:50:52.323110Z · model: claude-opus-5-5 · open: 830_
+_Last sequenced: 2026-12-16T14:11:11.148427Z · model: claude-opus-5-5 · open: 831_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
+| 1 | PAN-6640 | S | high | ok |  |  | Pending-input scanner treats api-request-blob copies of answered AskUserQuestion as new, so the operator answers twice. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -846,6 +847,10 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
 
+### PAN-6640 (rank 1)
+
+New in-pipeline issue with no prior rank, so it is pinned at rank 1; a substrate bug with a clear root cause in scanPendingInputs, a stated fix and mechanically checkable tests.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1154,10 +1159,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 
 Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
 
-### PAN-6094 (rank 19)
-
-New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1165,10 +1166,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-16T04:50:52.323110Z",
+  "generatedAt": "2026-12-16T14:11:11.148427Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 830,
+  "openCount": 831,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1196,6 +1197,19 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
+    },
+    {
+      "issue": "PAN-6640",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Pending-input scanner treats api-request-blob copies of answered AskUserQuestion as new, so the operator answers twice.",
+      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a substrate bug with a clear root cause in scanPendingInputs, a stated fix and mechanically checkable tests.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-5566",
