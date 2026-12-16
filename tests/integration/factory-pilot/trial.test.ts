@@ -185,7 +185,12 @@ describe('scoreTrial', () => {
       ...factoryIds.map((id) => makeAttempt({ issueId: id, mergedAt, reviewMinutes: factoryReviewMinutes, cost: { ...DEFAULT_COST, cashUsd: 5 } })),
       ...controlIds.map((id) => makeAttempt({ issueId: id, mergedAt, reviewMinutes: 100, cost: { ...DEFAULT_COST, cashUsd: 5 } })),
     ];
-    const observations: TrialObservation[] = controlIds.map((id) => ({ issueId: id, reviewRecordedAt: 1, evidenceRevealedAt: 2 }));
+    // D-9: expand/hold both require an explicit true/false criticalEscape on every observed
+    // assignment, not just the control arm's review-before-reveal observation.
+    const observations: TrialObservation[] = [
+      ...controlIds.map((id) => ({ issueId: id, reviewRecordedAt: 1, evidenceRevealedAt: 2, criticalEscape: false })),
+      ...factoryIds.map((id) => ({ issueId: id, criticalEscape: false })),
+    ];
     return { manifest, attempts, observations, now };
   }
 
@@ -195,6 +200,18 @@ describe('scoreTrial', () => {
 
     const holdCase = buildBalancedTrial(81);
     expect(scoreTrial(holdCase.manifest, holdCase.attempts, holdCase.observations, holdCase.now).decision).toBe('hold');
+  });
+
+  it('a missing escape flag on any observed assignment is unknown, never a silent false, and blocks expansion', () => {
+    const expandCase = buildBalancedTrial(80);
+    expect(scoreTrial(expandCase.manifest, expandCase.attempts, expandCase.observations, expandCase.now).decision).toBe('expand');
+
+    // Drop the explicit criticalEscape: false from one otherwise-expand-eligible observation:
+    // the assignment is still fully observed (review effort, cost), but its escape state is now
+    // unknown, which must force insufficient-data rather than being treated as "no escape".
+    const { criticalEscape: _unused, ...unknownObservation } = expandCase.observations[0]!;
+    const observationsWithUnknownEscape = [unknownObservation, ...expandCase.observations.slice(1)];
+    expect(scoreTrial(expandCase.manifest, expandCase.attempts, observationsWithUnknownEscape, expandCase.now).decision).toBe('insufficient-data');
   });
 
   it('records protocol violations and forces insufficient-data', () => {

@@ -102,6 +102,16 @@ function baseDeps(headSha: string, acceptanceEvidence: NonNullable<MergeGateDeps
   };
 }
 
+/** No acceptanceEvidence dep at all: the gate falls through to its real default. */
+function baseDepsWithoutAcceptance(headSha: string): MergeGateDeps {
+  return {
+    getFacts: async () => readyFacts(headSha),
+    isDeftPipeline: async () => false,
+    repoGuards: async () => ({ ok: true }),
+    ciTestsRequired: () => false,
+  };
+}
+
 const ENFORCE: ResolvedMergeMode = { mode: 'enforce', evaluationEnabled: true };
 const OBSERVE: ResolvedMergeMode = { mode: 'observe', evaluationEnabled: true };
 const DISABLED: ResolvedMergeMode = { mode: 'disabled', evaluationEnabled: false };
@@ -139,9 +149,15 @@ async function enabledChecks(): Promise<SliceCheck[]> {
 async function disabledChecks(): Promise<SliceCheck[]> {
   const receipts = [passingReceiptAtHeadA()];
   const disabledAtHeadB = await evaluateIssueMergeGate(ISSUE_ID, baseDeps(HEAD_B, acceptanceEvidenceDep(DISABLED, receipts)));
+  // PILOT-1 resolves to no real project, so the gate's real default acceptanceEvidence dep
+  // (readAcceptanceMergeDecision) answers disabled on its own, same as the explicit mode above.
+  const noAcceptanceDepAtHeadB = await evaluateIssueMergeGate(ISSUE_ID, baseDepsWithoutAcceptance(HEAD_B));
 
   const disabledModeNoAcceptance: SliceCheck =
-    disabledAtHeadB.ready === true && disabledAtHeadB.acceptance === undefined
+    disabledAtHeadB.ready === true &&
+    disabledAtHeadB.acceptance === undefined &&
+    noAcceptanceDepAtHeadB.ready === disabledAtHeadB.ready &&
+    noAcceptanceDepAtHeadB.acceptance === undefined
       ? { name: 'disabled-mode-no-acceptance', status: 'pass' }
       : { name: 'disabled-mode-no-acceptance', status: 'fail', detail: String(disabledAtHeadB.ready) };
 

@@ -159,12 +159,18 @@ async function enabledChecks(home: string, now: number): Promise<{ checks: Slice
   nextCommentId += 1;
   const { delivery: unsigned } = mentionBody(nextCommentId, false);
   const unsignedReceipt = await delegateGitHub(unsigned, deps);
+  const afterUnsigned = { ...counters };
   const unsignedIgnored: SliceCheck =
-    unsignedReceipt.kind === 'ignored' && unsignedReceipt.reason === 'unverified'
+    unsignedReceipt.kind === 'ignored' &&
+    unsignedReceipt.reason === 'unverified' &&
+    afterUnsigned.launches === afterSecond.launches &&
+    afterUnsigned.ledgerWrites === afterSecond.ledgerWrites &&
+    afterUnsigned.storeUpdates === afterSecond.storeUpdates &&
+    afterUnsigned.messages === afterSecond.messages
       ? { name: 'unsigned-ignored', status: 'pass' }
       : { name: 'unsigned-ignored', status: 'fail', detail: unsignedReceipt.kind };
 
-  return { checks: [mentionStartsOnce, redeliveryIsDuplicate, unsignedIgnored], counters: afterSecond };
+  return { checks: [mentionStartsOnce, redeliveryIsDuplicate, unsignedIgnored], counters: afterUnsigned };
 }
 
 async function disabledChecks(home: string, now: number): Promise<{ checks: SliceCheck[]; counters: Counters }> {

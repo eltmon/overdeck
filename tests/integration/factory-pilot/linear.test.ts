@@ -16,6 +16,7 @@ describe('linearSlice', () => {
       { name: 'stop-signal-stops', status: 'pass' },
     ]);
     expect(outcome.disabled).toEqual([{ name: 'no-start-capability-dashboard', status: 'pass' }]);
+    // 2: the session start's `['start', id, '--plan', 'auto']` and the stop's `['kill', id]`.
     expect(outcome.sideEffects['launches']).toBe(2);
   });
 });

@@ -116,7 +116,9 @@ async function enabledChecks(audit: AuditEntry[]): Promise<SliceCheck[]> {
       ? { name: 'transfer-bumps-revision', status: 'pass' }
       : { name: 'transfer-bumps-revision', status: 'fail', detail: String(transfer.status) };
 
-  const auditLengthBeforeStale = audit.length;
+  // A real snapshot of the prefix, taken before the stale call, by value — not a second live
+  // reference to the same array, which would always equal itself.
+  const auditPrefixBeforeStale = audit.map((entry) => JSON.stringify(entry));
   const stale = await transferOwnership(ACTOR, { projectKey: PROJECT, issueId: ISSUE_ID }, { expectedRevision: 1, owner: { kind: 'member', userId: OWNER_X_ID }, requestPath: '/pilot' }, deps);
   const recordAfterStale = await readWorkOwnership(PROJECT, ISSUE_ID);
   const staleRevisionConflict: SliceCheck =
@@ -124,11 +126,8 @@ async function enabledChecks(audit: AuditEntry[]): Promise<SliceCheck[]> {
       ? { name: 'stale-revision-conflict', status: 'pass' }
       : { name: 'stale-revision-conflict', status: 'fail', detail: String(stale.status) };
 
-  const auditAfterStale = audit.slice();
-  const newEntries = auditAfterStale.slice(auditLengthBeforeStale);
-  const prefixUnchanged = auditAfterStale
-    .slice(0, auditLengthBeforeStale)
-    .every((entry, index) => JSON.stringify(entry) === JSON.stringify(audit.slice(0, auditLengthBeforeStale)[index]));
+  const newEntries = audit.slice(auditPrefixBeforeStale.length);
+  const prefixUnchanged = auditPrefixBeforeStale.every((snapshot, index) => snapshot === JSON.stringify(audit[index]));
   const refusalIsAudited: SliceCheck =
     newEntries.length === 1 && newEntries[0]!.outcome === 'denied' && prefixUnchanged
       ? { name: 'refusal-is-audited', status: 'pass' }

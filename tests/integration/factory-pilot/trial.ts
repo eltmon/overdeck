@@ -255,10 +255,12 @@ function summarizeArm(records: readonly ArmRecord[]): TrialArmScorecard {
 
 /**
  * D-8 decision rule, checked in order: a critical escape stops the trial; a
- * protocol violation, a pending assignment or an unknown review/cost measure
- * means there is not enough data; otherwise the factory arm must beat the
- * control arm by at least 20% median review effort, stay within the cost
- * cap and show zero critical escapes to expand, else the trial holds.
+ * protocol violation, a pending assignment, an unknown review/cost measure,
+ * or any observed assignment with no explicit true/false `criticalEscape`
+ * (D-9: missing means unknown, never a silent "did not happen") means there
+ * is not enough data; otherwise the factory arm must beat the control arm by
+ * at least 20% median review effort, stay within the cost cap and show zero
+ * critical escapes to expand, else the trial holds.
  */
 export function scoreTrial(
   manifest: TrialManifest,
@@ -275,6 +277,7 @@ export function scoreTrial(
   const controlRecords: ArmRecord[] = [];
   let anyCriticalEscape = false;
   let anyUnknownMeasure = false;
+  let anyUnknownEscape = false;
 
   for (const assignment of manifest.assignments) {
     const attempt = attemptByIssue.get(assignment.issueId);
@@ -284,6 +287,9 @@ export function scoreTrial(
     }
 
     const observation = observationByIssue.get(assignment.issueId);
+    // D-9: a missing escape flag is unknown, never a silent "did not happen" — expansion
+    // requires every observed assignment to carry an explicit true/false.
+    if (observation?.criticalEscape === undefined) anyUnknownEscape = true;
     const criticalEscape = observation?.criticalEscape === true;
     if (criticalEscape) anyCriticalEscape = true;
 
@@ -313,7 +319,7 @@ export function scoreTrial(
   let decision: TrialScorecard['decision'];
   if (anyCriticalEscape) {
     decision = 'stopped';
-  } else if (violations.length > 0 || pending.length > 0 || anyUnknownMeasure) {
+  } else if (violations.length > 0 || pending.length > 0 || anyUnknownMeasure || anyUnknownEscape) {
     decision = 'insufficient-data';
   } else if (
     arms.factory.medianReviewMinutes != null &&

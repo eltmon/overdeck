@@ -4278,7 +4278,7 @@ unaffected), and `sideEffects` (counts such as `launches`).
 Every synthetic body, comment and token a slice builds embeds a sentinel
 (`redactionSentinel()`, built at runtime from `['PILOT', 'PRIVATE', '6523'].join('-')`),
 and each slice asserts its own checks never leak it into a `SliceCheck.detail`.
-A check that throws is recorded as one `fail` check named `slice-threw` whose
+A slice that throws is recorded as one `fail` check named `slice-threw` whose
 `detail` is the error's constructor name only.
 
 **The trial manifest (D-10).** `createTrialManifest({ candidates, projects,
@@ -4299,8 +4299,12 @@ for any mismatch.
 now)` decides, in order:
 
 1. Any observed assignment with `criticalEscape: true` → `stopped`.
-2. Any protocol violation, any pending assignment, or any arm with an
-   observed assignment whose review effort or cost is unknown → `insufficient-data`.
+2. Any protocol violation, any pending assignment, any arm with an observed
+   assignment whose review effort or cost is unknown, or any observed
+   assignment with no explicit true/false `criticalEscape` → `insufficient-data`.
+   A missing escape flag is unknown, never treated as "did not happen"
+   (D-9): expansion requires every observed assignment to carry an explicit
+   observation of its escape state.
 3. The factory arm's median `reviewMinutes` at most 80% of the control arm's,
    factory's total cost within the manifest's `costCapUsd`, and zero critical
    escapes → `expand`.
@@ -4317,7 +4321,8 @@ observed.
 `review-before-reveal` violation. For an assignment of either arm whose
 observation has `releasedAt`, `safetyReviewAt` must exist and be strictly
 before `releasedAt`, else a `safety-before-release` violation. Each violation
-names the issue and the rule; any violation forces `insufficient-data`.
+names the issue and the rule; any violation forces `insufficient-data`,
+unless a critical escape stops the trial first (D-8 rule 1 takes precedence).
 
 **The seven-day observation window (D-11).** An assignment is observed once
 its `DeliveryAttempt` is settled (`outcome !== 'in-flight'`) and, if it
@@ -4384,7 +4389,10 @@ FACTORY_PILOT_REPORT=<absolute scratch path> \
 npx vitest run tests/integration/__tests__/factory-pilot.test.ts
 ```
 
-and read the file `FACTORY_PILOT_REPORT` names. Without those two
-environment variables the test still runs and still asserts every check, the
-10/10 assignment and the published decision; it just never writes a report
-file.
+and read the file `FACTORY_PILOT_REPORT` names. The path must be outside the
+real `~/.overdeck` (for example a workspace-local path, not a managed
+session's scratchpad under `~/.overdeck/tmp/`): `tests/setup/no-real-home-writes.ts`
+fails the test with `[test-guard] write to REAL home blocked` otherwise.
+Without those two environment variables the test still runs and still
+asserts every check, the 10/10 assignment and the published decision; it
+just never writes a report file.

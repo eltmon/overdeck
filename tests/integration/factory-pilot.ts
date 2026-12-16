@@ -111,11 +111,13 @@ export function formatPilotReport(report: PilotReport): string {
     lines.push(`${item.slice} ${item.check}`);
   }
   if (report.scorecard) {
-    lines.push(formatScorecard(report.scorecard));
+    const scorecardText = formatScorecard(report.scorecard);
+    lines.push(scorecardText);
     if (report.trialSource === 'synthetic') {
       // D-14: synthetic data never supports an effectiveness claim, whatever the decision.
       lines.push('Trial data: synthetic');
-      lines.push('No effectiveness claim: no observed trial data.');
+      const noClaimLine = 'No effectiveness claim: no observed trial data.';
+      if (!scorecardText.endsWith(noClaimLine)) lines.push(noClaimLine);
     }
   }
   return lines.join('\n');

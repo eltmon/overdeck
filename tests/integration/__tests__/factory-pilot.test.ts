@@ -19,7 +19,7 @@ import { linearSlice } from '../factory-pilot/linear.js';
 import { ownershipSlice } from '../factory-pilot/ownership.js';
 import { rallySlice } from '../factory-pilot/rally.js';
 import { releaseSlice } from '../factory-pilot/release.js';
-import { createTrialManifest, scoreTrial, type TrialCandidate } from '../factory-pilot/trial.js';
+import { createTrialManifest, scoreTrial, type TrialAssignment, type TrialCandidate, type TrialManifest, type TrialObservation } from '../factory-pilot/trial.js';
 
 const HEAD = 'cccc333300000000000000000000000000000000';
 
@@ -162,7 +162,9 @@ describe('the full pilot run (PAN-6523 AC-1, AC-2)', () => {
 
     // Exactly 6 of the 20 assignments are left pending; the rest are observed, one of them
     // (a merge-day boundary) a cancelled attempt, exercising the seven-day window and failed
-    // attempts (D-11).
+    // attempts (D-11). Every observed control assignment gets a review-before-reveal
+    // observation, so the published decision's only cause is the 6 pending assignments, not
+    // also the protocol check.
     const observedAssignments = manifest.assignments.slice(0, 14);
     const pendingAssignments = manifest.assignments.slice(14);
     expect(pendingAssignments).toHaveLength(6);
@@ -172,17 +174,24 @@ describe('the full pilot run (PAN-6523 AC-1, AC-2)', () => {
         ? makeAttempt({ issueId: assignment.issueId, outcome: 'cancelled', mergedAt: null, reviewMinutes: 20, cost: { ...DEFAULT_COST, cashUsd: 1 } })
         : makeAttempt({ issueId: assignment.issueId, mergedAt }),
     );
+    const observations: TrialObservation[] = observedAssignments
+      .filter((assignment) => assignment.arm === 'control')
+      .map((assignment) => ({ issueId: assignment.issueId, reviewRecordedAt: 1, evidenceRevealedAt: 2 }));
 
-    const report = await runFactoryPilot(
-      ALL_SLICES,
-      { source: 'synthetic', manifest, attempts, observations: [] },
-      { head: 'synthetic', now: PILOT_NOW },
-    );
+    const report = await runFactoryPilot(ALL_SLICES, { source: 'synthetic', manifest, attempts, observations }, { head: 'synthetic', now: PILOT_NOW });
 
+    expect(report.slices).toHaveLength(9);
     expect(report.observed.fail).toBe(0);
     expect(report.pending).toContainEqual({ slice: 'channels', check: 'slack-machine-handler' });
     expect(report.scorecard?.decision).toBe('insufficient-data');
-    expect(report.scorecard?.pending).toHaveLength(6);
+    expect(report.scorecard?.violations).toEqual([]);
+    expect(report.scorecard?.pending).toEqual(['MED-4', 'MED-5', 'MED-3', 'MED-2', 'MED-0', 'MED-1']);
+    // The cancelled attempt (D-11: a failed attempt stays observed with its effort and cost)
+    // is one of the 14 observed assignments, split 7/7 between the arms.
+    const totalObserved = (report.scorecard?.arms.factory.observed ?? 0) + (report.scorecard?.arms.control.observed ?? 0);
+    expect(totalObserved).toBe(14);
+    expect(report.scorecard?.arms.factory).toEqual({ observed: 7, medianReviewMinutes: 45, totalCostUsd: 13, criticalEscapes: 0 });
+    expect(report.scorecard?.arms.control).toEqual({ observed: 7, medianReviewMinutes: 45, totalCostUsd: 14, criticalEscapes: 0 });
 
     const formatted = formatPilotReport(report);
     expect(formatted).toContain('Trial data: synthetic');
@@ -191,41 +200,68 @@ describe('the full pilot run (PAN-6523 AC-1, AC-2)', () => {
 
     if (process.env['FACTORY_PILOT_REPORT']) {
       const head = process.env['FACTORY_PILOT_HEAD'] ?? 'synthetic';
-      const final = await runFactoryPilot(ALL_SLICES, { source: 'synthetic', manifest, attempts, observations: [] }, { head, now: PILOT_NOW });
+      const final = await runFactoryPilot(ALL_SLICES, { source: 'synthetic', manifest, attempts, observations }, { head, now: PILOT_NOW });
       await writeFile(process.env['FACTORY_PILOT_REPORT'], formatPilotReport(final), 'utf8');
     }
 
+    // The seven-day observation window (D-11), proved directly: a merge 6 days before now is
+    // still pending; one exactly 7 days before is observed.
+    function assignment(issueId: string, arm: TrialAssignment['arm']): TrialAssignment {
+      return { issueId, projectKey: 'pilot', complexity: 'trivial', arm };
+    }
+    const windowManifest: TrialManifest = { v: 1, seed: 1, projects: PROJECTS, costCapUsd: 1000, windowDays: 7, assignments: [assignment('WIN-6', 'factory'), assignment('WIN-7', 'control')] };
+    const windowAttempts = [
+      makeAttempt({ issueId: 'WIN-6', mergedAt: PILOT_NOW - 6 * 86_400_000 }),
+      makeAttempt({ issueId: 'WIN-7', mergedAt: PILOT_NOW - 7 * 86_400_000 }),
+    ];
+    const windowScorecard = scoreTrial(windowManifest, windowAttempts, [], PILOT_NOW);
+    expect(windowScorecard.pending).toEqual(['WIN-6']);
+    expect(windowScorecard.arms.control.observed).toBe(1);
+
     // The expansion rule (D-8), proved directly on a fully observed variant: at 80% of the
-    // control median review effort, factory expands; at 81%, it only holds.
-    function balancedScorecard(factoryReviewMinutes: number) {
+    // control median review effort, factory expands; at 81%, it only holds; the same 80% ratio
+    // holds only within the cost cap, and a critical escape stops the trial regardless.
+    function balancedScorecard(options: { factoryReviewMinutes: number; costCapUsd?: number; criticalEscape?: boolean }) {
       const factoryIds = Array.from({ length: 10 }, (_, i) => `FAC-${i}`);
       const controlIds = Array.from({ length: 10 }, (_, i) => `CTRL-${i}`);
       const balanced = createTrialManifest(
         {
           candidates: [...factoryIds.map((id) => candidate(id, 'trivial')), ...controlIds.map((id) => candidate(id, 'trivial'))],
           projects: PROJECTS,
-          costCapUsd: 200,
+          costCapUsd: options.costCapUsd ?? 200,
         },
         1,
       );
       if (!balanced.ok) throw new Error('expected an ok balanced manifest');
       const balancedAssignments = balanced.manifest.assignments;
-      const balancedAttempts = balancedAssignments.map((assignment) =>
+      const balancedAttempts = balancedAssignments.map((a) =>
         makeAttempt({
-          issueId: assignment.issueId,
+          issueId: a.issueId,
           mergedAt,
-          reviewMinutes: assignment.arm === 'factory' ? factoryReviewMinutes : 100,
+          reviewMinutes: a.arm === 'factory' ? options.factoryReviewMinutes : 100,
           cost: { ...DEFAULT_COST, cashUsd: 5 },
         }),
       );
-      const controlObservations = balancedAssignments
-        .filter((assignment) => assignment.arm === 'control')
-        .map((assignment) => ({ issueId: assignment.issueId, reviewRecordedAt: 1, evidenceRevealedAt: 2 }));
-      return scoreTrial(balanced.manifest, balancedAttempts, controlObservations, PILOT_NOW);
+      // D-9: expand/hold both require an explicit true/false criticalEscape on every observed
+      // assignment, not just the control arm's review-before-reveal observation.
+      const balancedObservations: TrialObservation[] = balancedAssignments.map((a) => ({
+        issueId: a.issueId,
+        ...(a.arm === 'control' ? { reviewRecordedAt: 1, evidenceRevealedAt: 2 } : {}),
+        criticalEscape: false,
+      }));
+      if (options.criticalEscape) {
+        const targetIndex = balancedAssignments.findIndex((a) => a.arm === 'factory');
+        balancedObservations[targetIndex] = { ...balancedObservations[targetIndex]!, criticalEscape: true };
+      }
+      return scoreTrial(balanced.manifest, balancedAttempts, balancedObservations, PILOT_NOW);
     }
 
-    expect(balancedScorecard(80).decision).toBe('expand');
-    expect(balancedScorecard(81).decision).toBe('hold');
+    expect(balancedScorecard({ factoryReviewMinutes: 80 }).decision).toBe('expand');
+    expect(balancedScorecard({ factoryReviewMinutes: 81 }).decision).toBe('hold');
+    // Same 80% ratio, but the factory arm's total cost (10 * 5 = 50) exceeds a cap of 10.
+    expect(balancedScorecard({ factoryReviewMinutes: 80, costCapUsd: 10 }).decision).toBe('hold');
+    // Otherwise expansion-eligible, but one observed assignment is a critical escape.
+    expect(balancedScorecard({ factoryReviewMinutes: 80, criticalEscape: true }).decision).toBe('stopped');
   });
 
   it('pilot preserves state on refusal or retry', async () => {
