@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6644",
   "created": "2026-12-16T22:51:22.658Z",
-  "updated": "2026-12-16T23:03:13.814Z",
+  "updated": "2026-12-16T23:08:44.179Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -72,9 +72,22 @@
       "doneAt": "2026-12-16T23:03:07.753Z"
     },
     "stall-connection-gate": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6644",
-      "claimedAt": "2026-12-16T23:03:13.814Z"
+      "claimedAt": "2026-12-16T23:03:13.814Z",
+      "doneAt": "2026-12-16T23:08:44.178Z"
+    },
+    "stall-connection-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-16T23:08:44.178Z"
+    },
+    "stall-connection-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-16T23:08:44.178Z"
+    },
+    "stall-connection-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-16T23:08:44.178Z"
     }
   }
 }
