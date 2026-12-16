@@ -11,7 +11,7 @@ import { defaultAppearanceDeps, installAppearance, useAppearance, writeAppearanc
 import { type Connection, createConnection } from './connection';
 import { createDirectory, type ShellDirectory } from './directory';
 import { resetTransport } from '../../../../src/dashboard/frontend/src/lib/wsTransport';
-import { deriveConnectionPhase, useConnectionState } from '../../../../src/dashboard/frontend/src/lib/connectionState';
+import { deriveConnectionPhase, useConnectionPhase, useConnectionState } from '../../../../src/dashboard/frontend/src/lib/connectionState';
 import { LogoSting } from '../../../../src/dashboard/frontend/src/components/mobile/LogoSting';
 import { groupPipelineIssues, PIPELINE_BOARD_PHASES } from '../../../../src/dashboard/frontend/src/lib/pipeline-state';
 import { selectIssues, useDashboardStore } from '../../../../src/dashboard/frontend/src/lib/store';
@@ -348,6 +348,8 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
   const current = paired.find((m) => m.environmentId === currentMachineId()) ?? null;
   const inMachineView = current !== null && location.pathname.startsWith('/m');
   const hasSnapshot = useConnectionState((s) => s.hasSnapshot);
+  // PAN-6644 WI-8: the dial-error notice renders only while actually disconnected.
+  const phase = useConnectionPhase();
   const dialError = useSyncExternalStore(onSessionChange, lastDialError);
   const connection = services?.connection ?? null;
   /** The machine the shims route to; MachineView mounts only after it is set, so its first request finds it. */
@@ -473,23 +475,19 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
             onForget={() => void forget(current.environmentId)}
           />
         ) : sessionFor !== current.environmentId ? null : (
-          <>
-            <MachineView
-              label={current.label}
-              onMachines={() => {
-                setCurrentMachineId(null);
-                navigate('/');
-              }}
-            />
-            {dialError ? (
-              <p
-                role="alert"
-                className="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+3rem)] z-50 rounded-sm border border-border bg-background px-3 py-2 text-sm text-foreground"
-              >
-                {dialError.message}
-              </p>
+          <MachineView
+            label={current.label}
+            onMachines={() => {
+              setCurrentMachineId(null);
+              navigate('/');
+            }}
+            notice={dialError && phase !== 'live' ? (
+              <div role="alert" data-component="phone-connection-notice" className="border-b border-border bg-background px-4 py-2 text-sm text-foreground">
+                <p>{dialError.message}</p>
+                <p className="text-xs text-muted-foreground">Messages you sent may still arrive. They update when the connection is back.</p>
+              </div>
             ) : null}
-          </>
+          />
         )
       ) : view.kind === 'machines' ? (
         <MachinesScreen
