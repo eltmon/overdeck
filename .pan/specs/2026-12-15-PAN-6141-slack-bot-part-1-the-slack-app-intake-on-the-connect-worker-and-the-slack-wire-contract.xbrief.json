@@ -4,17 +4,17 @@
     "created": "2026-12-15T14:17:42Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6141: Slack bot, part 1: the Slack app intake on the connect Worker",
-    "updated": "2026-12-15T14:23:06.525Z"
+    "updated": "2026-12-15T14:23:35.963Z"
   },
   "plan": {
     "id": "pan-6141",
     "title": "Slack bot, part 1: the Slack app intake on the connect Worker and the Slack wire contract",
-    "status": "proposed",
+    "status": "running",
     "uid": "499d678b-ec06-4852-9fe4-2ff8e52a7108",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-15T14:17:42Z",
-    "updated": "2026-12-15T14:23:06.525Z",
+    "updated": "2026-12-15T14:23:35.963Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6141",
@@ -1121,5 +1121,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
