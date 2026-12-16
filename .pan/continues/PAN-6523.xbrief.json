@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6523",
   "created": "2026-12-16T02:25:07.874Z",
-  "updated": "2026-12-16T03:38:36.833Z",
+  "updated": "2026-12-16T03:38:39.503Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -274,6 +274,11 @@
     "pilot-run.ac3": {
       "status": "completed",
       "doneAt": "2026-12-16T03:38:36.833Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6523",
+      "claimedAt": "2026-12-16T03:38:39.502Z"
     }
   }
 }
