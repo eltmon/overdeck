@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6644",
   "created": "2026-12-16T22:51:22.658Z",
-  "updated": "2026-12-16T22:58:40.934Z",
+  "updated": "2026-12-16T23:03:07.753Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,22 @@
       "doneAt": "2026-12-16T22:58:37.751Z"
     },
     "bubble-disconnected-label": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6644",
-      "claimedAt": "2026-12-16T22:58:40.934Z"
+      "claimedAt": "2026-12-16T22:58:40.934Z",
+      "doneAt": "2026-12-16T23:03:07.753Z"
+    },
+    "bubble-disconnected-label.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-16T23:03:07.753Z"
+    },
+    "bubble-disconnected-label.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-16T23:03:07.753Z"
+    },
+    "bubble-disconnected-label.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-16T23:03:07.753Z"
     }
   }
 }
