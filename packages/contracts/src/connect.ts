@@ -51,7 +51,7 @@ export const ACTIVITY_STALE_MS = 600_000
 export const ACTIVITY_REFRESH_MS = 240_000
 /** Live Activity pushes per account per minute, counted apart from alert pushes (NFR-1). */
 export const ACTIVITY_PUSH_RATE_PER_MINUTE = 60
-/** PAN-6140/PAN-6506: providers of the integration intake, from the delegation contract. The Worker serves Linear only (PAN-6141 adds Slack's routes). */
+/** PAN-6140/PAN-6506: providers of the integration intake, from the delegation contract. The Worker serves Linear (PAN-6140) and Slack (PAN-6141). */
 export type IntegrationProvider = DelegationProvider
 /** How long a held integration event waits for its machine (D-6140-8). */
 export const INTEGRATION_HOLD_MS = 86_400_000

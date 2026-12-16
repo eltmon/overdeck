@@ -23,4 +23,5 @@
   // TURN_KEY_ID, TURN_KEY_API_TOKEN: Worker secrets set by the operator (docs/CONNECT-SERVICE.md "Deploy").
   // APNS_KEY_P8, APNS_KEY_ID, APNS_TEAM_ID, FCM_SERVICE_ACCOUNT_JSON, FCM_PROJECT_ID: Worker secrets for phone push (PAN-4830).
   // LINEAR_CLIENT_ID, LINEAR_CLIENT_SECRET, LINEAR_WEBHOOK_SECRET, INTEGRATION_TOKEN_KEYS: Worker secrets for the Linear app (PAN-6140).
+  // SLACK_CLIENT_ID, SLACK_CLIENT_SECRET, SLACK_SIGNING_SECRET: Worker secrets for the Slack app (PAN-6141); it shares INTEGRATION_TOKEN_KEYS.
 }

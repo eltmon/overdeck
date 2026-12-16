@@ -9,7 +9,7 @@ import { ACCOUNT_PATHS } from '../../../../services/connect/src/account-view.ts'
 import { DirectoryHost } from '../../../../services/connect/src/directory.ts';
 import { SCHEMA } from '../../../../services/connect/src/directory-store.ts';
 import type { Deps, Env } from '../../../../services/connect/src/env.ts';
-import { HDR_ACCOUNT_DO, INTERNAL } from '../../../../services/connect/src/env.ts';
+import { HDR_ACCOUNT_DO, HDR_PROVIDER, INTERNAL } from '../../../../services/connect/src/env.ts';
 import { sha256Hex } from '../../../../services/connect/src/inbox.ts';
 import { INTEGRATION_STATE_TTL_MS, IntegrationAccountStore } from '../../../../services/connect/src/integrations/account-store.ts';
 import type { MachineKeyPair } from '../../../../src/lib/anywhere/machine-key.ts';
@@ -87,7 +87,14 @@ function view(workspaceId: string, environmentId = ENV_1): Record<string, unknow
   };
 }
 
-function setup(options: { linear?: boolean } = {}) {
+const SLACK_SECRETS = {
+  SLACK_CLIENT_ID: 'slack-client-id',
+  SLACK_CLIENT_SECRET: 'slack-client-secret',
+  SLACK_SIGNING_SECRET: 'slack-signing-secret',
+  INTEGRATION_TOKEN_KEYS: `k1:${Buffer.alloc(32, 1).toString('base64')}`,
+};
+
+function setup(options: { linear?: boolean; slack?: boolean } = {}) {
   const db = new DatabaseSync(':memory:');
   const sql = sqlShim(db);
   for (const statement of SCHEMA) sql.exec(statement);
@@ -102,6 +109,8 @@ function setup(options: { linear?: boolean } = {}) {
   const alarm = { at: null as number | null };
   const sockets: FakeSocket[] = [];
   const installCalls: InstallCall[] = [];
+  /** PAN-6141: the `HDR_PROVIDER` header of each install DO call, in call order. */
+  const installProviders: Array<string | null> = [];
   /** The stub install DO's answer per path; `/status` answers the workspace's view by default. */
   const installAnswer: Record<string, (call: InstallCall) => Response> = {
     '/status': (call) => jsonAnswer(view(call.name.slice('linear:'.length))),
@@ -121,6 +130,7 @@ function setup(options: { linear?: boolean } = {}) {
           body: JSON.parse(String(init?.body ?? 'null')),
         };
         installCalls.push(call);
+        installProviders.push(new Headers(init?.headers).get(HDR_PROVIDER));
         const answer = installAnswer[call.path];
         if (!answer) throw new Error(`unexpected install DO path ${call.path}`);
         return answer(call);
@@ -149,6 +159,7 @@ function setup(options: { linear?: boolean } = {}) {
     // device-recheck.test.ts and the device-recheck-alarm integration test.
     DEVICE_RECHECK_MS: '0',
     ...(options.linear === false ? {} : LINEAR_SECRETS),
+    ...(options.slack === true ? SLACK_SECRETS : {}),
   } as unknown as Env;
   const deps: Deps = { now: () => clock.now, fetch: async () => new Response(null, { status: 500 }), randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)) };
   const host = new DirectoryHost(ctx, env, deps);
@@ -178,6 +189,7 @@ function setup(options: { linear?: boolean } = {}) {
     alarm,
     host,
     installCalls,
+    installProviders,
     installAnswer,
     machine: (environmentId: string) => socket({ environmentId }),
     /** A machine socket before its hello, bound to `environmentId` by the device token. */
@@ -735,5 +747,119 @@ describe('integration provider persistence (PAN-6506)', () => {
       ['linear:org-1', '/expired'],
       ['slack:T1', '/expired'],
     ]);
+  });
+});
+
+describe('Slack beside Linear (PAN-6141 WI-7)', () => {
+  function slackView(workspaceId: string): Record<string, unknown> {
+    return { ...view(workspaceId), provider: 'slack' };
+  }
+
+  async function indexSlack(t: Setup, workspaceId: string, environmentId = ENV_1): Promise<void> {
+    const res = await t.internal(INTERNAL.integrationInstalled, {
+      provider: 'slack', workspaceId, workspaceName: `Workspace ${workspaceId}`, environmentId, installedAt: NOW + 1,
+    });
+    expect(res.status).toBe(200);
+  }
+
+  it('answers a slack install-start with a /i/slack/install URL when the Slack secrets are set', async () => {
+    const t = setup({ slack: true });
+    const answer = await t.request(t.machine(ENV_1), { type: 'integration-install-start', requestId: 'r1', provider: 'slack' });
+    expect(answer).toMatchObject({ type: 'integration-install-url', requestId: 'r1', expiresAt: NOW + INTEGRATION_STATE_TTL_MS });
+    expect(String(answer?.['url'])).toMatch(new RegExp(`^https://connect\\.test/i/slack/install\\?state=${DO_ID}\\.[0-9a-f]{32}$`));
+    const rows = t.db.prepare('SELECT provider FROM integration_states').all();
+    expect(rows).toEqual([{ provider: 'slack' }]);
+  });
+
+  it('gates each frame on its own provider: Slack alone serves Slack and refuses Linear', async () => {
+    const t = setup({ linear: false, slack: true });
+    const ws = t.machine(ENV_1);
+    expect(await t.request(ws, { type: 'integration-install-start', requestId: 'r1', provider: 'linear' }))
+      .toMatchObject({ type: 'error', code: 'integration_not_configured', requestId: 'r1' });
+    expect(await t.request(ws, { type: 'integration-install-start', requestId: 'r2', provider: 'slack' }))
+      .toMatchObject({ type: 'integration-install-url', requestId: 'r2' });
+    expect(await t.request(ws, { type: 'integration-list', requestId: 'r3' })).toEqual({ type: 'integration-installs', requestId: 'r3', installs: [] });
+  });
+
+  it('lists the Linear install and keeps the Slack index row when the Slack install DO answers 503', async () => {
+    const t = setup({ slack: true });
+    await indexInstall(t, 'org-1');
+    await indexSlack(t, 'T1');
+    t.installAnswer['/status'] = (call) =>
+      call.name === 'slack:T1' ? jsonAnswer({ error: 'integration_not_configured' }, 503) : jsonAnswer(view('org-1'));
+    const answer = await t.request(t.machine(ENV_1), { type: 'integration-list', requestId: 'r1' });
+    expect(answer).toEqual({ type: 'integration-installs', requestId: 'r1', installs: [view('org-1')] });
+    expect(t.db.prepare('SELECT provider, workspace_id FROM integration_installs ORDER BY provider').all()).toEqual([
+      { provider: 'linear', workspace_id: 'org-1' },
+      { provider: 'slack', workspace_id: 'T1' },
+    ]);
+
+    t.installAnswer['/status'] = (call) => jsonAnswer(call.name === 'slack:T1' ? slackView('T1') : view('org-1'));
+    const both = await t.request(t.machine(ENV_1), { type: 'integration-list', requestId: 'r2' });
+    expect(both).toEqual({ type: 'integration-installs', requestId: 'r2', installs: [view('org-1'), slackView('T1')] });
+  });
+
+  it('sends X-Connect-Provider with the row provider on every install DO request', async () => {
+    const t = setup({ slack: true });
+    await indexInstall(t, 'org-1');
+    await indexSlack(t, 'T1');
+    t.installAnswer['/status'] = (call) => jsonAnswer(call.name === 'slack:T1' ? slackView('T1') : view('org-1'));
+    t.installAnswer['/allowlist'] = (call) => jsonAnswer(call.name === 'slack:T1' ? slackView('T1') : view('org-1'));
+    const ws = t.machine(ENV_1);
+    await hello(t, ws, ENV_1, KEYS_1, 'Studio');
+    await t.request(ws, { type: 'integration-list', requestId: 'r1' });
+    await t.request(ws, { type: 'integration-allowlist', requestId: 'r2', provider: 'slack', workspaceId: 'T1', add: [], remove: [] });
+    expect(await t.request(ws, { type: 'integration-token', requestId: 'r3', provider: 'slack', workspaceId: 'T1', forceRefresh: false }))
+      .toMatchObject({ type: 'integration-token-result', requestId: 'r3' });
+    await t.request(ws, { type: 'integration-uninstall', requestId: 'r4', provider: 'linear', workspaceId: 'org-1' });
+    expect(t.installCalls.length).toBeGreaterThan(4);
+    expect(t.installCalls.map((c, i) => [c.name, t.installProviders[i]])).toEqual(
+      t.installCalls.map((c) => [c.name, c.name.slice(0, c.name.indexOf(':'))]),
+    );
+    expect(t.installProviders).toContain('slack');
+    expect(t.installProviders).toContain('linear');
+  });
+
+  it('binds install states to their provider: a Linear op cannot peek, identify or consume a Slack state', async () => {
+    const t = setup({ slack: true });
+    const created = await t.internal(INTERNAL.integrationState, { op: 'create', provider: 'slack', environmentId: ENV_1 });
+    expect(created.status).toBe(200);
+    const nonceHash = await sha256Hex(String(created.body['state']).split('.')[1] ?? '');
+
+    // The Linear routes send no provider: they must not see the Slack state, and it must survive.
+    expect(await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, stage: 'new' })).toEqual({ status: 404, body: { error: 'unknown_state' } });
+    expect((await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, stage: 'new', provider: 'linear' })).status).toBe(404);
+    expect((await t.internal(INTERNAL.integrationState, {
+      op: 'identify', nonceHash, installer: { id: 'user-1', name: 'Ada' }, workspaceId: 'org-1', workspaceName: 'Acme',
+    })).status).toBe(404);
+    expect(await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash })).toEqual({ status: 404, body: { error: 'unknown_state' } });
+    expect(t.db.prepare('SELECT stage FROM integration_states').all()).toEqual([{ stage: 'new' }]);
+
+    expect((await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, stage: 'new', provider: 'slack' })).status).toBe(200);
+    expect(await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash, provider: 'slack' })).toEqual({
+      status: 200,
+      body: { ok: true, environmentId: ENV_1, installer: null, workspaceId: null, workspaceName: null },
+    });
+    expect((await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash, provider: 'slack' })).status).toBe(404);
+  });
+
+  it('a Slack op cannot complete a Linear state', async () => {
+    const t = setup({ slack: true });
+    const created = await t.internal(INTERNAL.integrationState, { op: 'create', provider: 'linear', environmentId: ENV_1 });
+    const nonceHash = await sha256Hex(String(created.body['state']).split('.')[1] ?? '');
+    expect((await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash, provider: 'slack' })).status).toBe(404);
+    expect((await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash })).status).toBe(200);
+  });
+
+  it('accepts slack on the internal install and removal paths and refuses an unknown provider', async () => {
+    const t = setup({ slack: true });
+    await indexSlack(t, 'T1');
+    expect(t.db.prepare('SELECT provider, workspace_id FROM integration_installs').all()).toEqual([{ provider: 'slack', workspace_id: 'T1' }]);
+    expect((await t.internal(INTERNAL.integrationRemoved, { provider: 'slack', workspaceId: 'T1' })).status).toBe(200);
+    expect(t.db.prepare('SELECT * FROM integration_installs').all()).toEqual([]);
+    for (const provider of ['teams', 'github']) {
+      expect((await t.internal(INTERNAL.integrationRemoved, { provider, workspaceId: 'T1' })).status).toBe(400);
+    }
+    expect((await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash: 'a'.repeat(64), stage: 'new', provider: 'teams' })).status).toBe(400);
   });
 });

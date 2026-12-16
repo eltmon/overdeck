@@ -633,7 +633,7 @@ describe('delegated GitHub issue', () => {
     }, { provider: 'slack', installationId: 'T1' });
     expect(slack).toMatchObject({ ok: true, command: { provider: 'slack', subject: { tracker: 'linear' } } });
     await world.ledger.apply(slack, NOW);
-    expect(Object.keys((await world.ledger.snapshot()).ledger.seen)).toContain('slack:T1:Ev1');
+    expect(Object.keys((await world.ledger.snapshot()).ledger.seen)).toContain('slack:T1:msg:C1:1700000000.000100');
     await mirror.reconcileNow();
     expect(comments.size).toBe(2);
   });

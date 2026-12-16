@@ -1,0 +1,1125 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T14:17:42Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6141: Slack bot, part 1: the Slack app intake on the connect Worker",
+    "updated": "2026-12-15T14:23:35.963Z"
+  },
+  "plan": {
+    "id": "pan-6141",
+    "title": "Slack bot, part 1: the Slack app intake on the connect Worker and the Slack wire contract",
+    "status": "running",
+    "uid": "499d678b-ec06-4852-9fe4-2ff8e52a7108",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-15T14:17:42Z",
+    "updated": "2026-12-15T14:23:35.963Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6141",
+        "label": "PAN-6141",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6141.md",
+        "label": "PRD draft (.pan/drafts/pan-6141.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6139",
+        "label": "Epic PAN-6139",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "connect-service",
+      "slack",
+      "integrations",
+      "cloudflare-worker",
+      "durable-objects",
+      "oauth"
+    ],
+    "narratives": {
+      "Problem": "People cannot hand work to Overdeck from Slack. Slack needs a public HTTPS endpoint that checks Overdeck's signing secret and answers within 3 seconds, and the shared intake built for Linear serves only Linear.",
+      "Proposal": "Serve Overdeck's Slack app from the connect Worker: one-step OAuth install, encrypted bot token, signed events and button clicks, allowlist refusals, bound threads, a sealed forward held for 24 hours, and fixed status lines in the thread. Both the Worker and the machine read Slack payloads through one contract function. The machine handler, DM approvals, Settings and the live check are sibling issues.",
+      "NonGoals": "- Starting agents or conversations on the machine (PAN-6601).\n- Answering questions or permission prompts (PAN-6602).\n- Any dashboard route, Settings screen, CLI change, configuration/slack.mdx, configuration/bots.mdx or changelog entry (PAN-6603).\n- Creating the Slack app, setting Worker secrets or deploying the Worker; no live check may be claimed (PAN-6604).\n- A Slack Marketplace listing, slash commands, modals, shortcuts or an App Home tab.\n- Organization-wide installs, and Slack Connect support beyond the allowlist check.\n- Reading thread history in the Worker.\n- Socket Mode, token rotation, or any change to how the Linear integration behaves."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split the issue at the deploy boundary: PAN-6141 keeps the connect Worker intake and the Slack wire contract; filed PAN-6601 (machine handler), PAN-6602 (questions and permissions by DM), PAN-6603 (Settings, CLI, user docs) and PAN-6604 (app registration and live check).",
+        "rationale": "The whole bot is about 45 files in more than 10 subsystems, which plan finalize refuses (25 files, 6 subsystems). Linear was split the same way. Nothing can start a Slack install before PAN-6603, so this part is safe to merge alone."
+      },
+      {
+        "summary": "The Worker and the machine read Slack payloads through one contract function, readSlackEvent.",
+        "rationale": "Two parsers could disagree about who acted, so the Worker could authorize one person while the machine runs another's text."
+      },
+      {
+        "summary": "A mention always decodes to start, also inside a thread; a thread reply without a mention decodes to steer.",
+        "rationale": "People mention the bot inside an existing human thread. Only the machine knows whether work already runs there."
+      },
+      {
+        "summary": "Events are keyed by channel and message time, not by Slack's event_id.",
+        "rationale": "Slack's docs do not say whether one mention sends both app_mention and message.channels. The two would carry different event ids for one message."
+      },
+      {
+        "summary": "A separate SlackInstallHost over a shared base class, chosen by the X-Connect-Provider header.",
+        "rationale": "Linear's single-flight refresh has no Slack counterpart, because a bot token never expires. The base is proven by the unchanged Linear test file."
+      },
+      {
+        "summary": "Slack tokens are handed to the machine with a one-hour lease.",
+        "rationale": "The machine's token client needs a finite expiry, and the lease makes a removed install visible within an hour."
+      },
+      {
+        "summary": "A signed removal event deletes the install unless it is older than the install.",
+        "rationale": "The payload is signed and names this app, so no probe is needed. The time check covers a late retry after a reinstall."
+      },
+      {
+        "summary": "The OAuth callback consumes the state before the exchange and never revokes a token.",
+        "rationale": "Slack may return the same bot token for a repeated install, so revoking it after a failure could break a working install."
+      },
+      {
+        "summary": "Ten bot scopes: the issue's seven plus users:read, channels:read and groups:read; no chat:write.public and no reactions:write.",
+        "rationale": "The allowlist picker and channel defaults need the extra three, and adding a scope later would make every workspace reinstall. The bot answers only where it was mentioned, so it is already a member."
+      },
+      {
+        "summary": "An unlisted person's plain message in a bound thread is ignored without a refusal.",
+        "rationale": "People talk to each other in those threads. A refusal for each message would be noise."
+      },
+      {
+        "summary": "No changelog entry and no configuration/slack.mdx in this part; PAN-6603 owns both. The privacy statement is updated here.",
+        "rationale": "No user can reach this part yet, but the privacy page must describe what the Worker stores once it is deployed."
+      },
+      {
+        "summary": "Every top-level direct message starts work; a reply inside a DM thread steers.",
+        "rationale": "The Worker does not judge text. PAN-6601 decides what the machine does with a message that asks for nothing."
+      }
+    ],
+    "items": [
+      {
+        "id": "slack-wire-contract",
+        "title": "Read every Slack payload through one contract function",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:17:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6141",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/factory-bridge.ts",
+            "packages/contracts/src/connect.ts",
+            "packages/contracts/src/__tests__/factory-bridge.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run packages/contracts/src/__tests__/factory-bridge.test.ts",
+            "npm run typecheck:contracts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-bridge.test.ts passes",
+            "contracts build and both typechecks complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4"
+          ],
+          "foundationFor": [
+            "slack-install-events",
+            "slack-events-route",
+            "slack-interactivity-route",
+            "slack-miniflare"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD section 6.1 and WI-1. Add SlackEventSource, SlackInbound, slackThreadKey, parseSlackThreadKey and readSlackEvent to factory-bridge.ts, rewrite slackFacts as a map over readSlackEvent, add the answer branch to DelegationFacts and decodeDelegation, correct the body comment on DelegationEnvelopeV2 and the comment on connect.ts line 54, and move the existing Slack tests to the new rules."
+        },
+        "items": [
+          {
+            "id": "slack-wire-contract.ac1",
+            "title": "Given an app_mention and a message.channels event for the same channel and ts with different event_id values, when both are decoded, then delegationKey returns slack:T1:msg:C1:1700000000.000100 for both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-wire-contract.ac2",
+            "title": "Given a mention with thread_ts, when it is decoded, then the command is a start whose text contains the message, whose replyTo names the thread root and whose sessionId is the thread key C1-1699999999_000001; a thread reply without a mention and a DM thread reply produce steer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-wire-contract.ac3",
+            "title": "Given a block_actions payload with a button value, when it is decoded, then the command is an answer whose text is that value; readSlackEvent returns null for a link button without a value, a null team, a bot_id, a message_changed subtype and a top-level channel message without a mention",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-wire-contract.ac4",
+            "title": "parseSlackThreadKey returns the channel and ts that slackThreadKey encoded, and both functions return null for malformed input",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-env-config",
+        "title": "Add the Slack secrets, the provider header and the /healthz slack flag",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:17:42Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6141",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/env.ts",
+            "services/connect/src/routes.ts",
+            "services/connect/wrangler.jsonc",
+            "services/connect/.dev.vars.example",
+            "tests/unit/services/connect/routes.test.ts",
+            "tests/integration/services/connect/miniflare.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/routes.test.ts tests/integration/services/connect/miniflare.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "routes.test.ts and miniflare.test.ts pass",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add the three optional Slack secrets to Env, SlackConfig and parseSlackConfig modelled on parseLinearConfig, the HDR_PROVIDER header constant, the slack field in healthz, the wrangler.jsonc comment and the .dev.vars.example entries. Extend the five whole-body /healthz assertions listed in PRD section 3.1."
+        },
+        "items": [
+          {
+            "id": "slack-env-config.ac1",
+            "title": "Given SLACK_CLIENT_ID, SLACK_CLIENT_SECRET, SLACK_SIGNING_SECRET and INTEGRATION_TOKEN_KEYS, when /healthz is requested, then it returns slack: true and the body contains none of the four values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-env-config.ac2",
+            "title": "Given any one of the four is missing or blank, when /healthz is requested, then it returns slack: false and linear keeps its own value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-env-config.ac3",
+            "title": "wrangler deploy --dry-run inside miniflare.test.ts exits 0 with no new binding or migration in wrangler.jsonc",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "install-host-base",
+        "title": "Extract the provider-neutral install host base from install.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:17:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6141",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/install-base.ts",
+            "services/connect/src/integrations/install.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-install.test.ts",
+            "git diff --exit-code origin/main -- tests/unit/services/connect/integration-install.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-install.test.ts passes",
+            "git diff prints nothing and exits 0",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Move the install schema, row access, ownership, allowlist, view, wipe, dedupe, account DO calls and body-parsing helpers from install.ts into an abstract InstallHostBase in install-base.ts, with no behavior change. IntegrationInstallHost extends it and keeps all Linear calls; install.ts re-exports every name it exports today."
+        },
+        "items": [
+          {
+            "id": "install-host-base.ac1",
+            "title": "Given the unmodified integration-install.test.ts, when it runs against the refactored host, then every test passes and git diff against origin/main prints nothing for that file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-host-base.ac2",
+            "title": "install-base.ts contains no import of linear-api.ts and no string literal linear, and aad returns <provider>:<workspaceId>:<kind>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-api-client",
+        "title": "Add the Slack Web API client and the checked-in app manifest",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:17:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6141",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/slack-api.ts",
+            "services/connect/slack-app-manifest.json",
+            "tests/unit/services/connect/integration-slack-api.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-slack-api.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-slack-api.test.ts passes",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-10",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Write slack-api.ts with the exact exports listed there, in the shape of linear-api.ts (injected fetch, 5 s AbortController timeout driven by setTimeout), and slack-app-manifest.json with the ten scopes, seven events, three URLs and the disabled org-deploy, socket-mode and token-rotation settings."
+        },
+        "items": [
+          {
+            "id": "slack-api-client.ac1",
+            "title": "Given an oauth.v2.access answer, when exchangeSlackCode parses it, then it returns the workspace grant with token, bot user, team and installer ids; a null team or is_enterprise_install true returns kind organization; ok false throws SlackApiError with Slack's code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-api-client.ac2",
+            "title": "Given a Slack request that never answers, when 5 seconds pass on fake timers, then the call throws SlackUnavailable and the timer is cleared",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-api-client.ac3",
+            "title": "postSlackEphemeral sends thread_ts only when threadTs is not null, and escapeSlack returns &lt;!channel&gt; for <!channel>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-api-client.ac4",
+            "title": "The manifest test fails when a scope, an event, a request URL or the redirect URL differs from SLACK_BOT_SCOPES, SLACK_BOT_EVENTS or SLACK_PATHS, and when org deploy, socket mode or token rotation is not false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-api-client.ac5",
+            "title": "No thrown error message contains the token, the code or the client secret used in the test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-install-core",
+        "title": "Store, serve and remove a Slack install in its own Durable Object host",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:17:42Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6141",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "services/connect/src/integrations/slack-install.ts",
+            "services/connect/src/index.ts",
+            "tests/unit/services/connect/integration-slack-install.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-slack-install.test.ts tests/unit/services/connect/integration-install.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "slack-install-events",
+            "slack-miniflare"
+          ],
+          "parallelSafeReason": "Its files are new or touched by no concurrent item; the only later item on them is blocked by this one."
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Write SlackInstallHost over InstallHostBase with /install, /token (one-hour lease, auth.test on forceRefresh), /status, /allowlist, /uninstall (apps.uninstall) and /revoked (event time compared with the install time), plus the slack_threads table and the reconnect path. Export the pure dispatcher installHostFor from slack-install.ts and call it from index.ts; no X-Connect-Provider header means Linear."
+        },
+        "items": [
+          {
+            "id": "slack-install-core.ac1",
+            "title": "Given an install, when the storage is read, then it stores the bot token only as ciphertext bound to slack:<workspaceId>:access, with null expiry and refresh columns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-install-core.ac2",
+            "title": "Given the target machine asks for a token, then it receives the bot token with expiresAt one hour ahead; another machine receives 403 and another account receives 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-install-core.ac3",
+            "title": "Given forceRefresh and an auth.test answer of token_revoked, then /token returns 409 reconnect_required, clears the ciphertext and sends /integration-notify; a Slack timeout returns 502 and preserves the row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-install-core.ac4",
+            "title": "Given app_uninstalled newer than the install, then /revoked sends /integration-removed and deletes the install, allowlist, dedupe keys and bound threads; an event older than installed_at returns stale and preserves them; a failed account call returns 500 and preserves them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-install-core.ac5",
+            "title": "Given a request without the X-Connect-Provider header or with linear, when installHostFor runs, then it returns the Linear host and never calls the Slack factory, so no slack_threads table is created; with slack it returns the Slack host",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-install-events",
+        "title": "Authorize, bind, forward and report Slack events in the install host",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T14:17:42Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6141",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "services/connect/src/integrations/slack-install.ts",
+            "tests/unit/services/connect/integration-slack-install.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-slack-install.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-slack-install.test.ts passes",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "slack-events-route",
+            "slack-interactivity-route",
+            "slack-miniflare"
+          ],
+          "parallelSafeReason": "Shares slack-install.ts only with slack-install-core, which blocks it."
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Implement /event in the exact step order of the PRD (install, bound-thread filter, dedupe, authorization, sealed forward, binding, status post) and /expired, with SLACK_STATUS_TEXT and every Slack call inside ctx.waitUntil. Bound threads expire after 30 days and are capped at 5,000."
+        },
+        "items": [
+          {
+            "id": "slack-install-events.ac1",
+            "title": "Given an allowed mention and an online machine, when /event runs, then it forwards one version 2 envelope of kind created, binds the thread and posts \"Starting on Studio.\" in it after the answer; the same eventId again returns duplicate and forwards nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-install-events.ac2",
+            "title": "Given a thread reply, when its thread is not bound then /event returns not_bound and records nothing; when it is bound and the sender is allowed then it forwards kind prompted and posts nothing while the machine is online",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-install-events.ac3",
+            "title": "Given a person who is not allowed, then a mention or click sends one refusal only they see and forwards nothing, and a plain message in a bound thread returns ignored with no post and no recorded key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-install-events.ac4",
+            "title": "Given the account DO answers 500, then /event returns 500 and records no key, so the retry forwards once; 404 and 429 post their fixed texts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-install-events.ac5",
+            "title": "Given the machine is offline, then a start posts the Queued text naming the machine, and /expired posts the 24-hour text to the channel and thread decoded from the thread key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "account-store-slack",
+        "title": "Serve Slack beside Linear in the account Durable Object",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:17:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6141",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/account-store.ts",
+            "tests/unit/services/connect/integration-account.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-account.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-account.test.ts passes",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Serve both providers, gate each request frame on its own provider's configuration, accept every known provider on the internal paths, send the provider header to install DOs, skip an unconfigured provider's rows when listing, and bind install states to their provider with linear as the default."
+        },
+        "items": [
+          {
+            "id": "account-store-slack.ac1",
+            "title": "Given Slack secrets, when a machine sends integration-install-start for slack, then it receives a URL under /i/slack/install; given only Linear secrets it receives integration_not_configured as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-store-slack.ac2",
+            "title": "Given one Linear and one Slack install and an install DO that answers 503 for Slack, when integration-list runs, then it returns the Linear install and preserves the Slack index row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-store-slack.ac3",
+            "title": "Given a state created for slack, when a Linear route peeks or consumes it without a provider, then it returns unknown_state and the state survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-store-slack.ac4",
+            "title": "Every request to an install DO sends X-Connect-Provider with the row's provider, and the existing tests in the file pass without changed expectations",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-oauth-routes",
+        "title": "Add the Slack install and callback routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:17:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6141",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/slack-routes.ts",
+            "services/connect/src/routes.ts",
+            "tests/unit/services/connect/integration-slack-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-slack-routes.test.ts tests/unit/services/connect/routes.test.ts tests/unit/services/connect/integration-routes.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Add GET /i/slack/install and GET /i/slack/callback in slack-routes.ts and the route table. Consume the state before the code exchange, refuse organization-wide grants, name the installer through users.info with a fallback, POST the install to the slack:<team> Durable Object, and never revoke a token."
+        },
+        "items": [
+          {
+            "id": "slack-oauth-routes.ac1",
+            "title": "Given a fresh Slack state, when /i/slack/install is opened, then it redirects to slack.com/oauth/v2/authorize with the ten scopes, the callback URL and the state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-oauth-routes.ac2",
+            "title": "Given a valid callback, then the install DO receives the team, bot user, installer and token once, and the installed page renders the escaped workspace name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-oauth-routes.ac3",
+            "title": "Given a spent, expired or Linear state, then the callback returns the expired page and sends no request to Slack",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-oauth-routes.ac4",
+            "title": "Given the install DO fails, then the callback returns a 502 page and sends no auth.revoke or apps.uninstall request; an organization grant returns a 400 page and stores nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-oauth-routes.ac5",
+            "title": "No response body or log line contains the code, the nonce, the client secret or the token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-events-route",
+        "title": "Add the signed POST /i/slack/events intake",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:17:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6141",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/slack-routes.ts",
+            "services/connect/src/routes.ts",
+            "tests/unit/services/connect/integration-slack-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-slack-routes.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-slack-routes.test.ts passes",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-9",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Verify the v0 signature over the raw bytes and the 300-second window, echo url_verification, send app_uninstalled and bot tokens_revoked to /revoked, drop everything readSlackEvent does not accept before any Durable Object call, apply the two limiter keys of D-17, and forward the rest to /event."
+        },
+        "items": [
+          {
+            "id": "slack-events-route.ac1",
+            "title": "Given a body with one changed byte, a missing signature, another secret or a timestamp 301 seconds away, then the route returns 401 and no Durable Object receives a request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-events-route.ac2",
+            "title": "Given a signed url_verification, then the route returns its challenge; an unsigned one returns 401",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-events-route.ac3",
+            "title": "Given a signed channel message with no mention and no thread, then the route returns ignored: true with no Durable Object call and no limiter call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-events-route.ac4",
+            "title": "Given the install DO returns 500 or throws, then the route returns 500 so Slack retries; given the limiter refuses, it returns 429 with Retry-After, and thread replies use a different limiter key than mentions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-events-route.ac5",
+            "title": "No log line contains a message text, a user id, a signature or a secret",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-interactivity-route",
+        "title": "Add the signed POST /i/slack/interactivity intake",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:17:42Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6141",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/slack-routes.ts",
+            "services/connect/src/routes.ts",
+            "tests/unit/services/connect/integration-slack-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-slack-routes.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integration-slack-routes.test.ts passes",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Verify the signature over the raw form body with the helper of WI-9, parse the payload field, forward only clicks that readSlackEvent reads as an action, and send the payload JSON (not the form body) as the event body."
+        },
+        "items": [
+          {
+            "id": "slack-interactivity-route.ac1",
+            "title": "Given a signed button click, then the install DO receives source action, the button value and the payload JSON text as body, and the route returns 200 with an empty body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-interactivity-route.ac2",
+            "title": "Given a forged signature, then the route returns 401; given a missing or malformed payload field, it returns 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-interactivity-route.ac3",
+            "title": "Given a signed view_submission or a link button click, then the route returns 200 and no Durable Object receives a request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-interactivity-route.ac4",
+            "title": "Given the forward fails, then the route returns 500",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-miniflare",
+        "title": "Prove the Slack install, forward, hold, refusal and removal on real workerd",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:17:42Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-6141",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/services/connect/miniflare-slack.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/services/connect/miniflare-slack.test.ts tests/integration/services/connect/miniflare-linear.test.ts"
+          ],
+          "expected_outputs": [
+            "both Miniflare test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-7",
+            "FR-8",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Writes one new test file that no other item touches."
+        },
+        "narrative": {
+          "Action": "PRD WI-11. Copy the miniflare-linear.test.ts harness, set both providers' secrets, stub slack.com and run scenarios (a) to (g) over one install. Build fake tokens at run time, because GitHub push protection blocks literal xoxb- fixtures."
+        },
+        "items": [
+          {
+            "id": "slack-miniflare.ac1",
+            "title": "Given a signed mention and an online machine, then the machine receives one sealed envelope that decodeDelegation accepts as a start, the thread receives \"Starting on Studio.\", and the message.channels twin of the same message sends nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-miniflare.ac2",
+            "title": "Given the machine is offline, then the thread receives \"Queued: Studio is offline\" and the machine receives the event after it reconnects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-miniflare.ac3",
+            "title": "Given a button click, then the machine receives a command with action answer; given an unlisted person, then Slack receives one chat.postEphemeral and the machine receives nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-miniflare.ac4",
+            "title": "Given the Durable Object files on disk after the run, when they are scanned, then no file contains the bot token or any message text in the clear",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-miniflare.ac5",
+            "title": "Given app_uninstalled, then the install list returns empty and the machine receives integration-changed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-connect-docs",
+        "title": "Document the Slack intake, what overdeck.ai stores for it, and the new decode rules",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:17:42Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6141",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md",
+            "configuration/remote-access.mdx",
+            "configuration/issue-trackers.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c '/i/slack/' docs/CONNECT-SERVICE.md",
+            "grep -n 'Slack installs' configuration/remote-access.mdx",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "grep prints a count of at least 4",
+            "grep prints the new bullet line",
+            "git diff --check prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. Add the Slack part, the worked example, the route, configuration, file and deploy rows to docs/CONNECT-SERVICE.md, correct its sentences that call Linear the only provider served, and add the Slack installs bullet to the overdeck.ai privacy list in configuration/remote-access.mdx. Correct the worked Slack example and the Limitations text in configuration/issue-trackers.mdx."
+        },
+        "items": [
+          {
+            "id": "slack-connect-docs.ac1",
+            "title": "docs/CONNECT-SERVICE.md contains the four /i/slack routes, the three Slack secrets, the slack field of /healthz, the one-hour token lease and the bound-thread rule, and no sentence that says Linear is the only provider served",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-connect-docs.ac2",
+            "title": "The worked example shows @Overdeck fix PAN-123 from the signed mention to the sealed event, with the same status text that miniflare-slack.test.ts asserts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-connect-docs.ac3",
+            "title": "The deploy section contains the order: set the three secrets, then save the Request URLs, with token rotation left off and wrangler deploy kept operator-only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-connect-docs.ac4",
+            "title": "configuration/remote-access.mdx contains a Slack installs bullet that names what is stored and says that other channel messages are received and dropped without being stored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-connect-docs.ac5",
+            "title": "configuration/issue-trackers.mdx contains the example command with its text field, says that a mention inside a thread is a start and that a plain reply there is a steer, and no longer says only Linear events reach the connect service",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "slack-wire-contract",
+        "to": "slack-install-events",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-wire-contract",
+        "to": "slack-events-route",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-env-config",
+        "to": "slack-api-client",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-env-config",
+        "to": "slack-install-core",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-env-config",
+        "to": "account-store-slack",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-env-config",
+        "to": "slack-oauth-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "install-host-base",
+        "to": "slack-install-core",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-api-client",
+        "to": "slack-install-core",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-api-client",
+        "to": "slack-oauth-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-install-core",
+        "to": "slack-install-events",
+        "type": "blocks"
+      },
+      {
+        "from": "account-store-slack",
+        "to": "slack-oauth-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-oauth-routes",
+        "to": "slack-events-route",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-events-route",
+        "to": "slack-interactivity-route",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-install-events",
+        "to": "slack-miniflare",
+        "type": "blocks"
+      },
+      {
+        "from": "account-store-slack",
+        "to": "slack-miniflare",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-interactivity-route",
+        "to": "slack-miniflare",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-miniflare",
+        "to": "slack-connect-docs",
+        "type": "informs"
+      },
+      {
+        "from": "slack-env-config",
+        "to": "slack-events-route",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-env-config",
+        "to": "slack-interactivity-route",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-oauth-routes",
+        "to": "slack-interactivity-route",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "25 files, within the file limit. The seventh subsystem is a counting artifact: the gate counts each documentation page as its own subsystem, and this plan edits three pages (docs/CONNECT-SERVICE.md, configuration/remote-access.mdx, configuration/issue-trackers.mdx). The code lives in two places, services/connect and packages/contracts. The issue-trackers page must change in the same PR because its worked Slack example documents the decode rules this plan changes.",
+      "canonicalFilename": "2026-12-15-PAN-6141-slack-bot-part-1-the-slack-app-intake-on-the-connect-worker-and-the-slack-wire-contract.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

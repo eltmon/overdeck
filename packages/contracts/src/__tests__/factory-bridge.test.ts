@@ -15,6 +15,9 @@ import {
   DELEGATION_DEDUPE_MS,
   DELEGATION_PROVIDERS,
   EMPTY_DELEGATION_LEDGER,
+  parseSlackThreadKey,
+  readSlackEvent,
+  slackThreadKey,
   type DelegationInstall,
   githubOwnWords,
 } from "../factory-bridge"
@@ -76,6 +79,29 @@ const SLACK_GITHUB_MENTION = {
 
 function slackBody(event: Record<string, unknown> = {}, top: Record<string, unknown> = {}): Record<string, unknown> {
   return { ...SLACK_GITHUB_MENTION, ...top, event: { ...SLACK_GITHUB_MENTION.event, ...event } }
+}
+
+const SLACK_THREAD_TS = "1699999999.000001"
+const SLACK_KEY = "C1-1700000000_000100"
+const SLACK_THREAD_KEY = "C1-1699999999_000001"
+
+/** A plain channel message in a thread (message.channels), no mention. */
+function slackThreadReply(event: Record<string, unknown> = {}): Record<string, unknown> {
+  return slackBody({ type: "message", channel_type: "channel", thread_ts: SLACK_THREAD_TS, text: "use the v2 API", ...event })
+}
+
+/** A block_actions click on a button in a threaded message of channel C1. */
+function slackClick(action: Record<string, unknown> = { action_id: "allow", value: "tok_abc" }, top: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    type: "block_actions",
+    team: { id: "T1", domain: "acme" },
+    user: { id: "U1", name: "ada" },
+    channel: { id: "C1", name: "general" },
+    container: { type: "message", message_ts: SLACK_TS, channel_id: "C1" },
+    message: { ts: SLACK_TS, thread_ts: SLACK_THREAD_TS, text: "Allow?" },
+    actions: [{ type: "button", action_ts: "1700000005.000200", ...action }],
+    ...top,
+  }
 }
 
 function slackEnvelope(body: unknown, overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -272,24 +298,84 @@ describe("decodeDelegation", () => {
         action: "start",
         provider: "slack",
         installationId: "T1",
-        event: { id: "Ev1", deliveryId: DELIVERY_ID, receivedAt: 1_700_000_000_000 },
+        event: { id: "msg:C1:1700000000.000100", deliveryId: DELIVERY_ID, receivedAt: 1_700_000_000_000 },
         actorId: "U1",
         project: null,
         subject: { tracker: "github", ref: "acme/web#42", url: "https://github.com/acme/web/issues/42" },
-        sessionId: SLACK_TS,
+        sessionId: SLACK_KEY,
         replyTo: { kind: "slack-thread", channel: "C1", threadTs: SLACK_TS },
+        text: SLACK_TEXT,
       },
     })
   })
 
-  it("decodes a Slack mention inside a thread as steer with the message text", () => {
-    const result = decodeDelegation(slackEnvelope(slackBody({ thread_ts: "1699999999.000001" })), SLACK_INSTALL)
+  it("decodes a Slack mention inside a thread as a start bound to the thread root (PAN-6141 D-3)", () => {
+    const result = decodeDelegation(slackEnvelope(slackBody({ thread_ts: SLACK_THREAD_TS })), SLACK_INSTALL)
     expect(result.ok && result.command).toMatchObject({
-      action: "steer",
+      action: "start",
       text: SLACK_TEXT,
-      sessionId: "1699999999.000001",
-      replyTo: { kind: "slack-thread", channel: "C1", threadTs: "1699999999.000001" },
+      sessionId: SLACK_THREAD_KEY,
+      replyTo: { kind: "slack-thread", channel: "C1", threadTs: SLACK_THREAD_TS },
     })
+  })
+
+  it("decodes a Slack thread reply without a mention, and a DM thread reply, as steer", () => {
+    const reply = decodeDelegation(slackEnvelope(slackThreadReply()), SLACK_INSTALL)
+    expect(reply.ok && reply.command).toMatchObject({ action: "steer", text: "use the v2 API", sessionId: SLACK_THREAD_KEY })
+    for (const channelType of ["group", "mpim"]) {
+      const other = decodeDelegation(slackEnvelope(slackThreadReply({ channel_type: channelType })), SLACK_INSTALL)
+      expect(other.ok && other.command.action).toBe("steer")
+    }
+    const dmReply = slackBody({ type: "message", channel_type: "im", channel: "D1", thread_ts: SLACK_THREAD_TS, text: "and the docs" })
+    const dm = decodeDelegation(slackEnvelope(dmReply), SLACK_INSTALL)
+    expect(dm.ok && dm.command).toMatchObject({
+      action: "steer",
+      text: "and the docs",
+      sessionId: "D1-1699999999_000001",
+      replyTo: { kind: "slack-thread", channel: "D1", threadTs: SLACK_THREAD_TS },
+    })
+  })
+
+  it("decodes a top-level Slack DM, also one with a file, as a start", () => {
+    for (const extra of [{}, { subtype: "file_share" }]) {
+      const body = slackBody({ type: "message", channel_type: "im", channel: "D1", text: "fix the build", ...extra })
+      const result = decodeDelegation(slackEnvelope(body), SLACK_INSTALL)
+      expect(result.ok && result.command).toMatchObject({ action: "start", text: "fix the build", sessionId: "D1-1700000000_000100" })
+    }
+  })
+
+  it("gives a Slack mention and its message.channels twin one delegation key (PAN-6141 D-4)", () => {
+    const mention = decodeDelegation(slackEnvelope(slackBody({ thread_ts: SLACK_THREAD_TS })), SLACK_INSTALL)
+    const twin = decodeDelegation(
+      slackEnvelope(slackBody({ type: "message", channel_type: "channel", thread_ts: SLACK_THREAD_TS }, { event_id: "Ev2" })),
+      SLACK_INSTALL,
+    )
+    if (!mention.ok || !twin.ok) throw new Error("both must decode")
+    expect(delegationKey(mention.command)).toBe("slack:T1:msg:C1:1700000000.000100")
+    expect(delegationKey(twin.command)).toBe("slack:T1:msg:C1:1700000000.000100")
+  })
+
+  it("decodes a Slack button click as an answer whose text is the button value (PAN-6141 D-6)", () => {
+    const result = decodeDelegation(slackEnvelope(slackClick()), SLACK_INSTALL)
+    expect(result).toEqual({
+      ok: true,
+      disposition: "dashboard",
+      command: {
+        v: 1,
+        action: "answer",
+        provider: "slack",
+        installationId: "T1",
+        event: { id: "act:C1:1700000000.000100:1700000005.000200", deliveryId: DELIVERY_ID, receivedAt: 1_700_000_000_000 },
+        actorId: "U1",
+        project: null,
+        subject: null,
+        sessionId: SLACK_THREAD_KEY,
+        replyTo: { kind: "slack-thread", channel: "C1", threadTs: SLACK_THREAD_TS },
+        text: "tok_abc",
+      },
+    })
+    const selected = decodeDelegation(slackEnvelope(slackClick({ selected_option: { value: "tok_sel" } })), SLACK_INSTALL)
+    expect(selected.ok && selected.command).toMatchObject({ action: "answer", text: "tok_sel" })
   })
 
   it("decodes a Slack direct message and reads a Linear issue link", () => {
@@ -319,6 +405,8 @@ describe("decodeDelegation", () => {
     expect(bot).toMatchObject({ ok: false, code: "unrecognized_event" })
     const edit = decodeDelegation(slackEnvelope(slackBody({ subtype: "message_changed" })), SLACK_INSTALL)
     expect(edit).toMatchObject({ ok: false, code: "unrecognized_event" })
+    const topLevel = decodeDelegation(slackEnvelope(slackBody({ type: "message", channel_type: "channel" })), SLACK_INSTALL)
+    expect(topLevel).toMatchObject({ ok: false, code: "unrecognized_event" })
   })
 
   it("rejects a v2 envelope naming an unknown provider", () => {
@@ -353,7 +441,7 @@ describe("delegation command codec", () => {
     expect(linear.command.event.deliveryId).toBe(slack.command.event.deliveryId)
 
     expect(delegationKey(linear.command)).toBe("linear:org-1:created:session-1")
-    expect(delegationKey(slack.command)).toBe("slack:T1:Ev1")
+    expect(delegationKey(slack.command)).toBe("slack:T1:msg:C1:1700000000.000100")
 
     for (const command of [linear.command, slack.command]) {
       const restored = parseDelegationCommand(encodeDelegationCommand(command))
@@ -374,7 +462,7 @@ describe("delegation command codec", () => {
   })
 
   it("round-trips steer and answer commands with their text", () => {
-    const steer = decodeDelegation(slackEnvelope(slackBody({ thread_ts: "1699999999.000001" })), SLACK_INSTALL)
+    const steer = decodeDelegation(slackEnvelope(slackThreadReply()), SLACK_INSTALL)
     if (!steer.ok) throw new Error("steer must decode")
     expect(parseDelegationCommand(encodeDelegationCommand(steer.command))).toEqual({ ok: true, command: steer.command })
     const answer: DelegationCommand = { ...steer.command, action: "answer", text: "yes, ship it" }
@@ -503,9 +591,90 @@ describe("delegation ledger", () => {
   })
 
   it("keeps ids and outcomes only in the audit, never text", () => {
-    const steer = decoded(slackEnvelope(slackBody({ thread_ts: "1699999999.000001" })), SLACK_INSTALL)
+    const steer = decoded(slackEnvelope(slackThreadReply({ text: "please fix the login" })), SLACK_INSTALL)
+    expect(steer.command.action).toBe("steer")
     const { ledger } = applyDelegation(EMPTY_DELEGATION_LEDGER, steer, T0)
     expect(JSON.stringify(ledger)).not.toContain("please fix")
+  })
+})
+
+describe("readSlackEvent", () => {
+  it("reads each source with its thread, root and event id", () => {
+    expect(readSlackEvent(SLACK_GITHUB_MENTION)).toEqual({
+      source: "mention",
+      teamId: "T1",
+      actorId: "U1",
+      channel: "C1",
+      threadTs: null,
+      rootTs: SLACK_TS,
+      eventId: "msg:C1:1700000000.000100",
+      text: SLACK_TEXT,
+    })
+    expect(readSlackEvent(slackBody({ type: "message", channel_type: "im", channel: "D1" }))).toMatchObject({ source: "dm", threadTs: null })
+    expect(readSlackEvent(slackThreadReply())).toMatchObject({ source: "thread", threadTs: SLACK_THREAD_TS, rootTs: SLACK_THREAD_TS })
+    expect(readSlackEvent(slackThreadReply({ subtype: "thread_broadcast" }))).toMatchObject({ source: "thread" })
+    expect(readSlackEvent(slackClick())).toMatchObject({
+      source: "action",
+      threadTs: SLACK_THREAD_TS,
+      rootTs: SLACK_THREAD_TS,
+      eventId: "act:C1:1700000000.000100:1700000005.000200",
+      text: "tok_abc",
+    })
+    const unthreaded = slackClick(undefined, { message: { ts: SLACK_TS, text: "Allow?" } })
+    expect(readSlackEvent(unthreaded)).toMatchObject({ threadTs: null, rootTs: SLACK_TS })
+  })
+
+  it("returns null for payloads that are not work for Overdeck", () => {
+    for (const body of [
+      null,
+      "text",
+      [],
+      { type: "url_verification", challenge: "x" },
+      // A link button has no value.
+      slackClick({ action_id: "docs", url: "https://example.com" }),
+      slackClick({ action_id: "allow", value: "" }),
+      // An organization-wide install sends team: null.
+      slackClick(undefined, { team: null }),
+      slackClick(undefined, { channel: undefined }),
+      slackClick(undefined, { actions: [] }),
+      slackBody({ bot_id: "B1" }),
+      slackBody({ subtype: "message_changed" }),
+      slackBody({ subtype: "channel_join" }),
+      // A top-level channel message without a mention.
+      slackBody({ type: "message", channel_type: "channel" }),
+      slackBody({ type: "message", channel_type: "app_home" }),
+      slackBody({ type: "reaction_added" }),
+      slackBody({}, { team_id: undefined }),
+      slackBody({ user: undefined }),
+      slackBody({ text: undefined }),
+      slackBody({ channel: "c1-lower" }),
+      slackBody({ ts: "1700000000" }),
+      slackBody({ thread_ts: "not-a-ts" }),
+      slackClick(undefined, { message: { ts: SLACK_TS, thread_ts: 12 } }),
+    ]) {
+      expect(readSlackEvent(body)).toBeNull()
+    }
+  })
+})
+
+describe("slack thread keys", () => {
+  it("round-trips a channel and ts through the thread key", () => {
+    expect(slackThreadKey("C1", SLACK_TS)).toBe(SLACK_KEY)
+    expect(parseSlackThreadKey(SLACK_KEY)).toEqual({ channel: "C1", ts: SLACK_TS })
+    const longest = slackThreadKey("C".repeat(32), `${"9".repeat(16)}.${"9".repeat(12)}`)
+    expect(longest).toHaveLength(62)
+    expect(parseSlackThreadKey(longest!)).toEqual({ channel: "C".repeat(32), ts: `${"9".repeat(16)}.${"9".repeat(12)}` })
+  })
+
+  it("returns null for malformed input", () => {
+    expect(slackThreadKey("c1", SLACK_TS)).toBeNull()
+    expect(slackThreadKey("C1-2", SLACK_TS)).toBeNull()
+    expect(slackThreadKey("", SLACK_TS)).toBeNull()
+    expect(slackThreadKey("C1", "1700000000")).toBeNull()
+    expect(slackThreadKey("C1", "1700000000.000100.1")).toBeNull()
+    for (const key of ["", "C1", "C1-1700000000.000100", "c1-1700000000_000100", "C1-1700000000_", "C1-_000100", "C1-1_2-3"]) {
+      expect(parseSlackThreadKey(key)).toBeNull()
+    }
   })
 })
 
