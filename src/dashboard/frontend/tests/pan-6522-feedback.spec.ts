@@ -19,6 +19,7 @@
 import { test, expect, type Browser, type Page, type Route } from '@playwright/test';
 import type { DashboardSnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
 
@@ -112,8 +113,9 @@ async function installFixtures(page: Page, theme: 'light' | 'dark' = 'light'): P
     localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
   }, [cacheEntry, theme] as const);
   await page.route('**/api/settings', async (route) => {
-    const response = await route.fetch();
-    const json = await response.json();
+    const fetched = await fetchForRoute(route, (response) => response.json());
+    if (!fetched) return;
+    const { response, body: json } = fetched;
     await route.fulfill({ response, json });
   });
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: REGISTERED_PROJECTS }));
@@ -169,7 +171,7 @@ test.describe('PAN-6522 customer feedback in Work', () => {
     await expect(page.getByTestId('work-tab-feedback')).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
     await expect(page.getByTestId('feedback-proposal')).toHaveCount(2);
     await expect(page.getByTestId('feedback-proposal').first()).toContainText('The export button does not work');
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   test('keyboard only: expand, Create issue, type a title, confirm', async ({ browser }) => {
@@ -213,7 +215,7 @@ test.describe('PAN-6522 customer feedback in Work', () => {
     await expect.poll(() => stub.approvals().length).toBe(1);
     expect(stub.approvals()[0]).toEqual({ title: 'CSV export fails' });
     await expect(page.getByTestId('feedback-converted').first()).toContainText('Created DEMO-7');
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   for (const theme of ['light', 'dark'] as const) {
@@ -232,7 +234,7 @@ test.describe('PAN-6522 customer feedback in Work', () => {
         const fits = await panel.evaluate((el) => el.scrollWidth <= el.clientWidth);
         expect(fits).toBe(true);
         await test.info().attach(`feedback-${width}-${theme}`, { body: await panel.screenshot(), contentType: 'image/png' });
-        await context.close();
+        await closeContextQuietly(context);
       });
     }
   }
@@ -261,7 +263,7 @@ test.describe('PAN-6522 customer feedback in Work', () => {
     mode = 'denied';
     await page.reload();
     await expect(page.getByTestId('feedback-denied')).toBeVisible({ timeout: 30_000 });
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   test('issue= puts the proposal converted into that issue first', async ({ browser }) => {
@@ -274,7 +276,7 @@ test.describe('PAN-6522 customer feedback in Work', () => {
     await expect(first).toHaveAttribute('data-highlighted', 'true', { timeout: 30_000 });
     await expect(first).toHaveAttribute('data-proposal-id', P3);
     await expect(first.getByTestId('feedback-converted')).toContainText('Created DEMO-7');
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   test('the real routes answer the page session with JSON', async ({ browser }) => {
@@ -297,6 +299,6 @@ test.describe('PAN-6522 customer feedback in Work', () => {
       { status: 200, body: { projects: [] } },
       { status: 404, body: { error: 'unknown-project' } },
     ]);
-    await context.close();
+    await closeContextQuietly(context);
   });
 });

@@ -23,6 +23,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { fetchForRoute } from './fixtures/route-teardown.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 
 const execFileAsync = promisify(execFile);
@@ -88,8 +89,9 @@ async function patchLiveSession(page: Page): Promise<void> {
   const patch = (row: unknown): unknown =>
     row && typeof row === 'object' && (row as { name?: string }).name === 'fixture-1' ? { ...row, sessionAlive: true } : row;
   await page.route(/\/api\/conversations(\/fixture-1)?(\?.*)?$/, async (route) => {
-    const response = await route.fetch();
-    const body: unknown = await response.json().catch(() => null);
+    const fetched = await fetchForRoute(route, (response) => response.json().catch(() => null));
+    if (!fetched) return;
+    const { response, body } = fetched;
     if (body === null) return route.fulfill({ response });
     const json = Array.isArray(body) ? body.map(patch) : patch(body);
     return route.fulfill({ response, json });
@@ -126,7 +128,8 @@ test.beforeEach(({ page }) => {
   pageErrors.length = 0;
   page.on('pageerror', (error) => pageErrors.push(error.message));
 });
-test.afterEach(() => {
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
   expect(pageErrors).toEqual([]);
 });
 
