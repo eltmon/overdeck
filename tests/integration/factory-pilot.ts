@@ -5,6 +5,9 @@
  * returns a SliceOutcome; runFactoryPilot runs every slice and folds the checks
  * into one redacted report that never carries provider text.
  */
+import type { DeliveryAttempt } from '@overdeck/contracts';
+
+import { formatScorecard, scoreTrial, type TrialManifest, type TrialObservation, type TrialScorecard } from './factory-pilot/trial.js';
 
 /** One observed assertion. Holds ids, counts and status words only, never provider text. */
 export interface SliceCheck {
@@ -30,6 +33,15 @@ export interface PilotReport {
   slices: SliceOutcome[];
   observed: { pass: number; fail: number };
   pending: Array<{ slice: string; check: string }>;
+  scorecard: TrialScorecard | null;
+  trialSource: 'synthetic' | 'recorded' | null;
+}
+
+export interface PilotTrialInput {
+  source: 'synthetic' | 'recorded';
+  manifest: TrialManifest;
+  attempts: readonly DeliveryAttempt[];
+  observations: readonly TrialObservation[];
 }
 
 /**
@@ -43,6 +55,7 @@ export function redactionSentinel(): string {
 
 export async function runFactoryPilot(
   slices: readonly PilotSlice[],
+  trial: PilotTrialInput | null,
   options: { head: string; now: number },
 ): Promise<PilotReport> {
   const outcomes: SliceOutcome[] = [];
@@ -70,11 +83,15 @@ export async function runFactoryPilot(
     }
   }
 
+  const scorecard = trial ? scoreTrial(trial.manifest, trial.attempts, trial.observations, options.now) : null;
+
   return {
     head: options.head,
     slices: outcomes,
     observed: { pass, fail },
     pending,
+    scorecard,
+    trialSource: trial ? trial.source : null,
   };
 }
 
@@ -92,6 +109,14 @@ export function formatPilotReport(report: PilotReport): string {
   lines.push('Pending:');
   for (const item of report.pending) {
     lines.push(`${item.slice} ${item.check}`);
+  }
+  if (report.scorecard) {
+    lines.push(formatScorecard(report.scorecard));
+    if (report.trialSource === 'synthetic') {
+      // D-14: synthetic data never supports an effectiveness claim, whatever the decision.
+      lines.push('Trial data: synthetic');
+      lines.push('No effectiveness claim: no observed trial data.');
+    }
   }
   return lines.join('\n');
 }
