@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6141",
   "created": "2026-12-15T23:04:03.872Z",
-  "updated": "2026-12-16T00:12:47.248Z",
+  "updated": "2026-12-16T00:20:54.474Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -17,6 +17,11 @@
       "reason": "feedback",
       "note": "[2026-12-16T00:12Z] ci-monitor → FAILED — seq 1",
       "timestamp": "2026-12-16T00:12:47.248Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-16T00:20:54.474Z"
     }
   ],
   "agentModel": "claude-opus-5-5",
