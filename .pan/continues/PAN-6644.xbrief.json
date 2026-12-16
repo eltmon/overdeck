@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6644",
   "created": "2026-12-16T22:51:22.658Z",
-  "updated": "2026-12-16T23:08:44.179Z",
+  "updated": "2026-12-16T23:08:50.108Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "stall-connection-gate.ac3": {
       "status": "completed",
       "doneAt": "2026-12-16T23:08:44.178Z"
+    },
+    "reconnect-reread": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6644",
+      "claimedAt": "2026-12-16T23:08:50.108Z"
     }
   }
 }
