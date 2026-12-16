@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-16T22:36:36.956976Z · model: claude-opus-5-5 · open: 832_
+_Last sequenced: 2026-12-16T23:06:05.733764Z · model: claude-opus-5-5 · open: 833_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -265,6 +265,7 @@ _Last sequenced: 2026-12-16T22:36:36.956976Z · model: claude-opus-5-5 · open: 
 | 155 | PAN-5048 | M | high | ok |  |  | Needs-you drops an unanswered AskUserQuestion seconds after its phone push; the phone shows 'already answered' with no card. |
 | 155 | PAN-6588 | M | medium | ok |  |  | Triage tests the CI headroom reporter flags at ratio >=0.40; waits for PAN-6580 merge plus ten main CI runs of data. |
 | 156 | PAN-1436 | S | high | ok |  |  | PAN-1419 follow-up: stale stopped-agent zombies still pollute dashboard list |
+| 156 | PAN-6645 | M | high | ok |  |  | Phone app never re-subscribes an open conversation's transcript stream after /ws/rpc reconnects; live timeline freezes. |
 | 159 | PAN-3535 | S | high | ok |  |  | The drain/resume hold is re-derived from the caller's env each boot, so any restart from a clean shell silently drops it. |
 | 160 | PAN-6585 | M | medium | ok |  |  | Replace wall-clock budgets in 4 browser e2e/playwright specs (60 lines) or mark them wall-clock-ok. After PAN-6580. |
 | 160 | PAN-6589 | S | medium | ok |  |  | Decide CI shard maxWorkers and tmpfs temp dirs from PSI data; waits for PAN-6580 merge plus ten main CI runs. |
@@ -1167,10 +1168,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-16T22:36:36.956976Z",
+  "generatedAt": "2026-12-16T23:06:05.733764Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 832,
+  "openCount": 833,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -4561,6 +4562,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "rationale": "Stale stopped-agent zombies pollute the dashboard list — must be excluded from reconciliation resume candidates.",
       "gate": "auto",
       "planning": "interactive"
+    },
+    {
+      "issue": "PAN-6645",
+      "rank": 156,
+      "size": "M",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Phone app never re-subscribes an open conversation's transcript stream after /ws/rpc reconnects; live timeline freezes.",
+      "rationale": "New issue split from PAN-6644 planning: the live timeline stops updating after relay flaps because the stream subscription is not re-issued; phone-app reliability is an operator pickup priority, so it ranks just after PAN-5048 with a concrete repro plan.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-3535",
@@ -13090,6 +13104,13 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
+    },
+    {
+      "from": "PAN-6644",
+      "to": "PAN-6645",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
