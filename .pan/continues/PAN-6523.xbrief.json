@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6523",
   "created": "2026-12-16T02:25:07.874Z",
-  "updated": "2026-12-16T02:41:28.190Z",
+  "updated": "2026-12-16T02:41:31.269Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "trial-scorecard.ac5": {
       "status": "completed",
       "doneAt": "2026-12-16T02:41:28.189Z"
+    },
+    "slice-github": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6523",
+      "claimedAt": "2026-12-16T02:41:31.269Z"
     }
   }
 }
