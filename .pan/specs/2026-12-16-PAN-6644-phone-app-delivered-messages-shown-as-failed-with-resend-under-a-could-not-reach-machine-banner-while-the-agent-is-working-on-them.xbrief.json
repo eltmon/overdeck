@@ -4,17 +4,17 @@
     "created": "2026-12-16T23:05:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6644: Phone app: delivered messages shown as failed with Resend, under a 'Could not reach <machine>' banner, while the agent is working on them",
-    "updated": "2026-12-16T22:50:40.845Z"
+    "updated": "2026-12-16T22:51:01.287Z"
   },
   "plan": {
     "id": "pan-6644",
     "title": "Phone app: delivered messages shown as failed with Resend, under a 'Could not reach <machine>' banner, while the agent is working on them",
-    "status": "proposed",
+    "status": "running",
     "uid": "e7528857-261d-43c7-a044-ee7af101f191",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-16T23:05:00Z",
-    "updated": "2026-12-16T22:50:40.845Z",
+    "updated": "2026-12-16T22:51:01.287Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6644",
@@ -678,5 +678,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }

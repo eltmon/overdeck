@@ -2,6 +2,73 @@ import { describe, expect, it } from 'vitest';
 import { reconcileComposerEchoes } from '../composerEchoes';
 import type { ChatMessage, FailedMessage, SubagentSummary } from '../../components/chat/chat-types';
 
+describe('reconcileComposerEchoes clock skew tolerance (PAN-6644)', () => {
+  it('matches an echo stamped 5 s before the bubble (phone clock ahead)', () => {
+    const local = optimisticMessage({ createdAt: '2026-12-16T22:15:45.000Z' });
+    const echo: ChatMessage = {
+      id: 'main-1',
+      role: 'user',
+      text: local.text,
+      createdAt: '2026-12-16T22:15:40.000Z',
+    };
+
+    const result = reconcileComposerEchoes(makeState([local]), [echo]);
+
+    expect(result.optimistic).toEqual([]);
+    expect(result.consumedEchoIds).toContain('main-1');
+  });
+
+  it('matches a queued_command record back-dated before the send', () => {
+    const local = optimisticMessage({ createdAt: '2026-12-16T22:17:47.700Z' });
+    const echo: ChatMessage = {
+      id: 'main-2',
+      role: 'user',
+      text: local.text,
+      createdAt: '2026-12-16T22:17:47.499Z',
+    };
+
+    const result = reconcileComposerEchoes(makeState([local]), [echo]);
+
+    expect(result.optimistic).toEqual([]);
+    expect(result.consumedEchoIds).toContain('main-2');
+  });
+
+  it('does not match a same-text record 10 minutes older than the bubble', () => {
+    const local = optimisticMessage({ createdAt: '2026-12-16T22:15:45.000Z' });
+    const echo: ChatMessage = {
+      id: 'main-3',
+      role: 'user',
+      text: local.text,
+      createdAt: '2026-12-16T22:05:45.000Z',
+    };
+    const input = makeState([local]);
+
+    const result = reconcileComposerEchoes(input, [echo]);
+
+    expect(result).toBe(input);
+    expect(result.optimistic).toEqual([local]);
+  });
+
+  it('still refuses a record listed in echoBaselineIds within the tolerance', () => {
+    const local = optimisticMessage({
+      createdAt: '2026-12-16T22:15:45.000Z',
+      echoBaselineIds: ['main-4'],
+    });
+    const echo: ChatMessage = {
+      id: 'main-4',
+      role: 'user',
+      text: local.text,
+      createdAt: '2026-12-16T22:15:40.000Z',
+    };
+    const input = makeState([local]);
+
+    const result = reconcileComposerEchoes(input, [echo]);
+
+    expect(result).toBe(input);
+    expect(result.optimistic).toEqual([local]);
+  });
+});
+
 function optimisticMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
   return {
     id: 'optimistic-1',
@@ -52,7 +119,7 @@ describe('reconcileComposerEchoes subagent matching (PAN-4247)', () => {
   });
 
   it('leaves the bubble unchanged when the matching human input was created before it (AC2)', () => {
-    const local = optimisticMessage({ createdAt: '2026-09-27T10:00:10.000Z' });
+    const local = optimisticMessage({ createdAt: '2026-09-27T10:10:00.000Z' });
     const sub = subagent({
       humanInputs: [
         { id: 'sc-1', text: 'please pause and check the logs', createdAt: '2026-09-27T10:00:00.000Z' },
@@ -268,7 +335,7 @@ describe('reconcileComposerEchoes pasted and merged prompts (PAN-4305)', () => {
   });
 
   it('7. does not clear a bubble when the containing record was created before it', () => {
-    const local = optimisticMessage({ text: ONE_IMAGE_COMPOSER_TEXT, createdAt: '2026-09-27T10:00:10.000Z' });
+    const local = optimisticMessage({ text: ONE_IMAGE_COMPOSER_TEXT, createdAt: '2026-09-27T10:10:00.000Z' });
     const earlierContaining: ChatMessage = {
       id: 'main-earlier',
       role: 'user',
