@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import { JiraTracker } from '../../../../lib/tracker/jira.js';
+import { jiraAutomationRules } from '../../../../lib/triggers/setup.js';
 import { _resetTriggerRateLimitsForTests, deliverTriggerEvent } from '../../../../lib/triggers/deliver.js';
 import { REPLAY_SCOPES, SignedReplayGuard } from '../../../../lib/signed-delivery-replay.js';
 import { hashUrlSecret, type JiraTriggerTarget, type TriggerRecord } from '../../../../lib/triggers/store.js';
@@ -220,6 +221,13 @@ describe('parseJiraDelivery', () => {
       issue: 'WEB-12',
       comment: '10042',
     });
+  });
+
+  it('accepts the bodies the two automation rules send once Jira fills in the smart values (AC-3)', () => {
+    const [start, comments] = jiraAutomationRules({ startLabel: 'overdeck' }, 'https://box.example.ts.net:8443/hooks/trg_1/x');
+    const fill = (body: string) => Buffer.from(body.replace('{{issue.key}}', 'ACME-12').replace('{{comment.id}}', '10042'));
+    expect(parseJiraDelivery(fill(start!.body))).toEqual({ event: 'label', issue: 'ACME-12', comment: null });
+    expect(parseJiraDelivery(fill(comments!.body))).toEqual({ event: 'comment', issue: 'ACME-12', comment: '10042' });
   });
 
   it('refuses a body over 16 KiB, a non-object, another version and a key that is not letters and a number', () => {
