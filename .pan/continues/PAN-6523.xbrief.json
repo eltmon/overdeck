@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6523",
   "created": "2026-12-16T02:25:07.874Z",
-  "updated": "2026-12-16T03:19:55.924Z",
+  "updated": "2026-12-16T03:19:58.607Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -190,6 +190,11 @@
     "slice-evidence.ac3": {
       "status": "completed",
       "doneAt": "2026-12-16T03:19:55.923Z"
+    },
+    "slice-budgets": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6523",
+      "claimedAt": "2026-12-16T03:19:58.607Z"
     }
   }
 }
