@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6644",
   "created": "2026-12-16T22:51:22.658Z",
-  "updated": "2026-12-16T22:54:53.167Z",
+  "updated": "2026-12-16T22:54:58.343Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "echo-clock-tolerance.ac4": {
       "status": "completed",
       "doneAt": "2026-12-16T22:54:53.167Z"
+    },
+    "stall-running-tool": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6644",
+      "claimedAt": "2026-12-16T22:54:58.342Z"
     }
   }
 }
