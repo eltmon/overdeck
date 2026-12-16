@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-16T00:53:36.254287Z · model: claude-opus-5-5 · open: 832_
+_Last sequenced: 2026-12-16T01:23:27.917613Z · model: claude-opus-5-5 · open: 831_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -836,7 +836,6 @@ _Last sequenced: 2026-12-16T00:53:36.254287Z · model: claude-opus-5-5 · open: 
 | 905 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 909 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
-| 910 | PAN-6509 | M | low | ok |  |  | Closed 2026-12-16: delegation work merged and closed out; parked last until it leaves the open manifest. |
 
 ## Rationale detail
 
@@ -1167,10 +1166,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-16T00:53:36.254287Z",
+  "generatedAt": "2026-12-16T01:23:27.917613Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 832,
+  "openCount": 831,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -11721,19 +11720,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "rationale": "Kept at rank 909 and dependency on PAN-6448 cleared: PR #6454 merged to main (b382fbe8f1a) with the fix and a covering test, so this issue only needs closing.",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-6509",
-      "rank": 910,
-      "size": "M",
-      "importance": "low",
-      "score": 5,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Closed 2026-12-16: delegation work merged and closed out; parked last until it leaves the open manifest.",
-      "rationale": "Issue closed with the closed-out label after its work merged and verified on main, so it moves from rank 320 to the bottom so the Flywheel never picks it.",
-      "gate": "auto",
-      "planning": "auto"
     }
   ],
   "edges": [
@@ -13013,13 +12999,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-6509",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6523",
       "type": "contains",
       "source": "github-ref",
@@ -13164,13 +13143,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.8
-    },
-    {
-      "from": "PAN-6605",
-      "to": "PAN-6509",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6605",
