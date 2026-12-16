@@ -1,0 +1,7 @@
+plan-digest: 01f7f1b1a3016befec69f0e29a6b5333d28362a66d930ec50d9a5979661baef3
+
+## blocks-the-design: JSON fallback hides the teardown error
+
+PRD WI-7 (lines 227-228) requires both `pan-5295` and `pan-5585` to pass `response.json().catch(() => null)` as the `fetchForRoute` read callback. The helper in PRD lines 110-120 can return `null` for teardown only when that callback throws. Playwright 1.63.0's `APIResponse.body()` throws `Error("Response has been disposed")` on disposal (`node_modules/.bun/playwright-core@1.63.0/node_modules/playwright-core/lib/coreBundle.js`, lines 59459-59469). The prescribed callback catches that error and returns `null`, so `fetchForRoute` instead returns `{ response, body: null }`. The existing handlers then call `route.fulfill({ response })` on that disposed response (`src/dashboard/frontend/tests/pan-5295-conversation-turn.spec.ts`, lines 91-95; `src/dashboard/frontend/tests/pan-5585-phone-width.spec.ts`, lines 74-78). This leaves the body-read race unguarded in both specs, while `playwright test --list` cannot exercise it.
+
+Smallest change: make the two JSON fallbacks rethrow errors for which `isRouteTeardownError(error)` is true, and return `null` only for other JSON-read failures. Add a regression case that makes a read callback use this fallback and verifies a disposed body returns `null` from `fetchForRoute` without attempting `route.fulfill`.

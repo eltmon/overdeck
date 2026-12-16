@@ -173,6 +173,25 @@ module.exports = {
         ],
       },
     },
+    // PAN-6626: route handlers in frontend Playwright specs never call route.fetch()
+    // directly; a context closing mid-handler fails the test. Use fetchForRoute and
+    // closeContextQuietly from tests/fixtures/route-teardown.ts.
+    {
+      files: ['src/dashboard/frontend/tests/**/*.spec.ts'],
+      // route-teardown.spec.ts reproduces the race with raw route.fetch() on purpose.
+      excludedFiles: ['src/dashboard/frontend/tests/route-teardown.spec.ts'],
+      rules: {
+        'no-restricted-syntax': [
+          'error',
+          ...MONEY_FORMAT_SELECTORS,
+          {
+            selector: "CallExpression[callee.type='MemberExpression'][callee.property.name='fetch']",
+            message:
+              'Call fetchForRoute(route, read) from tests/fixtures/route-teardown.ts instead of route.fetch(), and close the context with closeContextQuietly (PAN-6626).',
+          },
+        ],
+      },
+    },
     ...(compilerAllowlist.length
       ? [{ files: compilerAllowlist, rules: Object.fromEntries(Object.keys(REACT_COMPILER_RULES).map((r) => [r, 'off'])) }]
       : []),

@@ -16,6 +16,7 @@
 import { test, expect, type Browser, type Page, type Route } from '@playwright/test';
 import type { DashboardSnapshot, DeliveryAttempt, DeliveryMetricsResponse } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
 
@@ -74,8 +75,9 @@ async function installFixtures(page: Page, opts: { theme?: 'light' | 'dark'; exp
     localStorage.setItem('overdeck.ui.theme', scheme as string);
   }, [cacheEntry, theme] as const);
   await page.route('**/api/settings', async (route) => {
-    const response = await route.fetch();
-    const json = await response.json();
+    const fetched = await fetchForRoute(route, (response) => response.json());
+    if (!fetched) return;
+    const { response, body: json } = fetched;
     await route.fulfill({ response, json: { ...json, experimental: { ...json.experimental, experimentalFeatures: experimental } } });
   });
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: REGISTERED_PROJECTS }));
@@ -118,7 +120,7 @@ test.describe('PAN-6519 delivery metrics in Work Analytics', () => {
       await expect(panel.getByTestId('delivery-cost-plan')).toContainText('Plan (estimate)');
       await expect(panel.getByTestId('delivery-cost-plan')).toContainText('30');
       await test.info().attach(`delivery-1440-${theme}`, { body: await panel.screenshot(), contentType: 'image/png' });
-      await context.close();
+      await closeContextQuietly(context);
     });
   }
 
@@ -132,7 +134,7 @@ test.describe('PAN-6519 delivery metrics in Work Analytics', () => {
     await expect(panel.getByTestId('delivery-metrics-totals')).toBeVisible({ timeout: 30_000 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await test.info().attach('delivery-390', { body: await panel.screenshot(), contentType: 'image/png' });
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   test('keyboard reaches the controls, and Enter on an issue link opens the drawer', async ({ browser }) => {
@@ -166,7 +168,7 @@ test.describe('PAN-6519 delivery metrics in Work Analytics', () => {
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('issue-drawer')).toBeVisible({ timeout: 15_000 });
     expect(await page.evaluate(() => `${window.location.pathname}${window.location.search}`)).toContain('/work/analytics?project=overdeck&issue=PAN-1');
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   test('loading, empty and denied states', async ({ browser }) => {
@@ -192,7 +194,7 @@ test.describe('PAN-6519 delivery metrics in Work Analytics', () => {
     mode = 'denied';
     await page.reload();
     await expect(page.getByTestId('delivery-metrics-denied')).toBeVisible({ timeout: 30_000 });
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   test('with Experimental features off, Analytics shows the unavailable panel with Open Settings', async ({ browser }) => {
@@ -210,7 +212,7 @@ test.describe('PAN-6519 delivery metrics in Work Analytics', () => {
     await expect(unavailable.getByRole('button', { name: 'Open Settings' })).toBeVisible();
     await expect(page.getByTestId('delivery-metrics-panel')).toHaveCount(0);
     expect(asked).toBe(0);
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   test('the real read route answers the page session with JSON', async ({ browser }) => {
@@ -225,6 +227,6 @@ test.describe('PAN-6519 delivery metrics in Work Analytics', () => {
       return { status: response.status, body: await response.json().catch(() => null) };
     });
     expect(answer).toEqual({ status: 404, body: { error: 'unknown-project' } });
-    await context.close();
+    await closeContextQuietly(context);
   });
 });
