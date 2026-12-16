@@ -20,6 +20,7 @@ import { ScheduledMessageRow } from './ScheduledMessageRow';
 import { ContextEnvelopeBlock } from './ContextEnvelopeBlock';
 import { useCitationHighlight } from '../citations/citationHighlight';
 import { useChannelMediaSrc } from '../../../lib/useChannelMediaSrc';
+import { useConnectionPhase } from '../../../lib/connectionState';
 
 /** PAN-4642 WI-8: wraps a citable row body, painting pending-citation highlights.
  *  A separate component (not a conditional hook call) keeps the hook unconditional. */
@@ -94,6 +95,8 @@ function AttachmentThumbnail({ attachment, onFailed }: { attachment: AttachmentI
 }
 
 export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConversationName, sendNowConversationName, sendNowAgentId, editFromHereConversationName, editFromHereDisabled }: { message: ChatMessage; cwd?: string; issueId?: string | null; bookmarkable?: boolean; citeConversationName?: string; sendNowConversationName?: string; sendNowAgentId?: string; /** PAN-5852: the conversation whose Edit from here dialog this row opens; unset hides the button. */ editFromHereConversationName?: string; editFromHereDisabled?: boolean }) {
+  // PAN-6644: read before any early return, so hook order never changes.
+  const connectionPhase = useConnectionPhase();
   const slashCommand = parseSlashCommandMessage(message.text);
   if (slashCommand) {
     return <SlashCommandDivider command={slashCommand.command} createdAt={message.createdAt} />;
@@ -198,8 +201,8 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
           ) : (
             message.id.startsWith('optimistic-') ? (
               <>
-                Sent · waiting for transcript
-                {sendNowConversationName && message.deliveryState !== 'unknown' && (
+                {connectionPhase === 'live' ? 'Sent · waiting for transcript' : 'Sent · connection lost, delivery unknown'}
+                {connectionPhase === 'live' && sendNowConversationName && message.deliveryState !== 'unknown' && (
                   <SendNowButton conversationName={sendNowConversationName} agentId={sendNowAgentId} />
                 )}
               </>
