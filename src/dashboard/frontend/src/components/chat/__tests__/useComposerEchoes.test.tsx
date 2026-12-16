@@ -3,9 +3,9 @@ import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetComposerStore, useComposerStore } from '../../../lib/composerStore';
 import { TURN_STALL_MS } from '../../../lib/workingPhase';
-import { useComposerEchoes, type TranscriptSource } from '../useComposerEchoes';
+import { useComposerEchoes, hasRunningTool, type TranscriptSource } from '../useComposerEchoes';
 import type { MessagesResponse } from '../messagesQuery';
-import type { ChatMessage } from '../chat-types';
+import type { ChatMessage, WorkLogEntry } from '../chat-types';
 
 const CONV = 'echo-hook';
 const EMPTY: ChatMessage[] = [];
@@ -81,7 +81,8 @@ describe('server transcript check before not-found', () => {
     store().addOptimistic(CONV, 'hello', 0, { clientMessageId: 'id', echoBaselineIds: [] });
     store().acknowledgeOptimistic(CONV, 'hello', 'id');
   };
-  const response = (messages: ChatMessage[], streaming: boolean): MessagesResponse => ({ messages, workLog: [], streaming });
+  const response = (messages: ChatMessage[], streaming: boolean, workLog: WorkLogEntry[] = []): MessagesResponse =>
+    ({ messages, workLog, streaming });
   // The panel's messages query: a real QueryClient, so fetchQuery's caching is in the loop.
   const sourceFor = (queryFn: TranscriptSource['queryFn'], staleTime = 30_000): TranscriptSource => ({
     queryClient: new QueryClient({ defaultOptions: { queries: { staleTime } } }),
@@ -133,6 +134,38 @@ describe('server transcript check before not-found', () => {
     expect(queryFn).toHaveBeenCalledTimes(1);
   });
 
+  it('does not warn while the fresh read shows a running tool call but streaming false', async () => {
+    accept();
+    const now = Date.now();
+    const queryFn = vi.fn(async () => response(
+      [
+        { id: 'u1', role: 'user', text: 'hello', createdAt: new Date(now - 6 * 60_000).toISOString() },
+        { id: 'a1', role: 'assistant', text: 'ok', createdAt: new Date(now - 5 * 60_000).toISOString() },
+      ],
+      false,
+      [{ id: 't1', tone: 'tool', label: 'Bash', createdAt: new Date(now - 5 * 60_000).toISOString() }],
+    ));
+    const source = sourceFor(queryFn);
+    const { result } = renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, { ...source }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    expect(result.current[0]).toMatchObject({ deliveryState: 'accepted' });
+    expect(store().byConversation[CONV].failed).toEqual([]);
+  });
+
+  it('warns when the only pending tool call is older than PENDING_TOOL_BUSY_MS', async () => {
+    accept();
+    const now = Date.now();
+    const queryFn = vi.fn(async () => response(
+      [],
+      false,
+      [{ id: 't1', tone: 'tool', label: 'Bash', createdAt: new Date(now - 31 * 60_000).toISOString() }],
+    ));
+    const source = sourceFor(queryFn);
+    renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, { ...source }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    expect(store().byConversation[CONV].failed).toMatchObject([{ text: 'hello', notFoundInTranscript: true }]);
+  });
+
   it('does not warn when the server read fails, and checks again after another stall interval', async () => {
     accept();
     const queryFn = vi.fn<TranscriptSource['queryFn']>()
@@ -153,5 +186,28 @@ describe('server transcript check before not-found', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(queryFn).toHaveBeenCalledTimes(2);
     expect(store().byConversation[CONV].failed).toMatchObject([{ notFoundInTranscript: true }]);
+  });
+});
+
+describe('hasRunningTool (PAN-6644)', () => {
+  it('returns false for an empty transcript', () => {
+    expect(hasRunningTool({ messages: [], workLog: [] })).toBe(false);
+  });
+
+  it('returns false when the newest work-log entry already has a result', () => {
+    const now = Date.now();
+    const workLog: WorkLogEntry[] = [
+      { id: 't1', tone: 'tool', label: 'Bash', createdAt: new Date(now - 1_000).toISOString(), resultBytes: 10 },
+    ];
+    expect(hasRunningTool({ messages: [], workLog }, now)).toBe(false);
+  });
+
+  it('returns false when the newest entry is not a tool call, even if an earlier tool has no result', () => {
+    const now = Date.now();
+    const workLog: WorkLogEntry[] = [
+      { id: 't1', tone: 'tool', label: 'Bash', createdAt: new Date(now - 2_000).toISOString() },
+      { id: 'i1', tone: 'info', label: 'note', createdAt: new Date(now - 1_000).toISOString() },
+    ];
+    expect(hasRunningTool({ messages: [], workLog }, now)).toBe(false);
   });
 });

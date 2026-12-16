@@ -1,9 +1,24 @@
 import { useEffect, useState } from 'react';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import { hasToolResult } from '@overdeck/contracts';
 import type { ChatMessage, SubagentSummary } from './chat-types';
 import type { MessagesResponse } from './messagesQuery';
 import { useComposerStore, useConversationOptimistic, useConversationFailed } from '../../lib/composerStore';
 import { TURN_STALL_MS } from '../../lib/workingPhase';
+
+/** PAN-6644: a tool call still running holds the transcript file unchanged, so the server's 5 s `streaming` heuristic reads false mid-turn. */
+export const PENDING_TOOL_BUSY_MS = 30 * 60_000;
+
+/** True when the newest work-log entry is a tool call with no result, not older than the last message, started under PENDING_TOOL_BUSY_MS ago. */
+export function hasRunningTool(fresh: Pick<MessagesResponse, 'messages' | 'workLog'>, nowMs = Date.now()): boolean {
+  const last = fresh.workLog?.[fresh.workLog.length - 1];
+  if (!last || last.tone !== 'tool' || hasToolResult(last)) return false;
+  const startedAt = Date.parse(last.createdAt);
+  if (Number.isNaN(startedAt) || nowMs - startedAt >= PENDING_TOOL_BUSY_MS) return false;
+  const lastMessage = fresh.messages[fresh.messages.length - 1];
+  const messageAt = lastMessage ? Date.parse(lastMessage.createdAt) : Number.NaN;
+  return Number.isNaN(messageAt) || startedAt >= messageAt;
+}
 
 /** Where the stall timer reads the transcript from the server: the panel's messages query. */
 export interface TranscriptSource {
@@ -26,8 +41,9 @@ async function readTranscript({ queryClient, queryKey, queryFn }: TranscriptSour
  * A display delay alone cannot prove delivery failed, even across compaction
  * boundaries — so an accepted bubble only ever moves to the not-found outbox
  * after it stays unmatched for TURN_STALL_MS AND the conversation is not
- * streaming (a message queued behind a long tool call is legitimately
- * unrendered until consumed) (PAN-4247).
+ * busy: not `streaming` (PAN-4247) and not mid-tool-call per `hasRunningTool`
+ * (PAN-6644, for a long tool call the 5 s `streaming` heuristic misses) — a
+ * message queued behind either is legitimately unrendered until consumed.
  *
  * The live feed can also be stale (for example across a dashboard reload), and
  * then `messages` and `streaming` describe an old transcript. So when the stall
@@ -86,7 +102,7 @@ export function useComposerEchoes(
         const stillUnmatched = useComposerStore.getState().byConversation[conversationName]?.optimistic
           .some((message) => message.id === pending.id && message.deliveryState === 'accepted');
         // The agent is working, so the message may still be queued behind a tool call.
-        if (!stillUnmatched || fresh.streaming) return;
+        if (!stillUnmatched || fresh.streaming || hasRunningTool(fresh)) return;
       }
       markNotFoundInTranscript(conversationName, pending.id);
     };
