@@ -652,6 +652,6 @@ describe('Rally delegation end to end (PAN-6509 WI-10)', () => {
     expect(h.launches).toEqual([]);
     expect(await h.store.activeRuns()).toEqual([]);
     expect(h.rally.posts).toEqual([]);
-    expect(Object.keys((await h.ledger.snapshot()).ledger.seen)).toEqual(['slack:T1:Ev1']);
+    expect(Object.keys((await h.ledger.snapshot()).ledger.seen)).toEqual(['slack:T1:msg:C1:1700000000.000100']);
   });
 });

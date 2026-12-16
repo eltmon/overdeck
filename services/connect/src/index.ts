@@ -2,12 +2,14 @@
  * Worker entry for the connect service: the ONLY module that imports `cloudflare:workers`.
  * HTTP goes to routes.handle(); each account's Durable Object delegates to DirectoryHost (directory.ts).
  * PAN-6140: IntegrationInstall is the per-provider-workspace Durable Object of the integration intake.
+ * PAN-6141: it serves Slack too, picking the host from the `X-Connect-Provider` header.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { DirectoryHost } from './directory.ts';
 import type { Env } from './env.ts';
 import { productionDeps } from './env.ts';
 import { IntegrationInstallHost } from './integrations/install.ts';
+import { installHostFor, SlackInstallHost } from './integrations/slack-install.ts';
 import { handle } from './routes.ts';
 
 /** One instance per account, keyed by the account user id (`env.DIRECTORY.idFromName(userId)`). */
@@ -41,19 +43,22 @@ export class AccountDirectory extends DurableObject<Env> {
 }
 
 /**
- * PAN-6140: one instance per provider workspace, keyed `env.INSTALLS.idFromName("linear:" + organizationId)`;
- * it delegates to IntegrationInstallHost (integrations/install.ts).
+ * PAN-6140: one instance per provider workspace, keyed `env.INSTALLS.idFromName("<provider>:" + workspaceId)`.
+ * It delegates to IntegrationInstallHost (integrations/install.ts), or, for a request whose
+ * `X-Connect-Provider` is `slack`, to SlackInstallHost (integrations/slack-install.ts, PAN-6141). The
+ * Slack host is created on first use, so Linear's objects never get its `slack_threads` table.
  */
 export class IntegrationInstall extends DurableObject<Env> {
-  private readonly host: IntegrationInstallHost;
+  private readonly linear: IntegrationInstallHost;
+  private slackHost: SlackInstallHost | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.host = new IntegrationInstallHost(ctx, env, productionDeps);
+    this.linear = new IntegrationInstallHost(ctx, env, productionDeps);
   }
 
   override fetch(req: Request): Promise<Response> {
-    return this.host.fetch(req);
+    return installHostFor(req, this.linear, () => (this.slackHost ??= new SlackInstallHost(this.ctx, this.env, productionDeps))).fetch(req);
   }
 }
 

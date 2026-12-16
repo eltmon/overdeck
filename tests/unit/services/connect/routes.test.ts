@@ -67,10 +67,10 @@ describe('connect routes (PAN-2356 WI-3)', () => {
   it('GET /healthz reports configuration and TURN without revealing values', async () => {
     const res = await handle(new Request(`${BASE}/healthz`), envWith(), deps);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: false });
+    expect(await res.json()).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: false, slack: false });
 
     const withTurn = await handle(new Request(`${BASE}/healthz`), envWith({ TURN_KEY_ID: 'k', TURN_KEY_API_TOKEN: 't' }), deps);
-    expect(await withTurn.json()).toEqual({ ok: true, configured: true, turn: true, apns: false, fcm: false, linear: false });
+    expect(await withTurn.json()).toEqual({ ok: true, configured: true, turn: true, apns: false, fcm: false, linear: false, slack: false });
   });
 
   it('GET /healthz reports APNs and FCM when their secrets parse, without revealing values (PAN-4830)', async () => {
@@ -83,7 +83,7 @@ describe('connect routes (PAN-2356 WI-3)', () => {
     };
     const res = await handle(new Request(`${BASE}/healthz`), envWith(secrets), deps);
     const text = await res.text();
-    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: true, fcm: true, linear: false });
+    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: true, fcm: true, linear: false, slack: false });
     for (const value of ['apns-p8-secret-value', 'apns-key-id-value', 'apns-team-id-value', 'fcm-email-value', 'fcm-private-key-value', 'fcm-project-id-value']) {
       expect(text).not.toContain(value);
     }
@@ -98,11 +98,44 @@ describe('connect routes (PAN-2356 WI-3)', () => {
     };
     const res = await handle(new Request(`${BASE}/healthz`), envWith(secrets), deps);
     const text = await res.text();
-    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: true });
+    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: true, slack: false });
     for (const value of Object.values(secrets)) expect(text).not.toContain(value);
 
     const partial = await handle(new Request(`${BASE}/healthz`), envWith({ ...secrets, INTEGRATION_TOKEN_KEYS: ' ' }), deps);
     expect(await partial.json()).toMatchObject({ linear: false });
+  });
+
+  it('GET /healthz reports Slack only when all four of its secrets are set, without revealing values (PAN-6141)', async () => {
+    const secrets = {
+      SLACK_CLIENT_ID: 'slack-client-id-value',
+      SLACK_CLIENT_SECRET: 'slack-client-secret-value',
+      SLACK_SIGNING_SECRET: 'slack-signing-secret-value',
+      INTEGRATION_TOKEN_KEYS: 'k1:token-keys-value',
+    };
+    const res = await handle(new Request(`${BASE}/healthz`), envWith(secrets), deps);
+    const text = await res.text();
+    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: false, slack: true });
+    for (const value of Object.values(secrets)) expect(text).not.toContain(value);
+
+    for (const name of Object.keys(secrets)) {
+      for (const missing of [undefined, '', '  ']) {
+        const partial = await handle(new Request(`${BASE}/healthz`), envWith({ ...secrets, [name]: missing }), deps);
+        expect(await partial.json(), `${name}=${String(missing)}`).toMatchObject({ linear: false, slack: false });
+      }
+    }
+
+    const both = await handle(
+      new Request(`${BASE}/healthz`),
+      envWith({ ...secrets, LINEAR_CLIENT_ID: 'l', LINEAR_CLIENT_SECRET: 'l', LINEAR_WEBHOOK_SECRET: 'l' }),
+      deps,
+    );
+    expect(await both.json()).toMatchObject({ linear: true, slack: true });
+    const linearOnly = await handle(
+      new Request(`${BASE}/healthz`),
+      envWith({ ...secrets, SLACK_SIGNING_SECRET: undefined, LINEAR_CLIENT_ID: 'l', LINEAR_CLIENT_SECRET: 'l', LINEAR_WEBHOOK_SECRET: 'l' }),
+      deps,
+    );
+    expect(await linearOnly.json()).toMatchObject({ linear: true, slack: false });
   });
 
   it('answers an unknown path with 404 JSON and a wrong method with 405', async () => {

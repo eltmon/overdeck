@@ -13,6 +13,10 @@
  * after its `welcome`, removed on `integration-ack`, re-sent after `integration-nack`, and expired
  * after 24 hours, when a held `created` event is reported to Linear through the install DO (D-6140-9).
  * There is no plan check on any of it (D-6140-18).
+ *
+ * PAN-6141: Slack is served beside Linear. Each request frame needs its own provider's secrets, every
+ * install DO request names its provider in `HDR_PROVIDER`, and an install state only completes on its
+ * own provider's routes.
  */
 import {
   INTEGRATION_HOLD_MS,
@@ -30,7 +34,7 @@ import type {
 } from '../../../../packages/contracts/src/connect.ts';
 import type { IntegrationRequestFrame } from '../directory-state.ts';
 import type { Deps, Env } from '../env.ts';
-import { HDR_ACCOUNT_DO, INSTALL_PATHS, INTERNAL, parseConfig, parseLinearConfig } from '../env.ts';
+import { HDR_ACCOUNT_DO, HDR_PROVIDER, INSTALL_PATHS, INTERNAL, parseConfig, parseLinearConfig, parseSlackConfig } from '../env.ts';
 import { bytesToHex, hexToBytes } from '../fingerprint.ts';
 import { json } from '../http.ts';
 import type { InboxSql } from '../inbox.ts';
@@ -39,10 +43,16 @@ import { logFrame } from '../log.ts';
 import { sealTo } from '../seal.ts';
 
 /**
- * PAN-6506 D-3: the providers this Worker serves. A machine frame naming another known provider is
- * answered `integration_not_configured` (PAN-6141 adds Slack's routes).
+ * PAN-6506 D-3: the providers this Worker serves. A machine frame naming another known provider, or a
+ * served provider whose secrets are not set, is answered `integration_not_configured`.
  */
-export const SERVED_INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = ['linear'];
+export const SERVED_INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = ['linear', 'slack'];
+
+/** PAN-6141: whether this Worker serves `provider` and holds its secrets. */
+export function providerConfigured(env: Env, provider: IntegrationProvider): boolean {
+  if (!SERVED_INTEGRATION_PROVIDERS.includes(provider)) return false;
+  return provider === 'slack' ? parseSlackConfig(env) !== null : parseLinearConfig(env) !== null;
+}
 
 /** How long an install link stays usable (FR-3). */
 export const INTEGRATION_STATE_TTL_MS = 900_000;
@@ -160,15 +170,22 @@ export class IntegrationAccountStore {
     return { nonce, expiresAt };
   }
 
-  peekState(nonceHash: string, stage: IntegrationStateStage): boolean {
+  /** PAN-6141: a state answers only for the provider that created it. */
+  peekState(nonceHash: string, stage: IntegrationStateStage, provider: IntegrationProvider = 'linear'): boolean {
     this.purgeStates();
-    return this.stateRow(nonceHash)?.stage === stage;
+    return this.stateRow(nonceHash, provider)?.stage === stage;
   }
 
   /** Records the identified installer and workspace; only a `new` state can be identified. */
-  identifyState(nonceHash: string, installer: IntegrationUser, workspaceId: string, workspaceName: string): boolean {
+  identifyState(
+    nonceHash: string,
+    installer: IntegrationUser,
+    workspaceId: string,
+    workspaceName: string,
+    provider: IntegrationProvider = 'linear',
+  ): boolean {
     this.purgeStates();
-    if (this.stateRow(nonceHash)?.stage !== 'new') return false;
+    if (this.stateRow(nonceHash, provider)?.stage !== 'new') return false;
     this.sql.exec(
       `UPDATE integration_states SET stage = 'identified', installer_id = ?, installer_name = ?, workspace_id = ?, workspace_name = ? WHERE nonce_hash = ?`,
       installer.id, installer.name, workspaceId, workspaceName, nonceHash,
@@ -176,10 +193,13 @@ export class IntegrationAccountStore {
     return true;
   }
 
-  /** Deletes the state and returns it; null when it is unknown or expired. Works once. */
-  consumeState(nonceHash: string): ConsumedState | null {
+  /**
+   * Deletes the state and returns it; null when it is unknown, expired or another provider's (which
+   * leaves it in place). Works once.
+   */
+  consumeState(nonceHash: string, provider: IntegrationProvider = 'linear'): ConsumedState | null {
     this.purgeStates();
-    const row = this.stateRow(nonceHash);
+    const row = this.stateRow(nonceHash, provider);
     if (!row) return null;
     this.sql.exec('DELETE FROM integration_states WHERE nonce_hash = ?', nonceHash);
     return {
@@ -322,8 +342,9 @@ export class IntegrationAccountStore {
     return this.installs().find((row) => row.provider === provider && row.workspaceId === workspaceId) ?? null;
   }
 
-  private stateRow(nonceHash: string): StateSqlRow | undefined {
-    return this.sql.exec<StateSqlRow>('SELECT * FROM integration_states WHERE nonce_hash = ?', nonceHash).toArray()[0];
+  private stateRow(nonceHash: string, provider: IntegrationProvider): StateSqlRow | undefined {
+    const row = this.sql.exec<StateSqlRow>('SELECT * FROM integration_states WHERE nonce_hash = ?', nonceHash).toArray()[0];
+    return row !== undefined && storedProviderOf(row.provider) === provider ? row : undefined;
   }
 
   private purgeStates(): void {
@@ -403,7 +424,7 @@ const MESSAGES = {
   integration_not_configured: 'Integrations are not configured on this directory',
   unknown_install: 'This account has no install in that workspace',
   not_target_machine: 'Only the machine the install was made from can use its token',
-  reconnect_required: 'Linear refused the stored token; install Overdeck again to reconnect',
+  reconnect_required: 'The provider refused the stored token; install Overdeck again to reconnect',
   upstream_unavailable: 'The integration service did not answer; try again',
   allowlist_full: 'The allowlist holds at most 200 people besides the installer',
   unknown_machine: 'This machine is not in the directory',
@@ -430,8 +451,11 @@ export async function handleIntegrationRequest(frame: IntegrationRequestFrame, c
 }
 
 async function answer(frame: IntegrationRequestFrame, ctx: IntegrationRequestContext): Promise<DirectoryToMachineFrame> {
-  if (parseLinearConfig(ctx.env) === null) throw new IntegrationRequestError('integration_not_configured');
-  if ('provider' in frame && !SERVED_INTEGRATION_PROVIDERS.includes(frame.provider)) throw new IntegrationRequestError('integration_not_configured');
+  // PAN-6141: a frame naming a provider needs that provider's secrets; a list needs at least one.
+  const configured = 'provider' in frame
+    ? providerConfigured(ctx.env, frame.provider)
+    : SERVED_INTEGRATION_PROVIDERS.some((provider) => providerConfigured(ctx.env, provider));
+  if (!configured) throw new IntegrationRequestError('integration_not_configured');
   switch (frame.type) {
     case 'integration-install-start': {
       const config = parseConfig(ctx.env);
@@ -478,14 +502,20 @@ function indexed(ctx: IntegrationHost, provider: IntegrationProvider, workspaceI
   return row;
 }
 
-/** Every install's view from its install DO; an install DO that disowns this account drops its index row. */
+/**
+ * Every install's view from its install DO; an install DO that disowns this account drops its index
+ * row. An install DO whose provider is not configured is left out and keeps its index row, so one
+ * provider's missing secrets never fail the whole list (PAN-6141).
+ */
 async function listInstalls(ctx: IntegrationHost): Promise<IntegrationInstallView[]> {
   const views: IntegrationInstallView[] = [];
   for (const row of ctx.store.installs()) {
     try {
       views.push((await callInstallAs(ctx, row.provider, row.workspaceId, INSTALL_PATHS.status, {})) as unknown as IntegrationInstallView);
     } catch (err) {
-      if (!(err instanceof IntegrationRequestError) || err.code !== 'unknown_install') throw err;
+      if (!(err instanceof IntegrationRequestError)) throw err;
+      if (err.code === 'integration_not_configured') continue;
+      if (err.code !== 'unknown_install') throw err;
       ctx.store.removeInstall(row.provider, row.workspaceId);
     }
   }
@@ -494,7 +524,7 @@ async function listInstalls(ctx: IntegrationHost): Promise<IntegrationInstallVie
 
 /**
  * POSTs to a workspace's install DO as this account; a non-200 answer becomes its error code. The
- * install DO is named `<provider>:<workspaceId>` (PAN-6506).
+ * install DO is named `<provider>:<workspaceId>` (PAN-6506), and `HDR_PROVIDER` picks its host (PAN-6141).
  */
 async function callInstallAs(
   ctx: IntegrationHost,
@@ -506,7 +536,7 @@ async function callInstallAs(
   const stub = ctx.env.INSTALLS.get(ctx.env.INSTALLS.idFromName(`${provider}:${workspaceId}`));
   const res = await stub.fetch('https://install' + path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', [HDR_ACCOUNT_DO]: ctx.accountDoId },
+    headers: { 'Content-Type': 'application/json', [HDR_ACCOUNT_DO]: ctx.accountDoId, [HDR_PROVIDER]: provider },
     body: JSON.stringify(body),
   });
   let answer: Record<string, unknown> = {};
@@ -698,13 +728,16 @@ async function stateOp(body: Record<string, unknown>, ctx: IntegrationHost): Pro
   const unknown = (): Response => json({ error: 'unknown_state' }, 404);
   switch (body['op']) {
     case 'create': {
-      const { nonce, expiresAt } = await ctx.store.createState(providerOf(body['provider']), idOf(body['environmentId']));
+      const provider = providerOf(body['provider']);
+      // No state for a provider whose secrets are not set: nothing could complete it.
+      if (!providerConfigured(ctx.env, provider)) throw new BadInternal();
+      const { nonce, expiresAt } = await ctx.store.createState(provider, idOf(body['environmentId']));
       return json({ state: `${ctx.accountDoId}.${nonce}`, expiresAt });
     }
     case 'peek': {
       const stage = body['stage'];
       if (stage !== 'new' && stage !== 'identified') throw new BadInternal();
-      return ctx.store.peekState(nonceHashOf(body['nonceHash']), stage) ? json({ ok: true }) : unknown();
+      return ctx.store.peekState(nonceHashOf(body['nonceHash']), stage, stateProviderOf(body['provider'])) ? json({ ok: true }) : unknown();
     }
     case 'identify': {
       const installer = body['installer'];
@@ -715,11 +748,12 @@ async function stateOp(body: Record<string, unknown>, ctx: IntegrationHost): Pro
         { id: idOf(user['id']), name: nameOf(user['name']) },
         idOf(body['workspaceId']),
         nameOf(body['workspaceName']),
+        stateProviderOf(body['provider']),
       );
       return ok ? json({ ok: true }) : unknown();
     }
     case 'consume': {
-      const consumed = ctx.store.consumeState(nonceHashOf(body['nonceHash']));
+      const consumed = ctx.store.consumeState(nonceHashOf(body['nonceHash']), stateProviderOf(body['provider']));
       return consumed === null ? unknown() : json({ ok: true, ...consumed });
     }
     default:
@@ -727,9 +761,15 @@ async function stateOp(body: Record<string, unknown>, ctx: IntegrationHost): Pro
   }
 }
 
+/** A provider this Worker serves (PAN-6141); GitHub delegation runs on the machine and never reaches it. */
 function providerOf(value: unknown): IntegrationProvider {
-  if (value !== 'linear') throw new BadInternal();
-  return value;
+  if (typeof value !== 'string' || !(SERVED_INTEGRATION_PROVIDERS as readonly string[]).includes(value)) throw new BadInternal();
+  return value as IntegrationProvider;
+}
+
+/** A state op's provider: absent means Linear, whose routes send none (PAN-6141). */
+function stateProviderOf(value: unknown): IntegrationProvider {
+  return value === undefined ? 'linear' : providerOf(value);
 }
 
 function idOf(value: unknown): string {

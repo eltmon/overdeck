@@ -1,0 +1,331 @@
+{
+  "version": "1",
+  "issueId": "PAN-6141",
+  "created": "2026-12-15T23:04:03.872Z",
+  "updated": "2026-12-16T00:35:28.491Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-15T23:04:03.872Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-16T00:12Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-16T00:12:47.248Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-16T00:20:54.474Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-16T00:35Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-16T00:35:28.491Z"
+    }
+  ],
+  "agentModel": "claude-opus-5-5",
+  "items": {
+    "slack-wire-contract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6141",
+      "claimedAt": "2026-12-15T23:04:12.718Z",
+      "doneAt": "2026-12-15T23:08:58.046Z"
+    },
+    "slack-wire-contract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:08:58.046Z"
+    },
+    "slack-wire-contract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:08:58.046Z"
+    },
+    "slack-wire-contract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:08:58.046Z"
+    },
+    "slack-wire-contract.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:08:58.046Z"
+    },
+    "slack-env-config": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6141",
+      "claimedAt": "2026-12-15T23:09:02.313Z",
+      "doneAt": "2026-12-15T23:14:26.323Z"
+    },
+    "install-host-base": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6141",
+      "claimedAt": "2026-12-15T23:13:46.466Z",
+      "doneAt": "2026-12-15T23:18:17.676Z"
+    },
+    "slack-env-config.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:14:26.323Z"
+    },
+    "slack-env-config.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:14:26.323Z"
+    },
+    "slack-env-config.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:14:26.323Z"
+    },
+    "install-host-base.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:18:17.676Z"
+    },
+    "install-host-base.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:18:17.676Z"
+    },
+    "slack-api-client": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6141",
+      "claimedAt": "2026-12-15T23:18:23.146Z",
+      "doneAt": "2026-12-15T23:22:30.258Z"
+    },
+    "slack-api-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:22:30.258Z"
+    },
+    "slack-api-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:22:30.258Z"
+    },
+    "slack-api-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:22:30.258Z"
+    },
+    "slack-api-client.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:22:30.258Z"
+    },
+    "slack-api-client.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:22:30.258Z"
+    },
+    "account-store-slack": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6141",
+      "claimedAt": "2026-12-15T23:22:34.499Z",
+      "doneAt": "2026-12-15T23:26:20.331Z"
+    },
+    "account-store-slack.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:26:20.331Z"
+    },
+    "account-store-slack.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:26:20.331Z"
+    },
+    "account-store-slack.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:26:20.331Z"
+    },
+    "account-store-slack.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:26:20.331Z"
+    },
+    "slack-install-core": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6141",
+      "claimedAt": "2026-12-15T23:26:47.211Z",
+      "doneAt": "2026-12-15T23:32:11.695Z"
+    },
+    "slack-install-core.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:32:11.695Z"
+    },
+    "slack-install-core.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:32:11.695Z"
+    },
+    "slack-install-core.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:32:11.695Z"
+    },
+    "slack-install-core.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:32:11.695Z"
+    },
+    "slack-install-core.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:32:11.695Z"
+    },
+    "slack-install-events": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6141",
+      "claimedAt": "2026-12-15T23:32:36.742Z",
+      "doneAt": "2026-12-15T23:37:20.100Z"
+    },
+    "slack-install-events.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:37:20.100Z"
+    },
+    "slack-install-events.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:37:20.100Z"
+    },
+    "slack-install-events.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:37:20.100Z"
+    },
+    "slack-install-events.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:37:20.100Z"
+    },
+    "slack-install-events.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:37:20.100Z"
+    },
+    "slack-oauth-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6141",
+      "claimedAt": "2026-12-15T23:37:24.864Z",
+      "doneAt": "2026-12-15T23:41:07.688Z"
+    },
+    "slack-oauth-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:41:07.688Z"
+    },
+    "slack-oauth-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:41:07.688Z"
+    },
+    "slack-oauth-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:41:07.688Z"
+    },
+    "slack-oauth-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:41:07.688Z"
+    },
+    "slack-oauth-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:41:07.688Z"
+    },
+    "slack-events-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6141",
+      "claimedAt": "2026-12-15T23:41:19.878Z",
+      "doneAt": "2026-12-15T23:44:25.627Z"
+    },
+    "slack-events-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:44:25.627Z"
+    },
+    "slack-events-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:44:25.627Z"
+    },
+    "slack-events-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:44:25.627Z"
+    },
+    "slack-events-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:44:25.627Z"
+    },
+    "slack-events-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:44:25.627Z"
+    },
+    "slack-interactivity-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6141",
+      "claimedAt": "2026-12-15T23:44:47.560Z",
+      "doneAt": "2026-12-15T23:46:45.954Z"
+    },
+    "slack-interactivity-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:46:45.954Z"
+    },
+    "slack-interactivity-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:46:45.954Z"
+    },
+    "slack-interactivity-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:46:45.954Z"
+    },
+    "slack-interactivity-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:46:45.954Z"
+    },
+    "slack-miniflare": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6141",
+      "claimedAt": "2026-12-15T23:46:51.011Z",
+      "doneAt": "2026-12-15T23:51:59.756Z"
+    },
+    "slack-miniflare.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:51:59.756Z"
+    },
+    "slack-miniflare.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:51:59.756Z"
+    },
+    "slack-miniflare.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:51:59.756Z"
+    },
+    "slack-miniflare.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:51:59.756Z"
+    },
+    "slack-miniflare.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:51:59.756Z"
+    },
+    "slack-connect-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6141",
+      "claimedAt": "2026-12-15T23:52:04.268Z",
+      "doneAt": "2026-12-15T23:55:58.704Z"
+    },
+    "slack-connect-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:55:58.704Z"
+    },
+    "slack-connect-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:55:58.704Z"
+    },
+    "slack-connect-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:55:58.704Z"
+    },
+    "slack-connect-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:55:58.704Z"
+    },
+    "slack-connect-docs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:55:58.704Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-16T00:12:47Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6141\n\nPull request: https://github.com/eltmon/overdeck/pull/6634 (head `922c566c`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/153025312611/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49679681151/job/153025312611  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/services/__tests__/factory-github.test.ts\u001b[2m > \u001b[22mdelegated GitHub issue\u001b[2m > \u001b[22mgithub preserves state on refusal or retry\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ 'github:9001:comment:8065', …(1) ] to include 'slack:T1:Ev1'\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/services/__tests__/factory-github.test.ts:\u001b[2m636:70\u001b[22m\u001b[39m\n    \u001b[90m634|\u001b[39m     expect(slack).toMatchObject({ ok: true, command: { provider: 'slac…\n    \u001b[90m635|\u001b[39m     \u001b[35mawait\u001b[39m world\u001b[33m.\u001b[39mledger\u001b[33m.\u001b[39m\u001b[34mapply\u001b[39m(slack\u001b[33m,\u001b[39m \u001b[33mNOW\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m636|\u001b[39m     expect(Object.keys((await world.ledger.snapshot()).ledger.seen)).t…\n    \u001b[90m   |\u001b[39m                                                                      \u001b[31m^\u001b[39m\n    \u001b[90m637|\u001b[39m     \u001b[35mawait\u001b[39m mirror\u001b[33m.\u001b[39m\u001b[34mreconcileNow\u001b[39m()\u001b[33m;\u001b[39m\n    \u001b[90m638|\u001b[39m     \u001b[34mexpect\u001b[39m(comments\u001b[33m.\u001b[39msize)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[34m2\u001b[39m)\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/services/__tests__/factory-github.test.ts\u001b[2m > \u001b[22mdelegated GitHub issue\u001b[2m > \u001b[22mgithub preserves state on refusal or retry\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ 'github:9001:comment:8067', …(1) ] to include 'slack:T1:Ev1'\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/services/__tests__/factory-github.test.ts:\u001b[2m636:70\u001b[22m\u001b[39m\n    \u001b[90m634|\u001b[39m     expect(slack).toMatchObject({ ok: true, command: { provider: 'slac…\n    \u001b[90m635|\u001b[39m     \u001b[35mawait\u001b[39m world\u001b[33m.\u001b[39mledger\u001b[33m.\u001b[39m\u001b[34mapply\u001b[39m(slack\u001b[33m,\u001b[39m \u001b[33mNOW\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m636|\u001b[39m     expect(Object.keys((await world.ledger.snapshot()).ledger.seen)).t…\n\n    \u001b[90m   |\u001b[39m\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m969 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (971)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-16T00:35:28Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6141 (PR #6634)\n\nCodeRabbit posted 11 inline finding(s). CodeRabbit is advisory.\n\n- Thread 4939048557 · packages/contracts/src/factory-bridge.ts:314 [Minor]: A message twin can turn a threaded mention into a steer.\n  https://github.com/eltmon/overdeck/pull/6634#discussion_r4939048557\n- Thread 4939048569 · services/connect/src/integrations/slack-api.ts:173 [Minor]: Failed remote uninstall is reported as removal.\n  https://github.com/eltmon/overdeck/pull/6634#discussion_r4939048569\n- Thread 4939048580 · services/connect/src/integrations/slack-install.ts:178 [Major]: Failed account registration leaves an active Slack install.\n  https://github.com/eltmon/overdeck/pull/6634#discussion_r4939048580\n- Thread 4939048589 · services/connect/src/integrations/slack-install.ts:197 [Minor]: Discard token-check results from a replaced install.\n  https://github.com/eltmon/overdeck/pull/6634#discussion_r4939048589\n- Thread 4939048601 · services/connect/src/integrations/slack-install.ts:261 [Minor]: Uninstall and revocation can delete a replacement install.\n  https://github.com/eltmon/overdeck/pull/6634#discussion_r4939048601\n- Thread 4939048609 · services/connect/src/integrations/slack-install.ts:329 [Minor]: Keep bound-thread mentions classified as starts.\n  https://github.com/eltmon/overdeck/pull/6634#discussion_r4939048609\n- Thread 4939048615 · services/connect/src/integrations/slack-install.ts:379 [Minor]: Reject stale event effects after an account replacement.\n  https://github.com/eltmon/overdeck/pull/6634#discussion_r4939048615\n- Thread 4939048623 · services/connect/src/integrations/slack-routes.ts:167 [Minor]: Show the restart page if the install DO call rejects.\n  https://github.com/eltmon/overdeck/pull/6634#discussion_r4939048623\n- Thread 4939048631 · services/connect/src/integrations/slack-routes.ts:281 [Minor]: In-flight duplicate deliveries get HTTP 200 before the first attempt settles.\n  https://github.com/eltmon/overdeck/pull/6634#discussion_r4939048631\n- Thread 4939048636 · services/connect/src/integrations/slack-routes.ts:351 [Minor]: Valid button clicks can show Slack's failure message.\n  https://github.com/eltmon/overdeck/pull/6634#discussion_r4939048636\n- Thread 4939048644 · tests/unit/services/connect/integration-slack-routes.test.ts:207 [Minor]: Test a fresh Linear state against the Slack install route.\n  https://github.com/eltmon/overdeck/pull/6634#discussion_r4939048644\n\n## What to do\n\nPR #6634 is approved. Do not push: a push discards the approval and starts verification, CI and review again.\n\n1. Read each thread.\n2. If you reject a finding, or it is right but too small to matter, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6634/comments/<thread id>/replies -f body=\"<reason>\"`\n3. If a finding is right and worth fixing, leave its thread unanswered. After the merge Overdeck files a follow-up issue\n   for every unanswered thread.\n4. One exception: merging as it is would break users, lose data or open a security hole. Then fix it, commit, push, and run\n   `pan review request PAN-6141 -m \"CodeRabbit <thread ids>: <what you changed>\"`."
+    }
+  ]
+}

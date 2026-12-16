@@ -249,15 +249,19 @@ The delegation contract decodes it as this command:
   "provider": "slack",
   "installationId": "T1",
   "subject": { "tracker": "github", "ref": "acme/web#42", "url": "https://github.com/acme/web/issues/42" },
-  "replyTo": { "kind": "slack-thread", "channel": "C1", "threadTs": "1700000000.000100" }
+  "sessionId": "C1-1700000000_000100",
+  "replyTo": { "kind": "slack-thread", "channel": "C1", "threadTs": "1700000000.000100" },
+  "text": "<@U0OVERDECK> please fix <https://github.com/acme/web/issues/42>"
 }
 ```
 
-The request came from Slack, the issue lives in GitHub, and replies go to the Slack thread. The same message inside an existing thread is a `steer` command, which carries the message text to the running work.
+The request came from Slack, the issue lives in GitHub, and replies go to the Slack thread. The `text` is the message exactly as Slack sent it, with mentions as `<@U…>` and links in angle brackets. The `sessionId` names the thread: its channel and the time of its first message.
+
+A mention inside a thread is also a `start`, because people mention Overdeck in the middle of a conversation and expect it to read that thread; your machine decides whether work already runs there. A later reply in that thread without a mention is a `steer`, which carries the message text to the running work. A click on a button that Overdeck posted is an `answer`.
 
 ### Limitations
 
-[Linear agent](/configuration/linear-agent), [GitHub Issues](#delegate-from-github-issues), [Rally discussions](#delegate-from-a-rally-discussion) and [Jira](#delegate-work-from-jira-with-status-and-comment-replies) support delegation. Rally works as described in its section: Overdeck reads `@overdeck start` from the work item's discussion and accepts no other command there. The Slack example shows how Overdeck reads an event. Slack delegation is pending.
+[Linear agent](/configuration/linear-agent), [GitHub Issues](#delegate-from-github-issues), [Rally discussions](#delegate-from-a-rally-discussion) and [Jira](#delegate-work-from-jira-with-status-and-comment-replies) support delegation. Rally works as described in its section: Overdeck reads `@overdeck start` from the work item's discussion and accepts no other command there. Linear and Slack events reach the connect service, and your machine receives each command, records it once and acknowledges it. The connect service can receive Slack mentions, direct messages and button clicks, but machines do not act on them yet ([PAN-6601](https://github.com/eltmon/overdeck/issues/6601)), and nothing can start a Slack install from Overdeck until [PAN-6603](https://github.com/eltmon/overdeck/issues/6603).
 
 ### When it is off
 
