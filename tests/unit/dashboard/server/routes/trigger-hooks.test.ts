@@ -24,7 +24,11 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   message: vi.fn(),
   read: vi.fn(),
+  jira: vi.fn(),
 }));
+
+// PAN-6508: the Jira delegation port the primary dashboard starts.
+vi.mock('../../../../../src/dashboard/server/services/factory-jira.js', () => ({ currentJiraDelegation: mocks.jira }));
 
 vi.mock('../../../../../src/dashboard/server/routes/conversations.js', () => ({
   conversationReadDependencies: { resolveSessionFile: vi.fn(async () => null) },
@@ -49,6 +53,7 @@ beforeEach(async () => {
   mocks.create.mockReset().mockImplementation(async () => jsonResponse({ name: '20261101-0042', id: 42 }, { status: 201 }));
   mocks.message.mockReset().mockImplementation(async () => jsonResponse({ success: true }));
   mocks.read.mockReset().mockImplementation(async () => ({ body: { pendingInputKinds: [] } }));
+  mocks.jira.mockReset().mockReturnValue(null);
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
 });
 
@@ -212,6 +217,36 @@ describe('POST /hooks/:id/:secret (PAN-4648)', () => {
     expect(mocks.create).toHaveBeenCalledTimes(1);
     expect(mocks.message).toHaveBeenCalledTimes(1);
     expect(assessCpuPressure).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /hooks/:id/:secret for a Jira trigger (PAN-6508)', () => {
+  const target = { kind: 'jira', projectKey: 'web', startLabel: 'overdeck', allowedActors: [{ id: 'acc-1', name: 'Dana' }] } as const;
+  const body = '{"v":1,"event":"label","issue":"WEB-1"}';
+
+  it('answers with the status and body of the running Jira delegation', async () => {
+    const deliver = vi.fn(async () => ({ status: 202, body: { outcome: 'started', issue: 'WEB-1' } }));
+    mocks.jira.mockReturnValue({ deliver });
+    const created = await createTrigger({ name: 'web-jira', target: { ...target, allowedActors: [...target.allowedActors] } });
+
+    const response = await post(created.hookPath, body, { 'content-type': 'application/json' });
+
+    expect(response).toMatchObject({ status: 202, body: { outcome: 'started', issue: 'WEB-1' } });
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect(deliver).toHaveBeenCalledWith(target, Buffer.from(body));
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.message).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 with Retry-After when Jira delegation is not running here', async () => {
+    const created = await createTrigger({ name: 'web-jira', target: { ...target, allowedActors: [...target.allowedActors] } });
+
+    const response = await post(created.hookPath, body);
+
+    expect(response.status).toBe(503);
+    expect(response.body).toEqual({ error: 'Jira delegation is not running' });
+    expect(response.headers['retry-after']).toBe('300');
+    expect(mocks.create).not.toHaveBeenCalled();
   });
 });
 

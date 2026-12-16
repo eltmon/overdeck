@@ -43,6 +43,7 @@ import { IntegrationLedgerStore, setIntegrationLedger } from './integration-ledg
 import { IntegrationTokens, setIntegrationTokens } from './integration-tokens.js';
 import { type LinearConversationRelay, startLinearConversationRelay } from './linear-conversation-relay.js';
 import { setGitHubMirror } from './factory-github.js';
+import { startJiraDelegation, stopJiraDelegation } from './factory-jira.js';
 import { GitHubDelegationStore, setGitHubDelegations } from './github-delegations.js';
 import { type GitHubMirror, startGitHubMirror } from './github-mirror-service.js';
 import { LinearMirrorLedger } from './linear-mirror-ledger.js';
@@ -172,6 +173,8 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
     dashboardUrl: process.env['DASHBOARD_URL'] ?? `http://localhost:${dashboardPort()}`,
   });
   setGitHubMirror(githubMirror);
+  // PAN-6508: Jira automation deliveries reach Jira triggers; the store, mirror and port live here too.
+  startJiraDelegation();
   integrationIntake = new IntegrationIntake(directory, {
     keyPair: ensureMachineKey,
     environmentId: async () => (await ensureEnvironmentIdentity()).environmentId,
@@ -309,6 +312,7 @@ export function stopAnywhere(): void {
   githubMirror = null;
   setGitHubMirror(null);
   setGitHubDelegations(null);
+  stopJiraDelegation();
   linearMirror?.stop();
   linearMirror = null;
   linearRelay?.stop();

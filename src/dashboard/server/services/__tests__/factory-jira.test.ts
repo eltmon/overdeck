@@ -18,16 +18,20 @@ import { REPLAY_SCOPES, SignedReplayGuard } from '../../../../lib/signed-deliver
 import { hashUrlSecret, type JiraTriggerTarget, type TriggerRecord } from '../../../../lib/triggers/store.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
 import {
+  currentJiraDelegation,
   delegateJira,
+  deliverJira,
   JiraDelegationRuntime,
   parseJiraDelivery,
+  startJiraDelegation,
+  stopJiraDelegation,
   type JiraDelegationDeps,
   type JiraDelivery,
   type JiraReceipt,
   type JiraSite,
 } from '../factory-jira.js';
 import { IntegrationLedgerStore } from '../integration-ledger.js';
-import { JiraDelegationStore, jiraDelegationKey, type JiraDelegationRecord } from '../jira-delegations.js';
+import { currentJiraDelegations, JiraDelegationStore, jiraDelegationKey, type JiraDelegationRecord } from '../jira-delegations.js';
 
 const NOW = Date.UTC(2026, 11, 15, 12, 0, 0);
 const SITE_A = 'https://a.atlassian.net';
@@ -521,5 +525,56 @@ describe('Jira stop and replies (PAN-6508 WI-7)', () => {
     expect(result).toMatchObject({ ok: true, command: { provider: 'slack', subject: { tracker: 'github', ref: 'acme/web#42' }, replyTo: { kind: 'slack-thread' } } });
     expect(world.jiraA.requests).toEqual([]);
     expect(world.jiraB.requests).toEqual([]);
+  });
+});
+
+describe('Jira delivery and boot (PAN-6508 WI-9)', () => {
+  const body = (value: object) => Buffer.from(JSON.stringify(value));
+
+  it('answers 400 for a body that is not a Jira delivery and reads nothing from Jira', async () => {
+    const siteOf = vi.fn(async () => world.siteA);
+    for (const raw of [Buffer.from('nope'), body({ v: 2, event: 'label', issue: 'WEB-1' }), body({ v: 1, event: 'label', issue: 'web' })]) {
+      expect(await deliverJira(world.siteA.target, raw, world.deps(), siteOf)).toEqual({ status: 400, body: { error: 'invalid Jira delivery' } });
+    }
+    expect(siteOf).not.toHaveBeenCalled();
+    expect(world.jiraA.requests).toEqual([]);
+  });
+
+  it('maps each receipt to its status and body', async () => {
+    const siteOf = async () => world.siteA;
+    const deliver = (value: object) => deliverJira(world.siteA.target, body(value), world.deps(), siteOf);
+    world.jiraA.labelled('WEB-1', '500');
+    world.jiraA.commented('WEB-1', '900', 'Nice');
+
+    expect(await deliver({ v: 1, event: 'label', issue: 'WEB-1' })).toEqual({ status: 202, body: { outcome: 'started', issue: 'WEB-1' } });
+    expect(await deliver({ v: 1, event: 'label', issue: 'WEB-1' })).toEqual({ status: 200, body: { duplicate: true } });
+    expect(await deliver({ v: 1, event: 'comment', issue: 'WEB-1', comment: '900' })).toEqual({ status: 200, body: { ignored: true } });
+    expect(await deliver({ v: 1, event: 'mention', issue: 'WEB-1' })).toEqual({
+      status: 202,
+      body: { outcome: 'unproven', reason: 'unsupported_event', url: 'https://box.tail1234.ts.net/issues/WEB-1' },
+    });
+    world.jiraA.rateLimited = 99;
+    vi.useFakeTimers();
+    const limited = deliver({ v: 1, event: 'label', issue: 'WEB-2' });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(await limited).toEqual({ status: 503, body: { error: 'Jira is not available' }, retryAfterSeconds: 60 });
+    vi.useRealTimers();
+    const gone = { status: 410, body: { error: 'target gone' } };
+    expect(await deliverJira(world.siteA.target, body({ v: 1, event: 'label', issue: 'WEB-1' }), world.deps(), async () => gone)).toBe(gone);
+  });
+
+  it('starts and stops the store, the mirror and the port together', async () => {
+    const stop = vi.fn();
+    const startMirror = vi.fn(() => ({ reconcileNow: vi.fn(async () => undefined), stop }));
+
+    const port = startJiraDelegation({ store: world.store, startMirror });
+
+    expect(currentJiraDelegation()).toBe(port);
+    expect(currentJiraDelegations()).toBe(world.store);
+    expect(startMirror).toHaveBeenCalledWith(expect.objectContaining({ store: world.store }));
+    stopJiraDelegation();
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(currentJiraDelegation()).toBeNull();
+    expect(currentJiraDelegations()).toBeNull();
   });
 });

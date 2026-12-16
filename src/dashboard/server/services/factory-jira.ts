@@ -35,7 +35,15 @@
  * option 1), else reaches the agent as one keyed message in the tracker-text envelope.
  *
  * Comments are the mirror's work (`jira-mirror-service.ts`): this module writes the record and asks
- * for a refresh. Logs carry one line per delivery, `[jira-agent] <deliveryId> <outcome>`: never a
+ * for a refresh.
+ *
+ * Delivery and boot (WI-9): `startJiraDelegation` (primary dashboard only, from `anywhere-boot.ts`)
+ * creates the record store, the mirror and the port `currentJiraDelegation()` returns; the trigger
+ * route and the inbox reach it through `TriggerDeliveryDeps.delegateJira`. `deliverJira` builds the
+ * trigger's `JiraSite` from the current `projects.yaml` and maps the receipt to an HTTP answer: 400
+ * for a body that is not a Jira delivery, 410 for a project that is gone or not tracked in Jira,
+ * 202 for done, failed and unproven, 200 for duplicate and ignored, 503 with Retry-After for
+ * unavailable, so the inbox retries it. Logs carry one line per delivery, `[jira-agent] <deliveryId> <outcome>`: never a
  * name, a text or a token.
  */
 import { randomUUID } from 'node:crypto';
@@ -43,10 +51,11 @@ import { randomUUID } from 'node:crypto';
 import { delegationKey, type DelegationCommand, type DelegationDecodeResult } from '@overdeck/contracts';
 import { Effect } from 'effect';
 
-import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { getIssuePrefix, getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
 import { IssueNotFoundError, TrackerAuthError } from '../../../lib/tracker/interface.js';
 import type { JiraTracker } from '../../../lib/tracker/jira.js';
+import type { TriggerDeliveryResult } from '../../../lib/triggers/deliver.js';
 import type { JiraTriggerTarget } from '../../../lib/triggers/store.js';
 import { INBOX_MAX_AGE_MS } from '../../../lib/triggers/inbox.js';
 import {
@@ -70,10 +79,12 @@ import { parseJiraCommand, type JiraCommand } from './jira-comments.js';
 import {
   currentJiraDelegations,
   jiraDelegationKey,
+  JiraDelegationStore,
+  setJiraDelegations,
   type JiraDelegationRecord,
-  type JiraDelegationStore,
   type JiraNote,
 } from './jira-delegations.js';
+import { jiraIssueLink, startJiraMirror, type JiraMirror } from './jira-mirror-service.js';
 
 export const JIRA_DELIVERY_MAX_BYTES = 16 * 1024;
 const ISSUE_KEY = /^[A-Z][A-Z]{0,9}-\d{1,12}$/;
@@ -595,4 +606,79 @@ async function reply(request: Request, posted: JiraDelegationRecord['question'],
   const message = `A person commented on the Jira issue ${issueId}. Their comment:\n${envelope}`;
   const result = await deliverOnce(deps.messageAgent, agentId, message, { caller: 'jira-reply', dedupKey: `jira:${request.eventId}` });
   return `message_${result}`;
+}
+
+/** What the trigger route and the inbox call for a Jira trigger. */
+export interface JiraDelegationPort {
+  deliver(target: JiraTriggerTarget, rawBody: Buffer): Promise<TriggerDeliveryResult>;
+}
+
+/** The trigger's site, built from the current projects.yaml; a status answer when it cannot be. */
+export async function jiraSiteOf(target: JiraTriggerTarget): Promise<JiraSite | TriggerDeliveryResult> {
+  const project = getProjectSync(target.projectKey);
+  const prefix = project ? getIssuePrefix(project) : undefined;
+  if (!project || project.tracker !== 'jira' || !prefix) return { status: 410, body: { error: 'target gone' } };
+  try {
+    const { createJiraTrackerForProject } = await import('../../../lib/tracker/factory.js');
+    return { target, prefix: prefix.toUpperCase(), tracker: createJiraTrackerForProject(target.projectKey, project) };
+  } catch {
+    return { status: 503, body: { error: 'Jira is not available' }, retryAfterSeconds: RETRY_AUTH_SECONDS };
+  }
+}
+
+/** One delivery to a Jira trigger, answered as the route and the inbox expect (WI-9 table). */
+export async function deliverJira(
+  target: JiraTriggerTarget,
+  rawBody: Buffer,
+  deps: JiraDelegationDeps,
+  siteOf: (target: JiraTriggerTarget) => Promise<JiraSite | TriggerDeliveryResult> = jiraSiteOf,
+): Promise<TriggerDeliveryResult> {
+  const delivery = parseJiraDelivery(rawBody);
+  if (delivery === null) return { status: 400, body: { error: 'invalid Jira delivery' } };
+  const site = await siteOf(target);
+  if ('status' in site) return site;
+  const receipt = await delegateJira(site, delivery, deps);
+  switch (receipt.kind) {
+    case 'done':
+    case 'failed':
+      return { status: 202, body: { outcome: receipt.outcome, issue: receipt.issue } };
+    case 'duplicate':
+      return { status: 200, body: { duplicate: true } };
+    case 'ignored':
+      return { status: 200, body: { ignored: true } };
+    case 'unproven':
+      return { status: 202, body: { outcome: 'unproven', reason: receipt.reason, url: receipt.url } };
+    case 'unavailable':
+      return { status: 503, body: { error: 'Jira is not available' }, retryAfterSeconds: receipt.retryAfterSeconds };
+  }
+}
+
+let port: JiraDelegationPort | null = null;
+let mirror: JiraMirror | null = null;
+
+/** Starts Jira delegation on the primary dashboard: the record store, the mirror and the port. */
+export function startJiraDelegation(
+  options: { readonly store?: JiraDelegationStore; readonly startMirror?: typeof startJiraMirror } = {},
+): JiraDelegationPort {
+  stopJiraDelegation();
+  const store = options.store ?? new JiraDelegationStore();
+  setJiraDelegations(store);
+  const started = (options.startMirror ?? startJiraMirror)({ store, issueLink: jiraIssueLink });
+  mirror = started;
+  const deps = jiraDelegationDeps({ issueLink: jiraIssueLink, refresh: (key) => void started.reconcileNow(key) });
+  const next: JiraDelegationPort = { deliver: (target, rawBody) => deliverJira(target, rawBody, deps) };
+  port = next;
+  return next;
+}
+
+export function stopJiraDelegation(): void {
+  mirror?.stop();
+  mirror = null;
+  port = null;
+  setJiraDelegations(null);
+}
+
+/** The running port; null on a peer dashboard or before boot. */
+export function currentJiraDelegation(): JiraDelegationPort | null {
+  return port;
 }
