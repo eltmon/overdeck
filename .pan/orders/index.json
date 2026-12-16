@@ -76,5 +76,11 @@
     "name": "AI software factory · verified delivery (PAN-6505)",
     "status": "ready",
     "updatedAt": "2026-12-14T02:25:45.368Z"
+  },
+  {
+    "id": "2026-12-16-phone-app-reliability",
+    "name": "Phone app reliability",
+    "status": "draft",
+    "updatedAt": "2026-12-16T22:34:35.626Z"
   }
 ]
