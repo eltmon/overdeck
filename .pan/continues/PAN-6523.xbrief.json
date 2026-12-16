@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6523",
   "created": "2026-12-16T02:25:07.874Z",
-  "updated": "2026-12-16T02:55:21.140Z",
+  "updated": "2026-12-16T02:59:38.269Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -90,9 +90,26 @@
       "doneAt": "2026-12-16T02:47:34.934Z"
     },
     "slice-jira": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6523",
-      "claimedAt": "2026-12-16T02:55:21.140Z"
+      "claimedAt": "2026-12-16T02:55:21.140Z",
+      "doneAt": "2026-12-16T02:59:38.268Z"
+    },
+    "slice-jira.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-16T02:59:38.268Z"
+    },
+    "slice-jira.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-16T02:59:38.268Z"
+    },
+    "slice-jira.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-16T02:59:38.268Z"
+    },
+    "slice-jira.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-16T02:59:38.268Z"
     }
   }
 }
