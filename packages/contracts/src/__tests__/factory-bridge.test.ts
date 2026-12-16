@@ -97,8 +97,8 @@ describe("factory-bridge contract", () => {
     expect(DELEGATION_DEDUPE_MS).toBe(2 * INTEGRATION_HOLD_MS)
   })
 
-  it("lists linear, slack, github and jira as delegation providers", () => {
-    expect(DELEGATION_PROVIDERS).toEqual(["linear", "slack", "github", "jira"])
+  it("lists linear, slack, github, rally and jira as delegation providers", () => {
+    expect(DELEGATION_PROVIDERS).toEqual(["linear", "slack", "github", "rally", "jira"])
   })
 
   it("treats capabilities as unavailable unless explicitly true", () => {
@@ -705,6 +705,116 @@ describe("github delegations (PAN-6507)", () => {
     }
     const almostFence = `${"`".repeat(DELEGATION_BODY_MAX_CHARS - 2)}x\``
     expect(githubOwnWords(almostFence)).toBe(almostFence)
+  })
+})
+
+// PAN-6509: the body the machine builds from a Rally discussion post (PRD "Contract").
+const RALLY_INSTALL: DelegationInstall = { provider: "rally", installationId: "12345" }
+const RALLY_URL = "https://rally1.rallydev.com/#/detail/hierarchicalrequirement/123"
+const RALLY_BODY = {
+  workspaceId: "12345",
+  post: { id: "900" },
+  user: { id: "501" },
+  verb: "start",
+  artifact: { ref: "/hierarchicalrequirement/123", formattedId: "US100", url: RALLY_URL },
+}
+
+function rallyBody(top: Record<string, unknown> = {}, artifact: Record<string, unknown> = {}): Record<string, unknown> {
+  return { ...RALLY_BODY, ...top, artifact: { ...RALLY_BODY.artifact, ...artifact } }
+}
+
+function rallyEnvelope(body: unknown, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    v: 2,
+    eventId: DELIVERY_ID,
+    provider: "rally",
+    installationId: "12345",
+    receivedAt: 1_700_000_000_000,
+    actorId: "501",
+    body: JSON.stringify(body),
+    ...overrides,
+  }
+}
+
+describe("Rally delegation (PAN-6509)", () => {
+  it("decodes the Rally body into a start command with a rally subject and a discussion reply address", () => {
+    const result = decodeDelegation(rallyEnvelope(RALLY_BODY), { ...RALLY_INSTALL, capabilities: { start: true } })
+    expect(result).toEqual({
+      ok: true,
+      disposition: "run",
+      command: {
+        v: 1,
+        provider: "rally",
+        installationId: "12345",
+        event: { id: "post:900", deliveryId: DELIVERY_ID, receivedAt: 1_700_000_000_000 },
+        actorId: "501",
+        project: null,
+        subject: { tracker: "rally", ref: "US100", url: RALLY_URL },
+        sessionId: "/hierarchicalrequirement/123",
+        replyTo: { kind: "rally-discussion", artifactRef: "/hierarchicalrequirement/123" },
+        action: "start",
+      },
+    })
+    if (result.ok) expect(delegationKey(result.command)).toBe("rally:12345:post:900")
+  })
+
+  it("sends a start without the start capability to the dashboard", () => {
+    const result = decodeDelegation(rallyEnvelope(RALLY_BODY), RALLY_INSTALL)
+    expect(result).toMatchObject({ ok: true, disposition: "dashboard", command: { action: "start" } })
+  })
+
+  it("decodes verb stop as stop and any other verb as steer with empty text", () => {
+    const stop = decodeDelegation(rallyEnvelope(rallyBody({ verb: "stop" })), RALLY_INSTALL)
+    expect(stop).toMatchObject({ ok: true, command: { action: "stop" } })
+    const other = decodeDelegation(rallyEnvelope(rallyBody({ verb: "status" })), RALLY_INSTALL)
+    expect(other).toMatchObject({ ok: true, command: { action: "steer", text: "" } })
+    const none = decodeDelegation(rallyEnvelope(rallyBody({ verb: "" })), RALLY_INSTALL)
+    expect(none).toMatchObject({ ok: true, command: { action: "steer", text: "" } })
+  })
+
+  it("rejects a dashed id, a non-digit user id and a malformed artifact ref as unrecognized_event", () => {
+    const dashed = decodeDelegation(rallyEnvelope(rallyBody({}, { formattedId: "US-100" })), RALLY_INSTALL)
+    expect(dashed).toEqual({ ok: false, code: "unrecognized_event", deliveryId: DELIVERY_ID })
+    const user = decodeDelegation(rallyEnvelope(rallyBody({ user: { id: "bob" } }), { actorId: "bob" }), RALLY_INSTALL)
+    expect(user).toEqual({ ok: false, code: "unrecognized_event", deliveryId: DELIVERY_ID })
+    const post = decodeDelegation(rallyEnvelope(rallyBody({ post: { id: "p900" } })), RALLY_INSTALL)
+    expect(post).toEqual({ ok: false, code: "unrecognized_event", deliveryId: DELIVERY_ID })
+    for (const ref of ["hierarchicalrequirement/123", "/hierarchicalrequirement/abc", "https://rally1.rallydev.com/slm/webservice/v2.0/defect/1", "/defect/1/extra"]) {
+      const bad = decodeDelegation(rallyEnvelope(rallyBody({}, { ref })), RALLY_INSTALL)
+      expect(bad).toEqual({ ok: false, code: "unrecognized_event", deliveryId: DELIVERY_ID })
+    }
+    const missingVerb = decodeDelegation(rallyEnvelope({ ...RALLY_BODY, verb: undefined }), RALLY_INSTALL)
+    expect(missingVerb).toEqual({ ok: false, code: "unrecognized_event", deliveryId: DELIVERY_ID })
+  })
+
+  it("rejects another workspace as cross_install, in the envelope or in the body", () => {
+    const envelope = decodeDelegation(rallyEnvelope(rallyBody({ workspaceId: "999" }), { installationId: "999" }), RALLY_INSTALL)
+    expect(envelope).toEqual({ ok: false, code: "cross_install", deliveryId: DELIVERY_ID })
+    const body = decodeDelegation(rallyEnvelope(rallyBody({ workspaceId: "999" })), RALLY_INSTALL)
+    expect(body).toEqual({ ok: false, code: "cross_install", deliveryId: DELIVERY_ID })
+    const provider = decodeDelegation(rallyEnvelope(RALLY_BODY), { provider: "slack", installationId: "12345" })
+    expect(provider).toEqual({ ok: false, code: "cross_install", deliveryId: DELIVERY_ID })
+  })
+
+  it("rejects an envelope actor that is not the post's author as spoofed_actor", () => {
+    const result = decodeDelegation(rallyEnvelope(RALLY_BODY, { actorId: "502" }), RALLY_INSTALL)
+    expect(result).toEqual({ ok: false, code: "spoofed_actor", deliveryId: DELIVERY_ID })
+  })
+
+  it("round-trips a Rally command through the codec unchanged", () => {
+    const result = decodeDelegation(rallyEnvelope(RALLY_BODY), RALLY_INSTALL)
+    if (!result.ok) throw new Error("expected a command")
+    expect(parseDelegationCommand(encodeDelegationCommand(result.command))).toEqual({ ok: true, command: result.command })
+    const stop = decodeDelegation(rallyEnvelope(rallyBody({ verb: "stop" })), RALLY_INSTALL)
+    if (!stop.ok) throw new Error("expected a command")
+    expect(parseDelegationCommand(encodeDelegationCommand(stop.command))).toEqual({ ok: true, command: stop.command })
+  })
+
+  it("rejects a persisted rally-discussion address without an artifact ref", () => {
+    const result = decodeDelegation(rallyEnvelope(RALLY_BODY), RALLY_INSTALL)
+    if (!result.ok) throw new Error("expected a command")
+    const broken = { ...result.command, replyTo: { kind: "rally-discussion", artifactRef: "" } }
+    expect(parseDelegationCommand(JSON.stringify(broken))).toEqual({ ok: false, code: "malformed" })
   })
 })
 

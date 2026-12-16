@@ -9,9 +9,11 @@
  * Consumers: the machine-side intake (PAN-6146) decodes and executes commands; Slack's connect
  * Worker route (PAN-6141) emits envelope v2 for Slack events. GitHub (PAN-6507) never passes through
  * the Worker: `factory-github.ts` builds its v2 envelope on the machine, from a body the local
- * webhook route verified with the operator's own App secret. Jira (PAN-6508) never passes through the
- * Worker either: a Jira automation rule posts ids to a trigger, and `factory-jira.ts` builds its
- * command on the machine from what it reads back from Jira, so a `jira` envelope is unrecognized.
+ * webhook route verified with the operator's own App secret. Rally (PAN-6509) has no Worker route
+ * either: the dashboard reads Rally discussion posts itself and builds envelope v2 on the machine.
+ * Jira (PAN-6508) never passes through the Worker either: a Jira automation rule posts ids to a
+ * trigger, and `factory-jira.ts` builds its command on the machine from what it reads back from
+ * Jira, so a `jira` envelope is unrecognized.
  *
  * Runtime-dependency-free: the connect Worker imports contract files by relative path, so this file
  * imports nothing but ./tracker-issue-ref, and never the effect package, Node APIs or the connect
@@ -22,7 +24,7 @@ import { parseTrackerIssueUrl } from "./tracker-issue-ref"
 
 /** Version of the DelegationCommand shape (`v` field). */
 export const DELEGATION_COMMAND_VERSION = 1
-export const DELEGATION_PROVIDERS = ["linear", "slack", "github", "jira"] as const
+export const DELEGATION_PROVIDERS = ["linear", "slack", "github", "rally", "jira"] as const
 export type DelegationProvider = (typeof DELEGATION_PROVIDERS)[number]
 export const DELEGATION_ACTIONS = ["start", "stop", "steer", "answer", "progress"] as const
 export type DelegationAction = (typeof DELEGATION_ACTIONS)[number]
@@ -46,6 +48,8 @@ export type DelegationReplyAddress =
   | { readonly kind: "linear-agent-session"; readonly sessionId: string }
   | { readonly kind: "slack-thread"; readonly channel: string; readonly threadTs: string }
   | { readonly kind: "github-issue"; readonly repository: string; readonly number: number }
+  /** PAN-6509: a post in the discussion of the Rally artifact `artifactRef` (`/hierarchicalrequirement/123`). */
+  | { readonly kind: "rally-discussion"; readonly artifactRef: string }
   | { readonly kind: "jira-issue"; readonly site: string; readonly issueKey: string }
 /** Per-action opt-in. Absent or false means unavailable (FR-1). */
 export type DelegationCapabilities = { readonly [A in InboundDelegationAction]?: boolean }
@@ -470,6 +474,45 @@ function githubFacts(body: Obj, install: DelegationInstall): DelegationFacts | n
   return null
 }
 
+/** A Rally ObjectID: digits only. */
+const RALLY_OBJECT_ID = /^\d{1,20}$/
+const RALLY_FORMATTED_ID = /^(?:F|US|DE|TA|TC)\d+$/
+const RALLY_ARTIFACT_REF = /^\/(?:portfolioitem\/)?[a-z]+\/\d+$/
+
+/**
+ * Rally discussion adapter (PAN-6509). Rally commands are not received from a provider: the
+ * machine reads a discussion post with the operator's own API key and builds this body itself, so
+ * it carries ids and the command verb only, never post text. `start` starts, `stop` stops, and any
+ * other verb is a steer with empty text (the machine answers it with a dashboard link).
+ */
+function rallyFacts(body: Obj): DelegationFacts | null {
+  const installationId = nonEmpty(body["workspaceId"])
+  const post = body["post"]
+  const user = body["user"]
+  const artifact = body["artifact"]
+  const verb = body["verb"]
+  if (installationId === null || !RALLY_OBJECT_ID.test(installationId) || !isObj(post) || !isObj(user) || !isObj(artifact) || typeof verb !== "string") return null
+  const postId = nonEmpty(post["id"])
+  const actorId = nonEmpty(user["id"])
+  const ref = nonEmpty(artifact["ref"])
+  const formattedId = nonEmpty(artifact["formattedId"])
+  const url = artifact["url"]
+  if (postId === null || !RALLY_OBJECT_ID.test(postId) || actorId === null || !RALLY_OBJECT_ID.test(actorId)) return null
+  if (ref === null || !RALLY_ARTIFACT_REF.test(ref) || formattedId === null || !RALLY_FORMATTED_ID.test(formattedId)) return null
+  if (url !== undefined && url !== null && typeof url !== "string") return null
+  const common = {
+    installationId,
+    actorId,
+    eventId: `post:${postId}`,
+    subject: { tracker: "rally", ref: formattedId, url: typeof url === "string" ? url : null },
+    sessionId: ref,
+    replyTo: { kind: "rally-discussion", artifactRef: ref },
+  } as const
+  if (verb === "start") return { ...common, action: "start" }
+  if (verb === "stop") return { ...common, action: "stop" }
+  return { ...common, action: "steer", text: "" }
+}
+
 /** Reads a verified body through the provider's adapter. In v2 a Linear body with agentActivity is a prompt. */
 function factsOf(body: Obj, install: DelegationInstall, kind: "created" | "prompted" | null): DelegationFacts | null {
   switch (install.provider) {
@@ -479,6 +522,8 @@ function factsOf(body: Obj, install: DelegationInstall, kind: "created" | "promp
       return slackFacts(body)
     case "github":
       return githubFacts(body, install)
+    case "rally":
+      return rallyFacts(body)
     case "jira":
       // Jira events arrive through a trigger; factory-jira.ts builds the command itself (PAN-6508).
       return null
@@ -634,6 +679,10 @@ function replyToOf(value: unknown): DelegationReplyAddress | undefined {
     const number = value["number"]
     if (repository === null || typeof number !== "number" || !Number.isSafeInteger(number) || number <= 0) return undefined
     return { kind: "github-issue", repository, number }
+  }
+  if (value["kind"] === "rally-discussion") {
+    const artifactRef = nonEmpty(value["artifactRef"])
+    return artifactRef === null ? undefined : { kind: "rally-discussion", artifactRef }
   }
   if (value["kind"] === "jira-issue") {
     const site = nonEmpty(value["site"])

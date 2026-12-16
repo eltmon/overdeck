@@ -1,0 +1,300 @@
+{
+  "version": "1",
+  "issueId": "PAN-6509",
+  "created": "2026-12-15T14:23:25.698Z",
+  "updated": "2026-12-16T00:00:08.895Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-15T23:04:08.616Z"
+    }
+  ],
+  "items": {
+    "exact-artifact-match": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6509",
+      "claimedAt": "2026-12-15T14:23:25.698Z",
+      "doneAt": "2026-12-15T23:08:48.407Z"
+    },
+    "exact-artifact-match.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:08:48.407Z"
+    },
+    "exact-artifact-match.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:08:48.407Z"
+    },
+    "exact-artifact-match.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:08:48.407Z"
+    },
+    "exact-artifact-match.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:08:48.407Z"
+    },
+    "discussion-client": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6509",
+      "claimedAt": "2026-12-15T23:09:04.839Z",
+      "doneAt": "2026-12-15T23:13:35.342Z"
+    },
+    "discussion-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:13:35.342Z"
+    },
+    "discussion-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:13:35.342Z"
+    },
+    "discussion-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:13:35.342Z"
+    },
+    "discussion-client.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:13:35.342Z"
+    },
+    "discussion-client.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:13:35.342Z"
+    },
+    "contract-rally": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6509",
+      "claimedAt": "2026-12-15T23:13:40.675Z",
+      "doneAt": "2026-12-15T23:20:55.825Z"
+    },
+    "contract-rally.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:20:55.825Z"
+    },
+    "contract-rally.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:20:55.825Z"
+    },
+    "contract-rally.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:20:55.825Z"
+    },
+    "contract-rally.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:20:55.825Z"
+    },
+    "config-rally": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6509",
+      "claimedAt": "2026-12-15T23:20:57.276Z",
+      "doneAt": "2026-12-15T23:22:53.561Z"
+    },
+    "config-rally.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:22:53.561Z"
+    },
+    "config-rally.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:22:53.561Z"
+    },
+    "config-rally.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:22:53.561Z"
+    },
+    "config-rally.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:22:53.561Z"
+    },
+    "run-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6509",
+      "claimedAt": "2026-12-15T23:22:54.538Z",
+      "doneAt": "2026-12-15T23:27:04.172Z"
+    },
+    "run-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:27:04.172Z"
+    },
+    "run-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:27:04.172Z"
+    },
+    "run-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:27:04.172Z"
+    },
+    "run-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:27:04.172Z"
+    },
+    "delegate-rally": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6509",
+      "claimedAt": "2026-12-15T23:33:46.935Z",
+      "doneAt": "2026-12-15T23:37:19.153Z"
+    },
+    "delegate-rally.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:37:19.153Z"
+    },
+    "delegate-rally.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:37:19.153Z"
+    },
+    "delegate-rally.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:37:19.153Z"
+    },
+    "delegate-rally.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:37:19.153Z"
+    },
+    "delegate-rally.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:37:19.153Z"
+    },
+    "receive-post": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6509",
+      "claimedAt": "2026-12-15T23:37:25.615Z",
+      "doneAt": "2026-12-15T23:40:12.984Z"
+    },
+    "receive-post.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:40:12.984Z"
+    },
+    "receive-post.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:40:12.984Z"
+    },
+    "receive-post.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:40:12.984Z"
+    },
+    "receive-post.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:40:12.984Z"
+    },
+    "receive-post.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:40:12.984Z"
+    },
+    "progress-updates": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6509",
+      "claimedAt": "2026-12-15T23:40:14.281Z",
+      "doneAt": "2026-12-15T23:43:30.861Z"
+    },
+    "progress-updates.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:43:30.861Z"
+    },
+    "progress-updates.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:43:30.861Z"
+    },
+    "progress-updates.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:43:30.861Z"
+    },
+    "progress-updates.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:43:30.861Z"
+    },
+    "poll-loop": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6509",
+      "claimedAt": "2026-12-15T23:43:32.050Z",
+      "doneAt": "2026-12-15T23:48:18.766Z"
+    },
+    "poll-loop.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:48:18.766Z"
+    },
+    "poll-loop.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:48:18.766Z"
+    },
+    "poll-loop.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:48:18.766Z"
+    },
+    "poll-loop.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:48:18.766Z"
+    },
+    "poll-loop.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:48:18.766Z"
+    },
+    "acceptance-retry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6509",
+      "claimedAt": "2026-12-15T23:48:27.547Z",
+      "doneAt": "2026-12-15T23:52:39.901Z"
+    },
+    "acceptance-retry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:52:39.901Z"
+    },
+    "acceptance-retry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:52:39.901Z"
+    },
+    "acceptance-retry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:52:39.901Z"
+    },
+    "acceptance-retry.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:52:39.901Z"
+    },
+    "acceptance-retry.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:52:39.901Z"
+    },
+    "boot-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6509",
+      "claimedAt": "2026-12-15T23:52:41.033Z",
+      "doneAt": "2026-12-15T23:57:51.936Z"
+    },
+    "boot-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:57:51.936Z"
+    },
+    "boot-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:57:51.936Z"
+    },
+    "boot-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T23:57:51.936Z"
+    },
+    "docs-rally": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6509",
+      "claimedAt": "2026-12-15T23:57:53.325Z",
+      "doneAt": "2026-12-16T00:00:08.895Z"
+    },
+    "docs-rally.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-16T00:00:08.895Z"
+    },
+    "docs-rally.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-16T00:00:08.895Z"
+    },
+    "docs-rally.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-16T00:00:08.895Z"
+    },
+    "docs-rally.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-16T00:00:08.895Z"
+    }
+  },
+  "agentModel": "claude-opus-5-5"
+}

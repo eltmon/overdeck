@@ -257,11 +257,11 @@ The request came from Slack, the issue lives in GitHub, and replies go to the Sl
 
 ### Limitations
 
-[Linear agent](/configuration/linear-agent), [GitHub Issues](#delegate-from-github-issues) and [Jira](#delegate-work-from-jira-with-status-and-comment-replies) support delegation. The Slack example shows how Overdeck reads an event. Slack and Rally delegation are pending.
+[Linear agent](/configuration/linear-agent), [GitHub Issues](#delegate-from-github-issues), [Rally discussions](#delegate-from-a-rally-discussion) and [Jira](#delegate-work-from-jira-with-status-and-comment-replies) support delegation. Rally works as described in its section: Overdeck reads `@overdeck start` from the work item's discussion and accepts no other command there. The Slack example shows how Overdeck reads an event. Slack delegation is pending.
 
 ### When it is off
 
-Overdeck ignores GitHub requests until you list the repository in `integrations.github.repositories`, and Jira requests until the project has a [Jira trigger](#delegate-work-from-jira-with-status-and-comment-replies). With Linear delegation off, your machine records the request in **Settings → Anywhere → Integrations** and `pan integrations list`. See [Linear agent](/configuration/linear-agent#recorded-requests). The dashboard and `pan` commands still work with either integration off.
+Overdeck ignores GitHub requests until you list the repository in `integrations.github.repositories`, and Jira requests until the project has a [Jira trigger](#delegate-work-from-jira-with-status-and-comment-replies). With Rally delegation off, Overdeck reads and posts nothing in Rally. Rally requests never appear in the recorded-request list: Overdeck answers them in the Rally discussion instead. With Linear delegation off, your machine records the request in **Settings → Anywhere → Integrations** and `pan integrations list`. See [Linear agent](/configuration/linear-agent#recorded-requests). The dashboard and `pan` commands still work with either integration off.
 
 ### Recovery
 
@@ -337,6 +337,89 @@ With this configuration:
 - `pan workspace create F29698` → resolves to your project
 - `pan workspace create US12345` → resolves to your project
 - `pan workspace create DE118304` → resolves to your project
+
+### Delegate from a Rally discussion
+
+Write `@overdeck start` in the discussion of a Rally work item, and Overdeck starts it like `pan start US100 --plan auto`. Overdeck answers in the same discussion: once when it starts, once per pull request, once each time it needs a person, once when the work is ready to merge, and once with the result.
+
+#### Setup
+
+1. Set `RALLY_API_KEY` and `RALLY_WORKSPACE` in `~/.overdeck.env`, as in [Rally Integration](#rally-integration). Overdeck reads the discussions with this key.
+2. Set `rally_project` on the Overdeck project that takes the work items. Overdeck starts a work item only when its Rally project is that project or one of its child projects.
+3. Turn delegation on and name the people who may start work, in the global file `~/.overdeck/config.yaml`. Project settings cannot grant access.
+
+```yaml
+integrations:
+  rally:
+    delegation: true
+    allowed_users: [123456789012]   # Rally user ObjectIDs
+```
+
+To find your own ObjectID, open `https://rally1.rallydev.com/slm/webservice/v2.0/user` while signed in to Rally and copy the `ObjectID` value. An empty list lets nobody start work.
+
+#### Delegate Rally work and return results to the work item
+
+Alice is in `allowed_users`. She writes this in the discussion of `US100`:
+
+```text
+@overdeck start
+```
+
+Within a minute Overdeck starts `US100` in the project `Enterprise Application` and posts:
+
+```html
+Overdeck started US100 in Enterprise Application. Updates appear here. <a href="https://overdeck.localhost/issues/US100">Open US100 in Overdeck</a>
+```
+
+Later posts look like this:
+
+```html
+<a href="https://github.com/acme/enterprise/pull/12">Pull request #12</a> is open for US100.
+US100 needs a person. Answer in Overdeck. <a href="https://overdeck.localhost/issues/US100">Open US100 in Overdeck</a>
+US100 passed review and checks and is ready to merge. <a href="https://overdeck.localhost/issues/US100">Open US100 in Overdeck</a>
+US100 is done. <a href="https://github.com/acme/enterprise/pull/12">Pull request #12</a> is merged.
+```
+
+The "needs a person" post never repeats the question, because everyone in the Rally project can read the discussion.
+
+#### Who can start work
+
+Only a person in `allowed_users` can start work, and only when Rally confirms who wrote the post. Overdeck checks that Rally sets a post's author itself and that clients cannot change it. If Rally does not confirm it, Overdeck starts nothing and answers:
+
+```html
+Overdeck did not start US100, because Rally does not confirm who wrote this post. Start it from the dashboard. <a href="https://overdeck.localhost/issues/US100">Open US100 in Overdeck</a>
+```
+
+Anyone else gets one answer and nothing starts:
+
+```html
+Overdeck did not start US100, because this Rally user may not start work on this machine. Someone with access can start it there. <a href="https://overdeck.localhost/issues/US100">Open US100 in Overdeck</a>
+```
+
+Stopping, answering questions, approving and merging stay in Overdeck. Any other `@overdeck` command gets a link to the dashboard:
+
+```html
+Overdeck only accepts "@overdeck start" here. Use Overdeck for anything else. <a href="https://overdeck.localhost/issues/US100">Open US100 in Overdeck</a>
+```
+
+#### Limitations
+
+- Overdeck reads the discussions every 60 seconds, so a start can take up to a minute.
+- Turn delegation on for one machine per Rally project. Two machines that read the same project would both start the work.
+- Anyone who can edit another person's post in Rally can change it before Overdeck reads it. Overdeck acts on a post once, so later edits change nothing.
+- The dashboard link opens only where that dashboard is reachable, and it still asks for the normal sign-in.
+- Rally ids such as `US100` cannot get through the pipeline yet ([#6605](https://github.com/eltmon/overdeck/issues/6605)). Until that lands, Overdeck answers every start with `Overdeck did not start US100, because this version cannot run Rally work items yet.` and starts nothing.
+
+#### When it is off
+
+With `integrations.rally.delegation` off, or without a Rally key or workspace, Overdeck reads and posts nothing in Rally. Posts written while it was off never run after you turn it on.
+
+#### Recovery
+
+- **The dashboard was offline.** After a restart Overdeck reads posts up to 24 hours old. Write `@overdeck start` again for an older request.
+- **Rally refused the API key.** Overdeck changes nothing and posts nothing until the key works again. A run that already started keeps running.
+- **The workspace changed.** Overdeck starts reading the new workspace from that moment. Earlier posts there never run.
+- **A start was refused.** Fix the cause, for example add the person to `allowed_users` or set `rally_project`, then write `@overdeck start` in a new post. Overdeck never acts on the same post twice.
 
 ### Rally Troubleshooting
 

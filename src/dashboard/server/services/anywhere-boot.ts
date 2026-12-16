@@ -50,6 +50,7 @@ import { LinearMirrorLedger } from './linear-mirror-ledger.js';
 import { type LinearMirror, startLinearMirror } from './linear-mirror-service.js';
 import { LinearSessionStore, setLinearSessions } from './linear-sessions.js';
 import { startMcpRelayTunnel, stopMcpRelayTunnel } from './mcp-relay-service.js';
+import { type RallyDelegationService, startRallyDelegation } from './rally-delegation-service.js';
 import { RelayClient, setRelayClient } from './relay-client.js';
 import { setHeartbeatConversationsHashSource, setHeartbeatEndpointsHashSource, setHeartbeatMachineFactsSource } from './link-heartbeat.js';
 import { startTransferSweep } from './conversation-release-service.js';
@@ -82,6 +83,7 @@ let linearSessions: LinearSessionStore | null = null;
 let unregisterLinearHandler: (() => void) | null = null;
 let githubMirror: GitHubMirror | null = null;
 let linearMirror: LinearMirror | null = null;
+let rallyDelegation: RallyDelegationService | null = null;
 let linearRelay: LinearConversationRelay | null = null;
 let reconcileTimer: NodeJS.Timeout | null = null;
 let stopTransferSweep: (() => void) | null = null;
@@ -165,6 +167,8 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
   // PAN-6528 D-2: one ledger store, shared with the management routes through the accessor.
   const integrationLedger = new IntegrationLedgerStore();
   setIntegrationLedger(integrationLedger);
+  // PAN-6509: read Rally discussion commands and post results; the same ledger as the intake, so one post acts once.
+  rallyDelegation = startRallyDelegation({ ledger: integrationLedger });
   // GitHub App deliveries use the local signed webhook, even when signed out of overdeck.ai.
   const githubDelegations = new GitHubDelegationStore();
   setGitHubDelegations(githubDelegations);
@@ -315,6 +319,8 @@ export function stopAnywhere(): void {
   stopJiraDelegation();
   linearMirror?.stop();
   linearMirror = null;
+  rallyDelegation?.stop();
+  rallyDelegation = null;
   linearRelay?.stop();
   linearRelay = null;
   unregisterLinearHandler?.();
