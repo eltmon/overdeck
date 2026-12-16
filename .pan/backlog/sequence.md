@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-16T14:11:11.148427Z · model: claude-opus-5-5 · open: 831_
+_Last sequenced: 2026-12-16T14:41:25.191756Z · model: claude-opus-5-5 · open: 832_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -311,6 +311,7 @@ _Last sequenced: 2026-12-16T14:11:11.148427Z · model: claude-opus-5-5 · open: 
 | 205 | PAN-6411 | M | medium | ok |  |  | 17 CodeRabbit findings (6 Major) on merged PAN-6390 wiki skill: secret redaction gaps across chunks and raw/ copies, scaffold overwrite. |
 | 205 | PAN-6547 | M | medium | ok |  |  | 15 CodeRabbit findings (6 Major) on merged PAN-6149 Linear replies: questions lost on failed delivery, wrong model, relay settlement. |
 | 205 | PAN-6559 | S | medium | ok |  |  | CodeRabbit follow-up on merged PAN-6522: 2 Major findings (cache keys, feedback store migration on project key change). |
+| 205 | PAN-6641 | S | medium | ok |  |  | Memory compression, session metadata and enrichment readers still count api-request-blob copies of past turns; skip them. |
 | 206 | PAN-4365 | S | medium | ok |  |  | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
 | 207 | PAN-5922 | M | medium | ok |  |  | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
 | 208 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
@@ -1166,10 +1167,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-16T14:11:11.148427Z",
+  "generatedAt": "2026-12-16T14:41:25.191756Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 831,
+  "openCount": 832,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -5140,6 +5141,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "CodeRabbit follow-up on merged PAN-6522: 2 Major findings (cache keys, feedback store migration on project key change).",
       "rationale": "New CodeRabbit follow-up ranked beside similar follow-ups; the feedback-store migration finding is a real data-loss risk on project key changes, so it sits slightly above the Minor-only follow-ups.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6641",
+      "rank": 205,
+      "size": "S",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Memory compression, session metadata and enrichment readers still count api-request-blob copies of past turns; skip them.",
+      "rationale": "New issue found while planning PAN-6640; a contained multi-reader filter fix with named files and tests, ranked with comparable medium S correctness work after PAN-6640 lands the pattern.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13069,6 +13083,13 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6640",
+      "to": "PAN-6641",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.7
     },
     {
       "from": "PAN-750",
