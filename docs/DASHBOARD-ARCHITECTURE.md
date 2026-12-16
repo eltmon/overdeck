@@ -2471,6 +2471,16 @@ Records without an `origin` object still count unless they are `isMeta`,
 `<system-reminder>` or `<local-command`. Text pasted into the terminal by
 `pan tell` is recorded as `human` and does answer it.
 
+**Which records the scan reads (PAN-6640).** `scanPendingInputs` reads
+`tool_use` blocks (AskUserQuestion, ExitPlanMode, EnterPlanMode) only from
+`assistant` records and `tool_result` blocks only from `user` records.
+Claude Code also writes `api-request-blob` records: timestamp-less copies of
+past model requests that repeat old `tool_use` and `tool_result` blocks. The
+scan reads the last 512 KB of a transcript, so a blob can be inside that
+window while the question it copies, and its answer, are not. Reading the
+copy re-showed an answered question dated "now". Every record type other
+than `assistant` and `user` is skipped for this reason.
+
 **Detection.** `src/dashboard/server/services/needs-you-push-service.ts` feeds
 one dispatcher from four sources:
 
