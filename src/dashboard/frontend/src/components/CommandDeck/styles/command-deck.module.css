@@ -5636,6 +5636,7 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 4px;
+  max-width: 100%;
 }
 
 .failedMessageBubble {
@@ -5649,9 +5650,12 @@
 
 .failedMessageActions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
   font-size: 12px;
+  max-width: 100%;
 }
 
 .failedMessageLabel {
@@ -5663,10 +5667,11 @@
 .failedMessageReason {
   color: var(--muted-foreground);
   font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   max-width: 420px;
+  min-width: 0;
+  text-align: right;
 }
 
 .failedMessageBtn {
