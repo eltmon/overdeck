@@ -355,6 +355,21 @@ describe('MobileApp watermark and logo sting (PAN-5208)', () => {
     const { container } = render(<MobileApp headerSlot={<button type="button">desk ▾</button>} />);
     expect(container.querySelector('[data-component="logo-sting"]')).toBeNull();
   });
+
+  it('renders connectionNotice in flow, before main, on a full-screen conversation route (PAN-6644)', () => {
+    window.history.replaceState(null, '', '/m?conversation=c1');
+    render(<MobileApp connectionNotice={<p data-testid="notice">x</p>} />);
+    const notice = screen.getByTestId('notice');
+    const main = document.querySelector('main');
+    expect(main).not.toBeNull();
+    expect(notice.compareDocumentPosition(main!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('renders nothing extra without a connectionNotice prop', () => {
+    window.history.replaceState(null, '', '/m?conversation=c1');
+    const { container } = render(<MobileApp />);
+    expect(container.querySelector('[data-testid="notice"]')).toBeNull();
+  });
 });
 
 const CODE = `odp_${'ab12'.repeat(16)}`;

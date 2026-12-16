@@ -82,9 +82,11 @@ interface MachineViewProps {
   label: string;
   /** The header control: back to the machine list. */
   onMachines(): void;
+  /** PAN-6644 WI-7: an in-flow connection notice, passed through to MobileApp. */
+  notice?: ReactNode;
 }
 
-export function MachineView({ label, onMachines }: MachineViewProps) {
+export function MachineView({ label, onMachines, notice }: MachineViewProps) {
   const [queryClient] = useState(createQueryClient);
   // PAN-6051 D-13: the machine's label and the native functions the shared /m screens use.
   const capabilities = useMemo(() => createPhoneCapabilities(label), [label]);
@@ -105,6 +107,7 @@ export function MachineView({ label, onMachines }: MachineViewProps) {
         <PhoneErrorBoundary>
           <MobileApp
             capabilities={capabilities}
+            connectionNotice={notice}
             headerSlot={
               <button type="button" onClick={onMachines} className="min-h-11 px-2 text-sm font-medium text-foreground">
                 {label} ▾
