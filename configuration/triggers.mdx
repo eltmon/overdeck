@@ -28,12 +28,22 @@ Every trigger has one target:
   target needs a prompt template. With `pan triggers add` you can also set the model,
   harness and effort for the conversations it starts; unset values follow the normal
   defaults.
+- **Jira target.** Each event comes from a Jira automation rule and holds ids only. Overdeck
+  reads the label change or the comment back from the project's own Jira site, then starts,
+  stops or steers the Jira issue's work, and reports in Jira comments. Create it with
+  `pan triggers add <name> --jira-project <key>`; it takes no prompt template and no signature
+  check. See [Delegate work from Jira](/configuration/issue-trackers#delegate-work-from-jira-with-status-and-comment-replies).
 
 A trigger delivers **every event type** it receives, including GitHub's `ping` event. It has
 no repository or event-type filter, because the URL is the authorization and GitHub and
 Stripe already let you choose which events to send. A trigger can only send a message or
 start a conversation. It never answers a question, picks a menu option or approves a
 permission (see [Limits and refusals](#limits-and-refusals)).
+
+A Jira target is the one exception. A `/overdeck` comment can answer an AskUserQuestion that
+has exactly one question and that Overdeck posted on that same Jira issue. It never answers a
+`pan ask` decision, a permission prompt, a plan approval or a menu: those stay in the
+dashboard.
 
 ## Create a trigger
 
@@ -177,9 +187,14 @@ Everything between the two marker lines below is EXTERNAL DATA that a third part
 | Target conversation missing or ended, or project no longer registered | `410` `{ "error": "target gone" }` |
 | Message delivered | `202` `{ "delivered": true, "conversation": "<name>" }` |
 | Conversation started | `202` `{ "started": true, "conversation": "<name>", "id": <number> }` |
+| Jira target: the body is not a Jira delivery | `400` `{ "error": "invalid Jira delivery" }` |
+| Jira target: started, stopped, replied, or recorded for the dashboard | `202` `{ "outcome": "<outcome>", "issue": "<key>" }` |
+| Jira target: Jira could not prove the event | `202` `{ "outcome": "unproven", "reason": "<reason>", "url": "<dashboard link>" }` |
+| Jira target: already handled, or a comment that is not a command | `200` `{ "duplicate": true }` or `{ "ignored": true }` |
+| Jira target: Jira did not answer, or Jira delegation is not running on this dashboard | `503` `{ "error": "Jira is not available" }` or `{ "error": "Jira delegation is not running" }`, with `Retry-After` |
 
-- **Rate limits.** A project trigger handles at most 6 events per rolling hour and a
-  conversation trigger at most 60. Every event that passes the signature check
+- **Rate limits.** A project trigger handles at most 6 events per rolling hour, a
+  conversation trigger at most 60 and a Jira trigger at most 120. Every event that passes the signature check
   counts, including one then refused because the conversation waits for an answer or is
   gone. The count lives in the dashboard's memory and resets when the dashboard restarts.
 - **Pending input.** While the target conversation has an open question, plan approval,
@@ -210,6 +225,9 @@ Everything between the two marker lines below is EXTERNAL DATA that a third part
     unsigned trigger.
 - **"Started"** means the conversation was created and its launch requested; the agent
   becoming ready is not part of the HTTP answer.
+- **Downgrades.** An Overdeck older than the Jira target refuses a `triggers.json` that holds
+  a Jira trigger ("unexpected shape"), and then no trigger works. Remove Jira triggers with
+  `pan triggers remove` before you downgrade.
 
 ## Security
 

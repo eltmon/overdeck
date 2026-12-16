@@ -15,9 +15,13 @@ import {
 } from './anywhereApi';
 
 function targetText(trigger: TriggerRow): string {
-  return trigger.target.kind === 'conversation'
-    ? `Messages conversation ${trigger.target.conversation}`
-    : `Starts a conversation in ${trigger.target.projectKey}`;
+  const target = trigger.target;
+  if (target.kind === 'conversation') return `Messages conversation ${target.conversation}`;
+  if (target.kind === 'jira') {
+    const people = target.allowedActors.length;
+    return `Runs Jira issues of ${target.projectKey} labelled ${target.startLabel} · ${people} ${people === 1 ? 'person' : 'people'}`;
+  }
+  return `Starts a conversation in ${target.projectKey}`;
 }
 
 function verifyText(trigger: TriggerRow): string {

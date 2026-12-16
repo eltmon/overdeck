@@ -143,6 +143,29 @@ describe('inbox delivery (PAN-2356 WI-19)', () => {
     expect(sent[0]?.message).toContain('invoice.paid');
   });
 
+  it('nacks a held Jira delivery while delegation answers 503 and acknowledges it once it answers 202 (PAN-6508)', async () => {
+    const jiraTrigger: TriggerRecord = {
+      ...trigger('none'),
+      signingSecret: null,
+      target: { kind: 'jira', projectKey: 'web', startLabel: 'overdeck', allowedActors: [{ id: 'acc-1', name: 'Dana' }] },
+    };
+    const answers = [
+      { status: 503, body: { error: 'Jira is not available' }, retryAfterSeconds: 60 },
+      { status: 202, body: { outcome: 'started', issue: 'ACME-12' } },
+    ];
+    const delegateJira = vi.fn(async () => answers.shift()!);
+    const d = deps(jiraTrigger);
+    d.delivery.delegateJira = delegateJira;
+    const body = '{"v":1,"event":"label","issue":"ACME-12"}';
+    const frame = seal({ eventId: '00000000-0000-4000-8000-000000000020', receivedAt: NOW - 60_000, headers: { 'content-type': 'application/json' }, body });
+
+    expect(await handleInboxEvent(frame, d)).toEqual({ kind: 'nack', retryAfterSeconds: 60 });
+    expect(await handleInboxEvent(frame, d)).toEqual({ kind: 'ack' });
+    expect(delegateJira).toHaveBeenCalledTimes(2);
+    expect(delegateJira).toHaveBeenLastCalledWith(jiraTrigger.target, Buffer.from(body));
+    expect(sent).toHaveLength(0);
+  });
+
   it('nacks with retryAfterSeconds 300 when the delivery door answers 503', async () => {
     doorStatus = 503;
     expect(await handleInboxEvent(githubEvent('00000000-0000-4000-8000-000000000004'), deps())).toEqual({ kind: 'nack', retryAfterSeconds: 300 });

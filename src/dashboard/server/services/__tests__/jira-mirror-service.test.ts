@@ -1,0 +1,261 @@
+/**
+ * PAN-6508 WI-8: the Jira mirror against a real JiraDelegationStore on a temporary path and an
+ * in-memory Jira that counts every request. Fake timers hold the 30 s tick still.
+ */
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import type { DerivedIssueState } from '@overdeck/contracts';
+import { Effect } from 'effect';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
+import { TrackerError } from '../../../../lib/errors.js';
+import { IssueNotFoundError } from '../../../../lib/tracker/interface.js';
+import type { JiraCommentDetail } from '../../../../lib/tracker/jira.js';
+import { JiraDelegationStore, jiraDelegationKey, type JiraDelegationRecord } from '../jira-delegations.js';
+import { startJiraMirror, TICK_MS, type JiraMirror, type JiraMirrorTracker } from '../jira-mirror-service.js';
+
+const SITE = 'https://acme.atlassian.net';
+const KEY = jiraDelegationKey(SITE, 'ACME-12');
+const OWN = 'acc-overdeck';
+const PR = { number: 57, url: 'https://github.com/acme/web/pull/57', merged: false };
+
+interface StoredComment {
+  id: string;
+  authorId: string;
+  body: string;
+}
+
+/** One Jira project: its comments on ACME-12 and every request the mirror made. */
+class FakeJira implements JiraMirrorTracker {
+  readonly site: string;
+  readonly comments: StoredComment[] = [];
+  readonly requests: string[] = [];
+  failEdit: Error | null = null;
+  private ids = 100;
+
+  constructor(site = SITE) {
+    this.site = site;
+  }
+
+  currentUser() {
+    this.requests.push('GET myself');
+    return Effect.succeed({ id: OWN, name: 'Overdeck Bot' });
+  }
+
+  addComment(issueId: string, body: string) {
+    this.requests.push(`POST ${issueId}`);
+    const comment = { id: String((this.ids += 1)), authorId: OWN, body };
+    this.comments.push(comment);
+    return Effect.succeed(this.detail(comment));
+  }
+
+  updateComment(issueId: string, commentId: string, body: string) {
+    this.requests.push(`PUT ${issueId}/${commentId}`);
+    if (this.failEdit) return Effect.fail(this.failEdit as IssueNotFoundError);
+    const comment = this.comments.find((candidate) => candidate.id === commentId);
+    if (!comment) return Effect.fail(new IssueNotFoundError({ id: issueId, tracker: 'jira' }));
+    comment.body = body;
+    return Effect.succeed(undefined);
+  }
+
+  findCommentBy(issueId: string, authorId: string, marker: string) {
+    this.requests.push(`GET ${issueId} comments`);
+    const found = [...this.comments].reverse().find((comment) => comment.authorId === authorId && comment.body.includes(marker));
+    return Effect.succeed(found ? this.detail(found) : null);
+  }
+
+  private detail(comment: StoredComment): JiraCommentDetail {
+    return {
+      id: comment.id,
+      issueId: 'ACME-12',
+      body: comment.body,
+      author: 'x',
+      authorAssociation: 'MEMBER',
+      createdAt: '',
+      updatedAt: '',
+      authorId: comment.authorId,
+      updateAuthorId: comment.authorId,
+    };
+  }
+
+  statusComments(): StoredComment[] {
+    return this.comments.filter((comment) => comment.body.includes('Overdeck status'));
+  }
+}
+
+let directory: string;
+let store: JiraDelegationStore;
+let jira: FakeJira;
+let trackers: Record<string, JiraMirrorTracker | null>;
+let derived: DerivedIssueState | null;
+let questions: PendingQuestion[];
+let mirror: JiraMirror;
+const log = vi.fn();
+
+function record(overrides: Partial<JiraDelegationRecord> = {}): JiraDelegationRecord {
+  return {
+    key: KEY,
+    site: SITE,
+    projectKey: 'web',
+    issueId: 'ACME-12',
+    runId: 'run-1',
+    runStartedAt: Date.now(),
+    state: 'started',
+    note: 'starting',
+    requestedBy: { id: 'acc-dana', name: 'Dana Kim' },
+    statusCommentId: null,
+    statusHash: null,
+    statusDirty: true,
+    question: null,
+    postedKeys: [],
+    lastState: null,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    ...overrides,
+  };
+}
+
+function state(value: DerivedIssueState['state'], pr: typeof PR | null = PR): DerivedIssueState {
+  return { issueId: 'ACME-12', state: value, pr, attention: null } as unknown as DerivedIssueState;
+}
+
+function start(): JiraMirror {
+  return startJiraMirror({
+    store,
+    trackerFor: async (projectKey) => trackers[projectKey] ?? null,
+    issueLink: (issueId) => `https://box.tail1234.ts.net/issues/${issueId}`,
+    derivedState: () => derived,
+    runningAgent: async () => 'agent-acme-12',
+    pendingQuestions: async () => questions,
+    log,
+  });
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  log.mockReset();
+  directory = await mkdtemp(join(tmpdir(), 'jira-mirror-'));
+  store = new JiraDelegationStore(() => join(directory, 'jira-delegations.json'));
+  jira = new FakeJira();
+  trackers = { web: jira };
+  derived = state('in-review');
+  questions = [];
+  await store.update(KEY, () => record(), Date.now());
+  mirror = start();
+});
+
+afterEach(async () => {
+  mirror.stop();
+  vi.useRealTimers();
+  await rm(directory, { recursive: true, force: true });
+});
+
+describe('startJiraMirror (PAN-6508)', () => {
+  it('creates one status comment, and a second pass with the same facts sends no request', async () => {
+    await mirror.reconcileNow();
+    expect(jira.statusComments()).toHaveLength(1);
+    expect(jira.statusComments()[0]!.body).toContain('[#57](https://github.com/acme/web/pull/57)');
+    expect(await store.get(KEY)).toMatchObject({ statusCommentId: jira.statusComments()[0]!.id, statusDirty: false, lastState: 'in-review' });
+
+    const before = jira.requests.length;
+    await mirror.reconcileNow();
+    await vi.advanceTimersByTimeAsync(TICK_MS);
+    expect(jira.requests.length).toBe(before);
+  });
+
+  it('after a restart edits the status comment Overdeck wrote, never one with the marker by another account', async () => {
+    jira.comments.push({ id: '50', authorId: 'acc-mallory', body: 'copy `Overdeck status run-1`' });
+    jira.comments.push({ id: '51', authorId: OWN, body: '**[Overdeck]** old\n\n`Overdeck status run-1`' });
+
+    await mirror.reconcileNow();
+
+    expect(jira.requests).toContain('PUT ACME-12/51');
+    expect(jira.comments.find((comment) => comment.id === '50')!.body).toBe('copy `Overdeck status run-1`');
+    expect(jira.comments.find((comment) => comment.id === '51')!.body).toContain('is working on ACME-12: in review.');
+    expect(jira.requests.filter((request) => request.startsWith('POST'))).toEqual([]);
+    expect(await store.get(KEY)).toMatchObject({ statusCommentId: '51' });
+
+    // The marker only by another account: a new comment is created.
+    jira.comments.splice(1, 1);
+    await store.update(KEY, (current) => ({ ...current!, statusCommentId: null, statusHash: null, statusDirty: true }), Date.now());
+    await mirror.reconcileNow();
+    expect(jira.requests.filter((request) => request.startsWith('POST'))).toHaveLength(1);
+    expect(jira.comments.find((comment) => comment.id === '50')!.body).toBe('copy `Overdeck status run-1`');
+  });
+
+  it('sends no Jira request for a record whose site changed or whose trigger is gone', async () => {
+    trackers = { web: new FakeJira('https://other.atlassian.net') };
+    await mirror.reconcileNow();
+    expect((trackers['web'] as FakeJira).requests).toEqual([]);
+
+    trackers = { web: null };
+    await store.update(KEY, (current) => ({ ...current!, statusDirty: true }), Date.now());
+    await mirror.reconcileNow();
+    expect(jira.requests).toEqual([]);
+    expect(log).toHaveBeenCalledWith('[jira-mirror] ACME-12 site refused');
+  });
+
+  it('posts exactly one result comment for a run that becomes ready and then merged, and finishes it', async () => {
+    await mirror.reconcileNow();
+    derived = state('ready');
+    await mirror.reconcileNow();
+    derived = state('merged', { ...PR, merged: true });
+    await mirror.reconcileNow();
+    await mirror.reconcileNow();
+
+    const results = jira.comments.filter((comment) => comment.body.includes('Overdeck result run-1'));
+    expect(results).toHaveLength(1);
+    expect(results[0]!.body).toContain('is ready:');
+    expect(await store.get(KEY)).toMatchObject({ state: 'finished', postedKeys: ['result'] });
+    expect(jira.statusComments()).toHaveLength(1);
+  });
+
+  it('forgets a status comment whose edit answers 404 and creates one new comment on the next pass', async () => {
+    await mirror.reconcileNow();
+    jira.failEdit = new IssueNotFoundError({ id: 'ACME-12', tracker: 'jira' });
+    jira.comments.length = 0;
+    derived = state('changes-requested');
+
+    await mirror.reconcileNow();
+    expect(await store.get(KEY)).toMatchObject({ statusCommentId: null, statusDirty: true });
+
+    jira.failEdit = null;
+    await mirror.reconcileNow();
+    expect(jira.statusComments()).toHaveLength(1);
+    expect(jira.statusComments()[0]!.body).toContain('making the changes review asked for');
+  });
+
+  it('keeps the record for the next tick when Jira fails, and posts an answerable question once', async () => {
+    jira.failEdit = new TrackerError({ tracker: 'jira', operation: 'PUT', message: 'rate limited' });
+    await mirror.reconcileNow();
+    derived = state('working', null);
+    await mirror.reconcileNow();
+    expect(log).not.toHaveBeenCalled();
+    jira.failEdit = null;
+
+    questions = [{
+      toolId: 'toolu_1',
+      timestamp: '',
+      questions: [{ question: 'Which database?', header: 'DB', multiSelect: false, options: [{ label: 'Postgres', description: '' }, { label: 'SQLite', description: '' }] }],
+    }];
+    await mirror.reconcileNow();
+    await mirror.reconcileNow();
+    const posted = jira.comments.filter((comment) => comment.body.includes('Overdeck question toolu_1'));
+    expect(posted).toHaveLength(1);
+    expect(await store.get(KEY)).toMatchObject({ question: { toolId: 'toolu_1' }, postedKeys: ['q:toolu_1'] });
+    expect(jira.statusComments()[0]!.body).toContain('Waiting for an answer to the question below.');
+  });
+
+  it('reconciles pending records on the 30 s tick and stops with stop()', async () => {
+    await vi.advanceTimersByTimeAsync(TICK_MS);
+    expect(jira.statusComments()).toHaveLength(1);
+    mirror.stop();
+    await store.update(KEY, (current) => ({ ...current!, statusDirty: true, note: 'message_sent' }), Date.now());
+    const before = jira.requests.length;
+    await vi.advanceTimersByTimeAsync(TICK_MS * 2);
+    expect(jira.requests.length).toBe(before);
+  });
+});

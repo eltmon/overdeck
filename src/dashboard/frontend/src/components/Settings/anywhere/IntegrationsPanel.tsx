@@ -67,7 +67,9 @@ function knownNames(installs: readonly IntegrationInstallRow[] | null): Map<stri
   return names;
 }
 
+/** A recorded Jira request was not allowed or not supported (PAN-6508 D-7), never "delegation is off". */
 function dispositionText(request: IntegrationRequestRow): string {
+  if (request.provider === 'jira') return 'Recorded; nothing ran. Open the issue in the dashboard';
   return request.disposition === 'dashboard' ? 'Recorded; delegation is off, so nothing ran' : 'Recorded; no handler ran it';
 }
 

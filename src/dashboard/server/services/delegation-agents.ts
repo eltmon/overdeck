@@ -11,8 +11,10 @@
 import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
 import { isAlive } from '../../../lib/agents/liveness.js';
 import type { MessageDeliveryOutcome } from '../../../lib/agents/messaging.js';
+import { isOperatorDecisionToolId } from '../../../lib/cloister/operator-decision.js';
 import { launchPanCommandDetached } from '../../../lib/composer-commands/detached.js';
 import { getWorkAgentLifecycleState } from '../../../lib/work-agent-lifecycle.js';
+import { isDeftToolId } from './factory-queue.js';
 
 /** An answer to a question is cut to this many characters (PAN-6149 D-7). */
 export const ANSWER_MAX_CHARS = 2000;
@@ -49,6 +51,15 @@ export async function workAgentAction(issueId: string): Promise<WorkAgentAction>
   if (state.recommendedAction === 'resume') return 'resume';
   if (state.recommendedAction === 'none') return 'blocked';
   return 'start';
+}
+
+/**
+ * A question set a tracker comment may answer (PAN-6507, PAN-6508 D-16): exactly one question, not a
+ * `pan ask` operator decision and not a Deft question. Plan approvals, permissions and menus are
+ * not question sets, so they stay in the dashboard with the other human holds.
+ */
+export function answerableFromTracker(set: PendingQuestion): boolean {
+  return set.questions.length === 1 && !isOperatorDecisionToolId(set.toolId) && !isDeftToolId(set.toolId);
 }
 
 /** PAN-6149 D-5: the work agent when it runs, else the planner when its pane is alive, else null. */

@@ -12,6 +12,9 @@
  * machine, from a body the local webhook route verified with the operator's own App secret. Rally
  * (PAN-6509) has no Worker route either: the dashboard reads Rally discussion posts itself and builds
  * envelope v2 on the machine.
+ * Jira (PAN-6508) never passes through the Worker either: a Jira automation rule posts ids to a
+ * trigger, and `factory-jira.ts` builds its command on the machine from what it reads back from
+ * Jira, so a `jira` envelope is unrecognized.
  *
  * Runtime-dependency-free: the connect Worker imports contract files by relative path, so this file
  * imports nothing but ./tracker-issue-ref, and never the effect package, Node APIs or the connect
@@ -22,7 +25,7 @@ import { parseTrackerIssueUrl } from "./tracker-issue-ref"
 
 /** Version of the DelegationCommand shape (`v` field). */
 export const DELEGATION_COMMAND_VERSION = 1
-export const DELEGATION_PROVIDERS = ["linear", "slack", "github", "rally"] as const
+export const DELEGATION_PROVIDERS = ["linear", "slack", "github", "rally", "jira"] as const
 export type DelegationProvider = (typeof DELEGATION_PROVIDERS)[number]
 export const DELEGATION_ACTIONS = ["start", "stop", "steer", "answer", "progress"] as const
 export type DelegationAction = (typeof DELEGATION_ACTIONS)[number]
@@ -48,6 +51,7 @@ export type DelegationReplyAddress =
   | { readonly kind: "github-issue"; readonly repository: string; readonly number: number }
   /** PAN-6509: a post in the discussion of the Rally artifact `artifactRef` (`/hierarchicalrequirement/123`). */
   | { readonly kind: "rally-discussion"; readonly artifactRef: string }
+  | { readonly kind: "jira-issue"; readonly site: string; readonly issueKey: string }
 /** Per-action opt-in. Absent or false means unavailable (FR-1). */
 export type DelegationCapabilities = { readonly [A in InboundDelegationAction]?: boolean }
 
@@ -643,6 +647,9 @@ function factsOf(body: Obj, install: DelegationInstall, kind: "created" | "promp
       return githubFacts(body, install)
     case "rally":
       return rallyFacts(body)
+    case "jira":
+      // Jira events arrive through a trigger; factory-jira.ts builds the command itself (PAN-6508).
+      return null
   }
 }
 
@@ -801,6 +808,11 @@ function replyToOf(value: unknown): DelegationReplyAddress | undefined {
   if (value["kind"] === "rally-discussion") {
     const artifactRef = nonEmpty(value["artifactRef"])
     return artifactRef === null ? undefined : { kind: "rally-discussion", artifactRef }
+  }
+  if (value["kind"] === "jira-issue") {
+    const site = nonEmpty(value["site"])
+    const issueKey = nonEmpty(value["issueKey"])
+    return site === null || issueKey === null ? undefined : { kind: "jira-issue", site, issueKey }
   }
   return undefined
 }

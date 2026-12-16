@@ -15,7 +15,9 @@
  *   413 as soon as it passes 1 MiB, so a chunked body with no Content-Length
  *   is bounded too.
  *   Everything else is `deliverTriggerEvent` in `src/lib/triggers/deliver.ts`;
- *   this module only builds its dependencies from the conversation doors.
+ *   this module only builds its dependencies from the conversation doors and,
+ *   for a Jira trigger (PAN-6508), the Jira delegation port. The directory
+ *   inbox uses the same dependencies.
  */
 
 import { Effect, Stream } from 'effect';
@@ -31,6 +33,7 @@ import {
   type TriggerDeliveryDeps,
 } from '../../../lib/triggers/deliver.js';
 import { listTriggers } from '../../../lib/triggers/store.js';
+import { currentJiraDelegation } from '../services/factory-jira.js';
 import { jsonResponse } from '../http-helpers.js';
 import { conversationReadDependencies } from './conversations.js';
 import { httpHandler } from './http-handler.js';
@@ -83,6 +86,13 @@ export const triggerDeliveryDependencies: TriggerDeliveryDeps = {
       }),
     ),
   startConversation: async (body) => readJsonResponse(await handleConversationCreate(body, { generateAiTitle: generateTitle })),
+  // PAN-6508: only the primary dashboard runs Jira delegation; elsewhere the sender retries later.
+  delegateJira: async (target, rawBody) =>
+    (await currentJiraDelegation()?.deliver(target, rawBody)) ?? {
+      status: 503,
+      body: { error: 'Jira delegation is not running' },
+      retryAfterSeconds: 300,
+    },
 };
 
 /**

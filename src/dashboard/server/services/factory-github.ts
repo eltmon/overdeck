@@ -39,10 +39,7 @@ import {
   type DelegationInstall,
 } from '@overdeck/contracts';
 
-import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
-import { isOperatorDecisionToolId } from '../../../lib/cloister/operator-decision.js';
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
-import { isDeftToolId } from './factory-queue.js';
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { loadGitHubAppConfig, resolveAppBotLogin } from '../../../lib/github-app.js';
 import { resolveRepoInstallationId } from '../../../lib/github-app-installations.js';
@@ -51,6 +48,7 @@ import { loadProjectsConfigSync, resolveProjectFromIssueSync } from '../../../li
 import { parseGitHubRepos, resolveGitHubIssue, resolveTrackerType } from '../../../lib/tracker-utils.js';
 import type { WebhookPayload } from '../../../lib/webhook-handlers.js';
 import {
+  answerableFromTracker,
   answerFor,
   answerQuestionAsOperator,
   deliverOnce,
@@ -584,10 +582,8 @@ async function stop(request: Request, mapping: Mapped): Promise<ActionResult> {
   return { kind: 'done', outcome: 'stopping' };
 }
 
-/** The mirror and intake must agree on which questions can leave the dashboard. */
-export function githubAnswerable(set: PendingQuestion): boolean {
-  return set.questions.length === 1 && !isOperatorDecisionToolId(set.toolId) && !isDeftToolId(set.toolId);
-}
+/** The mirror and intake must agree on which questions can leave the dashboard (moved in PAN-6508). */
+export const githubAnswerable = answerableFromTracker;
 
 function queueReply(
   request: Request, issueId: string, runId: string, text: string, eventId: string, launch: InflightStart | undefined,

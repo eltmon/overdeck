@@ -19,13 +19,16 @@ directly, and the dashboard reads that file on every event. See
 ## add
 
 ```bash
-pan triggers add <name> (--conversation <name-or-id> | --project <key>) [options]
+pan triggers add <name> (--conversation <name-or-id> | --project <key> | --jira-project <key>) [options]
 ```
 
 | Flag | Effect |
 | --- | --- |
 | `--conversation <name-or-id>` | Send each event as a message to this conversation. Takes a name or a numeric id; the name is stored. |
 | `--project <key>` | Start a new conversation in this project for each event. |
+| `--jira-project <key>` | Run this project's Jira issues from Jira automation rules: a start label starts an issue, and `/overdeck` comments stop, steer or answer it. The project must be tracked in Jira. See [Delegate work from Jira](/configuration/issue-trackers#delegate-work-from-jira-with-status-and-comment-replies). |
+| `--start-label <label>` | With `--jira-project`: the Jira label that starts an issue, one word of 1 to 64 characters. Default `overdeck`. |
+| `--allow <who>` | With `--jira-project`: a Jira user who may act. Repeat it for each person, at most 50. `me` is the account that owns the Jira token; anything else is an account id (a username on Data Center), a name or an email. Default `me`. |
 | `--prompt <text>` | Prompt template placed before the event (required for `--project`, at most 2,000 characters). |
 | `--prompt-file <path>` | Read the prompt template from a file. Do not combine with `--prompt`. |
 | `--verify <kind>` | Signature check: `none` (default), `github` or `stripe`. |
@@ -34,11 +37,17 @@ pan triggers add <name> (--conversation <name-or-id> | --project <key>) [options
 | `--harness <name>` | Harness for conversations a project trigger starts. |
 | `--effort <level>` | Reasoning effort for conversations a project trigger starts. |
 | `--inbox` | Also create an overdeck.ai directory inbox that holds events while this machine is offline (Anywhere plan; needs the running dashboard and `pan account login`). Prints the inbox URL instead of the Funnel lines. |
-| `--json` | Print `{ trigger, hookPath, url, localUrl, funnelCommand, generatedSigningSecret }` as JSON. `url` is `null` when no `.ts.net` address is saved. With `--inbox`, it prints the dashboard's answer instead: `{ trigger, hookPath, url, urlSecretShownOnce, generatedSigningSecret, inboxUrl }`. |
+| `--json` | Print `{ trigger, hookPath, url, localUrl, funnelCommand, generatedSigningSecret }` as JSON. `url` is `null` when no `.ts.net` address is saved. With `--inbox`, it prints the dashboard's answer instead: `{ trigger, hookPath, url, urlSecretShownOnce, generatedSigningSecret, inboxUrl }`. A Jira trigger adds `jiraRules`: `[{ name, trigger, condition, url, body }]`, the two automation rules to create in Jira. |
 
-Pass exactly one of `--conversation` and `--project`; otherwise it exits 1. An unknown
+Pass exactly one of `--conversation`, `--project` and `--jira-project`; otherwise it exits 1. An unknown
 conversation or project exits 1. A trigger name is 1 to 64 characters: letters, digits,
 spaces, `.`, `_` and `-`.
+
+`--jira-project` exits 1 with its own reason when the project is not registered, is not
+tracked in Jira, has no issue prefix, or its prefix belongs to another project, when the
+project's Jira credentials do not work, or when an `--allow` value matches no Jira user or
+several (it lists at most five with their ids). A Jira trigger takes no `--prompt`, `--verify`
+or `--signing-secret`. To change its label or its people, remove it and add a new one.
 
 It prints the hook path, the local test URL (`http://127.0.0.1:<port>/hooks/…`), the Funnel
 URL (`https://<machine>.<tailnet>.ts.net:8443/hooks/…` unless a `.ts.net` address is saved),
@@ -47,6 +56,14 @@ secret, the Funnel command, and then:
 
 ```
 The URL is shown once. Save it now.
+```
+
+A Jira trigger also prints, after the URL lines, the two automation rules with the real URL:
+their names, Jira triggers, conditions and web request bodies. When the people allowed to act
+include the account that owns the Jira token, it prints this warning:
+
+```
+Warning: the Jira token's owner is allowed to act. Anything that comments with that Jira account, an agent with Jira tools included, then acts as that person and can answer the agent's own question. Use a separate Jira account for Overdeck and leave it off --allow when that matters.
 ```
 
 With `--inbox`, the trigger is created through the dashboard, which asks the directory for the
@@ -70,7 +87,7 @@ pan triggers list [--json]
 ```
 
 Lists triggers with columns `ID NAME TARGET VERIFY SIGNING SECRET CREATED`. `TARGET` is
-`conversation <name>` or `project <key>`; `SIGNING SECRET` is `-` for `none` triggers and
+`conversation <name>`, `project <key>` or, for a Jira trigger, `jira <key> (label <label>, <n> people)`; `SIGNING SECRET` is `-` for `none` triggers and
 `secret set` or `secret not set` for `github` and `stripe` triggers. It never prints a
 secret.
 

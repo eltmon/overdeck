@@ -145,6 +145,23 @@ describe('IntegrationsPanel (PAN-6528 WI-7a)', () => {
     expect(second).toHaveTextContent('Recorded; no handler ran it');
   });
 
+  it('shows that a recorded Jira request ran nothing and points to the dashboard (PAN-6508)', async () => {
+    const jira = request('d-jira', {
+      provider: 'jira',
+      installationId: 'https://acme.atlassian.net',
+      action: 'start',
+      actorId: 'acc-dana',
+      subject: { tracker: 'jira', ref: 'ACME-12', url: 'https://acme.atlassian.net/browse/ACME-12' },
+    });
+    answerGet(200, response({ requests: [jira, request('d-linear')] }));
+    renderPanel();
+    await screen.findByText(/ACME-12/);
+    const row = document.querySelector('[data-request-id="d-jira"]') as HTMLElement;
+    expect(row).toHaveTextContent('Recorded; nothing ran. Open the issue in the dashboard');
+    expect(row).not.toHaveTextContent('delegation is off');
+    expect(document.querySelector('[data-request-id="d-linear"]')).toHaveTextContent('Recorded; delegation is off, so nothing ran');
+  });
+
   it('shows the denied text for a 403', async () => {
     answerGet(403, { error: 'admin scope required' });
     renderPanel();

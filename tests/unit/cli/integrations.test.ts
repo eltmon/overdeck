@@ -93,6 +93,15 @@ describe('pan integrations list (PAN-6528 WI-10)', () => {
     expect(h.stderr()).toBe('');
   });
 
+  it('prints that a recorded Jira request ran nothing, and keeps the Linear text (PAN-6508)', async () => {
+    const jira = { ...requestRow('3', 'acc-dana'), provider: 'jira', action: 'start', subject: { tracker: 'jira', ref: 'ACME-12', url: null } };
+    const h = fakeDeps(() => listAnswer({ requests: [jira, requestRow('1', 'u-ann')] }));
+
+    expect(await runIntegrationsList({}, h.deps)).toBe(0);
+    expect(h.stdout()).toContain('start ACME-12 by acc-dana: recorded; nothing ran. Open the issue in the dashboard');
+    expect(h.stdout()).toContain('by Ann Lee: recorded; delegation is off, so nothing ran');
+  });
+
   it('names the target machine of an install that sends events elsewhere', async () => {
     const h = fakeDeps(() => listAnswer({ installs: [install({ status: 'reconnect', target: { thisMachine: false, label: 'laptop' } })] }));
 

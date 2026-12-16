@@ -123,8 +123,8 @@ describe("factory-bridge contract", () => {
     expect(DELEGATION_DEDUPE_MS).toBe(2 * INTEGRATION_HOLD_MS)
   })
 
-  it("lists linear, slack, github and rally as delegation providers", () => {
-    expect(DELEGATION_PROVIDERS).toEqual(["linear", "slack", "github", "rally"])
+  it("lists linear, slack, github, rally and jira as delegation providers", () => {
+    expect(DELEGATION_PROVIDERS).toEqual(["linear", "slack", "github", "rally", "jira"])
   })
 
   it("treats capabilities as unavailable unless explicitly true", () => {
@@ -984,5 +984,49 @@ describe("Rally delegation (PAN-6509)", () => {
     if (!result.ok) throw new Error("expected a command")
     const broken = { ...result.command, replyTo: { kind: "rally-discussion", artifactRef: "" } }
     expect(parseDelegationCommand(JSON.stringify(broken))).toEqual({ ok: false, code: "malformed" })
+  })
+})
+
+describe("jira delegations (PAN-6508)", () => {
+  const JIRA_INSTALL: DelegationInstall = { provider: "jira", installationId: "https://acme.atlassian.net", capabilities: { start: true } }
+  const JIRA_START: DelegationCommand = {
+    v: 1,
+    provider: "jira",
+    installationId: "https://acme.atlassian.net",
+    action: "start",
+    event: { id: "label:10042", deliveryId: DELIVERY_ID, receivedAt: 1_700_000_000_000 },
+    actorId: "5b10ac8d82e05b22cc7d4ef5",
+    project: "web",
+    subject: { tracker: "jira", ref: "WEB-12", url: "https://acme.atlassian.net/browse/WEB-12" },
+    sessionId: "https://acme.atlassian.net|WEB-12",
+    replyTo: { kind: "jira-issue", site: "https://acme.atlassian.net", issueKey: "WEB-12" },
+  }
+
+  it("round-trips a Jira start command with a jira-issue reply address", () => {
+    expect(parseDelegationCommand(encodeDelegationCommand(JIRA_START))).toEqual({ ok: true, command: JIRA_START })
+  })
+
+  it("never decodes a jira envelope: the Jira intake builds its commands itself", () => {
+    const envelope = {
+      v: 2,
+      eventId: DELIVERY_ID,
+      provider: "jira",
+      installationId: "https://acme.atlassian.net",
+      receivedAt: 1_700_000_000_000,
+      actorId: "5b10ac8d82e05b22cc7d4ef5",
+      body: JSON.stringify({ event: "label", issue: "WEB-12" }),
+    }
+    expect(decodeDelegation(envelope, JIRA_INSTALL)).toMatchObject({ ok: false, code: "unrecognized_event" })
+  })
+
+  it("rejects a jira-issue reply address with an empty site or issue key", () => {
+    for (const replyTo of [
+      { kind: "jira-issue", site: "", issueKey: "WEB-12" },
+      { kind: "jira-issue", site: "https://acme.atlassian.net", issueKey: "" },
+      { kind: "jira-issue", issueKey: "WEB-12" },
+      { kind: "jira-issue", site: "https://acme.atlassian.net" },
+    ]) {
+      expect(parseDelegationCommand(JSON.stringify({ ...JIRA_START, replyTo }))).toEqual({ ok: false, code: "malformed" })
+    }
   })
 })
