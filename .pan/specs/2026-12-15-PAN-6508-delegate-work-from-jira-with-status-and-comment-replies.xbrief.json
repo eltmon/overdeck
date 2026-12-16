@@ -4,17 +4,17 @@
     "created": "2026-12-15T23:12:26Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6508: Delegate work from Jira with status and comment replies",
-    "updated": "2026-12-15T23:12:44.514Z"
+    "updated": "2026-12-15T23:13:12.925Z"
   },
   "plan": {
     "id": "pan-6508",
     "title": "Delegate work from Jira with status and comment replies",
-    "status": "proposed",
+    "status": "running",
     "uid": "43c506e2-e559-46bf-8dbb-d9bb2a7c67b0",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-15T23:12:26Z",
-    "updated": "2026-12-15T23:12:44.514Z",
+    "updated": "2026-12-15T23:13:12.925Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6508",
@@ -1373,5 +1373,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
