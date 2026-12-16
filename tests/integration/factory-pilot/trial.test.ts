@@ -1,10 +1,21 @@
 /**
- * PAN-6523: trial manifest assignment and validation (D-10). The scorecard
- * decision tests land in trial-scorecard, the next item on the same file.
+ * PAN-6523: trial manifest assignment and validation (D-10), and the trial
+ * scorecard's decision rule, protocol checks and observation window (D-8,
+ * D-9, D-11).
  */
 import { describe, expect, it } from 'vitest';
+import type { DeliveryAttempt, DeliveryCost } from '@overdeck/contracts';
 
-import { createTrialManifest, validateTrialManifest, type TrialCandidate } from '../factory-pilot/trial.js';
+import {
+  createTrialManifest,
+  formatScorecard,
+  scoreTrial,
+  validateTrialManifest,
+  type TrialAssignment,
+  type TrialCandidate,
+  type TrialManifest,
+  type TrialObservation,
+} from '../factory-pilot/trial.js';
 
 const PROJECTS = ['overdeck', 'krux'];
 const SEED = 6523;
@@ -92,5 +103,134 @@ describe('validateTrialManifest', () => {
       reason: 'malformed',
     });
     expect(validateTrialManifest({ ...created.manifest, v: 2 })).toEqual({ ok: false, reason: 'malformed' });
+  });
+});
+
+const DEFAULT_COST: DeliveryCost = { cashUsd: 0, planUsd: 0, unknownUsd: 0, unpricedEvents: 0 };
+
+function assignment(issueId: string, arm: TrialAssignment['arm']): TrialAssignment {
+  return { issueId, projectKey: 'overdeck', complexity: 'trivial', arm };
+}
+
+function buildManifest(assignments: TrialAssignment[], costCapUsd = 1000): TrialManifest {
+  return { v: 1, seed: SEED, projects: PROJECTS, costCapUsd, windowDays: 7, assignments };
+}
+
+function makeAttempt(overrides: Partial<DeliveryAttempt> & { issueId: string }): DeliveryAttempt {
+  return {
+    projectKey: 'overdeck',
+    workflow: 'unpinned',
+    environment: null,
+    requestedAt: null,
+    firstActivityAt: 0,
+    lastActivityAt: 0,
+    mergedAt: null,
+    outcome: 'verified',
+    firstVerdict: 'APPROVED',
+    reviewRuns: 1,
+    interventions: null,
+    reviewMinutes: null,
+    reopensAfterMerge: null,
+    regressions: null,
+    rollbacks: null,
+    cost: DEFAULT_COST,
+    ...overrides,
+  };
+}
+
+describe('scoreTrial', () => {
+  it('a critical escape on any observed assignment stops the trial regardless of other measures', () => {
+    const manifest = buildManifest([assignment('F1', 'factory'), assignment('C1', 'control')]);
+    const now = 1_000_000_000;
+    const mergedAt = now - 10 * 86_400_000;
+    const attempts = [
+      makeAttempt({ issueId: 'F1', mergedAt, reviewMinutes: 10, cost: { ...DEFAULT_COST, cashUsd: 1 } }),
+      makeAttempt({ issueId: 'C1', mergedAt, reviewMinutes: 50, cost: { ...DEFAULT_COST, cashUsd: 1 } }),
+    ];
+    const observations: TrialObservation[] = [
+      { issueId: 'F1', criticalEscape: true },
+      { issueId: 'C1', reviewRecordedAt: 1, evidenceRevealedAt: 2 },
+    ];
+
+    expect(scoreTrial(manifest, attempts, observations, now).decision).toBe('stopped');
+  });
+
+  it('applies the seven-day observation window and keeps a cancelled attempt observed with its effort and cost', () => {
+    const manifest = buildManifest([assignment('SIX', 'factory'), assignment('SEVEN', 'control'), assignment('CANCELLED', 'factory')]);
+    const now = 1_000_000_000;
+    const attempts = [
+      makeAttempt({ issueId: 'SIX', mergedAt: now - 6 * 86_400_000, reviewMinutes: 10, cost: DEFAULT_COST }),
+      makeAttempt({ issueId: 'SEVEN', mergedAt: now - 7 * 86_400_000, reviewMinutes: 10, cost: DEFAULT_COST }),
+      makeAttempt({ issueId: 'CANCELLED', outcome: 'cancelled', mergedAt: null, reviewMinutes: 5, cost: { ...DEFAULT_COST, cashUsd: 2 } }),
+    ];
+
+    const scorecard = scoreTrial(manifest, attempts, [], now);
+
+    expect(scorecard.pending).toEqual(['SIX']);
+    expect(scorecard.arms.control.observed).toBe(1);
+    expect(scorecard.arms.factory.observed).toBe(1);
+    expect(scorecard.arms.factory.totalCostUsd).toBe(2);
+  });
+
+  function buildBalancedTrial(factoryReviewMinutes: number) {
+    const factoryIds = Array.from({ length: 10 }, (_, i) => `FAC-${i}`);
+    const controlIds = Array.from({ length: 10 }, (_, i) => `CTRL-${i}`);
+    const manifest = buildManifest(
+      [...factoryIds.map((id) => assignment(id, 'factory')), ...controlIds.map((id) => assignment(id, 'control'))],
+      200,
+    );
+    const now = 1_000_000_000;
+    const mergedAt = now - 10 * 86_400_000;
+    const attempts = [
+      ...factoryIds.map((id) => makeAttempt({ issueId: id, mergedAt, reviewMinutes: factoryReviewMinutes, cost: { ...DEFAULT_COST, cashUsd: 5 } })),
+      ...controlIds.map((id) => makeAttempt({ issueId: id, mergedAt, reviewMinutes: 100, cost: { ...DEFAULT_COST, cashUsd: 5 } })),
+    ];
+    const observations: TrialObservation[] = controlIds.map((id) => ({ issueId: id, reviewRecordedAt: 1, evidenceRevealedAt: 2 }));
+    return { manifest, attempts, observations, now };
+  }
+
+  it('expands at exactly 80% of the control median review effort and holds at 81%', () => {
+    const expandCase = buildBalancedTrial(80);
+    expect(scoreTrial(expandCase.manifest, expandCase.attempts, expandCase.observations, expandCase.now).decision).toBe('expand');
+
+    const holdCase = buildBalancedTrial(81);
+    expect(scoreTrial(holdCase.manifest, holdCase.attempts, holdCase.observations, holdCase.now).decision).toBe('hold');
+  });
+
+  it('records protocol violations and forces insufficient-data', () => {
+    const manifest = buildManifest([assignment('CTRL-BAD', 'control'), assignment('REL-BAD', 'factory')]);
+    const now = 1_000_000_000;
+    const mergedAt = now - 10 * 86_400_000;
+    const attempts = [
+      makeAttempt({ issueId: 'CTRL-BAD', mergedAt, reviewMinutes: 10, cost: DEFAULT_COST }),
+      makeAttempt({ issueId: 'REL-BAD', mergedAt, reviewMinutes: 10, cost: DEFAULT_COST }),
+    ];
+    const observations: TrialObservation[] = [
+      { issueId: 'CTRL-BAD', reviewRecordedAt: 5, evidenceRevealedAt: 2 },
+      { issueId: 'REL-BAD', releasedAt: 100 },
+    ];
+
+    const scorecard = scoreTrial(manifest, attempts, observations, now);
+
+    expect(scorecard.violations).toEqual(
+      expect.arrayContaining([
+        { issueId: 'CTRL-BAD', rule: 'review-before-reveal' },
+        { issueId: 'REL-BAD', rule: 'safety-before-release' },
+      ]),
+    );
+    expect(scorecard.decision).toBe('insufficient-data');
+  });
+});
+
+describe('formatScorecard', () => {
+  it('reports no effectiveness claim when nothing has been observed', () => {
+    const manifest = buildManifest([assignment('F1', 'factory'), assignment('C1', 'control')]);
+    const scorecard = scoreTrial(manifest, [], [], 1_000_000_000);
+
+    expect(scorecard.decision).toBe('insufficient-data');
+
+    const formatted = formatScorecard(scorecard);
+    expect(formatted).toContain('Decision: insufficient-data');
+    expect(formatted).toContain('No effectiveness claim: no observed trial data.');
   });
 });
