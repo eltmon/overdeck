@@ -621,8 +621,15 @@ export async function scanPendingInputs(jsonlPath: string): Promise<PendingInput
 
         const messageContent = entry.message?.content
         if (!Array.isArray(messageContent)) continue
+        // PAN-6640 — Claude Code writes real tool calls only in `assistant`
+        // records and real tool results only in `user` records. Other record
+        // types, such as `api-request-blob` (a timestamp-less copy of a past
+        // request), repeat old blocks and must not register or answer anything.
+        const readsToolUse = entry.type === 'assistant'
+        const readsToolResult = entry.type === 'user'
+        if (!readsToolUse && !readsToolResult) continue
         for (const item of messageContent) {
-          if (item.type === 'tool_use') {
+          if (readsToolUse && item.type === 'tool_use') {
             if (item.name === 'AskUserQuestion' && typeof item.id === 'string') {
               askToolCalls.set(item.id, {
                 toolId: item.id,
@@ -639,7 +646,7 @@ export async function scanPendingInputs(jsonlPath: string): Promise<PendingInput
               enterPlanModeIds.add(item.id)
             }
           }
-          if (item.type === 'tool_result' && typeof item.tool_use_id === 'string') {
+          if (readsToolResult && item.type === 'tool_result' && typeof item.tool_use_id === 'string') {
             if (askToolCalls.has(item.tool_use_id)) {
               if (isAskUserQuestionHookDenyToolResult(item)) {
                 // Hook deny — mark as "waiting on operator text" so the very
