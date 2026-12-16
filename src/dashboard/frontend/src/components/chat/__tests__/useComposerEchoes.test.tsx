@@ -228,10 +228,13 @@ describe('connection phase gates the not-found mark (PAN-6644)', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
     expect(queryFn).not.toHaveBeenCalled();
 
-    setLivePhase();
+    // The WI-4 reconnect effect (PAN-6644) also reads on this same
+    // delayed→live transition, so the stall-timer's own retry is not the
+    // only caller once the phase flips back.
+    act(() => { setLivePhase(); });
     await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    expect(queryFn).toHaveBeenCalledTimes(1);
+    expect(queryFn).toHaveBeenCalled();
     expect(store().byConversation[CONV].failed).toMatchObject([{ text: 'hello', notFoundInTranscript: true }]);
   });
 
@@ -245,12 +248,65 @@ describe('connection phase gates the not-found mark (PAN-6644)', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
     expect(queryFn).toHaveBeenCalledTimes(1);
 
-    useConnectionState.setState({ serverReachable: false, streamLive: true, restarting: false, sessionAuthFailed: false });
+    act(() => { useConnectionState.setState({ serverReachable: false, streamLive: true, restarting: false, sessionAuthFailed: false }); });
     await act(async () => {
       resolveRead(response([], false));
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(store().byConversation[CONV]?.failed ?? []).toEqual([]);
+  });
+});
+
+describe('reconnect re-read on phase return to live (PAN-6644 WI-4)', () => {
+  beforeEach(() => { vi.useFakeTimers(); resetComposerStore(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const response = (messages: ChatMessage[]): MessagesResponse => ({ messages, workLog: [], streaming: false });
+  const sourceFor = (queryFn: TranscriptSource['queryFn']): TranscriptSource => ({
+    queryClient: new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } }),
+    queryKey: ['conversation-messages', CONV],
+    queryFn,
+  });
+  const seedNotFound = (): string => {
+    store().addOptimistic(CONV, 'hello', 0, { clientMessageId: 'id', echoBaselineIds: [] });
+    store().acknowledgeOptimistic(CONV, 'hello', 'id');
+    const createdAt = store().byConversation[CONV]!.optimistic[0]!.createdAt;
+    store().markNotFoundInTranscript(CONV, 'optimistic-id');
+    return createdAt;
+  };
+
+  it('re-reads and clears a not-found entry when the phase returns to live (AC1)', async () => {
+    const createdAt = seedNotFound();
+    useConnectionState.setState({ serverReachable: true, streamLive: false, restarting: false, sessionAuthFailed: false });
+    const queryFn = vi.fn(async () => response([
+      { id: 'echo-1', role: 'user', text: 'hello', createdAt: new Date(Date.parse(createdAt) + 1_000).toISOString() },
+    ]));
+    const source = sourceFor(queryFn);
+    renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, { ...source }));
+    act(() => { setLivePhase(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    expect(store().byConversation[CONV]?.failed ?? []).toEqual([]);
+  });
+
+  it('does not read the transcript on a live→live render (AC2)', async () => {
+    setLivePhase();
+    const queryFn = vi.fn(async () => response([]));
+    const source = sourceFor(queryFn);
+    const { rerender } = renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, { ...source }));
+    rerender();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(queryFn).not.toHaveBeenCalled();
+  });
+
+  it('does not read the transcript on a delayed→live transition when nothing is waiting (AC3)', async () => {
+    useConnectionState.setState({ serverReachable: true, streamLive: false, restarting: false, sessionAuthFailed: false });
+    const queryFn = vi.fn(async () => response([]));
+    const source = sourceFor(queryFn);
+    renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, { ...source }));
+    act(() => { setLivePhase(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(queryFn).not.toHaveBeenCalled();
   });
 });
 

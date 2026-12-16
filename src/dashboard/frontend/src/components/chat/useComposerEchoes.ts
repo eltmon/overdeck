@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { hasToolResult } from '@overdeck/contracts';
 import type { ChatMessage, SubagentSummary } from './chat-types';
 import type { MessagesResponse } from './messagesQuery';
 import { useComposerStore, useConversationOptimistic, useConversationFailed } from '../../lib/composerStore';
 import { TURN_STALL_MS } from '../../lib/workingPhase';
-import { deriveConnectionPhase, useConnectionState } from '../../lib/connectionState';
+import { deriveConnectionPhase, useConnectionPhase, useConnectionState } from '../../lib/connectionState';
 
 /** PAN-6644: a tool call still running holds the transcript file unchanged, so the server's 5 s `streaming` heuristic reads false mid-turn. */
 export const PENDING_TOOL_BUSY_MS = 30 * 60_000;
@@ -123,5 +123,25 @@ export function useComposerEchoes(
       Math.max(0, Date.parse(pending.createdAt) + TURN_STALL_MS - Date.now()));
     return () => { cancelled = true; clearTimeout(timer); clearTimeout(retryTimer); };
   }, [conversationName, optimistic, streaming, markNotFoundInTranscript, sourceClient, sourceKey, sourceFn, reconcile, checkRetry]);
+  // PAN-6644 WI-4: a reconnect can land after the phone's live feed missed
+  // the delivery entirely, so re-read the transcript once on every
+  // non-live→live transition while something is still waiting on it.
+  const phase = useConnectionPhase();
+  const previousPhase = useRef(phase);
+  useEffect(() => {
+    const was = previousPhase.current;
+    previousPhase.current = phase;
+    if (was === 'live' || phase !== 'live') return;
+    if (!sourceClient || !sourceKey || !sourceFn) return;
+    const slice = useComposerStore.getState().byConversation[conversationName];
+    const waiting = (slice?.optimistic.length ?? 0) > 0
+      || (slice?.failed ?? []).some((f) => f.kind === 'prompt' && (f.notFoundInTranscript || f.deliveryUnknown));
+    if (!waiting) return;
+    let cancelled = false;
+    void readTranscript({ queryClient: sourceClient, queryKey: sourceKey, queryFn: sourceFn }).then((fresh) => {
+      if (!cancelled && fresh) reconcile(conversationName, fresh.messages, fresh.subagents ?? []);
+    });
+    return () => { cancelled = true; };
+  }, [phase, conversationName, sourceClient, sourceKey, sourceFn, reconcile]);
   return optimistic;
 }
