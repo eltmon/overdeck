@@ -1068,12 +1068,28 @@ door that does not exist; a real record read door would be a separate change.
   ensure-main guards, then presses Ctrl+X Ctrl+S; a refusal becomes a toast.
   Conversation rows carry `inputTarget` (`'main' | { subagent } | 'unknown'`), which
   drives the composer's "Typed messages are going to subagent" notice. An `accepted` bubble
-  that stays unmatched for `TURN_STALL_MS` (4 minutes) **while the conversation is not
-  streaming** moves to the outbox as "Not found in transcript", with **Resend** (a fresh
-  send identity — new `clientMessageId`, no inherited `createdAt`, no `retry` flag, since
-  the original send may still land) and **Copy** (writes the text to the clipboard); while
-  streaming, the same delay proves nothing, since a message queued behind a long tool
-  call is legitimately unrendered until consumed. Two or more quick sends that Claude
+  that stays unmatched for `TURN_STALL_MS` (4 minutes) moves to the outbox as "Not found in
+  transcript", with **Resend** (a fresh send identity — new `clientMessageId`, no inherited
+  `createdAt`, no `retry` flag, since the original send may still land) and **Copy** (writes
+  the text to the clipboard) — but only when **neither busy signal** is set and the
+  connection is live (PAN-6644). The busy signals are `streaming` (a message queued behind
+  a turn in progress is legitimately unrendered until consumed) and `hasRunningTool()`
+  (`useComposerEchoes.ts`): a tool call still running holds the transcript file unchanged, so
+  the server's 5 s `streaming` heuristic reads false mid-turn on a long call (minutes), and
+  the newest work-log entry having no result, started under `PENDING_TOOL_BUSY_MS` (30
+  minutes) ago, is read as busy too. The mark also needs `deriveConnectionPhase(...) ===
+  'live'` (`src/lib/connectionState.ts`): a display delay while the phone's connection to the
+  machine is down proves nothing either way, so the check defers to another `TURN_STALL_MS`
+  instead of marking not-found, and while disconnected an accepted bubble reads "Sent ·
+  connection lost, delivery unknown" with no **Send now** button. A reconnect (any non-live
+  phase transitioning to `live`) re-reads the transcript once and reconciles immediately,
+  rather than waiting for the next stall window, when the conversation has optimistic
+  bubbles or not-found/delivery-unknown outbox entries. Echo matching tolerates
+  `ECHO_CLOCK_SKEW_MS` (60 s) of clock disagreement between a record's timestamp and the
+  bubble's send time, instead of requiring the record to be no older than the send: the
+  phone's clock and the machine's transcript clock can disagree, and Claude Code also
+  back-dates a `queued_command` record to before the POST that created it arrives. Two or
+  more quick sends that Claude
   Code joins into one queued message are reconciled together: the single transcript
   record clears every contributing bubble at once, not just the first. Claude Code
   records a long composer paste as `<pasted_content id="N">…</pasted_content id="N">`
