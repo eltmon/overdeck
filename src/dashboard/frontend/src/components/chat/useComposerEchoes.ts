@@ -110,8 +110,15 @@ export function useComposerEchoes(
         reconcile(conversationName, fresh.messages, fresh.subagents ?? []);
         const stillUnmatched = useComposerStore.getState().byConversation[conversationName]?.optimistic
           .some((message) => message.id === pending.id && message.deliveryState === 'accepted');
-        // The agent is working, so the message may still be queued behind a tool call.
-        if (!stillUnmatched || fresh.streaming || hasRunningTool(fresh)) return;
+        if (!stillUnmatched || fresh.streaming) return;
+        // The agent is working, so the message may still be queued behind a tool
+        // call — recheck once the tool may have passed PENDING_TOOL_BUSY_MS, since
+        // nothing else re-runs this effect while the same tool call stays open
+        // (CodeRabbit PAN-6644 PR #6646, thread 4954936932).
+        if (hasRunningTool(fresh)) {
+          retryTimer = setTimeout(() => setCheckRetry((n) => n + 1), TURN_STALL_MS);
+          return;
+        }
       }
       if (connectionNotLive()) {
         retryTimer = setTimeout(() => setCheckRetry((n) => n + 1), TURN_STALL_MS);
@@ -133,15 +140,28 @@ export function useComposerEchoes(
     previousPhase.current = phase;
     if (was === 'live' || phase !== 'live') return;
     if (!sourceClient || !sourceKey || !sourceFn) return;
-    const slice = useComposerStore.getState().byConversation[conversationName];
-    const waiting = (slice?.optimistic.length ?? 0) > 0
-      || (slice?.failed ?? []).some((f) => f.kind === 'prompt' && (f.notFoundInTranscript || f.deliveryUnknown));
-    if (!waiting) return;
     let cancelled = false;
-    void readTranscript({ queryClient: sourceClient, queryKey: sourceKey, queryFn: sourceFn }).then((fresh) => {
-      if (!cancelled && fresh) reconcile(conversationName, fresh.messages, fresh.subagents ?? []);
-    });
-    return () => { cancelled = true; };
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    // A failed read proves nothing, so retry rather than leave a not-found/
+    // delivery-unknown entry stuck until some unrelated reconcile clears it
+    // (CodeRabbit PAN-6644 PR #6646, thread 4954936957); each attempt re-checks
+    // whether anything is still waiting, so the retries stop on their own.
+    const attempt = () => {
+      const slice = useComposerStore.getState().byConversation[conversationName];
+      const waiting = (slice?.optimistic.length ?? 0) > 0
+        || (slice?.failed ?? []).some((f) => f.kind === 'prompt' && (f.notFoundInTranscript || f.deliveryUnknown));
+      if (!waiting) return;
+      void readTranscript({ queryClient: sourceClient, queryKey: sourceKey, queryFn: sourceFn }).then((fresh) => {
+        if (cancelled) return;
+        if (!fresh) {
+          retryTimer = setTimeout(attempt, TURN_STALL_MS);
+          return;
+        }
+        reconcile(conversationName, fresh.messages, fresh.subagents ?? []);
+      });
+    };
+    attempt();
+    return () => { cancelled = true; clearTimeout(retryTimer); };
   }, [phase, conversationName, sourceClient, sourceKey, sourceFn, reconcile]);
   return optimistic;
 }

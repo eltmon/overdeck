@@ -386,6 +386,30 @@ describe('Send now link on the queued bubble (PAN-5353)', () => {
     await act(async () => { resolveSend(); await Promise.resolve(); });
     expect(screen.getByRole('button', { name: 'Send queued messages now' })).toHaveTextContent('Send now');
   });
+
+  it('keeps Send now disabled across a disconnect and reconnect while the first request is still in flight (CodeRabbit PAN-6644 thread 4954936926)', async () => {
+    let resolveSend!: () => void;
+    sendNowQueued.mockImplementation(() => new Promise((resolve) => { resolveSend = () => resolve(undefined); }));
+    render(<UserMessageRow message={acknowledged()} sendNowConversationName="c1" />);
+
+    fireEvent.click(sendNowButton()!);
+    expect(sendNowQueued).toHaveBeenCalledTimes(1);
+
+    // The button unmounts while disconnected (connectionPhase !== 'live').
+    act(() => { useConnectionState.setState({ serverReachable: true, streamLive: false, restarting: false, sessionAuthFailed: false }); });
+    expect(sendNowButton()).toBeNull();
+
+    // It remounts on reconnect; the row kept `running` true, so it stays disabled.
+    act(() => { useConnectionState.setState({ serverReachable: true, streamLive: true, restarting: false, sessionAuthFailed: false }); });
+    const remounted = sendNowButton()!;
+    expect(remounted).toHaveTextContent('Sending now…');
+    expect(remounted).toBeDisabled();
+    fireEvent.click(remounted);
+    expect(sendNowQueued).toHaveBeenCalledTimes(1);
+
+    await act(async () => { resolveSend(); await Promise.resolve(); });
+    expect(screen.getByRole('button', { name: 'Send queued messages now' })).toHaveTextContent('Send now');
+  });
 });
 
 describe('Accepted bubble connection-lost label (PAN-6644)', () => {

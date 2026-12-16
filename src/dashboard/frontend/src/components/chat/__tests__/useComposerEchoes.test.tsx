@@ -3,7 +3,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetComposerStore, useComposerStore } from '../../../lib/composerStore';
 import { TURN_STALL_MS } from '../../../lib/workingPhase';
-import { useComposerEchoes, hasRunningTool, type TranscriptSource } from '../useComposerEchoes';
+import { useComposerEchoes, hasRunningTool, PENDING_TOOL_BUSY_MS, type TranscriptSource } from '../useComposerEchoes';
 import { useConnectionState } from '../../../lib/connectionState';
 import type { MessagesResponse } from '../messagesQuery';
 import type { ChatMessage, WorkLogEntry } from '../chat-types';
@@ -170,6 +170,30 @@ describe('server transcript check before not-found', () => {
     expect(store().byConversation[CONV].failed).toMatchObject([{ text: 'hello', notFoundInTranscript: true }]);
   });
 
+  it('rechecks a running tool and warns once it has aged past PENDING_TOOL_BUSY_MS, instead of never rechecking (CodeRabbit PAN-6644 thread 4954936932)', async () => {
+    accept();
+    // The transcript always reports the same tool, started at the moment of
+    // the very first check — the retries below just let it age in place.
+    let toolStartedAt: string | undefined;
+    const queryFn = vi.fn(async () => {
+      toolStartedAt ??= new Date().toISOString();
+      return response([], false, [{ id: 't1', tone: 'tool', label: 'Bash', createdAt: toolStartedAt }]);
+    });
+    const source = sourceFor(queryFn);
+    renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, { ...source }));
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    expect(store().byConversation[CONV]?.failed ?? []).toEqual([]);
+
+    const retries = Math.ceil(PENDING_TOOL_BUSY_MS / TURN_STALL_MS) + 1;
+    for (let i = 0; i < retries; i += 1) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    }
+    expect(store().byConversation[CONV].failed).toMatchObject([{ text: 'hello', notFoundInTranscript: true }]);
+  });
+
   it('does not warn when the server read fails, and checks again after another stall interval', async () => {
     accept();
     const queryFn = vi.fn<TranscriptSource['queryFn']>()
@@ -286,6 +310,26 @@ describe('reconnect re-read on phase return to live (PAN-6644 WI-4)', () => {
     act(() => { setLivePhase(); });
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(queryFn).toHaveBeenCalledTimes(1);
+    expect(store().byConversation[CONV]?.failed ?? []).toEqual([]);
+  });
+
+  it('retries the reconnect read after a failed attempt, and stops once the entry clears (CodeRabbit PAN-6644 thread 4954936957)', async () => {
+    const createdAt = seedNotFound();
+    useConnectionState.setState({ serverReachable: true, streamLive: false, restarting: false, sessionAuthFailed: false });
+    const queryFn = vi.fn<TranscriptSource['queryFn']>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(response([
+        { id: 'echo-1', role: 'user', text: 'hello', createdAt: new Date(Date.parse(createdAt) + 1_000).toISOString() },
+      ]));
+    const source = sourceFor(queryFn);
+    renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, { ...source }));
+    act(() => { setLivePhase(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    expect(store().byConversation[CONV]?.failed ?? []).toMatchObject([{ notFoundInTranscript: true }]);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
+    expect(queryFn).toHaveBeenCalledTimes(2);
     expect(store().byConversation[CONV]?.failed ?? []).toEqual([]);
   });
 

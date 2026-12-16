@@ -229,7 +229,12 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
             />
           )}
           {!native && !fullScreen && <MobileHintsBanner prompt={installPrompt} />}
-          {connectionNotice}
+          {/* PAN-6644 review fix: on a full-screen route MobileScreenHeader does not
+              render, so the notice is the first in-flow child and needs its own
+              top safe-area padding; the non-full-screen header already pads it. */}
+          {connectionNotice ? (
+            <div className={fullScreen ? 'pt-[env(safe-area-inset-top)]' : undefined}>{connectionNotice}</div>
+          ) : null}
           {/* D-14: the watermark sits behind the scroller; main stays the scroll container (MobileNeedsYou scrolls via closest('main')). */}
           <div className="relative min-h-0 flex-1">
             {!fullScreen && <LogoWatermark />}
