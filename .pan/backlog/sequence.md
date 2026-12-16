@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-16T17:52:33.295241Z · model: claude-opus-5-5 · open: 831_
+_Last sequenced: 2026-12-16T22:36:36.956976Z · model: claude-opus-5-5 · open: 832_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
+| 1 | PAN-6644 | M | high | ok |  |  | Phone marks delivered messages failed with Resend (duplicate-send risk) after channel loss; stall-timer cause unverified. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -847,6 +848,10 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
 
+### PAN-6644 (rank 1)
+
+New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; a false failure that invites duplicate sends on the phone app, with concrete expected behavior and an unverified stall-timer hypothesis.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1155,10 +1160,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 
 Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
 
-### PAN-6094 (rank 19)
-
-New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1166,10 +1167,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-16T17:52:33.295241Z",
+  "generatedAt": "2026-12-16T22:36:36.956976Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 831,
+  "openCount": 832,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -1197,6 +1198,19 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
+    },
+    {
+      "issue": "PAN-6644",
+      "rank": 1,
+      "size": "M",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Phone marks delivered messages failed with Resend (duplicate-send risk) after channel loss; stall-timer cause unverified.",
+      "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; a false failure that invites duplicate sends on the phone app, with concrete expected behavior and an unverified stall-timer hypothesis.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-5566",
@@ -13069,6 +13083,13 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6644",
+      "to": "PAN-5976",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-750",
