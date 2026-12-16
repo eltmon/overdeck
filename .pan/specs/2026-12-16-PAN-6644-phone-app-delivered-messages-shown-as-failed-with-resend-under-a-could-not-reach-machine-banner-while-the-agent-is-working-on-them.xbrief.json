@@ -1,0 +1,682 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-16T23:05:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6644: Phone app: delivered messages shown as failed with Resend, under a 'Could not reach <machine>' banner, while the agent is working on them",
+    "updated": "2026-12-16T22:50:40.845Z"
+  },
+  "plan": {
+    "id": "pan-6644",
+    "title": "Phone app: delivered messages shown as failed with Resend, under a 'Could not reach <machine>' banner, while the agent is working on them",
+    "status": "proposed",
+    "uid": "e7528857-261d-43c7-a044-ee7af101f191",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-16T23:05:00Z",
+    "updated": "2026-12-16T22:50:40.845Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6644",
+        "label": "PAN-6644",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6645",
+        "label": "PAN-6645 (sibling: stream re-subscribe)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "phone-app",
+      "composer",
+      "delivery-state",
+      "mobile",
+      "anywhere"
+    ],
+    "narratives": {
+      "Problem": "The phone app showed three delivered messages as failed (red, with Resend) after 4 minutes, under a stale 'Could not reach <machine> directly or through the relay.' banner that covered the conversation header. All three reached the agent. Planning confirmed from this machine's logs that the relay link flapped every 1-4 minutes, that the phone's live transcript stream was not re-subscribed, that the turn included a 2m21s tool call (the server's 5 s streaming heuristic reads false then), and that the mid-turn message was recorded as a queued_command back-dated before the POST arrived. Echo matching compares the phone's clock to the machine's. The phone bundle version is unknown, so an old bundle predating #6154 remains a possible cause too.",
+      "Proposal": "Fix every code path that can produce the false failure, all in the frontend and phone shell (no server or contract change): (1) 60 s clock tolerance in reconcileComposerEchoes; (2) the stall check treats a running tool call as busy; (3) no not-found mark unless the connection phase is live; (4) re-read and reconcile when the connection returns to live; (5) accepted bubbles say 'Sent · connection lost, delivery unknown' while disconnected; (6) the failed-outbox row wraps at phone width; (7-8) the phone shell renders the dial-error text in flow through a new MobileApp connectionNotice slot, only while the phase is not live; (9) docs and changelog. Full design: .pan/drafts/PAN-6644.md.",
+      "NonGoals": "- Publishing a new TestFlight or Play build of the phone app (separate operator-visible release; see continue.json)\n- Any server, contract or wire change: the streaming heuristic, the message POST response and the transcript parser stay as they are\n- Fixing the missing subscribeConversationMessages re-subscribe after /ws/rpc reconnects (sibling issue PAN-6645)\n- Fixing the relay link flapping (anywhere-channel / TURN behaviour)\n- The conversation status row reading 'active' during an outage\n- General chip-row overflow on narrow screens (#5976) and the other open phone issues (#5892, #5048, #5022, #4887)\n- Removing the not-found state or changing its red styling, label or buttons\n- Modifying ConversationPanel.tsx\n- Changing the connection store's default phase"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix both plausible causes (old phone bundle and clock-skewed echo matching) instead of picking one",
+        "rationale": "The phone's bundle version is not recorded on the machine, so the logs cannot settle which explanation fired; each fix closes a real path to the false failure on its own."
+      },
+      {
+        "summary": "Use a 60 s clock tolerance in echo matching rather than a server-stamped accepted-at time",
+        "rationale": "A server timestamp needs a POST response and contract change; the tolerance absorbs phone clock skew and Claude Code's back-dated queued_command records, and the guard it weakens also requires the record to be outside echoBaselineIds."
+      },
+      {
+        "summary": "Keep the not-found state (red, Resend) for cases a live connection, a successful read and an idle agent all confirm",
+        "rationale": "PAN-4247 added it for accepted pastes that were really lost; after this plan it can no longer fire in the reported scenario."
+      },
+      {
+        "summary": "Busy signal = streaming OR the newest work-log entry is a result-less tool call under 30 minutes old and not older than the last message; isConversationWorking is not used",
+        "rationale": "isConversationWorking returns true for an empty transcript, which would disable the idle not-found test; limiting to the newest entry and 30 minutes stops an interrupted tool call from reading busy forever."
+      },
+      {
+        "summary": "Gate the phone banner on the shared connection phase instead of changing session.ts",
+        "rationale": "session.ts sees only dials, not requests on an open channel; the connection store already tracks HTTP and stream health and is a module-level store ShellApp can read."
+      },
+      {
+        "summary": "File the stream re-subscribe defect as sibling issue PAN-6645 instead of scoping it in",
+        "rationale": "It needs phone-side console logs and a reproduction through the channel shims; this plan's reconnect re-read covers pending messages meanwhile."
+      },
+      {
+        "summary": "No phone release item in this plan",
+        "rationale": "A TestFlight build is an operator-visible store action that runs on the Mac rig; it is recorded as a follow-up in continue.json."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One incident, one user-visible symptom: every item closes a path by which the phone showed a delivered message as failed, or fixes the same screen's banner and label. The 18 files are small (most items touch one source file and its test), the 7 subsystems are just over the limit because the phone shell (apps/mobile) and the shared /m screens are separate trees, and splitting the banner into a sibling would ship a phone screen that still hides controls under a stale banner. The independent stream re-subscribe defect was already split out as PAN-6645.",
+      "canonicalFilename": "2026-12-16-PAN-6644-phone-app-delivered-messages-shown-as-failed-with-resend-under-a-could-not-reach-machine-banner-while-the-agent-is-working-on-them.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "echo-clock-tolerance",
+        "title": "Tolerate 60 s of clock disagreement in composer echo matching",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-16T23:05:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6644",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/composerEchoes.ts",
+            "src/dashboard/frontend/src/lib/__tests__/composerEchoes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/composerEchoes.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "composerEchoes.test.ts passes including the four new PAN-6644 cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/PAN-6644.md). In composerEchoes.ts add exported ECHO_CLOCK_SKEW_MS = 60_000 and a private recordNotBeforeSend(recordAt, sentAt) returning Date.parse(recordAt) >= Date.parse(sentAt) - ECHO_CLOCK_SKEW_MS. Replace the four time comparisons (pass 1 line 66, joined-run pass line 91, containment pass line 126, subagent pass line 146) with it, keeping each comparison's sense. Add the four tests the PRD names to composerEchoes.test.ts."
+        },
+        "items": [
+          {
+            "id": "echo-clock-tolerance.ac1",
+            "title": "Given a bubble created at 22:15:45.000Z and a same-text user record at 22:15:40.000Z (phone clock 5 s ahead), when reconcileComposerEchoes runs, then the bubble is removed from optimistic",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "echo-clock-tolerance.ac2",
+            "title": "Given a bubble at 22:17:47.700Z and a queued_command-derived user record back-dated to 22:17:47.499Z, when reconcileComposerEchoes runs, then the bubble is removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "echo-clock-tolerance.ac3",
+            "title": "Given a same-text user record 10 minutes older than the bubble and not in echoBaselineIds, when reconcileComposerEchoes runs, then it returns the identical input state (=== the input)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "echo-clock-tolerance.ac4",
+            "title": "Given a same-text record listed in the bubble's echoBaselineIds and within 60 s, when reconcileComposerEchoes runs, then the bubble stays in optimistic",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stall-running-tool",
+        "title": "Treat a running tool call as busy in the 4-minute stall check",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-16T23:05:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6644",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/useComposerEchoes.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/useComposerEchoes.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/useComposerEchoes.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "useComposerEchoes.test.tsx passes, including the new running-tool and hasRunningTool cases and every pre-existing case",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add exported PENDING_TOOL_BUSY_MS = 30 * 60_000 and hasRunningTool(fresh, nowMs = Date.now()) to useComposerEchoes.ts exactly as the PRD's snippet (newest work-log entry only; tone 'tool' with no result per hasToolResult from @overdeck/contracts; not older than the last message; started under 30 min ago). In expire() change `if (!stillUnmatched || fresh.streaming) return;` to `if (!stillUnmatched || fresh.streaming || hasRunningTool(fresh)) return;`. Do NOT use isConversationWorking (it calls an empty transcript busy). Add the tests the PRD lists with fake timers, and add src/components/chat/__tests__/useComposerEchoes.test.tsx to scripts/frontend-test-subset.txt in sorted position (it is missing from the CI subset today)."
+        },
+        "items": [
+          {
+            "id": "stall-running-tool.ac1",
+            "title": "Given an accepted bubble and a fresh read whose newest work-log entry is a tool call started 5 minutes ago with no result and streaming false, when TURN_STALL_MS elapses, then the bubble stays in optimistic and failed stays empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stall-running-tool.ac2",
+            "title": "Given the same read but the tool call started 31 minutes ago, when TURN_STALL_MS elapses, then the bubble moves to failed with notFoundInTranscript true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stall-running-tool.ac3",
+            "title": "Given a fresh read with messages [] and workLog [] and streaming false, when TURN_STALL_MS elapses, then the bubble moves to failed with notFoundInTranscript true (the pre-existing idle test still passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stall-running-tool.ac4",
+            "title": "Given scripts/frontend-test-subset.txt, when the work is done, then it contains the line src/components/chat/__tests__/useComposerEchoes.test.tsx in sorted position",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stall-connection-gate",
+        "title": "Never mark a message not-found unless the connection phase is live",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-16T23:05:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6644",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/useComposerEchoes.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/useComposerEchoes.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/useComposerEchoes.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "useComposerEchoes.test.tsx passes including the delayed-then-live case",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In expire() in useComposerEchoes.ts, before the fresh read and again after the await and before markNotFoundInTranscript, check deriveConnectionPhase(useConnectionState.getState()) (from ../../lib/connectionState). When it is not 'live', schedule retryTimer = setTimeout(() => setCheckRetry((n) => n + 1), TURN_STALL_MS) and return without marking. The store defaults to phase 'delayed', so set useConnectionState.setState({ serverReachable: true, streamLive: true, restarting: false, sessionAuthFailed: false }) in every existing describe's beforeEach in useComposerEchoes.test.tsx; never change the store default. Add the delayed-then-live test."
+        },
+        "items": [
+          {
+            "id": "stall-connection-gate.ac1",
+            "title": "Given an accepted bubble and connection phase 'delayed' (streamLive false), when TURN_STALL_MS elapses, then failed stays empty and the transcript queryFn is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stall-connection-gate.ac2",
+            "title": "Given that state, when streamLive becomes true and another TURN_STALL_MS elapses with a read that has no record and an idle agent, then the bubble moves to failed with notFoundInTranscript true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stall-connection-gate.ac3",
+            "title": "Given the phase changes from 'live' to 'unreachable' while the fresh read is in flight, when the read resolves without a match, then no not-found entry is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reconnect-reread",
+        "title": "Re-read the transcript and reconcile when the connection returns to live",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-16T23:05:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6644",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/useComposerEchoes.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/useComposerEchoes.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/useComposerEchoes.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "useComposerEchoes.test.tsx passes including both reconnect re-read cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add the effect from the PRD to useComposerEchoes: track the previous phase from useConnectionPhase() in a ref; on a transition from any non-live phase to 'live', when the conversation has optimistic bubbles or failed prompt entries with notFoundInTranscript or deliveryUnknown, call readTranscript once and reconcile with its messages and subagents. Ignore the result if the effect was cleaned up. Do not modify ConversationPanel.tsx."
+        },
+        "items": [
+          {
+            "id": "reconnect-reread.ac1",
+            "title": "Given a not-found failed entry with text 'hello', when the phase goes from 'delayed' to 'live' and the fresh read returns a user row 'hello' dated after the entry, then failed becomes empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reconnect-reread.ac2",
+            "title": "Given a render where the phase stays 'live', when the hook re-renders, then the transcript queryFn is not called by this effect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reconnect-reread.ac3",
+            "title": "Given the phase goes from 'delayed' to 'live' while the conversation has no optimistic bubbles and no not-found or deliveryUnknown entries, then the transcript queryFn is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bubble-disconnected-label",
+        "title": "Show 'Sent · connection lost, delivery unknown' on accepted bubbles while disconnected",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-16T23:05:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6644",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MessagesTimeline.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/messagesTimeline/messageRows.test.tsx src/components/chat/__tests__/MessagesTimeline.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "messageRows.test.tsx and MessagesTimeline.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Call const connectionPhase = useConnectionPhase() (from ../../../lib/connectionState) as the FIRST statement of UserMessageRow in messageRows.tsx, before its early returns. In the acknowledged optimistic branch render 'Sent · waiting for transcript' only when connectionPhase === 'live', else 'Sent · connection lost, delivery unknown'; render SendNowButton only when connectionPhase === 'live' (plus the existing conditions). The store defaults to 'delayed': set the live phase in beforeEach of messageRows.test.tsx and MessagesTimeline.test.tsx, and re-run git grep -ln \"waiting for transcript\\|Send now\" -- src/dashboard/frontend to fix any other test that renders UserMessageRow."
+        },
+        "items": [
+          {
+            "id": "bubble-disconnected-label.ac1",
+            "title": "Given streamLive false and an acknowledged optimistic bubble, when UserMessageRow renders, then the text 'Sent · connection lost, delivery unknown' is shown and no 'Send now' button is in the DOM",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bubble-disconnected-label.ac2",
+            "title": "Given streamLive true and serverReachable true, when the same bubble renders, then 'Sent · waiting for transcript' is shown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bubble-disconnected-label.ac3",
+            "title": "Given the existing messageRows.test.tsx and MessagesTimeline.test.tsx cases with the live phase set in beforeEach, when they run, then every one passes unchanged in its assertions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "failed-row-wrap",
+        "title": "Wrap the failed-message action row so the label stays on screen at phone width",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-16T23:05:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6644",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In command-deck.module.css: .failedMessage gains max-width: 100%; .failedMessageActions gains flex-wrap: wrap, justify-content: flex-end and max-width: 100%; .failedMessageReason drops overflow: hidden, text-overflow: ellipsis and white-space: nowrap, and gains white-space: normal, overflow-wrap: anywhere, min-width: 0 and text-align: right (keep its color, font-size and max-width: 420px). Verified by the test role's browser UAT in an isolated Playwright profile."
+        },
+        "items": [
+          {
+            "id": "failed-row-wrap.ac1",
+            "title": "Given the CSS diff, when reviewed, then .failedMessageActions declares flex-wrap: wrap and .failedMessageReason declares white-space: normal and no longer declares white-space: nowrap",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failed-row-wrap.ac2",
+            "title": "Given an isolated dashboard in a 390x844 viewport with a not-found entry in the failed outbox, when the conversation renders, then every child of .failedMessageActions has getBoundingClientRect().left >= 0 and right <= 390",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failed-row-wrap.ac3",
+            "title": "Given the same viewport, when the conversation renders, then the full reason text 'No transcript record after 4 minutes. It may still arrive; resending can duplicate it.' is visible without an ellipsis",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mobile-notice-slot",
+        "title": "Add an in-flow connectionNotice slot to MobileApp and pass it through MachineView",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-16T23:05:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6644",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileApp.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileApp.test.tsx",
+            "apps/mobile/src/shell/MachineView.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/MobileApp.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "MobileApp.test.tsx passes including the connectionNotice order case",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. MobileApp takes a new optional prop connectionNotice?: ReactNode and renders it directly above <div className=\"relative min-h-0 flex-1\">, outside every fullScreen condition; document it next to the headerSlot comment. MachineViewProps gains notice?: ReactNode, passed as connectionNotice to MobileApp. Add the test: history.replaceState(null, '', '/m?conversation=c1'), render MobileApp with connectionNotice={<p data-testid=\"notice\">x</p>}, assert the notice is in the DOM and precedes main."
+        },
+        "items": [
+          {
+            "id": "mobile-notice-slot.ac1",
+            "title": "Given a full-screen conversation route /m?conversation=c1, when MobileApp renders with a connectionNotice, then the notice element is in the DOM and precedes the main element in document order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mobile-notice-slot.ac2",
+            "title": "Given no connectionNotice prop, when MobileApp renders, then no extra element is added and the existing MobileApp.test.tsx cases pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mobile-notice-slot.ac3",
+            "title": "Given MachineView receives notice, when it renders MobileApp, then it passes notice as the connectionNotice prop (TypeScript accepts the prop; lint:changed exits 0)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shell-banner-in-flow",
+        "title": "Render the phone dial-error banner in flow and only while the connection is not live",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-16T23:05:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6644",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/ShellApp.tsx",
+            "apps/mobile/src/shell/__tests__/ShellApp.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/mobile && npx vitest run --config vitest.config.ts src/shell/__tests__/ShellApp.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ShellApp.test.tsx passes including the three banner cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. In ShellApp.tsx delete the fixed <p role=\"alert\"> after <MachineView>. Read const phase = useConnectionPhase() (import from '../../../../src/dashboard/frontend/src/lib/connectionState', as UpdatingBanner.tsx does). Pass MachineView notice={dialError && phase !== 'live' ? <div role=\"alert\" data-component=\"phone-connection-notice\" ...>{dialError.message}<second line 'Messages you sent may still arrive. They update when the connection is back.'></div> : null} per the PRD snippet. The removed-machine branch (dialError?.kind === 'removed' → RemovedScreen) is unchanged."
+        },
+        "items": [
+          {
+            "id": "shell-banner-in-flow.ac1",
+            "title": "Given a dial error with kind 'other' and streamLive false, when ShellApp renders the machine view, then an element with role alert shows the dial error message and the line 'Messages you sent may still arrive. They update when the connection is back.', and its class list contains no 'fixed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shell-banner-in-flow.ac2",
+            "title": "Given the same dial error and streamLive true with serverReachable true, when ShellApp renders, then no role alert element is rendered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shell-banner-in-flow.ac3",
+            "title": "Given a dial error with kind 'removed', when ShellApp renders, then RemovedScreen renders as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shell-banner-in-flow.ac4",
+            "title": "Given the diff, when apps/mobile/src/shell/ShellApp.tsx is searched for 'fixed inset-x-4', then there is no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the delivery-state and phone banner behaviour and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-16T23:05:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6644",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            "features/conversations.mdx",
+            "changelog.d/pan-6644.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. docs/DASHBOARD-ARCHITECTURE.md: in the paragraph starting 'An `accepted` bubble that stays unmatched for `TURN_STALL_MS`' (around line 1070) replace 'while the conversation is not streaming' with the two busy signals (streaming, or a running tool call per hasRunningTool), and add the live-phase requirement, the re-read on return to live, the 60 s ECHO_CLOCK_SKEW_MS tolerance and its reason, and the disconnected bubble label. docs/ANYWHERE-ARCHITECTURE.md (around line 245): the shell failure text now renders in flow above the screen content and only while the connection phase is not live. features/conversations.mdx: after 'Cancelling a message that is still sending', a 'When the connection drops' subsection. New changelog.d/pan-6644.md with one #### Fixed bullet led by '**Phone app no longer marks delivered messages as failed:**'."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when read, then the not-found paragraph names ECHO_CLOCK_SKEW_MS, the running-tool busy signal and the live-phase requirement",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "Given docs/ANYWHERE-ARCHITECTURE.md, when read, then it states that the shell's failure text renders in flow and only while the connection phase is not live",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "Given features/conversations.mdx, when read, then a 'When the connection drops' subsection states that a sent message shows 'Sent · connection lost, delivery unknown' and is never marked failed while the connection is down",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac4",
+            "title": "Given changelog.d/pan-6644.md, when npm run lint:docs runs, then it exits 0 and the file has one #### Fixed bullet linking https://github.com/eltmon/overdeck/issues/6644",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "stall-running-tool",
+        "to": "stall-connection-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "stall-connection-gate",
+        "to": "reconnect-reread",
+        "type": "blocks"
+      },
+      {
+        "from": "mobile-notice-slot",
+        "to": "shell-banner-in-flow",
+        "type": "blocks"
+      },
+      {
+        "from": "stall-running-tool",
+        "to": "reconnect-reread",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
