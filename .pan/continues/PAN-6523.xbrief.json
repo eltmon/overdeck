@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6523",
   "created": "2026-12-16T02:25:07.874Z",
-  "updated": "2026-12-16T02:30:42.884Z",
+  "updated": "2026-12-16T02:30:58.606Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "pilot-contract.ac3": {
       "status": "completed",
       "doneAt": "2026-12-16T02:30:42.883Z"
+    },
+    "trial-manifest": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6523",
+      "claimedAt": "2026-12-16T02:30:58.606Z"
     }
   }
 }
