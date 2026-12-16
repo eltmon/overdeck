@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-16T17:22:28.287822Z · model: claude-opus-5-5 · open: 832_
+_Last sequenced: 2026-12-16T17:52:33.295241Z · model: claude-opus-5-5 · open: 831_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -836,7 +836,6 @@ _Last sequenced: 2026-12-16T17:22:28.287822Z · model: claude-opus-5-5 · open: 
 | 905 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 909 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
-| 910 | PAN-6640 | S | low | ok |  |  | Fix merged in #6642 and the issue is closed; only verification on main remains, so there is nothing left to pick up. |
 
 ## Rationale detail
 
@@ -1167,10 +1166,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-16T17:22:28.287822Z",
+  "generatedAt": "2026-12-16T17:52:33.295241Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 832,
+  "openCount": 831,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -11710,19 +11709,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "rationale": "Kept at rank 909 and dependency on PAN-6448 cleared: PR #6454 merged to main (b382fbe8f1a) with the fix and a covering test, so this issue only needs closing.",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-6640",
-      "rank": 910,
-      "size": "S",
-      "importance": "low",
-      "score": 5,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Fix merged in #6642 and the issue is closed; only verification on main remains, so there is nothing left to pick up.",
-      "rationale": "Rank dropped from the pipeline pin at 1 to the bottom because the fix merged in #6642, the issue left the pipeline and GitHub now shows it closed.",
-      "gate": "auto",
-      "planning": "auto"
     }
   ],
   "edges": [
@@ -13083,13 +13069,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6640",
-      "to": "PAN-6641",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.7
     },
     {
       "from": "PAN-750",
