@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-16T00:26:03.250272Z · model: claude-opus-5-5 · open: 833_
+_Last sequenced: 2026-12-16T00:53:36.254287Z · model: claude-opus-5-5 · open: 832_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -421,7 +421,6 @@ _Last sequenced: 2026-12-16T00:26:03.250272Z · model: claude-opus-5-5 · open: 
 | 319 | PAN-1435 | XS | high | ok |  |  | API keys in ~/.panopticon/config.yaml stored as plaintext |
 | 319 | PAN-6605 | L | medium | ok |  |  | Rally ids (US100) fail workspace, branch and spec lookups, so no Rally issue can finish the pipeline. Up to 46 files. |
 | 320 | PAN-6071 | M | medium | ok |  |  | Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane; P2, P3 and P8 have landed. |
-| 320 | PAN-6509 | M | low | ok |  |  | Rally delegation; niche tracker. PRD committed; held while order book drains for npm checkpoint. |
 | 322 | PAN-4297 | L | medium | ok |  |  | Hosted encrypted vault on overdeck.ai in tester mode; account service built 2026-10-02, billing no longer a prerequisite |
 | 323 | PAN-2350 | L | high | needs-refinement | ✓ |  | Epic rebaselined 2026-09-28; account service and share-service slice 1 built 2026-10-02. Children carry the order. |
 | 324 | PAN-1217 | XS | high | ok |  |  | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
@@ -443,7 +442,7 @@ _Last sequenced: 2026-12-16T00:26:03.250272Z · model: claude-opus-5-5 · open: 
 | 345 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
-| 352 | PAN-6523 | L | medium | ok |  | PAN-6508, PAN-6509, PAN-6141, PAN-6604, PAN-6605 | Cross-provider pilot scorecard; final campaign check after the GitHub, Jira, Rally, Linear and Slack intakes. |
+| 352 | PAN-6523 | L | medium | ok |  | PAN-6508, PAN-6141, PAN-6604, PAN-6605 | Cross-provider pilot scorecard; final campaign check after the GitHub, Jira, Rally, Linear and Slack intakes. |
 | 358 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
 | 362 | PAN-4306 | M | medium | ok |  |  | Move phase/role/cleanup telemetry from activity.entry to activity.detailed so it stops evicting news; blocked by PAN-4300 |
 | 363 | PAN-3701 | L | high | ok |  |  | Four separate first-party LLM client stacks; consolidate onto effect/unstable/ai LanguageModel + ExecutionPlan. PRD written. |
@@ -837,7 +836,7 @@ _Last sequenced: 2026-12-16T00:26:03.250272Z · model: claude-opus-5-5 · open: 
 | 905 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 909 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
-| 910 | PAN-6626 | S | low | ok |  |  | Closed 2026-12-16: PR #6633 merged and verified on main; parked last until it leaves the open manifest. |
+| 910 | PAN-6509 | M | low | ok |  |  | Closed 2026-12-16: delegation work merged and closed out; parked last until it leaves the open manifest. |
 
 ## Rationale detail
 
@@ -1168,10 +1167,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-16T00:26:03.250272Z",
+  "generatedAt": "2026-12-16T00:53:36.254287Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 833,
+  "openCount": 832,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -6550,19 +6549,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "planning": "auto"
     },
     {
-      "issue": "PAN-6509",
-      "rank": 320,
-      "size": "M",
-      "importance": "low",
-      "score": 38,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Rally delegation; niche tracker. PRD committed; held while order book drains for npm checkpoint.",
-      "rationale": "Body now links a committed campaign PRD, so condition moves to ok; rank unchanged because order-book prereqs match the prior DAG.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4297",
       "rank": 322,
       "size": "L",
@@ -6836,13 +6822,12 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "condition": "ok",
       "dependsOn": [
         "PAN-6508",
-        "PAN-6509",
         "PAN-6141",
         "PAN-6604",
         "PAN-6605"
       ],
       "why": "Cross-provider pilot scorecard; final campaign check after the GitHub, Jira, Rally, Linear and Slack intakes.",
-      "rationale": "Rank unchanged; PAN-6507 (GitHub Issues delegation) merged, so it leaves the dependency list. Remaining prerequisites are still open.",
+      "rationale": "Rank unchanged; PAN-6507 and PAN-6509 (Rally delegation) merged, so they leave the dependency list. Remaining prerequisites are still open.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11738,15 +11723,15 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "planning": "auto"
     },
     {
-      "issue": "PAN-6626",
+      "issue": "PAN-6509",
       "rank": 910,
-      "size": "S",
+      "size": "M",
       "importance": "low",
       "score": 5,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Closed 2026-12-16: PR #6633 merged and verified on main; parked last until it leaves the open manifest.",
-      "rationale": "Issue closed through close-out after PR #6633 merged (2026-12-16T00:02Z) and its required checks passed on main, and the manifest no longer marks it in-pipeline, so it moves from rank 1 to the bottom so the Flywheel never picks it.",
+      "why": "Closed 2026-12-16: delegation work merged and closed out; parked last until it leaves the open manifest.",
+      "rationale": "Issue closed with the closed-out label after its work merged and verified on main, so it moves from rank 320 to the bottom so the Flywheel never picks it.",
       "gate": "auto",
       "planning": "auto"
     }
@@ -13081,13 +13066,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-6509",
-      "to": "PAN-6523",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
     },
     {
       "from": "PAN-6569",
