@@ -10,7 +10,7 @@ import { DEFAULT_NORMALIZED_OLLAMA } from './ollama.js';
 import { DEFAULT_NORMALIZED_JEV } from './jev.js';
 import { DEFAULT_NORMALIZED_SECURITY } from './semgrep.js';
 import { DEFAULT_NORMALIZED_COMPUTER_USE } from './computer-use.js';
-import { DEFAULT_NORMALIZED_INTEGRATIONS } from './integrations.js';
+import { cloneIntegrationsConfig, DEFAULT_NORMALIZED_INTEGRATIONS } from './integrations.js';
 import { defaultPushConfig } from './push-config.js';
 import { defaultMcpConfig } from './mcp-config.js';
 
@@ -58,11 +58,8 @@ export const DEFAULT_CONFIG: NormalizedConfig = {
   // PAN-4585: Semgrep support is off until security.semgrep.enabled is true.
   security: { semgrep: { ...DEFAULT_NORMALIZED_SECURITY.semgrep } },
   computerUse: { ...DEFAULT_NORMALIZED_COMPUTER_USE }, // PAN-5452: desktop control is off until the operator turns it on
-  // PAN-6147, PAN-6507: Linear and GitHub delegation are off until the operator turns them on.
-  integrations: {
-    linear: { ...DEFAULT_NORMALIZED_INTEGRATIONS.linear },
-    github: { ...DEFAULT_NORMALIZED_INTEGRATIONS.github, repositories: [...DEFAULT_NORMALIZED_INTEGRATIONS.github.repositories] },
-  },
+  // PAN-6147, PAN-6507, PAN-6509: Linear, GitHub and Rally delegation are off until the operator turns them on.
+  integrations: cloneIntegrationsConfig(DEFAULT_NORMALIZED_INTEGRATIONS),
   enabledProviders: new Set(['anthropic']), // Only Anthropic by default
   // Seeded conversation-model default for brand-new installs (operator
   // decision, 2026-07-12): the new-conversation picker must never be empty.

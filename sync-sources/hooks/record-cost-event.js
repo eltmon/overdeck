@@ -36496,8 +36496,26 @@ const DEFAULT_NORMALIZED_INTEGRATIONS = {
 	github: {
 		repositories: [],
 		assignee: null
+	},
+	rally: {
+		delegation: false,
+		allowedUsers: []
 	}
 };
+/** A copy of `config` that shares no array with it (defaults and merges must not alias the default lists). */
+function cloneIntegrationsConfig(config) {
+	return {
+		linear: { ...config.linear },
+		github: {
+			...config.github,
+			repositories: [...config.github.repositories]
+		},
+		rally: {
+			...config.rally,
+			allowedUsers: [...config.rally.allowedUsers]
+		}
+	};
+}
 const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const LOGIN = /^[A-Za-z0-9-]{1,39}$/;
 /** The named provider block, or null when it is absent; anything but a mapping throws. */
@@ -36530,13 +36548,40 @@ function githubOf(raw, current) {
 		assignee
 	};
 }
+function rallyOf(raw, current) {
+	const rally = blockOf(raw, "integrations.rally");
+	if (rally === null) return current;
+	let { delegation, allowedUsers } = current;
+	if (rally.delegation !== void 0) {
+		if (typeof rally.delegation !== "boolean") throw new Error(`config.yaml: integrations.rally.delegation must be true or false (got: ${String(rally.delegation)})`);
+		delegation = rally.delegation;
+	}
+	if (rally.allowed_users !== void 0) {
+		const listed = rally.allowed_users;
+		const ids = Array.isArray(listed) ? listed.map(rallyUserId) : null;
+		if (ids === null || ids.some((id) => id === null)) throw new Error(`config.yaml: integrations.rally.allowed_users must be a list of Rally user ObjectIDs (got: ${JSON.stringify(listed)})`);
+		allowedUsers = [...new Set(ids)];
+	}
+	return {
+		delegation,
+		allowedUsers
+	};
+}
+/** A Rally user ObjectID: a positive safe integer or a digit string; null for anything else. */
+function rallyUserId(value) {
+	if (typeof value === "number") return Number.isSafeInteger(value) && value > 0 ? String(value) : null;
+	if (typeof value !== "string") return null;
+	const trimmed = value.trim().replace(/^0+(?=\d)/, "");
+	return /^[1-9]\d*$/.test(trimmed) ? trimmed : null;
+}
 /** Fold one layer, each provider on its own; a block or value of the wrong shape throws at load, like `computer_use`. */
 function normalizeIntegrationsConfig(raw, current) {
 	const block = blockOf(raw, "integrations");
 	if (block === null) return current;
 	return {
 		linear: linearOf(block.linear, current.linear),
-		github: githubOf(block.github, current.github)
+		github: githubOf(block.github, current.github),
+		rally: rallyOf(block.rally, current.rally)
 	};
 }
 //#endregion
@@ -36720,13 +36765,7 @@ const DEFAULT_CONFIG = {
 	jev: { ...DEFAULT_NORMALIZED_JEV },
 	security: { semgrep: { ...DEFAULT_NORMALIZED_SECURITY.semgrep } },
 	computerUse: { ...DEFAULT_NORMALIZED_COMPUTER_USE },
-	integrations: {
-		linear: { ...DEFAULT_NORMALIZED_INTEGRATIONS.linear },
-		github: {
-			...DEFAULT_NORMALIZED_INTEGRATIONS.github,
-			repositories: [...DEFAULT_NORMALIZED_INTEGRATIONS.github.repositories]
-		}
-	},
+	integrations: cloneIntegrationsConfig(DEFAULT_NORMALIZED_INTEGRATIONS),
 	enabledProviders: new Set(["anthropic"]),
 	defaultConversationModel: "claude-sonnet-5-5",
 	statusReviewModel: "claude-sonnet-5-5",
@@ -37702,13 +37741,7 @@ function mergeConfigs(...configs) {
 		jev: { ...DEFAULT_CONFIG.jev },
 		security: { semgrep: { ...DEFAULT_CONFIG.security.semgrep } },
 		computerUse: { ...DEFAULT_CONFIG.computerUse },
-		integrations: {
-			linear: { ...DEFAULT_CONFIG.integrations.linear },
-			github: {
-				...DEFAULT_CONFIG.integrations.github,
-				repositories: [...DEFAULT_CONFIG.integrations.github.repositories]
-			}
-		},
+		integrations: cloneIntegrationsConfig(DEFAULT_CONFIG.integrations),
 		harnesses: { ...DEFAULT_CONFIG.harnesses },
 		enabledProviders: new Set(DEFAULT_CONFIG.enabledProviders),
 		providerHarnesses: { ...DEFAULT_CONFIG.providerHarnesses },
