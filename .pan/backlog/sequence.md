@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-16T03:00:49.253180Z · model: claude-opus-5-5 · open: 831_
+_Last sequenced: 2026-12-16T04:50:52.323110Z · model: claude-opus-5-5 · open: 830_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -442,7 +442,6 @@ _Last sequenced: 2026-12-16T03:00:49.253180Z · model: claude-opus-5-5 · open: 
 | 345 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
-| 352 | PAN-6523 | L | medium | ok |  | PAN-6604, PAN-6605 | Cross-provider pilot scorecard; final campaign check after the GitHub, Jira, Rally, Linear and Slack intakes. |
 | 358 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
 | 362 | PAN-4306 | M | medium | ok |  |  | Move phase/role/cleanup telemetry from activity.entry to activity.detailed so it stops evicting news; blocked by PAN-4300 |
 | 363 | PAN-3701 | L | high | ok |  |  | Four separate first-party LLM client stacks; consolidate onto effect/unstable/ai LanguageModel + ExecutionPlan. PRD written. |
@@ -1166,10 +1165,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-16T03:00:49.253180Z",
+  "generatedAt": "2026-12-16T04:50:52.323110Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 831,
+  "openCount": 830,
   "nodes": [
     {
       "issue": "PAN-6469",
@@ -6803,22 +6802,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "condition": "ok",
       "dependsOn": [],
       "why": "Cost reconciler: auto-trigger on agent lifecycle events with debounce",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6523",
-      "rank": 352,
-      "size": "L",
-      "importance": "medium",
-      "score": 40,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6604",
-        "PAN-6605"
-      ],
-      "why": "Cross-provider pilot scorecard; final campaign check after the GitHub, Jira, Rally, Linear and Slack intakes.",
-      "rationale": "PAN-6141 merged (PR #6634), so dependsOn drops it; remaining dependencies still hold the rank.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12942,13 +12925,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
     },
     {
       "from": "PAN-6505",
-      "to": "PAN-6523",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6505",
       "to": "PAN-6601",
       "type": "contains",
       "source": "github-ref",
@@ -13065,27 +13041,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-6604",
-      "to": "PAN-6523",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6605",
-      "to": "PAN-6523",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6619",
-      "to": "PAN-6523",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.8
     },
     {
       "from": "PAN-6636",
