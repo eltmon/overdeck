@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6640",
   "created": "2026-12-16T14:19:51.144Z",
-  "updated": "2026-12-16T14:29:27.703Z",
+  "updated": "2026-12-16T14:29:33.894Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "blob-filter.ac5": {
       "status": "completed",
       "doneAt": "2026-12-16T14:29:27.703Z"
+    },
+    "docs-blob-records": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6640",
+      "claimedAt": "2026-12-16T14:29:33.894Z"
     }
   }
 }
