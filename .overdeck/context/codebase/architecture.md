@@ -46,7 +46,11 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   (mention conversation answers)). GitHub Issues (PAN-6507) enters through the local signed webhook.
   `services/factory-github.ts` checks access and handles requests, `github-delegations.ts` stores runs,
   and `github-mirror-service.ts` posts status, questions and the final PR link. Jira (PAN-6508) never enters the
-  intake: a Jira trigger's deliveries go to `services/factory-jira.ts`, which builds its own commands. See `docs/ANYWHERE-ARCHITECTURE.md`.
+  intake: a Jira trigger's deliveries go to `services/factory-jira.ts`, which builds its own commands. Rally (PAN-6509) is
+  polled: `services/rally-delegation-service.ts` reads discussion posts and `factory-rally.ts` builds envelope v2 on the
+  machine (`rally-delegations.ts` stores runs). Slack (PAN-6141 part 1) has only the connect Worker intake
+  (`services/connect/src/integrations/slack-*.ts`) and the contract reader `readSlackEvent`; no machine-side Slack
+  handler exists yet. See `docs/ANYWHERE-ARCHITECTURE.md`.
   Customer feedback proposals (PAN-6522) are `services/factory-signals*.ts` (service, sources, tracker)
   over `src/lib/cloister/factory-signals-{model,store}.ts`, stored in `<OVERDECK_HOME>/customer-feedback/`.
   `connect-runtime.ts` owns the `pan connect` runtime (`ensureDurableRuntime`,
