@@ -70,7 +70,7 @@ describe('createTrialManifest', () => {
       reason: 'not-opted-in',
     });
 
-    const notLowRisk = candidates.map((c, i) => (i === 0 ? { ...c, complexity: 'epic' as TrialCandidate['complexity'] } : c));
+    const notLowRisk = candidates.map((c, i) => (i === 0 ? { ...c, complexity: 'epic' as unknown as TrialCandidate['complexity'] } : c));
     expect(createTrialManifest({ candidates: notLowRisk, projects: PROJECTS, costCapUsd: 500 }, SEED)).toEqual({
       ok: false,
       reason: 'not-low-risk',

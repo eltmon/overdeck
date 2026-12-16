@@ -17,5 +17,8 @@ describe('githubSlice', () => {
     ]);
     expect(outcome.disabled).toEqual([{ name: 'no-repositories-ignored', status: 'pass' }]);
     expect(outcome.sideEffects['launches']).toBe(1);
+    expect(outcome.sideEffects['messages']).toBe(1);
+    expect(outcome.sideEffects['storeUpdates']).toBeGreaterThan(0);
+    expect(outcome.sideEffects['ledgerWrites']).toBe(2);
   });
 });

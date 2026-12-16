@@ -4,7 +4,6 @@
  * only process/network boundaries). See docs/PIPELINE-GATES.md, "Software
  * factory pilot (PAN-6523)".
  */
-import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -38,18 +37,27 @@ function issueBody(top: Body = {}, issue: Body = {}): Body {
   };
 }
 
-let commentId = 0;
-function mentionBody(verified: boolean): { delivery: GitHubDelivery; body: Body } {
-  commentId += 1;
+function mentionBody(commentId: number, verified: boolean): { delivery: GitHubDelivery; body: Body } {
   const comment = { id: commentId, user: ALICE, body: `@overdeck-agent please start ${SENTINEL}`, created_at: '2026-12-15T12:00:00Z' };
   const body = issueBody({ comment });
   return { delivery: { event: 'issue_comment', body: JSON.stringify(body), payload: body as GitHubDelivery['payload'], verified }, body };
+}
+
+/** D-7: a deterministic, counter-based UUID-v4-shaped id; never crypto randomness in a fixture. */
+function deterministicIds(): () => string {
+  let n = 0;
+  return () => `00000000-0000-4000-8000-${String((n += 1)).padStart(12, '0')}`;
 }
 
 interface Counters {
   launches: number;
   ledgerWrites: number;
   storeUpdates: number;
+  messages: number;
+}
+
+function zeroCounters(): Counters {
+  return { launches: 0, ledgerWrites: 0, storeUpdates: 0, messages: 0 };
 }
 
 function fakeDeps(
@@ -58,8 +66,10 @@ function fakeDeps(
   repositories: readonly string[],
   runtime: GitHubDelegationRuntime,
   now: number,
+  ledgerRef: { current: IntegrationLedgerStore },
 ): GitHubDelegationDeps {
   const ledger = new IntegrationLedgerStore(() => join(home, 'ledger.json'));
+  ledgerRef.current = ledger;
   const store = new GitHubDelegationStore(() => join(home, 'delegations.json'));
   return {
     config: async () => ({ repositories, assignee: null }),
@@ -68,18 +78,18 @@ function fakeDeps(
     installationOf: async () => '9001',
     permissionOf: async () => 'write',
     ledger: () => ({
-      apply: (result, now) => {
+      apply: (result, applyNow) => {
         counters.ledgerWrites += 1;
-        return ledger.apply(result, now);
+        return ledger.apply(result, applyNow);
       },
       record: (request) => ledger.record(request),
       release: (key) => ledger.release(key),
     }),
     store: () => ({
       get: (key) => store.get(key),
-      update: (key, change, now) => {
+      update: (key, change, updateNow) => {
         counters.storeUpdates += 1;
-        return store.update(key, change, now);
+        return store.update(key, change, updateNow);
       },
     }),
     projects: {
@@ -90,17 +100,20 @@ function fakeDeps(
       hasJiraProject: () => false,
     },
     workAgentAction: async () => 'start',
-    runningAgent: async () => null,
+    runningAgent: async () => 'agent-pilot-github',
     pendingQuestions: async () => [],
     answerQuestion: async () => ({ body: {} }),
-    messageAgent: async () => ({ delivered: true, queuedToMail: false }),
+    messageAgent: async () => {
+      counters.messages += 1;
+      return { delivered: true, queuedToMail: false };
+    },
     launch: async () => {
       counters.launches += 1;
       return { completion: Promise.resolve() };
     },
     refresh: () => undefined,
     now: () => now,
-    newId: randomUUID,
+    newId: deterministicIds(),
     log: () => undefined,
     runtime,
   };
@@ -112,42 +125,55 @@ function assertNoSentinelLeak(checks: readonly SliceCheck[]): void {
   }
 }
 
-async function enabledChecks(home: string, now: number): Promise<{ checks: SliceCheck[]; launches: number }> {
-  const counters: Counters = { launches: 0, ledgerWrites: 0, storeUpdates: 0 };
+async function enabledChecks(home: string, now: number): Promise<{ checks: SliceCheck[]; counters: Counters }> {
+  const counters = zeroCounters();
   const runtime = new GitHubDelegationRuntime();
-  const deps = fakeDeps(home, counters, [REPO], runtime, now);
+  const ledgerRef: { current: IntegrationLedgerStore } = { current: null as unknown as IntegrationLedgerStore };
+  const deps = fakeDeps(home, counters, [REPO], runtime, now, ledgerRef);
+  let nextCommentId = 1;
 
-  const { delivery: first } = mentionBody(true);
+  const { delivery: first } = mentionBody(nextCommentId, true);
   const firstReceipt = await delegateGitHub(first, deps);
   await idle(runtime);
+  const afterFirst = { ...counters };
+  const auditAfterFirst = (await ledgerRef.current.snapshot()).ledger.audit;
   const mentionStartsOnce: SliceCheck =
-    firstReceipt.kind === 'done' && counters.launches === 1
+    firstReceipt.kind === 'done' && afterFirst.launches === 1 && afterFirst.messages === 1
       ? { name: 'mention-starts-once', status: 'pass' }
       : { name: 'mention-starts-once', status: 'fail', detail: firstReceipt.kind };
 
   const secondReceipt = await delegateGitHub(first, deps);
   await idle(runtime);
+  const afterSecond = { ...counters };
+  const auditAfterSecond = (await ledgerRef.current.snapshot()).ledger.audit;
+  const sameSideEffects =
+    afterSecond.launches === afterFirst.launches && afterSecond.storeUpdates === afterFirst.storeUpdates && afterSecond.messages === afterFirst.messages;
+  const auditKeptEveryEntry =
+    auditAfterSecond.length === auditAfterFirst.length + 1 &&
+    auditAfterFirst.every((entry, index) => JSON.stringify(entry) === JSON.stringify(auditAfterSecond[index]));
   const redeliveryIsDuplicate: SliceCheck =
-    secondReceipt.kind === 'duplicate' && counters.launches === 1
+    secondReceipt.kind === 'duplicate' && sameSideEffects && auditKeptEveryEntry
       ? { name: 'redelivery-is-duplicate', status: 'pass' }
       : { name: 'redelivery-is-duplicate', status: 'fail', detail: secondReceipt.kind };
 
-  const { delivery: unsigned } = mentionBody(false);
+  nextCommentId += 1;
+  const { delivery: unsigned } = mentionBody(nextCommentId, false);
   const unsignedReceipt = await delegateGitHub(unsigned, deps);
   const unsignedIgnored: SliceCheck =
     unsignedReceipt.kind === 'ignored' && unsignedReceipt.reason === 'unverified'
       ? { name: 'unsigned-ignored', status: 'pass' }
       : { name: 'unsigned-ignored', status: 'fail', detail: unsignedReceipt.kind };
 
-  return { checks: [mentionStartsOnce, redeliveryIsDuplicate, unsignedIgnored], launches: counters.launches };
+  return { checks: [mentionStartsOnce, redeliveryIsDuplicate, unsignedIgnored], counters: afterSecond };
 }
 
-async function disabledChecks(home: string, now: number): Promise<SliceCheck[]> {
-  const counters: Counters = { launches: 0, ledgerWrites: 0, storeUpdates: 0 };
+async function disabledChecks(home: string, now: number): Promise<{ checks: SliceCheck[]; counters: Counters }> {
+  const counters = zeroCounters();
   const runtime = new GitHubDelegationRuntime();
-  const deps = fakeDeps(home, counters, [], runtime, now);
+  const ledgerRef: { current: IntegrationLedgerStore } = { current: null as unknown as IntegrationLedgerStore };
+  const deps = fakeDeps(home, counters, [], runtime, now, ledgerRef);
 
-  const { delivery } = mentionBody(true);
+  const { delivery } = mentionBody(1, true);
   const receipt = await delegateGitHub(delivery, deps);
   await idle(runtime);
 
@@ -156,7 +182,7 @@ async function disabledChecks(home: string, now: number): Promise<SliceCheck[]> 
       ? { name: 'no-repositories-ignored', status: 'pass' }
       : { name: 'no-repositories-ignored', status: 'fail', detail: receipt.kind };
 
-  return [noRepositoriesIgnored];
+  return { checks: [noRepositoriesIgnored], counters };
 }
 
 export const githubSlice: PilotSlice = {
@@ -165,10 +191,20 @@ export const githubSlice: PilotSlice = {
     const enabledHome = await mkdtemp(join(tmpdir(), 'factory-pilot-github-enabled-'));
     const disabledHome = await mkdtemp(join(tmpdir(), 'factory-pilot-github-disabled-'));
     try {
-      const { checks: enabled, launches } = await enabledChecks(enabledHome, ctx.now);
-      const disabled = await disabledChecks(disabledHome, ctx.now);
+      const { checks: enabled, counters: enabledCounters } = await enabledChecks(enabledHome, ctx.now);
+      const { checks: disabled, counters: disabledCounters } = await disabledChecks(disabledHome, ctx.now);
       assertNoSentinelLeak([...enabled, ...disabled]);
-      return { slice: 'github', enabled, disabled, sideEffects: { launches } };
+      return {
+        slice: 'github',
+        enabled,
+        disabled,
+        sideEffects: {
+          launches: enabledCounters.launches + disabledCounters.launches,
+          storeUpdates: enabledCounters.storeUpdates + disabledCounters.storeUpdates,
+          ledgerWrites: enabledCounters.ledgerWrites + disabledCounters.ledgerWrites,
+          messages: enabledCounters.messages + disabledCounters.messages,
+        },
+      };
     } finally {
       await rm(enabledHome, { recursive: true, force: true });
       await rm(disabledHome, { recursive: true, force: true });
