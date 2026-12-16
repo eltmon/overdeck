@@ -11,6 +11,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const ARTIFACT_DIR = path.join(REPO_ROOT, '.tmp', 'pan-6612');
 const FIRST = 'pan-6612-first';
 const SECOND = 'pan-6612-second';
+const SECOND_ID = 661202;
 const MESSAGE = 'The restored activity feed stays beside this conversation.';
 const OPEN_KEY = 'overdeck.ui.sessionFeedSidebarOpen';
 const WIDTH_KEY = 'overdeck.ui.sessionFeedSidebarWidth';
@@ -19,7 +20,7 @@ function conversations() {
   const createdAt = new Date().toISOString();
   return [
     { id: 661201, name: FIRST, tmuxSession: FIRST, status: 'ended', cwd: '/fixture/alpha', projectKey: 'alpha', issueId: null, createdAt, endedAt: null, lastAttachedAt: createdAt, sessionAlive: false, harness: 'codex', title: 'Alpha fixture conversation', messageCount: 1 },
-    { id: 661202, name: SECOND, tmuxSession: SECOND, status: 'ended', cwd: '/fixture/beta', projectKey: 'beta', issueId: null, createdAt, endedAt: null, lastAttachedAt: createdAt, sessionAlive: false, harness: 'codex', title: 'Beta fixture conversation', messageCount: 1 },
+    { id: SECOND_ID, name: SECOND, tmuxSession: SECOND, status: 'ended', cwd: '/fixture/beta', projectKey: 'beta', issueId: null, createdAt, endedAt: null, lastAttachedAt: createdAt, sessionAlive: false, harness: 'codex', title: 'Beta fixture conversation', messageCount: 1 },
   ];
 }
 
@@ -83,7 +84,11 @@ test('keeps the feed beside a conversation and remembers open state and width', 
   await expect(column.getByRole('tab', { name: 'Project' })).toBeVisible();
   await column.getByRole('tab', { name: 'Global' }).click();
   await column.getByRole('button', { name: /Beta fixture conversation/ }).click();
-  await expect(page).toHaveURL(new RegExp(`/conv/${SECOND}$`));
+  // PAN-6610 (.pan/drafts/pan-6610.md line 83): a name-based /conv/:name URL is
+  // canonicalized to /conv/:id (replace-only) once the deck history writer
+  // resolves the conversation's numeric id, which can race ahead of this
+  // assertion. Accept either form — both identify SECOND.
+  await expect(page).toHaveURL(new RegExp(`/conv/(${SECOND}|${SECOND_ID})$`));
   await expect(column).toBeVisible();
   await page.goto(`${dashboard.baseUrl}/conv/${FIRST}`);
   await expect(column).toBeVisible();
