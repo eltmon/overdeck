@@ -4,17 +4,17 @@
     "created": "2026-12-16T02:24:05.584Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6523: Validate the software factory across providers and publish the pilot scorecard",
-    "updated": "2026-12-16T02:24:20.958Z"
+    "updated": "2026-12-16T02:24:46.189Z"
   },
   "plan": {
     "id": "pan-6523",
     "title": "Validate the software factory across providers and publish the pilot scorecard",
-    "status": "proposed",
+    "status": "running",
     "uid": "28b8413c-3cba-4a9e-a87d-e7e6eb814439",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-16T02:24:05.584Z",
-    "updated": "2026-12-16T02:24:20.958Z",
+    "updated": "2026-12-16T02:24:46.189Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6523",
@@ -1159,5 +1159,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
