@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6640",
   "created": "2026-12-16T14:19:51.144Z",
-  "updated": "2026-12-16T14:19:51.145Z",
+  "updated": "2026-12-16T14:25:06.059Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,18 @@
   "sessionHistory": [],
   "items": {
     "type-fixtures": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6640",
-      "claimedAt": "2026-12-16T14:19:51.144Z"
+      "claimedAt": "2026-12-16T14:19:51.144Z",
+      "doneAt": "2026-12-16T14:25:06.059Z"
+    },
+    "type-fixtures.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-16T14:25:06.059Z"
+    },
+    "type-fixtures.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-16T14:25:06.059Z"
     }
   }
 }
