@@ -4246,3 +4246,145 @@ operator to run `pan start`. The give-up message names the deferral's own
 reason — "spawn guardrails still refused the work agent" for `'guardrails'`,
 "the workspace docker stack is still unhealthy" for `'stack-unhealthy'` —
 preferring the last retry's own recorded error when one is present (PAN-4399).
+
+## Software factory pilot (PAN-6523)
+
+A test-only harness under `tests/integration/factory-pilot/` exercises the
+software factory campaign's real entry points end to end with synthetic
+fixtures, and sets up an opt-in controlled trial on comparable changes. It
+ships no route, CLI verb, dashboard view or config key: `runFactoryPilot`
+is called only from `tests/integration/__tests__/factory-pilot.test.ts`.
+
+**The nine slices.** Each slice drives one real entry point with fake
+process/network boundaries and real local stores (a per-test
+`IntegrationLedgerStore` and, where the entry point has one, its own
+delegation or session store on a `fs/promises.mkdtemp` path), then returns a
+`SliceOutcome`: `enabled` checks (the capability on), `disabled` checks (the
+features-disabled control, proving the old single-user pipeline is
+unaffected), and `sideEffects` (counts such as `launches`).
+
+| Slice | Real entry point | Checks |
+| --- | --- | --- |
+| `github` | `delegateGitHub` | `mention-starts-once`, `redelivery-is-duplicate`, `unsigned-ignored`; disabled: `no-repositories-ignored` |
+| `jira` | `deliverJira`, `delegateJira` | `label-starts-once`, `redelivery-is-duplicate`, `wrong-prefix-unproven`, `actor-not-allowed-dashboard`; disabled: `not-jira-target-gone` |
+| `rally` | `receiveRallyPost` | `post-starts-once`, `claimed-post-ignored`, `stale-post-ignored`, `dashless-ids` (pending); disabled: `before-floor-ignored` |
+| `linear` | `decodeDelegation` + `delegateLinear` | `delegated-session-starts-once`, `redelivery-is-duplicate`, `stop-signal-stops`; disabled: `no-start-capability-dashboard` |
+| `channels` | `decodeDelegation` + `IntegrationLedgerStore` (Slack contract path) | `slack-start-decodes`, `redelivery-is-duplicate`, `same-event-id-other-provider-is-distinct`, `spoofed-actor-rejected`, `cross-install-rejected`, `release-keeps-audit`, `slack-machine-handler` (pending); disabled: `no-capabilities-dashboard` |
+| `evidence` | `evaluateIssueMergeGate` | `enforce-ready-at-evidence-head`, `enforce-refuses-new-head`, `observe-never-refuses`; disabled: `disabled-mode-no-acceptance` |
+| `budgets` | `parseRunBudget`, `hasLimits`, `evaluateScope` | `spend-exhausted-holds`, `retries-exhausted-holds`, `unknown-key-unreadable`, `under-limit-admits`; disabled: `empty-limits-no-findings` |
+| `ownership` | `transferOwnership` | `transfer-bumps-revision`, `stale-revision-conflict`, `refusal-is-audited`; disabled: `not-shared-refused` |
+| `release` | `classifyReleaseCheck`, `buildRegressionDraft` | `matching-revision-passes`, `status-mismatch-fails`, `revision-mismatch-unknown`, `failed-release-drafts-regression`; disabled: `no-release-verification-disabled` |
+
+Every synthetic body, comment and token a slice builds embeds a sentinel
+(`redactionSentinel()`, built at runtime from `['PILOT', 'PRIVATE', '6523'].join('-')`),
+and each slice asserts its own checks never leak it into a `SliceCheck.detail`.
+A check that throws is recorded as one `fail` check named `slice-threw` whose
+`detail` is the error's constructor name only.
+
+**The trial manifest (D-10).** `createTrialManifest({ candidates, projects,
+costCapUsd }, seed)` takes exactly 20 candidates, each
+`{ issueId, projectKey, complexity: 'trivial' | 'simple' | 'medium' }`, with
+unique ids, every `projectKey` in the opt-in `projects` list, and every
+complexity block an even size. It groups candidates by complexity, shuffles
+each block with an inline seeded `mulberry32` PRNG (never `Math.random`) and
+alternates `factory`/`control` within the shuffled block, so every block
+splits evenly and the two arms land 10 and 10. Any other input returns
+`{ ok: false, reason }` with `wrong-count`, `duplicate-issue`, `not-opted-in`,
+`not-low-risk` or `odd-block`, checked in that order; nothing throws.
+`validateTrialManifest(raw)` re-checks shape and the 10/10 split on untrusted
+(for example persisted) input, returning `{ ok: false, reason: 'malformed' }`
+for any mismatch.
+
+**The decision rule (D-8).** `scoreTrial(manifest, attempts, observations,
+now)` decides, in order:
+
+1. Any observed assignment with `criticalEscape: true` → `stopped`.
+2. Any protocol violation, any pending assignment, or any arm with an
+   observed assignment whose review effort or cost is unknown → `insufficient-data`.
+3. The factory arm's median `reviewMinutes` at most 80% of the control arm's,
+   factory's total cost within the manifest's `costCapUsd`, and zero critical
+   escapes → `expand`.
+4. Otherwise → `hold`.
+
+With zero observed assignments the decision is always `insufficient-data`,
+and `formatScorecard` prints the exact line
+`No effectiveness claim: no observed trial data.` whenever nothing has been
+observed.
+
+**Protocol checks (D-9).** For a `control` assignment, its observation's
+`reviewRecordedAt` must exist and be at or before `evidenceRevealedAt`
+(independent review before evidence is revealed), else a
+`review-before-reveal` violation. For an assignment of either arm whose
+observation has `releasedAt`, `safetyReviewAt` must exist and be strictly
+before `releasedAt`, else a `safety-before-release` violation. Each violation
+names the issue and the rule; any violation forces `insufficient-data`.
+
+**The seven-day observation window (D-11).** An assignment is observed once
+its `DeliveryAttempt` is settled (`outcome !== 'in-flight'`) and, if it
+merged, `now - mergedAt >= 7 * 86_400_000`. An attempt that never merged
+(`cancelled` or `abandoned`) is observed immediately and keeps its measured
+effort and cost in its arm; it is never dropped. Everything else is `pending`,
+reported separately from `observed.pass`/`observed.fail` and never counted as
+pass or fail.
+
+**Worked example.** The published scorecard is built from a fixed synthetic
+seed (6523) and a fixed candidate set (8 trivial, 6 simple, 6 medium — 20
+total, 10/10 after assignment), so it never changes with the candidate head.
+14 of the 20 assignments have a synthetic `DeliveryAttempt` (one of them
+`cancelled`); the other 6 are left pending on purpose. Running
+`tests/integration/__tests__/factory-pilot.test.ts` with
+`FACTORY_PILOT_HEAD=<candidate sha> FACTORY_PILOT_REPORT=<absolute scratch path>`
+writes this report (slice lines omitted here; see the test for the full 44
+checks, every one `pass` except `rally dashless-ids` and
+`channels slack-machine-handler`, both `pending`):
+
+```
+Head: <candidate sha>
+...
+Observed: 42 pass, 0 fail
+Pending:
+rally dashless-ids
+channels slack-machine-handler
+Decision: insufficient-data
+factory: observed 7, medianReviewMinutes 45, totalCostUsd 13, criticalEscapes 0
+control: observed 7, medianReviewMinutes 45, totalCostUsd 14, criticalEscapes 0
+Pending: MED-4, MED-5, MED-3, MED-2, MED-0, MED-1
+Trial data: synthetic
+No effectiveness claim: no observed trial data.
+```
+
+Because the trial source is `synthetic`, the report always prints
+`Trial data: synthetic` and the no-claim line, whatever the decision would
+otherwise be (D-14): synthetic data never supports an effectiveness claim.
+
+**Limitations.** The pilot runs on synthetic fixtures only; it draws no
+conclusion from real trial data and starts no real 20-issue trial (that is
+future work, outside this harness). Slack has only the connect Worker intake
+and the shared `decodeDelegation`/`readSlackEvent` contract on this head — no
+machine-side handler exists yet, so the `channels` slice's
+`slack-machine-handler` check is reported `pending`, never claimed passed.
+Rally's shared delegation contract accepts only a dashless `FormattedID`
+(for example `US100`); the real `rallyPipelineReady` does not yet accept one
+([PAN-6605](https://github.com/eltmon/overdeck/issues/6605)), so the `rally`
+slice fakes `pipelineReady` and reports the gap as its own `dashless-ids`
+check, `pending` with detail `PAN-6605`, rather than hiding it.
+
+**Disabled behavior.** Each slice's `disabled` checks run the same entry
+point with the capability off (no repositories configured, no Jira tracker,
+a post before the delegation floor, no start capability, no team link, empty
+budget limits, no release verification) and assert the old, single-user
+behavior: nothing is claimed, nothing is launched, and (where applicable)
+nothing is written to the ledger.
+
+**Recovery.** To reproduce the report at a specific candidate head, run:
+
+```bash
+FACTORY_PILOT_HEAD=$(git rev-parse HEAD) \
+FACTORY_PILOT_REPORT=<absolute scratch path> \
+npx vitest run tests/integration/__tests__/factory-pilot.test.ts
+```
+
+and read the file `FACTORY_PILOT_REPORT` names. Without those two
+environment variables the test still runs and still asserts every check, the
+10/10 assignment and the published decision; it just never writes a report
+file.
