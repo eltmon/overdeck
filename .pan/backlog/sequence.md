@@ -1,13 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-16T23:06:05.733764Z · model: claude-opus-5-5 · open: 833_
+_Last sequenced: 2026-12-17T00:41:17.040388Z · model: claude-opus-5-5 · open: 833_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
-| 1 | PAN-6644 | M | high | ok |  |  | Phone marks delivered messages failed with Resend (duplicate-send risk) after channel loss; stall-timer cause unverified. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -838,6 +837,7 @@ _Last sequenced: 2026-12-16T23:06:05.733764Z · model: claude-opus-5-5 · open: 
 | 905 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 909 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
+| 910 | PAN-6644 | M | low | ok |  |  | Fixed by PR #6646 (merged 2026-12-17) and closed out; nothing left to pick up. |
 
 ## Rationale detail
 
@@ -848,10 +848,6 @@ New in-pipeline issue with a live workspace and no prior rank, so it is pinned a
 ### PAN-6505 (rank 1)
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
-
-### PAN-6644 (rank 1)
-
-New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; a false failure that invites duplicate sends on the phone app, with concrete expected behavior and an unverified stall-timer hypothesis.
 
 ### PAN-5566 (rank 7)
 
@@ -1161,6 +1157,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 
 Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
 
+### PAN-6094 (rank 19)
+
+New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1168,7 +1168,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-16T23:06:05.733764Z",
+  "generatedAt": "2026-12-17T00:41:17.040388Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 833,
@@ -1199,19 +1199,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
-    },
-    {
-      "issue": "PAN-6644",
-      "rank": 1,
-      "size": "M",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Phone marks delivered messages failed with Resend (duplicate-send risk) after channel loss; stall-timer cause unverified.",
-      "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; a false failure that invites duplicate sends on the phone app, with concrete expected behavior and an unverified stall-timer hypothesis.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-5566",
@@ -11735,6 +11722,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work.",
       "rationale": "Kept at rank 909 and dependency on PAN-6448 cleared: PR #6454 merged to main (b382fbe8f1a) with the fix and a covering test, so this issue only needs closing.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6644",
+      "rank": 910,
+      "size": "M",
+      "importance": "low",
+      "score": 5,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Fixed by PR #6646 (merged 2026-12-17) and closed out; nothing left to pick up.",
+      "rationale": "Moved from the in-pipeline pin to the bottom: PR #6646 merged and the issue was closed out after this manifest snapshot, so it no longer needs a slot.",
       "gate": "auto",
       "planning": "auto"
     }
