@@ -16,6 +16,14 @@ interface EchoState {
 
 const normalizeWs = (text: string) => text.replace(/\s+/g, ' ').trim();
 
+/** PAN-6644: the bubble's clock (the phone) and the transcript's (the machine) can disagree; Claude Code also back-dates queued_command records. */
+export const ECHO_CLOCK_SKEW_MS = 60_000;
+
+/** True when the record is not older than the send, allowing ECHO_CLOCK_SKEW_MS of clock disagreement. */
+function recordNotBeforeSend(recordAt: string, sentAt: string): boolean {
+  return Date.parse(recordAt) >= Date.parse(sentAt) - ECHO_CLOCK_SKEW_MS;
+}
+
 const ATTACHMENT_REF = /@(\/\S+)/g;
 
 /**
@@ -63,7 +71,7 @@ export function reconcileComposerEchoes<T extends EchoState>(
       if (baseline.has(message.id)) return false;
       if (normalizeWs(message.text) !== normalizeWs(local.text)) return false;
       // Text alone cannot distinguish an older same-text turn loaded later.
-      return Date.parse(message.createdAt) >= Date.parse(local.createdAt);
+      return recordNotBeforeSend(message.createdAt, local.createdAt);
     });
     if (echo) {
       used.add(echo.id);
@@ -88,7 +96,7 @@ export function reconcileComposerEchoes<T extends EchoState>(
       const candidateText = normalizeWs(message.text);
       const available = remaining.filter((entry) => !joinedMatchedIds.has(entry.id));
       for (let start = 0; start < available.length; start += 1) {
-        if (Date.parse(message.createdAt) < Date.parse(available[start]!.createdAt)) continue;
+        if (!recordNotBeforeSend(message.createdAt, available[start]!.createdAt)) continue;
         for (let end = start + 2; end <= available.length; end += 1) {
           const run = available.slice(start, end);
           const runTexts = run.map((entry) => normalizeWs(entry.text));
@@ -123,7 +131,7 @@ export function reconcileComposerEchoes<T extends EchoState>(
         if (baseline.has(message.id)) return false;
         if (used.has(message.id) && !claimedByContainment.has(message.id)) return false;
         if (message.clientMessageId && local.clientMessageId) return false;
-        if (Date.parse(message.createdAt) < Date.parse(local.createdAt)) return false;
+        if (!recordNotBeforeSend(message.createdAt, local.createdAt)) return false;
         return normalizeWs(message.text).includes(localNorm) || containsRewrittenAttachments(message.text, local.text);
       });
       if (!hit) continue;
@@ -143,7 +151,7 @@ export function reconcileComposerEchoes<T extends EchoState>(
     if (local.deliveryState === 'subagent') return local;
     const hit = humanInputs.find(({ input }) =>
       !used.has(input.id)
-      && Date.parse(input.createdAt) >= Date.parse(local.createdAt)
+      && recordNotBeforeSend(input.createdAt, local.createdAt)
       && normalizeWs(input.text).includes(normalizeWs(local.text)));
     if (!hit) return local;
     used.add(hit.input.id);

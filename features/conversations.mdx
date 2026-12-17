@@ -301,6 +301,10 @@ Messages you send go out one at a time, in order. While a message reads **Sendin
 
 Messages sent to an agent's own session (not a conversation) can be cancelled only before they start sending.
 
+### When the connection drops
+
+A message that has already been accepted shows **Sent · connection lost, delivery unknown** instead of **Sent · waiting for transcript** while your connection to the machine is down, and its **Send now** button disappears too, since there is nothing it could do offline. The message is never marked failed while the connection is down: Overdeck cannot tell a delivery failure apart from a display delay with no connection to check against, so it waits instead of guessing. The label clears by itself once the connection comes back — the dashboard re-reads the transcript right away rather than waiting for the usual check — and if the message was there all along it disappears from the outbox with nothing further for you to do.
+
 ## Edit from here
 
 Every message you sent from the dashboard has a pencil button, **Edit from here**, next to its time. Use it to try a message again with different wording, or to undo a direction you no longer want. The conversation is rewound to just before that message: the agent's own memory, the transcript Overdeck follows, and the timeline all end there. Your message's text goes back to the composer, after anything you had already typed, and its attachments are added again as new uploads.

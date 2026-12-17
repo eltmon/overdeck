@@ -242,8 +242,12 @@ state `connecting` at once, before it awaits the account token, so `off` means o
 "no account token". A dial waits 10 s, then reports "Not connected to overdeck.ai." only once a
 connection attempt has actually failed (re-checked on every later state notification), or 30 s
 regardless (`DIRECTORY_WAIT_MS`, `DIRECTORY_MAX_WAIT_MS`; PAN-6156 D-8). The shell's failure text
-over the machine view clears on the next dial that succeeds; before PAN-5018 one failed dial kept
-its text on screen while later dials worked.
+clears on the next dial that succeeds; before PAN-5018 one failed dial kept its text on screen
+while later dials worked. The text renders in flow above the machine view's screen content
+(`MachineView`'s `notice` prop, through `MobileApp`'s `connectionNotice` slot) rather than as a
+fixed overlay, and only while `useConnectionPhase()` (`src/dashboard/frontend/src/lib/
+connectionState.ts`) is not `'live'` — once the connection phase reports live, the banner is
+gone even if the last dial error is still the latest one recorded (PAN-6644).
 
 ### Phone diagnostics (PAN-6156)
 

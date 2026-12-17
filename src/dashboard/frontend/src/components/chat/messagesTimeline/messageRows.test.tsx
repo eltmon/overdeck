@@ -11,6 +11,7 @@ import { WorkLogGroup } from './workLogRows';
 import type { ChatMessage, SubagentSummary, WorkLogEntry } from '../chat-types';
 import { addCitation, consumeCitations, resetCitationStore } from '../../../lib/composerCitations.js';
 import { useEditFromHereStore } from '../../../lib/conversationRewind';
+import { useConnectionState } from '../../../lib/connectionState';
 
 // ChatMarkdown pulls in the syntax-highlight chain; the gate asserts budget
 // behavior, not markdown fidelity.
@@ -33,6 +34,12 @@ vi.mock('./TurnChangesCard', () => ({
 function paragraphs(n: number, prefix = 'Paragraph'): string {
   return Array.from({ length: n }, (_, i) => `${prefix} ${i + 1} — the agent explains at length.`).join('\n\n');
 }
+
+// PAN-6644: the store defaults to phase 'delayed' (streamLive: false); every
+// row test here renders UserMessageRow expecting the live-phase labels.
+beforeEach(() => {
+  useConnectionState.setState({ serverReachable: true, streamLive: true, restarting: false, sessionAuthFailed: false });
+});
 
 describe('C-VERB gate: turns render in full (collapse rejected by operator)', () => {
   it('renders a 10-paragraph turn completely, with no budget toggle', () => {
@@ -378,6 +385,49 @@ describe('Send now link on the queued bubble (PAN-5353)', () => {
 
     await act(async () => { resolveSend(); await Promise.resolve(); });
     expect(screen.getByRole('button', { name: 'Send queued messages now' })).toHaveTextContent('Send now');
+  });
+
+  it('keeps Send now disabled across a disconnect and reconnect while the first request is still in flight (CodeRabbit PAN-6644 thread 4954936926)', async () => {
+    let resolveSend!: () => void;
+    sendNowQueued.mockImplementation(() => new Promise((resolve) => { resolveSend = () => resolve(undefined); }));
+    render(<UserMessageRow message={acknowledged()} sendNowConversationName="c1" />);
+
+    fireEvent.click(sendNowButton()!);
+    expect(sendNowQueued).toHaveBeenCalledTimes(1);
+
+    // The button unmounts while disconnected (connectionPhase !== 'live').
+    act(() => { useConnectionState.setState({ serverReachable: true, streamLive: false, restarting: false, sessionAuthFailed: false }); });
+    expect(sendNowButton()).toBeNull();
+
+    // It remounts on reconnect; the row kept `running` true, so it stays disabled.
+    act(() => { useConnectionState.setState({ serverReachable: true, streamLive: true, restarting: false, sessionAuthFailed: false }); });
+    const remounted = sendNowButton()!;
+    expect(remounted).toHaveTextContent('Sending now…');
+    expect(remounted).toBeDisabled();
+    fireEvent.click(remounted);
+    expect(sendNowQueued).toHaveBeenCalledTimes(1);
+
+    await act(async () => { resolveSend(); await Promise.resolve(); });
+    expect(screen.getByRole('button', { name: 'Send queued messages now' })).toHaveTextContent('Send now');
+  });
+});
+
+describe('Accepted bubble connection-lost label (PAN-6644)', () => {
+  const acknowledged: ChatMessage = {
+    id: 'optimistic-c1', role: 'user', text: 'hello', createdAt: '2026-11-13T12:00:00.000Z', acknowledged: true,
+  };
+
+  it('renders "Sent · connection lost, delivery unknown" and no Send now button while disconnected', () => {
+    useConnectionState.setState({ serverReachable: true, streamLive: false, restarting: false, sessionAuthFailed: false });
+    render(<UserMessageRow message={acknowledged} sendNowConversationName="c1" />);
+    expect(screen.getByText('Sent · connection lost, delivery unknown')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send queued messages now' })).toBeNull();
+  });
+
+  it('renders "Sent · waiting for transcript" while connected', () => {
+    useConnectionState.setState({ serverReachable: true, streamLive: true, restarting: false, sessionAuthFailed: false });
+    render(<UserMessageRow message={acknowledged} />);
+    expect(screen.getByText('Sent · waiting for transcript')).toBeInTheDocument();
   });
 });
 

@@ -148,8 +148,10 @@ const TABS: ReadonlyArray<{ tab: MobileTab; label: string; icon: LucideIcon }> =
  * `headerSlot`: in the phone app (PAN-4837 D-9) the header renders it in place
  * of the Settings button (PAN-5208 D-7); the PWA ignores it.
  * `capabilities`: the phone app's machine label and native functions (PAN-6051 D-13); the PWA passes none.
+ * `connectionNotice`: an in-flow banner rendered above the scroll area regardless
+ * of `fullScreen` (PAN-6644 WI-7); the phone app's shell passes its dial-error notice.
  */
-export default function MobileApp({ headerSlot, capabilities }: { headerSlot?: ReactNode; capabilities?: PhoneCapabilities } = {}) {
+export default function MobileApp({ headerSlot, capabilities, connectionNotice }: { headerSlot?: ReactNode; capabilities?: PhoneCapabilities; connectionNotice?: ReactNode } = {}) {
   const native = isNativeShell();
   const route = useMobileRoute();
   const sessionAuthFailed = useConnectionState((s) => s.sessionAuthFailed);
@@ -227,6 +229,12 @@ export default function MobileApp({ headerSlot, capabilities }: { headerSlot?: R
             />
           )}
           {!native && !fullScreen && <MobileHintsBanner prompt={installPrompt} />}
+          {/* PAN-6644 review fix: on a full-screen route MobileScreenHeader does not
+              render, so the notice is the first in-flow child and needs its own
+              top safe-area padding; the non-full-screen header already pads it. */}
+          {connectionNotice ? (
+            <div className={fullScreen ? 'pt-[env(safe-area-inset-top)]' : undefined}>{connectionNotice}</div>
+          ) : null}
           {/* D-14: the watermark sits behind the scroller; main stays the scroll container (MobileNeedsYou scrolls via closest('main')). */}
           <div className="relative min-h-0 flex-1">
             {!fullScreen && <LogoWatermark />}

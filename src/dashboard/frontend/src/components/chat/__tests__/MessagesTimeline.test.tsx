@@ -94,6 +94,12 @@ function makeMessage(id: string, role: ChatMessage['role'], offsetMs: number, te
 }
 
 describe('MessagesTimeline — search', () => {
+  // PAN-6644: the store defaults to phase 'delayed' (streamLive: false); these
+  // tests render UserMessageRow expecting the live-phase labels.
+  beforeEach(() => {
+    useConnectionState.setState({ serverReachable: true, streamLive: true, restarting: false, sessionAuthFailed: false });
+  });
+
   it('clears the Sending indicator for acknowledged optimistic messages', () => {
     render(
       <MessagesTimeline
