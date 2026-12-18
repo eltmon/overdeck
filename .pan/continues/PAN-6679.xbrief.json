@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6679",
   "created": "2026-12-18T17:37:26.299Z",
-  "updated": "2026-12-18T17:51:29.741Z",
+  "updated": "2026-12-18T17:51:35.757Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "workflow-retry.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T17:51:29.740Z"
+    },
+    "workflow-stamp-verify": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6679",
+      "claimedAt": "2026-12-18T17:51:35.757Z"
     }
   }
 }
