@@ -231,7 +231,7 @@ export function attachGestures(ctx: PlayerContext): () => void {
 
   const onFocusOut = (event: FocusEvent): void => {
     const next = event.relatedTarget;
-    if (!(next instanceof Node && dom.root.contains(next))) setEngaged(false);
+    if (!(view && next instanceof view.Node && dom.root.contains(next))) setEngaged(false);
   };
 
   syncTouchAction();
