@@ -78,10 +78,11 @@ roles:
         model: claude-opus-5-5
 
 # Permission mode for spawned Claude Code agents.
-# 'auto' (default) — Claude Code's classifier blocks destructive ops
-# 'bypass'         — legacy --dangerously-skip-permissions behavior
-# See the "Permission Mode" section for details and the required
-# ~/.claude/settings.json prereq when using auto.
+# 'auto' (default) — --permission-mode default; Overdeck's auto-approve hook
+#                    approves every tool call in sessions Overdeck launches
+# 'bypass'         — --permission-mode bypassPermissions
+# See the "Permission Mode" section for details and the auto-approve hook
+# prereq when using auto.
 claude:
   permissionMode: auto
 ```
@@ -164,8 +165,10 @@ permission flags to `claude`. Overdeck ships with two modes for those flags:
 
 | Mode | Flags passed | Behavior |
 |------|--------------|----------|
-| `auto` (**default for new installations**, PAN-5151) | `--permission-mode default` | Claude Code prompts as usual; Overdeck's own PreToolUse auto-approve hook approves safe tool calls and **blocks destructive ones** — force pushes, exfiltration, `rm -rf`, writes outside the workspace, etc. |
+| `auto` (**default for new installations**, PAN-5151) | `--permission-mode default` | Claude Code keeps its normal gating. Overdeck's PreToolUse auto-approve hook approves every tool call except `AskUserQuestion` in sessions Overdeck launches (agent ids starting `agent-`, `planning-`, `flywheel-`, `strike-`, `inspect-`, `sequencer-` or `conv-`). It does not inspect or block commands. A `claude` session you start yourself keeps Claude Code's normal prompts. |
 | `bypass` | `--permission-mode bypassPermissions` | Every tool call auto-approved, no gating. Use when you genuinely want zero gating, or when an agent runs against a backend that has no Overdeck hooks (remote Fly agents require this — see Caveats). |
+
+Neither mode is a sandbox. The guardrails that stop specific mistakes (the agent git and gh shims, workspace deny rules, the tmux guard and primary-checkout refusals) apply under both modes; see [Permissions and agent guardrails](../configuration/permissions.mdx).
 
 ### Prereq for `auto` mode
 
@@ -191,7 +194,7 @@ claude:
 A per-project `.pan.yaml` (or `.overdeck.yaml`) cannot set this key; Overdeck ignores it
 there.
 
-**2. Override per-invocation with `--yolo` or `PAN_YOLO`:**
+**3. Override per-invocation with `--yolo` or `PAN_YOLO`:**
 
 ```bash
 pan up                     # uses config (default: auto)
@@ -241,9 +244,11 @@ opt an existing installation into `auto`.
 
 ### When to switch to `bypass`
 
-- Doing intentionally destructive automation (data migration, bulk file rewrites, etc.) where the hook's gating is just adding latency
-- An agent runs against a backend with no Overdeck hooks (e.g. a remote Fly agent)
-- You want zero gating and accept the risk
+For sessions Overdeck launches, Auto and Bypass both run without stopping for routine approval, so the choice rarely changes what an agent may do. Choose Bypass when:
+
+- An agent runs on a backend with no Overdeck hooks. Remote Fly agents require it; a remote launch under `auto` is refused.
+- The auto-approve hook cannot be registered (it needs `jq`), so every local launch under `auto` is refused.
+- An Overdeck-launched session has no recognized agent id and would otherwise stop at Claude Code's prompts.
 
 ---
 
