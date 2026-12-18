@@ -4,17 +4,17 @@
     "created": "2026-12-18T19:38:33Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6341: pan done contract gates miss the dashboard route guards and the hook bundle check, which caught most browser PRs only in CI",
-    "updated": "2026-12-18T19:43:10.890Z"
+    "updated": "2026-12-18T19:43:32.066Z"
   },
   "plan": {
     "id": "pan-6341",
     "title": "pan done contract gates miss the dashboard route guards and the hook bundle check, which caught most browser PRs only in CI",
-    "status": "proposed",
+    "status": "running",
     "uid": "c692c750-513d-421f-b2ff-14e85d13ba2a",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T19:38:33Z",
-    "updated": "2026-12-18T19:43:10.890Z",
+    "updated": "2026-12-18T19:43:32.066Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6341",
@@ -255,5 +255,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
