@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6670",
   "created": "2026-12-18T16:11:52.875Z",
-  "updated": "2026-12-18T16:14:46.373Z",
+  "updated": "2026-12-18T16:14:52.390Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "composer-height-store.ac5": {
       "status": "completed",
       "doneAt": "2026-12-18T16:14:46.372Z"
+    },
+    "composer-resize-frame": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6670",
+      "claimedAt": "2026-12-18T16:14:52.390Z"
     }
   }
 }
