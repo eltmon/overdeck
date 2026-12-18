@@ -4,17 +4,17 @@
     "created": "2026-12-18T14:19:21Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-4887: Phone app: reach linked machines through the paired machine (fleet Needs-you, linked-conversation proxy, /ws/linked)",
-    "updated": "2026-12-18T14:21:37.516Z"
+    "updated": "2026-12-18T14:22:02.715Z"
   },
   "plan": {
     "id": "pan-4887",
     "title": "Phone app: reach linked machines through the paired machine (fleet Needs-you, linked-conversation proxy, /ws/linked)",
-    "status": "proposed",
+    "status": "running",
     "uid": "c5462a0d-252c-42c3-b613-8dab4117bc7f",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T14:19:21Z",
-    "updated": "2026-12-18T14:21:37.516Z",
+    "updated": "2026-12-18T14:22:02.715Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/4887",
@@ -518,5 +518,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
