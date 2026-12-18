@@ -94,7 +94,7 @@ From a bundler, import it instead: `import { mount } from '@overdeck/timelapse';
 | `setSpeed(x)` | Set the speed multiplier. |
 | `focus(path)` | Zoom to a directory's subtree; `focus(null)` returns to the whole tree. |
 | `setColorBy(key)` | Recolor by `'extension'`, `'author'` or an attribute key. A legend appears for anything but `'extension'`. |
-| `appendEvents(events)` | Add events (live history). If the player stopped at the end by playing, it resumes into the new events. |
+| `appendEvents(events, attributes?)` | Add events (live history) and, optionally, the attribute values of their commits. If the player stopped at the end by playing, it resumes into the new events. |
 | `destroy()` | Stop and remove the player from the element. |
 | `getStats()` | `{ frames, elapsedMs, p95FrameMs, playing, t, endT }`; frames and time count only while playing, since the last seek. |
 | `getLegend()` | `[{ label, color, count }]` for the current `colorBy`: the top 12 plus "Other". |

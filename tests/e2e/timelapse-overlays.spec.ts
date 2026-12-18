@@ -90,4 +90,34 @@ describe('timelapse host overlays (PAN-6668 WI-12)', { timeout: 60_000 }, () => 
     await page.waitForFunction((end) => (window as any).controller.getStats().t > end, oldEnd);
     await page.close();
   });
+
+  // PAN-6669 D14: a live commit carries its attribute values, so it colors by them.
+  it('colors appended events by the attribute values passed with them', async () => {
+    const page = await mounted({ colorBy: 'agent' });
+    const labels = await page.evaluate(() => {
+      const w = window as unknown as Record<string, any>;
+      const end = w.controller.getStats().endT;
+      w.controller.appendEvents([{ t: end + 86_400, path: 'live/new.ts', action: 'A', commit: 'c2' }], { c2: { agent: 'beta' } });
+      w.controller.seek(w.controller.getStats().endT);
+      return w.controller.getLegend().map((entry: { label: string }) => entry.label);
+    });
+    expect(labels).toContain('beta');
+    await page.close();
+  });
+
+  it('rejects a non-string attribute value with TimelapseDataError', async () => {
+    const page = await mounted();
+    const error = await page.evaluate(() => {
+      const w = window as unknown as Record<string, any>;
+      const end = w.controller.getStats().endT;
+      try {
+        w.controller.appendEvents([{ t: end + 86_400, path: 'live/bad.ts', action: 'A', commit: 'c3' }], { c3: { agent: 7 } });
+        return null;
+      } catch (caught) {
+        return { name: (caught as Error).name, isDataError: caught instanceof w.OverdeckTimelapse.TimelapseDataError };
+      }
+    });
+    expect(error).toEqual({ name: 'TimelapseDataError', isDataError: true });
+    await page.close();
+  });
 });
