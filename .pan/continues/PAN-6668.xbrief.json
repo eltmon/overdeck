@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6668",
   "created": "2026-12-18T16:14:03.974Z",
-  "updated": "2026-12-18T16:31:32.794Z",
+  "updated": "2026-12-18T16:32:02.185Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "build-data.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T16:31:32.793Z"
+    },
+    "timeline": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6668",
+      "claimedAt": "2026-12-18T16:32:02.185Z"
     }
   }
 }
