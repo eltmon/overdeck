@@ -4,17 +4,17 @@
     "created": "2026-12-18T22:14:21Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5864: Stack restore poll restarts workspace stacks for planning agents, fighting idle-stop and exhausting memory",
-    "updated": "2026-12-18T22:24:09.054Z"
+    "updated": "2026-12-18T22:24:36.832Z"
   },
   "plan": {
     "id": "pan-5864",
     "title": "Stack restore poll restarts workspace stacks for planning agents, fighting idle-stop and exhausting memory",
-    "status": "proposed",
+    "status": "running",
     "uid": "d0927c82-ab11-4568-bf60-7ce6f1b1d4a4",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T22:14:21Z",
-    "updated": "2026-12-18T22:24:09.054Z",
+    "updated": "2026-12-18T22:24:36.832Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5864",
@@ -275,5 +275,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
