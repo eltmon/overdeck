@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'fs'
+import { mkdtempSync, writeFileSync, appendFileSync, rmSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import { fileURLToPath } from 'url'
@@ -48,6 +48,8 @@ interface JsonlLine {
   isMeta?: boolean
   isCompactSummary?: boolean
   message?: { role?: string; content?: unknown }
+  subtype?: string
+  attachment?: unknown
 }
 
 function writeJsonlSession(filename: string, lines: JsonlLine[]): string {
@@ -420,5 +422,87 @@ describe('agent-enrichment scan — plan mode + missing files', () => {
     ].join('\n'), 'utf-8')
     const result = await getPendingQuestions(path)
     expect(result).toHaveLength(1)
+  })
+})
+
+describe('getPendingQuestions — PAN-5048 evidence transcript shape', () => {
+  // Mirrors the real transcript shape from the PAN-5048 investigation: a
+  // hook-denied AskUserQuestion followed by the bookkeeping records Claude
+  // Code writes after the restated question, none of which count as an
+  // operator answer.
+  function deniedAuq(toolId: string, promptText: string): JsonlLine[] {
+    const denyReason = extractHookDenyReason()
+    return [
+      { timestamp: '2026-05-26T01:00:00Z', type: 'user', origin: { kind: 'human' }, message: { role: 'user', content: promptText } },
+      { timestamp: '2026-05-26T01:00:01Z', type: 'assistant', message: { content: [askToolUse(toolId, ['Oak', 'Pine'])] } },
+      { timestamp: '2026-05-26T01:00:02Z', type: 'attachment', attachment: { type: 'hook_success', hookName: 'PreToolUse:AskUserQuestion' } },
+      { timestamp: '2026-05-26T01:00:02Z', type: 'attachment', attachment: { type: 'hook_additional_context', content: ['Restate the following…'] } },
+      { timestamp: '2026-05-26T01:00:03Z', type: 'user', message: { content: [toolResult(toolId, { content: `PreToolUse:AskUserQuestion hook error: ${denyReason}`, is_error: true })] } },
+      { timestamp: '2026-05-26T01:00:04Z', type: 'assistant', message: { content: [{ type: 'text', text: 'Which tree should we plant? 1. Oak 2. Pine' }] } },
+    ]
+  }
+
+  function bookkeepingRecords(): JsonlLine[] {
+    return [
+      { timestamp: '2026-05-26T01:00:05Z', type: 'system', subtype: 'stop_hook_summary' },
+      { timestamp: '2026-05-26T01:00:06Z', type: 'system', subtype: 'turn_duration', isMeta: false },
+      { timestamp: '2026-05-26T01:00:07Z', type: 'last-prompt' },
+      { timestamp: '2026-05-26T01:00:08Z', type: 'ai-title' },
+      { timestamp: '2026-05-26T01:00:09Z', type: 'mode' },
+      { timestamp: '2026-05-26T01:00:10Z', type: 'permission-mode' },
+      { timestamp: '2026-05-26T01:00:11Z', type: 'atis-latch' },
+      { timestamp: '2026-05-26T01:00:12Z', type: 'file-history-snapshot' },
+      { timestamp: '2026-05-26T01:00:13Z', type: 'cost-state' },
+    ]
+  }
+
+  function humanAnswer(toolId: string): JsonlLine {
+    return {
+      timestamp: '2026-05-26T01:00:20Z',
+      type: 'user',
+      origin: { kind: 'human' },
+      message: { role: 'user', content: `Operator answered the pending question: ${toolId} A: Oak` },
+    }
+  }
+
+  it('KEEPS a hook-denied AUQ pending through the Stop-hook and bookkeeping records Claude Code writes after it', async () => {
+    const path = writeJsonlSession('evidence-shape.jsonl', [
+      ...deniedAuq('toolu_5048a', 'Call AskUserQuestion once about which tree to plant.'),
+      ...bookkeepingRecords(),
+    ])
+    const result = await getPendingQuestions(path)
+    expect(result).toHaveLength(1)
+    expect(result[0].toolId).toBe('toolu_5048a')
+  })
+
+  it('KEEPS it pending when the transcript grows between two scans', async () => {
+    const path = writeJsonlSession('evidence-shape-grow.jsonl', deniedAuq('toolu_5048a', 'Call AskUserQuestion once about which tree to plant.'))
+    const first = await getPendingQuestions(path)
+    expect(first.map((r) => r.toolId)).toEqual(['toolu_5048a'])
+
+    appendFileSync(path, `\n${bookkeepingRecords().map((l) => JSON.stringify(l)).join('\n')}`)
+    const second = await getPendingQuestions(path)
+    expect(second.map((r) => r.toolId)).toEqual(['toolu_5048a'])
+  })
+
+  it('KEEPS a second question pending after a first one was answered by a human turn', async () => {
+    const path = writeJsonlSession('evidence-shape-second.jsonl', [
+      ...deniedAuq('toolu_5048a', 'Call AskUserQuestion once about which tree to plant.'),
+      humanAnswer('toolu_5048a'),
+      ...deniedAuq('toolu_5048b', 'Call AskUserQuestion once about which fruit to grow.'),
+      ...bookkeepingRecords(),
+    ])
+    const result = await getPendingQuestions(path)
+    expect(result.map((r) => r.toolId)).toEqual(['toolu_5048b'])
+  })
+
+  it('RESOLVES it when the human answer follows', async () => {
+    const path = writeJsonlSession('evidence-shape-resolve.jsonl', [
+      ...deniedAuq('toolu_5048a', 'Call AskUserQuestion once about which tree to plant.'),
+      ...bookkeepingRecords(),
+      humanAnswer('toolu_5048a'),
+    ])
+    const result = await getPendingQuestions(path)
+    expect(result).toEqual([])
   })
 })
