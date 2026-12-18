@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6650",
   "created": "2026-12-18T14:45:39.250Z",
-  "updated": "2026-12-18T15:35:01.494Z",
+  "updated": "2026-12-18T15:39:39.250Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,9 +132,22 @@
       "doneAt": "2026-12-18T15:34:55.807Z"
     },
     "chrome-integration": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6650",
-      "claimedAt": "2026-12-18T15:35:01.494Z"
+      "claimedAt": "2026-12-18T15:35:01.494Z",
+      "doneAt": "2026-12-18T15:39:39.250Z"
+    },
+    "chrome-integration.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:39:39.250Z"
+    },
+    "chrome-integration.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:39:39.250Z"
+    },
+    "chrome-integration.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:39:39.250Z"
     }
   }
 }
