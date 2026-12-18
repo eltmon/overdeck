@@ -11,6 +11,7 @@ import {
   panesNeedStack,
   rankCandidates,
   reclaimableContainers,
+  STACK_TURN_ROLES,
   type TurnState,
 } from '../stack-reclaim.js';
 
@@ -92,6 +93,35 @@ describe('panesNeedStack (PAN-5623)', () => {
     expect(panesNeedStack([pane({ agentId: 'a' })], at('in-turn'))).toBe(true);
     expect(panesNeedStack([pane({ agentId: 'a', state: 'working' })], at('boundary'))).toBe(true);
     expect(panesNeedStack([pane({ agentId: 'a' })], at('boundary'))).toBe(false);
+  });
+});
+
+describe('panesNeedStack roles (PAN-5864)', () => {
+  it.each(['work', 'strike', 'test', 'uat'] as const)(
+    'fires for a %s pane that is working at a boundary or idle but in-turn (wi1-turn-role-allowlist.ac1)',
+    (role) => {
+      expect(panesNeedStack([pane({ role, agentId: 'a', state: 'working' })], at('boundary'))).toBe(true);
+      expect(panesNeedStack([pane({ role, agentId: 'a' })], at('in-turn'))).toBe(true);
+    },
+  );
+
+  it('ignores a working, in-turn pane with role plan, review, worker or conversation, and a role-less planning pane (wi1-turn-role-allowlist.ac2)', () => {
+    for (const role of ['plan', 'review', 'worker', 'conversation'] as const) {
+      expect(panesNeedStack([pane({ role, agentId: 'a', state: 'working' })], at('in-turn'))).toBe(false);
+    }
+    expect(panesNeedStack([pane({ role: undefined, agentId: 'planning-min-1144', state: 'working' })], at('in-turn'))).toBe(false);
+  });
+
+  it('returns false for a plan+work pair until the work pane fires (wi1-turn-role-allowlist.ac3)', () => {
+    const idleAtBoundary = [pane({ role: 'plan', agentId: 'p', state: 'working' }), pane({ role: 'work', agentId: 'a' })];
+    expect(panesNeedStack(idleAtBoundary, at('boundary'))).toBe(false);
+
+    const withWorkingWork = [...idleAtBoundary, pane({ role: 'work', agentId: 'b', state: 'working' })];
+    expect(panesNeedStack(withWorkingWork, at('boundary'))).toBe(true);
+  });
+
+  it('exports STACK_TURN_ROLES as exactly work, strike, test and uat (wi1-turn-role-allowlist.ac4)', () => {
+    expect(STACK_TURN_ROLES).toEqual(new Set(['work', 'strike', 'test', 'uat']));
   });
 });
 
