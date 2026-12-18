@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6497",
   "created": "2026-12-18T14:40:07.003Z",
-  "updated": "2026-12-18T14:54:10.159Z",
+  "updated": "2026-12-18T14:54:16.097Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "route-no-import-backfill.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T14:54:10.159Z"
+    },
+    "unquarantine": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6497",
+      "claimedAt": "2026-12-18T14:54:16.097Z"
     }
   }
 }
