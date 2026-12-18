@@ -33,6 +33,21 @@ async function mounted(): Promise<Page> {
   return page;
 }
 
+/** Mounts the player into a host div of the given CSS pixel width (controls-wrap: FR-4). */
+async function mountedAtWidth(width: number): Promise<Page> {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await page.goto(harness.url);
+  await page.evaluate((hostWidth) => {
+    const app = document.getElementById('app')!;
+    app.style.width = `${hostWidth}px`;
+    app.style.height = '400px';
+    const w = window as unknown as Record<string, any>;
+    w.controller = w.OverdeckTimelapse.mount(app, w.fixture, { autoplay: false, debug: true });
+    w.controller.seek(w.controller.getStats().endT);
+  }, width);
+  return page;
+}
+
 /**
  * Mounts the top page's OverdeckTimelapse into a same-origin iframe's own
  * document, so the player's elements belong to a different realm than the
@@ -163,6 +178,35 @@ describe('timelapse controls (PAN-6668 WI-9)', { timeout: 60_000 }, () => {
       scale0,
     );
     expect(await page.evaluate(() => (window as any).iframeController.getStats().playing)).toBe(false);
+    await page.close();
+  });
+
+  it('wraps the control bar onto a second row in a narrow player (PAN-6686 controls-wrap)', async () => {
+    const page = await mountedAtWidth(360);
+    const playerBox = await page.locator('.tl-player').boundingBox();
+    const resetBox = await page.getByRole('button', { name: 'Reset view' }).boundingBox();
+    const playBox = await page.getByRole('button', { name: 'Play' }).boundingBox();
+    if (!playerBox || !resetBox || !playBox) throw new Error('missing bounding box');
+    for (const label of ['Play', 'Speed 0.5x', 'Speed 1x', 'Speed 2x', 'Speed 4x', 'Zoom in', 'Zoom out', 'Reset view']) {
+      const box = await page.getByRole('button', { name: label }).boundingBox();
+      if (!box) throw new Error(`missing bounding box for ${label}`);
+      expect(box.x + box.width).toBeLessThanOrEqual(playerBox.x + playerBox.width + 0.5);
+    }
+    const focusBox = await page.getByRole('combobox', { name: 'Focus directory' }).boundingBox();
+    if (!focusBox) throw new Error('missing bounding box for Focus directory');
+    expect(focusBox.x + focusBox.width).toBeLessThanOrEqual(playerBox.x + playerBox.width + 0.5);
+    expect(resetBox.y).toBeGreaterThan(playBox.y);
+    await page.close();
+  });
+
+  it('keeps the control bar on one row in a wide player (PAN-6686 controls-wrap)', async () => {
+    const page = await mountedAtWidth(1200);
+    const playBox = await page.getByRole('button', { name: 'Play' }).boundingBox();
+    const resetBox = await page.getByRole('button', { name: 'Reset view' }).boundingBox();
+    const focusBox = await page.getByRole('combobox', { name: 'Focus directory' }).boundingBox();
+    if (!playBox || !resetBox || !focusBox) throw new Error('missing bounding box');
+    expect(Math.abs(resetBox.y - playBox.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(focusBox.y - playBox.y)).toBeLessThanOrEqual(1);
     await page.close();
   });
 });
