@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4887",
   "created": "2026-12-18T14:22:15.863Z",
-  "updated": "2026-12-18T14:22:15.864Z",
+  "updated": "2026-12-18T14:28:27.831Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "fleet-needs-you-phone": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-4887",
-      "claimedAt": "2026-12-18T14:22:15.863Z"
+      "claimedAt": "2026-12-18T14:22:15.863Z",
+      "doneAt": "2026-12-18T14:28:27.830Z"
+    },
+    "fleet-needs-you-phone.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:28:27.830Z"
+    },
+    "fleet-needs-you-phone.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:28:27.830Z"
+    },
+    "fleet-needs-you-phone.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:28:27.830Z"
+    },
+    "fleet-needs-you-phone.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:28:27.830Z"
     }
   }
 }
