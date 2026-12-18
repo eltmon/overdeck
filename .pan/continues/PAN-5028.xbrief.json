@@ -1,0 +1,53 @@
+{
+  "version": "1",
+  "issueId": "PAN-5028",
+  "created": "2026-12-18T18:17:17.675Z",
+  "updated": "2026-12-18T18:27:56.063Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "seam-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5028",
+      "claimedAt": "2026-12-18T18:17:17.675Z",
+      "doneAt": "2026-12-18T18:26:57.805Z"
+    },
+    "seam-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T18:26:57.805Z"
+    },
+    "seam-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T18:26:57.805Z"
+    },
+    "seam-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T18:26:57.805Z"
+    },
+    "seam-test.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T18:26:57.805Z"
+    },
+    "seam-test.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T18:26:57.805Z"
+    },
+    "docs-mcp-row": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5028",
+      "claimedAt": "2026-12-18T18:27:02.424Z",
+      "doneAt": "2026-12-18T18:27:56.063Z"
+    },
+    "docs-mcp-row.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T18:27:56.063Z"
+    },
+    "docs-mcp-row.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T18:27:56.063Z"
+    }
+  }
+}
