@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6688",
   "created": "2026-12-18T19:32:24.191Z",
-  "updated": "2026-12-18T20:43:00.411Z",
+  "updated": "2026-12-18T20:44:33.206Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -214,6 +214,26 @@
     "uat-evidence.ac5": {
       "status": "completed",
       "doneAt": "2026-12-18T20:43:00.410Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:44:33.206Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:44:33.206Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:44:33.206Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:44:33.206Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:44:33.206Z"
     }
   }
 }
