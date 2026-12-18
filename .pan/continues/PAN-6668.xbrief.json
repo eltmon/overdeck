@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6668",
   "created": "2026-12-18T16:14:03.974Z",
-  "updated": "2026-12-18T17:20:04.794Z",
+  "updated": "2026-12-18T17:22:01.357Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -254,9 +254,22 @@
       "doneAt": "2026-12-18T17:20:03.988Z"
     },
     "host-overlays": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6668",
-      "claimedAt": "2026-12-18T17:20:04.794Z"
+      "claimedAt": "2026-12-18T17:20:04.794Z",
+      "doneAt": "2026-12-18T17:22:01.356Z"
+    },
+    "host-overlays.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:22:01.356Z"
+    },
+    "host-overlays.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:22:01.356Z"
+    },
+    "host-overlays.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:22:01.356Z"
     }
   }
 }
