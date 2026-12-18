@@ -282,13 +282,17 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // This fires on every height change, complementing the row-count-based effect below.
   useLayoutEffect(() => {
     const inner = innerRef.current;
+    const container = scrollContainerRef.current;
     if (!inner) return;
+    // PAN-6670: also watch the scroll container. A taller composer shrinks it without
+    // changing the content height or firing a scroll event.
     const ro = new ResizeObserver(() => {
       if (isPinnedToBottomRef.current && scrollContainerRef.current) {
         scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
       }
     });
     ro.observe(inner);
+    if (container) ro.observe(container);
     return () => ro.disconnect();
   }, []);
 
@@ -588,6 +592,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       <div
         ref={scrollContainerRef}
         className={styles.messagesTimeline}
+        data-testid="messages-timeline-scroll"
         onScroll={handleScroll}
         style={{ flex: 1 }}
       >

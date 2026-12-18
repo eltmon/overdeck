@@ -2018,3 +2018,23 @@ describe('ConversationPanel conversation-view request (PAN-6195)', () => {
     expect(onViewModeChange).not.toHaveBeenCalledWith('conversation');
   });
 });
+
+describe('ConversationPanel composer resize frame (PAN-6670)', () => {
+  it('wraps a live conversation composer in the resize frame with a divider', () => {
+    renderPanel({ ...mockConversation, sessionAlive: true, status: 'active' });
+    expect(screen.getByTestId('composer-resize-divider')).toBeInTheDocument();
+    expect(screen.getByTestId('composer-resize-frame')).toContainElement(screen.getByTestId('composer-footer'));
+  });
+
+  it('renders the frame with no divider for a vault (read-only) conversation', () => {
+    renderPanel({ ...mockConversation, sessionAlive: true, status: 'active', origin: 'vault' });
+    expect(screen.getByTestId('composer-footer')).toBeInTheDocument();
+    expect(screen.queryByTestId('composer-resize-divider')).toBeNull();
+  });
+
+  it('renders no resize frame while an ended conversation shows the resume controls', async () => {
+    renderPanel({ ...mockConversation, status: 'ended', sessionAlive: false, endedAt: '2024-01-01T01:00:01Z' });
+    await screen.findByRole('button', { name: 'Resume Session' });
+    expect(screen.queryByTestId('composer-resize-frame')).toBeNull();
+  });
+});

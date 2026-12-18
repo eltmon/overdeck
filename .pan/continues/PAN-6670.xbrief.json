@@ -1,0 +1,164 @@
+{
+  "version": "1",
+  "issueId": "PAN-6670",
+  "created": "2026-12-18T16:11:52.875Z",
+  "updated": "2026-12-18T16:44:23.362Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-18T16:44Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-18T16:44:23.362Z"
+    }
+  ],
+  "items": {
+    "composer-height-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6670",
+      "claimedAt": "2026-12-18T16:11:52.875Z",
+      "doneAt": "2026-12-18T16:14:46.372Z"
+    },
+    "composer-height-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:14:46.372Z"
+    },
+    "composer-height-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:14:46.372Z"
+    },
+    "composer-height-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:14:46.372Z"
+    },
+    "composer-height-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:14:46.372Z"
+    },
+    "composer-height-store.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:14:46.372Z"
+    },
+    "composer-resize-frame": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6670",
+      "claimedAt": "2026-12-18T16:14:52.390Z",
+      "doneAt": "2026-12-18T16:19:16.790Z"
+    },
+    "composer-resize-frame.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:19:16.790Z"
+    },
+    "composer-resize-frame.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:19:16.790Z"
+    },
+    "composer-resize-frame.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:19:16.790Z"
+    },
+    "composer-resize-frame.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:19:16.790Z"
+    },
+    "composer-resize-frame.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:19:16.790Z"
+    },
+    "conversation-view-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6670",
+      "claimedAt": "2026-12-18T16:19:27.192Z",
+      "doneAt": "2026-12-18T16:22:35.414Z"
+    },
+    "conversation-view-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:22:35.414Z"
+    },
+    "conversation-view-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:22:35.414Z"
+    },
+    "conversation-view-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:22:35.414Z"
+    },
+    "conversation-view-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:22:35.414Z"
+    },
+    "timeline-pin-on-resize": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6670",
+      "claimedAt": "2026-12-18T16:22:39.115Z",
+      "doneAt": "2026-12-18T16:25:57.651Z"
+    },
+    "timeline-pin-on-resize.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:25:57.651Z"
+    },
+    "timeline-pin-on-resize.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:25:57.651Z"
+    },
+    "timeline-pin-on-resize.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:25:57.651Z"
+    },
+    "composer-divider-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6670",
+      "claimedAt": "2026-12-18T16:26:03.617Z",
+      "doneAt": "2026-12-18T16:27:08.481Z"
+    },
+    "composer-divider-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:27:08.481Z"
+    },
+    "composer-divider-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:27:08.481Z"
+    },
+    "composer-divider-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:27:08.481Z"
+    },
+    "composer-divider-e2e": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6670",
+      "claimedAt": "2026-12-18T16:27:12.171Z",
+      "doneAt": "2026-12-18T16:34:43.427Z"
+    },
+    "composer-divider-e2e.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:34:43.427Z"
+    },
+    "composer-divider-e2e.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:34:43.427Z"
+    },
+    "composer-divider-e2e.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:34:43.427Z"
+    },
+    "composer-divider-e2e.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:34:43.427Z"
+    },
+    "composer-divider-e2e.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:34:43.427Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-18T16:44:23Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6670\n\nPull request: https://github.com/eltmon/overdeck/pull/6678 (head `95abf913`)\n\nSource: check_run:lint-group (core)\n\n## Failing checks (1)\n\n### lint-group (core)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/155291462949/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50340493037/job/155291462949  \n```\ne those to Overdeck (Even if it is out of scope of what you are working on, please make the change anyway). The only thing we still use to reference it is the pan command and the PAN issue prefix.\" A bot had just told a user their conversations were in the 'panopticon-cli' project.\nfile name: .overdeck/memory/rename-panopticon-to-overdeck.md\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/1d604bf4-4edb-43af-ba89-856cb4eb7f34' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}
