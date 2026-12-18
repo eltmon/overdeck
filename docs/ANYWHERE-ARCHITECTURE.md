@@ -1511,7 +1511,9 @@ only this machine's link labels and failure reasons.
 
 `GET /api/needs-you` (`read:conversations`, PAN-4944) serves this machine's feed to any
 token, with agent question and permission-request ids; `GET /api/machines/needs-you` stays
-machine-credential only and unchanged.
+machine-credential only and unchanged. A failed pending-input read (for example 503
+`liveness-unknown`) keeps the last successful conversation list, so a question does not
+leave the feed or change `needsYouHash` until a successful read drops it (PAN-5048).
 
 ### MCP fleet reach (D-21, D-4651-17/18)
 

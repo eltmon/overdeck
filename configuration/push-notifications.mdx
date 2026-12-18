@@ -326,7 +326,10 @@ to a minute, until Overdeck has checked what is still waiting.
 notifications** to see what was sent and where the question stands. **Answered
 or withdrawn** means it left Needs you before you got to it. If Needs you shows
 `Can't reach <machine>; it may have items waiting.`, this machine cannot read
-that linked machine's list, so open that machine to see its items.
+that linked machine's list, so open that machine to see its items. If the
+dashboard cannot reach its terminal backend for a moment, Needs you keeps the
+questions it last saw instead of emptying, so a question is never shown as
+answered because of a slow backend.
 
 **There is no Turn on notifications button.** The panel explains why in its
 place:
