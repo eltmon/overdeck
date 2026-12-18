@@ -168,6 +168,28 @@ describe('cost-batch (PAN-6109)', () => {
     expect(countRows(raw)).toBe(12);
   });
 
+  it('fills a NULL effort on a request-id duplicate and changes nothing else (PAN-6079)', async () => {
+    const pacer = createCostWritePacer({ sleep: async () => {} });
+    const readRow = () => raw.prepare("SELECT effort, cost, input FROM cost_events WHERE request_id = 'r1'")
+      .get<{ effort: string | null; cost: number; input: number }>()!;
+
+    await writeCostEventsPaced(raw, [makeEvent(1, { requestId: 'r1', effort: null, cost: 0.5, input: 7 })], pacer);
+    expect(readRow()).toEqual({ effort: null, cost: 0.5, input: 7 });
+
+    // A duplicate with no effort leaves NULL alone.
+    await writeCostEventsPaced(raw, [makeEvent(1, { requestId: 'r1', effort: null })], pacer);
+    expect(readRow().effort).toBeNull();
+
+    const fill = await writeCostEventsPaced(raw, [makeEvent(1, { requestId: 'r1', effort: 'high', cost: 9, input: 99 })], pacer);
+    expect(fill.inserted).toEqual([false]);
+    expect(readRow()).toEqual({ effort: 'high', cost: 0.5, input: 7 });
+    expect(countRows(raw)).toBe(1);
+
+    // A recorded effort is never replaced.
+    await writeCostEventsPaced(raw, [makeEvent(1, { requestId: 'r1', effort: 'low' })], pacer);
+    expect(readRow().effort).toBe('high');
+  });
+
   it('estimates write duration from 0.1 ms per event plus pauses', () => {
     expect(estimateCostWriteDurationMs(643000)).toBe(160750);
     expect(estimateCostWriteDurationMs(0)).toBe(0);
