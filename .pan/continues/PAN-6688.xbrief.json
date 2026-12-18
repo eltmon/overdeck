@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6688",
+  "created": "2026-12-18T19:32:24.191Z",
+  "updated": "2026-12-18T19:32:24.191Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wheel-gate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6688",
+      "claimedAt": "2026-12-18T19:32:24.191Z"
+    }
+  }
+}
