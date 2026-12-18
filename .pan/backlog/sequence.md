@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T22:12:04.837640Z · model: claude-opus-5-5 · open: 830_
+_Last sequenced: 2026-12-18T22:17:48.800263Z · model: claude-opus-5-5 · open: 829_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -806,7 +806,6 @@ _Last sequenced: 2026-12-18T22:12:04.837640Z · model: claude-opus-5-5 · open: 
 | 849 | PAN-2775 | S | low | needs-refinement |  |  | Stale: targets boot-correlated reaping (boot reconciliation) deleted by the PAN-3917 cut (ca15def); re-triage or close |
 | 850 | PAN-5033 | XS | medium | ok |  |  | OpenClaw Connect a bot snippet omits hooks.allowConversationAccess, so the needs-you summary stays off with no message. |
 | 851 | PAN-3505 | XS | low | needs-refinement |  |  | Stale: targets the flywheel state write door deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 851 | PAN-5043 | S | medium | ok |  |  | Commit the phone-app iOS Simulator harness (Miniflare connect stand-in, stub account service, rig steps) built twice by hand. |
 | 853 | PAN-5065 | L | medium | ok |  |  | Opt-in mode where a project's agents and gates stop seeing ~/.overdeck.env keys the project did not list. |
 | 854 | PAN-3321 | XS | low | stale |  |  | Stale: targets pan unstick deleted by the PAN-3917 cut (ca15def); re-triage or close |
 | 857 | PAN-299 | M | low | stale |  |  | Granular session state persistence across context compaction |
@@ -1165,10 +1164,10 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T22:12:04.837640Z",
+  "generatedAt": "2026-12-18T22:17:48.800263Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 830,
+  "openCount": 829,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -11329,18 +11328,6 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "dependsOn": [],
       "why": "Stale: targets the flywheel state write door deleted by the PAN-3917 cut (ca15def); re-triage or close",
       "rationale": "Triage: flywheelRunId and the main-push guard both still exist; verify the allowlist bug against current logic. Rank held.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5043",
-      "rank": 851,
-      "size": "S",
-      "importance": "medium",
-      "score": 44,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Commit the phone-app iOS Simulator harness (Miniflare connect stand-in, stub account service, rig steps) built twice by hand.",
       "gate": "auto",
       "planning": "auto"
     },
