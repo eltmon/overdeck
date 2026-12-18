@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6344",
   "created": "2026-12-18T22:21:25.667Z",
-  "updated": "2026-12-18T22:21:25.667Z",
+  "updated": "2026-12-18T22:24:48.053Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,22 @@
   "sessionHistory": [],
   "items": {
     "telemetry-route-areas": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6344",
-      "claimedAt": "2026-12-18T22:21:25.667Z"
+      "claimedAt": "2026-12-18T22:21:25.667Z",
+      "doneAt": "2026-12-18T22:24:48.052Z"
+    },
+    "telemetry-route-areas.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:24:48.052Z"
+    },
+    "telemetry-route-areas.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:24:48.052Z"
+    },
+    "telemetry-route-areas.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:24:48.052Z"
     }
   }
 }
