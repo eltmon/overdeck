@@ -179,6 +179,13 @@ so a filtered notification never reaches connect.overdeck.ai, Apple or Google
 at all: it is simply not sent. **Send test** always arrives, pause or no
 pause, because it is your own check that the pipe works.
 
+A machine running a version from before this feature does not know your
+pause or notification-type settings, so it sends everything. The iPhone app
+is built to drop those on the phone itself, by the same rule, but that
+needs a permission Apple grants per app, and the app does not have it yet,
+so today these notifications still arrive. On Android they always arrive
+regardless of version.
+
 The phone sends each change to every paired machine it can reach. It also
 leaves the change at overdeck.ai, encrypted so that only that machine can read
 it. A machine that is offline when you change a setting gets the change from
