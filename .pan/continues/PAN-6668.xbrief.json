@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6668",
   "created": "2026-12-18T16:14:03.974Z",
-  "updated": "2026-12-18T17:26:38.494Z",
+  "updated": "2026-12-18T17:26:39.359Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -310,6 +310,11 @@
     "report-data.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T17:26:38.494Z"
+    },
+    "report-page": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6668",
+      "claimedAt": "2026-12-18T17:26:39.359Z"
     }
   }
 }
