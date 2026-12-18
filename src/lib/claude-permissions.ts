@@ -145,8 +145,8 @@ export interface ClaudeUserSettings {
 /**
  * Build the `~/.claude/settings.json` payload for a provisioned host.
  *
- * - mode === 'auto'   → `defaultMode: 'default'` (Claude's classifier runs;
- *                       destructive ops still prompt for permission).
+ * - mode === 'auto'   → `defaultMode: 'default'` (Claude Code's normal prompts
+ *                       apply to any session the auto-approve hook does not approve).
  * - mode === 'bypass' → `defaultMode: 'bypassPermissions'` (matches the
  *                       `--permission-mode bypassPermissions` spawn flag).
  *
