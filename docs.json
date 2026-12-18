@@ -57,6 +57,7 @@
               "configuration/mcp",
               "configuration/bots",
               "configuration/phone",
+              "configuration/phone-app",
               "configuration/push-notifications"
             ]
           },
