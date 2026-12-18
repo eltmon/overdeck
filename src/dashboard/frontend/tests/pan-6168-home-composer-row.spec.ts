@@ -1,5 +1,5 @@
 /**
- * The Home composer toolbar keeps Send on its first row, right-most, at every
+ * The Home composer toolbar keeps Send on the + row, right-most, at every
  * width the composer allows (PAN-6168, regression from PAN-6034).
  *
  * Runs against an **isolated** dashboard (its own temp `OVERDECK_HOME`, never
@@ -125,7 +125,7 @@ async function box(locator: Locator) {
   return result;
 }
 
-/** FR-1, FR-7: Send and its arrow sit on the toolbar's first row, right-most. */
+/** FR-1, FR-7: Send and its arrow sit on the + row (the toolbar's first row at sm and up), right-most. */
 async function expectSendOnFirstRow(page: Page, card: Locator, viewportWidth: number): Promise<void> {
   const toolbar = card.getByTestId('home-composer-toolbar');
   const attach = card.getByRole('button', { name: 'Attach files' });
@@ -158,10 +158,12 @@ async function expectSendOnFirstRow(page: Page, card: Locator, viewportWidth: nu
       expect(Math.abs((await centerY(locator)) - attachCenterY)).toBeLessThanOrEqual(4);
     }
   } else {
+    // PAN-5976: below 640 px the pickers take their own row between the chip and +.
     const projectCenterY = await centerY(projectSlot);
-    expect(attachCenterY - projectCenterY).toBeGreaterThan(10);
     for (const locator of [model, effort, sendMode]) {
-      expect(Math.abs((await centerY(locator)) - attachCenterY)).toBeLessThanOrEqual(4);
+      const y = await centerY(locator);
+      expect(y - projectCenterY).toBeGreaterThan(10);
+      expect(attachCenterY - y).toBeGreaterThan(10);
     }
   }
 
@@ -229,7 +231,7 @@ test.describe('PAN-6168 Home composer toolbar row', () => {
   });
 
   for (const mode of ['simple', 'advanced'] as const) {
-    test(`${mode} at 390x844 (phone) keeps Send on the first row, project chip on its own row`, async ({ browser }) => {
+    test(`${mode} at 390x844 (phone) keeps Send on the + row, project chip and pickers on their own rows`, async ({ browser }) => {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
       try {
         const page = await context.newPage();

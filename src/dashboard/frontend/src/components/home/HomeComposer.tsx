@@ -379,8 +379,10 @@ export function HomeComposer({ mode }: HomeComposerProps) {
             stays at the right end. As the card narrows, Send mode and then
             Thinking switch to compact labels (container queries on
             .homeComposerCard), then the model label truncates.
-            NFR-3 (PAN-6032): below 640 px the row wraps once: the chip takes
-            its own row and the model picker keeps only its icon and cost warning. */}
+            Below 640 px (PAN-6032 NFR-3, PAN-5976) the toolbar takes three rows:
+            the project chip, then the model icon, Thinking and Send mode, then
+            + with the mic and Send at the right end. The model picker keeps only
+            its icon and cost warning. */}
         <div className={`${styles.composerToolbar} flex-nowrap gap-y-1 max-sm:flex-wrap`} data-testid="home-composer-toolbar">
           <button
             className={styles.voiceToolbarButton}
@@ -400,7 +402,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
               disabled={spawn.isPending}
             />
           </div>
-          <div className="flex min-w-0 flex-1 basis-0 items-center" data-testid="home-composer-pickers">
+          <div className="flex min-w-0 flex-1 basis-0 items-center max-sm:order-first max-sm:basis-full" data-testid="home-composer-pickers">
             <div className="min-w-0 max-sm:[&_[class*=pickerLabel]]:hidden" data-testid="home-composer-model">
               <ModelPicker value={model} onChange={setModel} harness={harness} onHarnessChange={handleHarnessChange} followProviderDefault disabled={spawn.isPending} />
             </div>
