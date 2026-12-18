@@ -1,0 +1,77 @@
+{
+  "version": "1",
+  "issueId": "PAN-6497",
+  "created": "2026-12-18T14:40:07.003Z",
+  "updated": "2026-12-18T14:59:42.528Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "boot-backfill": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6497",
+      "claimedAt": "2026-12-18T14:40:07.003Z",
+      "doneAt": "2026-12-18T14:45:47.952Z"
+    },
+    "boot-backfill.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:45:47.952Z"
+    },
+    "boot-backfill.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:45:47.952Z"
+    },
+    "boot-backfill.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:45:47.952Z"
+    },
+    "route-no-import-backfill": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6497",
+      "claimedAt": "2026-12-18T14:46:03.163Z",
+      "doneAt": "2026-12-18T14:54:10.159Z"
+    },
+    "route-no-import-backfill.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:54:10.159Z"
+    },
+    "route-no-import-backfill.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:54:10.159Z"
+    },
+    "route-no-import-backfill.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:54:10.159Z"
+    },
+    "unquarantine": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6497",
+      "claimedAt": "2026-12-18T14:54:16.097Z",
+      "doneAt": "2026-12-18T14:56:21.404Z"
+    },
+    "unquarantine.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:56:21.404Z"
+    },
+    "unquarantine.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:56:21.404Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6497",
+      "claimedAt": "2026-12-18T14:56:26.060Z",
+      "doneAt": "2026-12-18T14:59:42.528Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:59:42.528Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:59:42.528Z"
+    }
+  }
+}
