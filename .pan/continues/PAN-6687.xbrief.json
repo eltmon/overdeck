@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6687",
   "created": "2026-12-18T22:32:15.622Z",
-  "updated": "2026-12-18T22:39:00.888Z",
+  "updated": "2026-12-18T22:39:09.547Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "portable-needs-you-emit.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T22:39:00.888Z"
+    },
+    "no-store-http-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6687",
+      "claimedAt": "2026-12-18T22:39:09.546Z"
     }
   }
 }
