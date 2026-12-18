@@ -1,0 +1,544 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T22:28:16Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6697: No way to remove a project's secondary target (pan project remove-target), and stale targets aren't flagged",
+    "updated": "2026-12-18T22:35:13.392Z"
+  },
+  "plan": {
+    "id": "pan-6697",
+    "title": "No way to remove a project's secondary target (pan project remove-target), and stale targets aren't flagged",
+    "status": "proposed",
+    "uid": "80079f13-216f-4987-af7f-547c5ba934c5",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T22:28:16Z",
+    "updated": "2026-12-18T22:35:13.392Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6697",
+        "label": "PAN-6697",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "cli",
+      "projects",
+      "project-targets",
+      "doctor"
+    ],
+    "narratives": {
+      "Problem": "pan project add-target registers a secondary directory for a project in the project_targets table of overdeck.db, but no command removes one. When the worktree behind a target is deleted, the row stays forever, and no command shows that it is stale.",
+      "Proposal": "Add removeProjectTarget to the workspaces write door; add pan project remove-target <project> --path <dir> (matches resolve(path) exactly, works when the directory is gone, refuses the is_primary row unless --primary, exits 1 on every failure); add a shared helper src/lib/workspaces/stale-targets.ts (directory test, stale scan, copy-paste-safe command formatting); make pan project list (text mode only) print each project's targets with a ✗ (missing) mark and a 'Drop with:' command; add a pan doctor 'Project Targets' warn row naming stale targets with the drop commands in its fix; update configuration/projects.mdx, the pan-projects skill, docs/WORKSPACES-AND-PROJECTS.md and changelog.d/pan-6697.md. Full detail: .pan/drafts/PAN-6697.md.",
+      "NonGoals": "- No dashboard UI for removing targets, and no change to the New-workspace page's target menu\n- No new HTTP route or MCP tool\n- No automatic or interactive pruning of targets; pan project list and pan doctor only print commands\n- No change to pan project list --json output, and that path must not read overdeck.db\n- No targets block in pan project show\n- No cleanup of project_targets rows left behind when pan project remove unregisters a whole project\n- No change to how pan open or the workspace resolver use targets (that is #6653)\n- No growth of src/cli/commands/doctor.ts and no file-size allowlist raise"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The 'primary target' is the project_targets row with is_primary = 1; remove-target refuses it unless --primary is passed.",
+        "rationale": "The issue offers 'refuse, or require --primary handling as add-target does'. A hard refusal would leave a stale primary row unremovable because no verb demotes a primary."
+      },
+      {
+        "summary": "remove-target matches the row on resolve(path) string equality and never checks existence or realpath.",
+        "rationale": "add-target stores resolve(path); the removal case is exactly the one where the directory no longer exists."
+      },
+      {
+        "summary": "A path equal to the project path from projects.yaml with no matching row gets its own error naming pan project remove.",
+        "rationale": "The project path is not a project_targets row; the operator likely wants to drop the whole project."
+      },
+      {
+        "summary": "Every remove-target failure exits 1 and writes to stderr.",
+        "rationale": "Scripts must see failures; projectRemoveCommand's exit-0-on-not-found is a defect not to copy."
+      },
+      {
+        "summary": "'Offers to drop them' is implemented as printing the exact pan project remove-target command; nothing is deleted automatically and nothing prompts.",
+        "rationale": "pan project list is a read command used by scripts, and a missing directory can be an unmounted volume that returns."
+      },
+      {
+        "summary": "Stale targets show in pan project list (text mode) and in a pan doctor 'Project Targets' row with status warn.",
+        "rationale": "The issue names list or doctor; both are cheap through one shared helper. warn keeps pan doctor exit 0 unless --strict, matching other advisory rows."
+      },
+      {
+        "summary": "A target is stale only when stat fails with ENOENT/ENOTDIR or the entry is not a directory; other stat errors are not flagged.",
+        "rationale": "A permissions error is unknown state and must never produce a removal suggestion."
+      },
+      {
+        "summary": "pan project list --json is left byte-for-byte unchanged.",
+        "rationale": "src/lib/anywhere/fly/project.ts:91 parses that output."
+      }
+    ],
+    "items": [
+      {
+        "id": "writer-remove-project-target",
+        "title": "Add removeProjectTarget to the workspaces write door",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:28:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6697",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspaces/writer.ts",
+            "tests/unit/lib/workspaces/writer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/workspaces/writer.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "writer.test.ts passes including the three removeProjectTarget tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/workspaces/writer.ts, directly after addProjectTarget, add `export function removeProjectTarget(projectId: string, path: string): boolean` that runs `DELETE FROM project_targets WHERE project_id = ? AND path = ?` through getOverdeckDatabase() and returns `.changes > 0`. Doc comment: 'Remove one target path from a project. Returns true when a row was deleted.' It touches no other table and no other row. Append three tests to tests/unit/lib/workspaces/writer.test.ts inside describe('workspaces writer'), using seedProject() and addProjectTarget: (1) removes only the named row and returns true; (2) returns false and changes nothing for an unknown path and for an unknown project id; (3) removing the primary row ('/a' primary, '/b' not) leaves one row with isPrimary false. See PRD WI-1."
+        },
+        "items": [
+          {
+            "id": "writer-remove-project-target.ac1",
+            "title": "Given a project with targets /a and /b, when removeProjectTarget(project, '/a') runs, then it returns true and listProjectTargets returns only /b",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "writer-remove-project-target.ac2",
+            "title": "Given an unknown path or unknown project id, when removeProjectTarget runs, then it returns false and listProjectTargets returns the same rows as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "writer-remove-project-target.ac3",
+            "title": "Given the project's primary row is removed, then the remaining row reports isPrimary false (zero primaries, no error)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "writer-remove-project-target.ac4",
+            "title": "`git grep -n \"DELETE FROM project_targets\" src` returns a match only in src/lib/workspaces/writer.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stale-targets-helper",
+        "title": "Add the shared stale-target helper module",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:28:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6697",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspaces/stale-targets.ts",
+            "tests/unit/lib/workspaces/stale-targets.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/workspaces/stale-targets.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "stale-targets.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "NFR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/workspaces/stale-targets.ts (header comment: PAN-6697; it only reads and formats, never deletes). Export: `interface StaleProjectTarget { projectKey: string; path: string; isPrimary: boolean }`; `targetDirectoryExists(path): boolean` = try statSync(path).isDirectory(), catch → false when error.code is ENOENT or ENOTDIR, true for any other code (unknown is not stale); `interface StaleTargetDeps { listTargets?: (projectKey: string) => ProjectTargetRow[]; exists?: (path: string) => boolean }`; `findStaleProjectTargets(projectKeys: readonly string[], deps = {}): StaleProjectTarget[]` defaulting listTargets to listProjectTargets (resolver.ts) and exists to targetDirectoryExists, returning stale rows in project order then listTargets order, and letting a listTargets throw propagate; `formatRemoveTargetCommand(projectKey, path, isPrimary): string` returning `pan project remove-target <key> --path <path>` plus ` --primary` for a primary row, where a path containing any character outside [A-Za-z0-9_@%+=:,./-] is single-quoted with each ' written as '\\''. New test file tests/unit/lib/workspaces/stale-targets.test.ts using mkdtempSync under os.tmpdir() (cleaned in afterEach). See PRD WI-2. Also export `createTargetReader(listTargets = listProjectTargets): { read(projectKey): ProjectTargetRow[]; error(): string | null }`: the first throw from listTargets is recorded; that call and every later call return [] without calling listTargets again; error() returns the recorded message or null. Test it with an injected listTargets that throws new Error('db locked') on the first call."
+        },
+        "items": [
+          {
+            "id": "stale-targets-helper.ac1",
+            "title": "targetDirectoryExists returns true for an existing temp directory and false for a missing path, a regular file, and a path under a regular file (ENOTDIR)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stale-targets-helper.ac2",
+            "title": "Given injected listTargets and exists, findStaleProjectTargets returns only the targets whose exists() is false, preserving projectKey, path and isPrimary, and returns [] when all exist",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stale-targets-helper.ac3",
+            "title": "formatRemoveTargetCommand('repo', '/plain/path', false) returns `pan project remove-target repo --path /plain/path`, and for path `/a b/it's` returns the path as `'/a b/it'\\''s'`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stale-targets-helper.ac4",
+            "title": "formatRemoveTargetCommand with isPrimary true returns a command ending in ` --primary`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stale-targets-helper.ac5",
+            "title": "Given a listTargets that throws Error('db locked'), createTargetReader().read returns [] for that call and for a later call without invoking listTargets again, and error() returns 'db locked'; with a working listTargets, read returns its rows and error() returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-remove-target-command",
+        "title": "Add the pan project remove-target command",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:28:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6697",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/project.ts",
+            "tests/unit/cli/project-commands.test.ts",
+            "sync-sources/skills/pan-projects/SKILL.md",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/project-commands.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "project-commands.test.ts passes including the remove-target describe block",
+            "lint-slash-commands.sh --from-source exits 0 (manifest matches the CLI registry)",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/cli/commands/project.ts add removeProjectTarget to the writer import and listProjectTargets from ../../lib/workspaces/resolver.js. Add `projectRemoveTargetCommand(key, { path?, primary? })` after projectAddTargetCommand exactly as in PRD WI-3: missing --path → stderr '--path is required', exit 1; unknown key → stderr error, exit 1; targetPath = resolve(options.path); find the row in listProjectTargets(key) by exact path; no row and targetPath === resolve(config.path) → stderr says it is the project path and names `pan project remove <key>`, exit 1; no row otherwise → stderr lists registered target paths (or 'has no registered targets'), exit 1; row.isPrimary without --primary → stderr says rerun with --primary, exit 1, row kept; else removeProjectTarget (false → not-registered error, exit 1) and print `✓ Removed target '<path>' from project '<key>'` plus ' (was primary)' for a primary row. Errors use console.error. Register `remove-target <project>` right after add-target with description 'Remove a secondary target path from a registered project', `--path <path>` ('Target path to remove (need not exist on disk)') and `--primary` ('Allow removing the primary target (the project is left with no primary target)'). In the SAME commit (skills lockstep): add '### Remove a Target Path (PAN-6697)' to sync-sources/skills/pan-projects/SKILL.md after the add-target section with both command forms and one sentence each on: directory need not exist, primary needs --primary, files are never deleted; change 'exactly one target is primary at a time' to 'at most one target is primary at a time'. Regenerate and commit packages/contracts/src/composer-commands.generated.ts with `node scripts/generate-slash-commands.mjs --from-source`. Append describe('pan project remove-target (PAN-6697)') to tests/unit/cli/project-commands.test.ts with the cases listed in PRD WI-3, seeding targets with projectAddTargetCommand('test-project', { path, primary }) (it upserts the projects row; project_targets has a foreign key to projects with foreign_keys ON, so a bare addProjectTarget on an unseeded project fails) and using expectExit for failures."
+        },
+        "items": [
+          {
+            "id": "cli-remove-target-command.ac1",
+            "title": "Given targets /repo/gone (directory absent) and /repo/keep, when projectRemoveTargetCommand('test-project', { path: '/repo/gone' }) runs, then it returns without exiting and listProjectTargets returns only /repo/keep",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-remove-target-command.ac2",
+            "title": "Given an unregistered key, a missing --path, or an unregistered path, the command exits 1 and no row is deleted; the unregistered-path error output lists the registered target paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-remove-target-command.ac3",
+            "title": "Given --path equal to the project path with no matching row, the command exits 1 and its error output contains `pan project remove test-project`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-remove-target-command.ac4",
+            "title": "Given the primary target row, the command exits 1 and keeps the row without --primary, and deletes it with --primary",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-remove-target-command.ac5",
+            "title": "packages/contracts/src/composer-commands.generated.ts contains entries with ids pan-project-remove-target and pan-projects-remove-target, and `bash scripts/lint-slash-commands.sh --from-source` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-list-shows-targets",
+        "title": "Make pan project list print targets and mark stale ones",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:28:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6697",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/project.ts",
+            "tests/unit/cli/project-commands.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/project-commands.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "project-commands.test.ts passes including the list-targets describe block",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "In projectListCommand (src/cli/commands/project.ts) leave the --json branch untouched (it must not read overdeck.db). In the text-mode per-project loop, after the Routes line and before console.log(''), print a `Targets:` block when the project has targets: per target a line `    ✓|✗ <path>` with suffix ` (missing)`, ` (primary)` or ` (missing; primary)`, and under each stale target a dim line `      Drop with: <formatRemoveTargetCommand(key, path, isPrimary)>`. Use targetDirectoryExists and formatRemoveTargetCommand from ../../lib/workspaces/stale-targets.js. Before the loop create `const targetReader = createTargetReader();` (stale-targets.ts) and read each project's targets with targetReader.read(key); after the loop and before the 'Config:' line, when targetReader.error() is not null, print `Targets unavailable: <message>` once (dim). Exit code stays 0. Tests: add a hoisted mockListProjectsSync and return it as listProjectsSync from the existing vi.mock factory of src/lib/projects.js, with its default implementation delegating to actual.listProjectsSync (mockListProjectsSync.mockImplementation(actual.listProjectsSync) inside the factory) so other tests keep real behavior; the new describe('pan project list targets (PAN-6697)') sets mockReturnValue([{ key: 'test-project', config: { name: 'Test Project', path: projectRoot } }]) in beforeEach and restores the delegating implementation in afterEach. Seed targets with projectAddTargetCommand (it upserts the projects row). Cases: the four in PRD WI-4."
+        },
+        "items": [
+          {
+            "id": "cli-list-shows-targets.ac1",
+            "title": "Given one existing-directory target and one stale target, list output contains `Targets:`, a ✓ line for the first, a ✗ line containing `(missing)` for the second, and `Drop with: pan project remove-target test-project --path <stale path>`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-list-shows-targets.ac2",
+            "title": "Given a stale primary target, its line contains `(missing; primary)` and its Drop-with command ends with `--primary`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-list-shows-targets.ac3",
+            "title": "Given a project with no targets, list output contains no `Targets:` line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-list-shows-targets.ac4",
+            "title": "projectListCommand({ json: true }) prints exactly JSON.stringify({ 'test-project': config }, null, 2) with no Targets text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doctor-stale-targets-row",
+        "title": "Add the pan doctor Project Targets row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:28:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6697",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/doctor-project-config.ts",
+            "src/cli/commands/doctor.ts",
+            "tests/unit/cli/doctor-project-config.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/doctor-project-config.test.ts",
+            "git diff --numstat origin/main -- src/cli/commands/doctor.ts",
+            "grep -n \"checkStaleProjectTargets()\" src/cli/commands/doctor.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "doctor-project-config.test.ts passes including checkStaleProjectTargets tests",
+            "numstat shows equal added and deleted line counts for doctor.ts",
+            "grep finds the checkStaleProjectTargets() call in doctor.ts",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/cli/commands/doctor-project-config.ts export `checkStaleProjectTargets(listProjects = listProjectsSync, findStale = findStaleProjectTargets): CheckResult` (findStale imported from ../../lib/workspaces/stale-targets.js, called with the project keys). Results: no stale → { name: 'Project Targets', status: 'ok', message: 'No stale project targets' }; stale → status 'warn', message `${n} target director${n === 1 ? 'y' : 'ies'} no longer exist: ` + '<key>: <path>' joined by ', ', fix 'Drop each with:\\n  ' + formatRemoveTargetCommand per target joined by '\\n  '; findStale throws → status 'warn', message `Could not read project targets: <message>`, no fix. Mention PAN-6697 in the module header. In src/cli/commands/doctor.ts with ZERO net line growth, finding the lines by text not number (`import { checkProjectTrackerConfig } from './doctor-project-config.js';` and `checks.push(checkProjectTrackerConfig());`): the import becomes `import { checkProjectTrackerConfig, checkStaleProjectTargets } from './doctor-project-config.js';` and the push becomes `checks.push(checkProjectTrackerConfig(), checkStaleProjectTargets());`. Add describe('checkStaleProjectTargets (PAN-6697)') to tests/unit/cli/doctor-project-config.test.ts using injected functions only (no DB). Prove the doctor.ts wiring with the grep in verify_commands, never with a test that reads source files (lint:source-introspection rejects those). No import cycle is possible: nothing under src/lib imports a src/cli/commands/doctor* module."
+        },
+        "items": [
+          {
+            "id": "doctor-stale-targets-row.ac1",
+            "title": "Given no stale targets, checkStaleProjectTargets returns status ok with message 'No stale project targets'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-stale-targets-row.ac2",
+            "title": "Given stale target /gone of project repo, it returns status warn whose message contains `repo: /gone` and whose fix contains `pan project remove-target repo --path /gone`; a stale primary target's fix line ends with `--primary`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-stale-targets-row.ac3",
+            "title": "Given findStale throws, it returns status warn with a message starting 'Could not read project targets' instead of throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-stale-targets-row.ac4",
+            "title": "`git diff --numstat origin/main -- src/cli/commands/doctor.ts` shows equal added and deleted counts, and `grep -n \"checkStaleProjectTargets()\" src/cli/commands/doctor.ts` returns the call inside collectDoctorChecks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document remove-target and stale-target reporting, add changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:28:16Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6697",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/projects.mdx",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "changelog.d/pan-6697.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'remove-target' configuration/projects.mdx docs/WORKSPACES-AND-PROJECTS.md changelog.d/pan-6697.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep finds remove-target in all three files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "configuration/projects.mdx: in the code block at ~line 216, after the add-target lines add `# Remove a target (the directory need not exist; --primary is required for the primary target)` and `pan project remove-target <project> --path <p> [--primary]`; after the block add one paragraph saying pan project list lists each project's targets and marks a target whose directory no longer exists with ✗ and the command that drops it, pan doctor reports the same under Project Targets, and nothing is removed automatically. docs/WORKSPACES-AND-PROJECTS.md: add removeProjectTarget to the writer list at ~line 29; change the project_targets table row at ~line 40 from 'exactly one `isPrimary` at a time' to 'at most one `isPrimary` at a time; `pan project remove-target` deletes a row (PAN-6697)'. Create changelog.d/pan-6697.md with a `#### New` heading and the single bullet given in PRD WI-6 (format per changelog.d/README.md)."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "configuration/projects.mdx shows `pan project remove-target <project> --path <p> [--primary]` and states that list and doctor mark targets whose directory no longer exists and that nothing is removed automatically",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "docs/WORKSPACES-AND-PROJECTS.md contains removeProjectTarget in its writer-function list, and its project_targets table row contains 'at most one `isPrimary`'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "changelog.d/pan-6697.md exists with a `#### New` heading and a bullet naming `pan project remove-target`, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "writer-remove-project-target",
+        "to": "cli-remove-target-command",
+        "type": "blocks"
+      },
+      {
+        "from": "stale-targets-helper",
+        "to": "cli-list-shows-targets",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-remove-target-command",
+        "to": "cli-list-shows-targets",
+        "type": "blocks"
+      },
+      {
+        "from": "stale-targets-helper",
+        "to": "doctor-stale-targets-row",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "14 files, most of them tests, docs and one generated manifest. The 8 'subsystems' come from paths that a single small CLI feature must touch together: the write-door function (src/lib/workspaces), the CLI verb (src/cli), the slash-command manifest regenerated from it (packages/contracts, required by the slash-command-manifest gate), the skill that must change in the same commit (sync-sources, skills/CLI lockstep), user and developer docs (configuration/, docs/), the changelog entry (changelog.d/), and their unit tests. Splitting the verb from its stale-target reporting would ship list/doctor output that names a command which does not exist yet.",
+      "canonicalFilename": "2026-12-18-PAN-6697-no-way-to-remove-a-project-s-secondary-target-pan-project-remove-target-and-stale-targets-aren-t-flagged.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
