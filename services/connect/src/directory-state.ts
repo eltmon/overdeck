@@ -30,6 +30,7 @@ import type {
 import { pushActivityAnswer, withoutMachineReports } from './activity-state.ts';
 import type { ActivityRegistration, ActivityReport } from './activity-state.ts';
 import { iceServersAnswer, relayUsageAnswer } from './ice-relay.ts';
+import { heldPrefsSends, prefsAckAnswer, withoutMachinePrefs } from './prefs-state.ts';
 import { pushAnswer } from './push-state.ts';
 import type { PushWindow } from './push-state.ts';
 import type { PushRegistration } from './push/config.ts';
@@ -80,6 +81,19 @@ export interface ApprovalRow {
   readonly expiresAt: number;
 }
 
+/** A prefs box the directory holds for one machine (PAN-5022 D-6): a row of `held_prefs`. */
+export interface HeldPrefsRow {
+  readonly clientId: string;
+  readonly environmentId: string;
+  /** The `requestId` of the `prefs-store` that made it; a `prefs-ack` must name it. */
+  readonly id: string;
+  readonly revision: number;
+  /** Base64; the directory never reads or logs it. */
+  readonly box: string;
+  /** Unix ms. */
+  readonly storedAt: number;
+}
+
 export interface DirectoryState {
   /** The account plan last seen on a `hello`; null before the first one. */
   readonly plan: ConnectPlan | null;
@@ -97,6 +111,10 @@ export interface DirectoryState {
   readonly activityReports: readonly ActivityReport[];
   /** This UTC minute's Live Activity pushes, apart from `pushWindow` (meta row `activity_window`). */
   readonly activityWindow: PushWindow | null;
+  /** Prefs boxes held per (phone, machine) until the machine acknowledges them (PAN-5022 D-6), oldest first. */
+  readonly heldPrefs: readonly HeldPrefsRow[];
+  /** This UTC minute's accepted `prefs-store` frames (PAN-5022 D-10, meta row `prefs_window`). */
+  readonly prefsWindow: PushWindow | null;
 }
 
 export const MAX_PENDING_APPROVALS_PER_MACHINE = 1;
@@ -220,6 +238,10 @@ export type DirectoryEffect =
     readonly running: number;
     readonly priority: 'high' | 'normal';
   }
+  /** PAN-5022: store or delete a held prefs row, and the `prefs-store` rate window. */
+  | { readonly kind: 'put-held-prefs'; readonly row: HeldPrefsRow }
+  | { readonly kind: 'delete-held-prefs'; readonly clientId: string; readonly environmentId: string }
+  | { readonly kind: 'put-prefs-window'; readonly window: PushWindow }
   | { readonly kind: 'send'; readonly to: Target; readonly frame: DirectoryToMachineFrame | DirectoryToClientFrame }
   | { readonly kind: 'close'; readonly to: Target; readonly code: number; readonly reason: string }
   | {
@@ -245,6 +267,8 @@ export const EMPTY_DIRECTORY: DirectoryState = {
   pushWindow: null,
   activityReports: [],
   activityWindow: null,
+  heldPrefs: [],
+  prefsWindow: null,
 };
 
 export function toDirectoryMachines(machines: readonly MachineRow[], online: ReadonlySet<string>): DirectoryMachine[] {
@@ -421,6 +445,8 @@ function hello(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'he
     if (pending) effects.push({ kind: 'send', to: 'self', frame: pending });
   }
   effects.push({ kind: 'inbox-deliver' }, { kind: 'integration-deliver' });
+  // PAN-5022 D-7: every prefs box a phone left for this machine, right after `welcome`.
+  effects.push(...heldPrefsSends(next, env));
   effects.push({ kind: 'log', type: 'hello', environmentId: env, outcome: existing ? 'updated' : 'registered' });
   return { state: next, effects };
 }
@@ -473,6 +499,7 @@ function frame(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'fr
         machines: state.machines.filter((m) => m.environmentId !== self),
         approvals: state.approvals.filter((r) => !dropped.includes(r)),
         activityReports: withoutMachineReports(state, self),
+        heldPrefs: withoutMachinePrefs(state, self),
       };
       return {
         state: next,
@@ -624,6 +651,8 @@ function frame(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'fr
           { kind: 'log', type: f.type, environmentId: self, outcome: 'ok' },
         ],
       };
+    case 'prefs-ack':
+      return prefsAckAnswer(state, self, f);
   }
 }
 
@@ -645,6 +674,7 @@ function removeMachine(state: DirectoryState, event: Extract<DirectoryEvent, { k
     machines: state.machines.filter((m) => m.environmentId !== target),
     approvals: state.approvals.filter((r) => !dropped.includes(r)),
     activityReports: withoutMachineReports(state, target),
+    heldPrefs: withoutMachinePrefs(state, target),
   };
   return {
     state: next,

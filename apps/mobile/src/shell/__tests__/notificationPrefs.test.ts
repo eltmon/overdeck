@@ -2,11 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   isPaused,
+  markRelayed,
   markSynced,
   NOTIFICATION_PREFS_KEY,
+  NOTIFICATION_PREFS_RELAYED_KEY,
   onNotificationPrefsChange,
   pauseFor,
   readNotificationPrefs,
+  relayedRevision,
   syncedRevision,
   writeNotificationPrefs,
 } from '../notificationPrefs';
@@ -97,5 +100,39 @@ describe('syncedRevision / markSynced', () => {
     expect(syncedRevision('env-2')).toBe(0);
     markSynced('env-1', 4);
     expect(syncedRevision('env-1')).toBe(4);
+  });
+});
+
+describe('relayedRevision / markRelayed (PAN-5022 WI-13)', () => {
+  it('round-trips per machine', () => {
+    expect(relayedRevision('env-1')).toBe(0);
+    markRelayed('env-1', 3);
+    expect(relayedRevision('env-1')).toBe(3);
+    expect(relayedRevision('env-2')).toBe(0);
+  });
+
+  it('never lowers a stored revision', () => {
+    markRelayed('env-1', 5);
+    markRelayed('env-1', 4);
+    expect(relayedRevision('env-1')).toBe(5);
+    markRelayed('env-1', 6);
+    expect(relayedRevision('env-1')).toBe(6);
+  });
+
+  it('reads corrupt storage as 0, and a later mark replaces it', () => {
+    localStorage.setItem(NOTIFICATION_PREFS_RELAYED_KEY, 'not json');
+    expect(relayedRevision('env-1')).toBe(0);
+    localStorage.setItem(NOTIFICATION_PREFS_RELAYED_KEY, JSON.stringify({ 'env-1': 'x' }));
+    expect(relayedRevision('env-1')).toBe(0);
+    markRelayed('env-1', 2);
+    expect(relayedRevision('env-1')).toBe(2);
+  });
+
+  it('is silent when storage throws', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota');
+    });
+    expect(() => markRelayed('env-1', 2)).not.toThrow();
+    setItem.mockRestore();
   });
 });

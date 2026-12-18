@@ -21,10 +21,15 @@ import { EMPTY_DIRECTORY, reduce } from './directory-state.ts';
 import type { DirectoryEffect, DirectoryEvent, DirectoryState, ReduceContext, Target } from './directory-state.ts';
 import {
   DELETE_CLIENT_ACTIVITY_ROWS_SQL,
+  DELETE_CLIENT_HELD_PREFS_SQL,
+  DELETE_HELD_PREFS_SQL,
   DELETE_MACHINE_ACTIVITY_REPORTS_SQL,
+  DELETE_MACHINE_HELD_PREFS_SQL,
   loadDirectory,
   PUT_CLIENT_PUSH_SQL,
   PUT_CLIENT_SQL,
+  PUT_HELD_PREFS_SQL,
+  PUT_PREFS_WINDOW_SQL,
   PUT_PUSH_WINDOW_SQL,
   SCHEMA,
   writeActivityEffect,
@@ -553,6 +558,9 @@ export class DirectoryHost {
       'put-client-activity': 0,
       'put-activity-report': 0,
       'put-activity-window': 0,
+      'put-held-prefs': 0,
+      'delete-held-prefs': 0,
+      'put-prefs-window': 0,
       'delete-client': 0,
       register: 1,
       'register-client': 1,
@@ -594,6 +602,7 @@ export class DirectoryHost {
         case 'delete-machine':
           sql.exec('DELETE FROM machines WHERE environment_id = ?', e.environmentId);
           sql.exec(DELETE_MACHINE_ACTIVITY_REPORTS_SQL, e.environmentId);
+          sql.exec(DELETE_MACHINE_HELD_PREFS_SQL, e.environmentId);
           break;
         case 'put-approval': {
           const r = e.row;
@@ -747,6 +756,18 @@ export class DirectoryHost {
         case 'delete-client':
           sql.exec('DELETE FROM clients WHERE client_id = ?', e.clientId);
           for (const statement of DELETE_CLIENT_ACTIVITY_ROWS_SQL) sql.exec(statement, e.clientId);
+          sql.exec(DELETE_CLIENT_HELD_PREFS_SQL, e.clientId);
+          break;
+        case 'put-held-prefs': {
+          const r = e.row;
+          sql.exec(PUT_HELD_PREFS_SQL, r.clientId, r.environmentId, r.id, r.revision, r.box, r.storedAt);
+          break;
+        }
+        case 'delete-held-prefs':
+          sql.exec(DELETE_HELD_PREFS_SQL, e.clientId, e.environmentId);
+          break;
+        case 'put-prefs-window':
+          sql.exec(PUT_PREFS_WINDOW_SQL, JSON.stringify(e.window));
           break;
         case 'register-client': {
           if (!self) break;

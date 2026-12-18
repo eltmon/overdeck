@@ -797,3 +797,24 @@ WebView none. The bar now has a fixed 52 pt height; the rerun above is with the 
 
 **Not exercised on iOS:** Done, Back and the refused-port message (no tap tool in this run). They use
 the same `closed` and `loadError` paths the Android run checked.
+
+## PAN-5022 preferences relay
+
+**Device run not done yet.** It needs the connect Worker deployed with this change (an operator
+step after merge, `docs/CONNECT-SERVICE.md` "Deploy") and a TestFlight build. The automated
+evidence is `tests/integration/services/connect/miniflare.test.ts` ("phone prefs relay on real
+workerd") and `apps/mobile/src/shell/__tests__/notificationPrefsSync.test.ts`.
+
+Check: a preference change made while a machine is offline applies on that machine within a minute
+of it reconnecting, without the phone opening a link channel.
+
+1. Stop the dashboard on a paired machine.
+2. On the phone, turn on **Pause notifications**.
+3. Settings shows `Saved at overdeck.ai. <label> applies it when it connects.` for that machine.
+4. `wrangler tail overdeck-connect` shows `prefs-store` with outcome `held`.
+5. Start the dashboard on the machine.
+6. Within a minute the tail shows `prefs-ack` with outcome `applied`, the machine's
+   `<OVERDECK_HOME>/push/phone-preferences.json` holds the paused prefs for the phone's clientId,
+   and the Settings line disappears.
+7. A real needs-you event on that machine (an AskUserQuestion in a conversation) produces no `push`
+   frame for that client.

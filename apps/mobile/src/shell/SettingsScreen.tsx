@@ -39,7 +39,7 @@ export interface NotificationsSetting {
   onResume(): void;
   onToggleCategory(category: PhoneNotificationCategory, on: boolean): void;
   /** Machines that have not received the current prefs: label plus status. */
-  unsynced: ReadonlyArray<{ label: string; status: 'pending' | 'outdated' | 'failed' }>;
+  unsynced: ReadonlyArray<{ label: string; status: 'relayed' | 'pending' | 'outdated' | 'failed' }>;
 }
 
 interface SettingsScreenProps {
@@ -248,7 +248,11 @@ function NotificationPrefsSection({ notifications }: { notifications: Notificati
         <ul className="flex flex-col gap-1">
           {notifications.unsynced.map((machine) => (
             <li key={machine.label} className="text-xs text-muted-foreground">
-              {machine.status === 'outdated' ? `Update Overdeck on ${machine.label} to apply these settings.` : `Not yet sent to ${machine.label}.`}
+              {machine.status === 'outdated'
+                ? `Update Overdeck on ${machine.label} to apply these settings.`
+                : machine.status === 'relayed'
+                  ? `Saved at overdeck.ai. ${machine.label} applies it when it connects.`
+                  : `Not yet sent to ${machine.label}.`}
             </li>
           ))}
         </ul>

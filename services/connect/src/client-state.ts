@@ -22,6 +22,7 @@ import { errorFrame, onlineClientsOf, registrationRefusal, toDirectoryMachines }
 import type { ClientRow, DirectoryEffect, DirectoryState, ReduceContext, ReduceResult, SocketIdentity } from './directory-state.ts';
 import { activityRegistrationAnswer, withoutClientReports } from './activity-state.ts';
 import { iceServersAnswer, relayUsageAnswer } from './ice-relay.ts';
+import { prefsHeldOf, prefsStoreAnswer, withoutClientPrefs } from './prefs-state.ts';
 import { pushRegistrationAnswer } from './push-state.ts';
 
 type HelloClientFrame = Extract<ClientToDirectoryFrame, { type: 'hello-client' }>;
@@ -130,6 +131,7 @@ function helloClient(state: DirectoryState, event: Extract<ClientEvent, { kind: 
         tier: identity.plan,
         relayAllowed: planAllowsRelay(identity.plan),
         machines: toDirectoryMachines(next.machines, ctx.online),
+        prefsHeld: prefsHeldOf(next, clientId),
       },
     },
     log(frame.type, clientId, existing ? 'updated' : 'registered'),
@@ -146,7 +148,12 @@ function clientFrame(state: DirectoryState, event: Extract<ClientEvent, { kind: 
         return { state, effects: [forgotten, log(f.type, clientId, 'unknown_client')] };
       }
       return {
-        state: { ...state, clients: state.clients.filter((c) => c.clientId !== clientId), activityReports: withoutClientReports(state, clientId) },
+        state: {
+          ...state,
+          clients: state.clients.filter((c) => c.clientId !== clientId),
+          activityReports: withoutClientReports(state, clientId),
+          heldPrefs: withoutClientPrefs(state, clientId),
+        },
         effects: [{ kind: 'delete-client', clientId }, forgotten, log(f.type, clientId, 'ok')],
       };
     }
@@ -193,6 +200,8 @@ function clientFrame(state: DirectoryState, event: Extract<ClientEvent, { kind: 
     case 'activity-register':
     case 'activity-unregister':
       return activityRegistrationAnswer(state, clientId, f, ctx);
+    case 'prefs-store':
+      return prefsStoreAnswer(state, clientId, f, ctx);
   }
 }
 

@@ -20,6 +20,8 @@ import {
   NO_DIRECT_PATH_MESSAGE,
   planAllowsInbox,
   planAllowsRelay,
+  PREFS_BOX_MAX_CHARS,
+  PREFS_STORE_RATE_PER_MINUTE,
   PUSH_PLAINTEXT_MAX_BYTES,
   PUSH_RATE_PER_MINUTE,
   PUSH_SEALED_MAX_CHARS,
@@ -32,6 +34,7 @@ import {
   type DirectoryToMachineFrame,
   type LiveActivityCounts,
   type MachineToDirectoryFrame,
+  type PrefsHeld,
 } from "../connect"
 import { DirectoryResponse } from "../connect-view"
 import type { AdvertisedEndpoint } from "../machines"
@@ -272,6 +275,58 @@ describe("Live Activity frames and constants (PAN-4839)", () => {
     // @ts-expect-error activity-register carries no platform: it is iOS only
     const withPlatform: ClientToDirectoryFrame = { type: "activity-register", token: "tok", platform: "ios" }
     const rejected = [withTitle, missingRunning, missingToken, badEnvironment, withPlatform]
+    expect(rejected).toHaveLength(5)
+  })
+})
+
+describe("prefs relay frames and limits (PAN-5022)", () => {
+  const env = "env_0123456789abcdef"
+  const clientId = "00000000-0000-4000-8000-0000000000aa"
+  const prefsStore: ClientToDirectoryFrame = { type: "prefs-store", requestId: "a".repeat(32), to: env, revision: 3, box: "AAAA" }
+  const prefsAck: MachineToDirectoryFrame = { type: "prefs-ack", id: "a".repeat(32), clientId }
+  const prefsEvent: DirectoryToMachineFrame = { type: "prefs-event", id: "a".repeat(32), clientId, box: "AAAA" }
+  const held: PrefsHeld = { environmentId: env, revision: 3 }
+  const toClient: DirectoryToClientFrame[] = [
+    { type: "welcome-client", protocol: 1, plan: "tester", relayAllowed: true, machines: [], prefsHeld: [held] },
+    { type: "welcome-client", protocol: 1, plan: "tester", relayAllowed: true, machines: [] },
+    { type: "prefs-stored", requestId: "a".repeat(32), ok: true },
+    { type: "prefs-stored", requestId: "a".repeat(32), ok: false, error: "unknown_machine" },
+    { type: "prefs-stored", requestId: "a".repeat(32), ok: false, error: "rate_limited" },
+    { type: "prefs-stored", requestId: "a".repeat(32), ok: false, error: "not_a_phone" },
+    { type: "prefs-applied", from: env, revision: 3 },
+  ]
+
+  it("exports the prefs relay limits and keeps the protocol version", () => {
+    expect(PREFS_BOX_MAX_CHARS).toBe(2048)
+    expect(PREFS_STORE_RATE_PER_MINUTE).toBe(60)
+    expect(CONNECT_PROTOCOL_VERSION).toBe(1)
+  })
+
+  it("keeps each relay frame to its known keys", () => {
+    expect(Object.keys(prefsStore).sort()).toEqual(["box", "requestId", "revision", "to", "type"])
+    expect(Object.keys(prefsAck).sort()).toEqual(["clientId", "id", "type"])
+    expect(Object.keys(prefsEvent).sort()).toEqual(["box", "clientId", "id", "type"])
+    expect(Object.keys(held).sort()).toEqual(["environmentId", "revision"])
+  })
+
+  it("round-trips every relay frame through JSON", () => {
+    for (const f of [prefsStore, prefsAck, prefsEvent, ...toClient]) {
+      expect(JSON.parse(JSON.stringify(f))).toEqual(f)
+    }
+  })
+
+  it("rejects malformed relay frames at compile time", () => {
+    // @ts-expect-error prefs-store requires a box
+    const missingBox: ClientToDirectoryFrame = { type: "prefs-store", requestId: "a".repeat(32), to: env, revision: 1 }
+    // @ts-expect-error a failed prefs-stored requires an error
+    const missingError: DirectoryToClientFrame = { type: "prefs-stored", requestId: "r", ok: false }
+    // @ts-expect-error "too_big" is not a PrefsStoreError
+    const badError: DirectoryToClientFrame = { type: "prefs-stored", requestId: "r", ok: false, error: "too_big" }
+    // @ts-expect-error machines never send prefs-store
+    const machineStore: MachineToDirectoryFrame = { type: "prefs-store", requestId: "a".repeat(32), to: env, revision: 1, box: "AAAA" }
+    // @ts-expect-error phones never send prefs-ack
+    const clientAck: ClientToDirectoryFrame = { type: "prefs-ack", id: "a".repeat(32), clientId }
+    const rejected = [missingBox, missingError, badError, machineStore, clientAck]
     expect(rejected).toHaveLength(5)
   })
 })

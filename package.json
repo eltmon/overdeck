@@ -231,6 +231,7 @@
     "posthog-node": "^5.53.0",
     "smee-client": "^5.0.0",
     "sodium-native": "5.2.0",
+    "sodium-universal": "5.0.1",
     "sqlite-vec": "^0.1.9",
     "tldts": "7.6.6",
     "toml": "^4.3.0",

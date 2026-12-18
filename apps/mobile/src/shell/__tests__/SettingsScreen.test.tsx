@@ -175,6 +175,13 @@ describe('SettingsScreen notification prefs (PAN-5019 WI-9)', () => {
     expect(screen.getByText('Not yet sent to desk.')).toBeTruthy();
     expect(screen.getByText('Not yet sent to laptop.')).toBeTruthy();
   });
+
+  it('renders the overdeck.ai line for a relayed machine (PAN-5022 D-12)', () => {
+    renderSettings(notificationsSetting({ unsynced: [{ label: 'office', status: 'relayed' }, { label: 'desk', status: 'pending' }] }));
+    expect(screen.getByText('Saved at overdeck.ai. office applies it when it connects.')).toBeTruthy();
+    expect(screen.queryByText('Not yet sent to office.')).toBeNull();
+    expect(screen.getByText('Not yet sent to desk.')).toBeTruthy();
+  });
 });
 
 const LIVE_ACTIVITY_COPY = 'Shows how many items need you and how many agents are running on the lock screen. Apple and overdeck.ai see these two numbers.';

@@ -205,7 +205,10 @@ const pushKeyRoute = HttpRouter.add(
   }),
 );
 
-/** The calling phone replaces its own notification preferences. Exactly a phone credential may call this. */
+/**
+ * The calling phone replaces its own notification preferences. Exactly a phone credential may call this.
+ * An optional integer `revision` in the body (PAN-5022) is stored as the prefs' source for the revision guard.
+ */
 export async function handlePhonesNotificationPreferences(
   credential: DashboardCredential | null,
   bodyText: string,
@@ -221,7 +224,11 @@ export async function handlePhonesNotificationPreferences(
   }
   const prefs = parsePhoneNotificationPreferences(value);
   if (!prefs) return jsonResponse({ error: 'invalid notification preferences' }, { status: 400 });
-  await setPhoneNotificationPreferences(credential.clientId, prefs);
+  // PAN-5022 D-5: a body revision lets the store skip prefs older than a relayed box it already applied.
+  const revision = (value as { revision?: unknown }).revision;
+  const source = typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 1 ? { tokenId: credential.tokenId, revision } : undefined;
+  // 'stale' answers ok too: the machine already holds these prefs or newer ones from this phone.
+  await setPhoneNotificationPreferences(credential.clientId, prefs, source);
   return jsonResponse({ ok: true });
 }
 
