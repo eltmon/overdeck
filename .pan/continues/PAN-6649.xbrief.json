@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6649",
   "created": "2026-12-18T22:37:39.279Z",
-  "updated": "2026-12-18T23:00:40.298Z",
+  "updated": "2026-12-18T23:00:55.488Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "keys-plugin-mirror-method.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T23:00:40.297Z"
+    },
+    "prefs-mirror-call-site": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6649",
+      "claimedAt": "2026-12-18T23:00:55.488Z"
     }
   }
 }
