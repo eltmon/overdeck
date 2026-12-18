@@ -282,6 +282,9 @@ export function registerTaskCommands(program: Command): void {
   task.command('done <issue> <items...>').option('--json', 'Print JSON')
     .description('Record one or more items as done in one continue commit. Each id needs a commit carrying "Item: <id>" on a pushed branch; if any id lacks one, nothing is written.')
     .action(async (issue, items, options) => taskAction(() => runTaskDone(issue, items, options)));
+  task.command('push <issue>').option('--json', 'Print JSON')
+    .description('Push the issue branch of every repository in this workspace to origin (never main, never forced), so pan task done can verify it. An isolated agent runs it on the host, where ssh works.')
+    .action(async (issue, options) => taskAction(async () => (await import('./task-push.js')).runTaskPush(issue, options)));
   task.command('block <issue> <item>').option('--json', 'Print JSON')
     .option('--on <refs...>', 'Issues or PRs this item waits on (PAN-123, #45, owner/repo#45, PR URL); Overdeck wakes the agent when all have merged')
     .action(async (issue, item, options) => taskAction(() => runTaskBlock(issue, item, options)));

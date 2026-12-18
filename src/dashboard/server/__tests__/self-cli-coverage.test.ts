@@ -25,6 +25,7 @@ const COVERAGE: ReadonlyArray<{ argv: readonly string[]; disposition: Dispositio
   { argv: ['task', 'block', 'PAN-1', 'item'], disposition: { forwarded: ['work', 'strike'] } },
   { argv: ['task', 'unblock', 'PAN-1', 'item'], disposition: { forwarded: ['work', 'strike'] } },
   { argv: ['task', 'cancel', 'PAN-1', 'item'], disposition: { forwarded: ['work', 'strike'] } },
+  { argv: ['task', 'push', 'PAN-1'], disposition: { forwarded: ['work', 'strike'] } },
   { argv: ['task', 'show', 'PAN-1', 'item'], disposition: 'local-read' },
   { argv: ['done', 'PAN-1'], disposition: { forwarded: ['work', 'strike', 'knowledge'] } },
   { argv: ['tell', 'conv-flywheel', 'm'], disposition: { forwarded: ['work', 'worker', 'plan', 'strike', 'sequencer', 'knowledge', 'review', 'test', 'ship'] } },

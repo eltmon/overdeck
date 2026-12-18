@@ -128,6 +128,16 @@ per request — a stdio server serves one caller for its whole life.
   CLI calls `maybeForwardIsolatedVerb` (`src/cli/isolated-forward.ts`) before parsing. It never forwards a help
   request (`--help` or `-h` before any `--`, `isHelpRequest`): Commander prints the help locally, so no verb row
   lists `help` (PAN-6197). A row's `allowedTargetPositional` (the `tell` target) must pass `isolatedTargetAllowed`.
+- **Branch push (PAN-6131).** `pan task push <issue>` (`src/cli/commands/task-push.ts`, rules in
+  `src/lib/work/branch-push.ts`) is a forwarded `work`/`strike` verb with no flags but `--json`, so the host
+  pushes over ssh and the key never enters the sandbox. The workspace comes from the job's cwd
+  (`feature-<issue>`, `-strike`, `-slot-<n>`). For each repository root it takes the git dir from the
+  registered checkout (`ResolvedProjectRepo.repoPath`): its common dir, then the `worktrees/<name>` entry whose
+  `gitdir` names the root and whose `commondir` leads back (both write-denied to the agent); the root's own
+  `.git` file is never read. It pushes `refs/heads/<b>:refs/heads/<b>` to `origin` with `--set-upstream`, only
+  for the issue's own branch, never the target branch, `main` or `master`, never forced. The dashboard's
+  `GIT_CONFIG_*` guard keeps workspace hooks from running. Residual: `pan done`'s own rebase-and-push
+  (`rebase-helper.ts`) still runs git in the workspace directory, so it reads the workspace's `.git` file.
 - **Token fence.** `isolatedAgentFence` (`src/dashboard/server/isolated-agent-fence.ts`) runs beside
   `linkActorFence` in the remote request gate and the `/ws/terminal` upgrade. While isolation is on, an
   isolated-role token (or an agent token with no role) is refused on `/ws/terminal` and `/ws/forward`, on

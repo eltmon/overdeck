@@ -53,7 +53,8 @@ check_item_order_file() {
         step=$1
         sub(/\./, "", step)
         if (!done_step && index($0, "pan task done")) done_step=step
-        if (!push_step && index($0, "git push")) push_step=step
+        # PAN-6131: `pan task push` (the host push an isolated agent forwards) is a push step too.
+        if (!push_step && (index($0, "git push") || index($0, "pan task push"))) push_step=step
       }
       END {
         if (!done_step || !push_step) print "missing"

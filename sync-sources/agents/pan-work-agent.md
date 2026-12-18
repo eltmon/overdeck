@@ -32,7 +32,8 @@ does:
    runs it after `pan done`.
 3. One commit, with the trailer `Item: <item-id>` in the commit body, plus
    one `Item: <item-id>.acN` line for each acceptance criterion of the item.
-4. Push the feature branch — `git push -u origin "$(git branch --show-current)"`.
+4. Push the feature branch — `pan task push <issue-id>` (it works for ssh remotes,
+   which the agent sandbox cannot reach with `git push`).
    An unpushed commit does not exist as far as Overdeck is concerned.
 5. `pan task done <issue-id> <item-id> <item-id>.ac1 <item-id>.ac2 ...` — one call closes
    the item and its ACs. It verifies each id's trailer against the pushed
@@ -48,7 +49,7 @@ When every item is done and the tree is clean:
 
 ```bash
 <test runner> <test files you changed or whose subjects you changed>
-git push -u origin "$(git branch --show-current)"
+pan task push <ISSUE-ID>
 pan done <ISSUE-ID> -c "<terse summary>"
 ```
 

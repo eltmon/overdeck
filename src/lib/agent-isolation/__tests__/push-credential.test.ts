@@ -10,9 +10,9 @@ const paths = { home: '/home/op', overdeckHome: '/home/op/.overdeck' };
 const HTTPS = 'https://github.com/o/r.git';
 
 describe('judgePushCredential (PAN-5754)', () => {
-  it('refuses an ssh remote: keys and the agent socket are denied', () => {
-    for (const url of ['git@github.com:o/r.git', 'ssh://git@github.com/o/r.git']) {
-      expect(judgePushCredential(url, ['!gh auth git-credential'], paths).usable, url).toBe(false);
+  it('accepts an ssh remote: pan task push pushes it on the host (PAN-6131)', () => {
+    for (const url of ['git@github.com:o/r.git', 'ssh://git@github.com/o/r.git', 'git@gitlab.com:o/r.git']) {
+      expect(judgePushCredential(url, [], paths).usable, url).toBe(true);
     }
   });
 

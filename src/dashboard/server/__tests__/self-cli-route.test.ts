@@ -182,6 +182,24 @@ describe('forwarded messaging verbs (PAN-5754 WI-17)', () => {
     expect(runs).toEqual([]);
   });
 
+  it('PAN-6131: runs task push for its own issue, and refuses another issue, --force, a remote or a refspec', async () => {
+    await handleSelfCli(token('work'), { argv: ['task', 'push', 'PAN-1'] }, undefined, deps());
+    expect(runs).toHaveLength(1);
+    expect(panArgv(runs[0]!, 'task')).toEqual(['task', 'push', 'PAN-1']);
+    expect(runs[0]!.cwd).toBe(workspace);
+    expect(await handleSelfCli(token('work'), { argv: ['task', 'push', 'PAN-9'] }, undefined, deps()))
+      .toMatchObject({ status: 400, body: { code: 'issue-mismatch' } });
+    for (const extra of [['--force'], ['-f'], ['--remote', 'evil'], ['--force-with-lease']]) {
+      expect(await handleSelfCli(token('work'), { argv: ['task', 'push', 'PAN-1', ...extra] }, undefined, deps()))
+        .toMatchObject({ status: 400 });
+    }
+    expect(await handleSelfCli(token('work'), { argv: ['task', 'push', 'PAN-1', 'main:main'] }, undefined, deps()))
+      .toMatchObject({ status: 400 });
+    expect(await handleSelfCli(token('review'), { argv: ['task', 'push', 'PAN-1'] }, undefined, deps()))
+      .toMatchObject({ status: 403, body: { code: 'role-not-allowed' } });
+    expect(runs).toHaveLength(1);
+  });
+
   it('refuses sync-main for another issue with 400 issue-mismatch', async () => {
     expect(await handleSelfCli(token('work'), { argv: ['sync-main', 'PAN-6'] }, undefined, deps()))
       .toMatchObject({ status: 400, body: { code: 'issue-mismatch' } });

@@ -60,9 +60,9 @@ If you discover mid-strike that the issue is broader than expected, **abort the 
    ```bash
    npm run typecheck && npm run lint && npm test
    ```
-6. **Push only the strike branch:**
+6. **Push only the strike branch** (`pan task push` pushes `strike/<id>` and works for ssh remotes, which the agent sandbox cannot reach with `git push`):
    ```bash
-   git push origin strike/<id>
+   pan task push <id>
    ```
 7. **Open a pull request against the base branch:**
    ```bash

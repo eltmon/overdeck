@@ -1,0 +1,161 @@
+/**
+ * PAN-6131: push an issue's own branches from the host, for `pan task push`.
+ *
+ * An isolated agent's sandbox denies `~/.ssh` and the ssh agent socket, so its own `git push` to
+ * an ssh remote fails, and `pan task done` (which requires a pushed branch) can never close an
+ * item. `pan task push` is a forwarded verb: the dashboard runs it on the host, where the
+ * operator's ssh key and credential helpers work, so the key never enters the sandbox.
+ *
+ * The host push must not trust anything the agent can write. The workspace's `.git` file is
+ * agent-writable, and git run through it would read whatever config (`core.sshCommand`, a
+ * credential helper) the agent points it at. So each repository's git dir is found from the
+ * project's registered checkout: its common dir, then the `worktrees/<name>` entry whose
+ * `gitdir` names this workspace and whose `commondir` leads back to that common dir. Both of
+ * those files are write-denied to the agent. Git then runs with `--git-dir` set to that entry.
+ *
+ * Only the repository's current branch is pushed, and only when it is the issue's own branch
+ * (`feature/<issue>`, `strike/<issue>`, a `-<suffix>` of either, or the repo's configured source
+ * branch) and never its target branch or `main`/`master`. The push names an explicit refspec,
+ * so `push.default` and branch config cannot redirect it, and it is never forced. It sets the
+ * upstream, which `pan task done` reads.
+ */
+import { execFile } from 'node:child_process';
+import { readdir, readFile, realpath } from 'node:fs/promises';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
+
+export const BRANCH_PUSH_TIMEOUT_MS = 120_000;
+
+/** One repository of the issue workspace to push. */
+export interface BranchPushRepo {
+  repoKey: string;
+  /** The repository checkout inside the workspace. */
+  dir: string;
+  /** The project's registered checkout of this repository (operator-owned). */
+  sourceRepoPath: string;
+  sourceBranch: string;
+  targetBranch: string;
+}
+
+export interface BranchPushOutcome {
+  repoKey: string;
+  dir: string;
+  branch: string | null;
+  ok: boolean;
+  /** git's output on success, or why the push was refused or failed. */
+  message: string;
+}
+
+/** Runs git with `args`; resolves stdout+stderr, rejects with the failure. */
+export type BranchPushGit = (args: readonly string[], options?: { timeoutMs?: number }) => Promise<string>;
+
+const defaultGit: BranchPushGit = async (args, options = {}) => {
+  const { stdout, stderr } = await execFileAsync('git', [...args], {
+    encoding: 'utf8',
+    timeout: options.timeoutMs ?? 30_000,
+  });
+  return `${stdout}${stderr}`.trim();
+};
+
+const PROTECTED_BRANCHES: ReadonlySet<string> = new Set(['main', 'master']);
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Why `branch` may not be pushed for `issueId`, or null when it may. */
+export function branchPushRefusal(branch: string | null, issueId: string, repo: Pick<BranchPushRepo, 'sourceBranch' | 'targetBranch'>): string | null {
+  if (branch === null) return 'HEAD is detached; check out the issue branch first';
+  if (branch === repo.targetBranch || PROTECTED_BRANCHES.has(branch)) {
+    return `${branch} is a target branch; agents push only their own issue branch`;
+  }
+  if (branch === repo.sourceBranch) return null;
+  const own = new RegExp(`^(?:feature|strike)/${escapeRegExp(issueId.toLowerCase())}(?:-[A-Za-z0-9._-]+)?$`);
+  if (own.test(branch)) return null;
+  return `${branch} is not ${issueId}'s branch (expected ${repo.sourceBranch} or strike/${issueId.toLowerCase()})`;
+}
+
+async function real(path: string): Promise<string | null> {
+  try {
+    return await realpath(path);
+  } catch {
+    return null;
+  }
+}
+
+async function readPointer(file: string): Promise<string | null> {
+  try {
+    const text = (await readFile(file, 'utf8')).trim();
+    if (!text) return null;
+    return isAbsolute(text) ? text : resolve(dirname(file), text);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The git dir of the checkout at `dir`, found from the registered checkout at `sourceRepoPath`
+ * and never from `dir/.git`. Throws when `dir` is not a worktree of that repository.
+ */
+export async function trustedGitDir(dir: string, sourceRepoPath: string, git: BranchPushGit = defaultGit): Promise<string> {
+  const common = await real((await git(['-C', sourceRepoPath, 'rev-parse', '--path-format=absolute', '--git-common-dir'])).trim());
+  if (common === null) throw new Error(`cannot read the git dir of ${sourceRepoPath}`);
+  const target = await real(dir);
+  if (target === null) throw new Error(`${dir} does not exist`);
+  if (target === (await real(sourceRepoPath))) return common;
+
+  let names: string[];
+  try {
+    names = (await readdir(join(common, 'worktrees'))).sort();
+  } catch {
+    names = [];
+  }
+  for (const name of names) {
+    const admin = join(common, 'worktrees', name);
+    const gitdirFile = await readPointer(join(admin, 'gitdir'));
+    if (gitdirFile === null || (await real(dirname(gitdirFile))) !== target) continue;
+    const commondir = await readPointer(join(admin, 'commondir'));
+    if (commondir === null || (await real(commondir)) !== common) continue;
+    return admin;
+  }
+  throw new Error(`${dir} is not a worktree of ${sourceRepoPath}`);
+}
+
+async function currentBranch(gitDir: string, git: BranchPushGit): Promise<string | null> {
+  try {
+    const ref = (await git(['--git-dir', gitDir, 'symbolic-ref', '--quiet', 'HEAD'])).trim();
+    return ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function pushOne(issueId: string, repo: BranchPushRepo, git: BranchPushGit): Promise<BranchPushOutcome> {
+  const base = { repoKey: repo.repoKey, dir: repo.dir };
+  let gitDir: string;
+  try {
+    gitDir = await trustedGitDir(repo.dir, repo.sourceRepoPath, git);
+  } catch (error) {
+    return { ...base, branch: null, ok: false, message: (error as Error).message };
+  }
+  const branch = await currentBranch(gitDir, git);
+  const refusal = branchPushRefusal(branch, issueId, repo);
+  if (refusal !== null) return { ...base, branch, ok: false, message: refusal };
+  const ref = `refs/heads/${branch}`;
+  try {
+    const output = await git(['--git-dir', gitDir, 'push', '--set-upstream', 'origin', `${ref}:${ref}`], { timeoutMs: BRANCH_PUSH_TIMEOUT_MS });
+    return { ...base, branch, ok: true, message: output };
+  } catch (error) {
+    const failure = error as Error & { stderr?: string };
+    return { ...base, branch, ok: false, message: (failure.stderr || failure.message).trim() };
+  }
+}
+
+/** Push each repository's issue branch to `origin`, one after another; never throws for a repo. */
+export async function pushIssueBranches(issueId: string, repos: readonly BranchPushRepo[], git: BranchPushGit = defaultGit): Promise<BranchPushOutcome[]> {
+  const outcomes: BranchPushOutcome[] = [];
+  for (const repo of repos) outcomes.push(await pushOne(issueId, repo, git));
+  return outcomes;
+}
