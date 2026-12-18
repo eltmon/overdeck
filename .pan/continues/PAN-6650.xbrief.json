@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6650",
   "created": "2026-12-18T14:45:39.250Z",
-  "updated": "2026-12-18T15:17:52.276Z",
+  "updated": "2026-12-18T15:28:36.112Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,9 +76,30 @@
       "doneAt": "2026-12-18T15:17:47.222Z"
     },
     "tts-control-route": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6650",
-      "claimedAt": "2026-12-18T15:17:52.275Z"
+      "claimedAt": "2026-12-18T15:17:52.275Z",
+      "doneAt": "2026-12-18T15:28:36.111Z"
+    },
+    "tts-control-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:28:36.111Z"
+    },
+    "tts-control-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:28:36.111Z"
+    },
+    "tts-control-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:28:36.111Z"
+    },
+    "tts-control-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:28:36.111Z"
+    },
+    "tts-control-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:28:36.111Z"
     }
   }
 }
