@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5043",
   "created": "2026-12-18T14:37:24.372Z",
-  "updated": "2026-12-18T15:16:02.236Z",
+  "updated": "2026-12-18T15:32:04.535Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,9 +120,26 @@
       "doneAt": "2026-12-18T15:14:09.269Z"
     },
     "rig-script": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5043",
-      "claimedAt": "2026-12-18T15:16:02.236Z"
+      "claimedAt": "2026-12-18T15:16:02.236Z",
+      "doneAt": "2026-12-18T15:32:04.534Z"
+    },
+    "rig-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:32:04.534Z"
+    },
+    "rig-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:32:04.534Z"
+    },
+    "rig-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:32:04.534Z"
+    },
+    "rig-script.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:32:04.534Z"
     }
   }
 }
