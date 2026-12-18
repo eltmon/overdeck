@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T15:45:19.907280Z · model: claude-opus-5-5 · open: 840_
+_Last sequenced: 2026-12-18T15:55:09.727984Z · model: claude-opus-5-5 · open: 840_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -619,7 +619,6 @@ _Last sequenced: 2026-12-18T15:45:19.907280Z · model: claude-opus-5-5 · open: 
 | 561 | PAN-4366 | M | medium | ok |  |  | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
 | 562 | PAN-5314 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
 | 563 | PAN-5267 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
-| 563 | PAN-5892 | S | medium | ok |  |  | Phone Delete account should open the web account page instead of calling DELETE /v1/account, which now 403s. Follows PR #5889. |
 | 564 | PAN-2004 | M | medium | ok |  |  | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
 | 565 | PAN-5896 | S | low | ok |  |  | Record Fly Sprite runtime as compute cost events; the Sprites provider (PAN-5838) has merged. |
 | 566 | PAN-5910 | L | medium | ok |  |  | Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838, which has merged. |
@@ -733,118 +732,119 @@ _Last sequenced: 2026-12-18T15:45:19.907280Z · model: claude-opus-5-5 · open: 
 | 720 | PAN-1482 | M | low | ok |  |  | Token spend report should aggregate data from repo, not just local machine |
 | 721 | PAN-1481 | M | low | ok |  |  | Add cost-event telemetry for Caveman token savings |
 | 721 | PAN-6668 | L | low | ok |  |  | Interactive Gource-style timelapse player for the public spend report; operator chose our own build; marketing, not pipeline. |
-| 722 | PAN-1356 | M | low | ok |  |  | Extend the memory Observation pipeline to ad-hoc conversations |
-| 723 | PAN-1242 | M | low | ok |  |  | Create a new issue directly from a kanban column |
-| 724 | PAN-1222 | M | low | ok |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
-| 725 | PAN-1208 | M | low | ok |  |  | Polyrepo: support non-feature 'main' workspaces alongside feature-* |
-| 728 | PAN-4298 | XL | low | needs-refinement |  |  | Anywhere paid tier: run agents on hosted Fly capacity; tenant isolation, credentials, metering open; PAN-1676 unbuilt |
-| 729 | PAN-1152 | XS | low | ok |  |  | Remove PANOPTICON_DEV env-var persistence |
-| 732 | PAN-1123 | XS | low | ok |  |  | Channels delivery: surface failures, add fallback toggle, route conversations through channels |
-| 733 | PAN-1121 | M | low | ok |  |  | Context bloat: agents receive oversized prompts that exceed tool limits and force immediate compaction |
-| 734 | PAN-4248 | L | medium | ok |  |  | List, pull and delete local Ollama models (size, store, in-use) in CLI, dashboard and doctor; PAN-1641 sidecar has merged. |
-| 735 | PAN-1117 | M | low | ok |  |  | Memory: pinned docs (long-form doc chunking + retrieval) |
-| 736 | PAN-1116 | M | low | ok |  |  | Memory: cross-project search mode |
-| 737 | PAN-1065 | M | low | ok |  |  | Validate issueId at every shell-string interpolation site (defense in depth) |
-| 740 | PAN-3971 | L | low | ok |  |  | Overdeck-native artifact pages (pan artifact publish + state door + dashboard listing); body says backlog only, Claude artifacts work today |
-| 740 | PAN-6563 | M | low | ok |  |  | Basalt (Blackwell local inference) as a provider beside Ollama; live check needs Blackwell hardware the host lacks. |
-| 745 | PAN-3823 | XS | low | needs-refinement |  |  | Image-only report titled "pan sync issue"; needs the command, output text, and expected behavior |
-| 746 | PAN-1049 | M | low | needs-refinement |  |  | Spike: evaluate Tauri v2 desktop shell |
-| 747 | PAN-984 | XS | low | needs-refinement |  |  | Evaluate context-mode MCP server as session continuity + search layer |
-| 748 | PAN-5431 | XS | low | ok |  |  | CodeRabbit minor follow-up on PR #5429 (PAN-5424): RELEASING.md direct vs transitive deps wording; native path in a test assertion. |
-| 748 | PAN-5629 | XS | low | ok |  |  | 3 Minor CodeRabbit findings on merged PAN-5599 PR #5627: order-book docs wording and a post-backfill detail snapshot. |
-| 748 | PAN-6188 | XS | low | ok |  |  | 1 Minor CodeRabbit doc finding on merged PAN-6182 PR #6186: asset-recovery note says blob: failures never reload; fix wording. |
-| 748 | PAN-6408 | XS | low | ok |  |  | 1 Minor CodeRabbit finding on merged PAN-6385 PR #6406: ConversationHeader query key needs one failure contract; fix or close. |
-| 749 | PAN-962 | M | low | needs-refinement |  |  | Post-PAN-946: vBRIEF lifecycle follow-up plan |
-| 751 | PAN-5365 | S | low | needs-refinement |  |  | MCP memory_add gains a source param now that PAN-5360 shipped; the supersedes-on-agent-surface decision is still open. |
-| 753 | PAN-908 | M | low | ok |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
-| 754 | PAN-898 | M | low | ok |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
-| 755 | PAN-853 | L | low | needs-refinement |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
-| 758 | PAN-4347 | S | low | ok |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
-| 759 | PAN-797 | M | low | needs-refinement |  |  | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
-| 760 | PAN-4275 | S | low | ok |  |  | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
-| 760 | PAN-6568 | S | low | ok |  |  | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
-| 761 | PAN-2836 | M | low | needs-refinement |  |  | Placement presets now belong on eltmon/okf#4 after the OKF v0.2 redesign; migrate verb collides; re-scope or move upstream |
-| 762 | PAN-790 | L | low | ok |  |  | PAN-789: Eliminate remaining TanStack Query polling |
-| 763 | PAN-786 | M | low | ok |  |  | Post planning Q\&A answers as issue comment |
-| 768 | PAN-773 | XS | low | ok |  |  | Design prompt-style overlays with model hierarchy and scoped toggles |
-| 769 | PAN-772 | M | low | stale |  |  | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
-| 771 | PAN-769 | M | low | stale |  | PAN-750 | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
-| 772 | PAN-765 | M | low | ok |  |  | Preserve trailing zeros in cost displays |
-| 774 | PAN-4425 | M | low | ok |  |  | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
-| 777 | PAN-750 | L | low | ok |  |  | Complete Metrics Page Redesign |
-| 782 | PAN-735 | M | low | ok |  |  | Settings page: review and configure overridden subagent model files |
-| 783 | PAN-730 | M | low | ok |  |  | Add provider account telemetry for credits, balances, and usage |
-| 784 | PAN-701 | XS | low | ok |  |  | Quick-Create conversation via keystroke using Conversations-page default model |
-| 785 | PAN-663 | XS | low | ok |  |  | Workspace frontend containers not auto-started for panopticon-cli self-hosted workspaces |
-| 787 | PAN-622 | M | low | ok |  |  | YAML workflow DAGs: custom per-project pipeline definitions |
-| 788 | PAN-623 | M | low | ok |  |  | Multi-channel workflow triggers: Slack, Discord, Telegram, GitHub webhooks |
-| 792 | PAN-591 | XS | low | ok |  |  | Integrate Karpathy LLM guidelines into all Panopticon CLAUDE.md templates |
-| 796 | PAN-568 | M | low | ok |  |  | Kanban: Show workspace and tmux session counts in stats |
-| 798 | PAN-564 | M | low | needs-refinement |  |  | Reopened: cleanup called it fixed on main (menu opens upward, capped), but the verifier was unsure; confirm before work. |
-| 805 | PAN-461 | M | low | ok |  |  | Deep-wipe multi-step progress dialog |
-| 809 | PAN-2346 | XS | low | ok |  |  | docs: refresh AGENT_TYPES_INDEX.md to the post-Cut taxonomy in ROLES.md (xBRIEF items, foreman, conv-flywheel, worker role). |
-| 810 | PAN-2345 | XS | low | ok |  |  | docs: rewrite pan-done.md against done.ts + done-preflight.ts; fix continue path; point MERGE link at MERGE-WORKFLOW.md. |
-| 811 | PAN-2344 | XS | low | needs-refinement |  |  | docs: rewrite KANBAN-MODEL.md for the current pipeline; relabeled needs-rescope, so scope must be restated before work. |
-| 812 | PAN-2343 | XS | low | ok |  |  | docs: rewrite MISSION-CONTROL.md: state label from deriveStateLabel, membership, liveness.ts; review_status table is gone. |
-| 814 | PAN-2071 | XS | low | ok |  |  | docs: add user-facing page for the Hooks system |
-| 815 | PAN-2068 | XS | low | ok |  |  | docs: add user-facing page for Caveman (agent output compression) |
-| 816 | PAN-2067 | XS | low | ok |  |  | docs: add user-facing page for RTK (Bash output compression) |
-| 817 | PAN-1684 | XS | low | ok |  |  | build full marketing kit + plan (SEO, video list, channels) from MARKETING.md seed |
-| 818 | PAN-1683 | XS | low | ok |  |  | docs: canonical agent session-prefix registry + reconcile role taxonomy (ROLES.md/AGENT_TYPES_INDEX/CLAUDE.md) |
-| 819 | PAN-1474 | M | low | ok |  |  | Add ACKNOWLEDGEMENTS doc |
-| 820 | PAN-1469 | M | low | ok |  |  | End-to-end review and consolidation of all project documentation |
-| 821 | PAN-674 | XS | low | ok |  |  | docs: add glossary of Panopticon domain terms |
-| 824 | PAN-106 | M | high | stale |  |  | Cost prediction/estimation for in-progress work |
-| 825 | PAN-262 | M | high | stale |  |  | Refactor post-merge lifecycle into composable, idempotent operations |
-| 826 | PAN-176 | M | high | stale |  |  | PAN-176: Hook-enforced delegation guardrails for specialist agents |
-| 829 | PAN-304 | S | medium | stale |  |  | closeLinearDirect returns stepOk even when state update never happens |
-| 831 | PAN-244 | S | medium | needs-refinement |  |  | Reopened: deep-wipe now removes worktree and branches; only a rare fallback path skips the prune. Narrow scope to that path. |
-| 832 | PAN-4332 | M | low | ok |  |  | Interop: continue t3code sessions in Overdeck and back via native transcripts; PAN-2609 Phase A has closed |
-| 833 | PAN-113 | S | medium | stale |  |  | Dashboard 'Start Agent' returns success before verifying agent actually started |
-| 834 | PAN-49 | XS | medium | stale |  |  | Fix CloisterService tests that require real runtime |
-| 835 | PAN-294 | M | medium | stale |  |  | Surface module initialization errors as system-level, not per-issue |
-| 837 | PAN-277 | M | medium | stale |  |  | Session reasoning capture & collaborative PRD refinement |
-| 839 | PAN-255 | M | medium | stale |  |  | Agents lack awareness of MCP tools |
-| 840 | PAN-252 | XS | medium | stale |  |  | Disable Sync with Main button when workspace is up to date |
-| 841 | PAN-243 | M | medium | stale |  |  | Audit dashboard actions: ensure all are available via CLI |
-| 843 | PAN-54 | L | medium | stale |  |  | e2e command for full workflow integration test |
-| 845 | PAN-37 | M | medium | stale |  |  | Support external PR selection for merge-agent |
-| 848 | PAN-2775 | S | low | needs-refinement |  |  | Stale: targets boot-correlated reaping (boot reconciliation) deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 849 | PAN-5033 | XS | medium | ok |  |  | OpenClaw Connect a bot snippet omits hooks.allowConversationAccess, so the needs-you summary stays off with no message. |
-| 850 | PAN-3505 | XS | low | needs-refinement |  |  | Stale: targets the flywheel state write door deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 722 | PAN-6669 | L | low | ok |  | PAN-6668 | Dashboard timelapse per project/workspace colored by agent, model and issue; builds on PAN-6668 package. Feature, not pipeline. |
+| 723 | PAN-1356 | M | low | ok |  |  | Extend the memory Observation pipeline to ad-hoc conversations |
+| 724 | PAN-1242 | M | low | ok |  |  | Create a new issue directly from a kanban column |
+| 725 | PAN-1222 | M | low | ok |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
+| 726 | PAN-1208 | M | low | ok |  |  | Polyrepo: support non-feature 'main' workspaces alongside feature-* |
+| 729 | PAN-4298 | XL | low | needs-refinement |  |  | Anywhere paid tier: run agents on hosted Fly capacity; tenant isolation, credentials, metering open; PAN-1676 unbuilt |
+| 730 | PAN-1152 | XS | low | ok |  |  | Remove PANOPTICON_DEV env-var persistence |
+| 733 | PAN-1123 | XS | low | ok |  |  | Channels delivery: surface failures, add fallback toggle, route conversations through channels |
+| 734 | PAN-1121 | M | low | ok |  |  | Context bloat: agents receive oversized prompts that exceed tool limits and force immediate compaction |
+| 735 | PAN-4248 | L | medium | ok |  |  | List, pull and delete local Ollama models (size, store, in-use) in CLI, dashboard and doctor; PAN-1641 sidecar has merged. |
+| 736 | PAN-1117 | M | low | ok |  |  | Memory: pinned docs (long-form doc chunking + retrieval) |
+| 737 | PAN-1116 | M | low | ok |  |  | Memory: cross-project search mode |
+| 738 | PAN-1065 | M | low | ok |  |  | Validate issueId at every shell-string interpolation site (defense in depth) |
+| 741 | PAN-3971 | L | low | ok |  |  | Overdeck-native artifact pages (pan artifact publish + state door + dashboard listing); body says backlog only, Claude artifacts work today |
+| 741 | PAN-6563 | M | low | ok |  |  | Basalt (Blackwell local inference) as a provider beside Ollama; live check needs Blackwell hardware the host lacks. |
+| 746 | PAN-3823 | XS | low | needs-refinement |  |  | Image-only report titled "pan sync issue"; needs the command, output text, and expected behavior |
+| 747 | PAN-1049 | M | low | needs-refinement |  |  | Spike: evaluate Tauri v2 desktop shell |
+| 748 | PAN-984 | XS | low | needs-refinement |  |  | Evaluate context-mode MCP server as session continuity + search layer |
+| 749 | PAN-5431 | XS | low | ok |  |  | CodeRabbit minor follow-up on PR #5429 (PAN-5424): RELEASING.md direct vs transitive deps wording; native path in a test assertion. |
+| 749 | PAN-5629 | XS | low | ok |  |  | 3 Minor CodeRabbit findings on merged PAN-5599 PR #5627: order-book docs wording and a post-backfill detail snapshot. |
+| 749 | PAN-6188 | XS | low | ok |  |  | 1 Minor CodeRabbit doc finding on merged PAN-6182 PR #6186: asset-recovery note says blob: failures never reload; fix wording. |
+| 749 | PAN-6408 | XS | low | ok |  |  | 1 Minor CodeRabbit finding on merged PAN-6385 PR #6406: ConversationHeader query key needs one failure contract; fix or close. |
+| 750 | PAN-962 | M | low | needs-refinement |  |  | Post-PAN-946: vBRIEF lifecycle follow-up plan |
+| 752 | PAN-5365 | S | low | needs-refinement |  |  | MCP memory_add gains a source param now that PAN-5360 shipped; the supersedes-on-agent-surface decision is still open. |
+| 754 | PAN-908 | M | low | ok |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
+| 755 | PAN-898 | M | low | ok |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
+| 756 | PAN-853 | L | low | needs-refinement |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
+| 759 | PAN-4347 | S | low | ok |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
+| 760 | PAN-797 | M | low | needs-refinement |  |  | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
+| 761 | PAN-4275 | S | low | ok |  |  | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
+| 761 | PAN-6568 | S | low | ok |  |  | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
+| 762 | PAN-2836 | M | low | needs-refinement |  |  | Placement presets now belong on eltmon/okf#4 after the OKF v0.2 redesign; migrate verb collides; re-scope or move upstream |
+| 763 | PAN-790 | L | low | ok |  |  | PAN-789: Eliminate remaining TanStack Query polling |
+| 764 | PAN-786 | M | low | ok |  |  | Post planning Q\&A answers as issue comment |
+| 769 | PAN-773 | XS | low | ok |  |  | Design prompt-style overlays with model hierarchy and scoped toggles |
+| 770 | PAN-772 | M | low | stale |  |  | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
+| 772 | PAN-769 | M | low | stale |  | PAN-750 | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
+| 773 | PAN-765 | M | low | ok |  |  | Preserve trailing zeros in cost displays |
+| 775 | PAN-4425 | M | low | ok |  |  | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
+| 778 | PAN-750 | L | low | ok |  |  | Complete Metrics Page Redesign |
+| 783 | PAN-735 | M | low | ok |  |  | Settings page: review and configure overridden subagent model files |
+| 784 | PAN-730 | M | low | ok |  |  | Add provider account telemetry for credits, balances, and usage |
+| 785 | PAN-701 | XS | low | ok |  |  | Quick-Create conversation via keystroke using Conversations-page default model |
+| 786 | PAN-663 | XS | low | ok |  |  | Workspace frontend containers not auto-started for panopticon-cli self-hosted workspaces |
+| 788 | PAN-622 | M | low | ok |  |  | YAML workflow DAGs: custom per-project pipeline definitions |
+| 789 | PAN-623 | M | low | ok |  |  | Multi-channel workflow triggers: Slack, Discord, Telegram, GitHub webhooks |
+| 793 | PAN-591 | XS | low | ok |  |  | Integrate Karpathy LLM guidelines into all Panopticon CLAUDE.md templates |
+| 797 | PAN-568 | M | low | ok |  |  | Kanban: Show workspace and tmux session counts in stats |
+| 799 | PAN-564 | M | low | needs-refinement |  |  | Reopened: cleanup called it fixed on main (menu opens upward, capped), but the verifier was unsure; confirm before work. |
+| 806 | PAN-461 | M | low | ok |  |  | Deep-wipe multi-step progress dialog |
+| 810 | PAN-2346 | XS | low | ok |  |  | docs: refresh AGENT_TYPES_INDEX.md to the post-Cut taxonomy in ROLES.md (xBRIEF items, foreman, conv-flywheel, worker role). |
+| 811 | PAN-2345 | XS | low | ok |  |  | docs: rewrite pan-done.md against done.ts + done-preflight.ts; fix continue path; point MERGE link at MERGE-WORKFLOW.md. |
+| 812 | PAN-2344 | XS | low | needs-refinement |  |  | docs: rewrite KANBAN-MODEL.md for the current pipeline; relabeled needs-rescope, so scope must be restated before work. |
+| 813 | PAN-2343 | XS | low | ok |  |  | docs: rewrite MISSION-CONTROL.md: state label from deriveStateLabel, membership, liveness.ts; review_status table is gone. |
+| 815 | PAN-2071 | XS | low | ok |  |  | docs: add user-facing page for the Hooks system |
+| 816 | PAN-2068 | XS | low | ok |  |  | docs: add user-facing page for Caveman (agent output compression) |
+| 817 | PAN-2067 | XS | low | ok |  |  | docs: add user-facing page for RTK (Bash output compression) |
+| 818 | PAN-1684 | XS | low | ok |  |  | build full marketing kit + plan (SEO, video list, channels) from MARKETING.md seed |
+| 819 | PAN-1683 | XS | low | ok |  |  | docs: canonical agent session-prefix registry + reconcile role taxonomy (ROLES.md/AGENT_TYPES_INDEX/CLAUDE.md) |
+| 820 | PAN-1474 | M | low | ok |  |  | Add ACKNOWLEDGEMENTS doc |
+| 821 | PAN-1469 | M | low | ok |  |  | End-to-end review and consolidation of all project documentation |
+| 822 | PAN-674 | XS | low | ok |  |  | docs: add glossary of Panopticon domain terms |
+| 825 | PAN-106 | M | high | stale |  |  | Cost prediction/estimation for in-progress work |
+| 826 | PAN-262 | M | high | stale |  |  | Refactor post-merge lifecycle into composable, idempotent operations |
+| 827 | PAN-176 | M | high | stale |  |  | PAN-176: Hook-enforced delegation guardrails for specialist agents |
+| 830 | PAN-304 | S | medium | stale |  |  | closeLinearDirect returns stepOk even when state update never happens |
+| 832 | PAN-244 | S | medium | needs-refinement |  |  | Reopened: deep-wipe now removes worktree and branches; only a rare fallback path skips the prune. Narrow scope to that path. |
+| 833 | PAN-4332 | M | low | ok |  |  | Interop: continue t3code sessions in Overdeck and back via native transcripts; PAN-2609 Phase A has closed |
+| 834 | PAN-113 | S | medium | stale |  |  | Dashboard 'Start Agent' returns success before verifying agent actually started |
+| 835 | PAN-49 | XS | medium | stale |  |  | Fix CloisterService tests that require real runtime |
+| 836 | PAN-294 | M | medium | stale |  |  | Surface module initialization errors as system-level, not per-issue |
+| 838 | PAN-277 | M | medium | stale |  |  | Session reasoning capture & collaborative PRD refinement |
+| 840 | PAN-255 | M | medium | stale |  |  | Agents lack awareness of MCP tools |
+| 841 | PAN-252 | XS | medium | stale |  |  | Disable Sync with Main button when workspace is up to date |
+| 842 | PAN-243 | M | medium | stale |  |  | Audit dashboard actions: ensure all are available via CLI |
+| 844 | PAN-54 | L | medium | stale |  |  | e2e command for full workflow integration test |
+| 846 | PAN-37 | M | medium | stale |  |  | Support external PR selection for merge-agent |
+| 849 | PAN-2775 | S | low | needs-refinement |  |  | Stale: targets boot-correlated reaping (boot reconciliation) deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 850 | PAN-5033 | XS | medium | ok |  |  | OpenClaw Connect a bot snippet omits hooks.allowConversationAccess, so the needs-you summary stays off with no message. |
+| 851 | PAN-3505 | XS | low | needs-refinement |  |  | Stale: targets the flywheel state write door deleted by the PAN-3917 cut (ca15def); re-triage or close |
 | 851 | PAN-5043 | S | medium | ok |  |  | Commit the phone-app iOS Simulator harness (Miniflare connect stand-in, stub account service, rig steps) built twice by hand. |
-| 852 | PAN-5065 | L | medium | ok |  |  | Opt-in mode where a project's agents and gates stop seeing ~/.overdeck.env keys the project did not list. |
-| 853 | PAN-3321 | XS | low | stale |  |  | Stale: targets pan unstick deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 856 | PAN-299 | M | low | stale |  |  | Granular session state persistence across context compaction |
-| 857 | PAN-298 | M | low | stale |  |  | Auto-detect package manager and runtime in workspace setup |
-| 858 | PAN-297 | M | low | stale |  |  | Workspace templates: pre/post tool hooks for auto-format, typecheck, lint |
-| 860 | PAN-271 | M | low | stale |  |  | Auto-assign Linear project from project config when creating issues |
-| 863 | PAN-228 | M | low | stale |  |  | Shift-left post-edit diagnostics |
-| 864 | PAN-227 | M | low | stale |  |  | Phase gate validation |
-| 865 | PAN-198 | M | low | stale |  |  | Structured audit trail for agent actions |
-| 866 | PAN-190 | M | low | stale |  |  | PAN-190: Specialized reviewer prompts (industry best-practice checklists) |
-| 872 | PAN-55 | M | low | stale |  |  | Track specialist costs with time period filtering |
-| 873 | PAN-44 | M | low | stale |  |  | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
-| 881 | PAN-5908 | XS | low | needs-refinement |  |  | Auto-filed CodeRabbit follow-up for PR #5901; same finding as PAN-5909 item 1. Close as duplicate of PAN-5909. |
-| 883 | PAN-2028 | M | low | needs-refinement |  |  | Subsumed by PAN-4003 (OMP harness removal): per-provider cost grouping keyed on omp |
-| 884 | PAN-2025 | M | low | needs-refinement |  |  | Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do. |
-| 888 | PAN-5449 | M | low | ok |  |  | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
-| 889 | PAN-5434 | M | low | ok |  |  | Codex apply_patch post-edit Semgrep scan; needs a hooks.json composer shared with SageOx. PAN-4591 merged; live Codex probe first. |
-| 890 | PAN-5453 | M | low | ok |  |  | One-time $3 Creem 'Extra 50 GB relay' product, per-account relayCapBytes and a live entitlement push to connect. Billing landed. |
+| 853 | PAN-5065 | L | medium | ok |  |  | Opt-in mode where a project's agents and gates stop seeing ~/.overdeck.env keys the project did not list. |
+| 854 | PAN-3321 | XS | low | stale |  |  | Stale: targets pan unstick deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 857 | PAN-299 | M | low | stale |  |  | Granular session state persistence across context compaction |
+| 858 | PAN-298 | M | low | stale |  |  | Auto-detect package manager and runtime in workspace setup |
+| 859 | PAN-297 | M | low | stale |  |  | Workspace templates: pre/post tool hooks for auto-format, typecheck, lint |
+| 861 | PAN-271 | M | low | stale |  |  | Auto-assign Linear project from project config when creating issues |
+| 864 | PAN-228 | M | low | stale |  |  | Shift-left post-edit diagnostics |
+| 865 | PAN-227 | M | low | stale |  |  | Phase gate validation |
+| 866 | PAN-198 | M | low | stale |  |  | Structured audit trail for agent actions |
+| 867 | PAN-190 | M | low | stale |  |  | PAN-190: Specialized reviewer prompts (industry best-practice checklists) |
+| 873 | PAN-55 | M | low | stale |  |  | Track specialist costs with time period filtering |
+| 874 | PAN-44 | M | low | stale |  |  | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
+| 882 | PAN-5908 | XS | low | needs-refinement |  |  | Auto-filed CodeRabbit follow-up for PR #5901; same finding as PAN-5909 item 1. Close as duplicate of PAN-5909. |
+| 884 | PAN-2028 | M | low | needs-refinement |  |  | Subsumed by PAN-4003 (OMP harness removal): per-provider cost grouping keyed on omp |
+| 885 | PAN-2025 | M | low | needs-refinement |  |  | Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do. |
+| 889 | PAN-5449 | M | low | ok |  |  | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
+| 890 | PAN-5434 | M | low | ok |  |  | Codex apply_patch post-edit Semgrep scan; needs a hooks.json composer shared with SageOx. PAN-4591 merged; live Codex probe first. |
+| 891 | PAN-5453 | M | low | ok |  |  | One-time $3 Creem 'Extra 50 GB relay' product, per-account relayCapBytes and a live entitlement push to connect. Billing landed. |
 | 893 | PAN-5022 | L | medium | ok |  |  | Phone app: relay notification preferences to offline machines via the directory, and drop muted pushes on the phone. |
-| 895 | PAN-5029 | M | medium | needs-refinement |  |  | Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice. |
 | 896 | PAN-4842 | S | medium | ok |  |  | Phone app W-DOC: phone-app.mdx and updates to Anywhere, push, tailscale and service docs; finished last. |
-| 897 | PAN-4851 | S | low | needs-refinement |  |  | Open question: opt-in Overdeck reviewer for Deft-pipeline issues; operator says low priority, do not plan or start without them |
-| 897 | PAN-6649 | M | low | ok |  |  | Phone NSE drops muted/paused pushes from pre-PAN-5019 machines; blocked on Apple granting the notification filtering entitlement. |
+| 896 | PAN-5029 | M | medium | needs-refinement |  |  | Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice. |
+| 898 | PAN-4851 | S | low | needs-refinement |  |  | Open question: opt-in Overdeck reviewer for Deft-pipeline issues; operator says low priority, do not plan or start without them |
 | 898 | PAN-4887 | M | medium | ok |  |  | Phone app: let phone credentials reach linked machines (fleet Needs-you, linked-conv proxy, /ws/linked); PAN-4835 merged. |
-| 899 | PAN-5207 | L | low | needs-refinement |  | PAN-5202 | Parked by the operator: Flux meeting bots for Zoom, Teams, Meet, Slack as a paid integration. Do not start. |
-| 900 | PAN-5456 | M | low | needs-refinement |  | PAN-4297 | +100 GB hosted vault add-on; billing model (Creem per-unit vs variants) undecided; needs hosted vault PAN-4297 first. |
-| 903 | PAN-5444 | XS | low | ok |  |  | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
-| 904 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
-| 905 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
-| 906 | PAN-6127 | XS | high | stale |  |  | Already fixed on main by PAN-6591 (#6592): close-out now walks --ancestry-path; only closing the issue remains. |
-| 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
-| 909 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
+| 898 | PAN-6649 | M | low | ok |  |  | Phone NSE drops muted/paused pushes from pre-PAN-5019 machines; blocked on Apple granting the notification filtering entitlement. |
+| 900 | PAN-5207 | L | low | needs-refinement |  | PAN-5202 | Parked by the operator: Flux meeting bots for Zoom, Teams, Meet, Slack as a paid integration. Do not start. |
+| 901 | PAN-5456 | M | low | needs-refinement |  | PAN-4297 | +100 GB hosted vault add-on; billing model (Creem per-unit vs variants) undecided; needs hosted vault PAN-4297 first. |
+| 904 | PAN-5444 | XS | low | ok |  |  | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
+| 905 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
+| 906 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
+| 907 | PAN-6127 | XS | high | stale |  |  | Already fixed on main by PAN-6591 (#6592): close-out now walks --ancestry-path; only closing the issue remains. |
+| 909 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
+| 910 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
 
 ## Rationale detail
 
@@ -1175,7 +1175,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T15:45:19.907280Z",
+  "generatedAt": "2026-12-18T15:55:09.727984Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 840,
@@ -9034,19 +9034,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
-      "issue": "PAN-5892",
-      "rank": 563,
-      "size": "S",
-      "importance": "medium",
-      "score": 42,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Phone Delete account should open the web account page instead of calling DELETE /v1/account, which now 403s. Follows PR #5889.",
-      "rationale": "New follow-up to PAN-5888: once PR #5889 makes the account service refuse device-token deletion, the phone's path signs out and redirects the long way round. Small, well-specified cleanup with docs and tests named, so it sits with other small medium-value follow-ups after PAN-5888 lands. Rank unchanged on 2026-12-03: PAN-5888 closed with PR #5889 merged, so the dependency is dropped and the work is unblocked.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2004",
       "rank": 564,
       "size": "M",
@@ -10446,8 +10433,23 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
-      "issue": "PAN-1356",
+      "issue": "PAN-6669",
       "rank": 722,
+      "size": "L",
+      "importance": "low",
+      "score": 23,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6668"
+      ],
+      "why": "Dashboard timelapse per project/workspace colored by agent, model and issue; builds on PAN-6668 package. Feature, not pipeline.",
+      "rationale": "New issue: a well-specified dashboard feature with clear acceptance criteria that depends on the PAN-6668 timelapse package, so it ranks directly after PAN-6668 at low importance since it adds visibility rather than shipping or substrate value.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-1356",
+      "rank": 723,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -10459,7 +10461,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-1242",
-      "rank": 723,
+      "rank": 724,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -10471,7 +10473,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-1222",
-      "rank": 724,
+      "rank": 725,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -10483,7 +10485,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-1208",
-      "rank": 725,
+      "rank": 726,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -10495,7 +10497,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-4298",
-      "rank": 728,
+      "rank": 729,
       "size": "XL",
       "importance": "low",
       "score": 20,
@@ -10508,7 +10510,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-1152",
-      "rank": 729,
+      "rank": 730,
       "size": "XS",
       "importance": "low",
       "score": 21,
@@ -10520,7 +10522,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-1123",
-      "rank": 732,
+      "rank": 733,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -10532,7 +10534,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-1121",
-      "rank": 733,
+      "rank": 734,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -10544,7 +10546,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-4248",
-      "rank": 734,
+      "rank": 735,
       "size": "L",
       "importance": "medium",
       "score": 24,
@@ -10557,7 +10559,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-1117",
-      "rank": 735,
+      "rank": 736,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -10569,7 +10571,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-1116",
-      "rank": 736,
+      "rank": 737,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -10581,7 +10583,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-1065",
-      "rank": 737,
+      "rank": 738,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -10593,7 +10595,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-3971",
-      "rank": 740,
+      "rank": 741,
       "size": "L",
       "importance": "low",
       "score": 20,
@@ -10605,7 +10607,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-6563",
-      "rank": 740,
+      "rank": 741,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -10618,7 +10620,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-3823",
-      "rank": 745,
+      "rank": 746,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -10631,7 +10633,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-1049",
-      "rank": 746,
+      "rank": 747,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -10643,7 +10645,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-984",
-      "rank": 747,
+      "rank": 748,
       "size": "XS",
       "importance": "low",
       "score": 19,
@@ -10655,7 +10657,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-5431",
-      "rank": 748,
+      "rank": 749,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -10668,7 +10670,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-5629",
-      "rank": 748,
+      "rank": 749,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -10681,7 +10683,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-6188",
-      "rank": 748,
+      "rank": 749,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -10694,7 +10696,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-6408",
-      "rank": 748,
+      "rank": 749,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -10707,7 +10709,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-962",
-      "rank": 749,
+      "rank": 750,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -10720,7 +10722,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-5365",
-      "rank": 751,
+      "rank": 752,
       "size": "S",
       "importance": "low",
       "score": 40,
@@ -10733,7 +10735,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-908",
-      "rank": 753,
+      "rank": 754,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -10745,7 +10747,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-898",
-      "rank": 754,
+      "rank": 755,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -10757,7 +10759,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-853",
-      "rank": 755,
+      "rank": 756,
       "size": "L",
       "importance": "low",
       "score": 19,
@@ -10769,7 +10771,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-4347",
-      "rank": 758,
+      "rank": 759,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -10781,7 +10783,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-797",
-      "rank": 759,
+      "rank": 760,
       "size": "M",
       "importance": "low",
       "score": 18,
@@ -10793,7 +10795,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-4275",
-      "rank": 760,
+      "rank": 761,
       "size": "S",
       "importance": "low",
       "score": 20,
@@ -10806,7 +10808,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-6568",
-      "rank": 760,
+      "rank": 761,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -10819,7 +10821,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-2836",
-      "rank": 761,
+      "rank": 762,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -10832,7 +10834,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-790",
-      "rank": 762,
+      "rank": 763,
       "size": "L",
       "importance": "low",
       "score": 18,
@@ -10844,7 +10846,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-786",
-      "rank": 763,
+      "rank": 764,
       "size": "M",
       "importance": "low",
       "score": 18,
@@ -10856,7 +10858,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-773",
-      "rank": 768,
+      "rank": 769,
       "size": "XS",
       "importance": "low",
       "score": 17,
@@ -10868,7 +10870,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-772",
-      "rank": 769,
+      "rank": 770,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -10881,7 +10883,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-769",
-      "rank": 771,
+      "rank": 772,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -10896,7 +10898,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-765",
-      "rank": 772,
+      "rank": 773,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -10908,7 +10910,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-4425",
-      "rank": 774,
+      "rank": 775,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -10920,7 +10922,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-750",
-      "rank": 777,
+      "rank": 778,
       "size": "L",
       "importance": "low",
       "score": 16,
@@ -10933,7 +10935,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-735",
-      "rank": 782,
+      "rank": 783,
       "size": "M",
       "importance": "low",
       "score": 16,
@@ -10945,7 +10947,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-730",
-      "rank": 783,
+      "rank": 784,
       "size": "M",
       "importance": "low",
       "score": 16,
@@ -10957,7 +10959,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-701",
-      "rank": 784,
+      "rank": 785,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -10969,7 +10971,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-663",
-      "rank": 785,
+      "rank": 786,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -10981,7 +10983,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-622",
-      "rank": 787,
+      "rank": 788,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -10993,7 +10995,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-623",
-      "rank": 788,
+      "rank": 789,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -11005,7 +11007,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-591",
-      "rank": 792,
+      "rank": 793,
       "size": "XS",
       "importance": "low",
       "score": 14,
@@ -11017,7 +11019,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-568",
-      "rank": 796,
+      "rank": 797,
       "size": "M",
       "importance": "low",
       "score": 14,
@@ -11029,7 +11031,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-564",
-      "rank": 798,
+      "rank": 799,
       "size": "M",
       "importance": "low",
       "score": 14,
@@ -11042,7 +11044,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-461",
-      "rank": 805,
+      "rank": 806,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -11054,7 +11056,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-2346",
-      "rank": 809,
+      "rank": 810,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -11067,7 +11069,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-2345",
-      "rank": 810,
+      "rank": 811,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -11080,7 +11082,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-2344",
-      "rank": 811,
+      "rank": 812,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -11093,7 +11095,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-2343",
-      "rank": 812,
+      "rank": 813,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -11106,7 +11108,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-2071",
-      "rank": 814,
+      "rank": 815,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -11118,7 +11120,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-2068",
-      "rank": 815,
+      "rank": 816,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -11130,7 +11132,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-2067",
-      "rank": 816,
+      "rank": 817,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -11142,7 +11144,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-1684",
-      "rank": 817,
+      "rank": 818,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -11154,7 +11156,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-1683",
-      "rank": 818,
+      "rank": 819,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -11166,7 +11168,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-1474",
-      "rank": 819,
+      "rank": 820,
       "size": "M",
       "importance": "low",
       "score": 9,
@@ -11178,7 +11180,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-1469",
-      "rank": 820,
+      "rank": 821,
       "size": "M",
       "importance": "low",
       "score": 9,
@@ -11190,7 +11192,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-674",
-      "rank": 821,
+      "rank": 822,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -11202,7 +11204,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-106",
-      "rank": 824,
+      "rank": 825,
       "size": "M",
       "importance": "high",
       "score": 77,
@@ -11215,7 +11217,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-262",
-      "rank": 825,
+      "rank": 826,
       "size": "M",
       "importance": "high",
       "score": 65,
@@ -11227,7 +11229,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-176",
-      "rank": 826,
+      "rank": 827,
       "size": "M",
       "importance": "high",
       "score": 65,
@@ -11239,7 +11241,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-304",
-      "rank": 829,
+      "rank": 830,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -11251,7 +11253,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-244",
-      "rank": 831,
+      "rank": 832,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -11264,7 +11266,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-4332",
-      "rank": 832,
+      "rank": 833,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -11276,7 +11278,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-113",
-      "rank": 833,
+      "rank": 834,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -11288,7 +11290,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-49",
-      "rank": 834,
+      "rank": 835,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -11300,7 +11302,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-294",
-      "rank": 835,
+      "rank": 836,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -11312,7 +11314,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-277",
-      "rank": 837,
+      "rank": 838,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -11324,7 +11326,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-255",
-      "rank": 839,
+      "rank": 840,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -11336,7 +11338,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-252",
-      "rank": 840,
+      "rank": 841,
       "size": "XS",
       "importance": "medium",
       "score": 31,
@@ -11348,7 +11350,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-243",
-      "rank": 841,
+      "rank": 842,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -11360,7 +11362,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-54",
-      "rank": 843,
+      "rank": 844,
       "size": "L",
       "importance": "medium",
       "score": 31,
@@ -11372,7 +11374,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-37",
-      "rank": 845,
+      "rank": 846,
       "size": "M",
       "importance": "medium",
       "score": 30,
@@ -11385,7 +11387,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-2775",
-      "rank": 848,
+      "rank": 849,
       "size": "S",
       "importance": "low",
       "score": 20,
@@ -11398,7 +11400,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-5033",
-      "rank": 849,
+      "rank": 850,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -11410,7 +11412,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-3505",
-      "rank": 850,
+      "rank": 851,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -11435,7 +11437,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-5065",
-      "rank": 852,
+      "rank": 853,
       "size": "L",
       "importance": "medium",
       "score": 44,
@@ -11447,7 +11449,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-3321",
-      "rank": 853,
+      "rank": 854,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -11460,7 +11462,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-299",
-      "rank": 856,
+      "rank": 857,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -11472,7 +11474,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-298",
-      "rank": 857,
+      "rank": 858,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -11484,7 +11486,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-297",
-      "rank": 858,
+      "rank": 859,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -11496,7 +11498,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-271",
-      "rank": 860,
+      "rank": 861,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -11508,7 +11510,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-228",
-      "rank": 863,
+      "rank": 864,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -11520,7 +11522,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-227",
-      "rank": 864,
+      "rank": 865,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -11532,7 +11534,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-198",
-      "rank": 865,
+      "rank": 866,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -11544,7 +11546,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-190",
-      "rank": 866,
+      "rank": 867,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -11556,7 +11558,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-55",
-      "rank": 872,
+      "rank": 873,
       "size": "M",
       "importance": "low",
       "score": 11,
@@ -11568,7 +11570,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-44",
-      "rank": 873,
+      "rank": 874,
       "size": "M",
       "importance": "low",
       "score": 10,
@@ -11580,7 +11582,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-5908",
-      "rank": 881,
+      "rank": 882,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -11593,7 +11595,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-2028",
-      "rank": 883,
+      "rank": 884,
       "size": "M",
       "importance": "low",
       "score": 8,
@@ -11606,7 +11608,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-2025",
-      "rank": 884,
+      "rank": 885,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -11618,7 +11620,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-5449",
-      "rank": 888,
+      "rank": 889,
       "size": "M",
       "importance": "low",
       "score": 36,
@@ -11631,7 +11633,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-5434",
-      "rank": 889,
+      "rank": 890,
       "size": "M",
       "importance": "low",
       "score": 32,
@@ -11644,7 +11646,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-5453",
-      "rank": 890,
+      "rank": 891,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -11668,18 +11670,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
-      "issue": "PAN-5029",
-      "rank": 895,
-      "size": "M",
-      "importance": "medium",
-      "score": 40,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4842",
       "rank": 896,
       "size": "S",
@@ -11693,8 +11683,20 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
+      "issue": "PAN-5029",
+      "rank": 896,
+      "size": "M",
+      "importance": "medium",
+      "score": 40,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4851",
-      "rank": 897,
+      "rank": 898,
       "size": "S",
       "importance": "low",
       "score": 15,
@@ -11702,19 +11704,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "Open question: opt-in Overdeck reviewer for Deft-pipeline issues; operator says low priority, do not plan or start without them",
       "rationale": "Rank kept at the bottom: PAN-4820 closed so the dependency is dropped, but the operator still parks this undecided low-priority question.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6649",
-      "rank": 897,
-      "size": "M",
-      "importance": "low",
-      "score": 24,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Phone NSE drops muted/paused pushes from pre-PAN-5019 machines; blocked on Apple granting the notification filtering entitlement.",
-      "rationale": "New issue split from PAN-5022; well specified, but blocked on Apple granting an entitlement, and it only helps machines older than PAN-5019, so it ranks low.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11732,8 +11721,21 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
+      "issue": "PAN-6649",
+      "rank": 898,
+      "size": "M",
+      "importance": "low",
+      "score": 24,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Phone NSE drops muted/paused pushes from pre-PAN-5019 machines; blocked on Apple granting the notification filtering entitlement.",
+      "rationale": "New issue split from PAN-5022; well specified, but blocked on Apple granting an entitlement, and it only helps machines older than PAN-5019, so it ranks low.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5207",
-      "rank": 899,
+      "rank": 900,
       "size": "L",
       "importance": "low",
       "score": 15,
@@ -11747,7 +11749,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-5456",
-      "rank": 900,
+      "rank": 901,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -11762,7 +11764,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-5444",
-      "rank": 903,
+      "rank": 904,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -11775,7 +11777,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-5405",
-      "rank": 904,
+      "rank": 905,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -11788,7 +11790,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-2423",
-      "rank": 905,
+      "rank": 906,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -11801,7 +11803,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-6127",
-      "rank": 906,
+      "rank": 907,
       "size": "XS",
       "importance": "high",
       "score": 10,
@@ -11814,7 +11816,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-5467",
-      "rank": 908,
+      "rank": 909,
       "size": "XL",
       "importance": "low",
       "score": 20,
@@ -11827,7 +11829,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
     },
     {
       "issue": "PAN-6455",
-      "rank": 909,
+      "rank": 910,
       "size": "S",
       "importance": "low",
       "score": 10,
@@ -13232,6 +13234,13 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
+    },
+    {
+      "from": "PAN-6668",
+      "to": "PAN-6669",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-750",
