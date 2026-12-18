@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6721",
   "created": "2026-12-18T23:17:52.872Z",
-  "updated": "2026-12-18T23:38:18.723Z",
+  "updated": "2026-12-18T23:41:22.087Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,9 +60,22 @@
       "doneAt": "2026-12-18T23:38:12.778Z"
     },
     "docs-zero-repo-rule": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6721",
-      "claimedAt": "2026-12-18T23:38:18.722Z"
+      "claimedAt": "2026-12-18T23:38:18.722Z",
+      "doneAt": "2026-12-18T23:41:22.086Z"
+    },
+    "docs-zero-repo-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:41:22.086Z"
+    },
+    "docs-zero-repo-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:41:22.086Z"
+    },
+    "docs-zero-repo-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:41:22.086Z"
     }
   }
 }
