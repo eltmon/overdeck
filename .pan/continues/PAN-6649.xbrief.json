@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6649",
   "created": "2026-12-18T22:37:39.279Z",
-  "updated": "2026-12-18T23:05:35.678Z",
+  "updated": "2026-12-18T23:05:51.022Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "prefs-mirror-call-site.ac5": {
       "status": "completed",
       "doneAt": "2026-12-18T23:05:35.678Z"
+    },
+    "nse-suppression": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6649",
+      "claimedAt": "2026-12-18T23:05:51.022Z"
     }
   }
 }
