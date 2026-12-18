@@ -11,6 +11,7 @@ import { connect, type AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
 
+import { PHONE_TOKEN_SCOPES } from '../../../lib/access-tokens.js';
 import { LinkUnavailableError } from '../../../lib/anywhere/link-client.js';
 import type { MachineLink } from '../../../lib/anywhere/link-store.js';
 import type { ChannelMarker } from '../channel-peer.js';
@@ -100,6 +101,8 @@ describe('linked WebSocket pipes (PAN-4650 WI-7)', () => {
     expect(seen.headers.authorization).toBe(`Bearer ${TOKEN}`);
     expect(seen.headers['x-overdeck-link-actor']).toBe('operator');
     expect(seen.headers.origin).toBeUndefined();
+    // ac4 (PAN-4887): a browser's admin credential carries no ceiling.
+    expect(seen.headers['x-overdeck-link-ceiling']).toBeUndefined();
 
     const closed = new Promise((resolve) => ws.once('close', resolve));
     desk.clients[0]!.terminate();
@@ -128,5 +131,52 @@ describe('linked WebSocket pipes (PAN-4650 WI-7)', () => {
   it('answers the local auth status', async () => {
     const port = await viewer({ authorize: () => ({ ok: false, status: 401, message: 'Unauthorized' }) });
     expect(await refusal(open(port, `/ws/linked/${ENV}/rpc`))).toBe(401);
+  });
+});
+
+describe('linked WebSocket pipes admit a paired phone over its own channel (PAN-4887)', () => {
+  const marker: ChannelMarker = { mode: 'link', remoteKeyHex: 'cd'.repeat(32), pairingId: null };
+  const phoneCredential = { kind: 'phone' as const, tokenId: 'p1', clientId: 'c1', phoneKey: 'cd'.repeat(32), scopes: [...PHONE_TOKEN_SCOPES] };
+
+  it('ac1: opens /rpc, echoes a frame, and the owner upgrade carries the phone ceiling and operator actor', async () => {
+    const desk = await owner();
+    const port = await viewer({
+      channelOf: () => marker,
+      authorize: () => ({ ok: true, credential: phoneCredential }),
+      openLinkSocket: async () => connect(desk.port, '127.0.0.1'),
+    });
+    const ws = open(port, `/ws/linked/${ENV}/rpc`);
+    await new Promise((resolve) => ws.once('open', resolve));
+
+    const reply = new Promise<string>((resolve) => ws.once('message', (data) => resolve(data.toString())));
+    ws.send('{"_tag":"Request","id":"1"}');
+    expect(await reply).toBe('owner:{"_tag":"Request","id":"1"}');
+
+    const seen = desk.upgrades[0]!;
+    expect(seen.headers['x-overdeck-link-actor']).toBe('operator');
+    expect(seen.headers['x-overdeck-link-ceiling']).toBe(PHONE_TOKEN_SCOPES.join(','));
+
+    const closed = new Promise((resolve) => ws.once('close', resolve));
+    desk.clients[0]!.terminate();
+    await closed;
+  });
+
+  it('ac2: refuses /terminal over the phone channel with 403, and openLinkSocket is never called', async () => {
+    const port = await viewer({
+      channelOf: () => marker,
+      authorize: () => ({ ok: true, credential: phoneCredential }),
+      openLinkSocket: async () => { throw new Error('must not open'); },
+    });
+    expect(await refusal(open(port, `/ws/linked/${ENV}/terminal?session=conv-x`))).toBe(403);
+  });
+
+  it('ac3: refuses a machine credential over its channel with 403, and openLinkSocket is never called', async () => {
+    const machineCredential = { kind: 'machine' as const, tokenId: 'm1', environmentId: ENV, scopes: ['read:conversations' as const], actor: 'operator' as const, access: 'operator' as const };
+    const port = await viewer({
+      channelOf: () => marker,
+      authorize: () => ({ ok: true, credential: machineCredential }),
+      openLinkSocket: async () => { throw new Error('must not open'); },
+    });
+    expect(await refusal(open(port, `/ws/linked/${ENV}/rpc`))).toBe(403);
   });
 });
