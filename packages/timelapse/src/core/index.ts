@@ -1,0 +1,19 @@
+/**
+ * @overdeck/timelapse browser core. DOM-only: it imports nothing outside
+ * packages/timelapse/src/ and no Node built-ins (tsconfig.json enforces both).
+ */
+export type {
+  Attributes,
+  Milestone,
+  TimelapseAction,
+  TimelapseData,
+  TimelapseEvent,
+  TimelapseMeta,
+  Track,
+  TrackPoint,
+  ValidationError,
+  ValidationResult,
+} from './schema.js';
+export { MAX_VALIDATION_ERRORS, SCHEMA_VERSION, validateTimelapseData } from './schema.js';
+export type { PackedCommit, PackedTimelapseData } from './packed.js';
+export { PACKED_FORMAT, isPacked, pack, unpack } from './packed.js';

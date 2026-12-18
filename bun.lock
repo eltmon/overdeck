@@ -235,6 +235,18 @@
       "name": "qwen-tts-linux-x64",
       "version": "0.1.0",
     },
+    "packages/timelapse": {
+      "name": "@overdeck/timelapse",
+      "version": "0.1.0",
+      "bin": {
+        "overdeck-timelapse": "./bin/overdeck-timelapse.mjs",
+      },
+      "devDependencies": {
+        "@types/node": "^20.19.43",
+        "tsdown": "^0.21.10",
+        "typescript": "catalog:",
+      },
+    },
     "services/account": {
       "name": "@overdeck/account-service",
       "version": "0.0.0",
@@ -1068,6 +1080,8 @@
     "@overdeck/pi-extension": ["@overdeck/pi-extension@workspace:packages/pi-extension"],
 
     "@overdeck/share-service": ["@overdeck/share-service@workspace:services/share"],
+
+    "@overdeck/timelapse": ["@overdeck/timelapse@workspace:packages/timelapse"],
 
     "@oxc-project/types": ["@oxc-project/types@0.127.0", "", {}, "sha512-aIYXQBo4lCbO4z0R3FHeucQHpF46l2LbMdxRvqvuRuW2OxdnSkcng5B8+K12spgLDj93rtN3+J2Vac/TIO+ciQ=="],
 
