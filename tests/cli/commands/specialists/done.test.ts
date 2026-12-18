@@ -63,6 +63,7 @@ vi.mock('../../../../src/lib/cloister/review-artifact-targets.js', () => ({
 }));
 vi.mock('../../../../src/lib/activity-logger.js', () => ({
   emitActivityEntry: mockEmitActivityEntry,
+  emitActivityEntryOncePortable: vi.fn(async () => 'appended'),
 }));
 
 vi.mock('../../../../src/lib/cloister/uat-failure-feedback.js', () => ({
@@ -621,7 +622,7 @@ describe('specialists done command', () => {
     await doneCommand('review', 'pan-1059', { status: 'blocked', notes: 'blocker' });
 
     expect(mockDeliverReviewVerdictFeedback).not.toHaveBeenCalled();
-    expect(warn.mock.calls.map((c) => String(c[0])).join('\n')).toContain('does not report the rejection yet');
+    expect(warn.mock.calls.map((c) => String(c[0])).join('\n')).toContain('does not report the rejection');
   });
 
   it('GitLab has no request-changes primitive, so an open unapproved MR is the rejection', async () => {

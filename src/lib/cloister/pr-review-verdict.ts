@@ -7,8 +7,12 @@
  * keyed off the PR's own review state, so there is nothing to reconcile.
  *
  * GitLab has no "request changes" primitive. An approval is `glab mr approve`;
- * a rejection is an MR note, and the MR simply stays unapproved — which is what
- * `pr-facts` reports back as `REVIEW_REQUIRED`.
+ * a rejection is an MR note, and the MR is left unapproved — which is what
+ * `pr-facts` reports back as `REVIEW_REQUIRED`. An MR approved in an earlier
+ * round keeps that approval across pushes unless the project resets it, so a
+ * rejection of an approved MR also revokes the approval (PAN-5819). Otherwise
+ * the MR reads as approved under a blocking verdict: the work agent is never
+ * told, and the merge-ready set still counts the approval.
  *
  * Two GitHub identities matter here. GitHub refuses any review on your own pull
  * request, so on a single-account install every verdict was rejected and
@@ -229,6 +233,16 @@ export async function postReviewVerdict(
     }
   } catch (cause) {
     return { posted: false, reason: `glab mr review failed: ${cause instanceof Error ? cause.message : String(cause)}` };
+  }
+  if (input.verdict === 'request-changes' && facts.approved) {
+    // GitLab revokes only the caller's own approval. Another approver's stays,
+    // and then the revoke fails; the note is posted, so the verdict stands and
+    // the caller's fresh read finds the MR still approved.
+    try {
+      await runGlab(['mr', 'revoke', String(ref.number), '-R', projectPath]);
+    } catch (cause) {
+      console.warn(`[pr-review-verdict] Could not revoke the approval on ${facts.url}: ${cause instanceof Error ? cause.message : String(cause)}`);
+    }
   }
   return { posted: true, forge: 'gitlab', url: facts.url, verdict: input.verdict };
 }
