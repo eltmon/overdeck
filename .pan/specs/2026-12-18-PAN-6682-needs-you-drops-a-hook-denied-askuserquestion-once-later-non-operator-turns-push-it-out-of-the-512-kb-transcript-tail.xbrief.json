@@ -1,0 +1,588 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T22:29:56Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6682: Needs-You drops a hook-denied AskUserQuestion once later non-operator turns push it out of the 512 KB transcript tail",
+    "updated": "2026-12-18T22:37:32.809Z"
+  },
+  "plan": {
+    "id": "pan-6682",
+    "title": "Needs-You drops a hook-denied AskUserQuestion once later non-operator turns push it out of the 512 KB transcript tail",
+    "status": "proposed",
+    "uid": "0a9e8a04-a4d4-445c-bd97-1582fc2699d9",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T22:29:56Z",
+    "updated": "2026-12-18T22:37:32.809Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6682",
+        "label": "PAN-6682",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6682.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "pending-input",
+      "needs-you",
+      "askuserquestion",
+      "transcript-scan",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "scanPendingInputs (src/lib/agent-enrichment.ts) parses only the last 512 KB of a transcript. A PAN-1520 hook-denied AskUserQuestion stays pending until an operator turn (isUserTextEntry) follows it, but non-operator records (task notifications, 150-220 KB prompt_snapshot attachments, api-request-blob) can push its tool_use out of the window. The dashboard Needs-you list, list_pending_input and phone pushes then drop a question nobody answered. Measured: 98 of 145 recent transcripts have their last operator turn more than 512 KB from the end (p50 1.0 MB, p99 10.3 MB).",
+      "Proposal": "Keep the 512 KB window, aligned to a line start W. Add a carry scan of the bytes before W that tracks only AskUserQuestions still open at W (hook-denied with no later operator turn, or undecided). Keep its state in a per-path memo (inode, offset, tracked map; 512-path LRU) so each rescan reads only bytes appended since; a cold scan reads at most 16 MiB before W, and an operator turn inside the window skips the carry. scanPendingInputs prepends carried denied AUQs (and undecided ones whose hook-deny result lands in the window) to askUserQuestions; all plan-mode fields stay window-only. Shared helpers move to src/lib/ask-user-question-signals.ts and the carry to src/lib/pending-input-window.ts because agent-enrichment.ts cannot grow. See .pan/drafts/PAN-6682.md for the full design (D-1..D-12, FR-1..FR-7, NFR-1..NFR-7).",
+      "NonGoals": "- No change to the PAN-1520 hook's behavior, its deny reason text, or its ask_user_question_blocked event.\n- No side record of denied questions written outside the transcript.\n- No carry for enterPlanModeOpen, exitPlanModePending, pendingProposedPlan, lastRecordAt, never-denied AskUserQuestions, or pi ask questions: they stay computed from the 512 KB window only.\n- No change to the 512 KB window size or to the (size, mtimeMs) result cache in src/lib/pending-inputs-cache.ts.\n- No guarantee for a denied question more than 16 MiB before the window start when no memo covers it; it behaves as today.\n- No change to the definition of an operator turn (PAN-5802 rule moves unchanged).\n- No dashboard UI change and no new HTTP route.\n- No sync file reads, execSync, sync twin or Effect wrapper added to src/lib."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Read further back in the transcript instead of having the hook record denied questions elsewhere.",
+        "rationale": "The repo rule is that Overdeck stores no status it can derive; a side record is a second source to reconcile, and the answering operator turn is only in the transcript anyway."
+      },
+      {
+        "summary": "Keep carry state in a per-path memo and scan only appended bytes, rather than re-reading back to the last operator turn on every scan.",
+        "rationale": "Measured on 145 recent transcripts: 68% have their last operator turn more than 512 KB back (p50 1.0 MB, p99 10.3 MB), and an active transcript misses the (size, mtimeMs) cache on every poll, so a plain backward re-read would read megabytes per poll."
+      },
+      {
+        "summary": "The carry reaches at most 16 MiB before the window start, warm or cold: tracked entries keep their tool_use line offset and are dropped below W - 16 MiB.",
+        "rationale": "Covers more than the measured p99 operator-turn distance (10.3 MB), bounds the first read of 100-400 MB transcripts, and makes a memo-continued scan return the same result as a cold scan, so a pan reload cannot make a question vanish (the PAN-5048 symptom)."
+      },
+      {
+        "summary": "The carry contributes only AskUserQuestions; plan-mode fields and never-denied questions stay window-only.",
+        "rationale": "enterPlanModeOpen relies on the 512 KB window as an implicit expiry; widening it would change its result and resurrect dead tool_use records."
+      },
+      {
+        "summary": "Skip the carry scan when the window contains an operator turn, and record an empty memo at the window start.",
+        "rationale": "That operator turn answers every earlier denied question, so operator-driven conversations pay no prefix read; a later continuation passes over the same turn."
+      },
+      {
+        "summary": "Prefix line filter: parse only lines containing the bytes AskUserQuestion while nothing is tracked, and every line while something is tracked; no JSON key-order assumption.",
+        "rationale": "A line without those bytes cannot hold an AskUserQuestion tool_use, so the filter never drops a relevant line; measured parse volume is about 16% of bytes."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One bug fix in one subsystem (pending-input transcript scan): 2 new src modules, 1 changed src module, 4 new test files, 5 doc/comment files.",
+      "canonicalFilename": "2026-12-18-PAN-6682-needs-you-drops-a-hook-denied-askuserquestion-once-later-non-operator-turns-push-it-out-of-the-512-kb-transcript-tail.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "extract-auq-signals",
+        "title": "Move the AskUserQuestion types, hook-deny detector and operator-turn rule into src/lib/ask-user-question-signals.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:29:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6682",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/ask-user-question-signals.ts",
+            "src/lib/agent-enrichment.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npm run lint:circular",
+            "npx vitest run tests/lib/agent-enrichment-pending-inputs.test.ts tests/lib/auq-hook-detector-contract.test.ts src/lib/__tests__/scan-pending-inputs-api-request-blob.test.ts src/lib/__tests__/scan-pending-inputs-pi.test.ts src/lib/__tests__/scan-pending-inputs-cache.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all five named test files pass unchanged",
+            "lint:circular reports no new cycle",
+            "typecheck completes with no errors (PendingQuestion re-export still resolves for every importer)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/lib/ask-user-question-signals.ts (header comment: PAN-6682 shared transcript signals; imports nothing from agent-enrichment.ts). Move verbatim from src/lib/agent-enrichment.ts: QuestionOption, Question, PendingQuestion interfaces (lines 50-52); ASK_USER_QUESTION_HOOK_DENY_MARKER and ASK_USER_QUESTION_HOOK_DENY_PHRASE with their PAN-1520 doc comment (lines 363-371); askUserQuestionDenySignalPresent (line 373); isAskUserQuestionHookDenyToolResult (line 392, exported); INJECTED_USER_TEXT_PREFIXES (line 422); isInjectedUserText (line 424); isUserTextEntry with its doc comment (line 439, exported). In agent-enrichment.ts add `export type { QuestionOption, Question, PendingQuestion } from './ask-user-question-signals.js'` and import the two functions and types it uses. No behavior change."
+        },
+        "items": [
+          {
+            "id": "extract-auq-signals.ac1",
+            "title": "Given the move, when `wc -l src/lib/agent-enrichment.ts` runs, then it prints a count lower than 972",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-auq-signals.ac2",
+            "title": "Given src/lib/ask-user-question-signals.ts, when `npm run lint:circular` runs, then it exits 0 and the new module has no import of agent-enrichment.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-auq-signals.ac3",
+            "title": "Given no test file is edited, when the five named regression test files run, then all pass (hook-deny detection and the PAN-5802 operator-turn rule behave as before)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-auq-signals.ac4",
+            "title": "Given files that import `type PendingQuestion` from agent-enrichment.js, when `npm run typecheck` runs, then it completes with no errors",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "aligned-window-read",
+        "title": "Read the 512 KB pending-input window from a line start W via readPendingInputWindow",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:29:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6682",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/pending-input-window.ts",
+            "src/lib/agent-enrichment.ts",
+            "src/lib/__tests__/pending-input-window-read.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/__tests__/pending-input-window-read.test.ts tests/lib/agent-enrichment-pending-inputs.test.ts src/lib/__tests__/scan-pending-inputs-api-request-blob.test.ts src/lib/__tests__/scan-pending-inputs-cache.test.ts src/lib/__tests__/scan-pending-inputs-cache-failure.test.ts"
+          ],
+          "expected_outputs": [
+            "pending-input-window-read.test.ts passes its 5 cases",
+            "existing scan-pending-inputs tests pass unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create src/lib/pending-input-window.ts with `export const PENDING_INPUT_WINDOW_BYTES = 512_000`, `export interface PendingInputWindow { text; start }` and `export async function readPendingInputWindow(path, size, windowBytes = PENDING_INPUT_WINDOW_BYTES)`. Algorithm: raw = max(0, size - windowBytes); raw === 0 -> read [0, size), start 0; else read size-(raw-1) bytes at position raw-1 with fs/promises open + FileHandle.read, idx = buf.indexOf(0x0a); idx -1 -> { text: '', start: size }; else start = raw-1+idx+1 and text = buf.subarray(idx+1).toString('utf8'). Read only up to the caller's size; close in finally; let errors throw. In scanPendingInputs replace `const content = await readFileTail(jsonlPath, 512_000)` with `const window = await readPendingInputWindow(jsonlPath, info.size); const content = window.text` and delete readFileTail (lines 343-362)."
+        },
+        "items": [
+          {
+            "id": "aligned-window-read.ac1",
+            "title": "Given a file smaller than windowBytes, when readPendingInputWindow runs, then it returns the whole text and start 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "aligned-window-read.ac2",
+            "title": "Given size - windowBytes falls inside a line, when readPendingInputWindow runs, then start equals the offset after that line's newline and text begins with the next complete line; given it falls exactly on a line start, then start equals it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "aligned-window-read.ac3",
+            "title": "Given a multi-byte UTF-8 character in the line that straddles the cut, when the window is read, then every line in text round-trips through JSON.parse",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "aligned-window-read.ac4",
+            "title": "Given a missing path, when readPendingInputWindow runs, then it rejects, and scanPendingInputs returns the empty scan without caching it (scan-pending-inputs-cache-failure.test.ts passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "aligned-window-read.ac5",
+            "title": "Given the change, when `grep -c readFileTail src/lib/agent-enrichment.ts` runs, then it prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cold-carry-scan",
+        "title": "Add carriedAsksBefore: the AskUserQuestions still open at the window start, from a capped chunked scan",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:29:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6682",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "carry-memo",
+            "scan-merges-carry"
+          ],
+          "files_scope": [
+            "src/lib/pending-input-window.ts",
+            "src/lib/__tests__/pending-input-carry.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npm run lint:circular",
+            "npx vitest run src/lib/__tests__/pending-input-carry.test.ts src/lib/__tests__/pending-input-window-read.test.ts"
+          ],
+          "expected_outputs": [
+            "pending-input-carry.test.ts passes its 6 cases",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "FR-7",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In src/lib/pending-input-window.ts add PENDING_INPUT_COLD_CARRY_BYTES = 16 MiB, chunk size 1 MiB, `export interface CarriedAsk { question: PendingQuestion; denied: boolean }`, `export interface CarryOptions { coldCarryBytes?; chunkBytes? }` and `export async function carriedAsksBefore(path, ino, windowStart, options?)` (ino unused until carry-memo). windowStart 0 -> []. Range [from, windowStart) with from = max(0, windowStart - coldCarryBytes) aligned to the next line start (same rule as readPendingInputWindow). Read in Buffer chunks, split on byte 0x0a, carry the incomplete tail as a Buffer. Per line with tracked Map<id,{question,denied}>: (1) tracked empty and line lacks bytes 'AskUserQuestion' -> skip; (2) JSON.parse, skip malformed; (3) type 'user' && isUserTextEntry -> tracked.clear(); (4) content not array -> next; (5) type 'assistant' AskUserQuestion tool_use with string id -> tracked.set(id, { question: { toolId, timestamp: entry.timestamp || new Date().toISOString(), questions: item.input?.questions || [] }, denied: false, offset: <byte offset of this line's start> }) (exported CarriedAsk omits offset); (6) type 'user' tool_result for a tracked id -> isAskUserQuestionHookDenyToolResult ? denied = true : delete; (7) any other type does nothing. Return tracked values in insertion order. Errors throw; close in finally. Import helpers from ask-user-question-signals.ts, never agent-enrichment.ts."
+        },
+        "items": [
+          {
+            "id": "cold-carry-scan.ac1",
+            "title": "Given a denied AskUserQuestion followed by a task-notification user turn and attachment padding before windowStart, when carriedAsksBefore runs, then it returns one entry with denied true; given a following user record with origin.kind 'human', then it returns []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cold-carry-scan.ac2",
+            "title": "Given an AskUserQuestion tool_use followed by a non-deny tool_result, when carriedAsksBefore runs, then it returns []; given a tool_use with no result, then it returns one entry with denied false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cold-carry-scan.ac3",
+            "title": "Given an api-request-blob line and an attachment line that both contain AskUserQuestion blocks, when carriedAsksBefore runs, then it returns []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cold-carry-scan.ac4",
+            "title": "Given chunkBytes 64 and a 300-byte AskUserQuestion line containing an emoji, when carriedAsksBefore runs, then it returns that question with its text intact",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cold-carry-scan.ac5",
+            "title": "Given a denied AskUserQuestion placed before windowStart - coldCarryBytes, when carriedAsksBefore runs with no memo, then it returns []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "carry-memo",
+        "title": "Keep a per-path carry memo so a rescan reads only bytes appended since the last scan",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:29:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6682",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/pending-input-window.ts",
+            "src/lib/__tests__/pending-input-carry-memo.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npx vitest run src/lib/__tests__/pending-input-carry-memo.test.ts src/lib/__tests__/pending-input-carry.test.ts"
+          ],
+          "expected_outputs": [
+            "pending-input-carry-memo.test.ts passes its 6 cases",
+            "pending-input-carry.test.ts still passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1",
+            "NFR-7",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add a module-level memo Map<path, { ino, offset, tracked }> with 512-entry LRU (pattern of src/lib/pending-inputs-cache.ts). In carriedAsksBefore: if memo has the same ino and offset <= windowStart, continue from memo.offset with a deep copy of tracked (structuredClone); else cold scan. Before returning and before storing, delete tracked entries whose offset is below windowStart - coldCarryBytes, so warm and cold scans agree (NFR-8). After success set { ino, offset: windowStart, tracked } unless the current entry has the same ino and a greater offset; never touch the memo on error. Add `export function noteOperatorTurnInWindow(path, ino, windowStart)` that stores an empty tracked map at windowStart under the same never-move-backwards rule. Add `_resetPendingInputCarryForTests()` (clears memo and counter) and `_pendingInputCarryStatsForTests(): { prefixBytesRead }` (bytes read before the window by carriedAsksBefore)."
+        },
+        "items": [
+          {
+            "id": "carry-memo.ac1",
+            "title": "Given a first scan then N appended bytes of non-operator records, when carriedAsksBefore runs with the new windowStart, then prefixBytesRead grows by at most newW - oldW and the denied question is still returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "carry-memo.ac2",
+            "title": "Given noteOperatorTurnInWindow(path, ino, W), when carriedAsksBefore runs with a greater windowStart, then it reads only [W, newW) and returns [] when that range holds no AskUserQuestion",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "carry-memo.ac3",
+            "title": "Given a memo for a path, when carriedAsksBefore runs with a different ino, or with a windowStart below the memo offset, then it falls back to a cold scan and the memo offset is not moved backwards",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "carry-memo.ac4",
+            "title": "Given 513 distinct paths scanned, when the first path is scanned again, then it does a cold scan (visible as a prefixBytesRead increase equal to a cold read)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "carry-memo.ac5",
+            "title": "Given a denied question found by a warm scan, when appended non-operator records push its tool_use line more than coldCarryBytes before windowStart, then the warm scan returns [], the same as a scan after _resetPendingInputCarryForTests()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scan-merges-carry",
+        "title": "scanPendingInputs returns carried hook-denied AskUserQuestions ahead of the window's questions",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:29:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6682",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agent-enrichment.ts",
+            "src/lib/__tests__/scan-pending-inputs-window-carry.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "bash scripts/lint-file-size.sh",
+            "npx vitest run src/lib/__tests__/scan-pending-inputs-window-carry.test.ts tests/lib/agent-enrichment-pending-inputs.test.ts tests/lib/auq-hook-detector-contract.test.ts src/lib/__tests__/scan-pending-inputs-api-request-blob.test.ts src/lib/__tests__/scan-pending-inputs-pi.test.ts src/lib/__tests__/scan-pending-inputs-cache.test.ts src/lib/__tests__/scan-pending-inputs-cache-failure.test.ts src/lib/__tests__/scan-pending-inputs-last-record.test.ts"
+          ],
+          "expected_outputs": [
+            "scan-pending-inputs-window-carry.test.ts passes its 7 cases",
+            "all existing scan-pending-inputs tests pass",
+            "lint-file-size.sh exits 0 (agent-enrichment.ts did not grow above its origin/main count)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "NFR-2",
+            "NFR-5",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In scanPendingInputs: widen info to { size, mtimeMs, ino }. In the window loop set `sawOperatorTurn = true` inside the existing isUserTextEntry branch, and in the tool_result branch add the id to `orphanDenyIds` when !askToolCalls.has(id) && isAskUserQuestionHookDenyToolResult(item). After the loop: if sawOperatorTurn call noteOperatorTurnInWindow(jsonlPath, info.ino, window.start); else if window.start > 0 carried = await carriedAsksBefore(jsonlPath, info.ino, window.start). carriedPending = carried.filter(c => c.denied || orphanDenyIds.has(c.question.toolId)).map(c => c.question); askUserQuestions = [...carriedPending, ...window AUQs not answered]. Leave enterPlanModeOpen, exitPlanModePending, pendingProposedPlan and lastRecordAt unchanged. Keep the existing catch (a rejected carry returns the empty scan uncached). Tests use the real 512 KB window and reset both caches in beforeEach. Record a mutation check in the commit message (filter -> false makes test 1 fail)."
+        },
+        "items": [
+          {
+            "id": "scan-merges-carry.ac1",
+            "title": "Given a hook-denied AskUserQuestion followed by more than 600 KB of non-operator records, when scanPendingInputs runs (warm and after resetting both caches), then askUserQuestions contains its toolId; after appending a user record with origin.kind 'human', then askUserQuestions is []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scan-merges-carry.ac2",
+            "title": "Given the AskUserQuestion tool_use as the last line before the window and its hook-deny tool_result as the first window line, when scanPendingInputs runs, then the question is pending; with a non-deny result, or with no result, then askUserQuestions is []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scan-merges-carry.ac3",
+            "title": "Given an EnterPlanMode tool_use before the window and none inside it plus a carried denied question, when scanPendingInputs runs, then enterPlanModeOpen and exitPlanModePending are false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scan-merges-carry.ac4",
+            "title": "Given a window that holds an operator turn and a prefix that holds a denied question, when scanPendingInputs runs, then askUserQuestions is [] and _pendingInputCarryStatsForTests().prefixBytesRead stays 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scan-merges-carry.ac5",
+            "title": "Given one carried denied question and one denied question inside the window, when scanPendingInputs runs, then the carried question's toolId is first in askUserQuestions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the pending-input carry in the architecture doc, codebase map, hook comment, cache header and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:29:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6682",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            ".overdeck/context/codebase/concerns.md",
+            "sync-sources/hooks/ask-user-question-hook*",
+            "src/lib/pending-inputs-cache.ts",
+            "changelog.d/pan-6682.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed",
+            "grep -n PAN-6682 docs/DASHBOARD-ARCHITECTURE.md",
+            "grep -n ask-user-question-signals .overdeck/context/codebase/concerns.md sync-sources/hooks/ask-user-question-hook"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "DASHBOARD-ARCHITECTURE.md has at least 2 PAN-6682 lines",
+            "at least 4 lines name ask-user-question-signals across concerns.md and the hook"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. docs/DASHBOARD-ARCHITECTURE.md: after the 'Which records the scan reads (PAN-6640)' paragraph (~line 2493) add 'Questions older than the scan window (PAN-6682)': window = last 512 KB from a line start W; a hook-denied AskUserQuestion before W stays pending until an operator turn, found by the carry in src/lib/pending-input-window.ts; the carry adds only AskUserQuestions, never plan-mode state; a per-transcript memo makes a rescan read only appended bytes; a cold scan reads at most 16 MiB before W; an operator turn in the window skips it. In the 'Pending-input scans' bullet (~line 4510) add one sentence naming the 512-path carry memo. .overdeck/context/codebase/concerns.md: in the bullets at lines 622-630 change src/lib/agent-enrichment.ts to src/lib/ask-user-question-signals.ts for the deny markers and isUserTextEntry, and add a bullet that state from before the 512 KB window needs its own carry (pending-input-window.ts); leave the last-verified line unchanged. sync-sources/hooks/ask-user-question-hook lines 18 and 47: comments name src/lib/ask-user-question-signals.ts (comment-only). src/lib/pending-inputs-cache.ts header: note that carry state before the window lives in pending-input-window.ts. Add changelog.d/pan-6682.md with the '#### Fixed' bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when `grep -n PAN-6682` runs on it, then it prints at least 2 lines, and the new paragraph states the 16 MiB cold cap and that plan-mode state is not carried",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given concerns.md and the hook script, when `grep -n ask-user-question-signals` runs on both, then it prints at least 4 lines and concerns.md keeps exactly one last-verified line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given changelog.d/pan-6682.md, when `npm run lint:docs` runs, then it exits 0 and the file has a single '#### Fixed' heading linking issue #6682",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "extract-auq-signals",
+        "to": "aligned-window-read",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-auq-signals",
+        "to": "cold-carry-scan",
+        "type": "blocks"
+      },
+      {
+        "from": "aligned-window-read",
+        "to": "cold-carry-scan",
+        "type": "blocks"
+      },
+      {
+        "from": "cold-carry-scan",
+        "to": "carry-memo",
+        "type": "blocks"
+      },
+      {
+        "from": "carry-memo",
+        "to": "scan-merges-carry",
+        "type": "blocks"
+      },
+      {
+        "from": "aligned-window-read",
+        "to": "scan-merges-carry",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-auq-signals",
+        "to": "scan-merges-carry",
+        "type": "blocks"
+      },
+      {
+        "from": "aligned-window-read",
+        "to": "carry-memo",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
