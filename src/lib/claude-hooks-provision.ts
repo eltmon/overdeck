@@ -15,12 +15,10 @@
  * (no execSync — this is server-boot-reachable code).
  */
 
-import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 
 import { copyFileAtomicSync } from './atomic-copy.js';
 import {
@@ -30,8 +28,7 @@ import {
 } from './claude-hooks-registration.js';
 import { atomicWriteJson, backupSettings, pruneBackups } from './claude-settings-file.js';
 import { BIN_DIR, SYNC_SOURCES } from './paths.js';
-
-const execFileAsync = promisify(execFile);
+import { jqAvailable, probeJq, type JqState } from './prereqs/jq.js';
 
 export interface ProvisionClaudeHooksResult {
   ok: boolean;
@@ -44,17 +41,8 @@ export interface ProvisionClaudeHooksResult {
   pruned: string[];
 }
 
-async function commandAvailable(cmd: string, args: string[]): Promise<boolean> {
-  try {
-    await execFileAsync(cmd, args, { timeout: 10_000 });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export async function provisionClaudeHooks(
-  options: { settingsPath?: string; binDir?: string } = {},
+  options: { settingsPath?: string; binDir?: string; jqProbe?: () => Promise<JqState> } = {},
 ): Promise<ProvisionClaudeHooksResult> {
   const none: Omit<ProvisionClaudeHooksResult, 'ok' | 'reason'> = {
     changed: false,
@@ -87,8 +75,10 @@ export async function provisionClaudeHooks(
       return { ok: false, reason: `hook sources not shipped in this install (${SYNC_SOURCES.hooks})`, ...none };
     }
     // The hook scripts are jq-dependent bash; without jq they fail silently on
-    // every tool call. Skip and let the setup checklist surface the gap.
-    if (!(await commandAvailable('jq', ['--version']))) {
+    // every tool call. Skip and let the setup checklist surface the gap. A
+    // working managed jq (PAN-6656) counts as available even off the process
+    // PATH, because every local agent/conversation launch prepends the shim dir.
+    if (!jqAvailable(await (options.jqProbe ?? (() => probeJq()))())) {
       return { ok: false, reason: 'jq is not installed — hooks require it (see the setup checklist)', ...none };
     }
 
