@@ -130,6 +130,59 @@ describe('listReadyIssuesForProject — GitHub monorepo (unchanged)', () => {
   });
 });
 
+describe('listReadyIssuesForProject — GitHub monorepo with no forge decision (PAN-5625)', () => {
+  /** A repo without branch protection: GitHub reports no review decision at all. */
+  function unprotected(rows: GhPrRow[], githubPrFacts: ReadySetDeps['githubPrFacts']): ReadySetDeps {
+    return {
+      projectConfig: () => null,
+      forgeOf: () => 'github',
+      listPullRequests: async () => rows,
+      ...(githubPrFacts ? { githubPrFacts } : {}),
+    };
+  }
+
+  it("is ready when the PR's own facts show a marker approval", async () => {
+    const row = ghRow('feature/bt-1', 2, { reviewDecision: '' });
+    const facts = vi.fn(async (issueId: string, r: GhPrRow) => ghFacts(issueId, { headSha: r.headRefOid ?? null, approved: true }));
+    const ready = await listReadyIssuesForProject('/repos/bt', unprotected([row], facts));
+    expect(ready).toEqual([{ issueId: 'BT-1', title: 'PR 2', pr: 2 }]);
+    expect(facts).toHaveBeenCalledWith('BT-1', row);
+  });
+
+  it('is not ready when the facts show no approval, changes requested, or a newer head', async () => {
+    const at = (issueId: string, r: GhPrRow, overrides: Partial<PrFacts>) =>
+      ghFacts(issueId, { headSha: r.headRefOid ?? null, ...overrides });
+    const ready = await listReadyIssuesForProject('/repos/bt', unprotected([
+      ghRow('feature/bt-1', 1, { reviewDecision: null }),
+      ghRow('feature/bt-2', 2, { reviewDecision: null }),
+      ghRow('feature/bt-3', 3, { reviewDecision: null }),
+    ], async (issueId, r) => (issueId === 'BT-1' ? at(issueId, r, { approved: false })
+      : issueId === 'BT-2' ? at(issueId, r, { approved: true, changesRequested: true })
+        : ghFacts(issueId, { headSha: 'pushed', approved: true }))));
+    expect(ready).toEqual([]);
+  });
+
+  it('reads no facts for a decided, draft, red or conflicting row', async () => {
+    const facts = vi.fn();
+    const ready = await listReadyIssuesForProject('/repos/gh', unprotected([
+      ghRow('feature/pan-1', 1, { reviewDecision: 'REVIEW_REQUIRED' }),
+      ghRow('feature/pan-2', 2, { reviewDecision: 'CHANGES_REQUESTED' }),
+      ghRow('feature/pan-3', 3, { reviewDecision: '', isDraft: true }),
+      ghRow('feature/pan-4', 4, { reviewDecision: '', statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'FAILURE' }] }),
+      ghRow('feature/pan-5', 5, { reviewDecision: '', mergeable: 'CONFLICTING' }),
+    ], facts));
+    expect(ready).toEqual([]);
+    expect(facts).not.toHaveBeenCalled();
+  });
+
+  it('throws, never answers "not ready", when the PR facts read fails', async () => {
+    await expect(listReadyIssuesForProject('/repos/bt', unprotected(
+      [ghRow('feature/bt-1', 2, { reviewDecision: '' })],
+      async (issueId) => ghFacts(issueId, { error: 'gh pr view failed' }),
+    ))).rejects.toBeInstanceOf(ReadySetUnavailableError);
+  });
+});
+
 describe('listReadyIssuesForProject — GitLab monorepo', () => {
   it('is ready when the MR facts say approved, green and mergeable', async () => {
     const facts = vi.fn(async (issueId: string) => mrFacts(issueId));
