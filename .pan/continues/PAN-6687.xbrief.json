@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6687",
+  "created": "2026-12-18T22:32:15.622Z",
+  "updated": "2026-12-18T22:32:15.622Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "portable-needs-you-emit": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6687",
+      "claimedAt": "2026-12-18T22:32:15.622Z"
+    }
+  }
+}
