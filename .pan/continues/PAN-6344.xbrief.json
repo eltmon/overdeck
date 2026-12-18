@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6344",
+  "created": "2026-12-18T22:21:25.667Z",
+  "updated": "2026-12-18T22:21:25.667Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "telemetry-route-areas": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6344",
+      "claimedAt": "2026-12-18T22:21:25.667Z"
+    }
+  }
+}
