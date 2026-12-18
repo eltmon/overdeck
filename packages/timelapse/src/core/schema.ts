@@ -244,3 +244,17 @@ export function validateTimelapseData(value: unknown): ValidationResult {
   if (sink.errors.length > 0) return { ok: false, errors: sink.errors };
   return { ok: true, data: value as unknown as TimelapseData };
 }
+
+/** Thrown when timelapse data fails validation. `errors` lists each offending field. */
+export class TimelapseDataError extends Error {
+  readonly errors: ValidationError[];
+  constructor(errors: ValidationError[]) {
+    const summary = errors
+      .slice(0, 3)
+      .map((e) => `${e.path || '(root)'}: ${e.message}`)
+      .join('; ');
+    super(`Invalid timelapse data (${errors.length} error${errors.length === 1 ? '' : 's'}): ${summary}`);
+    this.name = 'TimelapseDataError';
+    this.errors = errors;
+  }
+}

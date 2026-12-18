@@ -1,2 +1,7 @@
-// Node-side builder entry. WI-3 fills it with the git data builder.
-export {};
+/** @overdeck/timelapse Node entry: the git data builder. */
+export { buildTimelapseData, serializeTimelapse, writeTimelapseFile } from './build-data.js';
+export type { BuildTimelapseOptions, SerializeOptions } from './build-data.js';
+export { loadMilestones, parseCaptions } from './captions.js';
+export { readGitEvents } from './git-events.js';
+export type { GitEventsResult, ReadGitEventsOptions } from './git-events.js';
+export { DEFAULT_EXCLUDES, compileGlob, isExcluded } from './globs.js';

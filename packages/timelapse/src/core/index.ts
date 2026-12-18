@@ -14,6 +14,6 @@ export type {
   ValidationError,
   ValidationResult,
 } from './schema.js';
-export { MAX_VALIDATION_ERRORS, SCHEMA_VERSION, validateTimelapseData } from './schema.js';
+export { MAX_VALIDATION_ERRORS, SCHEMA_VERSION, TimelapseDataError, validateTimelapseData } from './schema.js';
 export type { PackedCommit, PackedTimelapseData } from './packed.js';
 export { PACKED_FORMAT, isPacked, pack, unpack } from './packed.js';
