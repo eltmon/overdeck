@@ -69,4 +69,41 @@ describe('pages workflow deploy retry', () => {
     expect(parsed.jobs.deploy.permissions).toMatchObject({ pages: 'write', 'id-token': 'write' });
     expect(parsed.jobs.deploy['timeout-minutes']).toBe(90);
   });
+
+  it('stamps the staged report after copying it, with the commit SHA', async () => {
+    const steps = await loadDeploySteps();
+    const stageStep = steps.find((step) => step.name === 'Stage token spend report');
+
+    expect(stageStep).toBeDefined();
+    const lines = (stageStep!.run as string).trim().split('\n');
+    const cpIndex = lines.findIndex((line) => line.includes('cp -r docs/token-spend-report _site/'));
+    const stampIndex = lines.findIndex((line) => line.includes('bash scripts/pages-stamp-build.sh'));
+
+    expect(cpIndex).toBeGreaterThanOrEqual(0);
+    expect(stampIndex).toBeGreaterThan(cpIndex);
+    expect(lines[stampIndex]).toContain('_site/token-spend-report/index.html');
+    expect(lines[stampIndex]).toContain('"$GITHUB_SHA"');
+  });
+
+  it('verifies the live report as the deploy job\'s last step, with no if, using all three page_url outputs', async () => {
+    const steps = await loadDeploySteps();
+    const lastStep = steps.at(-1);
+
+    expect(lastStep?.name).toBe('Verify the live report serves this build');
+    expect(lastStep?.if).toBeUndefined();
+    expect(lastStep?.run).toContain('bash scripts/pages-verify-build.sh "${PAGE_URL}token-spend-report/" "$GITHUB_SHA"');
+    expect(lastStep?.env?.PAGE_URL).toContain('steps.deploy1.outputs.page_url');
+    expect(lastStep?.env?.PAGE_URL).toContain('steps.deploy2.outputs.page_url');
+    expect(lastStep?.env?.PAGE_URL).toContain('steps.deploy3.outputs.page_url');
+  });
+
+  it('lists both new scripts in on.push.paths alongside the existing paths', async () => {
+    const parsed = await loadWorkflow();
+    const paths: string[] = parsed.on.push.paths;
+
+    expect(paths).toContain('docs/token-spend-report/**');
+    expect(paths).toContain('.github/workflows/pages.yml');
+    expect(paths).toContain('scripts/pages-stamp-build.sh');
+    expect(paths).toContain('scripts/pages-verify-build.sh');
+  });
 });

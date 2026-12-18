@@ -7,6 +7,8 @@ on:
     paths:
       - 'docs/token-spend-report/**'
       - '.github/workflows/pages.yml'
+      - 'scripts/pages-stamp-build.sh'
+      - 'scripts/pages-verify-build.sh'
   workflow_dispatch:
 
 permissions:
@@ -35,6 +37,7 @@ jobs:
         run: |
           mkdir -p _site
           cp -r docs/token-spend-report _site/
+          bash scripts/pages-stamp-build.sh _site/token-spend-report/index.html "$GITHUB_SHA"
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
@@ -73,3 +76,8 @@ jobs:
         id: deploy3
         if: steps.deploy2.outcome == 'failure'
         uses: actions/deploy-pages@v4
+
+      - name: Verify the live report serves this build
+        env:
+          PAGE_URL: ${{ steps.deploy1.outputs.page_url || steps.deploy2.outputs.page_url || steps.deploy3.outputs.page_url }}
+        run: bash scripts/pages-verify-build.sh "${PAGE_URL}token-spend-report/" "$GITHUB_SHA"
