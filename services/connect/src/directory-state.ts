@@ -30,6 +30,7 @@ import type {
 import { pushActivityAnswer, withoutMachineReports } from './activity-state.ts';
 import type { ActivityRegistration, ActivityReport } from './activity-state.ts';
 import { iceServersAnswer, relayUsageAnswer } from './ice-relay.ts';
+import { heldPrefsSends, prefsAckAnswer, withoutMachinePrefs } from './prefs-state.ts';
 import { pushAnswer } from './push-state.ts';
 import type { PushWindow } from './push-state.ts';
 import type { PushRegistration } from './push/config.ts';
@@ -444,6 +445,8 @@ function hello(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'he
     if (pending) effects.push({ kind: 'send', to: 'self', frame: pending });
   }
   effects.push({ kind: 'inbox-deliver' }, { kind: 'integration-deliver' });
+  // PAN-5022 D-7: every prefs box a phone left for this machine, right after `welcome`.
+  effects.push(...heldPrefsSends(next, env));
   effects.push({ kind: 'log', type: 'hello', environmentId: env, outcome: existing ? 'updated' : 'registered' });
   return { state: next, effects };
 }
@@ -496,6 +499,7 @@ function frame(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'fr
         machines: state.machines.filter((m) => m.environmentId !== self),
         approvals: state.approvals.filter((r) => !dropped.includes(r)),
         activityReports: withoutMachineReports(state, self),
+        heldPrefs: withoutMachinePrefs(state, self),
       };
       return {
         state: next,
@@ -647,9 +651,8 @@ function frame(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'fr
           { kind: 'log', type: f.type, environmentId: self, outcome: 'ok' },
         ],
       };
-    // PAN-5022 WI-1 placeholder: log only until the held-prefs reducer is wired.
     case 'prefs-ack':
-      return { state, effects: [{ kind: 'log', type: f.type, environmentId: self, outcome: 'unsupported' }] };
+      return prefsAckAnswer(state, self, f);
   }
 }
 
@@ -671,6 +674,7 @@ function removeMachine(state: DirectoryState, event: Extract<DirectoryEvent, { k
     machines: state.machines.filter((m) => m.environmentId !== target),
     approvals: state.approvals.filter((r) => !dropped.includes(r)),
     activityReports: withoutMachineReports(state, target),
+    heldPrefs: withoutMachinePrefs(state, target),
   };
   return {
     state: next,
