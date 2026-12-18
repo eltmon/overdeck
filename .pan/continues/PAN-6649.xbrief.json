@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6649",
+  "created": "2026-12-18T22:37:39.279Z",
+  "updated": "2026-12-18T22:37:39.279Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "filter-fixture": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6649",
+      "claimedAt": "2026-12-18T22:37:39.279Z"
+    }
+  }
+}
