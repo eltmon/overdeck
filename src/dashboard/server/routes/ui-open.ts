@@ -4,8 +4,9 @@
  * Resolves an absolute path to an explorer root: scratch workspace, feature workspace,
  * project, then a project target or target-path workspace (PAN-6653), and, unless
  * `dryRun`, publishes an `open-path` UI command to the open dashboard tabs. `pan open`
- * and the `/open` link call it. It only runs `realpath` and `stat` on the given path: it
- * never lists a directory or reads file contents (NFR-3).
+ * and the `/open` link call it. It runs `realpath` and `stat` on the given path, and,
+ * only for a path outside every project, `git rev-parse` in its folder to name the
+ * repository root. It never lists a directory or reads file contents.
  */
 import { randomUUID } from 'node:crypto';
 import { realpath, stat } from 'node:fs/promises';
@@ -19,6 +20,7 @@ import { listProjectsAsync } from '../../../lib/projects.js';
 import { listProjectTargets, listWorkspaces } from '../../../lib/workspaces/resolver.js';
 import { jsonResponse } from '../http-helpers.js';
 import { resolveExplorerRoot } from '../services/explorer/roots.js';
+import { gitTopInfo, suggestForOutsidePath, type OutsideSuggestion } from '../services/open-path-suggestion.js';
 import { publishUiCommand } from '../services/ui-commands.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 
@@ -29,6 +31,7 @@ export interface UiOpenDeps {
   realpath: (path: string) => Promise<string>;
   stat: (path: string) => Promise<{ isDirectory(): boolean }>;
   resolveRoot: (rootId: string) => Promise<{ absPath: string; projectKey: string }>;
+  suggestOutside: (dir: string, projects: readonly { key: string; path: string }[]) => Promise<OutsideSuggestion>;
   publish: (cmd: UiCommand) => number;
 }
 
@@ -43,6 +46,7 @@ const defaultDeps: UiOpenDeps = {
   realpath: (path) => realpath(path),
   stat: (path) => stat(path),
   resolveRoot: (rootId) => resolveExplorerRoot(rootId),
+  suggestOutside: (dir, projects) => suggestForOutsidePath(dir, projects, { gitTopInfo, realpath }),
   publish: publishUiCommand,
 };
 
@@ -113,7 +117,11 @@ export async function handleUiOpen(
   }
   if (hit.kind === 'outside') {
     const dir = kind === 'dir' ? realPath : dirname(realPath);
-    return jsonResponse({ error: 'outside-projects', path, kind, suggestion: `pan project add ${dir}` }, { status: 404 });
+    const { folder, suggestion, worktreeOf } = await deps.suggestOutside(dir, projects);
+    return jsonResponse(
+      { error: 'outside-projects', path, kind, folder, suggestion, ...(worktreeOf ? { worktreeOf } : {}) },
+      { status: 404 },
+    );
   }
   const target = hit;
   const noRoot = () => jsonResponse({ error: 'no-root', path, projectKey: target.projectKey }, { status: 404 });

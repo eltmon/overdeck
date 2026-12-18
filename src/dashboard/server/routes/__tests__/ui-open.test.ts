@@ -16,6 +16,7 @@ async function call(body: Record<string, unknown>, overrides: Partial<UiOpenDeps
     listScratch: async () => [],
     listTargets: async () => [],
     resolveRoot: async (rootId) => ({ absPath: project, projectKey: rootId.slice('project:'.length) }),
+    suggestOutside: async (dir) => ({ folder: dir, suggestion: `pan project add ${dir}` }),
     publish,
     ...overrides,
   });
@@ -58,18 +59,34 @@ describe('POST /api/ui/open', () => {
     expect(result.publish).not.toHaveBeenCalled();
   });
 
-  it('answers outside-projects with a suggestion naming the folder, or a file’s parent', async () => {
-    const file = await call({ path: join(base, 'elsewhere', 'note.txt') });
+  it('answers outside-projects calling suggestOutside with the file’s parent folder', async () => {
+    const suggestOutside = vi.fn(async (dir: string) => ({ folder: dir, suggestion: `pan project add ${dir}` }));
+    const file = await call({ path: join(base, 'elsewhere', 'note.txt') }, { suggestOutside });
     expect(file.status).toBe(404);
     expect(file.body).toEqual({
       error: 'outside-projects',
       path: join(base, 'elsewhere', 'note.txt'),
       kind: 'file',
+      folder: join(base, 'elsewhere'),
       suggestion: `pan project add ${join(base, 'elsewhere')}`,
     });
-    const dir = await call({ path: join(base, 'elsewhere') });
-    expect(dir.body.suggestion).toBe(`pan project add ${join(base, 'elsewhere')}`);
+    expect(suggestOutside).toHaveBeenCalledWith(join(base, 'elsewhere'), [{ key: 'demo', path: project }]);
     expect(file.publish).not.toHaveBeenCalled();
+  });
+
+  it('includes worktreeOf when suggestOutside returns it', async () => {
+    const result = await call(
+      { path: join(base, 'elsewhere', 'note.txt') },
+      { suggestOutside: async () => ({ folder: base, suggestion: 'pan project add-target demo --path ' + base, worktreeOf: 'demo' }) },
+    );
+    expect(result.body).toEqual({
+      error: 'outside-projects',
+      path: join(base, 'elsewhere', 'note.txt'),
+      kind: 'file',
+      folder: base,
+      suggestion: 'pan project add-target demo --path ' + base,
+      worktreeOf: 'demo',
+    });
   });
 
   it('rejects a relative path and a bad position with 400', async () => {
