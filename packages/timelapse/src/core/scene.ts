@@ -2,9 +2,16 @@
  * Turns the timeline and layout into renderer batches: per-file colors
  * (recomputed only for changed files), the glow of recently touched files
  * (D16), and the interleaved vertex arrays. Buffers are reused.
+ *
+ * Directory tints (PAN-6688 D31): each directory slot keeps counts of its own
+ * alive files' color keys, updated incrementally by recolor() and
+ * removeFile(). refreshTints() recomputes the own tint of each changed
+ * directory (the most common key) and then gives a directory with no own
+ * tint the tint of its child with the largest subtree. Edges are gradient
+ * quads from the parent's tint to the child's (D32).
  */
 
-import { colorForFile } from './colors.js';
+import { colorForKey, colorKeyFor, type Rgb } from './colors.js';
 import type { Layout } from './layout.js';
 import { grow } from './layout-physics.js';
 import { LINE_STRIDE, POINT_STRIDE, type LineBatch, type PointBatch } from './renderer.js';
@@ -16,6 +23,10 @@ import type { Timeline } from './timeline.js';
 export const GLOW_SECONDS = 3 * 86_400;
 const FILE_SIZE = 0.9;
 const DIR_SIZE = 1.4;
+/** D32: edge quad width in CSS pixels. */
+export const EDGE_PX = 1.75;
+const EDGE_ALPHA = 0.7;
+const VERTICES_PER_EDGE = 6;
 
 /** Grows a per-frame scratch buffer. The old contents are dropped: callers rewrite it every frame. */
 function growTo(array: Float32Array, size: number): Float32Array {
@@ -33,6 +44,17 @@ export class Scene {
   private positions: Float32Array = new Float32Array(0);
   private readonly dirColor;
   private readonly edgeColor;
+  /** Color key each alive file slot was counted under; undefined when not counted. */
+  private fileKey: (string | null | undefined)[] = [];
+  /** Per directory slot: counts of its own alive files' non-null color keys. */
+  private dirCounts: (Map<string, number> | undefined)[] = [];
+  /** Directory slots whose own tint must be recomputed. */
+  private readonly dirty = new Set<number>();
+  private ownTint: (Rgb | null)[] = [];
+  /** RGB per directory slot after refreshTints(). */
+  private tint: Float32Array = new Float32Array(0);
+  /** 1 where the slot has no tint anywhere below it and uses theme.edge. */
+  private tintFallback: Uint8Array = new Uint8Array(0);
 
   constructor(
     private readonly timeline: Timeline,
@@ -44,17 +66,96 @@ export class Scene {
     this.edgeColor = parseColorOr(theme.edge, DEFAULT_THEME.edge);
   }
 
-  /** Recolors one file from its timeline state. */
+  /** Recolors one file from its timeline state and updates its directory's key counts. */
   recolor(path: string, colorBy: string): void {
     const slot = this.layout.fileIndexOf(path);
     const state = this.timeline.alive.get(path);
     if (slot === -1 || !state) return;
     // `colors` is persistent per-slot state, so growing it must keep the colors already stored.
     this.colors = grow(this.colors, this.layout.fileCapacity * 3);
-    const [r, g, b] = colorForFile({ path, lastAuthor: state.lastAuthor, lastCommit: state.lastCommit }, colorBy, this.attributes, this.theme);
+    const key = colorKeyFor({ path, lastAuthor: state.lastAuthor, lastCommit: state.lastCommit }, colorBy, this.attributes);
+    const [r, g, b] = colorForKey(key, colorBy, this.theme);
     this.colors[slot * 3] = r;
     this.colors[slot * 3 + 1] = g;
     this.colors[slot * 3 + 2] = b;
+    const old = this.fileKey[slot];
+    if (old === key) return;
+    const dir = this.layout.fileDirectory(slot);
+    if (old !== undefined) this.uncount(dir, old);
+    this.fileKey[slot] = key;
+    this.count(dir, key, 1);
+  }
+
+  /** Forgets a file's key before layout.removeFile(path) frees its slot. */
+  removeFile(path: string): void {
+    const slot = this.layout.fileIndexOf(path);
+    if (slot === -1) return;
+    const old = this.fileKey[slot];
+    if (old !== undefined) this.uncount(this.layout.fileDirectory(slot), old);
+    this.fileKey[slot] = undefined;
+  }
+
+  private uncount(dir: number, key: string | null): void {
+    this.count(dir, key, -1);
+  }
+
+  private count(dir: number, key: string | null, delta: number): void {
+    this.dirty.add(dir);
+    if (key === null) return;
+    const counts = (this.dirCounts[dir] ??= new Map());
+    const next = (counts.get(key) ?? 0) + delta;
+    if (next > 0) counts.set(key, next);
+    else counts.delete(key);
+  }
+
+  /** D31: recomputes dirty own tints, then the inherited tint of every alive directory. Call before edges(). */
+  refreshTints(colorBy: string): void {
+    const layout = this.layout;
+    for (const dir of this.dirty) {
+      let best: string | null = null;
+      let bestCount = 0;
+      for (const [key, n] of this.dirCounts[dir] ?? []) {
+        if (n > bestCount || (n === bestCount && best !== null && key < best)) {
+          best = key;
+          bestCount = n;
+        }
+      }
+      this.ownTint[dir] = best === null ? null : colorForKey(best, colorBy, this.theme);
+    }
+    this.dirty.clear();
+    this.tint = growTo(this.tint, layout.directoryCapacity * 3);
+    if (this.tintFallback.length < layout.directoryCapacity) this.tintFallback = new Uint8Array(Math.max(layout.directoryCapacity, this.tintFallback.length * 2));
+    // Pre-order from the root; walking it backwards visits every child before its parent.
+    const order: number[] = [0];
+    for (let i = 0; i < order.length; i++) for (const child of layout.childrenOf(order[i])) order.push(child);
+    const [er, eg, eb] = this.edgeColor;
+    for (let i = order.length - 1; i >= 0; i--) {
+      const dir = order[i];
+      let source = this.ownTint[dir] ?? null;
+      if (source === null) {
+        let pick = -1;
+        let pickRadius = -1;
+        for (const child of layout.childrenOf(dir)) {
+          if (this.tintFallback[child] === 1) continue;
+          const radius = layout.subtreeCircle(child).r;
+          if (radius > pickRadius || (radius === pickRadius && layout.directoryPath(child) < layout.directoryPath(pick))) {
+            pick = child;
+            pickRadius = radius;
+          }
+        }
+        if (pick !== -1) source = [this.tint[pick * 3], this.tint[pick * 3 + 1], this.tint[pick * 3 + 2]];
+      }
+      this.tintFallback[dir] = source === null ? 1 : 0;
+      const [r, g, b] = source ?? [er, eg, eb];
+      this.tint[dir * 3] = r;
+      this.tint[dir * 3 + 1] = g;
+      this.tint[dir * 3 + 2] = b;
+    }
+  }
+
+  /** The tint of a directory slot from the last refreshTints() (theme.edge when nothing below it has one). */
+  directoryTint(slot: number): [number, number, number] {
+    return [this.tint[slot * 3] ?? 0, this.tint[slot * 3 + 1] ?? 0, this.tint[slot * 3 + 2] ?? 0];
   }
 
   /** The stored RGB of a file slot (0..1 each). */
@@ -62,7 +163,13 @@ export class Scene {
     return [this.colors[slot * 3] ?? 0, this.colors[slot * 3 + 1] ?? 0, this.colors[slot * 3 + 2] ?? 0];
   }
 
+  /** Recolors every alive file and rebuilds every directory's key counts (call after a layout rebuild). */
   recolorAll(colorBy: string): void {
+    this.fileKey = [];
+    this.dirCounts = [];
+    this.ownTint = [];
+    this.dirty.clear();
+    for (let slot = 0; slot < this.layout.directoryCapacity; slot++) if (this.layout.isDirectoryAlive(slot)) this.dirty.add(slot);
     for (const path of this.timeline.alive.keys()) this.recolor(path, colorBy);
   }
 
@@ -124,22 +231,47 @@ export class Scene {
     return { data: out, count: n, minPx: 2, maxPx: 12 };
   }
 
-  edges(): LineBatch {
+  /**
+   * D32: one quad (two triangles, six vertices) per parent→child edge,
+   * EDGE_PX CSS pixels wide, shaded from the parent's tint to the child's.
+   * `pxToWorld` is 1 / camera scale. Call after refreshTints().
+   */
+  edges(pxToWorld: number): LineBatch {
     const positions = this.layout.directoryPositions();
     const pairs = this.layout.edges();
-    this.edgeData = growTo(this.edgeData, pairs.length * LINE_STRIDE);
+    const edgeCount = pairs.length / 2;
+    this.edgeData = growTo(this.edgeData, edgeCount * VERTICES_PER_EDGE * LINE_STRIDE);
     const out = this.edgeData;
-    const [r, g, b, a] = this.edgeColor;
-    for (let i = 0; i < pairs.length; i++) {
-      const o = i * LINE_STRIDE;
-      out[o] = positions[pairs[i] * 2];
-      out[o + 1] = positions[pairs[i] * 2 + 1];
-      out[o + 2] = r;
-      out[o + 3] = g;
-      out[o + 4] = b;
-      out[o + 5] = a;
+    const half = (EDGE_PX / 2) * pxToWorld;
+    let o = 0;
+    const vertex = (x: number, y: number, dir: number): void => {
+      out[o] = x;
+      out[o + 1] = y;
+      out[o + 2] = this.tint[dir * 3];
+      out[o + 3] = this.tint[dir * 3 + 1];
+      out[o + 4] = this.tint[dir * 3 + 2];
+      out[o + 5] = this.tintFallback[dir] === 1 ? this.edgeColor[3] : EDGE_ALPHA;
+      o += LINE_STRIDE;
+    };
+    for (let i = 0; i < edgeCount; i++) {
+      const child = pairs[i * 2];
+      const parent = pairs[i * 2 + 1];
+      const px = positions[parent * 2];
+      const py = positions[parent * 2 + 1];
+      const cx = positions[child * 2];
+      const cy = positions[child * 2 + 1];
+      const length = Math.hypot(cx - px, cy - py);
+      const [dx, dy] = length < 1e-9 ? [1, 0] : [(cx - px) / length, (cy - py) / length];
+      const nx = -dy * half;
+      const ny = dx * half;
+      vertex(px + nx, py + ny, parent);
+      vertex(px - nx, py - ny, parent);
+      vertex(cx - nx, cy - ny, child);
+      vertex(px + nx, py + ny, parent);
+      vertex(cx - nx, cy - ny, child);
+      vertex(cx + nx, cy + ny, child);
     }
-    return { data: out, count: pairs.length };
+    return { data: out, count: edgeCount * VERTICES_PER_EDGE };
   }
 
   /** Additive glow for files touched in the last GLOW_SECONDS of history; drops expired entries. Call after files(). */

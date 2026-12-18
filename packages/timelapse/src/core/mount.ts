@@ -137,12 +137,13 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
 
   const draw = (): void => {
     if (!renderer || renderer.lost) return;
+    scene.refreshTints(state.colorBy);
     const files = scene.files();
     renderer.draw({
       camera,
       dpr: dpr(),
       background,
-      edges: scene.edges(),
+      edges: scene.edges(1 / camera.scale),
       dirs: scene.dirs(),
       files,
       glow: scene.glow(state.t, !reducedMotion),
@@ -185,7 +186,10 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     const prevT = state.t;
     const changes = timeline.applyUntil(t);
     state.t = t;
-    for (const path of changes.removed) layout.removeFile(path);
+    for (const path of changes.removed) {
+      scene.removeFile(path);
+      layout.removeFile(path);
+    }
     for (const path of changes.added) {
       layout.addFile(path);
       scene.recolor(path, state.colorBy);

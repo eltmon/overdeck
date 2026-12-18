@@ -1,10 +1,12 @@
 /**
- * WebGL2 renderer (D1): edges as gl.LINES, then directories, files and an
- * additive glow as gl.POINTS. Text is DOM over the canvas, not drawn here.
+ * WebGL2 renderer (D1): edges as gl.TRIANGLES quads (PAN-6688 D32), then
+ * directories, files and an additive glow as gl.POINTS. Text is DOM over the
+ * canvas, not drawn here.
  *
  * Point batches are interleaved floats, POINT_STRIDE per point:
  *   x, y (world), size (world units), r, g, b, a
- * Line batches are LINE_STRIDE floats per vertex: x, y, r, g, b, a.
+ * Line batches are triangle vertices, LINE_STRIDE floats per vertex:
+ *   x, y (world), r, g, b, a.
  * A point's size in CSS pixels is size * camera scale, clamped to the batch's
  * [minPx, maxPx]. Buffers are reused and grow by doubling.
  */
@@ -239,7 +241,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.bindVertexArray(lines.vao);
         upload(lines, frame.edges.data, frame.edges.count * LINE_STRIDE);
-        gl.drawArrays(gl.LINES, 0, frame.edges.count);
+        gl.drawArrays(gl.TRIANGLES, 0, frame.edges.count);
       }
       drawPoints(frame.dirs, frame);
       drawPoints(frame.files, frame);
