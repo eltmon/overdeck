@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6653",
   "created": "2026-12-18T22:40:34.614Z",
-  "updated": "2026-12-18T23:20:07.640Z",
+  "updated": "2026-12-18T23:20:15.453Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,6 +110,11 @@
     "open-link-folder-and-add-target.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T23:20:07.639Z"
+    },
+    "frontend-target-root-kind": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6653",
+      "claimedAt": "2026-12-18T23:20:15.453Z"
     }
   }
 }
