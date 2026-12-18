@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6682",
   "created": "2026-12-18T23:10:02.286Z",
-  "updated": "2026-12-18T23:10:02.286Z",
+  "updated": "2026-12-18T23:21:11.850Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "extract-auq-signals": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6682",
-      "claimedAt": "2026-12-18T23:10:02.286Z"
+      "claimedAt": "2026-12-18T23:10:02.286Z",
+      "doneAt": "2026-12-18T23:21:11.850Z"
+    },
+    "extract-auq-signals.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:21:11.850Z"
+    },
+    "extract-auq-signals.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:21:11.850Z"
+    },
+    "extract-auq-signals.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:21:11.850Z"
+    },
+    "extract-auq-signals.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:21:11.850Z"
     }
   }
 }
