@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T15:15:53.764367Z · model: claude-opus-5-5 · open: 839_
+_Last sequenced: 2026-12-18T15:45:19.907280Z · model: claude-opus-5-5 · open: 840_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -9,6 +9,7 @@ _Last sequenced: 2026-12-18T15:15:53.764367Z · model: claude-opus-5-5 · open: 
 | 1 | PAN-6647 | S | medium | ok |  |  | Transcript markdown link to a GitHub PR ("x #1106") opens a conversation instead of its href; clear repro, cause unlocated. |
 | 1 | PAN-6650 | M | medium | ok |  |  | Always-visible TTS control in dashboard chrome: one-click mute, volume, settings link, merged daemon-health state; phone width too. |
 | 1 | PAN-6656 | S | medium | ok |  |  | overdeck install says jq 'will auto-install' but never installs it; install jq like Herdr/ttyd and report honestly, doctor too. |
+| 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -482,7 +483,6 @@ _Last sequenced: 2026-12-18T15:15:53.764367Z · model: claude-opus-5-5 · open: 
 | 404 | PAN-2197 | S | medium | ok |  |  | work agents skip `pan done` (manual push instead) |
 | 405 | PAN-2069 | XS | medium | ok |  |  | caveman: follow-up gaps |
 | 406 | PAN-5921 | M | medium | ok |  |  | Resources Disk: Remove workspace of a closed issue via the action door, refusing dirty, unpushed, nested or polyrepo worktrees. |
-| 406 | PAN-5976 | S | medium | ok |  |  | Home composer shrinks to ~120 px beside the project chip and the mode button clips to "Simpl" at 390 px phone width. |
 | 408 | PAN-4208 | M | medium | ok |  |  | #4205 follow-ups: Effect-free config read for telemetry to hit <100ms pan --version; CI import test for lazy command targets |
 | 409 | PAN-1846 | S | medium | needs-refinement |  |  | unbounded log growth |
 | 410 | PAN-1830 | S | medium | ok |  |  | Reviewer stuck on gpt-5.5 rate-limit modal blocks REVIEWER_READY |
@@ -732,6 +732,7 @@ _Last sequenced: 2026-12-18T15:15:53.764367Z · model: claude-opus-5-5 · open: 
 | 719 | PAN-1483 | XS | low | ok |  |  | Distinguish general-use skills from Panopticon-only dev skills in pan sync |
 | 720 | PAN-1482 | M | low | ok |  |  | Token spend report should aggregate data from repo, not just local machine |
 | 721 | PAN-1481 | M | low | ok |  |  | Add cost-event telemetry for Caveman token savings |
+| 721 | PAN-6668 | L | low | ok |  |  | Interactive Gource-style timelapse player for the public spend report; operator chose our own build; marketing, not pipeline. |
 | 722 | PAN-1356 | M | low | ok |  |  | Extend the memory Observation pipeline to ad-hoc conversations |
 | 723 | PAN-1242 | M | low | ok |  |  | Create a new issue directly from a kanban column |
 | 724 | PAN-1222 | M | low | ok |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
@@ -862,6 +863,10 @@ New in-pipeline issue (planning) with no prior rank, so it is pinned at rank 1; 
 ### PAN-6656 (rank 1)
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; a small, well-specified install bug that matches the operator rule that Overdeck installs what its features need.
+
+### PAN-6663 (rank 1)
+
+New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.
 
 ### PAN-5566 (rank 7)
 
@@ -1163,10 +1168,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 
 Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
 
-### PAN-6094 (rank 19)
-
-New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1174,10 +1175,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T15:15:53.764367Z",
+  "generatedAt": "2026-12-18T15:45:19.907280Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 839,
+  "openCount": 840,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1229,6 +1230,19 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "dependsOn": [],
       "why": "overdeck install says jq 'will auto-install' but never installs it; install jq like Herdr/ttyd and report honestly, doctor too.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a small, well-specified install bug that matches the operator rule that Overdeck installs what its features need.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6663",
+      "rank": 1,
+      "size": "S",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR.",
+      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7317,19 +7331,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "planning": "auto"
     },
     {
-      "issue": "PAN-5976",
-      "rank": 406,
-      "size": "S",
-      "importance": "medium",
-      "score": 48,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Home composer shrinks to ~120 px beside the project chip and the mode button clips to \"Simpl\" at 390 px phone width.",
-      "rationale": "New UI layout bug on phone-width screens with a clear fix and test; useful for mobile use and the tutorial, but cosmetic, so it sits with other medium UI work.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4208",
       "rank": 408,
       "size": "M",
@@ -10432,6 +10433,19 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "planning": "auto"
     },
     {
+      "issue": "PAN-6668",
+      "rank": 721,
+      "size": "L",
+      "importance": "low",
+      "score": 24,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Interactive Gource-style timelapse player for the public spend report; operator chose our own build; marketing, not pipeline.",
+      "rationale": "New, well-specified enhancement with clear acceptance criteria, but it improves a public report rather than shipping or the substrate, so it sits beside the other spend-report work (PAN-1482).",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1356",
       "rank": 722,
       "size": "M",
@@ -13192,13 +13206,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "confidence": 0.5
     },
     {
-      "from": "PAN-6648",
-      "to": "PAN-5976",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
       "from": "PAN-6652",
       "to": "PAN-6653",
       "type": "informs",
@@ -13218,6 +13225,13 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6663",
+      "to": "PAN-6647",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-750",
