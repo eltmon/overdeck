@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6341",
   "created": "2026-12-18T19:44:30.573Z",
-  "updated": "2026-12-18T19:50:31.873Z",
+  "updated": "2026-12-18T19:50:36.067Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "docs-pipeline-gates.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T19:50:31.873Z"
+    },
+    "changelog-entry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6341",
+      "claimedAt": "2026-12-18T19:50:36.067Z"
     }
   }
 }
