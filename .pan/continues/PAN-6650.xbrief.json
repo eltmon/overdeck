@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6650",
   "created": "2026-12-18T14:45:39.250Z",
-  "updated": "2026-12-18T15:43:26.148Z",
+  "updated": "2026-12-18T15:43:30.750Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -162,6 +162,11 @@
     "settings-volume-sync.ac2": {
       "status": "completed",
       "doneAt": "2026-12-18T15:43:26.147Z"
+    },
+    "playwright-tts-states": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6650",
+      "claimedAt": "2026-12-18T15:43:30.750Z"
     }
   }
 }
