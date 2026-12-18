@@ -36,7 +36,6 @@ import {
   resolveAllowedHarness,
   shouldReportUnresolvedLiveSession,
   spawnConversationSession,
-  startConversationModelBackfill,
   stopConversationRuntime,
   tmuxSessionExists,
   waitForConversationRuntimeReady,
@@ -196,7 +195,6 @@ const conversationMessageDependencies = {
   resolveSessionFile,
   generateAiTitle: (name: string, message: string) => generateAiTitle(name, message, conversationReadDependencies),
 };
-startConversationModelBackfill(resolveSessionFile);
 function conversationReadJson(response: { body: unknown; status?: number }): ReturnType<typeof jsonResponse> {
   return jsonResponse(response.body, response.status === undefined ? undefined : { status: response.status });
 }
