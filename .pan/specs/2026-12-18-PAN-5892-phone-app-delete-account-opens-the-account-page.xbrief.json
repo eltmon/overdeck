@@ -4,17 +4,17 @@
     "created": "2026-12-18T14:18:59Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5892: Phone app: Delete account opens the account page",
-    "updated": "2026-12-18T14:24:59.288Z"
+    "updated": "2026-12-18T14:25:31.172Z"
   },
   "plan": {
     "id": "pan-5892",
     "title": "Phone app: Delete account opens the account page",
-    "status": "proposed",
+    "status": "running",
     "uid": "c2c1c7a2-afc2-4523-9c60-0a80a9e4865b",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T14:18:59Z",
-    "updated": "2026-12-18T14:24:59.288Z",
+    "updated": "2026-12-18T14:25:31.172Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5892",
@@ -611,5 +611,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
