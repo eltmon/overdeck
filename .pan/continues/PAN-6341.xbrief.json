@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6341",
+  "created": "2026-12-18T19:44:30.573Z",
+  "updated": "2026-12-18T19:44:30.573Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "contract-gate-row": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6341",
+      "claimedAt": "2026-12-18T19:44:30.573Z"
+    }
+  }
+}
