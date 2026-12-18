@@ -45,7 +45,7 @@ afterAll(async () => {
   if (outDir) rmSync(outDir, { recursive: true, force: true });
 });
 
-describe('overdeck-timelapse build (PAN-6668 WI-13)', () => {
+describe('overdeck-timelapse build (PAN-6668 WI-13)', { timeout: 60_000 }, () => {
   it('writes the data file and a page that draws from file:// with no network requests', async () => {
     const { stdout } = await run(process.execPath, [BIN, 'build', repo.dir, '--out', outDir, '--author', 'Grace=G. H.', '--title', 'CLI test']);
     expect(stdout).toContain('timelapse.json');

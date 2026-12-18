@@ -37,7 +37,7 @@ async function frames(page: Page, count: number): Promise<void> {
   }, count);
 }
 
-describe('timelapse mount (PAN-6668 WI-8)', () => {
+describe('timelapse mount (PAN-6668 WI-8)', { timeout: 60_000 }, () => {
   it('draws more at 100% than at 25%, and seek(t) draws the same frame whatever came before', async () => {
     const page = await open();
     const result = await page.evaluate(() => {

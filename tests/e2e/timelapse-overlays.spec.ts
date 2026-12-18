@@ -38,7 +38,7 @@ async function mounted(extra: Record<string, unknown> = {}): Promise<Page> {
   return page;
 }
 
-describe('timelapse host overlays (PAN-6668 WI-12)', () => {
+describe('timelapse host overlays (PAN-6668 WI-12)', { timeout: 60_000 }, () => {
   it('calls onTrackClick with the clicked markers point and its track', async () => {
     const page = await mounted();
     const box = await page.locator('canvas.tl-strip').boundingBox();

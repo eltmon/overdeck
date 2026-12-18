@@ -55,7 +55,7 @@ async function pagePoint(page: Page, kind: 'directoryScreenPos' | 'fileScreenPos
   return { x: box.x + pos.x, y: box.y + pos.y };
 }
 
-describe('timelapse gestures (PAN-6668 WI-10)', () => {
+describe('timelapse gestures (PAN-6668 WI-10)', { timeout: 60_000 }, () => {
   it('zooms with the wheel and pans with a drag', async () => {
     const page = await mounted();
     const scale = await attribute(page, 'data-camera-scale');

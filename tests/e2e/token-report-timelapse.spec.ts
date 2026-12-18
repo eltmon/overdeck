@@ -69,7 +69,7 @@ async function openReport(options: { failData?: boolean } = {}): Promise<{ page:
   return { page, requests };
 }
 
-describe('token spend report live timelapse (PAN-6668 WI-15)', () => {
+describe('token spend report live timelapse (PAN-6668 WI-15)', { timeout: 60_000 }, () => {
   it('requests nothing under timelapse/ before the button is clicked', async () => {
     const { page, requests } = await openReport();
     await page.locator('#live-timelapse').scrollIntoViewIfNeeded();

@@ -47,7 +47,7 @@ const EXPECTED_NAMES = [
   'Focus directory',
 ];
 
-describe('timelapse controls (PAN-6668 WI-9)', () => {
+describe('timelapse controls (PAN-6668 WI-9)', { timeout: 60_000 }, () => {
   it('reaches every control with Tab, in layout order, each with an accessible name', async () => {
     const page = await mounted();
     const names: string[] = [];

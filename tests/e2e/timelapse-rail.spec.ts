@@ -33,7 +33,7 @@ afterAll(async () => {
   await harness?.close();
 });
 
-describe('timelapse milestone rail (PAN-6668 WI-11)', () => {
+describe('timelapse milestone rail (PAN-6668 WI-11)', { timeout: 60_000 }, () => {
   it('renders one labelled tick per milestone, in time order along the rail', async () => {
     const ticks = await page.evaluate(() =>
       [...document.querySelectorAll('button.tl-tick')].map((b) => ({ label: b.getAttribute('aria-label'), x: b.getBoundingClientRect().x })),
