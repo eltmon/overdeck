@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6497",
   "created": "2026-12-18T14:40:07.003Z",
-  "updated": "2026-12-18T14:46:03.163Z",
+  "updated": "2026-12-18T14:54:10.159Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,22 @@
       "doneAt": "2026-12-18T14:45:47.952Z"
     },
     "route-no-import-backfill": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6497",
-      "claimedAt": "2026-12-18T14:46:03.163Z"
+      "claimedAt": "2026-12-18T14:46:03.163Z",
+      "doneAt": "2026-12-18T14:54:10.159Z"
+    },
+    "route-no-import-backfill.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:54:10.159Z"
+    },
+    "route-no-import-backfill.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:54:10.159Z"
+    },
+    "route-no-import-backfill.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:54:10.159Z"
     }
   }
 }
