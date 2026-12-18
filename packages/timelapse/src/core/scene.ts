@@ -33,9 +33,9 @@ const GLOW_WHITE_MIX = 0.35;
 const FILE_SIZE = 0.9;
 const DIR_SIZE = 1.4;
 /** D33: per-directory bloom sprites. */
-export const BLOOM_ALPHA = 0.16;
-export const BLOOM_SPREAD = 2.2;
-export const BLOOM_MIN_PX = 16;
+export const BLOOM_ALPHA = 0.24;
+export const BLOOM_SPREAD = 2.6;
+export const BLOOM_MIN_PX = 32;
 export const BLOOM_MAX_PX = 128;
 /** Largest total bloom sprite area per frame, CSS px² (SwiftShader holds 60 fps under it). */
 export const BLOOM_FILL_BUDGET = 1_500_000;

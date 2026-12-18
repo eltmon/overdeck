@@ -267,7 +267,7 @@ describe('Scene bloom (PAN-6688 D33)', () => {
     });
   });
 
-  it('clamps unshrunk sprites to 16-128 CSS px', () => {
+  it('clamps unshrunk sprites to BLOOM_MIN_PX-BLOOM_MAX_PX CSS px', () => {
     const { scene } = bigScene();
     const batch = scene.bloom({ scale: 0.05, dpr: 1 });
     for (let i = 0; i < batch.count; i++) expect(batch.data[i * POINT_STRIDE + 2] * 0.05).toBeCloseTo(BLOOM_MIN_PX, 3);
