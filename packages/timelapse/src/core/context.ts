@@ -105,5 +105,7 @@ export interface PlayerContext {
   state: Readonly<PlayerState>;
   /** Schedules one animation frame (a no-op without WebGL2 or after destroy). */
   requestFrame(): void;
+  /** The rAF timestamp of the frame being emitted, or of the last frame (0 before the first). Modules read time here, never the clock (D4). */
+  now(): number;
   on(event: PlayerEvent, listener: () => void): () => void;
 }

@@ -17,6 +17,7 @@ import type { MountOptions, PlayerContext, PlayerEvent, PlayerState, PlayerStats
 import { attachControls } from './controls.js';
 import { buildPlayerDom } from './dom.js';
 import { attachGestures } from './gestures.js';
+import { attachLabels } from './labels.js';
 import { Layout } from './layout.js';
 import { monthIndex, monthLabel } from './months.js';
 import { attachOverlays } from './overlays.js';
@@ -98,6 +99,8 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
   let destroyed = false;
   let rafId = 0;
   let lastNow = 0;
+  /** D37: the rAF timestamp of the current or last frame, for ctx.now(). */
+  let currentNow = 0;
   let layoutAwake = false;
   let shownMonth = Number.NaN;
   let captionStart = -1;
@@ -247,6 +250,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
   const frame = (now: number): void => {
     rafId = 0;
     if (destroyed) return;
+    currentNow = now;
     const dt = lastNow === 0 ? 1000 / 60 : Math.min(now - lastNow, MAX_FRAME_MS);
     lastNow = now;
     if (state.playing) {
@@ -391,6 +395,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     speeds: options.speeds ?? DEFAULT_SPEEDS,
     state,
     requestFrame,
+    now: () => currentNow,
     on(event, listener) {
       let set = listeners.get(event);
       if (!set) listeners.set(event, (set = new Set()));
@@ -426,7 +431,8 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     : undefined;
   resizeObserver?.observe(dom.stage);
 
-  const detachers = [attachControls(ctx), attachGestures(ctx), attachRail(ctx), attachOverlays(ctx)];
+  const labels = attachLabels(ctx);
+  const detachers = [attachControls(ctx), attachGestures(ctx), attachRail(ctx), attachOverlays(ctx), labels];
 
   if (options.debug && view) {
     const globals = view as unknown as Record<string, unknown>;
@@ -445,6 +451,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
         const positions = layout.filePositions();
         return screenPos(positions[slot * 2], positions[slot * 2 + 1]);
       },
+      labels: () => labels.drawn(),
       drawAndRead() {
         if (!renderer) return { nonBackgroundPixels: 0, hash: '' };
         draw();
