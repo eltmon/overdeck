@@ -1,10 +1,11 @@
 /**
  * `POST /api/ui/open { path, line?, column?, dryRun? }` (PAN-5349 O-D3), operate.
  *
- * Resolves an absolute path to an explorer root and, unless `dryRun`,
- * publishes an `open-path` UI command to the open dashboard tabs. `pan open`
- * and the `/open` link call it. It only runs `realpath` and `stat` on the
- * given path: it never lists a directory or reads file contents (NFR-3).
+ * Resolves an absolute path to an explorer root: scratch workspace, feature workspace,
+ * project, then a project target or target-path workspace (PAN-6653), and, unless
+ * `dryRun`, publishes an `open-path` UI command to the open dashboard tabs. `pan open`
+ * and the `/open` link call it. It only runs `realpath` and `stat` on the given path: it
+ * never lists a directory or reads file contents (NFR-3).
  */
 import { randomUUID } from 'node:crypto';
 import { realpath, stat } from 'node:fs/promises';
@@ -15,7 +16,7 @@ import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/u
 import { projectDeckKey, resolvePathRoot, type UiCommand, type UiOpenResolution } from '@overdeck/contracts';
 
 import { listProjectsAsync } from '../../../lib/projects.js';
-import { listWorkspaces } from '../../../lib/workspaces/resolver.js';
+import { listProjectTargets, listWorkspaces } from '../../../lib/workspaces/resolver.js';
 import { jsonResponse } from '../http-helpers.js';
 import { resolveExplorerRoot } from '../services/explorer/roots.js';
 import { publishUiCommand } from '../services/ui-commands.js';
@@ -23,7 +24,8 @@ import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 
 export interface UiOpenDeps {
   listProjects: () => Promise<readonly { key: string; name?: string; path: string }[]>;
-  listScratch: () => Promise<readonly { id: string; path: string }[]>;
+  listScratch: () => Promise<readonly { id: string; path: string; projectId: string }[]>;
+  listTargets: () => Promise<readonly { projectKey: string; path: string }[]>;
   realpath: (path: string) => Promise<string>;
   stat: (path: string) => Promise<{ isDirectory(): boolean }>;
   resolveRoot: (rootId: string) => Promise<{ absPath: string; projectKey: string }>;
@@ -35,7 +37,9 @@ const defaultDeps: UiOpenDeps = {
   listScratch: async () =>
     listWorkspaces({ kind: 'scratch' })
       .filter((row) => !row.isArchived)
-      .map((row) => ({ id: row.id, path: row.path })),
+      .map((row) => ({ id: row.id, path: row.path, projectId: row.projectId })),
+  listTargets: async () =>
+    (await listProjectsAsync()).flatMap((p) => listProjectTargets(p.key).map((t) => ({ projectKey: p.key, path: t.path }))),
   realpath: (path) => realpath(path),
   stat: (path) => stat(path),
   resolveRoot: (rootId) => resolveExplorerRoot(rootId),
@@ -78,19 +82,34 @@ export async function handleUiOpen(
     return jsonResponse({ error: 'not-found', path }, { status: 404 });
   }
 
-  const [projectRows, scratchRows] = await Promise.all([deps.listProjects(), deps.listScratch()]);
-  const [projects, scratch] = await Promise.all([
+  const [projectRows, scratchRows, targetRows] = await Promise.all([
+    deps.listProjects(),
+    deps.listScratch(),
+    deps.listTargets(),
+  ]);
+  const [projects, scratch, realTargets] = await Promise.all([
     realCandidates(projectRows, deps.realpath),
     realCandidates(scratchRows, deps.realpath),
+    realCandidates(
+      [...targetRows, ...scratchRows.map((r) => ({ projectKey: r.projectId, path: r.path }))],
+      deps.realpath,
+    ),
   ]);
-  let hit = resolvePathRoot(realPath, projects, scratch);
+  const seenTargets = new Set<string>();
+  const targets = realTargets.filter((t) => {
+    const key = `${t.projectKey}\0${t.path}`;
+    if (seenTargets.has(key)) return false;
+    seenTargets.add(key);
+    return true;
+  });
+  let hit = resolvePathRoot(realPath, projects, scratch, targets);
   // A scratch row may point at the primary checkout or outside the workspaces dir,
   // and resolveExplorerRoot refuses those (D-A4). Such a row must not shadow the
   // project, so a refused scratch root falls back to the project rules.
   let root: { absPath: string; projectKey: string } | null = null;
   if (hit.kind === 'root' && hit.rootId.startsWith('workspace:')) {
     root = await deps.resolveRoot(hit.rootId).catch(() => null);
-    if (!root) hit = resolvePathRoot(realPath, projects, []);
+    if (!root) hit = resolvePathRoot(realPath, projects, [], targets);
   }
   if (hit.kind === 'outside') {
     const dir = kind === 'dir' ? realPath : dirname(realPath);
