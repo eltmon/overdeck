@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6679",
   "created": "2026-12-18T17:37:26.299Z",
-  "updated": "2026-12-18T17:54:04.094Z",
+  "updated": "2026-12-18T17:56:21.459Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -116,9 +116,22 @@
       "doneAt": "2026-12-18T17:53:58.035Z"
     },
     "workflow-failure-job": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6679",
-      "claimedAt": "2026-12-18T17:54:04.094Z"
+      "claimedAt": "2026-12-18T17:54:04.094Z",
+      "doneAt": "2026-12-18T17:56:21.459Z"
+    },
+    "workflow-failure-job.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:56:21.459Z"
+    },
+    "workflow-failure-job.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:56:21.459Z"
+    },
+    "workflow-failure-job.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:56:21.459Z"
     }
   }
 }
