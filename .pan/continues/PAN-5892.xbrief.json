@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5892",
   "created": "2026-12-18T14:25:47.906Z",
-  "updated": "2026-12-18T14:47:44.220Z",
+  "updated": "2026-12-18T14:47:54.172Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "remove-signed-out-notice.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T14:47:44.220Z"
+    },
+    "delete-account-deletion-module": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5892",
+      "claimedAt": "2026-12-18T14:47:54.171Z"
     }
   }
 }
