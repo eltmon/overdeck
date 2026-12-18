@@ -159,6 +159,7 @@
         "bare-events": "2.9.2",
         "noise-handshake": "4.2.0",
         "sodium-javascript": "0.8.0",
+        "sodium-universal": "5.0.1",
         "streamx": "2.28.1",
       },
       "devDependencies": {
