@@ -43,6 +43,8 @@ export interface MountOptions {
   onTrackClick?(point: TrackPoint, track: Track): void;
   /** Exposes window.__tl (the controller) and window.__tlDebug test hooks. */
   debug?: boolean;
+  /** 'modifier' (default): a plain wheel zooms only once the player is engaged (clicked or focused); Ctrl/Cmd + wheel always zooms. 'always': every wheel zooms. */
+  wheelZoom?: 'modifier' | 'always';
 }
 
 export interface PlayerStats {
@@ -103,5 +105,7 @@ export interface PlayerContext {
   state: Readonly<PlayerState>;
   /** Schedules one animation frame (a no-op without WebGL2 or after destroy). */
   requestFrame(): void;
+  /** The rAF timestamp of the frame being emitted, or of the last frame (0 before the first). Modules read time here, never the clock (D4). */
+  now(): number;
   on(event: PlayerEvent, listener: () => void): () => void;
 }

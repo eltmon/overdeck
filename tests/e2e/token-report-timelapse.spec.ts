@@ -5,6 +5,9 @@
  * render here; that is expected (H6). The live view must load nothing until
  * its button is clicked.
  *
+ * PAN-6688 WI-10: a plain wheel over the player scrolls the page; Ctrl +
+ * wheel, or a wheel after a click on the player, zooms.
+ *
  * Run: npx vitest run --configLoader runner tests/e2e/token-report-timelapse.spec.ts
  */
 import { createReadStream, existsSync, statSync } from 'node:fs';
@@ -55,8 +58,8 @@ afterAll(async () => {
 });
 
 /** Opens the report with off-host requests aborted; returns the page and the list of requested URLs. */
-async function openReport(options: { failData?: boolean } = {}): Promise<{ page: Page; requests: string[] }> {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+async function openReport(options: { failData?: boolean; height?: number; debug?: boolean } = {}): Promise<{ page: Page; requests: string[] }> {
+  const page = await browser.newPage({ viewport: { width: 1280, height: options.height ?? 900 } });
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));
   await page.route('**/*', async (route) => {
@@ -65,7 +68,7 @@ async function openReport(options: { failData?: boolean } = {}): Promise<{ page:
     if (options.failData && url.pathname.endsWith('/timelapse/data.json')) return route.fulfill({ status: 404, body: 'gone' });
     return route.continue();
   });
-  await page.goto(baseUrl, { waitUntil: 'load' });
+  await page.goto(options.debug ? `${baseUrl}?debug=1` : baseUrl, { waitUntil: 'load' });
   return { page, requests };
 }
 
@@ -94,7 +97,7 @@ describe('token spend report live timelapse (PAN-6668 WI-15)', { timeout: 60_000
   it('loads the player and the data on click and mounts the player', async () => {
     const { page, requests } = await openReport();
     await page.locator('#live-timelapse-load').click();
-    await page.locator('#live-timelapse-stage .tl-player canvas').waitFor({ state: 'attached', timeout: 60_000 });
+    await page.locator('#live-timelapse-stage .tl-player canvas.tl-canvas').waitFor({ state: 'attached', timeout: 60_000 });
     expect(requests.some((url) => url.endsWith('/timelapse/player.js'))).toBe(true);
     expect(requests.some((url) => url.endsWith('/timelapse/data.json'))).toBe(true);
     expect(await page.locator('#live-timelapse-load').isHidden()).toBe(true);
@@ -113,6 +116,72 @@ describe('token spend report live timelapse (PAN-6668 WI-15)', { timeout: 60_000
     });
     expect(await button.textContent()).toBe('Could not load the live view. Try again.');
     expect(await page.locator('#live-timelapse-stage').isHidden()).toBe(true);
+    await page.close();
+  });
+
+  it('scrolls the page on a plain wheel over the player and zooms with Ctrl + wheel or after a click', async () => {
+    const { page } = await openReport({ height: 720, debug: true });
+    await page.locator('#live-timelapse').scrollIntoViewIfNeeded();
+    await page.locator('#live-timelapse-load').click();
+    await page.waitForFunction(() => Boolean((window as any).__tl), undefined, { timeout: 60_000 });
+    // Pause at the end so the auto camera stops moving, then wait until the scale holds for 20 frames.
+    await page.evaluate(() => {
+      const tl = (window as any).__tl;
+      tl.pause();
+      tl.seek(tl.getStats().endT);
+    });
+    await page.waitForFunction(
+      () =>
+        new Promise<boolean>((resolve) => {
+          const read = () => document.querySelector('.tl-player')?.getAttribute('data-camera-scale');
+          const first = read();
+          let left = 20;
+          const step = () => (--left === 0 ? resolve(read() === first) : requestAnimationFrame(step));
+          requestAnimationFrame(step);
+        }),
+      undefined,
+      { timeout: 30_000 },
+    );
+    const canvas = page.locator('#live-timelapse-stage canvas.tl-canvas');
+    /** Brings the canvas back into view (a page scroll moves it) and hovers its center. */
+    const hoverCenter = async () => {
+      await canvas.scrollIntoViewIfNeeded();
+      const box = await canvas.boundingBox();
+      if (!box) throw new Error('no canvas box');
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      return box;
+    };
+    const scale = () => page.locator('.tl-player').getAttribute('data-camera-scale');
+    const scrollY = () => page.evaluate(() => window.scrollY);
+
+    await hoverCenter();
+    const scale0 = await scale();
+    const scroll0 = await scrollY();
+    expect(scroll0).toBeGreaterThan(300);
+    await page.mouse.wheel(0, -300);
+    await page.waitForFunction((y) => window.scrollY < y, scroll0);
+    expect(await scale()).toBe(scale0);
+    await page.locator('.tl-hint.tl-show').waitFor({ state: 'visible' });
+
+    await hoverCenter();
+    const scroll1 = await scrollY();
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -300);
+    await page.keyboard.up('Control');
+    await page.waitForFunction((s) => document.querySelector('.tl-player')?.getAttribute('data-camera-scale') !== s, scale0);
+    expect(await scrollY()).toBe(scroll1);
+
+    const box = await hoverCenter();
+    // An empty corner, so the click engages the player without focusing a directory.
+    await page.mouse.click(box.x + 5, box.y + 5);
+    await hoverCenter();
+    const scale1 = await scale();
+    await page.mouse.wheel(0, -300);
+    await page.waitForFunction((s) => document.querySelector('.tl-player')?.getAttribute('data-camera-scale') !== s, scale1);
+
+    const help = page.locator('#live-timelapse-help');
+    expect(await help.isVisible()).toBe(true);
+    expect(await help.textContent()).toBe('Ctrl or ⌘ + scroll to zoom. Click the timelapse to zoom with the wheel alone.');
     await page.close();
   });
 });

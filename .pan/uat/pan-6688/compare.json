@@ -1,0 +1,96 @@
+{
+  "video": {
+    "file": "docs/token-spend-report/gource.mp4",
+    "seconds": 105.85,
+    "monthChanges": [
+      3.35,
+      10.9,
+      19.25,
+      27.35,
+      35.75,
+      43.85,
+      52.2,
+      60.55,
+      68.65,
+      77.05,
+      85.15
+    ],
+    "overrides": null
+  },
+  "points": [
+    {
+      "pct": 10,
+      "t": 1771592690,
+      "month": "February 2026",
+      "videoSeconds": 8.62,
+      "ink": {
+        "video": 0.342,
+        "live": 0.186
+      },
+      "labels": 12,
+      "bloom": 185,
+      "counts": {
+        "bloom": 185,
+        "glow": 98,
+        "edgeVertices": 1182,
+        "files": 719,
+        "dirs": 198
+      },
+      "treeBoxFrac": [
+        0.707,
+        0.885
+      ]
+    },
+    {
+      "pct": 50,
+      "t": 1783158263,
+      "month": "July 2026",
+      "videoSeconds": 44.77,
+      "ink": {
+        "video": 0.271,
+        "live": 0.201
+      },
+      "labels": 15,
+      "bloom": 620,
+      "counts": {
+        "bloom": 620,
+        "glow": 1023,
+        "edgeVertices": 3840,
+        "files": 4666,
+        "dirs": 641
+      },
+      "treeBoxFrac": [
+        0.587,
+        0.912
+      ]
+    },
+    {
+      "pct": 95,
+      "t": 1796428732,
+      "month": "December 2026",
+      "videoSeconds": 86.23,
+      "ink": {
+        "video": 0.259,
+        "live": 0.225
+      },
+      "labels": 14,
+      "bloom": 1207,
+      "counts": {
+        "bloom": 1207,
+        "glow": 1997,
+        "edgeVertices": 7638,
+        "files": 13385,
+        "dirs": 1274
+      },
+      "treeBoxFrac": [
+        0.619,
+        0.915
+      ]
+    }
+  ],
+  "caption": {
+    "text": "Merge train",
+    "t": 1780994793,
+    "videoSeconds": 38.01
+  }
+}
