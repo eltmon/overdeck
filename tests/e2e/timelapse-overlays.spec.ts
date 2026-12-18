@@ -76,14 +76,15 @@ describe('timelapse host overlays (PAN-6668 WI-12)', { timeout: 60_000 }, () => 
     const page = await mounted({ secondsPerDay: 0.02 });
     await page.evaluate(() => (window as any).controller.play());
     await page.waitForFunction(() => !(window as any).controller.getStats().playing, undefined, { timeout: 30_000 });
-    const oldEnd = await page.evaluate(() => {
+    // Append and read the stats in one task: at this playback rate the new events
+    // play out in a fraction of a second, so a later read could see the player ended again.
+    const { oldEnd, after } = await page.evaluate(() => {
       const w = window as unknown as Record<string, any>;
       const end = w.controller.getStats().endT;
-      const events = Array.from({ length: 10 }, (_, i) => ({ t: end + (i + 1) * 3600, path: `live/new-${i}.ts`, action: 'A', commit: `live${i}` }));
+      const events = Array.from({ length: 10 }, (_, i) => ({ t: end + (i + 1) * 86_400, path: `live/new-${i}.ts`, action: 'A', commit: `live${i}` }));
       w.controller.appendEvents(events);
-      return end;
+      return { oldEnd: end, after: w.controller.getStats() };
     });
-    const after = await page.evaluate(() => (window as any).controller.getStats());
     expect(after.endT).toBeGreaterThan(oldEnd);
     expect(after.playing).toBe(true);
     await page.waitForFunction((end) => (window as any).controller.getStats().t > end, oldEnd);
