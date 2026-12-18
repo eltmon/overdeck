@@ -118,6 +118,16 @@ their workspace is (`deleteWorkspace()` cascades workspace-scoped pins and
 nulls `conversations.workspace_id` for that workspace, but never touches
 project-scoped pins for the same project).
 
+**Explorer access (PAN-6653).** A `--target-path` scratch workspace whose
+directory is outside the project's own folder is refused as a writable
+`workspace:` root (D-A4: the project's `workspaces/` dir, not the primary
+checkout, is the only writable scratch location) — and the same applies to a
+project's secondary target (`pan project add-target <key> --path <dir>`,
+backed by `project_targets`). Both still open, read-only, under a
+`target:<projectKey>:<encodeURIComponent(realPath)>` explorer root: `pan open`
+and the `/open` link resolve a path under either one to that root instead of
+answering `outside-projects`. See [Roots and path safety](DASHBOARD-ARCHITECTURE.md#roots-and-path-safety).
+
 ## Creating and managing a workspace from the dashboard (PAN-3330)
 
 PAN-3286 made creation-by-intent a CLI affordance and taught the dashboard to

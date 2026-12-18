@@ -25,6 +25,10 @@ A conversation that runs on another machine, or in a folder outside every projec
 
 To open a file or folder here from a terminal or from your file manager's right-click menu, use `pan open <path>`. See [Open in Overdeck](/features/open-in-overdeck).
 
+### Read-only targets
+
+A project's registered secondary target (`pan project add-target`) or an active `--target-path` scratch workspace outside the project's own folder opens in the dock under the header "Folder **\<name\>** · read-only" (PAN-6653). There is no **New file**, **New folder**, rename, duplicate, delete, or git Stage/Unstage/Discard — the folder is for reading and searching only, never for edits through Overdeck. A file opened from it loads in the code editor with editing disabled. See [Targeting a directory](https://github.com/eltmon/overdeck/blob/main/docs/WORKSPACES-AND-PROJECTS.md#targeting-a-directory) for how a target is registered.
+
 ## The tree
 
 Folders load when you expand them, so a large repository opens quickly. Each file shows its type, folders show a chevron, and indent guides mark the depth. Git-ignored files are hidden until you turn them on.
