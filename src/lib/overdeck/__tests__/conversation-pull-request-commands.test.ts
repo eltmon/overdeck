@@ -88,16 +88,18 @@ beforeEach(() => {
 
 describe('resolveConversationPullRequestRepos', () => {
   it('lists the project repo first and dedupes the matching origin remote', async () => {
-    const { repos } = await resolveConversationPullRequestRepos({ cwd: join(REPO_PATH, 'x'), projectKey: null }, deps);
+    const { repos, projectKey } = await resolveConversationPullRequestRepos({ cwd: join(REPO_PATH, 'x'), projectKey: null }, deps);
     expect(repos).toEqual([{ host: 'github.com', repository: 'eltmon/overdeck', forge: 'github' }]);
+    expect(projectKey).toBe('overdeck');
   });
 
   it('falls back to the cwd origin for a conversation outside every project', async () => {
-    const { repos } = await resolveConversationPullRequestRepos(
+    const { repos, projectKey } = await resolveConversationPullRequestRepos(
       { cwd: OTHER_CWD, projectKey: null },
       { readOriginRemote: async () => 'https://github.com/someone/scratch.git' },
     );
     expect(repos).toEqual([{ host: 'github.com', repository: 'someone/scratch', forge: 'github' }]);
+    expect(projectKey).toBeNull();
   });
 });
 
@@ -137,6 +139,34 @@ describe('linkPullRequestToConversation', () => {
     const mrUrl = 'https://gitlab.example.com/group/app/-/merge_requests/3';
     const result = await linkPullRequestToConversation(name, mrUrl, 'manual', deps);
     expect(result).toMatchObject({ ok: true, status: 201, body: { url: mrUrl } });
+  });
+
+  it('refuses #42 on a project with no repository and names the github_repo setting (PAN-6721)', async () => {
+    const name = conversation('link-norepo-short', join(NO_REPO_PATH, 'x'));
+    const result = await linkPullRequestToConversation(name, '#42', 'manual', deps);
+    expect(result).toMatchObject({
+      ok: false,
+      status: 400,
+      body: {
+        code: 'invalid_ref',
+        error: 'Cannot resolve "#42": project "norepo" has no repository configured. Set github_repo or gitlab_repo for it in projects.yaml, or paste the full pull request URL.',
+      },
+    });
+    expect(listConversationPullRequests(name)).toEqual([]);
+  });
+
+  it('refuses #42 outside every project with the no-project message (PAN-6721)', async () => {
+    const name = conversation('link-no-project-short', OTHER_CWD);
+    const result = await linkPullRequestToConversation(name, '#42', 'manual', deps);
+    expect(result).toMatchObject({
+      ok: false,
+      status: 400,
+      body: {
+        code: 'invalid_ref',
+        error: 'Cannot resolve "#42": this conversation has no project and its working directory has no GitHub or GitLab origin remote. Paste the full pull request URL.',
+      },
+    });
+    expect(listConversationPullRequests(name)).toEqual([]);
   });
 
   it('refuses garbage and an issue URL as invalid_ref', async () => {

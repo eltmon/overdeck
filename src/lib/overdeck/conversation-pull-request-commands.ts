@@ -29,7 +29,8 @@ import {
 } from '@overdeck/contracts';
 
 import { resolveEffectiveProjectKey } from '../conversations/effective-project.js';
-import { findProjectByPath, getProjectSync, listProjectsSync, type ProjectConfig } from '../projects.js';
+import { getProjectSync, listProjectsSync, loadProjectsConfigSync, type ProjectConfig } from '../projects.js';
+import { findContainingProject } from '../projects/path-containment.js';
 import {
   emitConversationPullRequestsChanged,
   linkConversationPullRequest,
@@ -73,12 +74,13 @@ function fail<T>(status: number, code: PullRequestCommandErrorCode, error: strin
   return { ok: false, status, body: { error, code } };
 }
 
-function conversationProject(conv: { cwd: string; projectKey: string | null }): ProjectConfig | null {
+function conversationProject(conv: { cwd: string; projectKey: string | null }): { key: string; project: ProjectConfig } | null {
   if (conv.projectKey) {
     const project = getProjectSync(conv.projectKey);
-    if (project) return project;
+    if (project) return { key: conv.projectKey, project };
   }
-  return findProjectByPath(conv.cwd);
+  const found = findContainingProject(loadProjectsConfigSync().projects, conv.cwd);
+  return found ? { key: found[0], project: found[1] } : null;
 }
 
 /**
@@ -88,9 +90,10 @@ function conversationProject(conv: { cwd: string; projectKey: string | null }): 
 export async function resolveConversationPullRequestRepos(
   conv: { cwd: string; projectKey: string | null },
   deps: PullRequestCommandDeps = {},
-): Promise<{ repos: PullRequestRepo[]; project: ProjectConfig | null }> {
+): Promise<{ repos: PullRequestRepo[]; project: ProjectConfig | null; projectKey: string | null }> {
   const readOrigin = deps.readOriginRemote ?? defaultReadOriginRemote;
-  const project = conversationProject(conv);
+  const found = conversationProject(conv);
+  const project = found?.project ?? null;
   const [projectOrigin, cwdOrigin] = await Promise.all([
     project?.path ? readOrigin(project.path) : Promise.resolve(null),
     readOrigin(conv.cwd),
@@ -110,6 +113,7 @@ export async function resolveConversationPullRequestRepos(
   const seen = new Set<string>();
   return {
     project,
+    projectKey: found?.key ?? null,
     repos: repos.filter((repo) => {
       const id = `${repo.host}/${repo.repository}`;
       if (seen.has(id)) return false;
@@ -132,12 +136,15 @@ async function parseForConversation(
 ): Promise<PullRequestCommandResult<ParsedPullRequestRef>> {
   const conv = getConversationByName(name);
   if (!conv) return fail(404, 'not_found', 'Conversation not found');
-  const { repos } = await resolveConversationPullRequestRepos(conv, deps);
+  const { repos, projectKey } = await resolveConversationPullRequestRepos(conv, deps);
   const parsed = parsePullRequestRef(ref, repos[0] ?? null);
   if (!parsed) {
-    return fail(400, 'invalid_ref', repos.length === 0 && /^[\w./-]*[#!]\d+$/.test(ref.trim())
-      ? `Cannot resolve "${ref}": the conversation has no configured repository; paste the full pull request URL`
-      : `Not a pull request reference: "${ref}" (expected a PR/MR URL, #42, or owner/repo#42)`);
+    if (repos.length === 0 && /^[\w./-]*[#!]\d+$/.test(ref.trim())) {
+      return fail(400, 'invalid_ref', projectKey
+        ? `Cannot resolve "${ref}": project "${projectKey}" has no repository configured. Set github_repo or gitlab_repo for it in projects.yaml, or paste the full pull request URL.`
+        : `Cannot resolve "${ref}": this conversation has no project and its working directory has no GitHub or GitLab origin remote. Paste the full pull request URL.`);
+    }
+    return fail(400, 'invalid_ref', `Not a pull request reference: "${ref}" (expected a PR/MR URL, #42, or owner/repo#42)`);
   }
   // PAN-6721: with no resolvable repository, a full PR/MR URL is accepted outright.
   if (repos.length > 0 && !isConfiguredPullRequestRepo(parsed, repos)) {
