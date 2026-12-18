@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5892",
   "created": "2026-12-18T14:25:47.906Z",
-  "updated": "2026-12-18T14:53:06.645Z",
+  "updated": "2026-12-18T14:53:13.128Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,6 +140,11 @@
     "docs-user-changelog.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T14:53:06.644Z"
+    },
+    "acceptance-evidence": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5892",
+      "claimedAt": "2026-12-18T14:53:13.127Z"
     }
   }
 }
