@@ -24,6 +24,17 @@ vi.mock('child_process', async (importOriginal) => {
   };
 });
 
+// PAN-6656: setupHooksCommand now delegates to the shared jq installer, which the
+// `execFileSync` mock above no longer reaches. Fake it so this suite never probes or
+// downloads a real jq; keep `jqUsable` real through `vi.importActual`.
+vi.mock('../../../lib/prereqs/jq.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../lib/prereqs/jq.js')>();
+  return {
+    ...actual,
+    ensureJqInstalled: vi.fn(async () => ({ status: 'present', message: 'jq already installed (jq-1.7) at /usr/bin/jq' })),
+  };
+});
+
 describe('setup hooks', () => {
   const originalHome = process.env.HOME;
 
