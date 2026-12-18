@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6079",
   "created": "2026-12-18T15:01:41.407Z",
-  "updated": "2026-12-18T16:01:58.923Z",
+  "updated": "2026-12-18T16:04:19.643Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -270,9 +270,18 @@
       "doneAt": "2026-12-18T16:01:58.033Z"
     },
     "gemini-catalog-cost": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6079",
-      "claimedAt": "2026-12-18T16:01:58.922Z"
+      "claimedAt": "2026-12-18T16:01:58.922Z",
+      "doneAt": "2026-12-18T16:04:19.642Z"
+    },
+    "gemini-catalog-cost.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:04:19.642Z"
+    },
+    "gemini-catalog-cost.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:04:19.642Z"
     }
   }
 }
