@@ -16,6 +16,7 @@ vi.mock('../../../src/lib/paths.js', () => ({
   COMMANDS_DIR: join(dirs.overdeck, 'commands'),
   AGENTS_DIR: join(dirs.overdeck, 'agents'),
   BIN_DIR: join(dirs.overdeck, 'bin'),
+  BUILT_HOOKS_DIR: join(dirs.base, 'built-hooks'),
   CLAUDE_DIR: dirs.claude,
   SYNC_SOURCES: {
     root: dirs.syncSources,
@@ -146,3 +147,68 @@ describe('hook sync reports what it actually changed (PAN-3327)', () => {
     }
   });
 });
+
+describe('hook bundles come from the build, never from sync sources (PAN-6079)', () => {
+  const builtDir = () => join(dirs.base, 'built-hooks');
+  const BUNDLES = ['record-cost-event.js', 'gh-issue-trailer-hook.js', 'semgrep-edit-hook.js'];
+
+  beforeAll(() => {
+    dirs.base = dirs.base || mkdtempSync(join(tmpdir(), 'pan-hook-bundles-'));
+    dirs.overdeck = join(dirs.base, 'overdeck');
+    dirs.claude = join(dirs.base, 'home', '.claude');
+    dirs.syncSources = join(dirs.base, 'sync-sources');
+  });
+
+  beforeEach(() => {
+    rmSync(join(dirs.syncSources, 'hooks'), { recursive: true, force: true });
+    rmSync(join(dirs.overdeck, 'bin'), { recursive: true, force: true });
+    rmSync(builtDir(), { recursive: true, force: true });
+    mkdirSync(join(dirs.syncSources, 'hooks'), { recursive: true });
+    mkdirSync(builtDir(), { recursive: true });
+  });
+
+  afterAll(() => {
+    rmSync(dirs.base, { recursive: true, force: true });
+  });
+
+  it('copies a bundle from the built dir to the bin dir', async () => {
+    const { syncHooks } = await loadSync();
+    writeFileSync(join(builtDir(), 'record-cost-event.js'), '// built\n', 'utf-8');
+
+    const result = syncHooks();
+
+    expect(result.errors).toEqual([]);
+    expect(result.synced).toContain('record-cost-event.js');
+    expect(result.bundlesDir).toBe(builtDir());
+    expect(readFileSync(join(dirs.overdeck, 'bin', 'record-cost-event.js'), 'utf-8')).toBe('// built\n');
+    expect(result.missingBundles.sort()).toEqual(['gh-issue-trailer-hook.js', 'semgrep-edit-hook.js']);
+  });
+
+  it('ignores a .js file placed only in sync sources', async () => {
+    const { syncHooks } = await loadSync();
+    hookSource('record-cost-event.js', '// committed, stale\n');
+    hookSource('stop-hook', '#!/bin/bash\necho stop\n');
+
+    const result = syncHooks();
+
+    expect(result.synced).toEqual(['stop-hook']);
+    expect(readdirSync(join(dirs.overdeck, 'bin'))).not.toContain('record-cost-event.js');
+  });
+
+  it('keeps a previously synced bundle byte-identical when the built dir is empty', async () => {
+    const { syncHooks } = await loadSync();
+    hookSource('stop-hook', '#!/bin/bash\necho stop\n');
+    writeFileSync(join(builtDir(), 'record-cost-event.js'), '// built v1\n', 'utf-8');
+    syncHooks();
+    const deployed = join(dirs.overdeck, 'bin', 'record-cost-event.js');
+    const before = readFileSync(deployed);
+
+    rmSync(join(builtDir(), 'record-cost-event.js'));
+    const result = syncHooks();
+
+    expect(result.pruned).toEqual([]);
+    expect(readFileSync(deployed).equals(before)).toBe(true);
+    expect(result.missingBundles.sort()).toEqual([...BUNDLES].sort());
+  });
+});
+
