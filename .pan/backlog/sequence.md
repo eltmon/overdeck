@@ -1,21 +1,18 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T18:20:21.707084Z · model: claude-opus-5-5 · open: 833_
+_Last sequenced: 2026-12-18T18:59:23.399016Z · model: claude-opus-5-5 · open: 830_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
-| 1 | PAN-6656 | S | medium | ok |  |  | overdeck install says jq 'will auto-install' but never installs it; install jq like Herdr/ttyd and report honestly, doctor too. |
 | 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
-| 1 | PAN-6679 | S | medium | ok |  |  | Pages deploy of the public spend report fails intermittently with no retry or alert; page went 12 days stale. In pipeline. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
-| 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
 | 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
 | 10 | PAN-6579 | XS | high | ok |  |  | oauth-service eviction test (51 real file-store writes) times out at 5 s on CI. Covered by PAN-6580; take alone only if 6580 stalls. |
@@ -729,6 +726,7 @@ _Last sequenced: 2026-12-18T18:20:21.707084Z · model: claude-opus-5-5 · open: 
 | 721 | PAN-6668 | L | low | ok |  |  | Interactive Gource-style timelapse player for the public spend report; operator chose our own build; marketing, not pipeline. |
 | 722 | PAN-6669 | L | low | ok |  | PAN-6668 | Dashboard timelapse per project/workspace colored by agent, model and issue; builds on PAN-6668 package. Feature, not pipeline. |
 | 722 | PAN-6672 | S | low | ok |  | PAN-6668 | Publish @overdeck/timelapse to npm via the release workflow, like @overdeck/okf; blocked until PAN-6668 creates the package. |
+| 722 | PAN-6686 | S | low | ok |  |  | 14 CodeRabbit findings left on merged PR #6680 (spend-report timelapse); 2 Major: Chart.js fallback, commit order. Marketing page. |
 | 723 | PAN-1356 | M | low | ok |  |  | Extend the memory Observation pipeline to ad-hoc conversations |
 | 724 | PAN-1242 | M | low | ok |  |  | Create a new issue directly from a kanban column |
 | 725 | PAN-1222 | M | low | ok |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
@@ -827,7 +825,6 @@ _Last sequenced: 2026-12-18T18:20:21.707084Z · model: claude-opus-5-5 · open: 
 | 889 | PAN-5449 | M | low | ok |  |  | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
 | 890 | PAN-5434 | M | low | ok |  |  | Codex apply_patch post-edit Semgrep scan; needs a hooks.json composer shared with SageOx. PAN-4591 merged; live Codex probe first. |
 | 891 | PAN-5453 | M | low | ok |  |  | One-time $3 Creem 'Extra 50 GB relay' product, per-account relayCapBytes and a live entitlement push to connect. Billing landed. |
-| 893 | PAN-5022 | L | medium | ok |  |  | Phone app: relay notification preferences to offline machines via the directory, and drop muted pushes on the phone. |
 | 896 | PAN-5029 | M | medium | needs-refinement |  |  | Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice. |
 | 898 | PAN-4851 | S | low | needs-refinement |  |  | Open question: opt-in Overdeck reviewer for Deft-pipeline issues; operator says low priority, do not plan or start without them |
 | 898 | PAN-6649 | M | low | ok |  |  | Phone NSE drops muted/paused pushes from pre-PAN-5019 machines; blocked on Apple granting the notification filtering entitlement. |
@@ -845,17 +842,9 @@ _Last sequenced: 2026-12-18T18:20:21.707084Z · model: claude-opus-5-5 · open: 
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
 
-### PAN-6656 (rank 1)
-
-New in-pipeline issue with no prior rank, so it is pinned at rank 1; a small, well-specified install bug that matches the operator rule that Overdeck installs what its features need.
-
 ### PAN-6663 (rank 1)
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.
-
-### PAN-6679 (rank 1)
-
-New in-pipeline issue pinned at rank 1 like other in-flight work; scoped workflow fix (retry, build-stamp check, failure issue) with clear acceptance criteria.
 
 ### PAN-6131 (rank 8)
 
@@ -880,10 +869,6 @@ New bug with live evidence: the merge train and the per-PR auto-merge scheduler 
 ### PAN-5641 (rank 10)
 
 New since the prior run. It is the last step before a polyrepo batch can merge: in-pipeline PAN-5637 and PAN-5638 fix admission and verdicts, but promote eligibility and the board still read one PR from the non-git MYN root. The fix site and the reuse of memberReposForProject are named, so it is ok and ranks just behind its in-pipeline siblings. Dependencies PAN-5637, PAN-5638 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.
-
-### PAN-5819 (rank 10)
-
-New substrate-improvement issue observed live on MIN-1161: a blocked verdict on a GitLab MR approved in an earlier round never opens the feedback gate, so the work agent stalls until the Flywheel forwards it by hand. That wedges the review loop for every GitLab project, so it sits in the critical tier beside PAN-5815 (polyrepo merge door). PAN-5792 (approval refresher blind to GitLab MRs) is the closest related fix.
 
 ### PAN-5864 (rank 10)
 
@@ -1161,6 +1146,18 @@ New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-59
 
 Moves 705 importing files off a four-month-old beta onto the supported line, which is substrate hardening. PAN-4527, PAN-4531 and PAN-4540 closed on 2026-10-24, so it now waits only on PAN-4534 (in pipeline); rank holds at 14.
 
+### PAN-5970 (rank 20)
+
+New substrate issue split out of PAN-5812: the first conversation-list request after a reload waits 3-29 s on a busy host. Well-scoped caching with call-count tests.
+
+### PAN-6016 (rank 20)
+
+New substrate-improvement follow-up to merged PAN-5805; it is a self-contained list-refresh cost fix with clear tests, so it sits beside the related PAN-5970 list-rebuild cache work at the high tier.
+
+### PAN-6088 (rank 20)
+
+New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1168,10 +1165,10 @@ Moves 705 importing files off a four-month-old beta onto the supported line, whi
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T18:20:21.707084Z",
+  "generatedAt": "2026-12-18T18:59:23.399016Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 833,
+  "openCount": 830,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1188,19 +1185,6 @@ Moves 705 importing files off a four-month-old beta onto the supported line, whi
       "isEpic": true
     },
     {
-      "issue": "PAN-6656",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 55,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "overdeck install says jq 'will auto-install' but never installs it; install jq like Herdr/ttyd and report honestly, doctor too.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a small, well-specified install bug that matches the operator rule that Overdeck installs what its features need.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6663",
       "rank": 1,
       "size": "S",
@@ -1210,19 +1194,6 @@ Moves 705 importing files off a four-month-old beta onto the supported line, whi
       "dependsOn": [],
       "why": "PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6679",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 52,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Pages deploy of the public spend report fails intermittently with no retry or alert; page went 12 days stale. In pipeline.",
-      "rationale": "New in-pipeline issue pinned at rank 1 like other in-flight work; scoped workflow fix (retry, build-stamp check, failure issue) with clear acceptance criteria.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1301,19 +1272,6 @@ Moves 705 importing files off a four-month-old beta onto the supported line, whi
       "dependsOn": [],
       "why": "Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos.",
       "rationale": "New since the prior run. It is the last step before a polyrepo batch can merge: in-pipeline PAN-5637 and PAN-5638 fix admission and verdicts, but promote eligibility and the board still read one PR from the non-git MYN root. The fix site and the reuse of memberReposForProject are named, so it is ok and ranks just behind its in-pipeline siblings. Dependencies PAN-5637, PAN-5638 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5819",
-      "rank": 10,
-      "size": "M",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records.",
-      "rationale": "New substrate-improvement issue observed live on MIN-1161: a blocked verdict on a GitLab MR approved in an earlier round never opens the feedback gate, so the work agent stalls until the Flywheel forwards it by hand. That wedges the review loop for every GitLab project, so it sits in the critical tier beside PAN-5815 (polyrepo merge door). PAN-5792 (approval refresher blind to GitLab MRs) is the closest related fix.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10391,6 +10349,19 @@ Moves 705 importing files off a four-month-old beta onto the supported line, whi
       "planning": "auto"
     },
     {
+      "issue": "PAN-6686",
+      "rank": 722,
+      "size": "S",
+      "importance": "low",
+      "score": 30,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "14 CodeRabbit findings left on merged PR #6680 (spend-report timelapse); 2 Major: Chart.js fallback, commit order. Marketing page.",
+      "rationale": "New follow-up from the merged PAN-6668 timelapse; ranked just behind its parent because it polishes a marketing page, not the pipeline.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1356",
       "rank": 723,
       "size": "M",
@@ -11601,18 +11572,6 @@ Moves 705 importing files off a four-month-old beta onto the supported line, whi
       "planning": "auto"
     },
     {
-      "issue": "PAN-5022",
-      "rank": 893,
-      "size": "L",
-      "importance": "medium",
-      "score": 42,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Phone app: relay notification preferences to offline machines via the directory, and drop muted pushes on the phone.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5029",
       "rank": 896,
       "size": "M",
@@ -12384,13 +12343,6 @@ Moves 705 importing files off a four-month-old beta onto the supported line, whi
       "confidence": 0.5
     },
     {
-      "from": "PAN-5022",
-      "to": "PAN-6649",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
       "from": "PAN-5028",
       "to": "PAN-6682",
       "type": "informs",
@@ -12529,13 +12481,6 @@ Moves 705 importing files off a four-month-old beta onto the supported line, whi
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
-    },
-    {
-      "from": "PAN-5792",
-      "to": "PAN-5819",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
     },
     {
       "from": "PAN-5824",
@@ -13110,6 +13055,13 @@ Moves 705 importing files off a four-month-old beta onto the supported line, whi
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6668",
+      "to": "PAN-6686",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
     },
     {
       "from": "PAN-750",
