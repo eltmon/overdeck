@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4887",
   "created": "2026-12-18T14:22:15.863Z",
-  "updated": "2026-12-18T14:43:40.789Z",
+  "updated": "2026-12-18T14:43:48.106Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "proxy-phone-admission.ac5": {
       "status": "completed",
       "doneAt": "2026-12-18T14:43:40.789Z"
+    },
+    "ws-linked-phone-rpc": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4887",
+      "claimedAt": "2026-12-18T14:43:48.106Z"
     }
   }
 }
