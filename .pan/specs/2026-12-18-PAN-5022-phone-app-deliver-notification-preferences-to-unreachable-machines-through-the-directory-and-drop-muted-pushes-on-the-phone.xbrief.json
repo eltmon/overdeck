@@ -4,17 +4,17 @@
     "created": "2026-12-18T14:25:47Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5022: Phone app: deliver notification preferences to unreachable machines through the directory",
-    "updated": "2026-12-18T14:29:44.855Z"
+    "updated": "2026-12-18T14:30:26.548Z"
   },
   "plan": {
     "id": "pan-5022",
     "title": "Phone app: deliver notification preferences to unreachable machines through the directory, and drop muted pushes on the phone",
-    "status": "proposed",
+    "status": "running",
     "uid": "1d065605-dfec-464c-aba9-ce71a27f1414",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T14:25:47Z",
-    "updated": "2026-12-18T14:29:44.855Z",
+    "updated": "2026-12-18T14:30:26.548Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5022",
@@ -1226,5 +1226,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
