@@ -4,17 +4,17 @@
     "created": "2026-12-18T22:28:16Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6697: No way to remove a project's secondary target (pan project remove-target), and stale targets aren't flagged",
-    "updated": "2026-12-18T22:35:13.392Z"
+    "updated": "2026-12-18T22:35:48.452Z"
   },
   "plan": {
     "id": "pan-6697",
     "title": "No way to remove a project's secondary target (pan project remove-target), and stale targets aren't flagged",
-    "status": "proposed",
+    "status": "running",
     "uid": "80079f13-216f-4987-af7f-547c5ba934c5",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T22:28:16Z",
-    "updated": "2026-12-18T22:35:13.392Z",
+    "updated": "2026-12-18T22:35:48.452Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6697",
@@ -540,5 +540,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
