@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T18:59:23.399016Z · model: claude-opus-5-5 · open: 830_
+_Last sequenced: 2026-12-18T19:06:52.688869Z · model: claude-opus-5-5 · open: 832_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -13,6 +13,7 @@ _Last sequenced: 2026-12-18T18:59:23.399016Z · model: claude-opus-5-5 · open: 
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
+| 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
 | 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
 | 10 | PAN-6579 | XS | high | ok |  |  | oauth-service eviction test (51 real file-store writes) times out at 5 s on CI. Covered by PAN-6580; take alone only if 6580 stalls. |
@@ -44,6 +45,7 @@ _Last sequenced: 2026-12-18T18:59:23.399016Z · model: claude-opus-5-5 · open: 
 | 15 | PAN-6113 | M | high | ok |  |  | Verification's merge-main commit plus review push cancels in-flight PR CI (23 of 69 cancellations); merge only when needed. |
 | 15 | PAN-6129 | M | high | ok |  |  | Resumed agents reuse launch-time isolation policy; post-reboot reviewers still recreate .git/config.lock; security fixes miss them. |
 | 15 | PAN-6339 | S | high | ok |  |  | PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time. |
+| 15 | PAN-6687 | S | high | ok |  |  | Needs-you items raised in the reviewer's CLI (specialists done, verdict feedback) are dropped: no activity store. Use the portable emitter. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
 | 16 | PAN-6007 | S | high | ok |  |  | pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits. |
@@ -870,6 +872,10 @@ New bug with live evidence: the merge train and the per-PR auto-merge scheduler 
 
 New since the prior run. It is the last step before a polyrepo batch can merge: in-pipeline PAN-5637 and PAN-5638 fix admission and verdicts, but promote eligibility and the board still read one PR from the non-git MYN root. The fix site and the reuse of memberReposForProject are named, so it is ok and ranks just behind its in-pipeline siblings. Dependencies PAN-5637, PAN-5638 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.
 
+### PAN-5819 (rank 10)
+
+New substrate-improvement issue observed live on MIN-1161: a blocked verdict on a GitLab MR approved in an earlier round never opens the feedback gate, so the work agent stalls until the Flywheel forwards it by hand. That wedges the review loop for every GitLab project, so it sits in the critical tier beside PAN-5815 (polyrepo merge door). PAN-5792 (approval refresher blind to GitLab MRs) is the closest related fix.
+
 ### PAN-5864 (rank 10)
 
 New substrate issue: the restore poll treats planning panes as stack users, so idle-stop and restore fight while MemAvailable sits below the soft reserve and quality gates queue. It stalls the whole pipeline under memory pressure and has a precise root cause and fix, so it ranks with the other critical pipeline blockers. A 2026-12-02 workaround (docker stop of 13 frontends) freed 7 GB and unblocked the gate queue, confirming the cost; rank holds.
@@ -993,6 +999,10 @@ New substrate issue ranked with the high merge/pipeline fixes: resumed reviewers
 ### PAN-6339 (rank 15)
 
 New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flywheel and agent watchers merge, celebrate or rework on false notices; cause and tests are specified, and the cancellation volume from PAN-6113 makes it frequent.
+
+### PAN-6687 (rank 15)
+
+New follow-up found while fixing PAN-5819: needs-you escalations from the reviewer's CLI process are silently lost, so stalled review feedback reaches the operator only through the journal; the fix reuses PAN-5819's portable emitter, so it sits in the rank-15 pipeline-reliability tier.
 
 ### PAN-4511 (rank 16)
 
@@ -1150,14 +1160,6 @@ Moves 705 importing files off a four-month-old beta onto the supported line, whi
 
 New substrate issue split out of PAN-5812: the first conversation-list request after a reload waits 3-29 s on a busy host. Well-scoped caching with call-count tests.
 
-### PAN-6016 (rank 20)
-
-New substrate-improvement follow-up to merged PAN-5805; it is a self-contained list-refresh cost fix with clear tests, so it sits beside the related PAN-5970 list-rebuild cache work at the high tier.
-
-### PAN-6088 (rank 20)
-
-New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1165,10 +1167,10 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T18:59:23.399016Z",
+  "generatedAt": "2026-12-18T19:06:52.688869Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 830,
+  "openCount": 832,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1272,6 +1274,19 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
       "dependsOn": [],
       "why": "Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos.",
       "rationale": "New since the prior run. It is the last step before a polyrepo batch can merge: in-pipeline PAN-5637 and PAN-5638 fix admission and verdicts, but promote eligibility and the board still read one PR from the non-git MYN root. The fix site and the reuse of memberReposForProject are named, so it is ok and ranks just behind its in-pipeline siblings. Dependencies PAN-5637, PAN-5638 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5819",
+      "rank": 10,
+      "size": "M",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records.",
+      "rationale": "New substrate-improvement issue observed live on MIN-1161: a blocked verdict on a GitLab MR approved in an earlier round never opens the feedback gate, so the work agent stalls until the Flywheel forwards it by hand. That wedges the review loop for every GitLab project, so it sits in the critical tier beside PAN-5815 (polyrepo merge door). PAN-5792 (approval refresher blind to GitLab MRs) is the closest related fix.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1675,6 +1690,19 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
       "dependsOn": [],
       "why": "PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time.",
       "rationale": "New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flywheel and agent watchers merge, celebrate or rework on false notices; cause and tests are specified, and the cancellation volume from PAN-6113 makes it frequent.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6687",
+      "rank": 15,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Needs-you items raised in the reviewer's CLI (specialists done, verdict feedback) are dropped: no activity store. Use the portable emitter.",
+      "rationale": "New follow-up found while fixing PAN-5819: needs-you escalations from the reviewer's CLI process are silently lost, so stalled review feedback reaches the operator only through the journal; the fix reuses PAN-5819's portable emitter, so it sits in the rank-15 pipeline-reliability tier.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12481,6 +12509,20 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
+    },
+    {
+      "from": "PAN-5792",
+      "to": "PAN-5819",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-5819",
+      "to": "PAN-6687",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-5824",
