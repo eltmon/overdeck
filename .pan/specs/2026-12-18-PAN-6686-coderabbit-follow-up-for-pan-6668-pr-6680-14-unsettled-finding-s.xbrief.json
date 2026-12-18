@@ -1,0 +1,1177 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T22:45:08Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6686: CodeRabbit follow-up for PAN-6668 (PR #6680): 14 unsettled finding(s)",
+    "updated": "2026-12-18T22:45:50.155Z"
+  },
+  "plan": {
+    "id": "pan-6686",
+    "title": "CodeRabbit follow-up for PAN-6668 (PR #6680): 14 unsettled finding(s)",
+    "status": "proposed",
+    "uid": "d8210180-4b4b-473e-a821-7854efaea316",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T22:45:08Z",
+    "updated": "2026-12-18T22:45:50.155Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6686",
+        "label": "PAN-6686",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6680#pullrequestreview-6416110424",
+        "label": "CodeRabbit review on PR #6680",
+        "type": "review"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6686.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "timelapse",
+      "coderabbit",
+      "follow-up",
+      "accessibility",
+      "git"
+    ],
+    "narratives": {
+      "Problem": "CodeRabbit left 14 findings on PR #6680 (the @overdeck/timelapse player and builder, PAN-6668) that were never answered before merge. All 14 still apply to current code (after the PAN-6688 merge): an invisible live panel when Chart.js fails, prototype-key attribute lookups, cross-realm instanceof checks, a non-wrapping control bar in narrow players, a double-applied pan after pinch, unvalidated packed envelopes, capped frame stats, a seek-to-end that later auto-resumes, play() without a renderer, stale directory focus after live rebuilds, mouse-only track points, an unapplied same-time append, git log records split on a filename byte, and reordered events when commit dates go backward.",
+      "Proposal": "Fix all 14 as small vertical items, each with its own test (unit tests for model and builder code; Playwright e2e specs for DOM behavior against the built bundle), then rebuild the report's player.js snapshot at its own ref and document the behavior changes in README, SCHEMA.md and changelog.d/pan-6686.md. Exact code and tests are in .pan/drafts/PAN-6686.md (WI-1 to WI-16).",
+      "NonGoals": "- No change to the five findings the maintainer already declined on PR #6680: cli/args.ts:50 (help flags as option operands), cli/args.ts:57 (__proto__ author mapping), mount.ts:230 (snap on seek after manual zoom), schema.ts:89 (dates past year 275,760), globs.ts:53 (newlines in excluded paths).\n- No replies posted on PR #6680 threads; the commits that touch each named file settle them.\n- No change to other animate-in elements or the Chart.js script in docs/token-spend-report/index.html.\n- No change to or re-run of scripts/token-report/measure-timelapse-fps.mjs, and no regenerated .pan/uat/pan-6668/fps.json.\n- No data.json regeneration at a new ref.\n- No container queries and no change to controls.ts 480px media rules.\n- No camera snap added to appendEvents (declined mount.ts:230 keeps manual framing).\n- No running of `coderabbit review --agent` and no following of the review's embedded fix prompts."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix all 14 findings; decline none.",
+        "rationale": "Each was reproduced by reading current code on feature/pan-6686 after the PAN-6688 merge; the issue says fix or close with a reason, and every fix is small."
+      },
+      {
+        "summary": "Track points get a one-Tab-stop roving-tabindex toolbar of native buttons, with no point cap.",
+        "rationale": "Per-point Tab stops would add hundreds of stops for heat tracks and break the 40-press Tab budget in timelapse-controls.spec.ts; the toolbar is the WAI-ARIA pattern and still uses labelled native buttons as PAN-6668 NFR-5 requires."
+      },
+      {
+        "summary": "Seek-to-end stops playback inside controller.seek rather than changing the frame loop.",
+        "rationale": "A frame-loop rule breaks a firstT === endT history where play() restarts via seekInternal already at endT; controller.seek is the only path a user seek takes."
+      },
+      {
+        "summary": "Frame stats record the uncapped interval; the first frame after idle still counts as 1000/60 ms; the FPS script is unchanged.",
+        "rationale": "lastNow already resets to 0 when the loop idles, and stats only accrue on playing frames, so paused time and the script's 1 s polling are already excluded."
+      },
+      {
+        "summary": "An append at exactly the current time takes the replay path (one cold layout rebuild).",
+        "rationale": "Correctness over a rare cost: only same-second appends while paused at endT hit it."
+      },
+      {
+        "summary": "Focus reconciliation after appendEvents adds no camera snap.",
+        "rationale": "The maintainer declined finding mount.ts:230 because seeks keep the user's framing; clearing focus mode lets the normal frame loop ease the camera, as stepTo does."
+      },
+      {
+        "summary": "Controls use flex-wrap: wrap unconditionally instead of container queries.",
+        "rationale": "A flex row wraps only when items do not fit at their basis, so a wide player keeps one row; this is the smallest change and leaves the 480px viewport rules intact."
+      },
+      {
+        "summary": "The realm fix also covers gestures.ts onFocusOut (`instanceof Node`).",
+        "rationale": "Same defect class in the same core, one line; leaving it would keep iframe engagement broken."
+      },
+      {
+        "summary": "No PR #6680 thread replies.",
+        "rationale": "The issue text counts a later commit to the named file as settlement, and every finding is fixed by such a commit."
+      }
+    ],
+    "items": [
+      {
+        "id": "report-panel-visible",
+        "title": "Report: keep the live-timelapse panel visible when Chart.js fails",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:45:08Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/token-spend-report/index.html",
+            "tests/e2e/token-report-timelapse.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --configLoader runner tests/e2e/token-report-timelapse.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "token-report-timelapse.spec.ts passes including 'shows the live panel when Chart.js fails to load'",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In docs/token-spend-report/index.html line 655 change `<div class=\"live-timelapse animate-in\" id=\"live-timelapse\">` to `<div class=\"live-timelapse\" id=\"live-timelapse\">`. Leave the chart script and every other animate-in element unchanged. Add e2e test 'shows the live panel when Chart.js fails to load' to tests/e2e/token-report-timelapse.spec.ts (that spec already aborts all non-127.0.0.1 requests, so the CDN always fails): after page.goto, scrollIntoView #live-timelapse, then waitForFunction(getComputedStyle(#live-timelapse).opacity === '1'). Never assert by reading index.html from disk (lint:source-introspection)."
+        },
+        "items": [
+          {
+            "id": "report-panel-visible.ac1",
+            "title": "Given the Chart.js CDN request is aborted, when the report loads and #live-timelapse is scrolled into view, then its computed opacity returns '1'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-panel-visible.ac2",
+            "title": "The diff removes the animate-in class from #live-timelapse only and preserves every other animate-in element and the chart <script> unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "colors-own-props",
+        "title": "Colors: own-property checks in attribute lookups",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:45:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/colors.ts",
+            "packages/timelapse/src/__tests__/colors.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/colors.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "colors.test.ts passes including the 'colorKeyFor own properties' cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In colorKeyFor (colors.ts ~line 353, anchor `return attributes?.[file.lastCommit]?.[colorBy] ?? null;`) return null unless attributes is defined, Object.hasOwn(attributes, file.lastCommit) and Object.hasOwn(row, colorBy); otherwise return row[colorBy]. Add the four unit cases from the PRD with attrs = { c1: { constructor: 'A' }, c2: {} }."
+        },
+        "items": [
+          {
+            "id": "colors-own-props.ac1",
+            "title": "Given attrs {c1:{constructor:'A'},c2:{}}, colorKeyFor({path:'x.ts',lastCommit:'c2'},'constructor',attrs) returns null and the c1 lookup returns 'A'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "colors-own-props.ac2",
+            "title": "colorKeyFor with lastCommit '__proto__' and colorBy 'model' returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "colors-own-props.ac3",
+            "title": "colorForFile for the c2 file with colorBy 'constructor' does not throw and returns colorForKey(null,'constructor',DEFAULT_THEME).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "realm-instanceof",
+        "title": "Controls and gestures: use the mounted document's element constructors",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:45:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/controls.ts",
+            "packages/timelapse/src/core/gestures.ts",
+            "tests/e2e/timelapse-controls.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:timelapse && npx vitest run --configLoader runner tests/e2e/timelapse-controls.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-controls.spec.ts passes including the same-origin iframe test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. controls.ts: declare `const realm = doc.defaultView;` after `const doc = dom.root.ownerDocument;` and replace `target instanceof HTMLInputElement` (line 167) and `target instanceof HTMLButtonElement` (line 176) with `realm !== null && target instanceof realm.HTMLInputElement/HTMLButtonElement`. gestures.ts onFocusOut (line 234): `if (!(view && next instanceof view.Node && dom.root.contains(next))) setEngaged(false);`. Add e2e test mounting the parent's OverdeckTimelapse into a same-origin iframe (steps in PRD WI-3)."
+        },
+        "items": [
+          {
+            "id": "realm-instanceof.ac1",
+            "title": "Given the player is mounted inside a same-origin iframe, when Space is pressed in the iframe's Focus directory input and 'src' is typed, then the input value equals ' src' and getStats().playing stays false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "realm-instanceof.ac2",
+            "title": "Given the same iframe player, when Space is pressed on its Zoom in button, then getStats().playing stays false and data-camera-scale grows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "realm-instanceof.ac3",
+            "title": "Neither controls.ts nor gestures.ts contains an instanceof check against the global HTMLInputElement, HTMLButtonElement or Node constructors; each check uses the mounted document's defaultView.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "controls-wrap",
+        "title": "Control bar wraps by player width",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:45:08Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/dom.ts",
+            "tests/e2e/timelapse-controls.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:timelapse && npx vitest run --configLoader runner tests/e2e/timelapse-controls.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-controls.spec.ts passes including the narrow-player wrap test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. dom.ts STYLE: change `.tl-controls{...flex-wrap:nowrap...}` (line 57) to flex-wrap:wrap and drop `.tl-controls{flex-wrap:wrap}` from the 480px media query (line 69), keeping `.tl-caption{bottom:44px}` there. Do not touch controls.ts media rules. Add the e2e test from PRD WI-4 (360px host and 1200px host on a 1280x720 viewport)."
+        },
+        "items": [
+          {
+            "id": "controls-wrap.ac1",
+            "title": "Given a 360 px wide host on a 1280x720 viewport, every button and input in .tl-controls has a right edge at or inside the .tl-player right edge (+0.5 px), and the Reset view button's top is greater than the Play button's top.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "controls-wrap.ac2",
+            "title": "Given a 1200 px wide host, the Play button, Reset view button and Focus directory input share the same top within 1 px.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "controls-wrap.ac3",
+            "title": "The existing Tab-order test in timelapse-controls.spec.ts still passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pinch-rebase",
+        "title": "Gestures: rebase the remaining pointer when a pinch ends",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:45:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/gestures.ts",
+            "tests/e2e/timelapse-gestures.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:timelapse && npx vitest run --configLoader runner tests/e2e/timelapse-gestures.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-gestures.spec.ts passes including the post-pinch pan test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In onPointerUp after `canvas.releasePointerCapture?.(event.pointerId);` add: if (pinched && pointers.size === 1) { rest = the remaining pointer; rest.startX = rest.x; rest.startY = rest.y; dragging = true; }. pinched stays true. Add the e2e test from PRD WI-5 (fingers at x=600/700, move finger 1 to 580, lift finger 2, move finger 1 to 579, expect directoryScreenPos('src') x delta -1 ± 0.5), following the implementation checkpoint fallback if CDP touchEnd cannot lift one finger."
+        },
+        "items": [
+          {
+            "id": "pinch-rebase.ac1",
+            "title": "Given a two-finger pinch where finger 1 moved from x=600 to x=580 and finger 2 was lifted, when finger 1 moves to x=579, then __tlDebug.directoryScreenPos('src').x changes by -1 ± 0.5 px.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pinch-rebase.ac2",
+            "title": "When the remaining finger is released after a pinch, the selections array stays empty and onSelectFile/onSelectDirectory receive no call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pinch-rebase.ac3",
+            "title": "The existing 'zooms with a two-finger touch pinch' test still passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "packed-envelope",
+        "title": "Mount: validate the packed envelope before decoding",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:45:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/packed.ts",
+            "packages/timelapse/src/core/mount.ts",
+            "packages/timelapse/src/__tests__/schema.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/schema.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "schema.test.ts passes including the 'packed envelope' cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Add exported packedEnvelopeErrors(packed): ValidationError[] to packed.ts (schemaVersion must equal SCHEMA_VERSION -> {path:'schemaVersion',message:'must be 1'}; paths/authors/commits must be arrays -> {path:<key>,message:'must be an array'}). In mount.ts normalizeData, inside `if (isPacked(input))`, throw new TimelapseDataError(envelope) when it returns errors, before unpack. Unit tests in schema.test.ts; follow the PRD checkpoint if importing ../core/mount.js fails under the node environment."
+        },
+        "items": [
+          {
+            "id": "packed-envelope.ac1",
+            "title": "packedEnvelopeErrors on a packed payload with schemaVersion 2 returns [{path:'schemaVersion',message:'must be 1'}], and with commits {} returns [{path:'commits',message:'must be an array'}].",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "packed-envelope.ac2",
+            "title": "normalizeData throws TimelapseDataError for both invalid payloads.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "packed-envelope.ac3",
+            "title": "normalizeData(pack({schemaVersion:1,events:[]})) returns {schemaVersion:1,events:[]} (an empty commits array is accepted).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wall-clock-stats",
+        "title": "Mount: record wall-clock frame intervals in getStats",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:45:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/mount.ts",
+            "tests/e2e/timelapse-mount.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:timelapse && npx vitest run --configLoader runner tests/e2e/timelapse-mount.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-mount.spec.ts passes including the long-frame stats test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. In frame(): wallMs = lastNow === 0 ? 1000/60 : now - lastNow; dt = Math.min(wallMs, MAX_FRAME_MS); push wallMs into frameTimes and add it to playElapsed; playClockMs and advance() keep using dt. Do not change measure-timelapse-fps.mjs. Add the e2e test with a page-stubbed requestAnimationFrame driven at timestamps 1000, 1016, 2016, 2032 (no real waits)."
+        },
+        "items": [
+          {
+            "id": "wall-clock-stats.ac1",
+            "title": "Given a stubbed requestAnimationFrame driven at 1000, 1016, 2016 and 2032 ms while playing, getStats().p95FrameMs returns 1000 and elapsedMs is at least 1000.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wall-clock-stats.ac2",
+            "title": "History advancement preserves the 250 ms cap: in the diff, playClockMs and advance() receive dt = Math.min(wallMs, MAX_FRAME_MS), and only frameTimes and playElapsed use the uncapped wallMs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "seek-end-stop",
+        "title": "Mount: a seek to endT while playing is not a natural stop",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:45:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/mount.ts",
+            "tests/e2e/timelapse-mount.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:timelapse && npx vitest run --configLoader runner tests/e2e/timelapse-mount.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-mount.spec.ts passes including the seek-to-end append test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. In controller.seek after seekInternal(t): if (state.playing && state.t >= timeline.endT) { state.playing = false; emit('state'); } before options.onSeek. Leave play() untouched (it calls seekInternal). Add the e2e test using the rAF stub from wall-clock-stats."
+        },
+        "items": [
+          {
+            "id": "seek-end-stop.ac1",
+            "title": "Given playback is running, when controller.seek(endT) is called, then getStats().playing returns false immediately.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seek-end-stop.ac2",
+            "title": "Given that seek-to-end stop, when appendEvents adds an event one day past endT, then getStats().playing stays false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seek-end-stop.ac3",
+            "title": "Given playback that advances to endT by itself, when appendEvents extends endT, then getStats().playing becomes true (the D24 resume is preserved).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "play-needs-renderer",
+        "title": "Mount: play() stays paused without a usable renderer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:45:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/mount.ts",
+            "tests/e2e/timelapse-mount.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:timelapse && npx vitest run --configLoader runner tests/e2e/timelapse-mount.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-mount.spec.ts passes including the no-WebGL2 and lost-context play tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. First line of controller.play(): `if (destroyed || !renderer || renderer.lost) return;`. Extend the existing no-WebGL2 test and add the lost-context test using WEBGL_lose_context loseContext/restoreContext with waitForFunction on .tl-message visibility."
+        },
+        "items": [
+          {
+            "id": "play-needs-renderer.ac1",
+            "title": "Given WebGL2 is unavailable, when the player mounts with autoplay true and controller.play() is called, then getStats().playing stays false and button.tl-play keeps aria-label 'Play'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "play-needs-renderer.ac2",
+            "title": "Given the WebGL context was lost via WEBGL_lose_context, when play() is called, then getStats().playing stays false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "play-needs-renderer.ac3",
+            "title": "Given the context was restored and .tl-message is hidden again, when play() is called, then getStats().playing returns true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "append-focus",
+        "title": "Mount: reconcile directory focus after appendEvents rebuilds",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:45:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/mount.ts",
+            "tests/e2e/timelapse-mount.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:timelapse && npx vitest run --configLoader runner tests/e2e/timelapse-mount.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-mount.spec.ts passes including the append focus test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Extract reconcileFocus() (focusPath non-null and directoryIndexOf === -1 -> focusPath = null; camera.mode 'focus' -> 'auto') and use it in stepTo, seekInternal and in appendEvents inside `if (rebuilt)` after scene.resetRecent, followed by syncAttributes(). Do not call camera.snap in appendEvents. Add the e2e test (delete every alive file under .github/workflows at t = endT; second case deletes a file outside src/ while src is focused)."
+        },
+        "items": [
+          {
+            "id": "append-focus.ac1",
+            "title": "Given focus on '.github/workflows' at endT, when appendEvents deletes every file under it at t = endT, then .tl-player data-camera-mode returns 'auto'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "append-focus.ac2",
+            "title": "After that deletion, controller.focus('.github/workflows') refuses the missing directory and data-camera-mode stays 'auto'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "append-focus.ac3",
+            "title": "Given focus on 'src', when appendEvents deletes one file outside src/ at t = endT, then data-camera-mode stays 'focus'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "append-focus.ac4",
+            "title": "appendEvents contains no camera.snap call in the diff.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "track-keyboard",
+        "title": "Overlays: keyboard access to track points via a one-Tab-stop toolbar",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:45:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/overlays.ts",
+            "tests/e2e/timelapse-overlays.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:timelapse && npx vitest run --configLoader runner tests/e2e/timelapse-overlays.spec.ts tests/e2e/timelapse-controls.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-overlays.spec.ts passes including the track keyboard test",
+            "timelapse-controls.spec.ts Tab-order test still passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11 (Decision 2: roving-tabindex toolbar, no cap). In overlays.ts after the strip is prepended, insert div.tl-track-points (role toolbar, aria-label 'Track points') via strip.after(group), with one native button.tl-track-point per point across all tracks (sorted by t, ties in track order), aria-label `${point.label ?? track.label}, ${longDate(point.t)}`, first tabIndex 0 and the rest -1, left via railLeft from ./rail.js, repositioned on 'data'. keydown on the group: ArrowRight/Down next, ArrowLeft/Up previous (clamped), Home first, End last, each with preventDefault and roving tabIndex. click -> options.onTrackClick?.(point, track). focus/blur show/hide the strip tooltip. Buttons have pointer-events:none so mouse behavior is unchanged. Remove the group on detach. Update the module header comment."
+        },
+        "items": [
+          {
+            "id": "track-keyboard.ac1",
+            "title": "Given the fixture's tracks, the toolbar [role=toolbar][aria-label='Track points'] renders one button per track point, each with a non-empty aria-label, and exactly one has tabIndex 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "track-keyboard.ac2",
+            "title": "When ArrowRight is pressed on the first track button, focus moves to the second button and that button now has tabIndex 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "track-keyboard.ac3",
+            "title": "When End is pressed in the toolbar, focus moves to the last button and getStats().t is unchanged (no seek).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "track-keyboard.ac4",
+            "title": "When Home then Enter are pressed, window.trackClicks receives the first point in time order with its track id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "track-keyboard.ac5",
+            "title": "The existing mouse test 'calls onTrackClick with the clicked markers point and its track' passes, and the Tab-order test in timelapse-controls.spec.ts passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timeline-append-now",
+        "title": "Timeline: rebuild when appended events are at the current time",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:45:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/timeline.ts",
+            "packages/timelapse/src/__tests__/timeline.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/timeline.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timeline.test.ts passes including the two new append cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. In Timeline.append change the fast-path condition to `this.list.length === 0 || (incoming[0].t >= this.endT && incoming[0].t > this.time)` and update the doc comment above append. Add the two unit tests from the PRD."
+        },
+        "items": [
+          {
+            "id": "timeline-append-now.ac1",
+            "title": "Given seek(600) with endT 600, append([{t:600,path:'same.ts',action:'A'}]) returns {rebuilt:true} and alive has 'same.ts'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-append-now.ac2",
+            "title": "Given a new Timeline with nothing applied, append at t 600 returns {rebuilt:false}.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-append-now.ac3",
+            "title": "The existing 'appends newer events without a rebuild' test (t 700 after seek(600)) still returns {rebuilt:false}.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "git-nul-parser",
+        "title": "Builder: parse git log -z as NUL-framed tokens",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:45:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/node/git-events.ts",
+            "packages/timelapse/src/__tests__/git-events.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/git-events.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "git-events.test.ts passes including the 0x1e path, split-index and truncated rename tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. Replace parseRecord and the RECORD_SEPARATOR split with an exported incremental class GitLogParser(context) with push(chunk) and end(), using the state machine in the PRD: owed path tokens are consumed by count and never inspected; at a boundary an empty token is skipped, a token starting with RECORD_SEPARATOR is a header (existing header and authorMap rules), anything else is a status with one leading '\\n' stripped (R/C owe two paths, others one). readGitEvents feeds runGit chunks to parser.push and calls parser.end(). LOG_FORMAT stays unchanged."
+        },
+        "items": [
+          {
+            "id": "git-nul-parser.ac1",
+            "title": "Given a repository with a file named 'bad\\x1ename.txt', readGitEvents returns an A event whose path is exactly 'bad\\x1ename.txt' and does not throw.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-nul-parser.ac2",
+            "title": "Given the three-commit byte stream from the PRD, GitLogParser produces deep-equal events whether fed as one chunk or split at every index.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-nul-parser.ac3",
+            "title": "Given a stream that ends inside an R100 entry with one path, parser.end() throws an error matching /truncated R100 entry/.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-nul-parser.ac4",
+            "title": "Each existing git-events test (rename, excludes, author map, ref, merged-branch tree) passes unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "git-keep-order",
+        "title": "Builder: keep commit order when committer dates go backward",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:45:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/node/git-events.ts",
+            "packages/timelapse/src/__tests__/git-events.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/git-events.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "git-events.test.ts passes including the backward-dates test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14. Replace the detect-and-sort loop at the end of readGitEvents with a clamp: latest = -Infinity; for each event, if event.t < latest set event.t = latest, else latest = event.t. Add one sentence to the file header comment. Test: add a.txt, then delete it in a commit with seconds: -100 via TempRepo.commit."
+        },
+        "items": [
+          {
+            "id": "git-keep-order.ac1",
+            "title": "Given a commit that adds a.txt and a child commit dated 100 s earlier that deletes it, readGitEvents returns events in order [A a.txt, D a.txt] with equal t values.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-keep-order.ac2",
+            "title": "Replaying those events produces an empty file set that matches git ls-tree at HEAD.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-keep-order.ac3",
+            "title": "readGitEvents preserves first-parent event order: the diff contains no events.sort call, and every event t is at least the previous event's t.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "player-rebuild",
+        "title": "Rebuild the report's player.js snapshot at its own ref",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:45:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/token-spend-report/timelapse/player.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/token-report/build-timelapse.mjs --ref \"$(node -p \"require('./docs/token-spend-report/timelapse/data.json').meta.ref\")\"",
+            "git status --porcelain docs/token-spend-report/timelapse/"
+          ],
+          "expected_outputs": [
+            "build-timelapse.mjs exits 0 and prints player.js under the 150,000-byte budget",
+            "git status lists only docs/token-spend-report/timelapse/player.js as modified"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "FR-12",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15. After every core and builder item lands, run build-timelapse.mjs at data.json's meta.ref, confirm player.js is under budget and data.json is byte-identical, and commit player.js only. If data.json changes, do not commit it; raise it with pan ask. Do not run measure-timelapse-fps.mjs."
+        },
+        "items": [
+          {
+            "id": "player-rebuild.ac1",
+            "title": "Running build-timelapse.mjs at data.json's meta.ref exits 0 and reports player.js under 150,000 bytes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "player-rebuild.ac2",
+            "title": "After the rebuild, git status --porcelain docs/token-spend-report/timelapse/ shows player.js only, and data.json is preserved byte-identical.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "player-rebuild.ac3",
+            "title": "The committed player.js contains the string 'tl-track-points' (the rebuilt bundle includes the new core code).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Docs: README, SCHEMA.md and changelog entry for the 14 fixes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:45:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/README.md",
+            "packages/timelapse/SCHEMA.md",
+            "changelog.d/pan-6686.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-11",
+            "FR-13",
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16. Add the exact sentences given in the PRD to packages/timelapse/README.md (history paragraph ~line 43, onTrackClick row ~81, appendEvents row ~95, getStats row ~97, Keyboard and pointer table ~124-135, WebGL2 paragraph ~141) and the envelope bullet to SCHEMA.md 'Packed form' encoding rules; create changelog.d/pan-6686.md with the '#### Fixed' entry from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "README's history paragraph contains the sentence that a commit dated earlier than its predecessor plays at the predecessor's time, and that file names may contain any byte except NUL.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "README's getStats row contains the statement that elapsedMs and p95FrameMs are wall-clock frame intervals, and the Keyboard and pointer table contains a row for moving between track points with Arrow keys, Home and End.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "SCHEMA.md's Packed form section states that mount() rejects schemaVersion other than 1 or non-array paths/authors/commits with TimelapseDataError before decoding.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6686.md exists with a single '#### Fixed' heading and one bullet linking #6686, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "realm-instanceof",
+        "to": "pinch-rebase",
+        "type": "blocks"
+      },
+      {
+        "from": "realm-instanceof",
+        "to": "controls-wrap",
+        "type": "blocks"
+      },
+      {
+        "from": "packed-envelope",
+        "to": "wall-clock-stats",
+        "type": "blocks"
+      },
+      {
+        "from": "wall-clock-stats",
+        "to": "seek-end-stop",
+        "type": "blocks"
+      },
+      {
+        "from": "seek-end-stop",
+        "to": "play-needs-renderer",
+        "type": "blocks"
+      },
+      {
+        "from": "play-needs-renderer",
+        "to": "append-focus",
+        "type": "blocks"
+      },
+      {
+        "from": "timeline-append-now",
+        "to": "append-focus",
+        "type": "blocks"
+      },
+      {
+        "from": "git-nul-parser",
+        "to": "git-keep-order",
+        "type": "blocks"
+      },
+      {
+        "from": "colors-own-props",
+        "to": "player-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "controls-wrap",
+        "to": "player-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "pinch-rebase",
+        "to": "player-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "append-focus",
+        "to": "player-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "track-keyboard",
+        "to": "player-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "git-keep-order",
+        "to": "player-rebuild",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-6686-coderabbit-follow-up-for-pan-6668-pr-6680-14-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
