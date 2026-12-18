@@ -47,5 +47,27 @@ describe('sealed phone push fixture (PAN-4838 WI-1)', () => {
     const opened = openSealed(Buffer.from(apns.s, 'base64'), keyPair);
     const payload = JSON.parse(opened?.toString('utf8') ?? 'null') as PhonePushPayload;
     expect(payload).toMatchObject({ v: 1, machine: 'env-fixture-1', title: 'Fixture title ✅', body: 'Fixture body', url: '/m' });
+    expect(apns).not.toHaveProperty('machine');
+    expect(apns).not.toHaveProperty('url');
+  });
+
+  it("adds the extension's machine and url keys only with tapKeys", () => {
+    const withTapKeys = apnsFixture({
+      publicKeyHex: fixture.publicKeyHex,
+      title: 'Fixture title',
+      body: 'Fixture body',
+      machine: 'env-x',
+      url: '/m/needs-you',
+      tapKeys: true,
+    });
+    expect(withTapKeys.machine).toBe('env-x');
+    expect(withTapKeys.url).toBe('/m/needs-you');
+    const opened = openSealed(Buffer.from(withTapKeys.s, 'base64'), keyPair);
+    const payload = JSON.parse(opened?.toString('utf8') ?? 'null') as PhonePushPayload;
+    expect(payload).toMatchObject({ machine: 'env-x', url: '/m/needs-you' });
+
+    const withoutTapKeys = apnsFixture({ publicKeyHex: fixture.publicKeyHex, title: 'Fixture title', body: 'Fixture body' });
+    expect(withoutTapKeys).not.toHaveProperty('machine');
+    expect(withoutTapKeys).not.toHaveProperty('url');
   });
 });

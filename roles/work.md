@@ -54,7 +54,7 @@ For every item:
 2. `pan task claim <ISSUE-ID> <item-id>` — claim it.
 3. Implement only that item. Run only the tests it touched, with the project's test runner scoped to those files (`npx vitest run <files>` in a vitest project). Never run the full suite yourself — the verification gate runs it after `pan done`. Lint with the project's changed-file lint if its instructions name one (Overdeck: `npm run lint:changed`). Do not run the project's full lint or full type-check per item: run each at most once, before `pan done`, because the verification gate and CI run them again.
 4. `git add` specific files and `git commit` — one item = one commit, with the body line `Item: <item-id>`. Add one more body line `Item: <item-id>.acN` for each acceptance criterion of the item (`<item-id>.ac1`, `<item-id>.ac2`, ...), so this one commit is the evidence for the item and all of its ACs.
-5. Immediately push that commit with `git push -u origin "$(git branch --show-current)"`. Every completed item must exist on origin before its status is closed; generic project Git profiles do not override this managed-work invariant.
+5. Immediately push that commit with `pan task push <ISSUE-ID>`. It pushes the issue branch of every repository in the workspace and works for ssh remotes, which the agent sandbox cannot reach with `git push`. Every completed item must exist on origin before its status is closed; generic project Git profiles do not override this managed-work invariant.
 6. `pan task done <ISSUE-ID> <item-id> <item-id>.ac1 <item-id>.ac2 ...`: one call closes the item and every AC. It verifies each id's `Item:` line on the pushed commit, records them all in the continue file with one commit, and records nothing if any id lacks its line. Do not push again just for this call; your next item's push carries it. It takes no extra flags. Do **not** write to `.overdeck/continue.json` directly.
 7. `metadata.requiresInspection` is a subscription signal for a standing tier-supervisor; it asks nothing of you. Continue with the next ready item.
 
@@ -88,7 +88,7 @@ When all tasks are closed and the tree is clean:
 
 ```bash
 <test runner> <test files you changed or whose subjects you changed>
-git push -u origin "$(git branch --show-current)"
+pan task push <ISSUE-ID>
 pan done <ISSUE-ID> -c "<terse summary>"
 ```
 

@@ -41,8 +41,8 @@ git status
 git add -A
 git commit -m "feat: description (ISSUE-XXX)"
 
-# Push to remote
-git push -u origin $(git branch --show-current)
+# Push to remote (works for ssh remotes from the agent sandbox)
+pan task push <ISSUE-ID>
 
 # VERIFY: This must show "nothing to commit, working tree clean"
 git status

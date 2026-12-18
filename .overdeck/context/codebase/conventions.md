@@ -139,7 +139,11 @@
 - A new HTTP route needs a `no-loss-matrix.ts` row (the scanner reads only top-level files in
   `src/dashboard/server/routes/`); a new `route-scopes.ts` row also needs its path in
   `TELEMETRY_PROPERTY_DOMAINS.client_route` (`packages/contracts/src/telemetry.ts`) and in
-  `docs/TELEMETRY.md`, or `route-scopes.test.ts` / `telemetry-docs.test.ts` fail.
+  `docs/TELEMETRY.md`, or `route-scopes.test.ts` / `telemetry-docs.test.ts` fail. A new non-GET
+  `route-scopes.ts` row with scope `operate` or `tell` also needs a class in `ISOLATED_ROUTE_CLASS`
+  (`__tests__/isolated-agent-fence.test.ts`) and, when a machine token reaches it,
+  `LINK_AGENT_ROUTE_CLASS` (`__tests__/link-fence.test.ts`); a route outside `/api` and `/events`
+  needs an `UNGATED_ROUTE_POLICIES` entry (`route-auth-policy.ts`).
 - Changelog entries go in one file per issue, `changelog.d/<issue>.md`, never in `changelog.mdx`;
   `pan release stable` folds them and `lint:docs` rejects an Upcoming block (PAN-5137).
 - Frontend typecheck skips tests: `src/dashboard/frontend/tsconfig.json` excludes `src/**/*.test.*` and

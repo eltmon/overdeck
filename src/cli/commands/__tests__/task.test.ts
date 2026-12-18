@@ -76,9 +76,9 @@ describe('pan task CLI', () => {
     mocks.repoRoots.mockReturnValue(['.']);
   });
 
-  it('registers exactly the eight task verbs', () => {
+  it('registers exactly the nine task verbs', () => {
     expect(program().commands[0].commands.map((command) => command.name())).toEqual([
-      'next', 'show', 'claim', 'done', 'block', 'unblock', 'reopen', 'cancel',
+      'next', 'show', 'claim', 'done', 'push', 'block', 'unblock', 'reopen', 'cancel',
     ]);
   });
 

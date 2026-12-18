@@ -71,7 +71,7 @@ answers for three project shapes (PAN-4753 WI-4, PAN-3657):
 
 | Project | Rows read | Ready when |
 | --- | --- | --- |
-| GitHub monorepo | the cached open `gh pr list` rows | the row's review decision is approved, its checks are green and it is mergeable |
+| GitHub monorepo | the cached open `gh pr list` rows | its checks are green, it is mergeable, and the row's review decision is approved; a row with no review decision at all (a repo without branch protection, such as a new standalone project) is judged by the PR's own facts, the same `readGitHubMemberReadyFacts` read a polyrepo GitHub member gets, cached per PR head for a minute (PAN-5625). A `REVIEW_REQUIRED` row costs no facts read |
 | GitLab monorepo | the cached MR listing: every page of open MRs plus the newest 100 merged | the MR is open, not a draft and has no conflicts on the listing, and its own facts (`readGitLabMrFacts`: `glab mr view` plus the approvals endpoint) show a named approver, a green pipeline and mergeability (`detailed_merge_status` `mergeable`; see `cloister/gitlab-merge-status.ts`) |
 | Polyrepo | every writable member repo, each with its own forge and branch prefix (`memberReposForProject`) | every open PR/MR for the issue, across the member repos, is ready by its forge's rule; a GitHub member PR with no forge review decision is judged by its own facts (`readGitHubMemberReadyFacts`: a trusted `overdeck-verdict: APPROVED` marker no older than the head commit, or a trusted standing review of the head); a GitLab member that declares `ci: none` in `projects.yaml` has its MRs' `none` checks counted as passing (`checksPass`, `src/lib/cloister/member-ci.ts`, PAN-5637); `red` and `pending` still block |
 

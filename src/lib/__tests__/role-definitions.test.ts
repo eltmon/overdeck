@@ -52,7 +52,7 @@ describe('role definitions', () => {
     expect(frontmatter.model).toBeUndefined();
     expect(body).toContain('## Per-Task Workflow');
     expect(body).toContain('Item: <item-id>');
-    expect(body).toContain('git push -u origin');
+    expect(body).toContain('pan task push <ISSUE-ID>');
     expect(body).toContain('pan task done <ISSUE-ID> <item-id>');
     expect(body).not.toContain('pan inspect');
     expect(body).not.toContain('--reason');

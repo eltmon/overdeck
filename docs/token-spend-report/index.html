@@ -112,9 +112,10 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);line-
 .live-timelapse-load{font:inherit;font-weight:600;color:#fff;background:var(--gradient-1);border:0;border-radius:10px;padding:12px 22px;cursor:pointer}
 .live-timelapse-load:disabled{opacity:.7;cursor:progress}
 .live-timelapse-load:focus-visible{outline:2px solid var(--accent-3);outline-offset:3px}
-.live-timelapse-stage{width:100%;aspect-ratio:16/9;min-height:420px;border-radius:12px;overflow:hidden}
+.live-timelapse-stage{width:min(100%,calc((100vh - 160px) * 4 / 3));aspect-ratio:4/3;min-height:0;margin:0 auto;border-radius:12px;overflow:hidden}
+.live-timelapse p.live-timelapse-help{margin:8px 0 0;text-align:center;font-size:.85rem;color:var(--text-muted)}
 .live-timelapse-tooltip{position:absolute;z-index:5;max-width:min(80%,520px);padding:6px 10px;border-radius:6px;background:var(--surface);border:1px solid rgba(255,255,255,.12);font-family:'JetBrains Mono',monospace;font-size:.8rem;color:var(--text);pointer-events:none;word-break:break-all}
-@media(max-width:768px){.live-timelapse{padding:16px}.live-timelapse-stage{aspect-ratio:auto;min-height:520px;height:520px}}
+@media(max-width:768px){.live-timelapse{padding:16px}.live-timelapse-stage{width:100%;aspect-ratio:auto;min-height:520px;height:520px}}
 
 /* Shoutout */
 .shoutout{text-align:center;padding:80px 40px;border-radius:24px;background:linear-gradient(135deg,rgba(99,102,241,.08),rgba(139,92,246,.08),rgba(6,182,212,.08));border:1px solid rgba(99,102,241,.15);margin-top:48px}
@@ -656,6 +657,7 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);line-
 <p>Play, pause, scrub and zoom through the same history in your browser. Click a folder to focus it.</p>
 <button type="button" class="live-timelapse-load" id="live-timelapse-load">Explore it live</button>
 <div class="live-timelapse-stage" id="live-timelapse-stage" hidden></div>
+<p class="live-timelapse-help" id="live-timelapse-help" hidden>Ctrl or ⌘ + scroll to zoom. Click the timelapse to zoom with the wheel alone.</p>
 <div class="live-timelapse-tooltip" id="live-timelapse-tooltip" role="status" hidden></div>
 </div>
 </div>
@@ -994,6 +996,7 @@ document.querySelectorAll('.hero-stat-value[data-count]').forEach(animateCounter
   const button = document.getElementById('live-timelapse-load');
   const stage = document.getElementById('live-timelapse-stage');
   const tooltip = document.getElementById('live-timelapse-tooltip');
+  const help = document.getElementById('live-timelapse-help');
   if (!box || !button || !stage || !tooltip) return;
   let hideTimer = 0;
   const hideTooltip = () => {
@@ -1033,14 +1036,16 @@ document.querySelectorAll('.hero-stat-value[data-count]').forEach(animateCounter
       button.hidden = true;
       stage.hidden = false;
       window.OverdeckTimelapse.mount(stage, data, {
-        theme: { fontFamily: "'Inter', sans-serif", monoFontFamily: "'JetBrains Mono', monospace", accent: '#6366f1', background: '#0a0a0f' },
+        theme: { fontFamily: "'Inter', sans-serif", monoFontFamily: "'JetBrains Mono', monospace", accent: '#6366f1', background: '#0e1628' },
         onSelectFile: showTooltip,
         debug: new URLSearchParams(location.search).get('debug') === '1',
       });
       stage.addEventListener('pointerdown', hideTooltip);
+      help.hidden = false;
     } catch (error) {
       console.error(error);
       stage.hidden = true;
+      help.hidden = true;
       button.hidden = false;
       button.disabled = false;
       button.textContent = 'Could not load the live view. Try again.';

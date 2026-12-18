@@ -1,12 +1,15 @@
 /**
- * WebGL2 renderer (D1): edges as gl.LINES, then directories, files and an
+ * WebGL2 renderer (D1): an additive directory bloom as gl.POINTS (PAN-6688
+ * D33), edges as gl.TRIANGLES quads (D32), then directories, files and an
  * additive glow as gl.POINTS. Text is DOM over the canvas, not drawn here.
  *
  * Point batches are interleaved floats, POINT_STRIDE per point:
  *   x, y (world), size (world units), r, g, b, a
- * Line batches are LINE_STRIDE floats per vertex: x, y, r, g, b, a.
+ * Line batches are triangle vertices, LINE_STRIDE floats per vertex:
+ *   x, y (world), r, g, b, a.
  * A point's size in CSS pixels is size * camera scale, clamped to the batch's
- * [minPx, maxPx]. Buffers are reused and grow by doubling.
+ * [minPx, maxPx] and to the GPU's largest point size. Buffers are reused and
+ * grow by doubling.
  */
 
 import type { Camera } from './camera.js';
@@ -20,8 +23,10 @@ export interface PointBatch {
   count: number;
   minPx: number;
   maxPx: number;
-  /** Additive blending with a soft radial falloff (glow). */
+  /** Additive blending (glow, bloom). */
   additive?: boolean;
+  /** Radial falloff; unset means 'glow' for an additive batch and 'solid' otherwise. */
+  falloff?: 'solid' | 'glow' | 'bloom';
 }
 
 export interface LineBatch {
@@ -33,6 +38,7 @@ export interface Frame {
   camera: Camera;
   dpr: number;
   background: Rgba;
+  bloom: PointBatch;
   edges: LineBatch;
   dirs: PointBatch;
   files: PointBatch;
@@ -70,12 +76,12 @@ void main() {
 const POINT_FS = `#version 300 es
 precision mediump float;
 in vec4 vColor;
-uniform float uGlow;
+uniform float uMode;
 out vec4 outColor;
 void main() {
   float d = length(gl_PointCoord - vec2(0.5)) * 2.0;
   if (d > 1.0) discard;
-  float edge = uGlow > 0.5 ? (1.0 - d) * (1.0 - d) : 1.0 - smoothstep(0.75, 1.0, d);
+  float edge = uMode > 1.5 ? (1.0 - d * d) * (1.0 - d * d) : uMode > 0.5 ? (1.0 - d) * (1.0 - d) : 1.0 - smoothstep(0.75, 1.0, d);
   outColor = vec4(vColor.rgb, vColor.a * edge);
 }`;
 
@@ -159,10 +165,12 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
   let points: Program;
   let lines: Program;
   let lost = false;
+  /** The GPU's largest point size in device pixels. */
+  let maxPointSize = 64;
   const listeners: Array<(lost: boolean) => void> = [];
 
   const init = (): void => {
-    points = makeProgram(gl, POINT_VS, POINT_FS, ['uCenter', 'uScale', 'uHalfViewport', 'uDpr', 'uPxRange', 'uGlow'], [
+    points = makeProgram(gl, POINT_VS, POINT_FS, ['uCenter', 'uScale', 'uHalfViewport', 'uDpr', 'uPxRange', 'uMode'], [
       ['aPos', 2],
       ['aSize', 1],
       ['aColor', 4],
@@ -171,6 +179,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
       ['aPos', 2],
       ['aColor', 4],
     ]);
+    const range = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE) as Float32Array | null;
+    maxPointSize = range?.[1] ?? maxPointSize;
   };
   init();
 
@@ -208,8 +218,9 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
     gl.useProgram(points.program);
     setCamera(points, frame);
     gl.uniform1f(points.uniforms.uDpr, frame.dpr);
-    gl.uniform2f(points.uniforms.uPxRange, batch.minPx, batch.maxPx);
-    gl.uniform1f(points.uniforms.uGlow, batch.additive ? 1 : 0);
+    gl.uniform2f(points.uniforms.uPxRange, batch.minPx, Math.min(batch.maxPx, maxPointSize / frame.dpr));
+    const falloff = batch.falloff ?? (batch.additive ? 'glow' : 'solid');
+    gl.uniform1f(points.uniforms.uMode, falloff === 'bloom' ? 2 : falloff === 'glow' ? 1 : 0);
     gl.blendFunc(gl.SRC_ALPHA, batch.additive ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(points.vao);
     upload(points, batch.data, batch.count * POINT_STRIDE);
@@ -233,13 +244,14 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
       gl.clearColor(r, g, b, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.enable(gl.BLEND);
+      drawPoints(frame.bloom, frame);
       if (frame.edges.count > 0) {
         gl.useProgram(lines.program);
         setCamera(lines, frame);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.bindVertexArray(lines.vao);
         upload(lines, frame.edges.data, frame.edges.count * LINE_STRIDE);
-        gl.drawArrays(gl.LINES, 0, frame.edges.count);
+        gl.drawArrays(gl.TRIANGLES, 0, frame.edges.count);
       }
       drawPoints(frame.dirs, frame);
       drawPoints(frame.files, frame);

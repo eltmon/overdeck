@@ -1,0 +1,247 @@
+{
+  "version": "1",
+  "issueId": "PAN-5043",
+  "created": "2026-12-18T14:37:24.372Z",
+  "updated": "2026-12-18T21:23:11.629Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "lib": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5043",
+      "claimedAt": "2026-12-18T14:37:24.372Z",
+      "doneAt": "2026-12-18T14:42:59.766Z"
+    },
+    "lib.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:42:59.766Z"
+    },
+    "lib.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:42:59.766Z"
+    },
+    "lib.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:42:59.766Z"
+    },
+    "lib.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:42:59.766Z"
+    },
+    "lib.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:42:59.766Z"
+    },
+    "stack": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5043",
+      "claimedAt": "2026-12-18T14:44:51.433Z",
+      "doneAt": "2026-12-18T14:49:48.462Z"
+    },
+    "stack.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:49:48.462Z"
+    },
+    "stack.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:49:48.462Z"
+    },
+    "stack.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:49:48.462Z"
+    },
+    "stack.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:49:48.462Z"
+    },
+    "machine": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5043",
+      "claimedAt": "2026-12-18T14:50:37.335Z",
+      "doneAt": "2026-12-18T14:58:50.458Z"
+    },
+    "machine.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:58:50.458Z"
+    },
+    "machine.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:58:50.458Z"
+    },
+    "machine.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:58:50.458Z"
+    },
+    "machine.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:58:50.458Z"
+    },
+    "seal-tap-keys": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5043",
+      "claimedAt": "2026-12-18T14:59:49.883Z",
+      "doneAt": "2026-12-18T15:06:02.553Z"
+    },
+    "seal-tap-keys.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:06:02.553Z"
+    },
+    "seal-tap-keys.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:06:02.553Z"
+    },
+    "seal-tap-keys.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:06:02.553Z"
+    },
+    "step-script": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5043",
+      "claimedAt": "2026-12-18T15:09:01.150Z",
+      "doneAt": "2026-12-18T15:14:09.269Z"
+    },
+    "step-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:14:09.269Z"
+    },
+    "step-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:14:09.269Z"
+    },
+    "step-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:14:09.269Z"
+    },
+    "step-script.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:14:09.269Z"
+    },
+    "rig-script": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5043",
+      "claimedAt": "2026-12-18T15:16:02.236Z",
+      "doneAt": "2026-12-18T15:32:04.534Z"
+    },
+    "rig-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:32:04.534Z"
+    },
+    "rig-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:32:04.534Z"
+    },
+    "rig-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:32:04.534Z"
+    },
+    "rig-script.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:32:04.534Z"
+    },
+    "check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5043",
+      "claimedAt": "2026-12-18T15:33:29.772Z",
+      "doneAt": "2026-12-18T15:38:08.595Z"
+    },
+    "check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:38:08.595Z"
+    },
+    "check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:38:08.595Z"
+    },
+    "check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:38:08.595Z"
+    },
+    "check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:38:08.595Z"
+    },
+    "docs-readme": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5043",
+      "claimedAt": "2026-12-18T15:38:27.825Z",
+      "doneAt": "2026-12-18T15:41:57.838Z"
+    },
+    "docs-readme.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:41:57.838Z"
+    },
+    "docs-readme.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:41:57.838Z"
+    },
+    "docs-readme.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:41:57.838Z"
+    },
+    "docs-readme.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:41:57.838Z"
+    },
+    "docs-readme.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:41:57.838Z"
+    },
+    "docs-dev": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5043",
+      "claimedAt": "2026-12-18T15:42:01.896Z",
+      "doneAt": "2026-12-18T15:45:20.364Z"
+    },
+    "docs-dev.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:45:20.364Z"
+    },
+    "docs-dev.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:45:20.364Z"
+    },
+    "host-evidence": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5043",
+      "claimedAt": "2026-12-18T19:33:40.583Z",
+      "doneAt": "2026-12-18T19:42:51.180Z"
+    },
+    "host-evidence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T19:42:51.180Z"
+    },
+    "host-evidence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T19:42:51.180Z"
+    },
+    "host-evidence.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T19:42:51.180Z"
+    },
+    "host-evidence.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T19:42:51.180Z"
+    },
+    "rig-run": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5043",
+      "claimedAt": "2026-12-18T19:43:06.340Z",
+      "doneAt": "2026-12-18T21:23:11.629Z"
+    },
+    "rig-run.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T21:23:11.629Z"
+    },
+    "rig-run.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T21:23:11.629Z"
+    },
+    "rig-run.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T21:23:11.629Z"
+    }
+  }
+}

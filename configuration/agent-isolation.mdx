@@ -33,11 +33,11 @@ agent cannot reach" below for the full list.
 
 | Limitation | Tracking | Status |
 | --- | --- | --- |
-| Sandboxed agents cannot record a branch upstream, so `pan task done` refuses items | [#6133](https://github.com/eltmon/overdeck/issues/6133) | open |
+| Sandboxed agents cannot record a branch upstream, so `pan task done` refuses items | [#6133](https://github.com/eltmon/overdeck/issues/6133) | open; since #6131, `pan task done` checks `origin/<branch>` when there is no upstream |
 | Sandbox mount-point placeholders (`.bashrc`, `.gitconfig`, `.vscode`, …) show as untracked files and block `pan done` | [#6162](https://github.com/eltmon/overdeck/issues/6162) | fixed: a launch hides the placeholders from git in the agent's worktree, and pan done and pan sync-main skip any empty read-only dotfile the sandbox leaves |
 | Agents launched before the fix left a 0-byte read-only `.git/config.lock` that blocked every new workspace | [#6110](https://github.com/eltmon/overdeck/issues/6110) | fixed: lock names are never denied, and a launch removes a leftover 0-byte read-only `*.lock` placeholder older than 10 s |
 | The dashboard's peer check walked isolated process trees on every request and took the dashboard down | [#6136](https://github.com/eltmon/overdeck/issues/6136) | fixed |
-| SSH push is unavailable in the sandbox, so SSH-remote projects (all MYN repos) cannot deliver | [#6131](https://github.com/eltmon/overdeck/issues/6131) | open |
+| SSH push is unavailable in the sandbox, so SSH-remote projects (all MYN repos) cannot deliver | [#6131](https://github.com/eltmon/overdeck/issues/6131) | fixed: agents push with `pan task push`, which the dashboard runs on the host; the ssh key stays out of the sandbox |
 | `npm run lint:skills` failed in the sandbox: forwarded verbs rejected `--help` | [#6197](https://github.com/eltmon/overdeck/issues/6197) | fixed: `--help` and `-h` never forward, so help prints inside the agent |
 | A setting change reaches new launches only; running agents keep their launch policy until restarted | by design | — |
 
@@ -250,10 +250,24 @@ To run agents unisolated instead, set `agents.isolation.enabled: false`.
 
 ## Pushing from an isolated agent
 
-An isolated Claude Code agent pushes its branch over https through a git credential helper. The sandbox denies
-`~/.ssh` and every socket, so an ssh remote, the ssh agent, `libsecret` (D-Bus) and `git credential-cache` do
-not work, and neither does a `store` helper whose file is under `~/.overdeck/credentials/`. The `gh` helper
-works: run `gh auth setup-git` once. `pan doctor` warns for each registered project whose agents could not push.
+Work and strike agents push with `pan task push <issue>`. In an isolated agent the CLI forwards it to the
+dashboard, which runs `git push` on the host with your credentials, so ssh remotes (GitHub and GitLab) work while
+`~/.ssh`, the ssh agent socket and the glab token stay unreadable inside the sandbox. The push is narrow:
+
+- It pushes only the current branch of each repository in the agent's workspace, and only when that branch is
+  the issue's own (`feature/<issue>`, `strike/<issue>`, a `-<suffix>` of either, or the repository's configured
+  source branch). It never pushes `main`, `master` or the target branch, and it is never forced.
+- It names an explicit refspec to `origin`. It does not record an upstream, because a host write to the shared
+  git `config` would undo the sandbox's read-only mount of it; `pan task done` checks `origin/<branch>` instead
+  when a branch has no upstream.
+- It finds each repository's git dir from the project's registered checkout, never from the workspace's `.git`
+  file, so an agent cannot point the host's git at a config of its own (`core.sshCommand`, a credential helper).
+
+A plain `git push` inside the sandbox still works only over https through a git credential helper. The sandbox
+denies `~/.ssh` and every socket, so the ssh agent, `libsecret` (D-Bus) and `git credential-cache` do not work
+there, and neither does a `store` helper whose file is under `~/.overdeck/credentials/`. The `gh` helper works:
+run `gh auth setup-git` once. `pan doctor` warns for each registered project with an https origin whose agents
+could not push that way; an ssh origin is no longer a warning.
 
 ## Signing in on overdeck.localhost
 

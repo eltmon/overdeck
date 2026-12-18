@@ -2750,8 +2750,9 @@ and exit.
 A repository can have `scripts/contract-gates.json` at its root: a table of
 repo-wide contract checks that only fail when a change touches a shared
 surface (the telemetry contract, frontend components, the CLI command
-registry, the HTTP route lists, the message-delivery call sites, the hook
-bundles' own inputs), so nothing catches them before CI. A repository without the file
+registry, the HTTP route lists, the dashboard route guards, the
+message-delivery call sites, the hook bundles' own inputs, the Playwright CI
+spec markers), so nothing catches them before CI. A repository without the file
 has no contract gates. Format:
 
 ```json
@@ -2798,7 +2799,7 @@ The check runs on the tree as committed, before `pan done` rebases onto the
 target branch and pushes; a contract that only breaks after the rebase is
 left to CI.
 
-The overdeck repo's seven current rows:
+The overdeck repo's nine current rows:
 
 | id | trigger paths | command | fix |
 | --- | --- | --- | --- |
@@ -2809,6 +2810,8 @@ The overdeck repo's seven current rows:
 | `delivery-no-loss-audit` | `src/lib/cloister/**`, `src/cli/**`, `src/dashboard/server/**`, `tests/unit/lib/agents/delivery-no-loss-audit.test.ts` | `npx vitest run tests/unit/lib/agents/delivery-no-loss-audit.test.ts` | A new or changed `messageAgent(` / `deliverAgentMessage(` / `resumeAgent(` call site needs its own line in `KNOWN_CALL_SITES` in `tests/unit/lib/agents/delivery-no-loss-audit.test.ts`, with a comment explaining the delivery or resume path. (PAN-3846 W7) |
 | `hook-bundles` | `sync-sources/hooks/*.ts`, `scripts/check-hook-bundles.mjs`, `package.json`, `bun.lock` | `bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs` (with `$HOME/.bun/bin` prepended to `PATH`) | A hook bundle keeps a package import: bundle or alias it in `sync-sources/hooks/tsdown.config.ts`, then commit. The bundles are build output in `dist/hooks/`; never commit them, and `git rm` any `sync-sources/hooks/*.js` or `*.d.ts` a merge brought back. If the install fails, `package.json` and `bun.lock` disagree: run `bun install` and commit `bun.lock`. (PAN-6419, PAN-6079) |
 | `cli-help-stubs` | `src/cli/**`, `scripts/generate-cli-help-stubs.ts` | `npx tsx scripts/generate-cli-help-stubs.ts --check` | Run `npx tsx scripts/generate-cli-help-stubs.ts` and commit `src/cli/command-group-help-stubs.generated.ts`. Root help (`pan --help`, `pan -h`, `pan help`) renders from that file without importing any command group. (PAN-6443) |
+| `playwright-ci-specs` | `src/dashboard/frontend/tests/**`, `src/dashboard/frontend/scripts/run-playwright-ci.mjs`, `src/dashboard/frontend/package.json`, `tests/unit/scripts/run-playwright-ci.test.ts` | `npx vitest run tests/unit/scripts/run-playwright-ci.test.ts` | Fix the malformed marker the test names. A spec CI must not run gets `// playwright-ci: exclude <reason>` as its first line; a spec CI should run carries no marker. (PAN-6567) |
+| `dashboard-route-guards` | `src/dashboard/server/routes/**` (nested modules too), `src/dashboard/server/server.ts`, `src/dashboard/server/ws-*.ts`, `route-scopes.ts`, `route-auth-policy.ts`, `remote-request-gate.ts`, `public-mcp-funnel.ts`, `linked-conversation-proxy.ts`, `isolated-agent-fence.ts`, `link-fence.ts`, `channel-listener.ts`, `relay-ingress-guard.ts` (all in `src/dashboard/server/`), `src/lib/access-tokens.ts`, and the three test files plus `__tests__/gate-target-variants.ts` | `npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts` | A new non-GET `ROUTE_SCOPES` row with scope `operate` or `tell` needs a class in `ISOLATED_ROUTE_CLASS` (`isolated-agent-fence.test.ts`) that `isolatedAgentFence` agrees with; a GET an isolated agent may read must be allowed by the fence and listed in `EXPECT_EXACT`. A new non-GET row a machine token reaches needs a class in `LINK_AGENT_ROUTE_CLASS` (`link-fence.test.ts`) that `linkActorFence` agrees with. A route outside `/api` and `/events` needs an `UNGATED_ROUTE_POLICIES` entry and a new raw listener a `RAW_NODE_HANDLERS` entry (`route-auth-policy.ts`). A renamed or removed route needs its old entry removed from the same lists. (PAN-6341) |
 
 `hook-bundles` matches only the hooks' own inputs (PAN-6079). The bundles are
 build output in `dist/hooks/` (see "Hook bundles are build output" in
@@ -2818,6 +2821,13 @@ the build-and-scan check on every branch. The row first runs
 `bun install --frozen-lockfile`, because the check builds with the installed
 packages, then builds the three hooks into a temp directory and fails on a
 build failure, a package import left in a bundle, or a bundle git still tracks.
+
+`dashboard-route-guards` watches nested route modules too (`routes/**`),
+unlike `http-route-lists`' top-level `routes/*.ts`, because
+`route-auth-policy.test.ts` builds every route `makeRoutesLayer` registers.
+The two fence tests iterate `ROUTE_SCOPES`, so a route with no `ROUTE_SCOPES`
+row needs `admin` and no fence class. `route-scopes.test.ts` runs only under
+`http-route-lists`. (PAN-6341)
 
 To add a contract gate: add a row to `scripts/contract-gates.json`, and add a
 case to `tests/unit/contract-gates-table.test.ts`.

@@ -11,6 +11,9 @@ export const VERBS: readonly SelfCliVerb[] = [
   { prefix: ['task', 'block'], roles: TASK_ROLES, positionals: 2, issuePositional: 0, flags: { ...json, on: 'values' } },
   { prefix: ['task', 'unblock'], roles: TASK_ROLES, positionals: 2, issuePositional: 0, flags: json },
   { prefix: ['task', 'cancel'], roles: TASK_ROLES, positionals: 2, issuePositional: 0, flags: json },
+  // PAN-6131: the sandbox hides ~/.ssh and the ssh agent, so the host pushes the caller's own issue
+  // branch. No flag selects a remote, a refspec or --force (lib/work/branch-push.ts).
+  { prefix: ['task', 'push'], roles: TASK_ROLES, positionals: 1, issuePositional: 0, flags: json },
   {
     prefix: ['done'], roles: ['work', 'strike', 'knowledge'], positionals: 1, issuePositional: 0,
     flags: { comment: 'value', 'test-waived': 'value', strike: 'switch' }, aliases: { c: 'comment' },

@@ -127,9 +127,9 @@ describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
       ],
     });
     const rows = checks.filter((check) => check.name.startsWith('Agent push credential'));
-    expect(rows.map((row) => row.name)).toEqual(['Agent push credential: blocked', 'Agent push credential: ssh']);
+    // PAN-6131: an ssh origin is pushed on the host by `pan task push`, so it is not a warning.
+    expect(rows.map((row) => row.name)).toEqual(['Agent push credential: blocked']);
     expect(rows.every((row) => row.status === 'warn' && row.fix?.includes('gh auth setup-git'))).toBe(true);
-    expect(rows[1]!.message).toContain('ssh');
   });
 
   it('errors for each project whose git dir holds a commondir that is not the placeholder, found without git (PAN-5754)', async () => {

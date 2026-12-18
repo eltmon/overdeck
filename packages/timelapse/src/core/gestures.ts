@@ -8,6 +8,14 @@
  *   directory calls onSelectDirectory, then focuses it unless the callback
  *   returns false;
  * - double-click zooms in 2x about the point.
+ *
+ * Wheel policy (PAN-6688 D27-D30): with wheelZoom 'modifier' (the default) a
+ * plain wheel zooms only once the player is engaged; otherwise the page
+ * scrolls and a zoom hint shows. Ctrl/Cmd + wheel always zooms. The player
+ * is engaged by a mouse or pen press, a completed touch tap, a second touch
+ * pointer or focus inside it, and disengaged by a press or focus outside it.
+ * While not engaged, one-finger touch moves do not pan and the canvas uses
+ * touch-action pan-y so a vertical swipe scrolls the page.
  */
 
 import type { PlayerContext } from './context.js';
@@ -19,6 +27,21 @@ const DIRECTORY_HIT_PX = 10;
 const WHEEL_ZOOM = 0.0015;
 const PINCH_WHEEL_ZOOM = 0.01;
 const LINE_HEIGHT_PX = 16;
+const HINT_MS = 1500;
+const HINT_FADE_MS = 200;
+
+export type WheelZoomMode = 'modifier' | 'always';
+
+/** D27: what a wheel event does. */
+export function wheelAction(event: { ctrlKey: boolean; metaKey: boolean }, engaged: boolean, mode: WheelZoomMode): 'zoom' | 'scroll' {
+  if (mode === 'always' || event.ctrlKey || event.metaKey || engaged) return 'zoom';
+  return 'scroll';
+}
+
+/** D29: the zoom hint text for a navigator.platform string. */
+export function zoomHintText(platform: string): string {
+  return `${/Mac|iPhone|iPad/.test(platform) ? '⌘' : 'Ctrl'} + scroll to zoom, or click the timelapse first`;
+}
 
 interface Pointer {
   x: number;
@@ -32,10 +55,54 @@ function distance(ax: number, ay: number, bx: number, by: number): number {
 }
 
 export function attachGestures(ctx: PlayerContext): () => void {
-  const { canvas, camera, layout, timeline, controller, options } = ctx;
+  const { canvas, camera, layout, timeline, controller, options, dom } = ctx;
+  const mode: WheelZoomMode = options.wheelZoom ?? 'modifier';
+  const doc = canvas.ownerDocument;
+  const view = doc.defaultView;
   const pointers = new Map<number, Pointer>();
   let dragging = false;
   let pinched = false;
+  /** An ignored one-finger touch moved past the tap slop, so its release is not a tap. */
+  let swiped = false;
+  let engaged = false;
+  let hintTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** D30: pan-y lets a vertical one-finger swipe scroll the page while not engaged. */
+  const syncTouchAction = (): void => {
+    canvas.style.touchAction = mode === 'modifier' && !engaged ? 'pan-y' : 'none';
+  };
+
+  const setEngaged = (value: boolean): void => {
+    if (engaged === value) return;
+    engaged = value;
+    syncTouchAction();
+  };
+
+  const clearHintTimer = (): void => {
+    if (hintTimer !== undefined) clearTimeout(hintTimer);
+    hintTimer = undefined;
+  };
+
+  /** D29: shows the zoom hint for HINT_MS after the last ignored wheel, then fades it out. */
+  const showHint = (): void => {
+    const { hint } = dom;
+    hint.textContent = zoomHintText(view?.navigator.platform ?? '');
+    if (hint.hidden) {
+      hint.hidden = false;
+      void hint.offsetWidth; // apply display before the opacity change so it transitions
+    }
+    hint.classList.add('tl-show');
+    clearHintTimer();
+    hintTimer = setTimeout(() => {
+      hint.classList.remove('tl-show');
+      hintTimer = setTimeout(() => {
+        hintTimer = undefined;
+        hint.hidden = true;
+      }, HINT_FADE_MS);
+    }, HINT_MS);
+  };
+
+  const insideRoot = (event: Event): boolean => event.composedPath().includes(dom.root);
 
   const local = (event: { clientX: number; clientY: number }): { x: number; y: number } => {
     const rect = canvas.getBoundingClientRect();
@@ -79,8 +146,10 @@ export function attachGestures(ctx: PlayerContext): () => void {
     if (pointers.size === 1) {
       dragging = false;
       pinched = false;
+      swiped = false;
     } else {
       pinched = true;
+      setEngaged(true); // a pinch start (D28)
     }
     canvas.setPointerCapture?.(event.pointerId);
   };
@@ -99,6 +168,13 @@ export function attachGestures(ctx: PlayerContext): () => void {
       if (before > 0 && after > 0) camera.zoomAt(midBefore.x, midBefore.y, after / before);
       camera.pan(midAfter.x - midBefore.x, midAfter.y - midBefore.y);
       pinched = true;
+    } else if (event.pointerType === 'touch' && mode === 'modifier' && !engaged) {
+      // D30: one-finger touch moves never pan an unengaged player; the
+      // pointer stays tracked, so a press inside the slop is still a tap.
+      if (distance(x, y, pointer.startX, pointer.startY) >= TAP_SLOP_PX) swiped = true;
+      pointer.x = x;
+      pointer.y = y;
+      return;
     } else {
       if (dragging) {
         camera.pan(x - pointer.x, y - pointer.y);
@@ -118,13 +194,18 @@ export function attachGestures(ctx: PlayerContext): () => void {
     if (!pointer) return;
     pointers.delete(event.pointerId);
     canvas.releasePointerCapture?.(event.pointerId);
-    if (event.type === 'pointerup' && pointers.size === 0 && !dragging && !pinched) {
+    if (event.type === 'pointerup' && pointers.size === 0 && !dragging && !pinched && !swiped) {
       const { x, y } = local(event);
+      setEngaged(true); // a completed tap (D28)
       select(x, y);
     }
   };
 
   const onWheel = (event: WheelEvent): void => {
+    if (wheelAction(event, engaged, mode) === 'scroll') {
+      showHint();
+      return; // no preventDefault: the page scrolls
+    }
     event.preventDefault();
     const { x, y } = local(event);
     const pixels = event.deltaMode === 1 ? event.deltaY * LINE_HEIGHT_PX : event.deltaY;
@@ -140,6 +221,23 @@ export function attachGestures(ctx: PlayerContext): () => void {
     ctx.requestFrame();
   };
 
+  /** D28: a mouse or pen press inside the root engages; any press outside disengages. A touch press alone never engages. */
+  const onDocumentPointerDown = (event: PointerEvent): void => {
+    if (!insideRoot(event)) setEngaged(false);
+    else if (event.pointerType === 'mouse' || event.pointerType === 'pen') setEngaged(true);
+  };
+
+  const onFocusIn = (): void => setEngaged(true);
+
+  const onFocusOut = (event: FocusEvent): void => {
+    const next = event.relatedTarget;
+    if (!(next instanceof Node && dom.root.contains(next))) setEngaged(false);
+  };
+
+  syncTouchAction();
+  doc.addEventListener('pointerdown', onDocumentPointerDown, true);
+  dom.root.addEventListener('focusin', onFocusIn);
+  dom.root.addEventListener('focusout', onFocusOut);
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);
@@ -148,6 +246,10 @@ export function attachGestures(ctx: PlayerContext): () => void {
   canvas.addEventListener('dblclick', onDoubleClick);
 
   return () => {
+    clearHintTimer();
+    doc.removeEventListener('pointerdown', onDocumentPointerDown, true);
+    dom.root.removeEventListener('focusin', onFocusIn);
+    dom.root.removeEventListener('focusout', onFocusOut);
     canvas.removeEventListener('pointerdown', onPointerDown);
     canvas.removeEventListener('pointermove', onPointerMove);
     canvas.removeEventListener('pointerup', onPointerUp);

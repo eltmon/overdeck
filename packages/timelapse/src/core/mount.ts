@@ -12,11 +12,13 @@
  */
 
 import { Camera } from './camera.js';
+import { attachCaptionStack } from './caption-stack.js';
 import { legendFor, type LegendEntry } from './colors.js';
 import type { MountOptions, PlayerContext, PlayerEvent, PlayerState, PlayerStats, TimelapseController } from './context.js';
 import { attachControls } from './controls.js';
 import { buildPlayerDom } from './dom.js';
 import { attachGestures } from './gestures.js';
+import { attachLabels } from './labels.js';
 import { Layout } from './layout.js';
 import { monthIndex, monthLabel } from './months.js';
 import { attachOverlays } from './overlays.js';
@@ -25,16 +27,14 @@ import { advance } from './playback.js';
 import { attachRail } from './rail.js';
 import { createRenderer } from './renderer.js';
 import { Scene } from './scene.js';
-import { TimelapseDataError, validateTimelapseData, type Milestone, type TimelapseData, type TimelapseEvent } from './schema.js';
+import { TimelapseDataError, validateTimelapseData, type TimelapseData, type TimelapseEvent } from './schema.js';
 import { DEFAULT_THEME, parseColorOr, resolveTheme } from './theme.js';
-import { Timeline, milestonesCrossed } from './timeline.js';
+import { Timeline } from './timeline.js';
 
 export type { MountOptions, PlayerContext, PlayerEvent, PlayerState, PlayerStats, SelectFileInfo, TimelapseController } from './context.js';
 
 export const DEFAULT_SPEEDS = [0.5, 1, 2, 4];
 export const DEFAULT_NO_WEBGL = 'This view needs WebGL2. Watch the video above instead.';
-const CAPTION_MS = 4000;
-const CAPTION_FADE_MS = 500;
 const MAX_FRAME_MS = 250;
 
 /** Unpacks the packed form, then validates; throws TimelapseDataError on invalid data. */
@@ -83,7 +83,6 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
   const layout = new Layout();
   const camera = new Camera();
   const scene = new Scene(timeline, layout, theme, data.attributes);
-  const milestones: Milestone[] = [...(data.milestones ?? [])].sort((a, b) => a.t - b.t);
   const secondsPerDay = options.secondsPerDay ?? 0.3;
   const background = parseColorOr(theme.background, DEFAULT_THEME.background);
   const state: PlayerState = {
@@ -98,11 +97,16 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
   let destroyed = false;
   let rafId = 0;
   let lastNow = 0;
+  /** D37: the rAF timestamp of the current or last frame, for ctx.now(). */
+  let currentNow = 0;
+  /** D38: batch sizes of the last draw(), for the frameCounts() debug hook. */
+  let lastCounts = { bloom: 0, glow: 0, edgeVertices: 0, files: 0, dirs: 0 };
   let layoutAwake = false;
   let shownMonth = Number.NaN;
-  let captionStart = -1;
   let frameTimes: number[] = [];
   let playElapsed = 0;
+  /** D34: playback clock, wall ms × speed, advancing only while playing. Glow age is measured on it. */
+  let playClockMs = 0;
   const listeners = new Map<PlayerEvent, Set<() => void>>();
   const emit = (event: PlayerEvent): void => {
     for (const listener of listeners.get(event) ?? []) listener();
@@ -137,16 +141,20 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
 
   const draw = (): void => {
     if (!renderer || renderer.lost) return;
+    scene.refreshTints(state.colorBy);
     const files = scene.files();
-    renderer.draw({
+    const frame = {
       camera,
       dpr: dpr(),
       background,
-      edges: scene.edges(),
+      bloom: scene.bloom({ scale: camera.scale, dpr: dpr() }),
+      edges: scene.edges(1 / camera.scale),
       dirs: scene.dirs(),
       files,
-      glow: scene.glow(state.t, !reducedMotion),
-    });
+      glow: scene.glow(playClockMs, !reducedMotion),
+    };
+    renderer.draw(frame);
+    lastCounts = { bloom: frame.bloom.count, glow: frame.glow.count, edgeVertices: frame.edges.count, files: files.count, dirs: frame.dirs.count };
   };
 
   const updateMonth = (fade: boolean): void => {
@@ -161,50 +169,27 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     }
   };
 
-  const clearCaption = (): void => {
-    captionStart = -1;
-    dom.caption.textContent = '';
-    dom.caption.style.opacity = '0';
-  };
-
-  /** D15: a caption shows for 4 wall seconds and fades over the last 0.5 s. Returns true while visible. */
-  const updateCaption = (now: number): boolean => {
-    if (captionStart < 0) return false;
-    const age = now - captionStart;
-    if (age >= CAPTION_MS) {
-      clearCaption();
-      return false;
-    }
-    const opacity = age > CAPTION_MS - CAPTION_FADE_MS && !reducedMotion ? (CAPTION_MS - age) / CAPTION_FADE_MS : 1;
-    dom.caption.style.opacity = opacity.toFixed(3);
-    return true;
-  };
-
   /** Applies history up to `t` incrementally (forward playback). */
-  const stepTo = (t: number, now: number): void => {
-    const prevT = state.t;
+  const stepTo = (t: number): void => {
     const changes = timeline.applyUntil(t);
     state.t = t;
-    for (const path of changes.removed) layout.removeFile(path);
+    for (const path of changes.removed) {
+      scene.removeFile(path);
+      layout.removeFile(path);
+    }
     for (const path of changes.added) {
       layout.addFile(path);
       scene.recolor(path, state.colorBy);
-      scene.touch(path, timeline.alive.get(path)?.lastTouchedT ?? t);
+      scene.touch(path, playClockMs);
     }
     for (const path of changes.touched) {
       scene.recolor(path, state.colorBy);
-      scene.touch(path, timeline.alive.get(path)?.lastTouchedT ?? t);
+      scene.touch(path, playClockMs);
     }
     if (changes.added.length + changes.removed.length + changes.touched.length > 0) layoutAwake = true;
     if (state.focusPath !== null && layout.directoryIndexOf(state.focusPath) === -1) {
       state.focusPath = null;
       if (camera.mode === 'focus') camera.mode = 'auto';
-    }
-    const crossed = milestonesCrossed(prevT, t, milestones);
-    if (crossed.length > 0) {
-      dom.caption.textContent = crossed[crossed.length - 1].label;
-      dom.caption.style.opacity = '1';
-      captionStart = now;
     }
     updateMonth(true);
   };
@@ -222,13 +207,12 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     layout.rebuild(timeline.alive.keys());
     layoutAwake = layout.maxSpeed > 0;
     scene.recolorAll(state.colorBy);
-    scene.resetRecent(t);
+    scene.resetRecent(t, secondsPerDay, playClockMs);
     if (state.focusPath !== null && layout.directoryIndexOf(state.focusPath) === -1) {
       state.focusPath = null;
       if (camera.mode === 'focus') camera.mode = 'auto';
     }
     if (camera.mode !== 'user') camera.snap(targetBounds());
-    clearCaption();
     updateMonth(false);
     resetStats();
     syncAttributes();
@@ -240,11 +224,13 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
   const frame = (now: number): void => {
     rafId = 0;
     if (destroyed) return;
+    currentNow = now;
     const dt = lastNow === 0 ? 1000 / 60 : Math.min(now - lastNow, MAX_FRAME_MS);
     lastNow = now;
     if (state.playing) {
+      playClockMs += dt * state.speed;
       const next = advance(state, dt, timeline.nextEventT, { secondsPerDay, endT: timeline.endT });
-      stepTo(next, now);
+      stepTo(next);
       frameTimes.push(dt);
       playElapsed += dt;
       if (state.t >= timeline.endT) {
@@ -260,9 +246,8 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     const cameraMoved = camera.update(dt, targetBounds());
     draw();
     syncAttributes();
-    const captionVisible = updateCaption(now);
     emit('frame');
-    if (state.playing || layoutAwake || cameraMoved || captionVisible) requestFrame();
+    if (state.playing || layoutAwake || cameraMoved) requestFrame();
     else lastNow = 0;
   };
 
@@ -331,7 +316,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
         layout.rebuild(timeline.alive.keys());
         layoutAwake = layout.maxSpeed > 0;
         scene.recolorAll(state.colorBy);
-        scene.resetRecent(state.t);
+        scene.resetRecent(state.t, secondsPerDay, playClockMs);
       }
       if (timeline.endT > oldEnd && endedByPlay) {
         state.playing = true;
@@ -383,6 +368,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     speeds: options.speeds ?? DEFAULT_SPEEDS,
     state,
     requestFrame,
+    now: () => currentNow,
     on(event, listener) {
       let set = listeners.get(event);
       if (!set) listeners.set(event, (set = new Set()));
@@ -418,7 +404,9 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     : undefined;
   resizeObserver?.observe(dom.stage);
 
-  const detachers = [attachControls(ctx), attachGestures(ctx), attachRail(ctx), attachOverlays(ctx)];
+  const labels = attachLabels(ctx);
+  const captions = attachCaptionStack(ctx);
+  const detachers = [attachControls(ctx), attachGestures(ctx), attachRail(ctx), attachOverlays(ctx), labels, captions];
 
   if (options.debug && view) {
     const globals = view as unknown as Record<string, unknown>;
@@ -437,6 +425,9 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
         const positions = layout.filePositions();
         return screenPos(positions[slot * 2], positions[slot * 2 + 1]);
       },
+      frameCounts: () => ({ ...lastCounts }),
+      labels: () => labels.drawn(),
+      captions: () => captions.visible(),
       drawAndRead() {
         if (!renderer) return { nonBackgroundPixels: 0, hash: '' };
         draw();
