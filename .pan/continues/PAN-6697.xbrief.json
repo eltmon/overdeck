@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6697",
   "created": "2026-12-18T22:36:05.530Z",
-  "updated": "2026-12-18T23:10:55.685Z",
+  "updated": "2026-12-18T23:28:15.725Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-18T23:28Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-18T23:28:15.725Z"
+    }
+  ],
   "items": {
     "writer-remove-project-target": {
       "status": "completed",
@@ -145,5 +151,14 @@
       "status": "completed",
       "doneAt": "2026-12-18T23:10:55.684Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-18T23:28:15Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6697\n\nPull request: https://github.com/eltmon/overdeck/pull/6722 (head `628a4bec`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/155531392852/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50409297525/job/155531392852  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/lib/lanes/__tests__/launch-remote.test.ts\u001b[2m > \u001b[22mlaunchLane on another machine (PAN-4638 WI-4)\u001b[2m > \u001b[22mac3: retries with a new name after name-taken and succeeds\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected '20261218-7221' not to be '20261218-7221' // Object.is equality\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m src/lib/lanes/__tests__/launch-remote.test.ts:\u001b[2m208:24\u001b[22m\u001b[39m\n    \u001b[90m206|\u001b[39m     \u001b[34mexpect\u001b[39m(remote\u001b[33m.\u001b[39mlaunch)\u001b[33m.\u001b[39m\u001b[34mtoHaveBeenCalledTimes\u001b[39m(\u001b[34m2\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m207|\u001b[39m     const [first, second] = remote.launch.mock.calls.map((call) => cal…\n    \u001b[90m208|\u001b[39m     \u001b[34mexpect\u001b[39m(second)\u001b[33m.\u001b[39mnot\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(first)\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                        \u001b[31m^\u001b[39m\n    \u001b[90m209|\u001b[39m     \u001b[34mexpect\u001b[39m(result\u001b[33m.\u001b[39mconversation\u001b[33m.\u001b[39mname)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(second)\u001b[33m;\u001b[39m\n    \u001b[90m210|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[34mexistsSync\u001b[39m(\u001b[34mjoin\u001b[39m(\u001b[34mremoteLanesRoot\u001b[39m()\u001b[33m,\u001b[39m first\u001b[33m!\u001b[39m)))\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[35mfalse\u001b[39m)\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/lib/lanes/__tests__/launch-remote.test.ts\u001b[2m > \u001b[22mlaunchLane on another machine (PAN-4638 WI-4)\u001b[2m > \u001b[22mac3: retries with a new name after name-taken and succeeds\n\u001b[31m\u001b[1mLaneLaunchError\u001b[22m: lane hotel/b4 builder is live as 20261218-7221 on desk; pass --replace to stop it first\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m src/lib/lanes/launch.ts:\u001b[2m505:13\u001b[22m\u001b[39m\n    \u001b[90m503|\u001b[39m     \u001b[35mfor\u001b[39m (\u001b[35mconst\u001b[39m row \u001b[35mof\u001b[39m rows) \u001b[35mif\u001b[39m (\u001b[35mawait\u001b[39m \u001b[34moccupies\u001b[39m(row)) live\u001b[33m.\u001b[39m\u001b[34mpush\u001b[39m(row)\u001b[33m;\u001b[39m\n\n    \u001b[90m504|\u001b[39m     \u001b[35mif\u001b[39m (live\u001b[33m.\u001b[39mlength \u001b[33m>\u001b[39m \u001b[34m0\u001b[39m \u001b[33m&&\u001b[39m \u001b[33m!\u001b[39mrequest\u001b[33m.\u001b[39mrep\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m991 passed\u001b[39m\u001b[22m\u001b[90m (992)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
