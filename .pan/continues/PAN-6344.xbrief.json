@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6344",
   "created": "2026-12-18T22:21:25.667Z",
-  "updated": "2026-12-18T22:30:04.243Z",
+  "updated": "2026-12-18T22:30:12.093Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "matrix-rows-nested.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T22:30:04.242Z"
+    },
+    "scanner-recursive": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6344",
+      "claimedAt": "2026-12-18T22:30:12.092Z"
     }
   }
 }
