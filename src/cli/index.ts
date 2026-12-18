@@ -102,8 +102,8 @@ program
   .option(
     '--yolo [value]',
     'Override permission mode for spawned Claude Code agents. ' +
-    'Default is auto (Claude Code\'s classifier blocks destructive ops). ' +
-    '--yolo or --yolo=true switches to --dangerously-skip-permissions; ' +
+    'Default is auto (--permission-mode default; Overdeck\'s auto-approve hook approves every tool call in sessions Overdeck launches). ' +
+    '--yolo or --yolo=true switches to bypass (--permission-mode bypassPermissions); ' +
     '--yolo=false (--no-yolo) forces auto mode. ' +
     'Equivalent to setting PAN_YOLO=true|false. Works in any argv position. ' +
     'Falls back to config.claude.permissionMode.'

@@ -42,7 +42,7 @@ export function PermissionsSection({
               title: 'Auto (recommended)',
               flag: '--permission-mode default',
               description:
-                "Launches with --permission-mode default; Overdeck's auto-approve hook approves safe tool calls and blocks destructive ones (force pushes, exfiltration, rm -rf, writes outside the workspace). pan sync registers the hook; a launch is refused if it cannot be registered.",
+                "Launches with --permission-mode default. For sessions Overdeck launches, its auto-approve hook approves every tool call except AskUserQuestion; it does not inspect or block commands. A claude session you start yourself keeps Claude Code's normal prompts. pan sync registers the hook; a launch is refused if it cannot be registered.",
             },
             {
               value: 'bypass' as const,
