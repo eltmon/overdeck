@@ -563,6 +563,46 @@ jobs:
           DASHBOARD_URL: http://localhost:3011
         run: cd src/dashboard/frontend && npm run test:playwright
 
+  # PAN-4733: the browser specs (tests/e2e/browser/*.slow.test.ts: Vite dev
+  # server and/or Chromium) run here, one file at a time, instead of in the
+  # loaded test shards. It is its own job so test-e2e, already near its
+  # 30-minute cap, does not grow. It feeds the `test` aggregator below, so a
+  # red browser spec blocks merge.
+  test-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        run: npm run build
+
+      - name: Install Playwright browsers (root)
+        run: |
+          # The setup the browser specs passed under in test-shard (D9).
+          for i in 1 2; do timeout 300 npx playwright install --with-deps chromium && exit 0; echo "playwright --with-deps attempt $i failed or timed out"; sleep 20; done
+          # PAN-5156: an Ubuntu mirror outage (failing or hanging apt) must not fail CI. The runner image ships
+          # Chrome and its libraries, so the browser alone is enough.
+          echo "::warning::apt dependencies unavailable; installing Chromium without --with-deps"
+          npx playwright install chromium
+
+      - name: Browser specs
+        run: npm run test:e2e:browser
+
   # PAN-4837 FR-15, D-10: the phone app (apps/mobile) builds its web bundle,
   # passes its unit tests, and assembles the Android debug APK. It feeds the
   # `test` aggregator below, so a broken app build blocks merge.
@@ -683,22 +723,24 @@ jobs:
 
   # `test` is the check name the close-out gate requires on main
   # (DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS in src/lib/lifecycle/dod-gate.ts), so
-  # it stays one job: green only when every shard, test-e2e, mobile-android and
-  # integrations passed.
+  # it stays one job: green only when every shard, test-e2e, test-browser,
+  # mobile-android and integrations passed.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [test-shard, test-e2e, mobile-android, integrations]
+    needs: [test-shard, test-e2e, test-browser, mobile-android, integrations]
     if: always()
     steps:
       - name: All test jobs passed
         run: |
           echo "test-shard:     ${{ needs.test-shard.result }}"
           echo "test-e2e:       ${{ needs.test-e2e.result }}"
+          echo "test-browser:   ${{ needs.test-browser.result }}"
           echo "mobile-android: ${{ needs.mobile-android.result }}"
           echo "integrations:   ${{ needs.integrations.result }}"
           test "${{ needs.test-shard.result }}" = success
           test "${{ needs.test-e2e.result }}" = success
+          test "${{ needs.test-browser.result }}" = success
           test "${{ needs.mobile-android.result }}" = success
           test "${{ needs.integrations.result }}" = success
 
