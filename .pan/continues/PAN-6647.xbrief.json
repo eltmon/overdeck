@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6647",
   "created": "2026-12-18T14:31:08.037Z",
-  "updated": "2026-12-18T14:44:48.308Z",
+  "updated": "2026-12-18T14:44:52.759Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "explicit-link-regressions.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T14:44:48.308Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6647",
+      "claimedAt": "2026-12-18T14:44:52.758Z"
     }
   }
 }
