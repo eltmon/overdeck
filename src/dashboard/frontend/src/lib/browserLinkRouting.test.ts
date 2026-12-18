@@ -1,5 +1,8 @@
 import type { BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const toastMocks = vi.hoisted(() => ({ warning: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn() }))
+vi.mock('sonner', () => ({ toast: toastMocks }))
 
 import { usePanesStore } from './panesStore'
 import { routeBrowserLink, type BrowserLinkDeck, type BrowserLinkRoutingDeps } from './browserLinkRouting'
@@ -37,6 +40,7 @@ beforeEach(() => {
     listOwnerTabs: vi.fn(async () => []),
     openBrowserTab: vi.fn(async ({ owner, url }) => ({ ...tab('new-tab', url!), owner })),
     openSystem: vi.fn(async () => {}),
+    reportFallback: vi.fn(),
   }
 })
 
@@ -84,5 +88,86 @@ describe('routeBrowserLink', () => {
     usePanesStore.getState().addPane(DECK, { paneType: 'browser', label: 'Browser', browserOwner: linked })
     await routeBrowserLink({ url: 'http://localhost:3000/', owner: linked, modifiers: { shift: false, mod: false }, deck }, deps)
     expect(deps.openBrowserTab).toHaveBeenLastCalledWith({ owner: linked, url: 'http://localhost:3000/' })
+  })
+})
+
+// PAN-6647: a failure in the Overdeck branch falls back to the system browser with a warning toast.
+describe('routeBrowserLink browser fallback (PAN-6647)', () => {
+  it('falls back to the system browser and reports the failure when listing owner tabs rejects', async () => {
+    vi.mocked(deps.listOwnerTabs).mockRejectedValue(new Error('The browser request failed (500).'))
+
+    const resolved = await routeBrowserLink({ url: 'https://example.test/pr/1', owner: OWNER, modifiers: { shift: false, mod: false }, deck }, deps)
+
+    expect(deps.reportFallback).toHaveBeenCalledTimes(1)
+    expect(deps.reportFallback).toHaveBeenCalledWith('https://example.test/pr/1', 'The browser request failed (500).')
+    expect(deps.openSystem).toHaveBeenCalledTimes(1)
+    expect(deps.openSystem).toHaveBeenCalledWith('https://example.test/pr/1')
+    expect(openBrowserBeside).not.toHaveBeenCalled()
+    expect(resolved).toBe(true)
+  })
+
+  it('falls back to the system browser and leaves the pane untouched when opening a new tab rejects', async () => {
+    const paneId = usePanesStore.getState().addPane(DECK, { paneType: 'browser', label: 'Browser', browserOwner: OWNER, browserTabId: 'shown' })
+    vi.mocked(deps.openBrowserTab).mockRejectedValue(new Error('The browser request failed (503).'))
+
+    await routeBrowserLink({ url: 'https://example.test/pr/2', owner: OWNER, modifiers: { shift: false, mod: false }, deck }, deps)
+
+    expect(deps.reportFallback).toHaveBeenCalledWith('https://example.test/pr/2', 'The browser request failed (503).')
+    expect(deps.openSystem).toHaveBeenCalledWith('https://example.test/pr/2')
+    expect(usePanesStore.getState().panesByWorkspace[DECK].find((pane) => pane.paneId === paneId)?.browserTabId).toBe('shown')
+  })
+
+  it('still resolves true when the system-browser fallback itself rejects', async () => {
+    vi.mocked(deps.listOwnerTabs).mockRejectedValue(new Error('network error'))
+    vi.mocked(deps.openSystem).mockRejectedValue(new Error('popup blocked'))
+
+    const resolved = await routeBrowserLink({ url: 'https://example.test/pr/3', owner: OWNER, modifiers: { shift: false, mod: false }, deck }, deps)
+
+    expect(resolved).toBe(true)
+    expect(deps.reportFallback).toHaveBeenCalledTimes(1)
+  })
+
+  it('never reports a fallback when opening a link in Overdeck succeeds', async () => {
+    await routeBrowserLink({ url: 'https://example.test/pr/4', owner: OWNER, modifiers: { shift: false, mod: false }, deck }, deps)
+    expect(deps.reportFallback).not.toHaveBeenCalled()
+  })
+
+  describe('with DEFAULT_DEPS', () => {
+    const json = (body: unknown, status = 200) => ({ ok: status < 300, status, json: async () => body }) as unknown as Response
+    let fetchMock: ReturnType<typeof vi.fn>
+    let openSpy: ReturnType<typeof vi.spyOn>
+
+    beforeEach(() => {
+      fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.startsWith('/api/browser/settings')) return json({ openLinksIn: 'overdeck' })
+        if (url.startsWith('/api/browser/tabs')) return json({}, 500)
+        return json({}, 404)
+      })
+      vi.stubGlobal('fetch', fetchMock)
+      openSpy = vi.spyOn(window, 'open').mockReturnValue(null)
+      toastMocks.warning.mockClear()
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      openSpy.mockRestore()
+    })
+
+    it('warns through sonner and opens the system browser when the real dependencies fail', async () => {
+      const defaultDeck: BrowserLinkDeck = { deckKey: DECK, openBrowserBeside: vi.fn() }
+
+      await routeBrowserLink({ url: 'https://example.test/pr/1', owner: OWNER, modifiers: { shift: false, mod: false }, deck: defaultDeck })
+
+      expect(toastMocks.warning).toHaveBeenCalledTimes(1)
+      const [message, options] = toastMocks.warning.mock.calls[0] as [string, { action: { label: string; onClick: () => void } }]
+      expect(message).toMatch(/^Couldn't open the link in Overdeck's browser: The browser request failed \(500\)\./)
+      expect(options.action.label).toBe('Open link')
+      expect(openSpy).toHaveBeenCalledWith('https://example.test/pr/1', '_blank', 'noopener,noreferrer')
+
+      openSpy.mockClear()
+      options.action.onClick()
+      expect(openSpy).toHaveBeenCalledWith('https://example.test/pr/1', '_blank', 'noopener,noreferrer')
+    })
   })
 })
