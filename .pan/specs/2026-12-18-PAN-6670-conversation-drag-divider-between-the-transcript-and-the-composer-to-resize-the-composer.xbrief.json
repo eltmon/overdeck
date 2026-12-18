@@ -1,0 +1,582 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T16:04:10Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6670: Conversation: drag divider between the transcript and the composer to resize the composer",
+    "updated": "2026-12-18T16:10:27.844Z"
+  },
+  "plan": {
+    "id": "pan-6670",
+    "title": "Conversation: drag divider between the transcript and the composer to resize the composer",
+    "status": "proposed",
+    "uid": "76f6c472-1cc2-4ee5-887e-160212226b7d",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T16:04:10Z",
+    "updated": "2026-12-18T16:10:27.844Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6670",
+        "label": "PAN-6670",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6670.md",
+        "label": "PRD draft",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "conversation",
+      "composer",
+      "a11y"
+    ],
+    "narratives": {
+      "Problem": "The conversation composer auto-sizes between 60 and 200 px, so a long prompt is typed into a small scrolling box. There is no way to make the composer taller. The left column has drag dividers (PAN-6600), but the transcript/composer boundary has none. Separately, MessagesTimeline's bottom pin observes only its inner content, so when the composer grows the newest transcript rows slide under it.",
+      "Proposal": "Wrap ComposerFooter in a new ComposerResizeFrame that renders the shared ColumnDivider (frame/columnDividers.tsx) on its top edge when acceptsInput(conversation). A new chat/composerHeight.ts store keeps the height in localStorage['overdeck.ui.composerEditorHeight'] and is read through useSyncExternalStore. The frame applies the height through a CSS custom property and a data attribute. New scoped CSS rules in command-deck.module.css set the editor box height only inside the frame and only at min-width 640px. The frame clamps the height at render between 60 px and 70% of the conversation view, and never rewrites the stored value. MessagesTimeline's pin ResizeObserver also observes the scroll container, so a pinned transcript stays at the bottom. A Playwright spec proves drag, limit, persistence, keyboard, reset, pin and phone width. Docs and the changelog describe the divider. Full detail: .pan/drafts/PAN-6670.md.",
+      "NonGoals": "- The Home composer (HomeComposer.tsx) and SubagentComposer.tsx must not get a divider or a set height.\n- No per-conversation height: one height for every conversation in the browser.\n- No server-side, cross-device or cross-tab (storage event) sync of the height.\n- No divider and no set height below 640 px viewport width; no touch-drag support.\n- No change to the auto-size limits (60-200 px) when no height is stored.\n- No change to ComposerFooter.tsx or its memoization.\n- No resize affordance on the terminal view, resume controls or read-only notices.\n- No new manual memo (useMemo, useCallback, memo) and no allowlist or file-size ceiling raise."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Reuse ColumnDivider from frame/columnDividers.tsx instead of writing a new divider.",
+        "rationale": "The issue asks for a divider matching the existing ones; ColumnDivider already has the row-resize cursor, hover grip, role=separator, aria values, arrows and double-click reset."
+      },
+      {
+        "summary": "Store the height in a new useSyncExternalStore module (chat/composerHeight.ts); only ComposerResizeFrame subscribes.",
+        "rationale": "A drag then re-renders only the frame; the memoized ComposerFooter child element and the transcript do not re-render per pointer move, and every open pane shares one value."
+      },
+      {
+        "summary": "Apply the height with a CSS custom property plus scoped rules inside @media (min-width: 640px), not a prop on ComposerPromptEditor.",
+        "rationale": "Leaves HomeComposer and SubagentComposer untouched, keeps phone width on auto-size without JavaScript matchMedia (which misreports in happy-dom), and needs no ComposerFooter change."
+      },
+      {
+        "summary": "Limits: editor at least 60 px; composer frame at most 70% of the conversation view height; transient cards outside the frame are not counted.",
+        "rationale": "60 px is the existing .composerEditor min-height; the issue asks for the transcript to keep 'about 30%'."
+      },
+      {
+        "summary": "Clamp the stored height at render from a ResizeObserver measurement; never rewrite storage when clamping.",
+        "rationale": "A height saved in a tall window must not overflow a short embedded pane, and must come back when the pane grows."
+      },
+      {
+        "summary": "Storage key overdeck.ui.composerEditorHeight (integer px); keyboard step 16 px; drag persists on release only.",
+        "rationale": "Matches the overdeck.ui.leftColumnTopHeight key style and TOP_STEP in columnDividers.tsx; avoids a storage write per pointer move."
+      },
+      {
+        "summary": "Show the divider only when acceptsInput(conversation) is true, the same condition under which ComposerFooter renders its input.",
+        "rationale": "acceptsInput (conversationMachineState.ts) is already imported in ConversationPanel.tsx; read-only vault and machine notices have no editor to resize."
+      },
+      {
+        "summary": "Fix the bottom pin in MessagesTimeline by also observing the scroll container.",
+        "rationale": "Shrinking the container fires no scroll event and does not change content height, so the existing inner-content observer never re-pins; the fix also covers auto-size growth and window resizes."
+      },
+      {
+        "summary": "Treat this as a new feature; no earlier composer divider exists.",
+        "rationale": "git log -S\"row-resize\" over the chat directory and command-deck.module.css finds three commits (ac579aaa26e .sectionDivider, 83f60b69b5b .sectionResizeHandle, 062bf2882ea PAN-5293 removing the left column section divider), none of them a composer divider."
+      },
+      {
+        "summary": "Playwright assertions use aria-valuenow, localStorage and reload, with ±2 px tolerance on geometry; the spec runs in CI.",
+        "rationale": "PAN-6621: the PAN-6600 spec failed CI by 0.04 px on a ratio with no tolerance and was excluded."
+      },
+      {
+        "summary": "A drag down past the minimum stops at 60 px; only double-click resets to auto-size.",
+        "rationale": "clampComposerHeight returns null for values <= 0, so onDragPreview floors at COMPOSER_MIN_HEIGHT first, as columnDividers.tsx does with Math.max(TOP_MIN_HEIGHT, ...)."
+      },
+      {
+        "summary": "ComposerResizeFrame is a flex column.",
+        "rationale": "ComposerFooter can return a fragment (notice + input) whose children were flex items of .conversationView; a flex-column frame keeps their layout."
+      }
+    ],
+    "items": [
+      {
+        "id": "composer-height-store",
+        "title": "Composer height limits and localStorage store (chat/composerHeight.ts)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T16:04:10Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6670",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "composer-resize-frame",
+            "conversation-view-wiring"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/composerHeight.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/composerHeight.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/composerHeight.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "composerHeight.test.ts passes with every clamp, max and store case from PRD WI-1",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/frontend/src/components/chat/composerHeight.ts exactly as PRD WI-1 steps 1-2 specify: constants COMPOSER_HEIGHT_KEY='overdeck.ui.composerEditorHeight', COMPOSER_MIN_HEIGHT=60, TRANSCRIPT_MIN_SHARE=0.3, COMPOSER_STEP=16; pure clampComposerHeight(px, max) and composerMaxHeight(viewHeight, chromeHeight); and the store (readStoredComposerHeight, getComposerHeight, previewComposerHeight, commitComposerHeight, subscribeComposerHeight, useComposerHeight via useSyncExternalStore) with storage access in try/catch. Write chat/__tests__/composerHeight.test.ts with the cases in PRD WI-1 step 3 and add its path to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "composer-height-store.ac1",
+            "title": "clampComposerHeight returns null for NaN, 0 and -5, returns 60 for 20, 150 for (150.4, 400) and 400 for (900, 400)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-height-store.ac2",
+            "title": "composerMaxHeight returns Infinity for (0, 100), 550 for (1000, 150) and 60 for (100, 150)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-height-store.ac3",
+            "title": "Given previewComposerHeight(240), getComposerHeight returns 240, a subscribed listener fires, and localStorage still has no overdeck.ui.composerEditorHeight key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-height-store.ac4",
+            "title": "commitComposerHeight(240) stores '240' under overdeck.ui.composerEditorHeight and commitComposerHeight(null) deletes the key so getComposerHeight returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-height-store.ac5",
+            "title": "getComposerHeight returns null (auto-size) for a stored 'abc' and returns 60 for a stored '30'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "composer-resize-frame",
+        "title": "ComposerResizeFrame: divider, measured limits and CSS-applied editor height",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T16:04:10Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6670",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ComposerResizeFrame.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerPromptEditor.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerResizeFrame.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/ComposerResizeFrame.test.tsx src/components/chat/__tests__/ComposerPromptEditor.test.tsx src/__tests__/reactCompilerCoverage.test.ts",
+            "grep -n 'data-composer-editor' src/dashboard/frontend/src/components/chat/ComposerPromptEditor.tsx",
+            "grep -n 'composerResizeFrame\\[data-composer-height\\] .composerEditor' src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ComposerResizeFrame.test.tsx passes all seven PRD WI-2 cases",
+            "ComposerPromptEditor.test.tsx and reactCompilerCoverage.test.ts pass",
+            "both greps print a matching line",
+            "lint:changed exits 0 with no react-hooks/set-state-in-effect or manual-memo finding"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-9",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Add data-composer-editor=\"\" to the .composerEditor div in ComposerPromptEditor.tsx (line ~636). Append the .composerResizeFrame, .composerResizeHandle and @media (min-width: 640px) rules after .composerPlaceholder in command-deck.module.css exactly as given; do not edit the existing .composerEditor rule. Create chat/ComposerResizeFrame.tsx from the PRD snippet: it reuses ColumnDivider (label 'Resize composer', testId 'composer-resize-divider'), measures the frame and its parentElement with a ResizeObserver, clamps the stored height at render, writes --composer-editor-height plus data-composer-height only when resizable and a height is set, inverts the left column's signs (Math.max(COMPOSER_MIN_HEIGHT, startValue - deltaY) so a drag never resets; renderedHeight - direction * COMPOSER_STEP), and makes .composerResizeFrame a flex column with box-sizing: border-box on the scoped .composerEditor rule. Write chat/__tests__/ComposerResizeFrame.test.tsx with the seven cases in PRD WI-2 step 4 and add it to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "composer-resize-frame.ac1",
+            "title": "Given resizable, the frame renders a separator named 'Resize composer' with data-testid composer-resize-divider; given resizable={false}, no separator renders and no data-composer-height applies even with '300' stored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-resize-frame.ac2",
+            "title": "With '300' stored before mount, the frame renders data-composer-height and a style containing --composer-editor-height: 300px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-resize-frame.ac3",
+            "title": "With the editor measured at 100 px, ArrowUp stores '116' and ArrowDown stores '84'; with the editor at 60 px, ArrowDown stores '60'; a drag 500 px down from 100 px stores '60' instead of deleting the key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-resize-frame.ac4",
+            "title": "A pointer drag from clientY 300 to 200 renders --composer-editor-height: 200px with no stored key, then pointerup stores '200'; a double-click with '300' stored deletes the key and removes data-composer-height",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-resize-frame.ac5",
+            "title": "command-deck.module.css contains a flex-column .composerResizeFrame rule and the .composerResizeFrame[data-composer-height] .composerEditor and .composerEditable rules inside @media (min-width: 640px), while the existing .composerEditor rule keeps min-height 60px and max-height 200px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversation-view-wiring",
+        "title": "Wrap ComposerFooter in ComposerResizeFrame inside ConversationView",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T16:04:10Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6670",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ConversationPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/ConversationPanel.test.tsx",
+            "wc -l src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ConversationPanel.test.tsx passes including the three PAN-6670 cases",
+            "ConversationPanel.tsx is 1000 lines or fewer",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. In ConversationPanel.tsx add `import { ComposerResizeFrame } from './ComposerResizeFrame';` beside the ComposerFooter import, and wrap only the `hideComposer ? null : (<ComposerFooter .../>)` branch as `<ComposerResizeFrame resizable={acceptsInput(conversation)}>…</ComposerResizeFrame>` with ComposerFooter's props unchanged. acceptsInput is already imported from './ConversationMachineBanner'. Do not touch ComposerFooter.tsx (it is mocked in ConversationPanel.test.tsx). Add the three tests in PRD WI-3 step 3 using renderPanel. The live fixture is { ...mockConversation, sessionAlive: true, status: 'active' }; the bare mockConversation is ended and shows Resume Session."
+        },
+        "items": [
+          {
+            "id": "conversation-view-wiring.ac1",
+            "title": "Given a live local conversation, ConversationPanel renders composer-resize-divider and the composer-footer inside composer-resize-frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-view-wiring.ac2",
+            "title": "Given origin 'vault', the panel renders composer-footer but no composer-resize-divider",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-view-wiring.ac3",
+            "title": "Given an ended conversation, the panel shows the Resume Session button and renders no composer-resize-frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-view-wiring.ac4",
+            "title": "ConversationPanel.tsx contains 1000 lines or fewer and ComposerFooter.tsx has no diff against origin/main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timeline-pin-on-resize",
+        "title": "MessagesTimeline stays pinned to the bottom when its scroll container resizes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T16:04:10Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6670",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MessagesTimeline.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/MessagesTimeline.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "MessagesTimeline.test.tsx passes including the two 'pin on container resize (PAN-6670)' cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. In messagesTimeline/MessagesTimeline.tsx, the useLayoutEffect pin observer (search 'Auto-scroll when inner content grows') also observes scrollContainerRef.current, with a PAN-6670 comment; the callback body stays the same. Add data-testid=\"messages-timeline-scroll\" to the div with ref={scrollContainerRef}. Add a describe block to chat/__tests__/MessagesTimeline.test.tsx that stubs ResizeObserver with a recording class (vi.stubGlobal, vi.unstubAllGlobals in afterEach) selects the pin observer as the instance observing BOTH the messagesTimelineInner element and the scroll container (TanStack's virtualizer also observes the container), and proves the pinned and unpinned cases in PRD WI-4 step 3."
+        },
+        "items": [
+          {
+            "id": "timeline-pin-on-resize.ac1",
+            "title": "Given the timeline is pinned with scrollTop 1600 and scrollHeight 2000, when the observer that watches both the inner element and messages-timeline-scroll fires, then scrollTop becomes 2000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-pin-on-resize.ac2",
+            "title": "Given the user scrolled up (wheel then scroll to scrollTop 200), when the container observer fires, then scrollTop stays 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-pin-on-resize.ac3",
+            "title": "The scroll container renders data-testid messages-timeline-scroll, and the pinned case fails against origin/main's MessagesTimeline.tsx because no observer there watches both the inner element and the container",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "composer-divider-e2e",
+        "title": "Playwright spec: drag, limit, persistence, keyboard, reset, pin and phone width",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:04:10Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6670",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6670-composer-divider.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-6670-composer-divider.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6670-composer-divider.spec.ts --repeat-each=5",
+            "head -1 src/dashboard/frontend/tests/pan-6670-composer-divider.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6670-composer-divider.spec.ts: 3 tests pass, and pass again 5 times each with --repeat-each=5",
+            "the first line is not a '// playwright-ci: exclude' marker",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. Create src/dashboard/frontend/tests/pan-6670-composer-divider.spec.ts on the pattern of tests/pan-6223-composer-readout.spec.ts: startIsolatedDashboard (never :3011), route conversation 6670 'conv-composer-divider' with 60 filler messages built from Date.now(), close /ws/rpc, open /popout/conversation/6670. Copy the pan-6600 drag helper with its retry. Write the three tests in PRD WI-5 (drag/pin/limit/persistence at 1100x800; keyboard and double-click reset; phone width 390x844 with a seeded '400'). Use ±2 px tolerance on every geometry comparison, assert aria-valuenow and localStorage, and keep each test to 3 page loads or fewer. The spec must run in CI: no playwright-ci exclude marker. Use an isolated browser context per test. If /popout/conversation/6670 does not render the composer at 390 px, use /conv/6670 with the same routes."
+        },
+        "items": [
+          {
+            "id": "composer-divider-e2e.ac1",
+            "title": "Dragging the divider up 150 px renders the editor box within ±2 px of its start height plus 150, stores that height (±1) under overdeck.ui.composerEditorHeight, and the transcript's distance from bottom stays ≤ 2 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-divider-e2e.ac2",
+            "title": "When the divider is dragged up a further 2000 px, the editor renders at or below aria-valuemax (+1) and the composer frame at or below 70% of the conversation view (+2 px)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-divider-e2e.ac3",
+            "title": "After a reload the editor box renders within ±2 px of the stored height, so the size survives the reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-divider-e2e.ac4",
+            "title": "ArrowUp on the focused divider grows the editor by 16 px (±2) and stores a value; a double-click deletes the key and the editor returns within ±2 px of its auto-size height",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-divider-e2e.ac5",
+            "title": "Given a 390x844 viewport with '400' stored, the divider is not visible and the editor box renders at 201 px or less",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "composer-divider-docs",
+        "title": "Conversation docs, architecture doc and changelog entry for the composer divider",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:04:10Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6670",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6670.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n '### Resizing the composer' features/conversations.mdx",
+            "grep -n '## Composer resize divider (PAN-6670)' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "both greps print one matching line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 with the exact text given there. Insert a '### Resizing the composer' section immediately before '### Composer triggers' in features/conversations.mdx. Insert a '## Composer resize divider (PAN-6670)' section immediately before '## Left column (PAN-5293)' in docs/DASHBOARD-ARCHITECTURE.md. Create changelog.d/pan-6670.md with one '#### New' bullet in the changelog.d/README.md format. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "composer-divider-docs.ac1",
+            "title": "features/conversations.mdx contains a 'Resizing the composer' section that names drag up/down, the 30% transcript limit, the per-browser saved height, double-click reset, Up/Down arrow 16 px steps and no divider below 640 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-divider-docs.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a 'Composer resize divider (PAN-6670)' section naming ComposerResizeFrame.tsx, composerHeight.ts, the overdeck.ui.composerEditorHeight key, the 60 px / 70% clamp and the MessagesTimeline container observer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-divider-docs.ac3",
+            "title": "changelog.d/pan-6670.md contains one '#### New' bullet linking issue #6670, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "composer-height-store",
+        "to": "composer-resize-frame",
+        "type": "blocks"
+      },
+      {
+        "from": "composer-resize-frame",
+        "to": "conversation-view-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "conversation-view-wiring",
+        "to": "composer-divider-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "timeline-pin-on-resize",
+        "to": "composer-divider-e2e",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-6670-conversation-drag-divider-between-the-transcript-and-the-composer-to-resize-the-composer.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
