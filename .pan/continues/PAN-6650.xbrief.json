@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6650",
   "created": "2026-12-18T14:45:39.250Z",
-  "updated": "2026-12-18T15:28:36.112Z",
+  "updated": "2026-12-18T15:28:42.084Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "tts-control-route.ac5": {
       "status": "completed",
       "doneAt": "2026-12-18T15:28:36.111Z"
+    },
+    "tts-control-ui": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6650",
+      "claimedAt": "2026-12-18T15:28:42.083Z"
     }
   }
 }
