@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deriveTtsControlView, isTtsControlSnapshot, type TtsControlSnapshot, type TtsControlViewInput } from './ttsControl';
+import { deriveTtsControlView, isTtsControlSnapshot, type TtsControlSnapshot, type TtsControlViewInput } from './ttsControlModel';
 
 function snapshot(overrides: Partial<TtsControlSnapshot> = {}, daemon: Partial<TtsControlSnapshot['daemon']> = {}): TtsControlSnapshot {
   return {

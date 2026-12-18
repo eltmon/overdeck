@@ -17,7 +17,7 @@ import { createPortal } from 'react-dom';
 import { ChevronDown, MegaphoneOff, Volume, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { PopoverSurface } from '../shared/ContextMenu';
 import { openSettingsSection } from '../../lib/settingsSection';
-import { useTtsControl, type TtsControlSnapshot, type TtsControlView } from './ttsControl';
+import { useTtsControl, type TtsControlSnapshot, type TtsControlView } from './ttsControlModel';
 
 const TONE_CLASS: Record<TtsControlView['tone'], string> = {
   muted: 'text-muted-foreground',

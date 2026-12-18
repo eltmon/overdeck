@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TtsControl } from './TtsControl';
-import { TTS_CONTROL_CHANGED_EVENT, type TtsControlSnapshot } from './ttsControl';
+import { TTS_CONTROL_CHANGED_EVENT, type TtsControlSnapshot } from './ttsControlModel';
 
 const mocks = vi.hoisted(() => ({
   openSettingsSection: vi.fn(),
