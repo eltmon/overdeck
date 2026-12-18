@@ -72,7 +72,7 @@ function planVersion(rootVersion) {
   return planMachineVersion(rootVersion, readMinPanVersion(configText));
 }
 
-function prepareTarget(serverPath, plan) {
+function prepareTarget(serverPath, plan, rootVersion) {
   let target = serverPath;
   if (plan.stamp) {
     resetDir(paths.app);
@@ -89,6 +89,7 @@ function prepareTarget(serverPath, plan) {
     // no existing link
   }
   symlinkSync(target, paths.serveLink);
+  console.log(`version ${plan.stamp ? plan.version : rootVersion} (${plan.stamp ? 'stamped' : 'as built'})`);
   return target;
 }
 
@@ -190,7 +191,7 @@ async function main() {
   writePorts(paths, { machinePort });
   const machineBase = `http://127.0.0.1:${machinePort}`;
   const plan = planVersion(rootVersion);
-  const target = prepareTarget(serverPath, plan);
+  const target = prepareTarget(serverPath, plan, rootVersion);
   prepareHome();
 
   let child = spawnChild(target, machinePort);
