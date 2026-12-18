@@ -48,14 +48,17 @@ const EXPECTED_NAMES = [
 ];
 
 describe('timelapse controls (PAN-6668 WI-9)', () => {
-  it('reaches every control with Tab, each with an accessible name', async () => {
+  it('reaches every control with Tab, in layout order, each with an accessible name', async () => {
     const page = await mounted();
     const names: string[] = [];
-    for (let i = 0; i < EXPECTED_NAMES.length; i++) {
+    // Other rail stops (milestone ticks) sit between the slider and the control bar.
+    for (let i = 0; i < 40 && names[names.length - 1] !== 'Focus directory'; i++) {
       await page.keyboard.press('Tab');
       names.push(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? ''));
     }
-    expect(names).toEqual(EXPECTED_NAMES);
+    const positions = EXPECTED_NAMES.map((name) => names.indexOf(name));
+    expect(positions.every((index) => index !== -1)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
     expect(names.every((name) => name.trim().length > 0)).toBe(true);
     await page.close();
   });
