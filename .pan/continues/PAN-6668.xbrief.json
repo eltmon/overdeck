@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6668",
+  "created": "2026-12-18T16:14:03.974Z",
+  "updated": "2026-12-18T16:14:03.974Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "pkg-schema": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6668",
+      "claimedAt": "2026-12-18T16:14:03.974Z"
+    }
+  }
+}
