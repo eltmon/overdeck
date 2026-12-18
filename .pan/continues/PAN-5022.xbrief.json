@@ -2,12 +2,23 @@
   "version": "1",
   "issueId": "PAN-5022",
   "created": "2026-12-18T14:30:47.250Z",
-  "updated": "2026-12-18T15:56:22.825Z",
+  "updated": "2026-12-18T16:11:55.076Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-18T16:09Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-18T16:09:44.256Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-18T16:11Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-18T16:11:55.076Z"
+    }
+  ],
   "items": {
     "contract-frames": {
       "status": "completed",
@@ -321,5 +332,21 @@
       "status": "completed",
       "doneAt": "2026-12-18T15:56:22.825Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-18T16:09:44Z",
+      "markdownBody": "# CI Failure Feedback for PAN-5022\n\nPull request: https://github.com/eltmon/overdeck/pull/6674 (head `2d4e7522`)\n\nSource: check_run:lint-group (core)\n\n## Failing checks (1)\n\n### lint-group (core)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/155266855629/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50333438324/job/155266855629  \n```\ne those to Overdeck (Even if it is out of scope of what you are working on, please make the change anyway). The only thing we still use to reference it is the pan command and the PAN issue prefix.\" A bot had just told a user their conversations were in the 'panopticon-cli' project.\nfile name: .overdeck/memory/rename-panopticon-to-overdeck.md\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/bbf72b9f-a329-4e7a-b41b-5787ac4a44bd' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-18T16:11:55Z",
+      "markdownBody": "# CI Failure Feedback for PAN-5022\n\nPull request: https://github.com/eltmon/overdeck/pull/6674 (head `2d4e7522`)\n\nSource: check_run:lint\n\n## Failing checks (1)\n\n### lint-group (core)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/155266855629/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50333438324/job/155266855629  \n```\ne those to Overdeck (Even if it is out of scope of what you are working on, please make the change anyway). The only thing we still use to reference it is the pan command and the PAN issue prefix.\" A bot had just told a user their conversations were in the 'panopticon-cli' project.\nfile name: .overdeck/memory/rename-panopticon-to-overdeck.md\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/bbf72b9f-a329-4e7a-b41b-5787ac4a44bd' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
