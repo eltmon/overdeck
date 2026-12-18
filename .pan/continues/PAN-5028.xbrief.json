@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5028",
   "created": "2026-12-18T18:17:17.675Z",
-  "updated": "2026-12-18T18:26:57.806Z",
+  "updated": "2026-12-18T18:27:02.425Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "seam-test.ac5": {
       "status": "completed",
       "doneAt": "2026-12-18T18:26:57.805Z"
+    },
+    "docs-mcp-row": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5028",
+      "claimedAt": "2026-12-18T18:27:02.424Z"
     }
   }
 }
