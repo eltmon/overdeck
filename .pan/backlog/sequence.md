@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T15:10:02.404242Z · model: claude-opus-5-5 · open: 840_
+_Last sequenced: 2026-12-18T15:15:53.764367Z · model: claude-opus-5-5 · open: 839_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -25,7 +25,6 @@ _Last sequenced: 2026-12-18T15:10:02.404242Z · model: claude-opus-5-5 · open: 
 | 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
 | 11 | PAN-6079 | M | critical | ok |  |  | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
 | 11 | PAN-6338 | S | critical | ok |  |  | Verification-stuck pause counts any 3 red CI runs, so an agent fixing a different failure each run is paused on an approved PR. |
-| 11 | PAN-6383 | S | critical | ok |  |  | Single-repo merge door tells the work agent to git rebase and force-push, which the git guard refuses, so non-clean merges stall. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 12 | PAN-6341 | S | high | ok |  |  | Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round. |
@@ -928,10 +927,6 @@ Rank kept; its dependency PAN-5879 closed when #6078 merged the stale cost-hook 
 
 New pipeline-stall bug with a named cause in ci-failure-feedback.ts and clear acceptance tests; it idled an approved PR for 56 minutes twice, so it ranks with the other critical stall fixes.
 
-### PAN-6383 (rank 11)
-
-New issue. The merge door's non-CLEAN single-repo path sends rebase and --force-with-lease instructions that launcher-git-guard refuses, so every approved PR behind main stalls until someone intervenes. PAN-5815 already fixed the polyrepo twin by having the server merge the target itself, so the fix is a well-scoped port; it sits in the critical merge-stall tier beside PAN-6062 and PAN-6079.
-
 ### PAN-4733 (rank 12)
 
 Rank held: parent PAN-4732 (move heavy e2e out of the default shards) closed as completed on 2026-11-01, so this follow-up is now unblocked and next in line.
@@ -1168,6 +1163,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 
 Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
 
+### PAN-6094 (rank 19)
+
+New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1175,10 +1174,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T15:10:02.404242Z",
+  "generatedAt": "2026-12-18T15:15:53.764367Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 840,
+  "openCount": 839,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1438,19 +1437,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "Verification-stuck pause counts any 3 red CI runs, so an agent fixing a different failure each run is paused on an approved PR.",
       "rationale": "New pipeline-stall bug with a named cause in ci-failure-feedback.ts and clear acceptance tests; it idled an approved PR for 56 minutes twice, so it ranks with the other critical stall fixes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6383",
-      "rank": 11,
-      "size": "S",
-      "importance": "critical",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Single-repo merge door tells the work agent to git rebase and force-push, which the git guard refuses, so non-clean merges stall.",
-      "rationale": "New issue. The merge door's non-CLEAN single-repo path sends rebase and --force-with-lease instructions that launcher-git-guard refuses, so every approved PR behind main stalls until someone intervenes. PAN-5815 already fixed the polyrepo twin by having the server merge the target itself, so the fix is a well-scoped port; it sits in the critical merge-stall tier beside PAN-6062 and PAN-6079.",
       "gate": "auto",
       "planning": "auto"
     },
