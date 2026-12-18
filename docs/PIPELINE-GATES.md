@@ -829,7 +829,7 @@ already queued, without killing them:
   never deletes a lock another process now owns. The stack starts again
   (`restoreReclaimedStack`, `workspace/stack-restore.ts`) when the issue next
   needs it, through one of three triggers (`turn`, `spawn`, `verification`):
-  a non-review pane is working or mid-turn (the 5 s restore poll),
+  a `work`, `strike`, `test` or `uat` pane of the issue is working or mid-turn (the 5 s restore poll; a plan, review, worker, conversation or role-less pane never triggers it, PAN-5864),
   an agent is spawned for it (the spawn gate and the dashboard spawn route,
   before their health reads), or its verification starts. A failed
   `docker start` journals nothing, and the turn trigger retries it no sooner
