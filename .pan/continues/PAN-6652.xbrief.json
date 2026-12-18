@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6652",
   "created": "2026-12-18T22:34:22.860Z",
-  "updated": "2026-12-18T23:29:16.921Z",
+  "updated": "2026-12-18T23:29:25.616Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,6 +114,11 @@
     "cli-shared-hooks-notice.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T23:29:16.920Z"
+    },
+    "repos-source-hooks": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6652",
+      "claimedAt": "2026-12-18T23:29:25.616Z"
     }
   }
 }
