@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6669",
   "created": "2026-12-18T22:56:58.874Z",
-  "updated": "2026-12-18T23:00:18.780Z",
+  "updated": "2026-12-18T23:02:11.034Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "deps-wiring.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T23:00:18.780Z"
+    },
+    "pkg-git-range": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-18T23:02:11.033Z"
     }
   }
 }
