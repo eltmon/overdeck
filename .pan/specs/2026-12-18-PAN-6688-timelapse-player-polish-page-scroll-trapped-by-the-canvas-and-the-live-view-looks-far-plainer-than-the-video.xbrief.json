@@ -1,0 +1,1000 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T19:25:03Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6688: Timelapse player polish: page scroll trapped by the canvas, and the live view looks far plainer than the video",
+    "updated": "2026-12-18T19:31:48.610Z"
+  },
+  "plan": {
+    "id": "pan-6688",
+    "title": "Timelapse player polish: page scroll trapped by the canvas, and the live view looks far plainer than the video",
+    "status": "proposed",
+    "uid": "e89c87dd-77fe-40fa-9618-292b3b938cb1",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T19:25:03Z",
+    "updated": "2026-12-18T19:31:48.610Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6688",
+        "label": "PAN-6688",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6688.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "timelapse",
+      "token-spend-report",
+      "webgl",
+      "frontend",
+      "accessibility"
+    ],
+    "narratives": {
+      "Problem": "The report's live timelapse zooms on every wheel event and calls preventDefault, so a reader scrolling the page gets stuck in the player (measured: scrollY unchanged after a 400 px wheel over the canvas). It also looks far plainer than the Gource video above it: measured ink coverage is 2.6-4.2% of the frame against the video's 19-30%, with 1 px grey edges, 1.6 px dots, a glow that lasts about 0.9 s, no labels and a single upper-left caption.",
+      "Proposal": "Gate wheel zoom behind Ctrl/Cmd or engagement with a zoom hint (additive wheelZoom option, 'always' for the standalone page), keep pinch and free one-finger vertical swipes. Add directory tints from file type with thick gradient edge quads, persistent per-directory bloom sprites under a measured fill budget, a 2.5 s playback-clock glow, directory labels with overlap hiding, and bottom-center stacked captions with a mono accent month label. Give the report stage the video's 4:3 shape and navy background, rebuild the committed player at data.json's ref, and prove it with side-by-side composites, ink fractions and a 55 fps run.",
+      "NonGoals": "- No camera rotation or auto-rotate\n- No change to layout forces or file placement (layout.ts, layout-physics.ts)\n- No author avatars, user-to-file action beams or file-name labels\n- No full-screen post-processing bloom pass, framebuffer blur or second render target\n- No change to data.json, the data schema, the packed format or the builder CLI flags\n- No new theme tokens and no change to DEFAULT_THEME values\n- No removal or retyping of any existing exported type member (MountOptions, TimelapseController, ThemeTokens, PlayerStats, SelectFileInfo, PlayerContext)\n- No change to the video, the captions file or the report's other sections\n- No npm publishing (#6672) and no dashboard view (#6669)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Default wheel policy is 'modifier' (Ctrl/Cmd or engaged), with an additive wheelZoom: 'always' option; the standalone CLI page uses 'always'.",
+        "rationale": "The issue asks for exactly this behavior on the report; #6669 and the full-window standalone page have nothing to scroll, so an opt-out keeps the old behavior where it is right, and the option is additive (issue AC4)."
+      },
+      {
+        "summary": "Engagement = mouse/pen pointerdown, completed touch tap, second touch pointer or focus inside the player root; ends on pointerdown or focus outside. A touch swipe alone never engages.",
+        "rationale": "Matches the issue's 'after the player has been clicked or focused'; engaging on a touch pointerdown would trap the second page-scroll swipe on phones."
+      },
+      {
+        "summary": "Touch: canvas touch-action pan-y until engaged, with an explicit pinch checkpoint and fallback.",
+        "rationale": "A one-finger swipe on phones is the same trap as the wheel; the issue requires pinch-zoom to stay, so the fallback keeps pinch if pan-y breaks it."
+      },
+      {
+        "summary": "No camera rotation; the report stage becomes 4:3 like the video instead.",
+        "rationale": "Measured: auto-fit already spans 0.88-0.92 of the stage height; a 4:3 stage gives 0.63-0.79 box fill against 0.64-0.73 for best-rotation fitting, at one CSS line instead of changes to the shaders, camera, hit testing and labels."
+      },
+      {
+        "summary": "The 'plainer' gap is ink, fixed with per-directory bloom sprites, a longer larger glow, thick tinted edges, labels and stacked captions; no post-processing pass.",
+        "rationale": "Measured ink: video 19-30% of the frame against live 2.6-4.2%. The SwiftShader probe holds 60 fps at about 1.5M px^2 of bloom plus 1.15M px^2 of glow sprite fill; a framebuffer blur pass is a larger renderer change with unmeasured cost."
+      },
+      {
+        "summary": "Glow fades over 2.5 s of playback time (wall x speed), frozen while paused and seeded from history age on seek.",
+        "rationale": "The issue asks for a fade over a few seconds; the playback clock survives gap skips, and seeding from history age keeps seek(t) deterministic for the existing hash test."
+      },
+      {
+        "summary": "Edge and bloom color follow the current colorBy (default extension = file type), with theme.edge as fallback.",
+        "rationale": "The issue asks for edge color from the file type; following colorBy lets #6669's color-by-model tint edges too, and keeps theme.edge meaningful (AC4)."
+      },
+      {
+        "summary": "Labels are drawn on a separate 2D canvas with greedy overlap hiding, a 24-label cap and a previous-placement-first stability rule.",
+        "rationale": "Text over WebGL needs a 2D surface; a separate canvas keeps drawAndRead() hashes and the seek-determinism test unaffected, and the stability rule prevents flicker."
+      },
+      {
+        "summary": "Captions move to a bottom-center stack of up to 4, as the video shows; 4 s duration and 0.5 s fade stay.",
+        "rationale": "Read from the video's frames (stacked captions at the bottom center); the duration is the video's --caption-duration 4."
+      },
+      {
+        "summary": "AC2 'looks like the same visualization' is measured: ink fraction >= 0.10 and >= 0.5 x the video's at the same dates, labels and bloom present, tree box >= 0.85 of the limiting axis, plus committed side-by-side composites.",
+        "rationale": "The issue's AC is visual; these numbers make it mechanically checkable while the composites keep the human comparison."
+      },
+      {
+        "summary": "Video frames are matched by date using the video's own month-label change points, interpolated linearly within each month.",
+        "rationale": "Verified: a proportional replay of the video's clock maps 2026-07-04 to a frame showing August; the 11 month-label change points are crisp (Feb-Dec starts at 3.35-85.15 s) and frames at 9.4 s and 100.08 s show the expected February and December."
+      },
+      {
+        "summary": "Rebuild player.js at data.json's own meta.ref so the data bytes do not change.",
+        "rationale": "The report and every evidence script load the committed bundle; reusing the same ref keeps data.json byte-identical (PAN-6668 D9)."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One issue with two operator-reported problems on one package and its one report page; about 24 files. The subsystem count exceeds 6 only because of the evidence directory (.pan/uat), the changelog entry, the dev skill and the codebase map. Splitting the wheel fix into a sibling issue would ship the same player.js rebuild and evidence run twice (PRD D43).",
+      "canonicalFilename": "2026-12-18-PAN-6688-timelapse-player-polish-page-scroll-trapped-by-the-canvas-and-the-live-view-looks-far-plainer-than-the-video.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "wheel-gate",
+        "title": "Wheel zooms only with Ctrl/Cmd or once the player is engaged; plain wheel scrolls the page and shows a zoom hint",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:25:03Z",
+        "metadata": {
+          "issueLabel": "pan-6688",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "medium",
+          "kind": "frontend",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ],
+          "files_scope": [
+            "packages/timelapse/src/core/gestures.ts",
+            "packages/timelapse/src/core/dom.ts",
+            "packages/timelapse/src/core/context.ts",
+            "packages/timelapse/src/node/html-page.ts",
+            "packages/timelapse/src/__tests__/gestures-wheel.test.ts",
+            "tests/e2e/timelapse-gestures.spec.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/gestures-wheel.test.ts",
+            "npm run build:timelapse && npx vitest run --configLoader runner tests/e2e/timelapse-gestures.spec.ts",
+            "npm run typecheck:timelapse"
+          ],
+          "expected_outputs": [
+            "gestures-wheel.test.ts passes",
+            "timelapse-gestures.spec.ts passes including the pinch test",
+            "typecheck:timelapse exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (D27-D30). Add MountOptions.wheelZoom ('modifier' default | 'always') in context.ts; export pure wheelAction() and zoomHintText() from gestures.ts; replace onWheel so a 'scroll' result skips preventDefault and shows div.tl-hint (built in dom.ts, aria-hidden, 1500 ms, 200 ms fade, none under reduced motion); track engagement per D28 (mouse/pen pointerdown, completed touch tap, second touch pointer or focusin inside the root turn it on; outside pointerdown or focusout turn it off; a touch pointerdown alone never engages); ignore one-finger touch moves while unengaged in 'modifier' mode; set canvas touch-action pan-y while not engaged in 'modifier' mode, none otherwise; standalone page html-page.ts mounts with wheelZoom: 'always'. Update timelapse-gestures.spec.ts: the existing wheel test holds Control; add plain-wheel-ignored-until-engaged, wheelZoom-always and one-finger-touch-drags-do-not-pan tests. Checkpoint D30: the existing pinch test must pass unengaged, else keep touch-action none (D30 fallback) and document it."
+        },
+        "items": [
+          {
+            "id": "wheel-gate.ac1",
+            "title": "Given wheelZoom 'modifier' and an unengaged player, when a plain wheel event fires over the canvas, then wheelAction returns 'scroll', data-camera-scale stays unchanged and .tl-hint renders visible",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wheel-gate.ac2",
+            "title": "Given an unengaged player, when Ctrl or Meta is held during the wheel, then the camera zooms; after a mouse click on the player a plain wheel zooms, and after a pointerdown outside the root it no longer does",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wheel-gate.ac3",
+            "title": "Given wheelZoom 'always' (and the standalone html-page.ts output), when a plain wheel fires, then the camera zooms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wheel-gate.ac4",
+            "title": "Given an unengaged player in 'modifier' mode, two consecutive one-finger touch drags of 120 px leave data-camera-mode at 'auto' and the canvas touch-action at 'pan-y'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wheel-gate.ac5",
+            "title": "The existing two-finger pinch e2e test passes without engaging first; otherwise the code falls back to touch-action none in both modes and .pan/uat/pan-6688/README.md records the outcome (D30)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "edge-tints",
+        "title": "Directory tints from file type and thick gradient edge quads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:25:03Z",
+        "metadata": {
+          "issueLabel": "pan-6688",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": true,
+          "difficulty": "complex",
+          "kind": "frontend",
+          "traces": [
+            "FR-5"
+          ],
+          "foundationFor": [
+            "dir-bloom"
+          ],
+          "files_scope": [
+            "packages/timelapse/src/core/scene.ts",
+            "packages/timelapse/src/core/renderer.ts",
+            "packages/timelapse/src/core/mount.ts",
+            "packages/timelapse/src/__tests__/scene.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/scene.test.ts",
+            "npm run typecheck:timelapse"
+          ],
+          "expected_outputs": [
+            "scene.test.ts passes including 'Scene tints and edges'",
+            "typecheck:timelapse exits 0"
+          ],
+          "parallelSafeReason": "It touches only scene.ts, renderer.ts, mount.ts and scene.test.ts; every other item that touches those files is ordered after it by blocks edges, so it never shares a slot with them."
+        },
+        "narrative": {
+          "Action": "PRD WI-2 (D31, D32). In scene.ts keep fileKey per file slot and per-directory key counts updated incrementally by recolor/removeFile (mount.ts stepTo calls scene.removeFile before layout.removeFile), dirty-set own-tint recompute (most frequent non-null key, ties smallest key) and a post-order inheritance pass (child with largest subtree radius); fallback theme.edge. edges(pxToWorld) emits 6 vertices per edge (1.75 CSS px wide, parent end parent tint, child end child tint, alpha 0.7); renderer.ts draws edges with gl.TRIANGLES. mount.ts draw() calls scene.refreshTints(colorBy) and passes 1/camera.scale. Tests in scene.test.ts."
+        },
+        "items": [
+          {
+            "id": "edge-tints.ac1",
+            "title": "After forward playback with adds, recolors and deletes (including a directory that empties and a new directory that reuses its slot), every alive directory's incremental tint equals the tint a fresh Scene computes with recolorAll on the same state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "edge-tints.ac2",
+            "title": "A directory holding 3 .ts files and 1 .md file returns the .ts extension color; a directory with only subdirectories inherits its largest-radius child's tint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "edge-tints.ac3",
+            "title": "edges(1).count returns 6 x (directoryCount - 1), and the renderer draws the edge batch with gl.TRIANGLES",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "edge-tints.ac4",
+            "title": "recolorAll('author') changes directory tints to author colors, and a directory with no tinted files below it falls back to theme.edge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dir-bloom",
+        "title": "Persistent per-directory bloom sprites under a sprite-fill budget",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:25:03Z",
+        "metadata": {
+          "issueLabel": "pan-6688",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "medium",
+          "kind": "frontend",
+          "traces": [
+            "FR-6",
+            "NFR-1",
+            "NFR-4"
+          ],
+          "files_scope": [
+            "packages/timelapse/src/core/scene.ts",
+            "packages/timelapse/src/core/renderer.ts",
+            "packages/timelapse/src/core/mount.ts",
+            "packages/timelapse/src/__tests__/scene.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/scene.test.ts",
+            "npm run typecheck:timelapse"
+          ],
+          "expected_outputs": [
+            "scene.test.ts passes including the bloom budget test",
+            "typecheck:timelapse exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 (D33). renderer.ts: PointBatch gains falloff 'solid'|'glow'|'bloom', uniform uMode replaces uGlow with the (1-d^2)^2 bloom falloff, Frame gains bloom drawn first after clear, uPxRange.y clamped to ALIASED_POINT_SIZE_RANGE max / dpr. scene.ts: bloom({scale,dpr}) one sprite per alive non-root directory with layout.discRadius(slot) > NODE_RADIUS, tint mixed 45% to white, alpha 0.16, CSS px clamp(2*discRadius*2.2*scale,16,128), uniformly shrunk so sum(px^2) <= 1,500,000 CSS px^2, world size px/scale with minPx 1 maxPx 128. Bloom stays on under reduced motion. mount.ts passes it."
+        },
+        "items": [
+          {
+            "id": "dir-bloom.ac1",
+            "title": "For any camera scale and dpr, bloom() returns sprites whose sum of (size x scale)^2 in CSS px^2 stays at or under BLOOM_FILL_BUDGET (1,500,000)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dir-bloom.ac2",
+            "title": "bloom() returns no sprite for the root or for directories whose discRadius equals NODE_RADIUS (no own files), and returns each sprite's color as the directory tint mixed 45% toward white",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dir-bloom.ac3",
+            "title": "The renderer renders the bloom batch before the edges with the bloom falloff mode, and applies the ALIASED_POINT_SIZE_RANGE maximum as the point size cap",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "recent-glow",
+        "title": "Recent-change glow on the playback clock: 2.5 s fade, frozen while paused, deterministic on seek",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:25:03Z",
+        "metadata": {
+          "issueLabel": "pan-6688",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "medium",
+          "kind": "frontend",
+          "traces": [
+            "FR-7",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "files_scope": [
+            "packages/timelapse/src/core/scene.ts",
+            "packages/timelapse/src/core/mount.ts",
+            "packages/timelapse/src/__tests__/scene.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/scene.test.ts",
+            "npm run typecheck:timelapse"
+          ],
+          "expected_outputs": [
+            "scene.test.ts passes including the glow clock tests",
+            "typecheck:timelapse exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 (D34, supersedes PAN-6668 D16). scene.ts: replace GLOW_SECONDS with GLOW_MS=2500 and MAX_GLOW=2000; touch(path, clockMs); resetRecent(t, secondsPerDay, clockMs) seeds touchedAt from history age; glow(clockMs, enabled, view) newest-first capped, FILE_SIZE*6 clamped 8-24 px, color mixed 35% to white, alpha 0.9*(1-age/GLOW_MS). mount.ts: playClockMs += dt*speed only while playing; pass it to touch, resetRecent (seek and appendEvents rebuild) and glow."
+        },
+        "items": [
+          {
+            "id": "recent-glow.ac1",
+            "title": "Given resetRecent(t, 0.3, 0)+glow(0) and resetRecent(t, 0.3, 123456)+glow(123456), then both return glow alphas equal within 1e-6 (the seek seed is independent of the clock)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recent-glow.ac2",
+            "title": "A file touched at clock 0 returns alpha 0.9 at clock 0, about 0.45 at clock 1250 and no sprite at clock 2500; repeated glow() calls at the same clock return identical alphas",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recent-glow.ac3",
+            "title": "More than 2,000 touched files produce exactly 2,000 glow sprites (the newest), and enabled=false produces 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dir-labels",
+        "title": "Directory basename labels with greedy overlap hiding and stable placement",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:25:03Z",
+        "metadata": {
+          "issueLabel": "pan-6688",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "medium",
+          "kind": "frontend",
+          "traces": [
+            "FR-8",
+            "FR-11"
+          ],
+          "files_scope": [
+            "packages/timelapse/src/core/labels.ts",
+            "packages/timelapse/src/__tests__/labels.test.ts",
+            "packages/timelapse/src/core/mount.ts",
+            "packages/timelapse/src/core/context.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/labels.test.ts",
+            "npm run typecheck:timelapse"
+          ],
+          "expected_outputs": [
+            "labels.test.ts passes",
+            "typecheck:timelapse exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 (D35, D37). New labels.ts: pure placeLabels(candidates, previous, measure, stage) (candidates radiusPx>=28, previous-placed first then radius desc then path, cap 24, rect at node+(6,-7) 14 px tall inflated 3 px, reject overlap or off-stage) and attachLabels(ctx) drawing on its own canvas.tl-labels after the WebGL canvas (600 12px theme font, background stroke 3, text fill 0.9), re-placing on seek/resize/state/camera change >10% else every 500 ms by ctx.now(), positions every frame. context.ts: PlayerContext.now(). mount.ts: ctx.now() from the frame timestamp, attachLabels in detachers, debug labels()."
+        },
+        "items": [
+          {
+            "id": "dir-labels.ac1",
+            "title": "placeLabels returns at most 24 labels ranked by on-screen radius, and never returns a candidate with radiusPx under 28",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dir-labels.ac2",
+            "title": "Given two overlapping candidates, placeLabels returns the larger one, except that a label placed in the previous placement wins over a larger new overlapping candidate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dir-labels.ac3",
+            "title": "placeLabels rejects a label whose rect would leave the stage",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dir-labels.ac4",
+            "title": "With debug: true, window.__tlDebug.labels() returns the label texts drawn in the last frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "caption-stack",
+        "title": "Milestone captions stacked bottom center with 4 s life, and the month label in the video's mono accent style",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:25:03Z",
+        "metadata": {
+          "issueLabel": "pan-6688",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "medium",
+          "kind": "frontend",
+          "traces": [
+            "FR-9",
+            "FR-11",
+            "NFR-5"
+          ],
+          "files_scope": [
+            "packages/timelapse/src/core/caption-stack.ts",
+            "packages/timelapse/src/__tests__/caption-stack.test.ts",
+            "packages/timelapse/src/core/mount.ts",
+            "packages/timelapse/src/core/dom.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/caption-stack.test.ts",
+            "npm run typecheck:timelapse",
+            "wc -l packages/timelapse/src/core/mount.ts"
+          ],
+          "expected_outputs": [
+            "caption-stack.test.ts passes",
+            "typecheck:timelapse exits 0",
+            "mount.ts is under 600 lines"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 (D36, supersedes PAN-6668 D15 position). New caption-stack.ts: pure pushCaptions (newest 4) and captionView (newest opacity 1, older 0.6, linear fade over last 500 ms of 4000 ms, no fade under reduced motion) and attachCaptionStack(ctx) tracking lastT on frame events, clearing on seek, requesting frames while visible, rendering div.tl-caption-line children. mount.ts: delete all caption code and the milestonesCrossed import; add attachCaptionStack and debug captions(). dom.ts: stack CSS (bottom:14px centered; bottom:44px under 480 px), month label mono font, accent color, weight 400, opacity .85."
+        },
+        "items": [
+          {
+            "id": "caption-stack.ac1",
+            "title": "pushCaptions keeps only the newest 4 lines, and captionView returns opacity 1 for the newest line and 0.6 for older lines during the first 3.5 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "caption-stack.ac2",
+            "title": "captionView returns a line's opacity falling linearly to 0 between 3.5 s and 4 s and drops it at 4 s; with reducedMotion it returns the base opacity until 4 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "caption-stack.ac3",
+            "title": "mount.ts no longer contains CAPTION_MS, updateCaption or milestonesCrossed, and stays under 600 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "caption-stack.ac4",
+            "title": "The .tl-caption container renders bottom center and .tl-month uses var(--tl-mono-font-family) and var(--tl-accent)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "visual-e2e",
+        "title": "frameCounts debug hook and fixture e2e checks for bloom, quad edges, labels, captions and reduced motion",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:25:03Z",
+        "metadata": {
+          "issueLabel": "pan-6688",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "test",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "FR-9",
+            "FR-11",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "files_scope": [
+            "tests/e2e/timelapse-mount.spec.ts",
+            "packages/timelapse/src/core/mount.ts"
+          ],
+          "verify_commands": [
+            "npm run build:timelapse && npx vitest run --configLoader runner tests/e2e/timelapse-mount.spec.ts",
+            "npm run build:timelapse && npx vitest run --configLoader runner tests/e2e/timelapse-rail.spec.ts tests/e2e/timelapse-overlays.spec.ts tests/e2e/timelapse-controls.spec.ts"
+          ],
+          "expected_outputs": [
+            "timelapse-mount.spec.ts passes including the 3 new tests and the unedited determinism test",
+            "rail, overlays and controls specs pass unedited"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. mount.ts draw() stores lastCounts {bloom, glow, edgeVertices, files, dirs}; debug frameCounts() returns them. Add three tests to tests/e2e/timelapse-mount.spec.ts (bloom/quad edges/labels after a 60% seek; captions stack while playing across the first milestone and clear on seek; reduced motion draws no glow but keeps bloom). The existing seek-determinism test stays unedited and passes."
+        },
+        "items": [
+          {
+            "id": "visual-e2e.ac1",
+            "title": "Given a 60% seek on the fixture, frameCounts().bloom > 0, frameCounts().edgeVertices equals 6 x (frameCounts().dirs - 1) and labels().length > 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "visual-e2e.ac2",
+            "title": "Given playback across the first fixture milestone, captions().length becomes at least 1, and a later seek returns captions().length 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "visual-e2e.ac3",
+            "title": "Given prefers-reduced-motion, then frameCounts() returns glow 0 and bloom above 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "visual-e2e.ac4",
+            "title": "The existing 'seek(t) draws the same frame whatever came before' test passes with its assertions unedited",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "report-stage",
+        "title": "Report live stage in the video's 4:3 shape and navy background, with zoom help text",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:25:03Z",
+        "metadata": {
+          "issueLabel": "pan-6688",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "frontend",
+          "traces": [
+            "FR-10"
+          ],
+          "files_scope": [
+            "docs/token-spend-report/index.html"
+          ],
+          "verify_commands": [
+            "grep -n 'aspect-ratio:4/3' docs/token-spend-report/index.html",
+            "grep -n \"#0e1628\" docs/token-spend-report/index.html",
+            "grep -n 'live-timelapse-help' docs/token-spend-report/index.html"
+          ],
+          "expected_outputs": [
+            "the stage rule has aspect-ratio:4/3",
+            "the mount theme background is #0e1628",
+            "the help paragraph exists"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 (D40). docs/token-spend-report/index.html: .live-timelapse-stage width min(100%, calc((100vh - 160px) * 4 / 3)), aspect-ratio 4/3, min-height 0, margin 0 auto (mobile rule keeps auto aspect 520 px and gains width:100%); mount theme background '#0e1628'; add p#live-timelapse-help 'Ctrl or ⌘ + scroll to zoom. Click the timelapse to zoom with the wheel alone.' unhidden after mount."
+        },
+        "items": [
+          {
+            "id": "report-stage.ac1",
+            "title": "The .live-timelapse-stage rule applies aspect-ratio 4/3 with width min(100%, calc((100vh - 160px) * 4 / 3)) on desktop and keeps the 520 px rule under 768 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-stage.ac2",
+            "title": "The mount call passes theme background '#0e1628', so the live stage renders the video's navy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-stage.ac3",
+            "title": "After mount, #live-timelapse-help renders the text 'Ctrl or ⌘ + scroll to zoom. Click the timelapse to zoom with the wheel alone.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "player-rebuild",
+        "title": "Rebuild the committed report player bundle at data.json's own ref",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:25:03Z",
+        "metadata": {
+          "issueLabel": "pan-6688",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "trivial",
+          "kind": "infra",
+          "traces": [
+            "NFR-6"
+          ],
+          "files_scope": [
+            "docs/token-spend-report/timelapse/player.js"
+          ],
+          "verify_commands": [
+            "node scripts/token-report/build-timelapse.mjs --ref \"$(node -p \"require('./docs/token-spend-report/timelapse/data.json').meta.ref\")\"",
+            "git diff --quiet -- docs/token-spend-report/timelapse/data.json",
+            "wc -c docs/token-spend-report/timelapse/player.js"
+          ],
+          "expected_outputs": [
+            "build-timelapse.mjs exits 0",
+            "data.json shows no diff",
+            "player.js is under 150000 bytes"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Run node scripts/token-report/build-timelapse.mjs --ref \"$(node -p \"require('./docs/token-spend-report/timelapse/data.json').meta.ref\")\" (the ref is read from data.json at run time, so a refreshed snapshot after pan sync-main still matches); commit only docs/token-spend-report/timelapse/player.js. data.json must be byte-identical. Rerun whenever a later item (uat-evidence tuning) changes packages/timelapse/src/core/."
+        },
+        "items": [
+          {
+            "id": "player-rebuild.ac1",
+            "title": "build-timelapse.mjs at data.json's own meta.ref exits 0 and leaves data.json byte-identical (git diff --quiet exits 0)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "player-rebuild.ac2",
+            "title": "The committed player.js is under 150,000 bytes and contains the new wheel policy (it defines the string 'scroll to zoom')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "report-wheel-e2e",
+        "title": "Report e2e: plain wheel scrolls the page, Ctrl+wheel or wheel after a click zooms, hint and help text show",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:25:03Z",
+        "metadata": {
+          "issueLabel": "pan-6688",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "test",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-10"
+          ],
+          "files_scope": [
+            "tests/e2e/token-report-timelapse.spec.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run --configLoader runner tests/e2e/token-report-timelapse.spec.ts"
+          ],
+          "expected_outputs": [
+            "token-report-timelapse.spec.ts passes including the new wheel test"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Add one test to tests/e2e/token-report-timelapse.spec.ts at 1280x720 against the committed report: plain wheel up over the canvas decreases scrollY with unchanged data-camera-scale and a visible .tl-hint; Control+wheel changes the scale with unchanged scrollY; after a canvas click a plain wheel changes the scale; #live-timelapse-help is visible."
+        },
+        "items": [
+          {
+            "id": "report-wheel-e2e.ac1",
+            "title": "Given the report's live view with the pointer over the canvas, when a plain wheel scrolls up, then window.scrollY decreases, data-camera-scale stays unchanged and .tl-hint is visible",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-wheel-e2e.ac2",
+            "title": "When Control is held during the wheel (after re-hovering the canvas), then data-camera-scale changes and window.scrollY stays unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-wheel-e2e.ac3",
+            "title": "Given a click on the canvas, when a plain wheel fires, then data-camera-scale changes, and #live-timelapse-help shows the zoom help text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uat-evidence",
+        "title": "Compare script, side-by-side evidence at 10/50/95% and a caption shot, and the 55 fps run",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:25:03Z",
+        "metadata": {
+          "issueLabel": "pan-6688",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "complex",
+          "kind": "test",
+          "traces": [
+            "FR-12",
+            "NFR-1"
+          ],
+          "files_scope": [
+            "scripts/token-report/compare-timelapse.mjs",
+            "packages/timelapse/src/core/scene.ts",
+            "packages/timelapse/src/core/labels.ts",
+            "docs/token-spend-report/timelapse/player.js",
+            ".pan/uat/pan-6688/README.md",
+            ".pan/uat/pan-6688/fps.json",
+            ".pan/uat/pan-6688/compare.json",
+            ".pan/uat/pan-6688/compare-*.png"
+          ],
+          "verify_commands": [
+            "node scripts/token-report/compare-timelapse.mjs --out .pan/uat/pan-6688",
+            "node scripts/token-report/measure-timelapse-fps.mjs --out .pan/uat/pan-6688/fps.json",
+            "npx vitest run --configLoader runner tests/e2e/token-report-timelapse.spec.ts",
+            "npm run build:timelapse && npx vitest run --configLoader runner tests/e2e/timelapse-mount.spec.ts"
+          ],
+          "expected_outputs": [
+            "compare.json with three points and a caption entry, and four compare-*.png files",
+            "fps.json with fps >= 55 and exit code 0",
+            "token-report-timelapse.spec.ts and timelapse-mount.spec.ts pass after any tuning rebuild"
+          ],
+          "parallelSafeReason": "It runs last: blocks edges from player-rebuild and report-stage order it after every item that writes the files its tuning checkpoint may touch."
+        },
+        "narrative": {
+          "Action": "PRD WI-11 (D41, D42). New scripts/token-report/compare-timelapse.mjs (--out default .pan/uat/pan-6688): matching dates from the video's own month-label change points (crop 300:60:724:700 at 20 fps; 11 changes = Feb-Dec starts; linear interpolation between month starts; dates within 2 days of a month boundary move 3 days later; --video-seconds override; exit 1 when calibration fails), ffmpeg frame extraction, live .tl-stage screenshots, hstack composites compare-10/50/95.png and compare-caption.png (Merge train milestone), ink fractions (threshold 24 vs #0e1628), frameCounts, labels and tree box fractions into compare.json; exits 2 without ffmpeg/ffprobe. Run it and measure-timelapse-fps.mjs --out .pan/uat/pan-6688/fps.json. Checkpoint: tune BLOOM_ALPHA/BLOOM_SPREAD for ink and BLOOM_FILL_BUDGET/MAX_GLOW/label redraws for fps, rebuilding player.js after each change; if no setting meets both bars, pan ask with the table. Write .pan/uat/pan-6688/README.md."
+        },
+        "items": [
+          {
+            "id": "uat-evidence.ac1",
+            "title": "compare-timelapse.mjs writes compare-10.png, compare-50.png, compare-95.png, compare-caption.png and compare.json under .pan/uat/pan-6688, and exits 2 with 'compare-timelapse needs ffmpeg and ffprobe on PATH' when ffmpeg is missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-evidence.ac2",
+            "title": "compare.json records at each of 10/50/95%: ink.live >= 0.10, ink.live >= 0.5 x ink.video, labels > 0, bloom > 0 and max(treeBoxFrac) >= 0.85",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-evidence.ac3",
+            "title": "compare-caption.png shows at least one caption line bottom center in the live half, and each composite shows the same month name in both halves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-evidence.ac4",
+            "title": "measure-timelapse-fps.mjs on the committed rebuilt player.js writes .pan/uat/pan-6688/fps.json with fps >= 55 and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-evidence.ac5",
+            "title": ".pan/uat/pan-6688/README.md records the fps result, the ink table, the final bloom and glow constants and the D30 touch checkpoint outcome",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the wheel policy, the new look and the compare script",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:25:03Z",
+        "metadata": {
+          "issueLabel": "pan-6688",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "docs",
+          "traces": [
+            "FR-13"
+          ],
+          "files_scope": [
+            "packages/timelapse/README.md",
+            "sync-sources/dev-skills/token-spend-report/SKILL.md",
+            "changelog.d/pan-6688.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "verify_commands": [
+            "grep -n 'wheelZoom' packages/timelapse/README.md",
+            "grep -n 'compare-timelapse.mjs' sync-sources/dev-skills/token-spend-report/SKILL.md",
+            "test -f changelog.d/pan-6688.md"
+          ],
+          "expected_outputs": [
+            "README has a wheelZoom row",
+            "SKILL.md names compare-timelapse.mjs",
+            "changelog.d/pan-6688.md exists"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. packages/timelapse/README.md: wheelZoom options row, Keyboard and pointer paragraph (pinch or Ctrl/⌘ + wheel; wheel alone after a click), intro sentence on glow, tinted edges, labels and bottom captions, theme edge row as the no-tint fallback, debug row listing frameCounts, labels and captions. SKILL.md: compare-timelapse.mjs line and rebuild at data.json meta.ref. changelog.d/pan-6688.md '#### Improved' entry. .overdeck/context/codebase/architecture.md packages/timelapse row: labels.ts, caption-stack.ts and the wheelZoom rule (last-verified line unchanged)."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "packages/timelapse/README.md contains a wheelZoom options row stating that 'modifier' (default) zooms only with Ctrl/⌘ held or after the player is clicked or focused, and that 'always' zooms on every wheel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "The README Keyboard and pointer section contains the sentence that a plain wheel scrolls the page until the player is clicked, and its debug row lists frameCounts, labels and captions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6688.md contains an '#### Improved' entry that links #6688 and states that scrolling over the live timelapse scrolls the page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "SKILL.md contains the command node scripts/token-report/compare-timelapse.mjs, and the architecture.md timelapse row contains labels.ts and caption-stack.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "edge-tints",
+        "to": "dir-bloom",
+        "type": "blocks"
+      },
+      {
+        "from": "dir-bloom",
+        "to": "recent-glow",
+        "type": "blocks"
+      },
+      {
+        "from": "recent-glow",
+        "to": "dir-labels",
+        "type": "blocks"
+      },
+      {
+        "from": "wheel-gate",
+        "to": "dir-labels",
+        "type": "blocks"
+      },
+      {
+        "from": "dir-labels",
+        "to": "caption-stack",
+        "type": "blocks"
+      },
+      {
+        "from": "wheel-gate",
+        "to": "caption-stack",
+        "type": "blocks"
+      },
+      {
+        "from": "caption-stack",
+        "to": "visual-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "visual-e2e",
+        "to": "player-rebuild",
+        "type": "blocks"
+      },
+      {
+        "from": "player-rebuild",
+        "to": "report-wheel-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "report-stage",
+        "to": "report-wheel-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "player-rebuild",
+        "to": "uat-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "report-stage",
+        "to": "uat-evidence",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
