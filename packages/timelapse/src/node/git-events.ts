@@ -19,6 +19,12 @@ export interface ReadGitEventsOptions {
   repo: string;
   /** Any revision git accepts; default HEAD. It is resolved to a full commit sha first. */
   ref?: string;
+  /**
+   * Exclusive base revision: when set, only commits after it are read (the
+   * log range `<from>..<ref>`). It is resolved like `ref`; `refSha` and
+   * `refDate` stay those of `ref`.
+   */
+  from?: string;
   /** Glob patterns (see globs.ts) for paths to drop; default DEFAULT_EXCLUDES. */
   excludes?: readonly string[];
   /** Maps a git author name to the name written into events. */
@@ -143,14 +149,15 @@ function parseRecord(record: string, context: ParseContext): void {
 }
 
 export async function readGitEvents(options: ReadGitEventsOptions): Promise<GitEventsResult> {
-  const { repo, ref = 'HEAD', excludes = DEFAULT_EXCLUDES, authorMap = {} } = options;
+  const { repo, ref = 'HEAD', from, excludes = DEFAULT_EXCLUDES, authorMap = {} } = options;
   const { sha, date } = await resolveRef(repo, ref);
+  const revision = from === undefined ? sha : `${(await resolveRef(repo, from)).sha}..${sha}`;
   const context: ParseContext = { excludes: compileGlobs(excludes), authorMap, events: [] };
 
   let pending = '';
   await runGit(
     repo,
-    ['-c', 'core.quotePath=false', 'log', '--root', '--reverse', '--first-parent', '-m', '-z', '-M', '--name-status', LOG_FORMAT, sha],
+    ['-c', 'core.quotePath=false', 'log', '--root', '--reverse', '--first-parent', '-m', '-z', '-M', '--name-status', LOG_FORMAT, revision],
     (chunk) => {
       pending += chunk;
       const records = pending.split(RECORD_SEPARATOR);

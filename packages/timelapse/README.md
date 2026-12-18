@@ -61,6 +61,8 @@ History follows the first-parent chain (`git log --first-parent -m`), so replayi
 
 From a bundler, import it instead: `import { mount } from '@overdeck/timelapse';`. The Node builder is `@overdeck/timelapse/node` (`buildTimelapseData`, `serializeTimelapse`, `writeTimelapseFile`, `readGitEvents`, `parseCaptions`, `loadMilestones`, `renderStandalonePage`).
 
+`readGitEvents` and `buildTimelapseData` take an optional `from`, an exclusive base revision. With it they read only the commits in `<from>..<ref>`, so a host can turn the commits made since the data was built into events for `appendEvents`. `refSha` and `refDate` still describe `ref`.
+
 `mount(element, data, options)` accepts the object form or the packed form of the data (see [SCHEMA.md](SCHEMA.md)). It validates the data and throws `TimelapseDataError`, whose `errors` name each offending field, when the data is invalid. The player fills `element`, so give the element a height.
 
 ### Options
