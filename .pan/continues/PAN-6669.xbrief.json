@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6669",
   "created": "2026-12-18T22:56:58.874Z",
-  "updated": "2026-12-18T23:38:18.831Z",
+  "updated": "2026-12-18T23:38:21.004Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -146,6 +146,11 @@
     "overlays.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T23:38:18.830Z"
+    },
+    "build-service": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-18T23:38:21.004Z"
     }
   }
 }
