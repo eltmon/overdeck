@@ -1,13 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T21:21:43.382450Z · model: claude-opus-5-5 · open: 832_
+_Last sequenced: 2026-12-18T22:12:04.837640Z · model: claude-opus-5-5 · open: 830_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
-| 1 | PAN-6688 | M | low | ok |  |  | Timelapse player polish: wheel scroll trapped by the canvas, and live view far plainer than the video. Marketing page, in pipeline. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
@@ -19,7 +18,6 @@ _Last sequenced: 2026-12-18T21:21:43.382450Z · model: claude-opus-5-5 · open: 
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
-| 12 | PAN-6341 | S | high | ok |  |  | Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round. |
 | 12 | PAN-6344 | M | high | ok |  |  | No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen the route gate row. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 13 | PAN-6346 | XS | high | ok |  |  | Skill ends idle loops with phase=idle but the watchdog stands down only on phase=stopping, so it re-sends /pan-flywheel every 20 min. |
@@ -848,10 +846,6 @@ New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.
 
-### PAN-6688 (rank 1)
-
-New in-pipeline issue with no prior rank, so it is pinned at rank 1 like other new in-pipeline work; on its own merit it is low-importance polish of the public spend-report player that follows the merged PAN-6668, with clear, measurable acceptance criteria.
-
 ### PAN-6133 (rank 8)
 
 Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
@@ -895,10 +889,6 @@ Rank held: parent PAN-4732 (move heavy e2e out of the default shards) closed as 
 ### PAN-5967 (rank 12)
 
 Rank kept; its dependency PAN-5964 (GitLab deleted-branch merge detection) merged, so it is now unblocked and pickable.
-
-### PAN-6341 (rank 12)
-
-New issue, ranked beside PAN-6338: four dashboard route guards and the committed hook-bundle check caught most browser-epic PRs only in CI, each costing a CI round toward the verification-stuck streak. It is a small table-driven change with clear acceptance criteria, and its hook-bundle row becomes moot once PAN-6079 removes the committed bundle.
 
 ### PAN-6344 (rank 12)
 
@@ -1160,6 +1150,14 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
 
 New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.
 
+### PAN-6210 (rank 20)
+
+New follow-up to the just-merged PAN-6196 isolation docs and Settings section. Three Major findings are real defects (a settings save that can drop sibling config values, a UI that reports merged values the launcher does not use, and a docs claim that does not hold for Codex), so it ranks with the other isolation hardening items rather than with routine CodeRabbit tails.
+
+### PAN-6258 (rank 20)
+
+New from the PAN-6231 audit, rated low by the audit itself; the substrate label sets a high floor but it ranks after the medium findings, beside PAN-6231.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1167,10 +1165,10 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T21:21:43.382450Z",
+  "generatedAt": "2026-12-18T22:12:04.837640Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 832,
+  "openCount": 830,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1196,19 +1194,6 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
       "dependsOn": [],
       "why": "PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6688",
-      "rank": 1,
-      "size": "M",
-      "importance": "low",
-      "score": 28,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Timelapse player polish: wheel scroll trapped by the canvas, and live view far plainer than the video. Marketing page, in pipeline.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1 like other new in-pipeline work; on its own merit it is low-importance polish of the public spend-report player that follows the merged PAN-6668, with clear, measurable acceptance criteria.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1352,19 +1337,6 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
       "dependsOn": [],
       "why": "Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running.",
       "rationale": "Rank kept; its dependency PAN-5964 (GitLab deleted-branch merge detection) merged, so it is now unblocked and pickable.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6341",
-      "rank": 12,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round.",
-      "rationale": "New issue, ranked beside PAN-6338: four dashboard route guards and the committed hook-bundle check caught most browser-epic PRs only in CI, each costing a CI round toward the verification-stuck streak. It is a small table-driven change with clear acceptance criteria, and its hook-bundle row becomes moot once PAN-6079 removes the committed bundle.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13057,20 +13029,6 @@ New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-6688",
-      "to": "PAN-6669",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6688",
-      "to": "PAN-6686",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
     },
     {
       "from": "PAN-6692",
