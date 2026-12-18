@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6669",
   "created": "2026-12-18T22:56:58.874Z",
-  "updated": "2026-12-18T23:19:53.847Z",
+  "updated": "2026-12-18T23:19:56.964Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,6 +80,11 @@
     "commit-meta.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T23:19:53.846Z"
+    },
+    "attribution": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-18T23:19:56.963Z"
     }
   }
 }
