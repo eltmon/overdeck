@@ -6,7 +6,7 @@
  * and wrong field types are all `bad_frame`. Each frame is rebuilt from its known keys only, so an
  * unlisted field is never stored or forwarded.
  */
-import { ACTIVITY_COUNT_MAX, CONNECT_PROTOCOL_VERSION, PUSH_SEALED_MAX_CHARS } from '../../../packages/contracts/src/connect.ts';
+import { ACTIVITY_COUNT_MAX, CONNECT_PROTOCOL_VERSION, PREFS_BOX_MAX_CHARS, PUSH_SEALED_MAX_CHARS } from '../../../packages/contracts/src/connect.ts';
 import type { ClientToDirectoryFrame, DirectoryEndpoint, IntegrationProvider, IntegrationUser, MachineToDirectoryFrame } from '../../../packages/contracts/src/connect.ts';
 import { DELEGATION_PROVIDERS } from '../../../packages/contracts/src/factory-bridge.ts';
 import type { SignalData } from '../../../packages/contracts/src/sharing.ts';
@@ -305,6 +305,8 @@ function build(obj: Obj): MachineToDirectoryFrame {
       if (retryAfterSeconds < 60 || retryAfterSeconds > 3600) fail();
       return { type, eventId: str(obj, 'eventId', 36, EVENT_ID_RE), retryAfterSeconds };
     }
+    case 'prefs-ack':
+      return { type, id: str(obj, 'id', 32, ID_HEX_RE), clientId: str(obj, 'clientId', 36, UUID_RE) };
     default:
       return fail();
   }
@@ -365,6 +367,13 @@ function buildClient(obj: Obj): ClientToDirectoryFrame {
     }
     case 'activity-unregister':
       return { type };
+    case 'prefs-store': {
+      const revision = obj['revision'];
+      if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1) fail();
+      const box = str(obj, 'box', PREFS_BOX_MAX_CHARS, BASE64_RE);
+      if (box.length < 4 || box.length % 4 !== 0) fail();
+      return { type, requestId: str(obj, 'requestId', 32, ID_HEX_RE), to: environmentIdOf(obj, 'to'), revision, box };
+    }
     default:
       return fail();
   }
