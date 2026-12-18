@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6682",
   "created": "2026-12-18T23:10:02.286Z",
-  "updated": "2026-12-18T23:36:05.444Z",
+  "updated": "2026-12-18T23:51:48.479Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,30 @@
     "aligned-window-read.ac5": {
       "status": "completed",
       "doneAt": "2026-12-18T23:36:05.444Z"
+    },
+    "cold-carry-scan": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:51:48.478Z"
+    },
+    "cold-carry-scan.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:51:48.478Z"
+    },
+    "cold-carry-scan.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:51:48.478Z"
+    },
+    "cold-carry-scan.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:51:48.478Z"
+    },
+    "cold-carry-scan.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:51:48.478Z"
+    },
+    "cold-carry-scan.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:51:48.478Z"
     }
   }
 }
