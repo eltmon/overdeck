@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6686",
   "created": "2026-12-18T22:46:45.495Z",
-  "updated": "2026-12-18T23:30:30.433Z",
+  "updated": "2026-12-18T23:32:00.233Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -94,6 +94,11 @@
     "pinch-rebase.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T23:30:30.432Z"
+    },
+    "packed-envelope": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6686",
+      "claimedAt": "2026-12-18T23:32:00.232Z"
     }
   }
 }
