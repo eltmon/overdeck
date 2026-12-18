@@ -4,17 +4,17 @@
     "created": "2026-12-18T14:28:13Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6497: Vitest worker console RPC teardown flake recurs, this time attributed to conversation-messages-read-by-id.test.ts",
-    "updated": "2026-12-18T14:39:18.912Z"
+    "updated": "2026-12-18T14:39:47.882Z"
   },
   "plan": {
     "id": "pan-6497",
     "title": "Vitest worker console RPC teardown flake recurs, this time attributed to conversation-messages-read-by-id.test.ts",
-    "status": "proposed",
+    "status": "running",
     "uid": "6c60aeda-c8fb-4618-bc3e-9c525e460b21",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T14:28:13Z",
-    "updated": "2026-12-18T14:39:18.912Z",
+    "updated": "2026-12-18T14:39:47.882Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6497",
@@ -342,5 +342,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
