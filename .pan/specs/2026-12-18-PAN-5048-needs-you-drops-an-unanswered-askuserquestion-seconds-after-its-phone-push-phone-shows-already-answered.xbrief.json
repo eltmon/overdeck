@@ -4,17 +4,17 @@
     "created": "2026-12-18T14:19:29Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5048: Needs-you drops an unanswered AskUserQuestion seconds after its phone push; phone shows 'already answered'",
-    "updated": "2026-12-18T14:21:04.994Z"
+    "updated": "2026-12-18T14:21:31.320Z"
   },
   "plan": {
     "id": "pan-5048",
     "title": "Needs-you drops an unanswered AskUserQuestion seconds after its phone push; phone shows 'already answered'",
-    "status": "proposed",
+    "status": "running",
     "uid": "6bfd53ca-c569-48a4-a8e6-581f1f1eee09",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T14:19:29Z",
-    "updated": "2026-12-18T14:21:04.994Z",
+    "updated": "2026-12-18T14:21:31.320Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5048",
@@ -378,5 +378,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }

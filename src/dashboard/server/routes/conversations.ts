@@ -189,7 +189,10 @@ function getHeader(
 export const conversationReadDependencies = {
   resolveSessionFile,
   tmuxSessionExists,
-  listSessionNames: async () => [...((await listLiveConversationSessions()) ?? [])],
+  listSessionNames: async () => {
+    const live = await listLiveConversationSessions();
+    return live === null ? null : [...live];
+  },
   shouldReportUnresolvedLiveSession,
 };
 const conversationMessageDependencies = {
