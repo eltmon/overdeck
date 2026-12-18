@@ -2,7 +2,9 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+
+import { buildHookBundles } from '../../../scripts/check-hook-bundles.mjs';
 
 import { calculateCost, getPricing } from '../../../src/lib/cost.js';
 import { openDatabase } from '../../../src/lib/database/driver.js';
@@ -10,8 +12,8 @@ import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../src/lib/ove
 import { openOverdeckDatabaseForInsert } from '../../../src/lib/overdeck/insert-only-db.js';
 
 /**
- * PAN-5879 / PAN-5104: run the COMMITTED cost hook bundle the way `pan sync`
- * deploys it — copied to `$OVERDECK_HOME/bin/`, with no repo or node_modules
+ * PAN-5879 / PAN-5104: run the BUILT cost hook bundle the way pan sync
+ * deploys it (PAN-6079: built here into a temp dir, never read from a commit) — copied to `$OVERDECK_HOME/bin/`, with no repo or node_modules
  * beside it — against a scratch overdeck.db shaped like a real one after the
  * PAN-3917 cut (init migration applied, pipeline-mirror tables such as
  * `agents` dropped by the dashboard boot step).
@@ -26,7 +28,19 @@ import { openOverdeckDatabaseForInsert } from '../../../src/lib/overdeck/insert-
  */
 
 const REPO = new URL('../../../', import.meta.url).pathname;
-const BUNDLE = join(REPO, 'sync-sources', 'hooks', 'record-cost-event.js');
+let buildDir = '';
+let BUNDLE = '';
+
+beforeAll(() => {
+  buildDir = mkdtempSync(join(tmpdir(), 'cost-hook-build-'));
+  const build = buildHookBundles(buildDir);
+  if (!build.ok) throw new Error(`tsdown failed:\n${build.output}`);
+  BUNDLE = join(buildDir, 'record-cost-event.js');
+}, 120_000);
+
+afterAll(() => {
+  if (buildDir) rmSync(buildDir, { recursive: true, force: true });
+});
 const INIT_MIGRATION = join(REPO, 'drizzle', 'overdeck', '0000_overdeck_init.sql');
 /** What `dropPipelineStateMirrorTables` (src/lib/overdeck/infra.ts) removes at dashboard boot. */
 const DROPPED_AT_BOOT = ['review_run_agents', 'review_runs', 'agents', 'issue_policy', 'status_history', 'review_status'];
@@ -114,7 +128,7 @@ function assistant(requestId: string, model: string, input: number, output: numb
 }
 
 // Each case spawns Node on a ~58k-line bundle or opens the shared door; under a loaded host that exceeds the 5 s default.
-describe('committed record-cost-event.js bundle', { timeout: 30_000 }, () => {
+describe('built record-cost-event.js bundle', { timeout: 30_000 }, () => {
   it('records a Claude Code cost event in cost_events at Fable 5.2 pricing', () => {
     const { home, overdeckHome, dbPath, deployed } = scratchHome();
     seedDatabase(dbPath);
