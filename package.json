@@ -174,6 +174,7 @@
     "test:unit": "vitest run --configLoader runner tests/unit",
     "test:integration": "vitest run --configLoader runner tests/integration",
     "test:e2e": "vitest run --configLoader runner tests/e2e",
+    "test:e2e:browser": "VITEST_INCLUDE_SLOW=1 vitest run --configLoader runner tests/e2e/browser/ --maxWorkers=1",
     "test:drizzle-smoke": "tsc --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --strict --esModuleInterop --skipLibCheck scripts/drizzle-node-sqlite-smoke.ts && node --import tsx scripts/drizzle-node-sqlite-smoke.ts",
     "test:overdeck-db": "vitest run --configLoader runner tests/unit/scripts/create-overdeck-db.test.ts",
     "db:overdeck:init": "node --import tsx scripts/create-overdeck-db-cli.ts",
