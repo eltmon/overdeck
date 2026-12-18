@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6670",
   "created": "2026-12-18T16:11:52.875Z",
-  "updated": "2026-12-18T16:19:16.790Z",
+  "updated": "2026-12-18T16:19:27.192Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "composer-resize-frame.ac5": {
       "status": "completed",
       "doneAt": "2026-12-18T16:19:16.790Z"
+    },
+    "conversation-view-wiring": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6670",
+      "claimedAt": "2026-12-18T16:19:27.192Z"
     }
   }
 }
