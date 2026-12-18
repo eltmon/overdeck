@@ -66,7 +66,7 @@ about &#36;54k) was deliberately not imported.
 | **GitHub Actions CI Cost** | CI runs and their standard-rate equivalent |
 | **Codebase Evolution** | File growth, commits by month, and lines of code |
 | **Cost-Saving Features** | What Overdeck built to spend less |
-| **Codebase Timelapse** | Gource visualization of the git history |
+| **Codebase Timelapse** | The Gource video of the git history, and an interactive player to play, scrub and zoom through it |
 
 ## Beyond Cost: the Metrics Page
 
@@ -84,7 +84,8 @@ The report is regenerated with the `/token-spend-report` developer skill. To upd
 2. It runs `pan cost backfill` as a dry run, then `pan cost backfill --write` when the summary looks sane
 3. It aggregates `~/.overdeck/costs/events.jsonl` only, sorted by timestamp
 4. It updates `docs/token-spend-report/index.html`, keeping the coverage banner and the note that the pre-rebrand era was not imported
-5. It regenerates the videos only when you ask
+5. It rebuilds the interactive timelapse data with `node scripts/token-report/build-timelapse.mjs --ref origin/main`, which writes `docs/token-spend-report/timelapse/data.json` and `player.js`
+6. It regenerates the videos only when you ask
 
 You don't publish the report by hand. After the change merges to `main`, the GitHub Pages workflow publishes it.
 
@@ -107,4 +108,5 @@ The workflow runs on pushes to `main` that change `docs/token-spend-report/` or 
 - **Git commits counted:** 21,741
 - **Total tracked calls:** 1,772,772
 - **Total spend:** &#36;165,114
-- **Codebase timelapse through:** 2026-12-05
+- **Codebase timelapse through:** 2026-12-05 (video)
+- **Interactive timelapse data through:** 2026-12-18 (`origin/main` at `749b17972ab2`)
