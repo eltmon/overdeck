@@ -1400,7 +1400,17 @@ registry corrupt, exactly like an incomplete `machine` record (H-1).
   parsed `PhoneNotificationPreferences` under the credential's `clientId` in
   `<OVERDECK_HOME>/push/phone-preferences.json` (mode 0600, keyed by
   `clientId` rather than the token record so a re-pair keeps it); a body that
-  fails to parse answers 400 without touching the store.
+  fails to parse answers 400 without touching the store. The body may also carry
+  an optional integer `revision` (PAN-5022): the store then keeps it, with the
+  credential's `tokenId`, in the file's `sources` map, and skips (still answering
+  `{ ok: true }`) a later write from the same token whose revision is at or below
+  the stored one. A write without `revision` stores and clears the source.
+  A phone can also relay its preferences through the overdeck.ai directory
+  (`prefs-event`, `src/lib/push/phone-prefs-relay.ts`). A relayed box is accepted
+  only when it opens with the `phoneKey` of an active phone record of the frame's
+  `clientId` that holds scope `tell`, and its plaintext names that `clientId` and
+  this machine. The box carries no bearer token: opening it proves the same link
+  key the link channel's handshake proves.
 - **Revocation.** Revoking a phone record (by the operator, by
   `DELETE /api/phones/self`, or by another process) closes its `/ws/rpc`
   sockets with 4401 and destroys every channel bound to its `phoneKey` within
