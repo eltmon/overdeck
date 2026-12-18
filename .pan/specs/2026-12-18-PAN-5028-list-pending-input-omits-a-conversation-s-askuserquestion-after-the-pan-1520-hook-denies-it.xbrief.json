@@ -1,0 +1,204 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T18:12:22Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5028: list_pending_input omits a conversation's AskUserQuestion after the PAN-1520 hook denies it",
+    "updated": "2026-12-18T18:15:00.747Z"
+  },
+  "plan": {
+    "id": "pan-5028",
+    "title": "list_pending_input omits a conversation's AskUserQuestion after the PAN-1520 hook denies it",
+    "status": "proposed",
+    "uid": "ee1d3022-50cc-4787-aab6-7ab286e57e63",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T18:12:22Z",
+    "updated": "2026-12-18T18:15:00.747Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5028",
+        "label": "PAN-5028",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6440",
+        "label": "PAN-6440 (the fix)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6682",
+        "label": "PAN-6682 (512 KB tail follow-up)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "needs-you",
+      "mcp",
+      "list_pending_input",
+      "regression-test"
+    ],
+    "narratives": {
+      "Problem": "On 2026-11-04 list_pending_input never listed conversation questions: pendingConversations() in src/dashboard/server/services/needs-you-feed.ts kept a feed read only when read.status === 200, but getConversationsPendingInputFeed() returns successes without a status, so GET /api/needs-you always had conversations: []. PAN-6440 (commit 5682d0e0e56, 2026-12-12) fixed the check, and a live probe on 2026-12-18 shows a hook-denied question listed. No test runs the real feed result through pendingConversations() and localNeedsYou(), so the same shape mismatch could return unnoticed.",
+      "Proposal": "Add one seam test (src/dashboard/server/services/__tests__/needs-you-hook-denied-seam.test.ts) that runs a real hook-denied transcript through the real getConversationsPendingInputFeed(), buildNeedsYou(), localNeedsYou() and list_pending_input tool, mocking only the database, terminal backend and pane reads. Add one sentence to configuration/mcp.mdx saying a running conversation's denied question stays listed until the operator replies. No production code changes.",
+      "NonGoals": "- Changing getConversationsPendingInputFeed, buildNeedsYou, localNeedsYou, scanPendingInputs or list_pending_input behavior (any production src/ change)\n- The 512 KB transcript tail in scanPendingInputs (filed as PAN-6682)\n- A changelog.d entry (changelog.mdx already announces the PAN-6440 fix: 'Needs-You counts conversations again')\n- Linked-machine conversation rows from /api/fleet/needs-you"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Treat the bug as already fixed by PAN-6440 and plan a regression guard instead of a code fix",
+        "rationale": "The 2026-11-04 code had `read.status === 200` against a status-less success result; PAN-6440 changed it to `read.status === undefined`, and a live list_pending_input call on 2026-12-18 listed a freshly hook-denied question."
+      },
+      {
+        "summary": "Test at the seam (real feed -> buildNeedsYou -> localNeedsYou -> list_pending_input) rather than another unit test",
+        "rationale": "The bug was a shape disagreement between two functions whose existing tests each mock the other side; only a chained test catches the next disagreement."
+      },
+      {
+        "summary": "Skip a changelog.d entry; add one sentence to configuration/mcp.mdx",
+        "rationale": "changelog.mdx line ~145 already announces the user-visible fix under #6440; the docs sentence states the denied-question behavior bots rely on, which the tool row did not say."
+      },
+      {
+        "summary": "Keep the 512 KB scan-window risk out of scope and file it as PAN-6682",
+        "rationale": "It did not cause this report (the repro transcript was 433 KB and read whole) and needs its own design decision on read cost."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-5028-list-pending-input-omits-a-conversation-s-askuserquestion-after-the-pan-1520-hook-denies-it.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "seam-test",
+        "title": "Seam test: hook-denied transcript reaches GET /api/needs-you and list_pending_input",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T18:12:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-5028",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/__tests__/needs-you-hook-denied-seam.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/needs-you-hook-denied-seam.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "needs-you-hook-denied-seam.test.ts passes 3 tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/server/services/__tests__/needs-you-hook-denied-seam.test.ts exactly as PRD work item W-1 (.pan/drafts/PAN-5028.md) describes. Mock only conversations.js (listConversations), conversation-kickoff-store.js, conversation-delivery.js, conversation-pane-choice.js, conversation-permission.js (copy the mocks of src/lib/overdeck/__tests__/conversation-pending-feed-hook-denied.test.ts with paths prefixed '../../../../lib/overdeck/'), routes/conversations.js (conversationReadDependencies with resolveSessionFile -> the fixture path and listSessionNames -> ['conv-5028']) and agent-snapshots-access.js (readAgentSnapshots -> []). Do NOT mock conversation-reads.js, needs-you-feed.js, routes/needs-you.js or tools-approve.js. Write the six-record hook-denied fixture from the PRD to a fresh mkdtemp file per test, reset caches with feed._resetNeedsYouForTests(), and add three tests: (1) localNeedsYou({ build: () => feed.buildNeedsYou(), snapshot: async () => ({ agents: [] }) }) lists conversation '5028' with pendingAskUserQuestion.toolUseId 'toolu_5028' and option labels ['Oak','Pine']; (2) the real list_pending_input tool (APPROVE_TOOLS.find by name) run with an inline fake api returning that body for GET /api/needs-you and { machines: [] } for GET /api/fleet/needs-you lists it under machines[0] label 'this machine'; (3) after an origin.kind 'human' record is appended (new file path), conversations is []. Mock conversations.js with the importOriginal spread form shown in the PRD; follow the PRD's implementation checkpoint if routes/needs-you.js fails to load. Parse the tool result as the PRD shows (jsonResult text block). Then run the PRD's mutation-check commands (sed, vitest expecting 2 failed, git restore, vitest expecting 3 passed) and record both results in the commit message. Change no production file."
+        },
+        "items": [
+          {
+            "id": "seam-test.ac1",
+            "title": "Given the new test file, when `npx vitest run src/dashboard/server/services/__tests__/needs-you-hook-denied-seam.test.ts` runs, then it passes 3 tests with no .skip, .only or skipIf",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seam-test.ac2",
+            "title": "Given a fixture whose deny record contains 'PreToolUse:AskUserQuestion hook error: Your question has been surfaced to the operator in the Overdeck dashboard (PAN-1520)' and a test file that mocks none of conversation-reads, needs-you-feed, routes/needs-you or tools-approve, when localNeedsYou() runs on the real buildNeedsYou() and the real getConversationsPendingInputFeed(), then body.conversations returns one row named '5028' whose pendingAskUserQuestion.toolUseId is 'toolu_5028'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seam-test.ac3",
+            "title": "Given that body served for GET /api/needs-you, when the real list_pending_input tool runs, then machines[0] (label 'this machine') lists conversation '5028' with toolUseId 'toolu_5028'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seam-test.ac4",
+            "title": "Given an origin.kind 'human' record appended after the denial, when localNeedsYou() runs again after a cache reset, then body.conversations returns []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seam-test.ac5",
+            "title": "Given pendingConversations() in needs-you-feed.ts changed by the PRD's sed command to keep only read.status === 200, when the test file runs, then it reports 2 failed and 1 passed; after `git restore` of that file it reports 3 passed and `git diff --quiet src/dashboard/server/services/needs-you-feed.ts` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-mcp-row",
+        "title": "Document in configuration/mcp.mdx that a hook-denied question stays in list_pending_input",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T18:12:22Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5028",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/mcp.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"stays listed after Overdeck's AskUserQuestion hook\" configuration/mcp.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints exactly one line in the list_pending_input row"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "In configuration/mcp.mdx, in the tool table row that starts '| `list_pending_input` |', append to the description cell the sentence: \"A running Claude Code conversation's question stays listed after Overdeck's AskUserQuestion hook declines the tool call, until the operator replies.\" Keep three columns and the scope cell `read:conversations`. Change no other doc."
+        },
+        "items": [
+          {
+            "id": "docs-mcp-row.ac1",
+            "title": "Given configuration/mcp.mdx, when grep searches for \"stays listed after Overdeck's AskUserQuestion hook\", then it returns exactly one line, and that line starts with '| `list_pending_input` |' and ends with '| `read:conversations` |'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-mcp-row.ac2",
+            "title": "Given the edited page, when `npm run lint:docs` runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "proposed"
+}
