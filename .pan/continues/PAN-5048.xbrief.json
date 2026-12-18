@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5048",
   "created": "2026-12-18T14:22:15.767Z",
-  "updated": "2026-12-18T14:22:15.767Z",
+  "updated": "2026-12-18T14:31:35.367Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,22 @@
   "sessionHistory": [],
   "items": {
     "feed-liveness-503": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5048",
-      "claimedAt": "2026-12-18T14:22:15.767Z"
+      "claimedAt": "2026-12-18T14:22:15.767Z",
+      "doneAt": "2026-12-18T14:31:35.367Z"
+    },
+    "feed-liveness-503.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:31:35.367Z"
+    },
+    "feed-liveness-503.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:31:35.367Z"
+    },
+    "feed-liveness-503.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:31:35.367Z"
     }
   }
 }
