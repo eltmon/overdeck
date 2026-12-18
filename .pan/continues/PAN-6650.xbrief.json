@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6650",
   "created": "2026-12-18T14:45:39.250Z",
-  "updated": "2026-12-18T15:52:35.492Z",
+  "updated": "2026-12-18T15:52:40.721Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -188,6 +188,11 @@
     "playwright-tts-states.ac5": {
       "status": "completed",
       "doneAt": "2026-12-18T15:52:35.492Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6650",
+      "claimedAt": "2026-12-18T15:52:40.721Z"
     }
   }
 }
