@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5022",
   "created": "2026-12-18T14:30:47.250Z",
-  "updated": "2026-12-18T15:43:57.650Z",
+  "updated": "2026-12-18T15:44:01.887Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -240,6 +240,11 @@
     "phone-directory-prefs-held.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T15:43:57.649Z"
+    },
+    "phone-relayed-record": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5022",
+      "claimedAt": "2026-12-18T15:44:01.887Z"
     }
   }
 }
