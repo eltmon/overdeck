@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T20:33:18Z",
+  "generatedAt": "2026-12-18T15:49:38Z",
   "issue": "PAN-6086",
   "source": "~/.overdeck/costs/events.jsonl",
   "safetySnapshot": {
@@ -9,47 +9,47 @@
     "status": "byte copy of the log taken before the first write on 2026-12-05; not modified since"
   },
   "canonicalEventsJsonl": {
-    "lines": 2188763,
-    "bytes": 1015671574,
+    "lines": 2357608,
+    "bytes": 1086982303,
     "earliestEventTs": "2026-02-19T14:22:37.101Z",
-    "latestEventTs": "2026-12-06T19:50:50.036Z"
+    "latestEventTs": "2026-12-18T15:33:07.788Z"
   },
   "coverageBoundaries": {
     "claude": {
       "earliestEventTs": "2026-05-25T22:51:11.068Z",
-      "latestEventTs": "2026-12-06T19:50:50.036Z",
-      "sessionsInLog": 15201
+      "latestEventTs": "2026-12-18T15:33:07.788Z",
+      "sessionsInLog": 16687
     },
     "ohmypi": {
       "earliestEventTs": "2026-04-11T11:14:11.719Z",
-      "latestEventTs": "2026-12-06T18:40:20.960Z",
-      "sessionsInLog": 1374
+      "latestEventTs": "2026-12-18T15:08:05.467Z",
+      "sessionsInLog": 1377
     },
     "codex": {
       "earliestEventTs": "2026-02-19T14:22:37.101Z",
-      "latestEventTs": "2026-12-06T18:01:07.142Z",
-      "sessionsInLog": 6908
+      "latestEventTs": "2026-12-18T14:52:06.995Z",
+      "sessionsInLog": 7875
     }
   },
   "dedupe": {
-    "rule": "Same as deduplicateEvents() in src/lib/costs/events.ts. A row with a request id is kept once per id. A row without one is dropped when its agentId|issueId|model|input|output|cacheRead|cacheWrite key repeats within 60 seconds of the last kept row with that key. The second rule is a heuristic: 202,008 of the 202,098 rows it drops are within 1 second of the kept row, but a distinct call with identical counts would also be dropped, so the totals are an estimate. Applied in memory for the report; events.jsonl is not rewritten.",
-    "linesRead": 2188761,
+    "rule": "Same as deduplicateEvents() in src/lib/costs/events.ts. A row with a request id is kept once per id. A row without one is dropped when its agentId|issueId|model|input|output|cacheRead|cacheWrite key repeats within 60 seconds of the last kept row with that key. The second rule is a heuristic: 202,319 of the 202,413 rows it drops are within 1 second of the kept row, but a distinct call with identical counts would also be dropped, so the totals are an estimate. Applied in memory for the report; events.jsonl is not rewritten.",
+    "linesRead": 2357606,
     "unparseableLines": 2,
     "repeatedRequestIds": {
-      "rows": 182943,
-      "cost": 12423.92
+      "rows": 183539,
+      "cost": 12472.22
     },
     "windowDuplicates": {
-      "rows": 202098,
-      "cost": 28445.35
+      "rows": 202413,
+      "cost": 28525.48
     },
     "noModelCumulativeRows": {
       "rows": 30948,
       "cost": 0,
       "note": "Codex conversation rows with no model name carry cumulative session counters, not per-call usage; left out of call counts and token totals."
     },
-    "apiCallsReported": 1772772,
-    "costReported": 165114.48
+    "apiCallsReported": 1940706,
+    "costReported": 178591.49
   },
   "runs": [
     {
@@ -272,15 +272,87 @@
         }
       },
       "note": "Final write. Reads nested subagent transcripts and streams large transcripts line by line."
+    },
+    {
+      "mode": "dry-run",
+      "date": "2026-12-18",
+      "completed": true,
+      "summaries": {
+        "claude": {
+          "sessionsScanned": 16740,
+          "wouldImport": 2382,
+          "duplicatesSkipped": 273965,
+          "cacheSkipped": 14952,
+          "errors": 1,
+          "earliestEventTs": "2026-12-06T20:02:01.391Z",
+          "latestEventTs": "2026-12-18T15:28:07.613Z"
+        },
+        "ohmypi": {
+          "sessionsScanned": 238,
+          "wouldImport": 28,
+          "duplicatesSkipped": 115790,
+          "cacheSkipped": 0,
+          "errors": 0,
+          "earliestEventTs": "2026-12-15T02:44:52.284Z",
+          "latestEventTs": "2026-12-15T03:15:41.183Z"
+        },
+        "codex": {
+          "sessionsScanned": 2259,
+          "wouldImport": 0,
+          "duplicatesSkipped": 0,
+          "cacheSkipped": 2259,
+          "errors": 0,
+          "earliestEventTs": null,
+          "latestEventTs": null
+        }
+      },
+      "note": "Refresh through 2026-12-18. Fewer Pi and Codex sessions are scanned than on 2026-12-06 because older session files were pruned; their events were already in the log."
+    },
+    {
+      "mode": "write",
+      "date": "2026-12-18",
+      "completed": true,
+      "summaries": {
+        "claude": {
+          "sessionsScanned": 16740,
+          "eventsImported": 2383,
+          "duplicatesSkipped": 274195,
+          "cacheSkipped": 14952,
+          "errors": 1,
+          "earliestEventTs": "2026-12-06T20:02:01.391Z",
+          "latestEventTs": "2026-12-18T15:32:30.259Z"
+        },
+        "ohmypi": {
+          "sessionsScanned": 238,
+          "eventsImported": 28,
+          "duplicatesSkipped": 115790,
+          "cacheSkipped": 0,
+          "errors": 0,
+          "earliestEventTs": "2026-12-15T02:44:52.284Z",
+          "latestEventTs": "2026-12-15T03:15:41.183Z"
+        },
+        "codex": {
+          "sessionsScanned": 2259,
+          "eventsImported": 0,
+          "duplicatesSkipped": 0,
+          "cacheSkipped": 2259,
+          "errors": 0,
+          "earliestEventTs": null,
+          "latestEventTs": null
+        }
+      },
+      "note": "Added 2,411 rows (2,383 Claude Code, 28 Pi). A transcript scan afterwards found 980,823 of the 980,965 Claude Code transcript requests since 2026-08-01 in a copy of events.jsonl taken after the write; the other 142 were made on 2026-12-18 after the copy."
     }
   ],
   "notes": [
     "The pre-rebrand Feb 2025-Jun 2026 legacy database was deliberately not imported.",
     "Claude Code costs from about 2026-08-06 to 2026-12-05 never reached events.jsonl when they happened: the stale cost-hook bundle had no price for Opus 5 / Opus 5.5 and its SQLite writes failed after 2026-09-19 (fixed in PAN-5879). They were reconstructed from Claude Code transcripts with pan cost backfill on 2026-12-06.",
-    "The live cost path has never logged Claude Code subagent requests (34 of about 336,800 subagent requests since 2026-08-01 were in the log before the backfill). The backfill reconstructed them from subagent transcripts, which are kept only from 2026-08-01, so earlier subagent costs are not in the report.",
-    "The gap scan matches by request id. 30,317 priced transcript lines have no request id (about $2,077 at list price, August and September 2026) and could not be matched or imported.",
+    "Until PAN-6221 (merged 2026-12-06) the live cost path never logged Claude Code subagent requests (34 of about 336,800 subagent requests since 2026-08-01 were in the log before the backfill). The backfill reconstructed them from subagent transcripts, which are kept only from 2026-08-01, so earlier subagent costs are not in the report.",
+    "The gap scan matches by request id. As of 2026-12-18, 30,923 priced transcript lines have no request id (about $2,220 at list price: 30,313 from August and September 2026, 610 from November and December) and could not be matched or imported.",
     "A transcript scan after the final write found 860,262 of the 860,267 Claude Code transcript requests since 2026-08-01 in events.jsonl; the other 5 were made by live sessions while the scan ran.",
     "The same backfill added Pi sessions from September 2026 and Codex sessions from the global ~/.codex/sessions folder (2026-02-19 to 2026-11-25) that were never in the log.",
-    "Backfill reads transcript stores only; live agent sessions may append new transcript lines while scans are running."
-  ]
+    "Backfill reads transcript stores only; live agent sessions may append new transcript lines while scans are running.",
+    "The 2026-12-18 refresh ran pan cost backfill again (dry run, then write) and rebuilt the report from a copy of events.jsonl taken after the write; a transcript scan afterwards found 980,823 of the 980,965 Claude Code transcript requests since 2026-08-01 in that copy."
+  ],
+  "lastRefresh": "2026-12-18"
 }
