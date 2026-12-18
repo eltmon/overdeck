@@ -133,4 +133,12 @@ describe('deriveDockScope', () => {
     expect(scope.changes).toEqual({ kind: 'project-main', projectKey: 'over' })
     expect(scope.header).toEqual({ kind: 'project' })
   })
+
+  it('rule 1: a target root override maps to a read-only target header', () => {
+    const rootId = 'target:p:%2Fhome%2Fu%2Fouter%2Frepo'
+    const scope = deriveDockScope(input({ activePane: chatPane, conversations: [c1], rootOverride: rootId, rootOverrideAnchor: 'a1' }))
+    expect(scope.rootId).toBe(rootId)
+    expect(scope.changes).toEqual({ kind: 'root', rootId })
+    expect(scope.header).toEqual({ kind: 'target' })
+  })
 })

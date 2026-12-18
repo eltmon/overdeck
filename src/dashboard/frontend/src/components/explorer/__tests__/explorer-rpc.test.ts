@@ -122,6 +122,7 @@ describe('root ids', () => {
   it('parseRootId splits on the first colon', () => {
     expect(parseRootId('issue:PAN-1')).toEqual({ kind: 'issue', key: 'PAN-1' })
     expect(parseRootId('workspace:abc:def')).toEqual({ kind: 'workspace', key: 'abc:def' })
+    expect(parseRootId('target:demo:%2Fa%2Fb')).toEqual({ kind: 'target', key: 'demo:%2Fa%2Fb' })
   })
 
   it('parseRootId rejects malformed ids', () => {
@@ -134,6 +135,11 @@ describe('root ids', () => {
     expect(rootLabel('project:overdeck')).toBe('overdeck')
     expect(rootLabel('issue:PAN-1')).toBe('PAN-1')
     expect(rootLabel('workspace:w1')).toBe('workspace w1')
+  })
+
+  it('rootLabel names a target by the last segment of its decoded path', () => {
+    expect(rootLabel('target:demo:%2Fa%2Fb')).toBe('b')
+    expect(rootLabel('target:demo:relative')).toBe('target:demo:relative')
   })
 })
 
