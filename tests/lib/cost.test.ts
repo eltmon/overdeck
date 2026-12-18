@@ -204,19 +204,19 @@ describe('cost module', () => {
       expect(pricing).toBeNull();
     });
 
-    it('prices gemini-4-argon at its introductory rates', () => {
+    it('prices gemini-4-argon at $4/$20/$0.20 from 2026-12-01 (PAN-6079)', () => {
       const argon = getPricing('google', 'gemini-4-argon');
       expect(argon?.model).toBe('gemini-4-argon');
-      expect(argon?.inputPer1k).toBe(0.002);
-      expect(argon?.outputPer1k).toBe(0.010);
-      expect(argon?.cacheReadPer1k).toBe(0.0001);
+      expect(argon?.inputPer1k).toBe(0.004);
+      expect(argon?.outputPer1k).toBe(0.020);
+      expect(argon?.cacheReadPer1k).toBe(0.0002);
     });
 
     it.each([
-      ['gemini-4-carbon', 12, 0.1],
+      ['gemini-4-carbon', 24, 0.2],
       ['gemini-4-neon', 18, 0.15],
       ['gemini-4-hydrogen', 9, 0.075],
-    ] as const)('prices %s at its introductory rates (PAN-5586)', (id, total, cached) => {
+    ] as const)('prices %s at its current rates (PAN-5586, PAN-6079)', (id, total, cached) => {
       const pricing = getPricing('google', id);
       expect(pricing?.model).toBe(id);
       expect(calculateCost({ inputTokens: 1_000_000, outputTokens: 1_000_000 }, pricing!)).toBeCloseTo(total, 6);
