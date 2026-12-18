@@ -33,8 +33,10 @@ import { DirectoryClient, defaultOpenSocket, setDirectoryClient } from './direct
 import { directoryRoutesFor } from './directory-routes.js';
 import { startDirectoryRtc, stopDirectoryRtc } from './directory-rtc.js';
 import { InboxDedupe } from '../../../lib/triggers/inbox.js';
+import { defaultRelayDeps } from '../../../lib/push/phone-prefs-relay.js';
 import { triggerDeliveryDependencies } from '../routes/trigger-hooks.js';
 import { InboxClient } from './inbox-client.js';
+import { PhonePrefsRelayClient } from './phone-prefs-relay-client.js';
 import { IntegrationIntake } from './factory-intake.js';
 import { createLinearHandler } from './factory-linearStart.js';
 import { integrationHandlers } from './integration-handlers.js';
@@ -76,6 +78,7 @@ let directory: DirectoryClient | null = null;
 let approvals: DirectoryApprovalService | null = null;
 let relay: RelayClient | null = null;
 let inbox: InboxClient | null = null;
+let phonePrefsRelay: PhonePrefsRelayClient | null = null;
 let integrationInstalls: IntegrationInstalls | null = null;
 let integrationTokens: IntegrationTokens | null = null;
 let integrationIntake: IntegrationIntake | null = null;
@@ -217,6 +220,9 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
   // WI-19: deliver the webhook events the directory inbox held while this machine was away.
   inbox = new InboxClient(directory, { keyPair: ensureMachineKey, delivery: triggerDeliveryDependencies, dedupe: new InboxDedupe() });
   inbox.start();
+  // PAN-5022: apply the notification preferences a phone left at the directory while unreachable.
+  phonePrefsRelay = new PhonePrefsRelayClient(directory, defaultRelayDeps({ keyPair: ensureMachineKey, environmentId: async () => environmentId }));
+  phonePrefsRelay.start();
   const approvalViews = approvals;
   directory.setApprovalViews(() => approvalViews.views());
 
@@ -309,6 +315,8 @@ export function stopAnywhere(): void {
   supervisor = null;
   inbox?.stop();
   inbox = null;
+  phonePrefsRelay?.stop();
+  phonePrefsRelay = null;
   integrationIntake?.stop();
   integrationIntake = null;
   setIntegrationLedger(null);
