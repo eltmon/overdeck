@@ -158,6 +158,7 @@ if [ ! -f ~/${REMOTE_DIR}/udid ]; then
     exit 1
 fi
 U=\$(cat ~/${REMOTE_DIR}/udid)
+cd ~/${REMOTE_DIR}/apps/mobile
 xcodebuild -project ios/App/App.xcodeproj -scheme App -sdk iphonesimulator -destination "id=\$U" -derivedDataPath ~/${REMOTE_DIR}/DerivedData CODE_SIGN_IDENTITY=- build
 REMOTE
         )
@@ -167,6 +168,7 @@ REMOTE
     sim)
         sim_script=$(cat <<REMOTE
 ${remote_path_prefix}
+mkdir -p ~/${REMOTE_DIR}
 if [ ! -f ~/${REMOTE_DIR}/udid ]; then
     U=\$(xcrun simctl create ${SIM_NAME} "${device}")
     echo "\$U" > ~/${REMOTE_DIR}/udid

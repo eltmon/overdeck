@@ -67,6 +67,7 @@ if [[ -f "$machine_log" ]]; then
 fi
 
 remote_script=$(cat <<REMOTE
+export PATH=/opt/homebrew/bin:\$HOME/Library/Python/3.9/bin:\$PATH
 U=\$(cat ~/overdeck-phone-sim/udid 2>/dev/null || true)
 phone_before=\$(wc -l < ~/overdeck-phone-sim/app-stdout.log 2>/dev/null || echo 0)
 ${action}
