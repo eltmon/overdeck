@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5043",
   "created": "2026-12-18T14:37:24.372Z",
-  "updated": "2026-12-18T15:45:20.364Z",
+  "updated": "2026-12-18T19:33:40.584Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -202,6 +202,11 @@
     "docs-dev.ac2": {
       "status": "completed",
       "doneAt": "2026-12-18T15:45:20.364Z"
+    },
+    "host-evidence": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5043",
+      "claimedAt": "2026-12-18T19:33:40.583Z"
     }
   }
 }
