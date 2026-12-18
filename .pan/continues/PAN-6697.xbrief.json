@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6697",
   "created": "2026-12-18T22:36:05.530Z",
-  "updated": "2026-12-18T22:42:06.882Z",
+  "updated": "2026-12-18T22:42:30.549Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "writer-remove-project-target.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T22:42:06.882Z"
+    },
+    "stale-targets-helper": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6697",
+      "claimedAt": "2026-12-18T22:42:30.548Z"
     }
   }
 }
