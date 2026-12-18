@@ -319,9 +319,11 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
     try { unlinkSync(completedFile); } catch { /* non-fatal */ }
   }
 
-  // Append 'resume' session entry to continue state (PAN-946: workspace-44p)
+  // Append 'resume' session entry to continue state (PAN-946: workspace-44p).
+  // PAN-6062: the continue file is the work agent's session history; a
+  // reviewer or other specialist resume must not write into it.
   try {
-    if (agentState?.workspace) {
+    if (agentState?.workspace && agentState.role === 'work') {
       const issueId = agentState.issueId || normalizedId.replace('agent-', '').toUpperCase();
       const resolved = resolveProjectFromIssueSync(issueId);
       if (resolved) {

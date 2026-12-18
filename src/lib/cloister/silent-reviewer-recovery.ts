@@ -5,7 +5,7 @@
  * transcript and no report, and nothing notices. Quick mode writes no
  * `review.dispatched`, so `recoverStalledReviews` skips the `verification.*`
  * tail, and `recoverUndispatchedReviews` skips any issue with a live review
- * pane. This routine anchors to the dispatch stamp (`reviewDispatchedAt`)
+ * pane dispatched since its tail. This routine anchors to the dispatch stamp (`reviewDispatchedAt`)
  * instead: a reviewer with no report and no transcript write since the stamp,
  * `roles.review.stallMinutes` after it, is silent.
  *

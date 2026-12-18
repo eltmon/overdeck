@@ -35,7 +35,24 @@ const mocks = vi.hoisted(() => ({
   queryTmuxSession: vi.fn(async () => 'missing' as 'exists' | 'missing' | 'error'),
   markConversationRunning: vi.fn(),
   ensureOnCurrentClaudeAccount: vi.fn(async (..._args: unknown[]) => ({ outcome: 'not-stranded' } as { outcome: string; error?: string })),
+  projectPathOverride: null as string | null,
+  appendContinueSessionEntryForIssue: vi.fn(),
 }));
+
+vi.mock('../../projects.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../projects.js')>();
+  return {
+    ...actual,
+    resolveProjectFromIssueSync: (...args: Parameters<typeof actual.resolveProjectFromIssueSync>) => mocks.projectPathOverride
+      ? { projectKey: 'overdeck', projectName: 'Overdeck', projectPath: mocks.projectPathOverride }
+      : actual.resolveProjectFromIssueSync(...args),
+  };
+});
+
+vi.mock('../../xbrief/lifecycle-io.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../xbrief/lifecycle-io.js')>();
+  return { ...actual, appendContinueSessionEntryForIssue: mocks.appendContinueSessionEntryForIssue };
+});
 
 vi.mock('../../claude-account-use.js', () => ({ ensureOnCurrentClaudeAccount: mocks.ensureOnCurrentClaudeAccount }));
 
@@ -169,6 +186,7 @@ beforeEach(() => {
   mocks.resolveHarness.mockReset().mockResolvedValue('claude-code');
   mocks.deliverInitialPromptWithRetry.mockReset().mockResolvedValue({ ok: true });
   mocks.deliverResumeMessageWithTranscriptConfirmation.mockReset().mockResolvedValue({ delivered: true, attempts: 1 });
+  mocks.projectPathOverride = null;
 
   tempHome = mkdtempSync(join(tmpdir(), 'pan-3960-relaunch-home-'));
   workspace = mkdtempSync(join(tmpdir(), 'pan-3960-relaunch-ws-'));
@@ -440,5 +458,33 @@ describe('resumeAgent revives the agent conversation row (PAN-5804)', () => {
 
     expect(result.success).toBe(false);
     expect(mocks.markConversationRunning).not.toHaveBeenCalled();
+  });
+});
+
+// PAN-6062: the continue file is the work agent's session history. A reviewer
+// resume wrote a `resume` entry into it, which dirtied the work tree and left
+// the interrupted review dispatch's tail undispatched.
+describe('resumeAgent continue-file entry (PAN-6062)', () => {
+  it('appends a resume entry for a work agent', async () => {
+    mocks.host = 'herdr';
+    mocks.projectPathOverride = workspace;
+    const agentId = 'agent-pan-6062-resume-work';
+    writeStoppedAgent(agentId, 'herdr');
+
+    await resumeAgent(agentId);
+
+    expect(mocks.appendContinueSessionEntryForIssue).toHaveBeenCalledWith(workspace, 'PAN-3960', expect.objectContaining({ reason: 'resume' }));
+  });
+
+  it('appends nothing for a review agent', async () => {
+    mocks.host = 'herdr';
+    mocks.projectPathOverride = workspace;
+    const agentId = 'agent-pan-6062-review';
+    writeStoppedAgent(agentId, 'herdr');
+    saveAgentStateSync({ ...getAgentState(agentId)!, role: 'review' });
+
+    await resumeAgent(agentId);
+
+    expect(mocks.appendContinueSessionEntryForIssue).not.toHaveBeenCalled();
   });
 });
