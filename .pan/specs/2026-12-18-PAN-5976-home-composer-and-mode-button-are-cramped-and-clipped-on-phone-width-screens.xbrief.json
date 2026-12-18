@@ -4,17 +4,17 @@
     "created": "2026-12-18T14:20:37Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5976: Home composer and mode button are cramped and clipped on phone-width screens",
-    "updated": "2026-12-18T14:25:51.498Z"
+    "updated": "2026-12-18T14:26:18.134Z"
   },
   "plan": {
     "id": "pan-5976",
     "title": "Home composer and mode button are cramped and clipped on phone-width screens",
-    "status": "proposed",
+    "status": "running",
     "uid": "24fdfe1f-f0bd-4749-b18f-82b8ad86d397",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T14:20:37Z",
-    "updated": "2026-12-18T14:25:51.498Z",
+    "updated": "2026-12-18T14:26:18.134Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5976",
@@ -278,5 +278,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
