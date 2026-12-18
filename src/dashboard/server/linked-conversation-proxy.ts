@@ -16,15 +16,17 @@
  * `linkedRequestTarget` reads the path as the router does and never through a
  * URL parser, which would resolve `..` segments the gate does not. That prefix is in no route-scope row,
  * so it needs `admin`: a machine credential arriving over a channel cannot use
- * it, and no request hops through two links. Channel callers are refused here
- * as well.
+ * it, and no request hops through two links. PAN-4887: a paired phone's own
+ * channel is not a chained hop, so it is admitted here; every other channel
+ * caller (a linked machine, a connector) is still refused (PAN-4651 D-4651-17).
  *
  * A write (anything but GET/HEAD) goes to the owner as the operator, so it is
  * refused unless it carries a header-borne credential (the CLI's internal
- * token or an API token, which no cross-site page can attach) or a trusted
- * Origin/Referer (the dashboard's own fetches). A loopback browser request
- * passes the remote gate without a credential; this is what stops another
- * web page from writing to a linked conversation.
+ * token, an API token or a paired phone's channel credential, none of which a
+ * cross-site page can attach) or a trusted Origin/Referer (the dashboard's own
+ * fetches). A loopback browser request passes the remote gate without a
+ * credential; this is what stops another web page from writing to a linked
+ * conversation.
  *
  * After the owner answers 2xx to `POST …/archive`, the proxy drops that row
  * from this machine's linked cache, so the list stops showing it at once
@@ -180,11 +182,13 @@ function header(request: HttpServerRequest.HttpServerRequest, name: string): str
 }
 
 /** The refusal for a cross-site write through the proxy, or null when the request may be forwarded. */
-export function crossSiteWriteRefusal(headers: HeaderMap, method: string): HttpServerResponse.HttpServerResponse | null {
+export function crossSiteWriteRefusal(headers: HeaderMap, method: string, channel: ChannelMarker | null = null): HttpServerResponse.HttpServerResponse | null {
   const upper = method.toUpperCase();
   if (upper === 'GET' || upper === 'HEAD') return null;
-  const kind = resolveDashboardCredential(headers)?.kind;
-  if (kind === 'internal-token' || kind === 'token') return null;
+  const kind = resolveDashboardCredential(headers, channel)?.kind;
+  // PAN-4887: a paired phone's channel credential, like the internal token and an `odk_` token, no
+  // cross-site page can attach.
+  if (kind === 'internal-token' || kind === 'token' || kind === 'phone') return null;
   const origin = validateOriginHeaders(headers, method);
   return origin.ok ? null : jsonResponse({ error: origin.error }, { status: 403 });
 }
@@ -244,9 +248,13 @@ export async function forwardLinkedConversationRequest(
   }
 }
 
-/** A request that arrived through a secure channel never reaches a third machine (PAN-4651 D-4651-17). */
-export function chainedHopRefusal(channel: ChannelMarker | null): HttpServerResponse.HttpServerResponse | null {
-  return channel === null
+/**
+ * A request that arrived through a secure channel never reaches a third machine (PAN-4651
+ * D-4651-17), except a paired phone's own channel: it reaches its own paired machine only
+ * through that channel, so it is not a chained hop (PAN-4887).
+ */
+export function chainedHopRefusal(channel: ChannelMarker | null, credential: DashboardCredential | null = null): HttpServerResponse.HttpServerResponse | null {
+  return channel === null || credential?.kind === 'phone'
     ? null
     : jsonResponse({ code: 'no-chained-hops', error: 'a linked machine cannot reach a third machine through this one' }, { status: 403 });
 }
@@ -263,13 +271,15 @@ export const linkedConversationProxyLayer = HttpRouter.middleware(
         return jsonResponse({ error: 'bad linked conversation path', code: 'bad-linked-path' }, { status: 400 });
       }
       const { target, query } = reading;
+      const channel = channelOfRequest(request);
+      const credential = resolveRequestCredential(request);
       // PAN-4651 D-4651-17: first, because token scopes now reach this prefix — no chained hops.
-      const chained = chainedHopRefusal(channelOfRequest(request));
+      const chained = chainedHopRefusal(channel, credential);
       if (chained) return chained;
       // Only requests the gate admits; the gate itself answers the rest.
       yield* Effect.promise(() => ensurePeerIdentityFresh(request));
       if (remoteGateRejection(request) !== null) return yield* httpEffect;
-      const refused = crossSiteWriteRefusal(request.headers as HeaderMap, request.method);
+      const refused = crossSiteWriteRefusal(request.headers as HeaderMap, request.method, channel);
       if (refused) return refused;
       const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
       const body = hasBody ? Buffer.from(yield* Effect.orElseSucceed(request.arrayBuffer, () => new ArrayBuffer(0))) : undefined;
@@ -279,7 +289,7 @@ export const linkedConversationProxyLayer = HttpRouter.middleware(
         query,
         contentType: header(request, 'content-type'),
         sender: header(request, SENDER_HEADER),
-        credential: resolveRequestCredential(request),
+        credential,
         ...(body ? { body } : {}),
       }));
     }),
