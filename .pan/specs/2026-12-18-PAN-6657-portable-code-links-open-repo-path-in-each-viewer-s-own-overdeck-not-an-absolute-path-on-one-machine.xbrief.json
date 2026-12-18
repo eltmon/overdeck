@@ -1,0 +1,909 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T22:43:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6657: Portable code links: open repo + path in each viewer's own Overdeck, not an absolute path on one machine",
+    "updated": "2026-12-18T22:54:53.950Z"
+  },
+  "plan": {
+    "id": "pan-6657",
+    "title": "Portable code links: open repo + path in each viewer's own Overdeck, not an absolute path on one machine",
+    "status": "proposed",
+    "uid": "08fa834c-7827-45fa-80d3-808330e6937f",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T22:43:25Z",
+    "updated": "2026-12-18T22:54:53.950Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6657",
+        "label": "PAN-6657",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6706",
+        "label": "PAN-6706 (View at ref, split out)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6707",
+        "label": "PAN-6707 (stable public entry point, split out)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6657.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "open",
+      "links",
+      "explorer",
+      "cli",
+      "dashboard"
+    ],
+    "metadata": {
+      "sizeJustification": "The three Acceptance bullets (cross-machine open, clone offer, pan open --link plus Copy link) are one feature whose link format must ship with both its producer and consumer; the two separable Proposal bullets were already split to PAN-6706 and PAN-6707. Only four code subsystems change (packages/contracts, src/lib, src/dashboard, src/cli); the other counted 'subsystems' are single doc files, the changelog entry, the frontend test-subset list and tests/unit, and about a third of the files are tests.",
+      "canonicalFilename": "2026-12-18-PAN-6657-portable-code-links-open-repo-path-in-each-viewer-s-own-overdeck-not-an-absolute-path-on-one-machine.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "pan open and the /open?path= link carry an absolute disk path and the author's dashboard address, so a link in a shared doc or architecture map opens code only on the machine that made it. Other operators' checkouts live at other paths.",
+      "Proposal": "Add a portable link keyed by repository: http://localhost:3011/open?repo=<host/owner/repo>&path=<repo-relative>&line=&column=&ref=<sha>. A pure builder and repo-key normaliser live in packages/contracts/src/code-link.ts; src/lib/code-links.ts builds a link for a local path from git (origin, toplevel, HEAD). POST /api/ui/open gains a repo form that finds the viewer's checkout whose origin matches (primary checkouts first, then feature workspaces) and returns the usual resolution plus an optional refNotice when the file differs at the link's ref. The /open page handles repo links, offering Clone and add as a project or Open on <host> when the repo is missing. pan open --link prints the link without the dashboard; the code pane header gets Copy link through a new pan.explorerCodeLink RPC. Docs and a changelog entry describe it.",
+      "NonGoals": "- No 'View at <ref>' read-only tab or blob read from git (split to PAN-6706); the ref notice only states the mismatch.\n- No overdeck:// OS URL handler, hosted redirect or other public entry point (split to PAN-6707); the link base stays the constant http://localhost:3011.\n- No opening of files in git worktrees outside <project>/workspaces/ or in scratch/edit workspaces (PAN-6653).\n- No matching on remotes other than origin, and no matching on github_repo/gitlab_repo config.\n- Never fetch a missing ref or clone a repository without the viewer's click.\n- No Copy link item in the explorer tree context menu, and none for viewer-only files (binary, large text) that render without the code pane header.\n- No choosing a feature workspace by the link's ref; the first checkout in the stated order that contains the path wins.\n- No change to the legacy /open?path= link or to pan open without --link.\n- No new bundled rule or skill text telling agents to use pan open --link."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split 'View at <ref>' into sibling PAN-6706 and the stable public entry point into sibling PAN-6707; this plan delivers the issue's three Acceptance bullets plus the ref notice text.",
+        "rationale": "Neither Proposal bullet is in the issue's Acceptance list; each needs its own surface (a persisted ref on code panes; a hosted Worker deploy or per-OS protocol registration, both operator-gated) and the planning contract prefers independently shippable sibling issues."
+      },
+      {
+        "summary": "The link base is the constant PORTABLE_LINK_BASE = 'http://localhost:3011', not this machine's getDashboardApiUrl().",
+        "rationale": "The base must be the same on every machine for a link to open on the viewer's own dashboard; localhost:3011 is the shipped default and what pan open already uses; PAN-6707 changes only this default."
+      },
+      {
+        "summary": "A checkout matches a link when its origin remote's repo key equals the link's repo key, compared case-insensitively.",
+        "rationale": "Origin works for every host (github_repo/gitlab_repo config does not), and infer-tracker.ts already treats origin as the repository identity."
+      },
+      {
+        "summary": "Search order: every matching primary checkout in registry order, then each matching project's workspaces/feature-* dirs in ascending name order; the first that contains the path wins.",
+        "rationale": "Matches the issue text ('primary checkout first, then workspaces') and falls through when a file exists only on a feature branch."
+      },
+      {
+        "summary": "The ref notice compares content: it appears only when the ref is missing locally or git diff --quiet <ref> -- <path> reports a change.",
+        "rationale": "Comparing commits would warn on almost every link once HEAD moves on, which would train viewers to ignore it."
+      },
+      {
+        "summary": "Copy link goes through a new explorer RPC pan.explorerCodeLink instead of a new HTTP route.",
+        "rationale": "It is root+path scoped like the other explorer methods, needs no route-scopes/fence/telemetry rows, and computes origin, HEAD and the repo-relative path on click."
+      },
+      {
+        "summary": "pan open --link is purely local git and never calls the dashboard; untracked files and unpushed HEADs still produce a link with a stderr warning.",
+        "rationale": "Agents are the main users and isolated agents are refused POST /api/ui/open; a warning keeps links usable for files that will be pushed later."
+      }
+    ],
+    "items": [
+      {
+        "id": "code-links-contract",
+        "title": "Add the portable link format and repo-key helpers in packages/contracts/src/code-link.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:43:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6657",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "code-link-builder",
+            "cli-open-link",
+            "server-repo-resolve",
+            "server-ref-notice",
+            "frontend-open-repo-link",
+            "explorer-code-link-rpc"
+          ],
+          "files_scope": [
+            "packages/contracts/src/code-link.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/code-link.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/code-link.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "code-link.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. Create packages/contracts/src/code-link.ts exporting PORTABLE_LINK_BASE ('http://localhost:3011'), CodeLinkParams, repoKeyFromRemoteUrl, normalizeRepoKey, repoKeysEqual, isSafeRepoKey, isSafeRepoRelativePath, isSafeLinkRef, codeLinkUrl(params, base = PORTABLE_LINK_BASE), codeLinkWebUrl, codeLinkCloneUrl and codeLinkHostLabel with the exact rules in the PRD; add `export * from \"./code-link\"` to packages/contracts/src/index.ts after ./path-root; write code-link.test.ts with the PRD's listed cases. The module is pure (no node imports)."
+        },
+        "items": [
+          {
+            "id": "code-links-contract.ac1",
+            "title": "Given 'https://user:tok@www.github.com/acme/widget.git', repoKeyFromRemoteUrl returns 'github.com/acme/widget', and given 'git@github.com:Acme/Widget.git' it returns 'github.com/Acme/Widget'; '/srv/git/x.git', '../x' and 'file:///x' return null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-links-contract.ac2",
+            "title": "codeLinkUrl({ repo: 'github.com/o/r', path: 'src/a.ts', line: 42, ref: 'abc' }) returns exactly 'http://localhost:3011/open?repo=github.com%2Fo%2Fr&path=src%2Fa.ts&line=42&ref=abc', and an empty path omits the path parameter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-links-contract.ac3",
+            "title": "isSafeRepoRelativePath rejects '../a', '/a', 'a//b', 'a/./b' and a backslash path, and isSafeLinkRef rejects '-x', 'a..b' and 'HEAD@{1}', in code-link.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-links-contract.ac4",
+            "title": "codeLinkWebUrl returns 'https://github.com/o/r/blob/abc/src/a.ts#L42' for a GitHub link with ref 'abc' and line 42, and codeLinkCloneUrl('github.com/acme/widget') returns 'https://github.com/acme/widget.git'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ref-notice-contract",
+        "title": "Add the optional refNotice field and refNoticeText to the open resolution contract",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:43:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6657",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/ui-commands.ts",
+            "packages/contracts/src/__tests__/ui-commands.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/ui-commands.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ui-commands.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In packages/contracts/src/ui-commands.ts add UiOpenRefNotice (linkRef, localCommit, state 'changed' | 'missing'), add `refNotice: Schema.optional(UiOpenRefNotice)` to UiOpenResolution, and export refNoticeText(notice, kind) producing the two exact sentences in the PRD (7-char shas for 40-hex values, 'folder' for dir). Extend ui-commands.test.ts."
+        },
+        "items": [
+          {
+            "id": "ref-notice-contract.ac1",
+            "title": "Given a resolution with or without a refNotice object, UiOpenResolution decodes it and ui-commands.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ref-notice-contract.ac2",
+            "title": "refNoticeText for a 'changed' file notice with 40-hex shas returns 'This file is at <local7>; the link was made at <ref7>, and the file has changed since.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ref-notice-contract.ac3",
+            "title": "refNoticeText for a 'missing' notice with linkRef 'main' returns 'The link was made at main, which this checkout doesn't have. Showing the file at <local7>.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "code-link-builder",
+        "title": "Build a portable link for a local file or folder from git in src/lib/code-links.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:43:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6657",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/code-links.ts",
+            "tests/unit/lib/code-links.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/code-links.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "code-links.test.ts passes",
+            "lint:changed exits 0 (no execSync, no new circular import)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-10",
+            "NFR-3",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Create src/lib/code-links.ts with readRepoIdentity(dir) (git top level via rev-parse --show-toplevel + realpath, and the origin repo key; null when either fails), codeLinkForPath(absPath, position) returning the CodeLinkResult union, codeLinkFailureMessage and codeLinkWarningMessage with the exact texts in the PRD. Git runs through promisified execFile with ['-C', dir, ...args], a 5 s timeout and GIT_TERMINAL_PROMPT=0 / GIT_OPTIONAL_LOCKS=0; never execSync. Steps: realpath + stat, rev-parse --show-toplevel, remote get-url origin, repoKeyFromRemoteUrl, relative POSIX path, rev-parse --verify --quiet HEAD, then the untracked (ls-files --error-unmatch) and unpushed (branch -r --contains) warnings. Tests use real git repos in mkdtemp dirs."
+        },
+        "items": [
+          {
+            "id": "code-link-builder.ac1",
+            "title": "Given a committed file in a temp repo with origin git@github.com:acme/widget.git, codeLinkForPath(file, { line: 3 }) returns ok with url equal to codeLinkUrl({ repo: 'github.com/acme/widget', path: <repo-relative>, line: 3, ref: <full HEAD sha> })",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-link-builder.ac2",
+            "title": "codeLinkForPath returns reason 'no-origin' for a repo without origin, 'origin-not-linkable' for origin /srv/x.git, and 'not-a-repo' for a path outside any repo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-link-builder.ac3",
+            "title": "codeLinkForPath reports warning 'untracked' for an uncommitted file and 'unpushed' when no remote-tracking branch contains HEAD, and still returns ok with a url",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-link-builder.ac4",
+            "title": "codeLinkFailureMessage('origin-not-linkable', p) returns text that contains no origin URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-open-link",
+        "title": "Add pan open --link that prints the portable link without contacting the dashboard",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:43:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6657",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/index.ts",
+            "src/cli/commands/open.ts",
+            "tests/unit/cli/open-command.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/open-command.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "open-command.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Add `.option('--link', 'Print a portable link to the file or folder instead of opening it')` after --new-tab in src/cli/index.ts. In src/cli/commands/open.ts add `link?: boolean` to OpenOptions and an injectable `buildCodeLink` dep (default: dynamic import of ../../lib/code-links.js codeLinkForPath), then the --link branch from the PRD in runOpen: refuse --editor/--new-tab combinations and issue targets with the exact messages, print warnings via deps.error and the URL as the only deps.log line, exit 1 on a failure result. --link never calls deps.callDashboard or deps.openBrowser."
+        },
+        "items": [
+          {
+            "id": "cli-open-link.ac1",
+            "title": "Given an injected buildCodeLink returning ok, runOpen('src/a.ts:12', { link: true }) logs exactly the url once, passes line 12, and calls neither callDashboard nor openBrowser",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-open-link.ac2",
+            "title": "runOpen with { link: true, editor: true } or { link: true, newTab: true } prints \"--link prints a link; it can't be combined with --editor or --new-tab\" and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-open-link.ac3",
+            "title": "runOpen('PAN-123', { link: true }) prints '--link needs a file or folder, not an issue' and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-open-link.ac4",
+            "title": "A failure result prints codeLinkFailureMessage and exits 1, and an ok result with warnings sends the warning lines to deps.error while the url still goes to deps.log",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "server-repo-resolve",
+        "title": "Resolve a repo-form POST /api/ui/open to the viewer's matching checkout",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:43:25Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6657",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "server-ref-notice"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/ui-open-repo.ts",
+            "src/dashboard/server/services/__tests__/ui-open-repo.test.ts",
+            "src/dashboard/server/routes/ui-open.ts",
+            "src/dashboard/server/routes/__tests__/ui-open.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/ui-open-repo.test.ts src/dashboard/server/routes/__tests__/ui-open.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ui-open-repo.test.ts and ui-open.test.ts pass, including the unchanged absolute-path cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "It owns ui-open-repo.ts and ui-open.ts alone among items that can run at the same time; server-ref-notice, the only other item on those files, waits for it through a blocks edge."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. Create src/dashboard/server/services/ui-open-repo.ts with locateRepoLink(repo, path, overrides) and injectable RepoLinkDeps (listProjects with polyrepo repos, readRepoIdentity from src/lib/code-links.ts, listFeatureWorkspaceDirs, realpath). Candidates in registry order: each project's path, then join(path, repo.path) per polyrepo repo. readRepoIdentity gives { top, repo } for each; keep repoKeysEqual matches, dedupe by top (none -> repo-not-found). Try join(top, path) for each matched candidate, then each matched project's sorted workspaces/feature-* dir (plus repo.name for polyrepo); a checkout counts only when realpath(join(root, path)) is the real root or under it (symlink escape -> not found there); else not-in-checkout with the first matched project key. In ui-open.ts handleUiOpen, when body.repo is present validate repo/path/ref with normalizeRepoKey, isSafeRepoRelativePath and isSafeLinkRef (400 { error: 'invalid-link', field }), call deps.locateRepoLink, answer 404 { error: 'repo-not-found', repo } or { error: 'not-in-checkout', repo, path, projectKey }, else continue the existing flow with path = located.abs; if that flow would answer outside-projects or no-root for a repo request, answer not-in-checkout instead. Keep { dir, path, ref } for the next item. A request without repo is unchanged. Update the file header."
+        },
+        "items": [
+          {
+            "id": "server-repo-resolve.ac1",
+            "title": "Given two registered projects with the same origin, locateRepoLink returns the first project's primary checkout; given the file only in workspaces/feature-b, it returns that workspace",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-repo-resolve.ac2",
+            "title": "Given a polyrepo project, locateRepoLink returns the file under <project>/<repo.path> or, when absent there, under <project>/workspaces/feature-x/<repo.name>; given a polyrepo wrapper whose own origin matches, it returns the file under the wrapper",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-repo-resolve.ac3",
+            "title": "Given a path that is a symlink inside the checkout pointing outside it, locateRepoLink returns not-in-checkout; given no origin match it returns repo-not-found",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-repo-resolve.ac4",
+            "title": "handleUiOpen rejects repo 'not a repo', path '../x', path '/abs' and ref '-x' with 400 { error: 'invalid-link', field } naming the bad field, returns the 404 bodies for repo-not-found and not-in-checkout, and every pre-existing ui-open.test.ts case still passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-repo-resolve.ac5",
+            "title": "Given a project registered at <repo>/sub, a link to sub/x.ts returns 200 with the same projectKey, rootId, relPath and line the absolute-path form returns, and a link to other/y.ts returns 404 not-in-checkout",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "server-ref-notice",
+        "title": "Attach a refNotice when a repo link's ref is missing locally or its file changed since",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:43:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6657",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/ui-open-repo.ts",
+            "src/dashboard/server/services/__tests__/ui-open-repo.test.ts",
+            "src/dashboard/server/routes/ui-open.ts",
+            "src/dashboard/server/routes/__tests__/ui-open-repo-link.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/ui-open-repo.test.ts src/dashboard/server/routes/__tests__/ui-open-repo-link.test.ts src/dashboard/server/routes/__tests__/ui-open.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ui-open-repo.test.ts, ui-open-repo-link.test.ts and ui-open.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. Add checkLinkRef(dir, path, ref, run = runGit) to ui-open-repo.ts using the explorer runGit(cwd, args) (resolves { code, stdout: Buffer }): HEAD via rev-parse --verify --quiet HEAD (fail -> null); <ref>^{commit} (fail -> state 'missing'); equal shas -> null; diff --quiet --no-ext-diff --no-textconv <sha> -- <path or '.'> exit 1 -> state 'changed', else null. In handleUiOpen add checkLinkRef to UiOpenDeps and, for a repo request with ref, add refNotice to the resolution (also in the published command); a thrown check yields no notice. Write ui-open-repo-link.test.ts: build a link with codeLinkForPath in checkout A (origin git@github.com:acme/widget.git), clone A to a different path B with origin https://github.com/acme/widget.git, register only B, and open the parsed link."
+        },
+        "items": [
+          {
+            "id": "server-ref-notice.ac1",
+            "title": "Against real temp repos, checkLinkRef returns null for the same commit and for an unchanged file after HEAD moved, 'changed' for a file edited after the ref, and 'missing' for an unknown sha",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-ref-notice.ac2",
+            "title": "Given a link built by codeLinkForPath in checkout A for src/app.ts line 7, handleUiOpen against only checkout B (a clone at a different path, https origin) returns 200 with relPath 'src/app.ts', line 7 and no refNotice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-ref-notice.ac3",
+            "title": "With checkout B removed from the registry, the same request returns 404 { error: 'repo-not-found', repo: 'github.com/acme/widget' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-ref-notice.ac4",
+            "title": "After src/app.ts is edited and committed in B, the same link returns a refNotice with state 'changed' and localCommit equal to B's HEAD",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-open-repo-link",
+        "title": "Handle /open?repo= links in OpenPathHost, with a clone offer for missing repos",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:43:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6657",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/open/OpenPathHost.tsx",
+            "src/dashboard/frontend/src/components/open/MissingRepoDialog.tsx",
+            "src/dashboard/frontend/src/components/open/OpenPathHost.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/open/OpenPathHost.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "OpenPathHost.test.tsx passes, including the legacy path= cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7. In OpenPathHost.tsx build an OpenRequest union: repo= params give { repo, path (default ''), line, column, ref? }; path= keeps the old form; neither keeps the 'Nothing to open' toast. Move the POST into a resolve(request) function. For repo-not-found render the new MissingRepoDialog.tsx (title 'Open this repository?', body naming the repo and host, buttons Cancel, 'Open on <host>' -> window.open(codeLinkWebUrl(request), '_blank', 'noopener,noreferrer'), 'Clone and add as a project' -> useAddProjectDialog.getState().show('clone', undefined, { initialUrl: codeLinkCloneUrl(repo), onCreated: () => void resolve(request) })). For not-in-checkout show toast.error(\"<path> isn't in <projectKey> on this machine\") with an 'Open on <host>' action; for invalid-link show \"This link can't be opened: its <field> isn't valid\". Success is unchanged. Nothing clones or opens a window without a click. Any other non-2xx answer to a repo request shows \"Couldn't open <path or repo>\", never the absolute-path messages."
+        },
+        "items": [
+          {
+            "id": "frontend-open-repo-link.ac1",
+            "title": "Given /open?repo=github.com%2Facme%2Fwidget&path=src%2Fa.ts&line=4&ref=abc, OpenPathHost posts { repo, path: 'src/a.ts', line: 4, ref: 'abc', dryRun: true } and on 200 calls openPathInDeck and replaces the URL with /command-deck/<deckKey>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-open-repo-link.ac2",
+            "title": "On a repo-not-found answer the dialog renders, and 'Clone and add as a project' calls useAddProjectDialog.show with 'clone' and initialUrl 'https://github.com/acme/widget.git'; invoking the captured onCreated posts the same request again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-open-repo-link.ac3",
+            "title": "When 'Open on GitHub' in the dialog is clicked, it opens 'https://github.com/acme/widget/blob/abc/src/a.ts#L4' through window.open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-open-repo-link.ac4",
+            "title": "A not-in-checkout answer shows an error toast with an 'Open on GitHub' action, and the existing path= tests still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-ref-notice-toast",
+        "title": "Show the ref notice as a warning toast when a resolution carries one",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:43:25Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6657",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/uiCommands/openPathInDeck.ts",
+            "src/dashboard/frontend/src/lib/uiCommands/openPathInDeck.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/uiCommands/openPathInDeck.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "openPathInDeck.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "acJustification": "One behavior with its negative case; a third criterion would restate the same toast call.",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-8. In openPathInDeck.ts, after toast(uiOpenSummary(resolution)), call toast.warning(refNoticeText(resolution.refNotice, resolution.kind)) when resolution.refNotice is present. Extend openPathInDeck.test.ts."
+        },
+        "items": [
+          {
+            "id": "frontend-ref-notice-toast.ac1",
+            "title": "Given a resolution with refNotice state 'changed', openPathInDeck calls toast.warning with the refNoticeText 'changed' sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-ref-notice-toast.ac2",
+            "title": "Given a resolution without refNotice, openPathInDeck does not call toast.warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "explorer-code-link-rpc",
+        "title": "Add the pan.explorerCodeLink RPC that returns a file's portable link",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:43:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6657",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/explorer.ts",
+            "packages/contracts/src/rpc.ts",
+            "src/dashboard/server/ws-rpc-explorer.ts",
+            "src/dashboard/server/__tests__/ws-rpc-explorer.test.ts",
+            "src/dashboard/frontend/src/components/explorer/explorer-rpc.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/ws-rpc-explorer.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ws-rpc-explorer.test.ts and the no-loss matrix test pass",
+            "typecheck completes with no errors (the new RPC tag is in explorerRpcHandlers)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-9. Add ExplorerCodeLinkInput/ExplorerCodeLinkResult to packages/contracts/src/explorer.ts; add explorerCodeLink: 'pan.explorerCodeLink' to WS_METHODS, ExplorerCodeLinkRpc and its group entry after ExplorerBeginEditRpc in rpc.ts; add the handler in ws-rpc-explorer.ts (resolveExplorerRoot, resolveInsideRoot with { forWrite: false, allowRoot: true }, codeLinkForPath, NOT_FOUND / NOT_A_GIT_REPO errors with codeLinkFailureMessage) and update its 14 -> 15 comment; add codeLink(rootId, path, position) to the frontend explorer-rpc.ts; add the no-loss-matrix READ row. If the no-loss matrix test file has another name, find it with `grep -rl \"no-loss-matrix\" tests/unit` and run that file."
+        },
+        "items": [
+          {
+            "id": "explorer-code-link-rpc.ac1",
+            "title": "Given a mocked root pointing at a fixture repo with origin git@github.com:acme/widget.git, the pan.explorerCodeLink handler returns a url starting 'http://localhost:3011/open?repo=github.com%2Facme%2Fwidget'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explorer-code-link-rpc.ac2",
+            "title": "Given a root whose repo has no origin, the handler fails with PanRpcError code NOT_A_GIT_REPO",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explorer-code-link-rpc.ac3",
+            "title": "The no-loss matrix test passes with a READ row for 'pan.explorerCodeLink', and npm run typecheck exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "code-pane-copy-link",
+        "title": "Add a Copy link button to the code pane header",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:43:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6657",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/code/CodePaneHeader.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/copyCodeLink.ts",
+            "src/dashboard/frontend/src/components/explorer/code/CodePane.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/CodePaneHeader.test.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/copyCodeLink.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/explorer/code/__tests__/CodePaneHeader.test.tsx src/components/explorer/code/__tests__/copyCodeLink.test.ts src/components/explorer/code/__tests__/CodePane.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "CodePaneHeader.test.tsx, copyCodeLink.test.ts and CodePane.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-10. Add onCopyLink?: () => void to CodePaneHeaderProps and render a button (aria-label 'Copy link', lucide Link icon, TOGGLE class) before Reveal; update the header comment. Create copyCodeLink.ts: codeLink RPC -> navigator.clipboard.writeText(url) -> toast.success('Copied link', with a description of the warning texts in the PRD when any) or toast.error(\"Couldn't copy link: <message>\"). In CodePane.tsx pass onCopyLink using editor?.getPosition()?.lineNumber only when neither Preview nor a diff is showing. Add src/components/explorer/code/__tests__/copyCodeLink.test.ts to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "code-pane-copy-link.ac1",
+            "title": "CodePaneHeader renders a button named 'Copy link' only when onCopyLink is passed, and clicking it calls onCopyLink once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-pane-copy-link.ac2",
+            "title": "Given the codeLink RPC resolves { url, warnings: [] }, copyCodeLink writes url to navigator.clipboard and calls toast.success('Copied link')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-pane-copy-link.ac3",
+            "title": "Given warnings ['unpushed'], the success toast description contains 'This commit isn't on any remote branch', and a rejected RPC shows a toast starting \"Couldn't copy link:\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-pane-copy-link.ac4",
+            "title": "scripts/frontend-test-subset.txt contains the line src/components/explorer/code/__tests__/copyCodeLink.test.ts in sorted position",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-portable-links",
+        "title": "Document portable links, pan open --link and Copy link, and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:43:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6657",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/open-in-overdeck.mdx",
+            "features/file-explorer.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6657.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0 with changelog.d/pan-6657.md present"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-11. features/open-in-overdeck.mdx: add --link to the example block and flag table, and a 'Portable links' section after 'The /open link' covering the link form, origin matching and search order, the ref notice sentences, the clone dialog and not-in-checkout toast, the untracked/unpushed warnings, that the prefilled HTTPS clone URL can be edited (for example to SSH), and that the base is http://localhost:3011 until PAN-6707. features/file-explorer.mdx: add Copy link (link icon) to the code pane header paragraph with the cursor-line rule. docs/DASHBOARD-ARCHITECTURE.md: document the repo form of POST /api/ui/open, its three errors, refNotice and services/ui-open-repo.ts; change '14 pan.explorer* RPC methods' to 15 naming pan.explorerCodeLink; name packages/contracts/src/code-link.ts and src/lib/code-links.ts. changelog.d/pan-6657.md: a '#### New' bullet per changelog.d/README.md."
+        },
+        "items": [
+          {
+            "id": "docs-portable-links.ac1",
+            "title": "features/open-in-overdeck.mdx shows the --link flag in its flag table and a 'Portable links' section that contains the link form '/open?repo=' and the phrase 'Clone and add as a project'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-portable-links.ac2",
+            "title": "features/file-explorer.mdx contains the 'Copy link' header button, and docs/DASHBOARD-ARCHITECTURE.md contains pan.explorerCodeLink, the 'repo-not-found' and 'not-in-checkout' errors and refNotice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-portable-links.ac3",
+            "title": "changelog.d/pan-6657.md exists with a '#### New' heading and one bullet linking #6657, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "code-links-contract",
+        "to": "code-link-builder",
+        "type": "blocks"
+      },
+      {
+        "from": "code-links-contract",
+        "to": "server-repo-resolve",
+        "type": "blocks"
+      },
+      {
+        "from": "code-links-contract",
+        "to": "frontend-open-repo-link",
+        "type": "blocks"
+      },
+      {
+        "from": "ref-notice-contract",
+        "to": "server-ref-notice",
+        "type": "blocks"
+      },
+      {
+        "from": "ref-notice-contract",
+        "to": "frontend-ref-notice-toast",
+        "type": "blocks"
+      },
+      {
+        "from": "code-link-builder",
+        "to": "cli-open-link",
+        "type": "blocks"
+      },
+      {
+        "from": "code-link-builder",
+        "to": "server-repo-resolve",
+        "type": "blocks"
+      },
+      {
+        "from": "code-link-builder",
+        "to": "explorer-code-link-rpc",
+        "type": "blocks"
+      },
+      {
+        "from": "server-repo-resolve",
+        "to": "server-ref-notice",
+        "type": "blocks"
+      },
+      {
+        "from": "explorer-code-link-rpc",
+        "to": "code-pane-copy-link",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
