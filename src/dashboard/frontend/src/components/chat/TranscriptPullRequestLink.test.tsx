@@ -95,7 +95,7 @@ describe('PullRequestLinkMenu toasts', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'PR not found' }, { status: 404 })))
     renderPrLink(null)
     fireEvent.contextMenu(screen.getByRole('link', { name: 'the PR' }))
-    fireEvent.click(await screen.findByText('Link to conversation'))
+    fireEvent.click(await screen.findByText('Attach PR to this conversation'))
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('PR not found', { duration: 6000 }))
     expect(toast.success).not.toHaveBeenCalled()
@@ -105,7 +105,7 @@ describe('PullRequestLinkMenu toasts', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ok: true })))
     renderPrLink(linkedPr)
     fireEvent.contextMenu(screen.getByRole('link', { name: 'the PR' }))
-    fireEvent.click(await screen.findByText('Unlink from conversation'))
+    fireEvent.click(await screen.findByText('Detach PR from this conversation'))
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Unlinked #42', { duration: 4000 }))
     expect(toast.error).not.toHaveBeenCalled()
