@@ -40,6 +40,34 @@ async function frames(page: Page, count: number): Promise<void> {
   }, count);
 }
 
+/**
+ * Init script replacing requestAnimationFrame/cancelAnimationFrame with a
+ * queue the test drives at exact timestamps via window.__runRaf(ts), so a
+ * frame's wall-clock interval is deterministic without a real wait.
+ */
+function stubRaf(): void {
+  const queue = new Map<number, FrameRequestCallback>();
+  let nextId = 0;
+  window.requestAnimationFrame = (cb: FrameRequestCallback): number => {
+    const id = ++nextId;
+    queue.set(id, cb);
+    return id;
+  };
+  window.cancelAnimationFrame = (id: number): void => {
+    queue.delete(id);
+  };
+  (window as unknown as Record<string, unknown>).__runRaf = (ts: number): void => {
+    const callbacks = [...queue.values()];
+    queue.clear();
+    for (const cb of callbacks) cb(ts);
+  };
+}
+
+/** Runs the queued rAF callbacks at the given timestamp (page context; requires stubRaf as the init script). */
+function runRaf(page: Page, ts: number): Promise<void> {
+  return page.evaluate((t) => (window as any).__runRaf(t), ts);
+}
+
 describe('timelapse mount (PAN-6668 WI-8)', { timeout: 60_000 }, () => {
   it('draws more at 100% than at 25%, and seek(t) draws the same frame whatever came before', async () => {
     const page = await open();
@@ -210,34 +238,59 @@ describe('timelapse mount (PAN-6668 WI-8)', { timeout: 60_000 }, () => {
   });
 
   it('counts a long frame at its wall-clock length in getStats (PAN-6686 wall-clock-stats)', async () => {
-    const page = await open({}, () => {
-      const queue = new Map<number, FrameRequestCallback>();
-      let nextId = 0;
-      window.requestAnimationFrame = (cb: FrameRequestCallback): number => {
-        const id = ++nextId;
-        queue.set(id, cb);
-        return id;
-      };
-      window.cancelAnimationFrame = (id: number): void => {
-        queue.delete(id);
-      };
-      (window as unknown as Record<string, unknown>).__runRaf = (ts: number): void => {
-        const callbacks = [...queue.values()];
-        queue.clear();
-        for (const cb of callbacks) cb(ts);
-      };
-    });
+    const page = await open({}, stubRaf);
     await page.evaluate(() => {
       const w = window as unknown as Record<string, any>;
       w.controller = w.OverdeckTimelapse.mount(document.getElementById('app'), w.fixture, { autoplay: false, debug: true });
       w.controller.play();
     });
-    for (const ts of [1000, 1016, 2016, 2032]) {
-      await page.evaluate((t) => (window as any).__runRaf(t), ts);
-    }
+    for (const ts of [1000, 1016, 2016, 2032]) await runRaf(page, ts);
     const stats = await page.evaluate(() => (window as any).controller.getStats());
     expect(stats.elapsedMs).toBeGreaterThanOrEqual(1000);
     expect(stats.p95FrameMs).toBe(1000);
+    await page.context().close();
+  });
+
+  it('does not resume on append after a seek to the end while playing (PAN-6686 seek-end-stop)', async () => {
+    const page = await open({}, stubRaf);
+    const result = await page.evaluate(() => {
+      const w = window as unknown as Record<string, any>;
+      const controller = w.OverdeckTimelapse.mount(document.getElementById('app'), w.fixture, { autoplay: false, debug: true });
+      const endT = controller.getStats().endT;
+      controller.play();
+      controller.seek(endT);
+      const stoppedBySeek = controller.getStats().playing;
+      controller.appendEvents([{ t: endT + 86_400, path: 'zz/new.ts', action: 'A' }]);
+      const afterAppendAfterSeekStop = controller.getStats().playing;
+      return { stoppedBySeek, afterAppendAfterSeekStop };
+    });
+    expect(result.stoppedBySeek).toBe(false);
+    expect(result.afterAppendAfterSeekStop).toBe(false);
+    await page.context().close();
+  });
+
+  it('resumes on append after playback runs into the end on its own (PAN-6686 seek-end-stop control)', async () => {
+    const page = await open({}, stubRaf);
+    await page.evaluate(() => {
+      const w = window as unknown as Record<string, any>;
+      const controller = w.OverdeckTimelapse.mount(document.getElementById('app'), w.fixture, { autoplay: false, debug: true });
+      w.controller = controller;
+      controller.seek(controller.getStats().endT - 1);
+      controller.play();
+    });
+    let ts = 1000;
+    await runRaf(page, ts);
+    for (let i = 0; i < 50 && (await page.evaluate(() => (window as any).controller.getStats().playing)); i++) {
+      ts += 16;
+      await runRaf(page, ts);
+    }
+    expect(await page.evaluate(() => (window as any).controller.getStats().playing)).toBe(false);
+    const endT = await page.evaluate(() => (window as any).controller.getStats().endT);
+    await page.evaluate(
+      (t) => (window as any).controller.appendEvents([{ t: t + 86_400, path: 'zz/new.ts', action: 'A' }]),
+      endT,
+    );
+    expect(await page.evaluate(() => (window as any).controller.getStats().playing)).toBe(true);
     await page.context().close();
   });
 });

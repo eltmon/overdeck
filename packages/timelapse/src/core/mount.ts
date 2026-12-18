@@ -280,6 +280,12 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
       if (destroyed) return;
       endedByPlay = false;
       seekInternal(t);
+      // D24: only playback that runs into endT counts as ending by play. A seek that lands
+      // there stops playback now, so the next frame does not record a natural stop.
+      if (state.playing && state.t >= timeline.endT) {
+        state.playing = false;
+        emit('state');
+      }
       options.onSeek?.(state.t);
     },
     setSpeed(x) {
