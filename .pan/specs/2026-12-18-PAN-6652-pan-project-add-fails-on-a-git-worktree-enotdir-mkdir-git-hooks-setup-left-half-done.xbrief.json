@@ -1,0 +1,584 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T22:28:41Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6652: pan project add fails on a git worktree: ENOTDIR mkdir .git/hooks, setup left half done",
+    "updated": "2026-12-18T22:33:19.611Z"
+  },
+  "plan": {
+    "id": "pan-6652",
+    "title": "pan project add fails on a git worktree: ENOTDIR mkdir .git/hooks, setup left half done",
+    "status": "proposed",
+    "uid": "561284a5-8fa3-494a-a165-3b343d478e1d",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T22:28:41Z",
+    "updated": "2026-12-18T22:33:19.611Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6652",
+        "label": "PAN-6652",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6652.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "bug",
+      "project-setup",
+      "git-hooks",
+      "worktree",
+      "cli"
+    ],
+    "narratives": {
+      "Problem": "pan project add on a linked git worktree (whose .git is a gitdir: file) throws ENOTDIR from mkdir <root>/.git/hooks inside registerProjectFromPath (src/lib/project-registration.ts -> installGitHooksInDir in src/lib/git-hooks.ts, mkdirSync outside its try). The project row is already written, so performProjectCreate reports setup-incomplete and never runs finishProjectSetup: no main workspace, no workspaces/ exclude. finishProjectSetup swallows the same error, excludeWorkspacesDir skips worktrees, and two polyrepo member call sites (src/cli/commands/project.ts, src/lib/workspace-manager/repos.ts) can throw the same ENOTDIR.",
+      "Proposal": "Add installGitHooksForRepo(repoRoot) in src/lib/git-hooks.ts on top of the existing spawn-free readGitDirs (src/lib/git/git-dir-fs.ts). Main checkouts and submodules install into <gitDir>/hooks as today; a linked worktree installs nothing (the managed post-checkout guard exits early in linked worktrees, so installing would only change the main checkout) and returns sharedHooksDir so the CLI prints a notice. Route registration, finishProjectSetup, the CLI polyrepo loop and addNewRepoToWorkspace through it; make installGitHooksInDir non-throwing; write the workspaces/ exclude into the common dir's info/exclude; document it in configuration/projects.mdx, docs/WORKSPACES-AND-PROJECTS.md and changelog.d/pan-6652.md.",
+      "NonGoals": "- Honouring core.hooksPath: Overdeck must not write into a hook manager's directory such as husky's .husky/_\n- Changing the inline hook loop in pan sync (src/cli/commands/sync.ts); it already skips .git files\n- Installing hooks into the shared common hooks dir for a linked worktree, or adding a flag to do so\n- A new notice in the dashboard Add-project dialog\n- A notice for polyrepo member repositories that are linked worktrees\n- Changing the bundled post-checkout hook\n- Removing hook links an earlier Overdeck version put in a main checkout\n- Adding git rev-parse child processes or a second git-layout resolver"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Skip hook installation for a linked worktree and print a notice, rather than installing into the shared common hooks dir",
+        "rationale": "The issue offers 'skip when already installed in the common dir' or 'say it is sharing'. The only managed hook (post-checkout) exits immediately when .git is a file, so installing gives the worktree nothing and would add a branch guard (warnings, agent auto-revert) to a main checkout that may not be an Overdeck project. Skipping plus a notice covers both suggested options with no side effect."
+      },
+      {
+        "summary": "Resolve the layout with the existing spawn-free readGitDirs instead of `git rev-parse --git-path hooks`",
+        "rationale": "readGitDirs (PAN-6185) already reads .git and commondir per git's documented layout and is used elsewhere; it spawns nothing (server-safe) and keeps create-perform.test.ts, which mocks execFile to fail, valid. No second resolver is added."
+      },
+      {
+        "summary": "Do not honour core.hooksPath; keep installing into <gitDir>/hooks",
+        "rationale": "This repo sets core.hooksPath=.husky/_; following it would rename husky's post-checkout shim to .backup and replace it. That is a separate behaviour change outside this bug."
+      },
+      {
+        "summary": "Write the workspaces/ exclude for a worktree into the common dir's info/exclude",
+        "rationale": "Verified that git reads info/exclude from the common dir for every worktree. The per-worktree core.excludesFile route (worktree-exclude.ts) would enable extensions.worktreeConfig repo-wide, a larger change. The side effect (main checkout also ignores an untracked workspaces/) is documented."
+      },
+      {
+        "summary": "No workflow and no scenario metadata on the plan",
+        "rationale": ".pan/workflows.json and .pan/scenarios.json do not exist on origin/main."
+      },
+      {
+        "summary": "Leave pan sync's inline hook loop unchanged",
+        "rationale": "It installs only where .git is a directory, so it never throws on a worktree; consolidating it is unrelated cleanup."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-6652-pan-project-add-fails-on-a-git-worktree-enotdir-mkdir-git-hooks-setup-left-half-done.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "hooks-for-repo",
+        "title": "Add installGitHooksForRepo that skips linked worktrees",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:28:41Z",
+        "metadata": {
+          "issueLabel": "pan-6652",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "registration-worktree",
+            "finish-setup-worktree-hooks",
+            "cli-shared-hooks-notice",
+            "repos-source-hooks"
+          ],
+          "files_scope": [
+            "src/lib/git-hooks.ts",
+            "tests/unit/lib/git-hooks-worktree.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/git-hooks-worktree.test.ts tests/unit/lib/git-hooks-prune.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "git-hooks-worktree.test.ts passes all 7 cases",
+            "git-hooks-prune.test.ts passes unchanged",
+            "typecheck exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-7",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/PAN-6652.md). In src/lib/git-hooks.ts add GitHooksInstallResult {installed, sharedHooksDir} and async installGitHooksForRepo(repoRoot) built on the existing readGitDirs() from src/lib/git/git-dir-fs.ts (spawns nothing). Rules: readGitDirs null or gitDir missing on disk -> {0,null}; dirs.linked && commonDir !== gitDir -> {0, join(commonDir,'hooks')} and write nothing; otherwise installGitHooksInDir(dirs.gitDir). Do not follow core.hooksPath. Move installGitHooksInDir's mkdirSync inside its try so it never throws. New test file tests/unit/lib/git-hooks-worktree.test.ts with the seven named cases in the PRD (mock paths.js SYNC_SOURCES like git-hooks-prune.test.ts; real git for the worktree case; no skipIf/.only)."
+        },
+        "items": [
+          {
+            "id": "hooks-for-repo.ac1",
+            "title": "Given a real repo and a `git worktree add` checkout, when installGitHooksForRepo(worktree) runs, then it returns installed 0 and sharedHooksDir equal to <main>/.git/hooks, and no post-checkout entry is created in <main>/.git/hooks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hooks-for-repo.ac2",
+            "title": "Given a directory whose .git is a directory, when installGitHooksForRepo runs, then it creates a post-checkout symlink in <root>/.git/hooks and returns sharedHooksDir null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hooks-for-repo.ac3",
+            "title": "Given a .git file pointing at a gitdir with no commondir (submodule layout) or with commondir '.', when installGitHooksForRepo runs, then it installs the hooks into that gitdir's hooks directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hooks-for-repo.ac4",
+            "title": "Given a .git file whose gitdir target does not exist, when installGitHooksForRepo runs, then it returns installed 0 and the missing gitdir is not created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hooks-for-repo.ac5",
+            "title": "Given a file path passed as gitDir, when installGitHooksInDir runs, then it returns 0 instead of throwing ENOTDIR",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "registration-worktree",
+        "title": "Register a linked worktree without touching shared hooks",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:28:41Z",
+        "metadata": {
+          "issueLabel": "pan-6652",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/project-registration.ts",
+            "tests/unit/lib/project-registration.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/project-registration.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "project-registration.test.ts passes including the linked-worktree case",
+            "typecheck exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/lib/project-registration.ts replace the existsSync(.git) + installGitHooksInDir block with `const hooks = await installGitHooksForRepo(fullPath)`; return hooksInstalled: hooks.installed and sharedHooksDir: hooks.sharedHooksDir, declared OPTIONAL (sharedHooksDir?: string | null) on RegisterProjectResult so project.ts's regResult literal still typechecks before cli-shared-hooks-notice lands. Keep the installGitHooksInDir re-export. Add the real-git case 'registers a linked git worktree without touching the main checkout's hooks (PAN-6652)' to tests/unit/lib/project-registration.test.ts."
+        },
+        "items": [
+          {
+            "id": "registration-worktree.ac1",
+            "title": "Given a linked worktree created with `git worktree add`, when registerProjectFromPath({ path: worktree }) runs, then it resolves without ENOTDIR and getProjectSync(key).path equals the worktree path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "registration-worktree.ac2",
+            "title": "Given the same worktree registration, then result.sharedHooksDir equals the main repo's .git/hooks and lstat of <main>/.git/hooks/post-checkout finds no entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "registration-worktree.ac3",
+            "title": "Given a main checkout, when registerProjectFromPath runs, then result.sharedHooksDir is null and hooksInstalled counts the linked hooks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "finish-setup-worktree-hooks",
+        "title": "Make finishProjectSetup hook a worktree root safely",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:28:41Z",
+        "metadata": {
+          "issueLabel": "pan-6652",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/projects/create-perform.ts",
+            "src/lib/projects/create.ts",
+            "tests/unit/lib/projects/create-perform.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/projects/create-perform.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "create-perform.test.ts passes including both worktree cases and the existing multi-repo case",
+            "typecheck exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add required sharedHooksDir: string | null to ProjectCreateResult in src/lib/projects/create.ts. In finishProjectSetup (src/lib/projects/create-perform.ts, lines ~310-327) replace the stat + installGitHooksInDir root block and the polyrepo isDirectory loop with installGitHooksForRepo (root and each member); set sharedHooksDir: rootHooks.sharedHooksDir in both returned objects. Import installGitHooksForRepo from '../git-hooks.js'; keep stat imported (excludeWorkspacesDir uses it). Add the makeLinkedWorktree fs fixture and the two named cases to tests/unit/lib/projects/create-perform.test.ts."
+        },
+        "items": [
+          {
+            "id": "finish-setup-worktree-hooks.ac1",
+            "title": "Given an existing-mode intent for a linked worktree fixture, when performProjectCreate runs, then it resolves with mainWorkspaceId 'ws-main' and throws no setup-incomplete ProjectCreateFailureError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finish-setup-worktree-hooks.ac2",
+            "title": "Given a registered linked worktree, when finishProjectSetup runs, then it returns sharedHooksDir equal to <main>/.git/hooks and the main hooks directory stays empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finish-setup-worktree-hooks.ac3",
+            "title": "Given the existing multi-repo case with member .git directories, when performProjectCreate runs, then each member's .git/hooks directory still exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "exclude-common-dir",
+        "title": "Exclude workspaces/ through the common info/exclude for worktrees",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:28:41Z",
+        "metadata": {
+          "issueLabel": "pan-6652",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/projects/create-perform.ts",
+            "tests/unit/lib/projects/create-perform.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/projects/create-perform.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "create-perform.test.ts passes including the three worktree exclude cases and the existing main-checkout exclude cases"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In excludeWorkspacesDir (src/lib/projects/create-perform.ts lines ~120-139) resolve with readGitDirs(root); return when null or when dirs.commonDir is not an existing directory; write to join(dirs.commonDir,'info','exclude'); rest of the function unchanged; update the doc comment as in the PRD. Add the three named worktree exclude cases to tests/unit/lib/projects/create-perform.test.ts."
+        },
+        "items": [
+          {
+            "id": "exclude-common-dir.ac1",
+            "title": "Given a registered linked worktree, when finishProjectSetup runs, then <main>/.git/info/exclude contains a workspaces/ line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exclude-common-dir.ac2",
+            "title": "Given finishProjectSetup runs twice on the same worktree, then <main>/.git/info/exclude contains exactly one workspaces/ line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exclude-common-dir.ac3",
+            "title": "Given a .git file pointing at a missing gitdir, when finishProjectSetup runs, then it resolves and the missing gitdir is not created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exclude-common-dir.ac4",
+            "title": "Given a main checkout whose .git/info/exclude is '*.log' with no trailing newline, when finishProjectSetup runs, then that file contains '*.log\\n' and 'workspaces/' and does not contain '*.logworkspaces'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-shared-hooks-notice",
+        "title": "Print the shared-hooks notice in pan project add/clone/finish-setup",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:28:41Z",
+        "metadata": {
+          "issueLabel": "pan-6652",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/project.ts",
+            "tests/unit/cli/project-commands.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/project-commands.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "project-commands.test.ts passes including the three shared-hooks notice cases",
+            "typecheck exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In src/cli/commands/project.ts add reportSharedHooks(sharedHooksDir) printing exactly (chalk.dim): \"  Git hooks: not installed. This is a linked worktree; it shares <dir> with its main checkout, and Overdeck's branch guard only acts in a main checkout.\" Call it from reportCreated (clone), from pan project add after the hooks block (carry sharedHooksDir into regResult), and from projectFinishSetupCommand after the Main workspace line. Replace the polyrepo member call at line ~316 with (await installGitHooksForRepo(join(projectRoot, repo))).installed. Add the three named cases to tests/unit/cli/project-commands.test.ts using the console.log spy pattern."
+        },
+        "items": [
+          {
+            "id": "cli-shared-hooks-notice.ac1",
+            "title": "Given performProjectCreate returns sharedHooksDir '/repo/.git/hooks', when pan project add runs, then console output contains 'Git hooks: not installed. This is a linked worktree; it shares /repo/.git/hooks with its main checkout'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-shared-hooks-notice.ac2",
+            "title": "Given performProjectCreate returns sharedHooksDir null, when pan project add runs, then no output line contains 'Git hooks: not installed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-shared-hooks-notice.ac3",
+            "title": "Given finishProjectSetup returns sharedHooksDir '/repo/.git/hooks', when pan project finish-setup runs, then console output contains the same notice sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-shared-hooks-notice.ac4",
+            "title": "Given a polyrepo folder whose member is a linked worktree, when pan project add installs member hooks, then it calls installGitHooksForRepo on the member root and does not throw ENOTDIR",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "repos-source-hooks",
+        "title": "Hook addNewRepoToWorkspace's source repo through the helper",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:28:41Z",
+        "metadata": {
+          "issueLabel": "pan-6652",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/workspace-manager/repos.ts",
+            "src/lib/workspace-manager/__tests__/repos.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/workspace-manager/__tests__/repos.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "repos.test.ts passes including the linked-worktree source case"
+          ],
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In src/lib/workspace-manager/repos.ts replace `installGitHooksInDir(join(sourcePath, '.git'))` (line ~140) with `await installGitHooksForRepo(sourcePath)` and switch the import on line 5. Add the real-git case 'accepts an existing source repo that is a linked worktree (PAN-6652)' to src/lib/workspace-manager/__tests__/repos.test.ts, mirroring the existing clone case setup."
+        },
+        "items": [
+          {
+            "id": "repos-source-hooks.ac1",
+            "title": "Given an existing source repo path that is a linked worktree whose origin matches the requested URL, when addNewRepoToWorkspace runs, then it returns success true and no error mentions ENOTDIR",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repos-source-hooks.ac2",
+            "title": "Given the existing fresh-clone case, when addNewRepoToWorkspace runs, then it still clones, creates the feature worktree and persists the repo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-worktree-setup",
+        "title": "Document worktree project setup and add the changelog entry",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:28:41Z",
+        "metadata": {
+          "issueLabel": "pan-6652",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "trivial",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "configuration/projects.mdx",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "changelog.d/pan-6652.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'Git hooks: not installed' configuration/projects.mdx",
+            "grep -n 'core.hooksPath is not followed' docs/WORKSPACES-AND-PROJECTS.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "both greps print a matching line"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. configuration/projects.mdx: replace Project Initialization steps 4 and 5 with the PRD text and add the linked-worktree sentence to the info/exclude paragraph (~line 111). docs/WORKSPACES-AND-PROJECTS.md: add the 'Linked worktrees (PAN-6652)' paragraph under '### What counts as success'. Create changelog.d/pan-6652.md with one '#### Fixed' bullet as written in the PRD. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-worktree-setup.ac1",
+            "title": "Given the docs change, then configuration/projects.mdx Project Initialization step 4 states that a linked worktree gets no hooks and names the 'Git hooks: not installed' line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-worktree-setup.ac2",
+            "title": "Given the docs change, then docs/WORKSPACES-AND-PROJECTS.md contains a 'Linked worktrees (PAN-6652)' paragraph naming sharedHooksDir, readGitDirs and that core.hooksPath is not followed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-worktree-setup.ac3",
+            "title": "Given changelog.d/pan-6652.md, when npm run lint:docs runs, then it exits 0 and the file holds exactly one '#### Fixed' heading with one bullet linking issue 6652",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "hooks-for-repo",
+        "to": "registration-worktree",
+        "type": "blocks"
+      },
+      {
+        "from": "hooks-for-repo",
+        "to": "finish-setup-worktree-hooks",
+        "type": "blocks"
+      },
+      {
+        "from": "hooks-for-repo",
+        "to": "cli-shared-hooks-notice",
+        "type": "blocks"
+      },
+      {
+        "from": "hooks-for-repo",
+        "to": "repos-source-hooks",
+        "type": "blocks"
+      },
+      {
+        "from": "finish-setup-worktree-hooks",
+        "to": "exclude-common-dir",
+        "type": "blocks"
+      },
+      {
+        "from": "registration-worktree",
+        "to": "cli-shared-hooks-notice",
+        "type": "blocks"
+      },
+      {
+        "from": "finish-setup-worktree-hooks",
+        "to": "cli-shared-hooks-notice",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
