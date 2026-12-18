@@ -1,0 +1,605 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T22:39:34Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6694: CodeRabbit follow-up for PAN-5625 (PR #6690): 1 unsettled finding(s)",
+    "updated": "2026-12-18T22:50:50.051Z"
+  },
+  "plan": {
+    "id": "pan-6694",
+    "title": "CodeRabbit follow-up for PAN-5625 (PR #6690): 1 unsettled finding(s)",
+    "status": "proposed",
+    "uid": "9c4c4d34-cbe6-414d-a43e-cb18a6bc7599",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T22:39:34Z",
+    "updated": "2026-12-18T22:50:50.051Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6694",
+        "label": "PAN-6694",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6690#discussion_r4982568842",
+        "label": "CodeRabbit finding r4982568842",
+        "type": "review"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6694.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "cloister",
+      "merge-train",
+      "ready-set",
+      "pr-facts",
+      "coderabbit-followup"
+    ],
+    "narratives": {
+      "Problem": "The standing-review read (forgeApprovalAtHead, used by readGitHubMemberReadyFacts for the ready set and the polyrepo merge-set gate) has four silent failure paths: a failed reviews read becomes undefined; a throwing identity read falls back to NO_TRUSTED_AUTHORS; the default identity reader returns a partial list without throwing when the gh user or App bot login is unreadable; and withAuthorKinds swallows a failed author-type read. Each makes a trusted standing approval read as 'not approved' with no error, so the ready set silently drops a ready PR for 60 s (cached) instead of throwing ReadySetUnavailableError (rule C3), and the merge-set gate reports 'not approved' instead of the failed read.",
+      "Proposal": "Move the GitHub-reviews approval read out of pr-facts.ts (974/1000 lines) into a new module forge-approval-at-head.ts, re-exported from pr-facts.ts. Add opt-in strictness to forge-identity.ts (defaultOverdeckLogins({ requireComplete }), withAuthorKinds(..., { strict })). Add readForgeApprovalAtHead returning a discriminated ForgeApprovalRead (approved / not-approved / unproven / unavailable with error); forgeApprovalAtHead becomes a projection keeping its boolean|undefined contract. readGitHubMemberReadyFacts maps unavailable to facts.error so githubRowReady throws ReadySetUnavailableError and caches nothing. Docs, changelog, and a reply on the CodeRabbit thread close it out.",
+      "NonGoals": "- Do not change the marker trust path in pr-facts.ts (trustedAuthorsFor, withCommentAuthorKinds, markerApproversFor); it keeps its NO_TRUSTED_AUTHORS / untyped / empty-approver fallbacks (follow-up PAN-6710)\n- Do not change forgeApprovalAtHead's signature or boolean|undefined contract, and do not migrate any caller other than readGitHubMemberReadyFacts to ForgeApprovalRead\n- Do not change ready-set.ts runtime code, its cache TTLs, ReadySetUnavailableError, or any GitLab path\n- Do not treat a head that moved between reads as an error; it stays approved: false with no error\n- Do not add retries to any forge read\n- Do not change the default (no-option) behavior of defaultOverdeckLogins or withAuthorKinds for their other callers\n- Do not raise any file-size allowlist row\n- Do not change import sites in other modules; they keep importing from pr-facts.js"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Cover all four silent paths in the standing-review read (reviews read, identity throw, incomplete identity, author-type read), not only the two the issue names.",
+        "rationale": "defaultOverdeckLogins never throws in production (it returns a partial list), so fixing only the catch would leave the operator's reported path broken; the author-type read is part of the same lookup and produces the same silent false."
+      },
+      {
+        "summary": "Keep the marker trust path's fallbacks out of scope and file a follow-up issue.",
+        "rationale": "Changing trustedAuthorsFor/markerApproversFor alters getPrFacts for every pipeline caller; the CodeRabbit finding and the operator comment both target the standing-review lookup."
+      },
+      {
+        "summary": "Add readForgeApprovalAtHead with a discriminated result and keep forgeApprovalAtHead as a boolean|undefined projection.",
+        "rationale": "done.ts, readApprovalStandsAtHead and coderabbit-feedback distinguish false from undefined; a widened union or truthy sentinel would break them. PAN-6527 D-6 already fixed forgeApprovalAtHead's contract."
+      },
+      {
+        "summary": "Extract the reviews read into src/lib/cloister/forge-approval-at-head.ts before changing it.",
+        "rationale": "pr-facts.ts is 974 lines against a 1000-line ceiling with no allowlist row, and agents cannot raise rows; approval-at-head.ts is documented as import-free so it is the wrong home."
+      },
+      {
+        "summary": "Retype the existing standingApproval seam instead of adding new dep keys to readGitHubMemberReadyFacts.",
+        "rationale": "Regression tests compose the real readForgeApprovalAtHead with a failing reviews reader through it, exercising the real reader with only the gh read stubbed."
+      }
+    ],
+    "items": [
+      {
+        "id": "extract-forge-approval-module",
+        "title": "Move the GitHub reviews approval read from pr-facts.ts into forge-approval-at-head.ts (pure move)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:39:34Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6694",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/pr-facts.ts",
+            "src/lib/cloister/forge-approval-at-head.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/verdict-caller.test.ts src/lib/cloister/__tests__/github-member-pr-facts.test.ts",
+            "bash scripts/lint-circular-deps.sh",
+            "bash scripts/lint-file-size.sh",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "verdict-caller.test.ts and github-member-pr-facts.test.ts pass with no edits to either file",
+            "lint-circular-deps.sh reports no new cycle",
+            "lint-file-size.sh passes and wc -l src/lib/cloister/pr-facts.ts is at most 870",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/lib/cloister/forge-approval-at-head.ts and cut pr-facts.ts lines 700-840 into it verbatim (GitHubReviewRecord, GitHubReviewsAtHead, ReadGitHubReviews, VERDICT_REVIEW_STATES, reviewNeedsIdentity, defaultReadGitHubReviews, isTrustedReview, latestTrustedVerdicts, forgeApprovalAtHead). Move TRUSTED_ASSOCIATIONS (pr-facts.ts line 307) into the new module as an export and import it back into pr-facts.ts. Give the new module its own private normalize one-liner, imports of runGh, review-order and forge-identity, and an exported ApprovalReadTarget interface replacing Pick<PrFacts,...>. The new module must import NOTHING from pr-facts.ts (madge counts type imports). pr-facts.ts re-exports defaultReadGitHubReviews, forgeApprovalAtHead and the types; withForgeApprovalAtHead stays in pr-facts.ts. Remove now-unused imports (runGh, readReviewDatabaseIds, verdictOutranks). No other file changes its imports. No behavior change."
+        },
+        "items": [
+          {
+            "id": "extract-forge-approval-module.ac1",
+            "title": "Given the move, when grepping, then `export async function forgeApprovalAtHead` and `export async function defaultReadGitHubReviews` are defined in src/lib/cloister/forge-approval-at-head.ts and pr-facts.ts re-exports them via `from './forge-approval-at-head.js'`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-forge-approval-module.ac2",
+            "title": "`grep -n \"from './pr-facts\" src/lib/cloister/forge-approval-at-head.ts` produces no output and `bash scripts/lint-circular-deps.sh` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-forge-approval-module.ac3",
+            "title": "`wc -l src/lib/cloister/pr-facts.ts` returns at most 870 and `bash scripts/lint-file-size.sh` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-forge-approval-module.ac4",
+            "title": "`npx vitest run src/lib/cloister/__tests__/verdict-caller.test.ts src/lib/cloister/__tests__/github-member-pr-facts.test.ts` exits 0 with no changes to either test file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "logins-require-complete",
+        "title": "defaultOverdeckLogins({ requireComplete: true }) throws OverdeckLoginsIncompleteError naming the missing identities",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:39:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6694",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/forge-identity.ts",
+            "src/lib/cloister/__tests__/forge-identity.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/forge-identity.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "forge-identity.test.ts passes, including the four defaultOverdeckLogins cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 (before/after code there). In src/lib/cloister/forge-identity.ts: add `export type OverdeckIdentityKind = 'user' | 'bot'` and `export class OverdeckLoginsIncompleteError extends Error` carrying `readonly logins` (what was read) and `readonly missing: readonly OverdeckIdentityKind[]`. Change readOverdeckLogins to return `{ logins, missing }`: push 'user' in the gh api user catch and 'bot' in the resolveAppBotLogin catch, keeping the existing comments. Add `options: { requireComplete?: boolean } = {}` to defaultOverdeckLogins. A partial answer is still not cached; with requireComplete it throws `new OverdeckLoginsIncompleteError(logins, missing)`, otherwise it returns the partial list as today. Create src/lib/cloister/__tests__/forge-identity.test.ts. Mock node:child_process with `execFile: vi.fn()` whose implementation calls `cb(null, { stdout: 'eltmon\\n', stderr: '' })`, because promisify on a plain mock resolves the single callback value. Mock ../../github-app.js resolveAppBotLogin. Run vi.resetModules() and a dynamic import per case. Do not use tests/helpers/spawn-budget.ts in this file."
+        },
+        "items": [
+          {
+            "id": "logins-require-complete.ac1",
+            "title": "Given the gh user read succeeds and resolveAppBotLogin rejects, when defaultOverdeckLogins() is called with no options, then it resolves to ['eltmon']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "logins-require-complete.ac2",
+            "title": "Given the same failing App bot read, when defaultOverdeckLogins({ requireComplete: true }) is called, then it rejects with an OverdeckLoginsIncompleteError whose missing is ['bot'] and logins is ['eltmon']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "logins-require-complete.ac3",
+            "title": "Given gh api user fails and resolveAppBotLogin resolves 'overdeck-agent[bot]', when defaultOverdeckLogins({ requireComplete: true }) is called, then it rejects with missing ['user'] and logins ['overdeck-agent[bot]']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "logins-require-complete.ac4",
+            "title": "Given both reads succeed, when defaultOverdeckLogins({ requireComplete: true }) is called, then it resolves to ['eltmon', 'overdeck-agent[bot]']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "author-kinds-strict",
+        "title": "withAuthorKinds(..., { strict: true }) rethrows a failed author-type read",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:39:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6694",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/forge-identity.ts",
+            "src/lib/cloister/__tests__/forge-identity.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/forge-identity.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "forge-identity.test.ts passes, including the three withAuthorKinds cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add a fourth parameter `options: { strict?: boolean } = {}` to withAuthorKinds in src/lib/cloister/forge-identity.ts (lines 147-168). In its catch, rethrow the cause when options.strict, else return [...items] as today. Update the JSDoc sentence 'A failed read leaves the authors untyped' to say it throws when strict. Add three cases to forge-identity.test.ts (no module reset needed)."
+        },
+        "items": [
+          {
+            "id": "author-kinds-strict.ac1",
+            "title": "Given readAuthorKinds rejects, when withAuthorKinds is called without options, then it resolves to the input items unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "author-kinds-strict.ac2",
+            "title": "Given readAuthorKinds rejects with Error('graphql 502'), when withAuthorKinds is called with { strict: true }, then it rejects with that error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "author-kinds-strict.ac3",
+            "title": "Given needsKind returns false for every item, when withAuthorKinds is called with { strict: true }, then it resolves the items and readAuthorKinds is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "read-forge-approval-at-head",
+        "title": "Add readForgeApprovalAtHead returning ForgeApprovalRead; forgeApprovalAtHead becomes its projection",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:39:34Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6694",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "ready-facts-surface-unavailable",
+            "ready-set-regression"
+          ],
+          "files_scope": [
+            "src/lib/cloister/forge-approval-at-head.ts",
+            "src/lib/cloister/pr-facts.ts",
+            "src/lib/cloister/__tests__/forge-approval-at-head.test.ts",
+            "src/lib/cloister/__tests__/forge-approval-at-head-defaults.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/forge-approval-at-head.test.ts src/lib/cloister/__tests__/forge-approval-at-head-defaults.test.ts src/lib/cloister/__tests__/verdict-caller.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "forge-approval-at-head.test.ts passes all of its cases",
+            "forge-approval-at-head-defaults.test.ts passes both default-wiring cases",
+            "verdict-caller.test.ts passes unchanged",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 (code given verbatim there). In forge-approval-at-head.ts add `export type ForgeApprovalRead` (approved | not-approved | unproven | unavailable{error}), a private requiredOverdeckLogins = () => defaultOverdeckLogins({ requireComplete: true }), and readForgeApprovalAtHead(facts, readReviews = defaultReadGitHubReviews, overdeckLogins = requiredOverdeckLogins). Not GitHub, no head, no number, an unparseable URL or a moved head return unproven. A reviews-read throw returns unavailable with 'GitHub reviews read failed for <owner>/<repo>#<n>: <msg>'. When some reviews need identity and the logins read throws, the rule is D3. A non-OverdeckLoginsIncompleteError throw returns unavailable. An OverdeckLoginsIncompleteError returns unavailable only when a needing review's author is typed Bot with 'bot' missing, or User with 'user' missing; otherwise judge with err.logins. There is no NO_TRUSTED_AUTHORS fallback. An outer catch makes the function never throw. forgeApprovalAtHead keeps its exact signature and maps approved→true, not-approved→false, else undefined. defaultReadGitHubReviews passes { strict: true } to withAuthorKinds. pr-facts.ts re-exports readForgeApprovalAtHead and type ForgeApprovalRead. Write forge-approval-at-head.test.ts (injected cases) and forge-approval-at-head-defaults.test.ts. The defaults file has two cases that prove the default wiring is strict: mocked defaultOverdeckLogins called with { requireComplete: true }, and defaultReadGitHubReviews rejecting on a failed readAuthorKinds with run-gh and review-order mocked."
+        },
+        "items": [
+          {
+            "id": "read-forge-approval-at-head.ac1",
+            "title": "Given a reviews reader that rejects 'gh: HTTP 502', when readForgeApprovalAtHead runs for eltmon/overdeck#3979, then it returns kind 'unavailable' with an error containing 'GitHub reviews read failed for eltmon/overdeck#3979' and 'HTTP 502'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-forge-approval-at-head.ac2",
+            "title": "Given an OWNER APPROVED review of the head beside a Bot-typed CONTRIBUTOR CHANGES_REQUESTED and logins rejecting OverdeckLoginsIncompleteError(['eltmon'], ['bot']), when readForgeApprovalAtHead runs, then it returns 'unavailable' and forgeApprovalAtHead returns undefined (neither true nor false)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-forge-approval-at-head.ac3",
+            "title": "Given a Bot-typed APPROVED review of the head and logins rejecting OverdeckLoginsIncompleteError(['overdeck-agent[bot]'], ['user']), when readForgeApprovalAtHead runs, then it returns 'approved' (it falls back to the partial logins when the missing identity is not needed)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-forge-approval-at-head.ac4",
+            "title": "Given no overdeckLogins argument and a mocked defaultOverdeckLogins, when readForgeApprovalAtHead runs over a bot review, then the mock receives { requireComplete: true }; and given readAuthorKinds rejects 'graphql 502', defaultReadGitHubReviews (run-gh mocked) rejects with 'graphql 502'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-forge-approval-at-head.ac5",
+            "title": "Given a moved head, a gitlab forge or a null headSha, readForgeApprovalAtHead returns 'unproven'; given reviews read at head with none approving, it returns 'not-approved'; and `npx vitest run src/lib/cloister/__tests__/verdict-caller.test.ts` exits 0 with that file unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ready-facts-surface-unavailable",
+        "title": "readGitHubMemberReadyFacts sets facts.error when the standing-review read is unavailable",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:39:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6694",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/github-member-pr-facts.ts",
+            "src/lib/cloister/__tests__/github-member-pr-facts.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/github-member-pr-facts.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github-member-pr-facts.test.ts passes, including the four new readGitHubMemberReadyFacts cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 (before/after given there). In src/lib/cloister/github-member-pr-facts.ts import readForgeApprovalAtHead and type ForgeApprovalRead from ./pr-facts.js (drop the forgeApprovalAtHead import), retype the standingApproval dep to (facts: PrFacts) => Promise<ForgeApprovalRead>, and in readGitHubMemberReadyFacts: approved → { ...facts, approved: true }; unavailable → { ...facts, error: standing.error }; otherwise facts. Update its JSDoc (PAN-6694, C3). In the test file, change the three existing standingApproval mocks to return { kind: 'approved' } / { kind: 'unproven' }, and add the four PRD cases composing the real readForgeApprovalAtHead through standingApproval with a stubbed reviews reader."
+        },
+        "items": [
+          {
+            "id": "ready-facts-surface-unavailable.ac1",
+            "title": "Given fetchPr returns an open unapproved PR and standingApproval runs readForgeApprovalAtHead with a reviews reader that rejects, when readGitHubMemberReadyFacts runs, then facts.error contains 'GitHub reviews read failed' and facts.approved is false (CodeRabbit r4982568842 regression)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-facts-surface-unavailable.ac2",
+            "title": "Given a bot review of the head and an overdeckLogins that rejects, when readGitHubMemberReadyFacts runs, then facts.error contains 'identities'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-facts-surface-unavailable.ac3",
+            "title": "Given reviews read successfully at head with none approving, or a reviews read reporting a different head, when readGitHubMemberReadyFacts runs, then facts.approved is false and facts.error is undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-facts-surface-unavailable.ac4",
+            "title": "Given standingApproval resolves { kind: 'approved' }, when readGitHubMemberReadyFacts runs, then facts.approved is true; and the default standingApproval is readForgeApprovalAtHead",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ready-set-regression",
+        "title": "Ready-set regression: a failed standing-review read throws ReadySetUnavailableError and is not cached",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:39:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6694",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/__tests__/ready-set.test.ts",
+            "src/lib/overdeck/ready-set.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/ready-set.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ready-set.test.ts passes, including 'throws, and keeps nothing cached, when the standing-review read fails (PAN-6694)'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 (exact fixtures there). In src/lib/overdeck/ready-set.ts change only the module header: after the GitHub monorepo bullet's '(PAN-5625).' add 'A failed reviews or identity read in those facts is an error, so the set is unavailable rather than missing the PR (PAN-6694).' No runtime lines change. In ready-set.test.ts, inside the 'GitHub monorepo with no forge decision (PAN-5625)' describe, use its unprotected() helper with ghRow('feature/bt-1', 2, { reviewDecision: '' }). githubPrFacts composes the real readGitHubMemberReadyFacts (fetchPr returns an OPEN, MERGEABLE PR at headRefOid 'sha-2' with statusCheckRollup [{ status: 'COMPLETED', conclusion: 'SUCCESS' }] and no comments) with readForgeApprovalAtHead through standingApproval. The reviews reader is a vi.fn that rejects once, then resolves an OWNER APPROVED review at 'sha-2'. Call _resetReadySetCacheForTests() first."
+        },
+        "items": [
+          {
+            "id": "ready-set-regression.ac1",
+            "title": "Given a GitHub monorepo row with reviewDecision '' whose standing-review reviews read rejects, when listReadyIssuesForProject runs, then it rejects with ReadySetUnavailableError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-set-regression.ac2",
+            "title": "Given the reviews read then resolves an OWNER APPROVED review of the head, when listReadyIssuesForProject runs again, then it returns [{ issueId: 'BT-1', title: 'PR 2', pr: 2 }] and the reviews reader was called twice (the failed read was not cached)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-set-regression.ac3",
+            "title": "`git diff origin/main -- src/lib/overdeck/ready-set.ts` shows changes only inside the leading /** ... */ module header comment, and that header contains 'PAN-6694'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog-thread",
+        "title": "Document the outage rule in MERGE-TRAIN and PIPELINE-GATES, add the changelog entry, reply on the CodeRabbit thread",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:39:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6694",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MERGE-TRAIN.md",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-6694.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n \"PAN-6694\" docs/MERGE-TRAIN.md docs/PIPELINE-GATES.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "grep prints a PAN-6694 line in each of the two docs",
+            "lint:docs passes with changelog.d/pan-6694.md present"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 (exact wording there). docs/MERGE-TRAIN.md 'The ready set': add the paragraph saying a GitHub row judged by its own facts counts a standing review only when the reviews, authors' account types and Overdeck's own logins all read; a failure sets error, the ready set throws ReadySetUnavailableError and skips the tick without caching; a moved head is not an error; the polyrepo merge-set gate's refusal names the failed read. docs/PIPELINE-GATES.md merge-readiness item 1 (~line 2271): add that an unreadable reviews or identity read leaves the approval unproven, never judged with fewer trusted authors (PAN-6694); leave the verdict-guard paragraph near line 2731 unchanged. Create changelog.d/pan-6694.md (#### Fixed bullet from the PRD). After the code items are pushed, reply on PR #6690 discussion r4982568842 with `gh api -X POST repos/eltmon/overdeck/pulls/6690/comments/4982568842/replies` using the PRD body naming PAN-6694."
+        },
+        "items": [
+          {
+            "id": "docs-changelog-thread.ac1",
+            "title": "`grep -n \"PAN-6694\" docs/MERGE-TRAIN.md` prints a line in 'The ready set' section whose paragraph contains 'ReadySetUnavailableError' and says a failed reviews, account-type or needed-identity read skips the tick, while a moved head is not an error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-thread.ac2",
+            "title": "`grep -n \"PAN-6694\" docs/PIPELINE-GATES.md` prints a line in merge-readiness item 1 saying an unreadable reviews or needed-identity read leaves the approval unproven, and the file still contains 'Anything short of proof lets the verdict through'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-thread.ac3",
+            "title": "changelog.d/pan-6694.md exists with a single '#### Fixed' heading and one bullet linking issue 6694, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-thread.ac4",
+            "title": "`gh api repos/eltmon/overdeck/pulls/6690/comments --jq '.[] | select(.in_reply_to_id==4982568842) | .body'` prints a reply containing 'PAN-6694'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "extract-forge-approval-module",
+        "to": "read-forge-approval-at-head",
+        "type": "blocks"
+      },
+      {
+        "from": "logins-require-complete",
+        "to": "author-kinds-strict",
+        "type": "blocks"
+      },
+      {
+        "from": "logins-require-complete",
+        "to": "read-forge-approval-at-head",
+        "type": "blocks"
+      },
+      {
+        "from": "author-kinds-strict",
+        "to": "read-forge-approval-at-head",
+        "type": "blocks"
+      },
+      {
+        "from": "read-forge-approval-at-head",
+        "to": "ready-facts-surface-unavailable",
+        "type": "blocks"
+      },
+      {
+        "from": "ready-facts-surface-unavailable",
+        "to": "ready-set-regression",
+        "type": "blocks"
+      },
+      {
+        "from": "ready-facts-surface-unavailable",
+        "to": "docs-changelog-thread",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-6694-coderabbit-follow-up-for-pan-5625-pr-6690-1-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
