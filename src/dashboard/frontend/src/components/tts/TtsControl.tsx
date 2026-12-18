@@ -43,8 +43,10 @@ function Glyph({ view }: { view: TtsControlView }): ReactNode {
 
 const BUTTON_BASE = 'transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
 const SINGLE_BUTTON_CLASS = `rounded-md p-1.5 ${BUTTON_BASE} [@media(pointer:coarse)]:p-3.5`;
-const MUTE_BUTTON_CLASS = `rounded-l-md p-1.5 ${BUTTON_BASE} [@media(pointer:coarse)]:p-3.5`;
-const MENU_BUTTON_CLASS = `rounded-r-md px-0.5 py-1.5 text-muted-foreground hover:text-foreground ${BUTTON_BASE} [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-2 [@media(pointer:coarse)]:py-3.5`;
+// Under a coarse pointer both halves are 44 px tall; the split is 40 + 24 px wide so the top bar
+// still fits a 390 px phone (a 44 + 28 px split overflowed it by 2 px).
+const MUTE_BUTTON_CLASS = `rounded-l-md p-1.5 ${BUTTON_BASE} [@media(pointer:coarse)]:px-3 [@media(pointer:coarse)]:py-3.5`;
+const MENU_BUTTON_CLASS = `rounded-r-md px-0.5 py-1.5 text-muted-foreground hover:text-foreground ${BUTTON_BASE} [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-1.5 [@media(pointer:coarse)]:py-3.5`;
 
 function mutedIssuesSentence(count: number): string {
   return count === 1
