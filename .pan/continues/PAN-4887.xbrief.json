@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4887",
   "created": "2026-12-18T14:22:15.863Z",
-  "updated": "2026-12-18T14:28:44.975Z",
+  "updated": "2026-12-18T14:36:19.080Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,26 @@
       "doneAt": "2026-12-18T14:28:27.830Z"
     },
     "proxy-phone-forward": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-4887",
-      "claimedAt": "2026-12-18T14:28:44.975Z"
+      "claimedAt": "2026-12-18T14:28:44.975Z",
+      "doneAt": "2026-12-18T14:36:19.079Z"
+    },
+    "proxy-phone-forward.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:36:19.079Z"
+    },
+    "proxy-phone-forward.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:36:19.079Z"
+    },
+    "proxy-phone-forward.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:36:19.079Z"
+    },
+    "proxy-phone-forward.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:36:19.079Z"
     }
   }
 }
