@@ -4,17 +4,17 @@
     "created": "2026-12-18T19:25:03Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6688: Timelapse player polish: page scroll trapped by the canvas, and the live view looks far plainer than the video",
-    "updated": "2026-12-18T19:31:48.610Z"
+    "updated": "2026-12-18T19:32:11.288Z"
   },
   "plan": {
     "id": "pan-6688",
     "title": "Timelapse player polish: page scroll trapped by the canvas, and the live view looks far plainer than the video",
-    "status": "proposed",
+    "status": "running",
     "uid": "e89c87dd-77fe-40fa-9618-292b3b938cb1",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T19:25:03Z",
-    "updated": "2026-12-18T19:31:48.610Z",
+    "updated": "2026-12-18T19:32:11.288Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6688",
@@ -996,5 +996,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
