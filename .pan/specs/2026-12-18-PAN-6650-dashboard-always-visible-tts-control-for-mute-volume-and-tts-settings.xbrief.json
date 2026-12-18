@@ -1,0 +1,819 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T14:37:53Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6650: Dashboard: always-visible TTS control for mute, volume and TTS settings",
+    "updated": "2026-12-18T14:45:24.535Z"
+  },
+  "plan": {
+    "id": "pan-6650",
+    "title": "Dashboard: always-visible TTS control for mute, volume and TTS settings",
+    "status": "running",
+    "uid": "cabae768-9bcb-45ab-81b9-dad8201bfc54",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-18T14:37:53Z",
+    "updated": "2026-12-18T14:45:24.535Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6650",
+        "label": "PAN-6650",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6650.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "tts",
+      "dashboard",
+      "frontend",
+      "top-bar",
+      "accessibility",
+      "impeccable"
+    ],
+    "metadata": {
+      "sizeJustification": "One control that only works when three layers change together: the daemon must stop and re-gain current speech (AC2, AC3) and report speaking (AC6), the server must persist and forward mute and volume, and the UI must show it. Shipping the UI without the daemon stop would ship a mute that does not stop speech; shipping the daemon/server half alone has no user. The 29-file count includes 9 test files, 5 doc files and a screenshots glob; no production file outside the TTS path is touched.",
+      "designReference": "/home/eltmon/.overdeck/packs/impeccable/aeeb3d8c30b5f95aeeb3e893b0f1a308af8fdb8f/.claude/skills/impeccable/SKILL.md",
+      "canonicalFilename": "2026-12-18-PAN-6650-dashboard-always-visible-tts-control-for-mute-volume-and-tts-settings.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The operator hears TTS announcements from the host speaker and cannot quickly silence them or change the volume. The only TTS indicator is a badge hidden in the System Health popover, muting means turning TTS off in Settings, nothing can stop speech already playing (the daemon writes a whole utterance to pw-play at once and has no stop endpoint), and nothing reports whether the daemon is speaking.",
+      "Proposal": "Add a split control to the desktop top bar (mute button + chevron popover with status, a native range slider and a TTS settings link), designed per the impeccable skill in Operate mode. Back it with GET/PUT /api/tts/control: global mute is an app_settings row that the playback service checks (dropping announcements and clearing the queue) and that triggers a new daemon POST /stop; volume is written path-scoped to tts.volume and pushed live to a new daemon POST /volume; the daemon reports speaking in /health. Remove the old CloisterStatusBar TTS badge and move its details into the popover. Full detail: .pan/drafts/PAN-6650.md.",
+      "NonGoals": "- No TTS control in the /m phone shell (follow-up issue)\n- No per-browser or per-device mute or volume\n- No UI for per-issue mute; tts.mutedIssues is unchanged and never written by the global control\n- No change to the notification pause (PAN-6264) or its UI\n- No change to voice previews or Activity panel Replay; they still play while muted\n- No daemon restart from pan reload\n- No change to the external pan-tts SSE subscriber or say.sh\n- No hover-only behavior in the control\n- No edits to src/lib/settings-api.ts or src/dashboard/server/routes/settings.ts\n- No new tts.* key in config.yaml"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Mute and volume are machine-wide server state, not per-browser.",
+        "rationale": "Audio plays only from the host's speakers through the daemon's pw-play; one speaker needs one mute, or the phone's unmuted state keeps the host talking while the desktop shows muted (PRD D1)."
+      },
+      {
+        "summary": "Global mute is an app_settings row 'tts.muted', not a config.yaml key.",
+        "rationale": "The Settings page autosaves the whole config document and would revert a config.yaml mute; the notification pause (PAN-6264) is the precedent (PRD D2)."
+      },
+      {
+        "summary": "Volume stays tts.volume in config.yaml, written by a path-scoped serialized YAML edit, and an open Settings tab is patched by a window event.",
+        "rationale": "Settings already owns tts.volume; two stores would contradict each other (PRD D3)."
+      },
+      {
+        "summary": "Mute silences automatic announcements only; voice previews and Activity Replay still play.",
+        "rationale": "Same rule as the notification pause, which the docs already state (PRD D4)."
+      },
+      {
+        "summary": "Live volume uses chunked playback with a per-chunk gain, bound 1.5 s.",
+        "rationale": "Gain is baked into samples today; PipeWire stream volume needs node lookup per change (PRD D6)."
+      },
+      {
+        "summary": "The control lives in the desktop top bar only; the /m phone shell is a follow-up.",
+        "rationale": "PAN-5585 sets the precedent that 'phone width' means the desktop chrome at a narrow viewport; /m needs route-scope rows and a different settings path (PRD D9)."
+      },
+      {
+        "summary": "Split control: mute button plus a chevron that opens a popover; nothing is hover-only.",
+        "rationale": "impeccable adapt.md and operate.md: never rely on hover, use standard controls and portal overlays; one tap must mute, so the slider needs its own target (PRD D11)."
+      },
+      {
+        "summary": "Impeccable shape brief written into the PRD with marked assumptions instead of an interview.",
+        "rationale": "pan plan --auto forbids operator questions; impeccable shape.md allows a brief with assumptions marked when no answer mechanism exists."
+      }
+    ],
+    "items": [
+      {
+        "id": "daemon-playback-control",
+        "title": "Daemon: /stop, /volume and a speaking flag with chunked, cancellable playback",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:37:53Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6650",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/pan-tts/scripts/tts_control.py",
+            "sync-sources/skills/pan-tts/scripts/test_tts_control.py",
+            "sync-sources/skills/pan-tts/scripts/tts_daemon.py"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "python3 -m unittest discover -s sync-sources/skills/pan-tts/scripts -p 'test_tts_control.py'",
+            "python3 -m py_compile sync-sources/skills/pan-tts/scripts/tts_daemon.py sync-sources/skills/pan-tts/scripts/tts_control.py",
+            "npm run lint:skills"
+          ],
+          "expected_outputs": [
+            "test_tts_control.py: all tests OK",
+            "py_compile exits 0 for both files",
+            "lint:skills exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-8",
+            "FR-11"
+          ],
+          "foundationFor": [
+            "daemon-client",
+            "tts-control-route"
+          ],
+          "parallelSafeReason": "Touches only the pan-tts skill scripts; no other item edits those files, and the server side builds against the protocol written in the PRD."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly (.pan/drafts/PAN-6650.md). Create tts_control.py (stdlib only: clamp_volume, chunk_ranges, PlaybackControl with epoch/volume/speaking) and its unittest file. In tts_daemon.py: import from tts_control; add CONTROL and PLAYER_LOCK; lock _ensure_player/_close_player; add _kill_player; replace play_audio with the chunked, epoch-checked version from the PRD (never replay after a stop or after any chunk was written); in worker() take an epoch with CONTROL.begin_job(), skip playback when the epoch is stale, call CONTROL.end_job() in finally; add POST /stop (cancel, drain speak jobs with task_done, re-queue extract-embedding jobs, kill pw-play, answer {stopped, dropped}), POST /volume (clamp_volume, 400 invalid_volume), and 'speaking' in GET /health; update the module docstring. Live checkpoint and fallback are in WI-1. POST /volume also rewrites 'volume' on queued speak jobs (holding WORK_QUEUE.mutex) so an utterance queued before the change does not play at the old volume. The live checkpoint also checks that the top-bar icon pulses during pan tts test."
+        },
+        "items": [
+          {
+            "id": "daemon-playback-control.ac1",
+            "title": "Given PlaybackControl, when cancel() runs, then is_current(<earlier epoch>) returns False and speaking(now) returns False (test_tts_control.py)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "daemon-playback-control.ac2",
+            "title": "clamp_volume returns 0.4 for 0.4 and '0.4', clamps -1 to 0.0 and 2 to 1.0, and returns None for None, 'x', NaN and inf (test_tts_control.py)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "daemon-playback-control.ac3",
+            "title": "tts_daemon.py handles POST /stop by calling CONTROL.cancel(), dropping queued speak jobs, re-queuing extract-embedding jobs and killing the pw-play player, and answers 200 with {\"stopped\": true, \"dropped\": <n>} (diff shows the handler)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "daemon-playback-control.ac4",
+            "title": "play_audio writes audio in CHUNK_SAMPLES chunks multiplied by CONTROL.current_volume() and returns without retrying when the epoch is stale or a chunk was already written (diff shows the loop)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "daemon-playback-control.ac5",
+            "title": "GET /health returns a 'speaking' boolean from CONTROL.speaking(time.monotonic()); POST /volume rejects a non-numeric volume with 400 invalid_volume and rewrites 'volume' on queued speak jobs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "daemon-client",
+        "title": "Server: read the daemon's speaking flag and call /stop and /volume",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:37:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6650",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tts-daemon.ts",
+            "src/lib/__tests__/tts-daemon.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/tts-daemon.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tts-daemon.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-11",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Add speaking?: boolean to TtsDaemonStatus, parse body.speaking === true in fetchDaemonHealth and return it from getTtsDaemonStatus (false when unhealthy). Add postDaemonControl (2 s AbortController timeout, auth headers from getTtsDaemonAuthHeaders) and export stopTtsDaemonPlayback(config) and setTtsDaemonPlaybackVolume(config, volume) returning 'ok' | 'unsupported' (404) | 'unavailable'. Tests stub fetch."
+        },
+        "items": [
+          {
+            "id": "daemon-client.ac1",
+            "title": "Given /health answers {ok:true, speaking:true}, getTtsDaemonStatus returns speaking: true; given no speaking field, it returns speaking: false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "daemon-client.ac2",
+            "title": "stopTtsDaemonPlayback posts to http://<host>:<port>/stop with the X-Overdeck-TTS-Token header and returns 'ok' on 200, 'unsupported' on 404 and 'unavailable' when fetch rejects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "daemon-client.ac3",
+            "title": "setTtsDaemonPlaybackVolume(config, 0.4) sends the JSON body {\"volume\":0.4} to /volume and returns 'ok' on 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mute-store-and-playback",
+        "title": "Global mute row, path-scoped volume writer, and dropping muted announcements",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:37:53Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6650",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tts-control.ts",
+            "src/lib/__tests__/tts-control.test.ts",
+            "src/dashboard/server/services/tts-playback.ts",
+            "src/dashboard/server/services/__tests__/tts-playback.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/tts-control.test.ts src/dashboard/server/services/__tests__/tts-playback.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tts-control.test.ts and tts-playback.test.ts pass",
+            "lint:changed exits 0 (including lint:circular when run)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Create src/lib/tts-control.ts with TTS_MUTED_KEY='tts.muted', isTtsMuted() (app_settings via getSetting, fail open), writeTtsMuted(muted) ('1' or ''), and writeTtsVolume(volume) that edits only tts.volume in config.yaml inside runSettingsWriteSerialized using parseDocument + setIn + writeConfigTextAtomic and then clearConfigCache(). In tts-playback.ts drop announcements in enqueueActivityTts when muted, empty the queue in drainQueue when muted (same place as the pause check), and export clearTtsPlaybackQueue(). Do not edit src/lib/settings-api.ts. Import-cycle checkpoint is in WI-3."
+        },
+        "items": [
+          {
+            "id": "mute-store-and-playback.ac1",
+            "title": "isTtsMuted() returns true only for the stored value '1' and returns false when getSetting returns '', null or throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mute-store-and-playback.ac2",
+            "title": "Given config.yaml with a comment and tts: {enabled: true, voice: v1}, writeTtsVolume(0.4) produces a file with tts.volume 0.4 that preserves the comment, enabled and voice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mute-store-and-playback.ac3",
+            "title": "While isTtsMuted() returns true, an activity.tts event never reaches resolveAndSpeak, and a mute that starts mid-queue drops the remaining queued events (tts-playback.test.ts 'global mute (PAN-6650)')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mute-store-and-playback.ac4",
+            "title": "When clearTtsPlaybackQueue() runs with events queued, then none of those queued events reaches resolveAndSpeak afterwards",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tts-control-route",
+        "title": "GET and PUT /api/tts/control",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:37:53Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6650",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/tts.ts",
+            "src/dashboard/server/routes/__tests__/tts.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/tts.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tts.test.ts and no-loss-matrix.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-7",
+            "FR-8",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "tts-control-ui"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. In routes/tts.ts add TtsControlState, TtsControlUpdate, getTtsControlState(), parseTtsControlUpdate(body) and applyTtsControlUpdate(update) exactly as specified (mute: writeTtsMuted, and when muting also clearTtsPlaybackQueue + stopTtsDaemonPlayback; volume: writeTtsVolume, refreshTtsRuntimeConfig, then setTtsDaemonPlaybackVolume; log the D8 'run pan tts restart' warning once when a daemon call returns 'unsupported'). Register GET /api/tts/control and PUT /api/tts/control (origin check, size cap, capped body read) in ttsRouteLayer. Add both rows to the tts.ts block of tests/unit/lib/overdeck/no-loss-matrix.ts. When tts.enabled is false, getTtsControlState skips getTtsDaemonStatus and reports daemon phase 'stopped', pid null, speaking false."
+        },
+        "items": [
+          {
+            "id": "tts-control-route.ac1",
+            "title": "PUT /api/tts/control rejects {}, {volume: 1.5}, {volume: '0.4'}, {muted: 'yes'} and unknown keys with 400, and accepts {muted: true}, {volume: 0.4} and {muted: false, volume: 0} (parseTtsControlUpdate tests)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tts-control-route.ac2",
+            "title": "When applyTtsControlUpdate({muted: true}) runs, then it records writeTtsMuted(true) and sends clearTtsPlaybackQueue() and stopTtsDaemonPlayback(); applyTtsControlUpdate({muted: false}) never sends stopTtsDaemonPlayback",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tts-control-route.ac3",
+            "title": "When applyTtsControlUpdate({volume: 0.4}) runs, then writeTtsVolume(0.4) resolves before setTtsDaemonPlaybackVolume(config, 0.4) is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tts-control-route.ac4",
+            "title": "getTtsControlState returns speaking: false while muted even when the daemon status reports speaking: true, returns mutedIssueCount equal to tts.mutedIssues.length, and never calls getTtsDaemonStatus when tts.enabled is false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tts-control-route.ac5",
+            "title": "no-loss-matrix.test.ts passes with rows for GET /api/tts/control and PUT /api/tts/control",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tts-control-ui",
+        "title": "Frontend: the TtsControl split button, popover, state derivation and hook",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:37:53Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6650",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/tts/ttsControl.ts",
+            "src/dashboard/frontend/src/components/tts/ttsControl.test.ts",
+            "src/dashboard/frontend/src/components/tts/TtsControl.tsx",
+            "src/dashboard/frontend/src/components/tts/TtsControl.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/tts/ttsControl.test.ts src/components/tts/TtsControl.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ttsControl.test.ts and TtsControl.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "FR-9",
+            "NFR-3",
+            "NFR-4",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "chrome-integration",
+            "settings-volume-sync",
+            "playwright-tts-states"
+          ],
+          "designReference": "/home/eltmon/.overdeck/packs/impeccable/aeeb3d8c30b5f95aeeb3e893b0f1a308af8fdb8f/.claude/skills/impeccable/SKILL.md",
+          "designReferences": [
+            "reference/operate.md",
+            "reference/adapt.md",
+            "reference/harden.md",
+            "reference/craft-floor.md"
+          ],
+          "acJustification": "Six ACs: the component owns six independently observable behaviors (derive table, optimistic mute, popover focus, debounced volume with cache patch, off state + settings link, hidden on 403).",
+          "parallelSafeReason": "Creates new files under components/tts/ plus one line in frontend-test-subset.txt; its tests mock fetch, so it does not need the server items to land first."
+        },
+        "narrative": {
+          "Action": "STEP 0 (before any UI code): read /home/eltmon/.overdeck/packs/impeccable/aeeb3d8c30b5f95aeeb3e893b0f1a308af8fdb8f/.claude/skills/impeccable/SKILL.md, run its Setup step 1 once ('/home/eltmon/.overdeck/packs/impeccable/aeeb3d8c30b5f95aeeb3e893b0f1a308af8fdb8f/.claude/skills/impeccable/scripts/impeccable context --target src/dashboard/frontend/src/App/AppChrome.tsx' from the workspace root), read reference/operate.md, reference/adapt.md and reference/harden.md, and read reference/craft-floor.md immediately before the first UI edit. If that path is missing, locate the skill with 'ls ~/.overdeck/packs/impeccable/*/.claude/skills/impeccable/SKILL.md'. Do not repair the CONTEXT_STALE findings. Then follow PRD WI-5 exactly: ttsControl.ts (query key, TTS_CONTROL_CHANGED_EVENT, TtsControlSnapshot, fetchTtsControl/putTtsControl, deriveTtsControlView with the D13 state order, D14 pressed rule, D16 tones and the exact status strings, useTtsControl with 10 s / 1 s polling, invalidation on a new ttsActivity id, optimistic mute with revert + toast, 200 ms debounced volume PUT that dispatches the change event) and TtsControl.tsx (split mute button + chevron, MegaphoneOff single button when TTS is off, PopoverSurface portal with status, native range slider first, mute button, per-issue line, daemon details line, 'TTS settings' via openSettingsSection('tts')). Add both test files to scripts/frontend-test-subset.txt in sorted position. No useMemo/useCallback/memo; no setState inside useEffect. Also: after each new ttsActivity id, poll every 1 s for 5 s (burstUntilRef read by refetchInterval); on a 401/403 from GET /api/tts/control render nothing; on a successful volume PUT patch the ['settings'] query cache's tts.volume."
+        },
+        "items": [
+          {
+            "id": "tts-control-ui.ac1",
+            "title": "deriveTtsControlView returns state off, muted, paused, unavailable, speaking and idle in the D13 order, the glyph level-0/level-1/level-2 for volumes 0, 0.3 and 0.8, tone 'warning' while muted with the daemon stopped, and every exact status string from PRD WI-5 (ttsControl.test.ts table)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tts-control-ui.ac2",
+            "title": "Clicking topbar-tts-mute sends PUT /api/tts/control with body {\"muted\":true} and renders aria-pressed=\"true\" before the response resolves; a failed PUT restores aria-pressed=\"false\" and shows a toast",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tts-control-ui.ac3",
+            "title": "Clicking topbar-tts-menu opens a dialog named 'Text-to-speech' with focus on the range input; Escape closes it and focus returns to topbar-tts-menu",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tts-control-ui.ac4",
+            "title": "With fake timers, when two slider changes arrive 100 ms apart, then exactly one PUT is sent with the last volume after advanceTimersByTimeAsync(200), one overdeck:tts-control-changed event emits, and the ['settings'] query cache stores tts.volume equal to the new value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tts-control-ui.ac5",
+            "title": "When the snapshot has enabled: false, the control renders data-tts-state=\"off\", no topbar-tts-mute button, and the popover's 'TTS settings' button calls openSettingsSection('tts')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tts-control-ui.ac6",
+            "title": "A 403 answer from GET /api/tts/control renders nothing (no element with data-testid=\"topbar-tts\")",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chrome-integration",
+        "title": "Mount TtsControl in the top bar and remove the CloisterStatusBar TTS badge",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:37:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6650",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/AppChrome.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.test.tsx",
+            "src/dashboard/frontend/src/components/CloisterStatusBar.tsx",
+            "src/dashboard/frontend/src/components/CloisterStatusBar.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App/AppChrome.test.tsx src/components/CloisterStatusBar.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "AppChrome.test.tsx and CloisterStatusBar.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. Render <TtsControl /> in AppChrome.tsx between </SystemHealthPill> and <ThemeToggleButton />, outside topbar-exception-chips. Mock it in AppChrome.test.tsx and assert it renders inside data-testid=topbar. In CloisterStatusBar.tsx delete the tts-health-badge block, ttsDotClass, the tts-health query, fetchTtsHealth, formatTtsHealthTitle, TtsHealthStatus, and the settings query/types if nothing else reads them; leave other controls untouched. Replace the four badge tests with one test asserting no tts-health-badge renders and /api/tts/health is never fetched."
+        },
+        "items": [
+          {
+            "id": "chrome-integration.ac1",
+            "title": "AppChrome renders the TtsControl inside data-testid=\"topbar\" and outside data-testid=\"topbar-exception-chips\" (AppChrome.test.tsx)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chrome-integration.ac2",
+            "title": "CloisterStatusBar renders no element with data-testid=\"tts-health-badge\" and never calls fetch with '/api/tts/health' (CloisterStatusBar.test.tsx)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chrome-integration.ac3",
+            "title": "The restart-sessions popover test and the restart-config modal test in CloisterStatusBar.test.tsx still pass, and the popover still opens and closes on Escape",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-volume-sync",
+        "title": "Settings page applies volume changes made from the top bar",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:37:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6650",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:changed exits 0; the WI-8 Playwright spec proves the behavior"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ],
+          "acJustification": "Two ACs: the item is one listener; its behavior is proved end to end by the WI-8 spec."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7. In SettingsPage.tsx add a useEffect with an empty dependency list that listens for TTS_CONTROL_CHANGED_EVENT (from ../tts/ttsControl) and patches formData.tts.volume via setFormData(prev => prev ? {...prev, tts: {...prev.tts, volume}} : prev) inside the listener, and removes the listener on cleanup. Do not add a new SettingsPage test file."
+        },
+        "items": [
+          {
+            "id": "settings-volume-sync.ac1",
+            "title": "Given Settings → TTS is open, when the top-bar slider changes volume to 45%, then the Settings 'Volume' description renders '45% output volume' without a reload (asserted by the WI-8 Playwright spec)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-volume-sync.ac2",
+            "title": "When SettingsPage unmounts, then its effect cleanup removes the overdeck:tts-control-changed listener (removeEventListener with the same handler, visible in the diff)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "playwright-tts-states",
+        "title": "Playwright: every TTS state at desktop and 390 px, light and dark, plus mute, volume and settings link",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:37:53Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6650",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6650-tts-control.spec.ts",
+            "docs/screenshots/pan-6650/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6650-tts-control.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-6650-tts-control.spec.ts passes",
+            "docs/screenshots/pan-6650/ holds 26 PNGs: 6 states x 2 widths x 2 themes plus one open popover per width"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "FR-10",
+            "NFR-3"
+          ],
+          "acJustification": "Five ACs: state screenshots, mute/volume requests, coarse-pointer layout, settings navigation, and the real-route plus Settings-cache case."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-8 using pan-6011-resume-topbar.spec.ts as the pattern (startIsolatedDashboard, own browser context, fetchForRoute/closeContextQuietly, never the operator's :3011). Mock GET /api/tts/control per state (and /api/notifications/pause for paused), record PUT bodies, pin light/dark via localStorage 'overdeck.ui.theme'. Save screenshots to docs/screenshots/pan-6650/<state>-<width>-<theme>.png. Then do the impeccable polish pass: look at all screenshots in one batch against /home/eltmon/.overdeck/packs/impeccable/aeeb3d8c30b5f95aeeb3e893b0f1a308af8fdb8f/.claude/skills/impeccable/reference/craft-floor.md and reference/operate.md, fix what one look shows, re-run once. Link the screenshots from the PR description. Run the 390 px cases with hasTouch and isMobile in Chromium and assert matchMedia('(pointer: coarse)') is true (fallback: WebKit devices['iPhone 13'] as in pan-5585-phone-width.spec.ts). The PUT mock answers with the mocked snapshot merged with the body. Add one unmocked real-route case and the two Settings-volume cases from PRD WI-8."
+        },
+        "items": [
+          {
+            "id": "playwright-tts-states.ac1",
+            "title": "For each of idle, speaking, muted, paused, unavailable and off, at 1280x800 and 390x844 in light and dark, the top bar renders [data-testid=topbar-tts] with the matching data-tts-state and the spec saves a PNG under docs/screenshots/pan-6650/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "playwright-tts-states.ac2",
+            "title": "Clicking topbar-tts-mute records exactly one PUT /api/tts/control body {\"muted\":true}; pressing ArrowRight on the open popover's slider records a PUT whose volume is 0.05 above the mocked value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "playwright-tts-states.ac3",
+            "title": "When the viewport is 390 px with a coarse pointer (matchMedia('(pointer: coarse)') returns true), then topbar-tts-mute and topbar-tts-menu each render at least 44 px tall and every direct child of [data-testid=topbar] renders with a right edge at or below 390 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "playwright-tts-states.ac4",
+            "title": "When 'TTS settings' is clicked in the popover, then the page redirects to the /settings path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "playwright-tts-states.ac5",
+            "title": "Without mocks on a fresh isolated home, the control renders data-tts-state=\"off\", PUT /api/tts/control {muted:true} answers muted: true, and after page.reload() GET /api/tts/control still answers muted: true; changing volume from the top bar on Home and then opening Settings → TTS shows the new percent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Docs: top-bar mute and volume in voice.mdx, daemon endpoints in the pan-tts skill, changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:37:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6650",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/voice.mdx",
+            "sync-sources/skills/pan-tts/SKILL.md",
+            "changelog.d/pan-6650.md",
+            "features/mission-control.mdx",
+            "reference/settings.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'Mute and volume from the top bar' configuration/voice.mdx",
+            "grep -n 'POST /stop' sync-sources/skills/pan-tts/SKILL.md configuration/voice.mdx",
+            "npm run lint:skills",
+            "grep -n 'mute-and-volume-from-the-top-bar' features/mission-control.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "both greps print at least one line",
+            "lint:skills exits 0",
+            "the mission-control grep prints one line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-11",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-9. In configuration/voice.mdx add the section '## Mute and volume from the top bar' after '## Set up text-to-speech' (what one click does, the popover, machine-wide state and why, persistence, muted announcements are dropped, previews and Speak still play, per-issue mutes stay, and a table of the six icon states); update the Volume row; add POST /stop and POST /volume to 'The daemon's speak endpoint' with the pan tts restart note; update Troubleshooting. In sync-sources/skills/pan-tts/SKILL.md list the five daemon endpoints. Create changelog.d/pan-6650.md with the '#### New' entry from the PRD. Also state in the new section that say.sh and the external pan-tts subscriber talk to the daemon directly: muting stops what they are playing at that moment, but their later speech still plays. Add one sentence to the top-bar paragraph of features/mission-control.mdx linking /configuration/voice#mute-and-volume-from-the-top-bar, and add 'the top-bar speaker control also changes Volume' to the TTS row of reference/settings.mdx."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/voice.mdx contains a '## Mute and volume from the top bar' section that states mute and volume apply to the machine that plays the sound and lists the six icon states in a table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "configuration/voice.mdx and sync-sources/skills/pan-tts/SKILL.md both contain POST /stop and POST /volume, and voice.mdx contains the instruction to run pan tts restart so an older daemon gains them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6650.md exists with one '#### New' heading and a bullet linking issue #6650, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "features/mission-control.mdx's top-bar paragraph contains a link to /configuration/voice#mute-and-volume-from-the-top-bar, and reference/settings.mdx's TTS row contains 'the top-bar speaker control also changes Volume'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "daemon-client",
+        "to": "tts-control-route",
+        "type": "blocks"
+      },
+      {
+        "from": "mute-store-and-playback",
+        "to": "tts-control-route",
+        "type": "blocks"
+      },
+      {
+        "from": "tts-control-ui",
+        "to": "chrome-integration",
+        "type": "blocks"
+      },
+      {
+        "from": "tts-control-ui",
+        "to": "settings-volume-sync",
+        "type": "blocks"
+      },
+      {
+        "from": "chrome-integration",
+        "to": "playwright-tts-states",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-volume-sync",
+        "to": "playwright-tts-states",
+        "type": "blocks"
+      },
+      {
+        "from": "tts-control-route",
+        "to": "playwright-tts-states",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

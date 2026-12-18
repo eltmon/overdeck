@@ -2749,8 +2749,8 @@ and exit.
 A repository can have `scripts/contract-gates.json` at its root: a table of
 repo-wide contract checks that only fail when a change touches a shared
 surface (the telemetry contract, frontend components, the CLI command
-registry, the HTTP route lists, the message-delivery call sites, the code the
-committed hook bundles inline), so nothing catches them before CI. A repository without the file
+registry, the HTTP route lists, the message-delivery call sites, the hook
+bundles' own inputs), so nothing catches them before CI. A repository without the file
 has no contract gates. Format:
 
 ```json
@@ -2806,20 +2806,17 @@ The overdeck repo's seven current rows:
 | `slash-command-manifest` | `src/cli/**`, `scripts/slash-commands-curation.json`, `scripts/generate-slash-commands.mjs`, `packages/contracts/src/composer-commands.generated.ts` | `bash scripts/lint-slash-commands.sh --from-source` | Run `node scripts/generate-slash-commands.mjs --from-source` and commit `packages/contracts/src/composer-commands.generated.ts`. |
 | `http-route-lists` | `src/dashboard/server/routes/*.ts` (top level only, as the no-loss scanner reads), `src/dashboard/server/route-scopes.ts`, `packages/contracts/src/rpc.ts`, `packages/contracts/src/telemetry.ts`, `tests/unit/lib/overdeck/no-loss-matrix.ts`, and the three test files | `npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts` | A new route or `pan.*` RPC method needs a `NO_LOSS_MATRIX` row in `tests/unit/lib/overdeck/no-loss-matrix.ts`. A new `ROUTE_SCOPES` row also needs its path in `TELEMETRY_CLIENT_ROUTES`, and a new `/api/<area>` its area in `TELEMETRY_CLIENT_ROUTE_AREAS` (both in `packages/contracts/src/telemetry.ts`), plus the matching `client_route` / `client_route_area` row of `docs/TELEMETRY.md`. (PAN-6343) |
 | `delivery-no-loss-audit` | `src/lib/cloister/**`, `src/cli/**`, `src/dashboard/server/**`, `tests/unit/lib/agents/delivery-no-loss-audit.test.ts` | `npx vitest run tests/unit/lib/agents/delivery-no-loss-audit.test.ts` | A new or changed `messageAgent(` / `deliverAgentMessage(` / `resumeAgent(` call site needs its own line in `KNOWN_CALL_SITES` in `tests/unit/lib/agents/delivery-no-loss-audit.test.ts`, with a comment explaining the delivery or resume path. (PAN-3846 W7) |
-| `hook-bundles` | `packages/contracts/src/**`, `src/lib/**`, `sync-sources/hooks/*.ts`, `sync-sources/hooks/*.js`, `scripts/check-hook-bundles.mjs`, `package.json`, `bun.lock` | `bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs` (with `$HOME/.bun/bin` prepended to `PATH`) | Run `npm run build:scripts` and commit `sync-sources/hooks/*`. After a rebase or `pan sync-main`, rebuild again; never resolve a bundle conflict by hand. If the install fails, `package.json` and `bun.lock` disagree: run `bun install` and commit `bun.lock`. (PAN-6419) |
+| `hook-bundles` | `sync-sources/hooks/*.ts`, `scripts/check-hook-bundles.mjs`, `package.json`, `bun.lock` | `bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs` (with `$HOME/.bun/bin` prepended to `PATH`) | A hook bundle keeps a package import: bundle or alias it in `sync-sources/hooks/tsdown.config.ts`, then commit. The bundles are build output in `dist/hooks/`; never commit them, and `git rm` any `sync-sources/hooks/*.js` or `*.d.ts` a merge brought back. If the install fails, `package.json` and `bun.lock` disagree: run `bun install` and commit `bun.lock`. (PAN-6419, PAN-6079) |
 | `cli-help-stubs` | `src/cli/**`, `scripts/generate-cli-help-stubs.ts` | `npx tsx scripts/generate-cli-help-stubs.ts --check` | Run `npx tsx scripts/generate-cli-help-stubs.ts` and commit `src/cli/command-group-help-stubs.generated.ts`. Root help (`pan --help`, `pan -h`, `pan help`) renders from that file without importing any command group. (PAN-6443) |
 
-`hook-bundles` matches broadly on purpose (PAN-6419). `record-cost-event.js`
-inlines about 70 `src/lib` files, 42 `packages/contracts/src` files and the
-`effect`, `drizzle-orm`, `yaml` and `js-yaml` packages, and the set changes
-whenever an inlined file gains an import, so an exact file list would go
-stale. The row first runs `bun install --frozen-lockfile`, because the check
-builds with the installed packages and a dependency bump or a `bun.lock`
-pulled in from main would otherwise be compared against old ones. Then the
-check rebuilds the three hooks into a temp directory and compares (about
-6 s), so most branches pay that once at `pan done`. The pre-push guard
-`scripts/guard-hook-bundle-freshness.sh` stays path-based and only covers a
-hook's own `.ts` file.
+`hook-bundles` matches only the hooks' own inputs (PAN-6079). The bundles are
+build output in `dist/hooks/` (see "Hook bundles are build output" in
+[BUILD.md](BUILD.md)), so a `src/lib` or contracts change can no longer leave a
+committed bundle stale; `npm run lint:changed` and CI's `lint` job still run
+the build-and-scan check on every branch. The row first runs
+`bun install --frozen-lockfile`, because the check builds with the installed
+packages, then builds the three hooks into a temp directory and fails on a
+build failure, a package import left in a bundle, or a bundle git still tracks.
 
 To add a contract gate: add a row to `scripts/contract-gates.json`, and add a
 case to `tests/unit/contract-gates-table.test.ts`.

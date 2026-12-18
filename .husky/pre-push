@@ -70,7 +70,6 @@ while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
         else
           bash scripts/guard-allowlist-raise.sh --range "$base..$local_sha" </dev/null
         fi
-        bash scripts/guard-hook-bundle-freshness.sh "$base..$local_sha" </dev/null
         bash scripts/lint-file-size.sh --at "$local_sha" </dev/null
       else
         if [ "$remote_ref" = "refs/heads/main" ]; then

@@ -6,7 +6,10 @@ export default defineConfig({
   format: 'esm',
   platform: 'node',
   shims: true,
-  outDir: '.',
+  // PAN-6079: build output, never committed. Every writer of ~/.overdeck/bin/
+  // copies the bundles from <packageRoot>/dist/hooks/ (BUILT_HOOKS_DIR).
+  outDir: resolve(import.meta.dirname, '../../dist/hooks'),
+  dts: false,
   clean: false,
   outExtensions: () => ({ js: '.js' }),
   // Bundle all dependencies inline — this script runs standalone at ~/.overdeck/bin/

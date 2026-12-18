@@ -1130,6 +1130,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'DELETE /api/tts/voices',                    kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'TTS service; outside 8 remodel domains' },
   { surface: 'DELETE /api/tts/voices/:id',                kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'TTS service; outside 8 remodel domains' },
   { surface: 'POST /api/tts/extract-embedding',           kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'TTS service; outside 8 remodel domains' },
+  { surface: 'GET /api/tts/control',                      kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'TTS control (PAN-6650): mute, volume, speaking and daemon state for the top-bar control' },
+  { surface: 'PUT /api/tts/control',                      kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'TTS control (PAN-6650): set global mute (stops current speech) or volume (applies to current speech)' },
 
   // ── voice.ts ──────────────────────────────────────────────────────────────
   { surface: 'POST /api/voice/transcribe',                kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Voice STT; outside 8 remodel domains' },

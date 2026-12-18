@@ -47,6 +47,8 @@ export interface TtsDaemonStatus {
   daemonPort: number;
   queue?: unknown;
   queueDepth?: number;
+  /** PAN-6650: the daemon is synthesizing or playing speech. False for a daemon that predates the field. */
+  speaking?: boolean;
   model?: unknown;
   uptimeSeconds?: number;
   gpuMemoryUsedMb?: number;
@@ -456,12 +458,13 @@ async function fetchDaemonHealth(config: NormalizedTtsDaemonConfig, timeoutMs = 
   try {
     const response = await fetch(`http://${config.daemonHost}:${config.daemonPort}/health`, { signal: controller.signal });
     if (!response.ok) return { ok: false, error: 'daemon unreachable' };
-    const body = await response.json() as { queue?: unknown; model?: unknown; pid?: unknown };
+    const body = await response.json() as { queue?: unknown; model?: unknown; pid?: unknown; speaking?: unknown };
     return {
       ok: true,
       pid: parseHealthPid(body.pid),
       queue: body.queue,
       queueDepth: typeof body.queue === 'number' ? body.queue : undefined,
+      speaking: body.speaking === true,
       model: body.model,
     };
   } catch {
@@ -520,11 +523,51 @@ export async function getTtsDaemonStatus(config: NormalizedTtsDaemonConfig): Pro
     daemonPort: config.daemonPort,
     queue: health.queue,
     queueDepth: health.queueDepth,
+    speaking: health.ok === true ? health.speaking === true : false,
     model: health.model ?? state?.model,
     uptimeSeconds,
     gpuMemoryUsedMb,
     error: health.ok === true ? undefined : initializing ? 'daemon starting' : health.error ?? (managedRunning ? 'daemon unhealthy' : 'daemon not running'),
   };
+}
+
+/** PAN-6650: outcome of a daemon control call. 'unsupported' means the daemon predates the endpoint (404). */
+export type TtsDaemonControlResult = 'ok' | 'unsupported' | 'unavailable';
+
+async function postDaemonControl(
+  config: NormalizedTtsDaemonConfig,
+  path: '/stop' | '/volume',
+  body: object,
+): Promise<TtsDaemonControlResult> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 2_000);
+  try {
+    const response = await fetch(`http://${config.daemonHost}:${config.daemonPort}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...await getTtsDaemonAuthHeaders() },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    if (response.ok) return 'ok';
+    return response.status === 404 ? 'unsupported' : 'unavailable';
+  } catch {
+    return 'unavailable';
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/** PAN-6650: stop the utterance playing now and drop the daemon's queued speech. */
+export function stopTtsDaemonPlayback(config: NormalizedTtsDaemonConfig): Promise<TtsDaemonControlResult> {
+  return postDaemonControl(config, '/stop', {});
+}
+
+/** PAN-6650: change the volume of the utterance playing now (and of the daemon's queued speech). */
+export function setTtsDaemonPlaybackVolume(
+  config: NormalizedTtsDaemonConfig,
+  volume: number,
+): Promise<TtsDaemonControlResult> {
+  return postDaemonControl(config, '/volume', { volume });
 }
 
 /** Poll until the daemon reports a healthy phase or the timeout elapses. */

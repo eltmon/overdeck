@@ -1097,6 +1097,71 @@ describe('MessagesTimeline — older history (PAN-4558)', () => {
   });
 });
 
+describe('MessagesTimeline — pin on container resize (PAN-6670)', () => {
+  class RecordingResizeObserver {
+    static instances: RecordingResizeObserver[] = [];
+    elements: Element[] = [];
+    constructor(public callback: ResizeObserverCallback) {
+      RecordingResizeObserver.instances.push(this);
+    }
+    observe(el: Element) { this.elements.push(el); }
+    unobserve() {}
+    disconnect() {}
+  }
+
+  beforeEach(() => {
+    RecordingResizeObserver.instances = [];
+    vi.stubGlobal('ResizeObserver', RecordingResizeObserver);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const page = (from: number, to: number) =>
+    Array.from({ length: to - from }, (_, k) => makeMessage(`m${from + k}`, (from + k) % 2 === 0 ? 'user' : 'assistant', (from + k) * 10_000));
+
+  function findPinObserver(container: HTMLElement): RecordingResizeObserver {
+    const inner = document.querySelector('[class*="messagesTimelineInner"]')!;
+    const instance = RecordingResizeObserver.instances.find(
+      (candidate) => candidate.elements.includes(inner) && candidate.elements.includes(container),
+    );
+    expect(instance).toBeDefined();
+    return instance!;
+  }
+
+  it('keeps a pinned transcript at the bottom when the scroll container itself resizes', () => {
+    render(<MessagesTimeline messages={page(0, 4)} workLog={[]} streaming={false} />);
+    const container = screen.getByTestId('messages-timeline-scroll');
+    Object.defineProperty(container, 'scrollHeight', { configurable: true, value: 2000 });
+    Object.defineProperty(container, 'clientHeight', { configurable: true, value: 400 });
+    const pinObserver = findPinObserver(container);
+
+    container.scrollTop = 1600;
+    Object.defineProperty(container, 'clientHeight', { configurable: true, value: 300 });
+    act(() => { pinObserver.callback([], pinObserver as unknown as ResizeObserver); });
+
+    expect(container.scrollTop).toBe(2000);
+  });
+
+  it('leaves an unpinned transcript where it is when the scroll container resizes', () => {
+    render(<MessagesTimeline messages={page(0, 4)} workLog={[]} streaming={false} />);
+    const container = screen.getByTestId('messages-timeline-scroll');
+    Object.defineProperty(container, 'scrollHeight', { configurable: true, value: 2000 });
+    Object.defineProperty(container, 'clientHeight', { configurable: true, value: 400 });
+    const pinObserver = findPinObserver(container);
+
+    // The user scrolls up: unpinned from the bottom (distance from bottom > 64).
+    fireEvent.wheel(container);
+    container.scrollTop = 200;
+    fireEvent.scroll(container);
+
+    act(() => { pinObserver.callback([], pinObserver as unknown as ResizeObserver); });
+
+    expect(container.scrollTop).toBe(200);
+  });
+});
+
 describe('MessagesTimeline — find shortcut (PAN-5329)', () => {
   it('opens the search input on plain Ctrl+F', () => {
     render(<MessagesTimeline messages={[]} workLog={[]} streaming={false} />);

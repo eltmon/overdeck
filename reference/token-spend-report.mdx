@@ -28,26 +28,27 @@ See [Costs and spend](/features/costs) for how the figures are counted.
 The report reads one data source, the cost event log at
 `~/.overdeck/costs/events.jsonl`, after `pan cost backfill` has rebuilt events
 from stored Claude Code, Pi/ohmypi and Codex session transcripts. It covers
-February 19 to December 6, 2026. The log holds repeated rows from writers that
+February 19 to December 18, 2026. The log holds repeated rows from writers that
 recorded the same call twice, and the report drops them. A row with a request
 id is counted once per id. A row without one is dropped when its agent, issue,
 model and token counts repeat an earlier row within 60 seconds, the rule the
-dashboard also uses. That second rule drops 202,098 rows (about &#36;28.4k).
-Nearly all of them (99.96%) are within one second of the row that was kept,
+dashboard also uses. That second rule drops 202,413 rows (about &#36;28.5k).
+Nearly all of them (99.95%) are within one second of the row that was kept,
 but a distinct call with identical counts would be dropped too, so the totals
 are an estimate.
 
 Claude Code costs from about August 6 to December 5, 2026 never reached the
 log when they happened. The cost hook had no price for Opus 5 or Opus 5.5, and
-its database writes failed after September 19 (fixed in PAN-5879). The live
-cost path has also never logged Claude Code subagent requests. Both were
-reconstructed from the stored transcripts with `pan cost backfill` on
-December 6, 2026. A scan afterwards found 860,262 of the 860,267 transcript
-requests since August 1 in the log; the other 5 were made while the scan ran.
-Subagent transcripts are kept only from August 1, so earlier subagent costs
-are not in the report. Another 30,317 transcript lines have no request id
-(about &#36;2.1k at list price, from August and September) and could not be
-matched. The pre-rebrand era (Feb 2025 to Jun 2026: 734,117 calls,
+its database writes failed after September 19 (fixed in PAN-5879). Until
+PAN-6221 (December 6) the live cost path also never logged Claude Code
+subagent requests. Both were reconstructed from the stored transcripts with
+`pan cost backfill` on December 6, 2026, and a second backfill on
+December 18 added 2,411 more rows. A scan afterwards found 980,823 of the
+980,965 transcript requests since August 1 in the log; the other 142 were made
+on December 18 after the log was read. Subagent transcripts are kept only from
+August 1, so earlier subagent costs are not in the report. Another 30,923
+transcript lines have no request id (about &#36;2.2k at list price, nearly all
+from August and September) and could not be matched. The pre-rebrand era (Feb 2025 to Jun 2026: 734,117 calls,
 about &#36;54k) was deliberately not imported.
 
 ### Key Sections
@@ -57,7 +58,7 @@ about &#36;54k) was deliberately not imported.
 | **Hero Stats** | Total spend, API calls, tokens, and git commits |
 | **Coverage Boundary** | Where each harness's rebuilt data starts: Claude Code, Pi/ohmypi, Codex |
 | **Executive Summary** and **Methodology** | Totals, the data source, and the archival boundary |
-| **Model Breakdown** | Top 10 models by cost (Claude, GPT, Kimi) |
+| **Model Breakdown** | Top 10 models by cost (Claude and GPT) |
 | **Provider and Pipeline Breakdown** | Cost by provider, cost by session type (implementation, plan, work, flywheel and more), and a monthly spend chart with a coverage note for the months before each harness's data starts |
 | **Archive vs Reconstruction** | Why the report no longer claims continuity with the pre-rebrand total |
 | **Cache Savings** | Tokens and dollars saved from prompt caching |
@@ -103,10 +104,10 @@ The workflow runs on pushes to `main` that change `docs/token-spend-report/` or 
 
 ## Data Freshness
 
-- **Last regenerated:** 2026-12-06
-- **Data through:** 2026-12-06
-- **Git commits counted:** 21,741
-- **Total tracked calls:** 1,772,772
-- **Total spend:** &#36;165,114
-- **Codebase timelapse through:** 2026-12-05 (video)
+- **Last regenerated:** 2026-12-18
+- **Data through:** 2026-12-18
+- **Git commits counted:** 22,278
+- **Total tracked calls:** 1,940,706
+- **Total spend:** &#36;178,591
+- **Codebase timelapse through:** 2026-12-18 (video)
 - **Interactive timelapse data through:** 2026-12-18 (`origin/main` at `749b17972ab2`)

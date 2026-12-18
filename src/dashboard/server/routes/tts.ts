@@ -1,7 +1,9 @@
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 import { resolveAndSpeak, type ResolveAndSpeakOptions, type TtsSpeakMode, type TtsSpeakResult } from '../../../lib/tts-speak.js';
-import { getTtsRuntimeConfig } from '../services/tts-runtime-config.js';
+import { getTtsRuntimeConfig, refreshTtsRuntimeConfig } from '../services/tts-runtime-config.js';
+import { clearTtsPlaybackQueue } from '../services/tts-playback.js';
+import { isTtsMuted, writeTtsMuted, writeTtsVolume } from '../../../lib/tts-control.js';
 import { getHeaderFromMap, validateOrigin, type HeaderMap } from './origin-validation.js';
 import {
   addVoice as addStoredVoice,
@@ -13,7 +15,17 @@ import {
 } from '../../../lib/tts-voices.js';
 import { FsError } from '../../../lib/errors.js';
 import { jsonResponse } from '../http-helpers.js';
-import { getTtsDaemonAuthHeaders, getTtsDaemonStatus, startTtsDaemon, type TtsDaemonStartResult, type TtsDaemonStatus } from '../../../lib/tts-daemon.js';
+import {
+  getTtsDaemonAuthHeaders,
+  getTtsDaemonStatus,
+  setTtsDaemonPlaybackVolume,
+  startTtsDaemon,
+  stopTtsDaemonPlayback,
+  type TtsDaemonControlResult,
+  type TtsDaemonStartResult,
+  type TtsDaemonStatus,
+  type TtsDaemonStatusPhase,
+} from '../../../lib/tts-daemon.js';
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -345,6 +357,133 @@ export function originErrorResponse(request: HttpServerRequest.HttpServerRequest
   return jsonResponse({ error: originCheck.error }, { status: 403 });
 }
 
+// ─── TTS control (PAN-6650): the top-bar mute, volume and speaking state ─────────
+
+/** What the top-bar TTS control shows: machine-wide mute, volume, speaking and daemon state. */
+export interface TtsControlState {
+  enabled: boolean;
+  muted: boolean;
+  volume: number;
+  speaking: boolean;
+  mutedIssueCount: number;
+  daemon: {
+    phase: TtsDaemonStatusPhase;
+    error?: string;
+    model?: string;
+    queueDepth?: number;
+    pid: number | null;
+    gpuMemoryUsedMb?: number;
+  };
+}
+
+export interface TtsControlUpdate {
+  muted?: boolean;
+  volume?: number;
+}
+
+export async function getTtsControlState(): Promise<TtsControlState> {
+  const config = getTtsRuntimeConfig();
+  const muted = isTtsMuted();
+  const base = {
+    enabled: config.enabled,
+    muted,
+    volume: config.volume,
+    mutedIssueCount: config.mutedIssues.length,
+  };
+  // Most installs have TTS off: skip the daemon probe then, as the old health badge did.
+  if (!config.enabled) {
+    return { ...base, speaking: false, daemon: { phase: 'stopped', pid: null } };
+  }
+  const status = await getTtsDaemonStatus(config);
+  return {
+    ...base,
+    speaking: !muted && status.speaking === true,
+    daemon: {
+      phase: status.phase,
+      error: status.error,
+      model: typeof status.model === 'string' ? status.model : undefined,
+      queueDepth: status.queueDepth,
+      pid: status.pid,
+      gpuMemoryUsedMb: status.gpuMemoryUsedMb,
+    },
+  };
+}
+
+/** A non-empty subset of `{ muted: boolean, volume: finite number in [0, 1] }`, or undefined. */
+export function parseTtsControlUpdate(body: unknown): TtsControlUpdate | undefined {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return undefined;
+  const record = body as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (keys.length === 0 || keys.some((key) => key !== 'muted' && key !== 'volume')) return undefined;
+  const update: TtsControlUpdate = {};
+  if ('muted' in record) {
+    if (typeof record.muted !== 'boolean') return undefined;
+    update.muted = record.muted;
+  }
+  if ('volume' in record) {
+    const volume = record.volume;
+    if (typeof volume !== 'number' || !Number.isFinite(volume) || volume < 0 || volume > 1) return undefined;
+    update.volume = volume;
+  }
+  return update;
+}
+
+let warnedOldDaemon = false;
+
+function warnIfDaemonPredatesControl(result: TtsDaemonControlResult): void {
+  if (result !== 'unsupported' || warnedOldDaemon) return;
+  warnedOldDaemon = true;
+  console.warn('[tts-control] the running TTS daemon predates /stop and /volume; run pan tts restart');
+}
+
+/**
+ * Apply a top-bar change. Muting drops queued announcements and stops the daemon's current speech;
+ * a volume change is written to config.yaml first, then applied to the speech playing now.
+ */
+export async function applyTtsControlUpdate(update: TtsControlUpdate): Promise<TtsControlState> {
+  if (update.muted !== undefined) {
+    writeTtsMuted(update.muted);
+    if (update.muted) {
+      clearTtsPlaybackQueue();
+      warnIfDaemonPredatesControl(await stopTtsDaemonPlayback(getTtsRuntimeConfig()));
+    }
+  }
+  if (update.volume !== undefined) {
+    await writeTtsVolume(update.volume);
+    await refreshTtsRuntimeConfig();
+    warnIfDaemonPredatesControl(await setTtsDaemonPlaybackVolume(getTtsRuntimeConfig(), update.volume));
+  }
+  return getTtsControlState();
+}
+
+const getTtsControlRoute = HttpRouter.add(
+  'GET',
+  '/api/tts/control',
+  Effect.promise(() => getTtsControlState()).pipe(Effect.map((state) => jsonResponse(state))),
+);
+
+const putTtsControlRoute = HttpRouter.add(
+  'PUT',
+  '/api/tts/control',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const originError = originErrorResponse(request);
+    if (originError) return originError;
+    const payloadTooLarge = ttsPayloadTooLargeResponse(request);
+    if (payloadTooLarge) return payloadTooLarge;
+    const bodyRead = yield* readCappedTtsBodyText(request);
+    if (!bodyRead.ok) return jsonResponse({ error: bodyRead.error }, { status: bodyRead.status });
+    const body = parseJsonBody(bodyRead.text);
+    if (body === undefined) return jsonResponse({ error: 'invalid JSON' }, { status: 400 });
+    const update = parseTtsControlUpdate(body);
+    if (!update) {
+      return jsonResponse({ error: 'expected { muted?: boolean, volume?: number between 0 and 1 }' }, { status: 400 });
+    }
+    const state = yield* Effect.promise(() => applyTtsControlUpdate(update));
+    return jsonResponse(state);
+  }),
+);
+
 const getTtsHealthRoute = HttpRouter.add(
   'GET',
   '/api/tts/health',
@@ -474,6 +613,8 @@ const postExtractEmbeddingRoute = HttpRouter.add(
 
 export const ttsRouteLayer = Layer.mergeAll(
   getTtsHealthRoute,
+  getTtsControlRoute,
+  putTtsControlRoute,
   postTtsStartRoute,
   getTtsVoicesRoute,
   postTtsVoiceRoute,

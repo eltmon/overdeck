@@ -1,18 +1,66 @@
 import { Effect } from 'effect';
 import { HttpServerRequest } from 'effect/unstable/http';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { NormalizedTtsDaemonConfig } from '../../../../lib/config-yaml.js';
+
+const controlMocks = vi.hoisted(() => ({
+  calls: [] as string[],
+  isTtsMuted: vi.fn(() => false),
+  writeTtsMuted: vi.fn(),
+  writeTtsVolume: vi.fn(async () => undefined),
+  clearTtsPlaybackQueue: vi.fn(),
+  getTtsDaemonStatus: vi.fn(),
+  stopTtsDaemonPlayback: vi.fn(async () => 'ok' as const),
+  setTtsDaemonPlaybackVolume: vi.fn(async () => 'ok' as const),
+  getTtsRuntimeConfig: vi.fn(),
+  refreshTtsRuntimeConfig: vi.fn(async () => undefined),
+  realGetTtsRuntimeConfig: undefined as undefined | (() => NormalizedTtsDaemonConfig),
+}));
+
+vi.mock('../../../../lib/tts-control.js', () => ({
+  isTtsMuted: controlMocks.isTtsMuted,
+  writeTtsMuted: controlMocks.writeTtsMuted,
+  writeTtsVolume: controlMocks.writeTtsVolume,
+}));
+
+vi.mock('../../services/tts-playback.js', () => ({
+  clearTtsPlaybackQueue: controlMocks.clearTtsPlaybackQueue,
+}));
+
+vi.mock('../../../../lib/tts-daemon.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/tts-daemon.js')>()),
+  getTtsDaemonStatus: controlMocks.getTtsDaemonStatus,
+  stopTtsDaemonPlayback: controlMocks.stopTtsDaemonPlayback,
+  setTtsDaemonPlaybackVolume: controlMocks.setTtsDaemonPlaybackVolume,
+}));
+
+// The runtime config stays real for the existing tests; the PAN-6650 tests pin it.
+vi.mock('../../services/tts-runtime-config.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/tts-runtime-config.js')>();
+  controlMocks.realGetTtsRuntimeConfig = actual.getTtsRuntimeConfig;
+  controlMocks.getTtsRuntimeConfig.mockImplementation(actual.getTtsRuntimeConfig);
+  return {
+    ...actual,
+    getTtsRuntimeConfig: controlMocks.getTtsRuntimeConfig,
+    refreshTtsRuntimeConfig: controlMocks.refreshTtsRuntimeConfig,
+  };
+});
+
 import {
+  applyTtsControlUpdate,
   checkTtsHealth,
   clearTtsVoices,
   createTtsVoice,
   EXTRACT_EMBEDDING_TIMEOUT_MS,
   extractTtsEmbedding,
+  getTtsControlState,
   listTtsVoices,
   originErrorResponse,
   QWEN_TTS_SPEAKER_EMBEDDING_MAX_DIMS,
   parseCreateTtsVoiceInput,
   parseExtractEmbeddingInput,
   parseSpeakTtsInput,
+  parseTtsControlUpdate,
   readCappedTtsBodyText,
   removeTtsVoice,
   speakTts,
@@ -349,5 +397,138 @@ describe('TTS embedding extraction route helpers', () => {
       host: '127.0.0.1',
       port: 8787,
     })).resolves.toEqual({ status: 503, body: { error: 'TTS daemon unavailable' } });
+  });
+});
+
+describe('TTS control (PAN-6650)', () => {
+  const controlConfig = (overrides: Partial<NormalizedTtsDaemonConfig> = {}): NormalizedTtsDaemonConfig => ({
+    enabled: true,
+    voice: '',
+    volume: 0.7,
+    rate: 1,
+    maxChars: 140,
+    dropInfoWhenFull: true,
+    daemonHost: '127.0.0.1',
+    daemonPort: 8787,
+    daemonAutoStart: false,
+    voiceMap: {},
+    mutedSources: [],
+    utteranceTemplates: {},
+    mutedIssues: ['PAN-1', 'PAN-2'],
+    ...overrides,
+  });
+
+  let config: NormalizedTtsDaemonConfig;
+
+  beforeEach(() => {
+    config = controlConfig();
+    controlMocks.calls.length = 0;
+    controlMocks.getTtsRuntimeConfig.mockImplementation(() => config);
+    controlMocks.isTtsMuted.mockReturnValue(false);
+    controlMocks.writeTtsVolume.mockImplementation(async () => {
+      await Promise.resolve();
+      controlMocks.calls.push('writeTtsVolume');
+    });
+    controlMocks.setTtsDaemonPlaybackVolume.mockImplementation(async () => {
+      controlMocks.calls.push('setTtsDaemonPlaybackVolume');
+      return 'ok';
+    });
+    controlMocks.stopTtsDaemonPlayback.mockResolvedValue('ok');
+    controlMocks.getTtsDaemonStatus.mockResolvedValue({
+      ok: true,
+      running: true,
+      pid: 4321,
+      phase: 'healthy',
+      daemonHost: '127.0.0.1',
+      daemonPort: 8787,
+      queueDepth: 0,
+      speaking: true,
+      model: 'qwen3-tts',
+    });
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+    if (controlMocks.realGetTtsRuntimeConfig) {
+      controlMocks.getTtsRuntimeConfig.mockImplementation(controlMocks.realGetTtsRuntimeConfig);
+    }
+  });
+
+  it('parseTtsControlUpdate accepts mute and volume updates', () => {
+    expect(parseTtsControlUpdate({ muted: true })).toEqual({ muted: true });
+    expect(parseTtsControlUpdate({ volume: 0.4 })).toEqual({ volume: 0.4 });
+    expect(parseTtsControlUpdate({ muted: false, volume: 0 })).toEqual({ muted: false, volume: 0 });
+  });
+
+  it('parseTtsControlUpdate rejects empty, out-of-range, mistyped and unknown input', () => {
+    for (const body of [{}, { volume: 1.5 }, { volume: -0.1 }, { volume: '0.4' }, { volume: Number.NaN }, { muted: 'yes' }, { other: 1 }, { muted: true, other: 1 }, null, [], 'muted']) {
+      expect(parseTtsControlUpdate(body), JSON.stringify(body)).toBeUndefined();
+    }
+  });
+
+  it('muting stores the mute, empties the playback queue and stops the daemon', async () => {
+    await applyTtsControlUpdate({ muted: true });
+
+    expect(controlMocks.writeTtsMuted).toHaveBeenCalledWith(true);
+    expect(controlMocks.clearTtsPlaybackQueue).toHaveBeenCalledTimes(1);
+    expect(controlMocks.stopTtsDaemonPlayback).toHaveBeenCalledWith(config);
+  });
+
+  it('unmuting never stops the daemon', async () => {
+    await applyTtsControlUpdate({ muted: false });
+
+    expect(controlMocks.writeTtsMuted).toHaveBeenCalledWith(false);
+    expect(controlMocks.clearTtsPlaybackQueue).not.toHaveBeenCalled();
+    expect(controlMocks.stopTtsDaemonPlayback).not.toHaveBeenCalled();
+  });
+
+  it('writes the volume to config before applying it to the daemon', async () => {
+    await applyTtsControlUpdate({ volume: 0.4 });
+
+    expect(controlMocks.writeTtsVolume).toHaveBeenCalledWith(0.4);
+    expect(controlMocks.refreshTtsRuntimeConfig).toHaveBeenCalled();
+    expect(controlMocks.setTtsDaemonPlaybackVolume).toHaveBeenCalledWith(config, 0.4);
+    expect(controlMocks.calls).toEqual(['writeTtsVolume', 'setTtsDaemonPlaybackVolume']);
+  });
+
+  it('warns once when the daemon predates the control endpoints', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    controlMocks.stopTtsDaemonPlayback.mockResolvedValue('unsupported');
+    controlMocks.setTtsDaemonPlaybackVolume.mockResolvedValue('unsupported');
+
+    await applyTtsControlUpdate({ muted: true });
+    await applyTtsControlUpdate({ volume: 0.3 });
+
+    const oldDaemonWarnings = warn.mock.calls.filter(([message]) => String(message).includes('run pan tts restart'));
+    expect(oldDaemonWarnings).toHaveLength(1);
+    warn.mockRestore();
+  });
+
+  it('reports the daemon state, volume and per-issue mute count', async () => {
+    await expect(getTtsControlState()).resolves.toEqual({
+      enabled: true,
+      muted: false,
+      volume: 0.7,
+      speaking: true,
+      mutedIssueCount: 2,
+      daemon: { phase: 'healthy', error: undefined, model: 'qwen3-tts', queueDepth: 0, pid: 4321, gpuMemoryUsedMb: undefined },
+    });
+  });
+
+  it('reports not speaking while muted even when the daemon is speaking', async () => {
+    controlMocks.isTtsMuted.mockReturnValue(true);
+
+    await expect(getTtsControlState()).resolves.toMatchObject({ muted: true, speaking: false });
+  });
+
+  it('skips the daemon probe when TTS is off', async () => {
+    config = controlConfig({ enabled: false });
+
+    await expect(getTtsControlState()).resolves.toMatchObject({
+      enabled: false,
+      speaking: false,
+      daemon: { phase: 'stopped', pid: null },
+    });
+    expect(controlMocks.getTtsDaemonStatus).not.toHaveBeenCalled();
   });
 });

@@ -69,18 +69,15 @@
     },
     {
       "id": "hook-bundles",
-      "description": "The committed hook bundles in sync-sources/hooks/ (record-cost-event.js and its siblings) match a fresh npm run build:scripts (scripts/check-hook-bundles.mjs)",
+      "description": "The hook bundles build and import no package that cannot resolve at ~/.overdeck/bin/ (scripts/check-hook-bundles.mjs)",
       "paths": [
-        "packages/contracts/src/**",
-        "src/lib/**",
         "sync-sources/hooks/*.ts",
-        "sync-sources/hooks/*.js",
         "scripts/check-hook-bundles.mjs",
         "package.json",
         "bun.lock"
       ],
       "command": "export PATH=\"$HOME/.bun/bin:$PATH\" && bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs",
-      "hint": "Run npm run build:scripts and commit sync-sources/hooks/*. After a rebase or pan sync-main, rebuild again; never resolve a bundle conflict by hand. If bun install --frozen-lockfile fails, package.json and bun.lock disagree: run bun install and commit bun.lock."
+      "hint": "A hook bundle keeps a package import: bundle or alias it in sync-sources/hooks/tsdown.config.ts, then commit. The bundles themselves are build output in dist/hooks/; never commit them, and git rm any sync-sources/hooks/*.js or *.d.ts a merge brought back (PAN-6079). If bun install --frozen-lockfile fails, package.json and bun.lock disagree: run bun install and commit bun.lock."
     },
     {
       "id": "cli-help-stubs",

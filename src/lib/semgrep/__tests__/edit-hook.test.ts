@@ -10,7 +10,7 @@ import {
   runSemgrepEditHook,
   semgrepScanEnv,
   type SemgrepEditHookDeps,
-} from '../../../../sync-sources/hooks/semgrep-edit-hook.js';
+} from '../../../../sync-sources/hooks/semgrep-edit-hook.ts';
 import { semgrepInSessionEnv } from '../in-session.js';
 import { HOOK_SCRIPT_NAMES, OVERDECK_HOOK_REGISTRATIONS } from '../../claude-hooks-registration.js';
 

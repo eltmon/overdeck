@@ -498,6 +498,9 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
   if (hooksResult.keptModified.length > 0) {
     console.log(chalk.yellow(`  Kept ${hooksResult.keptModified.length} user-modified hook(s) whose source was deleted: ${hooksResult.keptModified.join(', ')}`));
   }
+  if (hooksResult.missingBundles.length > 0) {
+    console.log(chalk.yellow(`  Hook bundles not built in ${hooksResult.bundlesDir}: ${hooksResult.missingBundles.join(', ')}. Run npm run build (or pan reload); the deployed copies were left in place.`));
+  }
 
   // Registration is as important as copying the scripts. Repair the complete
   // global hook table on every explicit sync so upgrades cannot leave an old

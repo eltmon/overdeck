@@ -247,6 +247,91 @@ describe('tts daemon lifecycle state', () => {
   });
 });
 
+describe('tts daemon playback control (PAN-6650)', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    testHome = mkdtempSync(join(tmpdir(), 'pan-tts-daemon-control-'));
+    process.env.OVERDECK_HOME = testHome;
+    vi.stubEnv('QWEN_TTS_AUTH_TOKEN', 'control-token');
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    if (originalOverdeckHome === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = originalOverdeckHome;
+    rmSync(testHome, { recursive: true, force: true });
+  });
+
+  it('reports speaking from the health endpoint', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      ok: true, queue: 0, speaking: true, model: 'qwen3-tts', pid: 4321,
+    }), { status: 200 })));
+    const { getTtsDaemonStatus } = await import('../tts-daemon.js');
+
+    expect(await getTtsDaemonStatus(CONFIG)).toMatchObject({ ok: true, speaking: true });
+  });
+
+  it('reports not speaking when an older daemon omits the field', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      ok: true, queue: 2, model: 'qwen3-tts', pid: 4321,
+    }), { status: 200 })));
+    const { getTtsDaemonStatus } = await import('../tts-daemon.js');
+
+    expect(await getTtsDaemonStatus(CONFIG)).toMatchObject({ ok: true, speaking: false });
+  });
+
+  it('reports not speaking when the daemon is unreachable', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      throw new TypeError('ECONNREFUSED');
+    }));
+    const { getTtsDaemonStatus } = await import('../tts-daemon.js');
+
+    expect(await getTtsDaemonStatus(CONFIG)).toMatchObject({ ok: false, speaking: false });
+  });
+
+  it('stopTtsDaemonPlayback posts to /stop with the token header', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ stopped: true, dropped: 1 }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { stopTtsDaemonPlayback } = await import('../tts-daemon.js');
+
+    expect(await stopTtsDaemonPlayback(CONFIG)).toBe('ok');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('http://127.0.0.1:8787/stop');
+    expect(init.method).toBe('POST');
+    expect((init.headers as Record<string, string>)['X-Overdeck-TTS-Token']).toBe('control-token');
+    expect(init.body).toBe('{}');
+  });
+
+  it('stopTtsDaemonPlayback reports an older daemon as unsupported', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'not_found' }), { status: 404 })));
+    const { stopTtsDaemonPlayback } = await import('../tts-daemon.js');
+
+    expect(await stopTtsDaemonPlayback(CONFIG)).toBe('unsupported');
+  });
+
+  it('stopTtsDaemonPlayback reports a failed request as unavailable', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      throw new TypeError('ECONNREFUSED');
+    }));
+    const { stopTtsDaemonPlayback } = await import('../tts-daemon.js');
+
+    expect(await stopTtsDaemonPlayback(CONFIG)).toBe('unavailable');
+  });
+
+  it('setTtsDaemonPlaybackVolume posts the volume to /volume', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ volume: 0.4 }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { setTtsDaemonPlaybackVolume } = await import('../tts-daemon.js');
+
+    expect(await setTtsDaemonPlaybackVolume(CONFIG, 0.4)).toBe('ok');
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('http://127.0.0.1:8787/volume');
+    expect(JSON.parse(String(init.body))).toEqual({ volume: 0.4 });
+  });
+});
+
 describe('resolveQwenTtsPackageDir', () => {
   const GEN_ROOT = '/home/u/.overdeck/deployments/dashboard/.pan-reload-generation-a';
   const CHECKOUT = '/home/u/Projects/overdeck';

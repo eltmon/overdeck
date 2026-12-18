@@ -8,11 +8,14 @@
  * effect. Surfacing it as a check means an operator can find it without an
  * incident to reveal it — in PAN-3327 the CLI was resolving into a frozen
  * `pan reload` generation and copying its snapshot over itself for hours.
+ *
+ * It also warns when a hook bundle is not built in `BUILT_HOOKS_DIR` (PAN-6079):
+ * the bundles are build output, so `pan sync` cannot deploy one that is missing.
  */
 import { join } from 'path';
 
-import { isDeploymentGenerationRoot, packageRoot, SYNC_SOURCES } from '../../lib/paths.js';
-import { planHooksSync } from '../../lib/sync-hooks.js';
+import { BUILT_HOOKS_DIR, isDeploymentGenerationRoot, packageRoot, SYNC_SOURCES } from '../../lib/paths.js';
+import { missingHookBundles, planHooksSync } from '../../lib/sync-hooks.js';
 
 // Structurally identical to doctor.ts's CheckResult; re-declared (like
 // doctor-inotify.ts) because importing it would create a module cycle.
@@ -28,8 +31,18 @@ const MAX_NAMED = 5;
 
 export function checkDeployedHooksDrift(
   plan: { name: string; status: 'new' | 'updated' | 'current' }[] = planHooksSync(),
+  missing: string[] = missingHookBundles(),
 ): CheckResult {
   const name = 'Deployed Hooks';
+
+  if (missing.length > 0) {
+    return {
+      name,
+      status: 'warn',
+      message: `Hook bundles not built: ${missing.join(', ')} (expected in ${BUILT_HOOKS_DIR})`,
+      fix: 'Run npm run build (or pan reload), then pan sync',
+    };
+  }
 
   if (plan.length === 0) {
     return { name, status: 'warn', message: `No hook sources found in ${SYNC_SOURCES.hooks}` };

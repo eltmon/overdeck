@@ -1,0 +1,9 @@
+plan-digest: a898825877ed48a57263440ad36f528f3cf803d44aa9bb45f5ad365f91344e38
+
+## blocks-the-design: stale bundles survive a build
+
+The PRD's WI-6 explicitly keeps `clean: false` in `sync-sources/hooks/tsdown.config.ts` (lines 202–215). The proposed `scripts/build-post-cli.mjs` check only tests whether each `dist/hooks/<name>.js` exists (PRD line 215). The current hook config has `clean: false` (line 10), while the root CLI build cleans `dist/` before the hook build (`tsdown.config.ts:26`; `package.json:100`; `scripts/build-post-cli.mjs:74–75`). After that first build, a subsequent build that stops emitting one entry leaves its earlier file in `dist/hooks/`; the existence check passes and the old bundle can be packaged and deployed. The same gap applies to the standalone `build:scripts` command. Make the hook build clear only its owned `dist/hooks/` output before emitting, or set its tsdown `clean` option for that directory; then check that all three expected files were emitted by this build.
+
+## sharpens-framing: sync does not copy the shell helper
+
+WI-2 changes `planHooksSync()`'s filter to `!entry.name.includes('.')` (PRD line 149). That excludes `pan-hook-lib.sh`, which `HOOK_SCRIPT_NAMES` explicitly includes (`src/lib/claude-hooks-registration.ts:62–64`) and which shell hooks source, for example `sync-sources/hooks/stop-hook:24–25`. The existing `syncHooks()` already skips `.sh` files (`src/lib/sync-hooks.ts:68–72`); `provisionClaudeHooks()` separately copies the explicit list (`src/lib/claude-hooks-provision.ts:95–104`). Yet the PRD says shell hooks including `pan-hook-lib.sh` still come from sync sources (line 51), and says `syncHooks()` supplies them. Either include this specific helper in WI-2's sync plan and test it, or state that provisioning alone copies it and remove the contrary `syncHooks()` claim.

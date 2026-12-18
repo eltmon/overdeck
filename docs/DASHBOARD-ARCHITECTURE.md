@@ -3604,6 +3604,22 @@ root renders so App's first tab is already `usage`.
   (`toCostArchiveEvent`, both `toOverdeckCostEvent`, `insertCostEvent`,
   `CostWriter.record`). The four plan keys drive the PLAN badge.
 
+## Composer resize divider (PAN-6670)
+
+`chat/ComposerResizeFrame.tsx` wraps `ComposerFooter` in `ConversationView` and renders
+the shared `ColumnDivider` (`frame/columnDividers.tsx`) on its top edge when
+`acceptsInput(conversation)` is true. The height lives in `chat/composerHeight.ts`, a
+`useSyncExternalStore` store over `localStorage['overdeck.ui.composerEditorHeight']`
+(integer px; no key = auto-size; double-click removes it). The frame applies it through
+`--composer-editor-height` and `data-composer-height`. The CSS in `command-deck.module.css`
+applies it only at `min-width: 640px`, and only inside the frame, so the Home and subagent
+composers keep auto-size. Limits: at least 60 px (the `.composerEditor` min-height); the
+frame at most 70% of the conversation view. The clamp runs at render from a
+`ResizeObserver` measurement and never rewrites the stored value. The divider is above
+the editor, so its drag and arrow signs are the inverse of the left column's.
+`MessagesTimeline`'s pin observer also watches the scroll container, so a pinned
+transcript stays at the bottom when the composer grows.
+
 ## Left column (PAN-5293)
 
 One left column, `components/frame/LeftColumn.tsx`, replaced the nav `Sidebar`

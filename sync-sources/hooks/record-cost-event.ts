@@ -29,6 +29,7 @@ import { homedir } from 'os';
 import { calculateCost, getPricing, AIProvider } from '../../src/lib/cost.js';
 import { appendCostEvent } from '../../src/lib/costs/events.js';
 import { extractCostEventFromLine } from '../../src/lib/costs/claude-cost-lines.js';
+import { observedEffortFromRecord } from '../../src/lib/claude-effort-transcript.js';
 import {
   drainSubagentTranscript,
   isRequestRecorded,
@@ -228,6 +229,7 @@ if (stat.size <= lastOffset) {
       if (inputTokens === 0 && outputTokens === 0 && cacheReadTokens === 0 && cacheWriteTokens === 0) {
         continue;
       }
+      const effort = observedEffortFromRecord(entry);
 
       // Determine provider from model name
       let provider: AIProvider = 'anthropic';
@@ -272,6 +274,8 @@ if (stat.size <= lastOffset) {
         cost,
         ...(requestId ? { requestId } : {}),
         sessionId,
+        // PAN-6079: the hook's row wins the request_id dedup, so it must carry the effort itself.
+        ...(effort ? { effort } : {}),
         ...(cavemanVariant ? { cavemanVariant } : {}),
         accountKey: accountKeyFromEnv(process.env, provider),
       }, { db: costDatabase() });
