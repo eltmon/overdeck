@@ -22,7 +22,6 @@ docs/OVERDECK-REMODEL-KICKOFF.md     # the remodel kickoff record
 tests/unit/lib/overdeck/no-loss-matrix.ts  # record of removed database surfaces
 
 # Legacy detection and descriptions of old state.
-.overdeck/memory/rename-panopticon-to-overdeck.md  # documents the rename rule itself
 src/lib/legacy-names.ts              # the legacy-name constants
 scripts/legacy-name-allowlist.txt    # this file
 scripts/lint-overdeck-boundaries.sh  # the guard and the old-database gate
