@@ -51,6 +51,7 @@ import type { CpuPressureVerdict } from '../../../../lib/cloister/cpu-pressure.j
 import { capturePane } from '../../../../lib/tmux.js';
 import type { RuntimeName } from '../../../../lib/runtimes/types.js';
 import { FLYWHEEL_STARTED_BY, normalizeFlywheelRunId } from '../../../../lib/agents/provenance.js';
+import { SPAWN_GUARDRAIL_WARNING_KINDS, type SpawnGuardrailWarningKind } from '../../../../lib/agents/spawn-guardrail-kinds.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -522,29 +523,13 @@ async function getGitStatusAsync(issueId: string, workspacePath: string): Promis
   };
 }
 
-/**
- * PAN-3977: the warning kinds a start request can acknowledge one by one.
- * Critical warnings have no kind: nothing acknowledges them.
- */
-export const SPAWN_GUARDRAIL_WARNING_KINDS = [
-  'memory_tight',
-  'agent_count_high',
-  'agent_count_ceiling',
-  'leaked_specialists',
-  'cpu_saturated',
-] as const;
-export type SpawnGuardrailWarningKind = typeof SPAWN_GUARDRAIL_WARNING_KINDS[number];
-
-/**
- * PAN-3977: what an unattended caller (the planning auto-handoff) may
- * acknowledge. Tight RAM and a high agent count below the ceiling only. The
- * ceiling, leaked specialists and CPU saturation (PAN-4311) need an operator,
- * so a deferred handoff waits them out and retries.
- */
-export const AUTOMATIC_SPAWN_GUARDRAIL_ACKNOWLEDGEMENT: readonly SpawnGuardrailWarningKind[] = [
-  'memory_tight',
-  'agent_count_high',
-];
+// PAN-3977 / PAN-4710: the kinds and the unattended acknowledgement live in a
+// leaf module so deacon-lite's deferred hand-off retry sends the same one.
+export {
+  AUTOMATIC_SPAWN_GUARDRAIL_ACKNOWLEDGEMENT,
+  SPAWN_GUARDRAIL_WARNING_KINDS,
+  type SpawnGuardrailWarningKind,
+} from '../../../../lib/agents/spawn-guardrail-kinds.js';
 
 interface SpawnGuardrailAdvisory {
   severity: 'warning' | 'critical';

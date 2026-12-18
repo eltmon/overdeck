@@ -115,7 +115,8 @@ function defaultReadDeaconPaused(): boolean {
 /**
  * PAN-4155: a guardrail or an unhealthy workspace Docker stack refused the
  * hand-off. Journal the deferral in the workspace so deacon-lite retries the
- * spawn without acknowledgement, and say so at warn level. No
+ * spawn with the same scoped acknowledgement (PAN-4710), and say so at warn
+ * level. No
  * `planning.failed`: that is recorded only if the retries give up.
  *
  * PAN-4210: deacon-lite's retry only ever runs from `runDeaconLite()`, which

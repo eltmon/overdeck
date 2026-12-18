@@ -3097,9 +3097,14 @@ Auto-resume is intentionally suppressible:
   agent count only (PAN-3977). If a guardrail still refuses it (the agent
   ceiling, leaked specialists, critical RAM, a stale health snapshot), the
   hand-off is journaled as `handoff.deferred` instead of `planning.failed`,
-  and deacon-lite's `retryDeferredHandoffs` re-sends the spawn with **no**
-  acknowledgement at all, so a machine never waives a health warning on a
-  retry. Only a refusal whose response carries a guardrail decision is
+  and deacon-lite's `retryDeferredHandoffs` re-sends the spawn with the same
+  scoped acknowledgement (`AUTOMATIC_SPAWN_GUARDRAIL_ACKNOWLEDGEMENT` in
+  `src/lib/agents/spawn-guardrail-kinds.ts`, PAN-4710). A hand-off deferred at
+  the ceiling therefore goes through once the work-agent count drops back into
+  the "high" warning band; the ceiling, leaked specialists, CPU saturation and
+  critical warnings still refuse every retry. Before PAN-4710 the retry sent no
+  acknowledgement, so a hand-off deferred at 10/10 was refused again at 8/10
+  until it gave up. Only a refusal whose response carries a guardrail decision is
   deferred; the start gate and the dirty-tree guard also answer 409 and stay
   failures. The retried spawn still runs on the operator's `pan start --model`
   from planning time (PAN-3022): the model lives in the auto-start consent
@@ -4244,8 +4249,10 @@ schedule (`deferredAt`, `attempt`, `nextRetryAt`), so a dashboard or deacon
 restart resumes the backoff where it stood; nothing is held in memory. Retries
 run 2, 4, 8 and 16 minutes apart, then every 20 minutes. Each one POSTs
 `/api/agents` through `spawnWorkAgentThroughAgentsEndpoint` with
-`autoSpawnConsentRequired: true` and no acknowledgement, so a success spends
-the operator's auto-start consent exactly as the first attempt would have.
+`autoSpawnConsentRequired: true` and the first attempt's scoped
+`guardrailAcknowledgedWarnings` (tight RAM, high agent count; PAN-4710), so a
+success spends the operator's auto-start consent exactly as the first attempt
+would have.
 The retried spawn runs on the operator's `pan start --model` from planning
 time (PAN-3022) — the retry carries no model of its own, so it reads the
 consent record's `workModel` and spends it along with the rest of the claim.
