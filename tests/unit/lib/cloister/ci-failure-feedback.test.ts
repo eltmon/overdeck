@@ -649,6 +649,56 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
     expect(failedEntries().every((entry) => entry.data?.via === 'ci')).toBe(true);
   });
 
+  describe('a red head that fails on other checks than the one before it (PAN-6338)', () => {
+    /** A red test job on `headSha` whose failing checks the PR reports, the aggregate `test` with them. */
+    async function redHeadFailing(headSha: string, shards: string[]) {
+      tick();
+      makeGhMocksForHead(headSha);
+      const testCheckFailures = [
+        ...shards.map((name) => ({ name, conclusion: 'FAILURE' })),
+        { name: 'test', conclusion: 'FAILURE' },
+      ];
+      const readPrFacts = vi.fn(async () => facts({ headSha, checks: 'red', testChecks: 'red', testCheckFailures }));
+      const readDefaultBranchFailingTestChecks = vi.fn(async () => new Set<string>());
+      return relayCiFailureFeedback({ ...relayOpts, headSha }, { readPrFacts, readDefaultBranchFailingTestChecks });
+    }
+
+    it('does not pause an agent whose three red heads each fail on different checks', async () => {
+      // PR #6265 (PAN-6045): the failing checks of heads a35fe560, 9a0e8906 and e37baae7.
+      const first = await redHeadFailing('aaaaaaaa1111', ['test-shard (3/4)', 'test-shard (4/4)']);
+      const second = await redHeadFailing('bbbbbbbb2222', ['test-shard (2/4)']);
+      const third = await redHeadFailing('cccccccc3333', ['test-e2e', 'test-shard (3/4)']);
+
+      expect([first, second, third]).toEqual([
+        expect.objectContaining({ testGateFailed: true, cycleCount: 1, escalated: false }),
+        expect.objectContaining({ testGateFailed: true, cycleCount: 1, escalated: false }),
+        expect.objectContaining({ testGateFailed: true, cycleCount: 1, escalated: false }),
+      ]);
+      expect(mockEscalate).not.toHaveBeenCalled();
+      expect(runArtifacts().map((artifact) => artifact.ciFailedChecks)).toEqual([
+        ['test-shard (3/4)', 'test-shard (4/4)'],
+        ['test-shard (2/4)'],
+        ['test-e2e', 'test-shard (3/4)'],
+      ]);
+    });
+
+    it('still pauses an agent whose three red heads fail on the same check', async () => {
+      await redHeadFailing('aaaaaaaa1111', ['test-shard (2/4)']);
+      await redHeadFailing('bbbbbbbb2222', ['test-shard (2/4)']);
+      const third = await redHeadFailing('cccccccc3333', ['test-shard (2/4)']);
+
+      expect(third).toMatchObject({ cycleCount: 3, escalated: true });
+      expect(mockEscalate).toHaveBeenCalledTimes(1);
+      expect(mockEscalate).toHaveBeenCalledWith('PAN-1801', 'test', 3, 'ci-failure-feedback');
+    });
+
+    it('records the aggregate test check only when it failed alone', async () => {
+      await redHeadFailing('aaaaaaaa1111', []);
+
+      expect(runArtifacts().map((artifact) => artifact.ciFailedChecks)).toEqual([['test']]);
+    });
+  });
+
   describe('a stuck failure whose notice is not delivered (PAN-5766, CodeRabbit 4747876236)', () => {
     /** Two counted red heads, then the third (the stuck one) with `armDelivery` set for it. */
     async function stuckRedHead(surfaceNeedsYou: () => Promise<void>, armDelivery: () => void) {

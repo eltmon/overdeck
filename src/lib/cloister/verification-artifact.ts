@@ -64,6 +64,12 @@ export interface VerificationArtifact {
    * own sync merge, so only this names the head CI judged.
    */
   ciTestHead?: string;
+  /**
+   * PAN-6338: on a red CI test-job record (`via: 'ci'`), the failing test
+   * checks it counted, sorted. The consecutive-red-heads count compares them:
+   * a head that fails on other checks is progress, not a repeat.
+   */
+  ciFailedChecks?: string[];
   /** Immutable per-run file this artifact was written to — terminal writes only (PAN-3847). */
   path?: string;
 }
@@ -103,6 +109,8 @@ export function writeVerificationArtifact(
     via?: 'ci';
     /** PAN-6178: the PR head whose red CI test job failed the `test` gate. */
     ciTestHead?: string;
+    /** PAN-6338: the failing CI test checks a red CI test-job record counted. */
+    ciFailedChecks?: readonly string[];
     /** Per-run writes only: false leaves verification-latest.json untouched. */
     updateLatest?: boolean;
     /** PAN-5760: the run reached no verdict (a gate's container was down). Latest-only, outcome 'skipped'. */
@@ -143,6 +151,7 @@ export function writeVerificationArtifact(
     ...(options?.notRun && options.notRun.length > 0 ? { notRun: [...options.notRun] } : {}),
     ...(options?.via ? { via: options.via } : {}),
     ...(options?.ciTestHead ? { ciTestHead: options.ciTestHead } : {}),
+    ...(options?.ciFailedChecks && options.ciFailedChecks.length > 0 ? { ciFailedChecks: [...options.ciFailedChecks] } : {}),
     ...(isRunWrite && options?.head8 ? { head8: options.head8 } : {}),
   };
   mkdirSync(join(workspacePath, '.overdeck'), { recursive: true });
