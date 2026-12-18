@@ -1,7 +1,7 @@
 {
   "id": "2026-12-16-phone-app-reliability",
   "name": "Phone app reliability",
-  "status": "draft",
+  "status": "ready",
   "settings": {
     "laneAConcurrency": 4,
     "posture": "open"
@@ -89,5 +89,5 @@
     }
   ],
   "createdAt": "2026-12-16T22:34:35.626Z",
-  "updatedAt": "2026-12-18T14:07:38.112Z"
+  "updatedAt": "2026-12-18T14:08:00.315Z"
 }
