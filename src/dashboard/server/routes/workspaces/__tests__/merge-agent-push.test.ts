@@ -109,6 +109,19 @@ describe('agentPushRefusal (PAN-5780)', () => {
     await expect(check(agentPush())).resolves.toBeNull();
   });
 
+  // PAN-6383: the merge door asks the work agent to merge main and resolve the conflict in the merge commit.
+  it('passes a conflicted merge of main resolved in the merge commit', async () => {
+    advanceMain({ 'shared.ts': lines({ 6: 'main six' }) });
+    expect(() => git('merge', '-q', '--no-edit', 'origin/main')).toThrow();
+    writeFileSync(join(work, 'shared.ts'), lines({ 6: 'main six and feature six' }));
+    git('add', 'shared.ts');
+    git('commit', '-q', '--no-edit');
+    const pushed = agentPush();
+    expect(git('show', `${pushed}:shared.ts`)).toContain('main six and feature six');
+
+    await expect(check(pushed)).resolves.toBeNull();
+  });
+
   it('refuses a push that adds a commit, naming it', async () => {
     advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
     git('rebase', '-q', 'origin/main');

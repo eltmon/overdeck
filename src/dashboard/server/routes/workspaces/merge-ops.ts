@@ -56,6 +56,7 @@ import { mergeSetHead, mergeSetHeadChanged, resolveMergeSetMembers, unknownRevie
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
 import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, polyrepoHeadMoved, polyrepoMergeHeads, polyrepoMergeStart, readRepoHeads, readWorkspaceHead, resolveMergeTarget, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
 import { activeStrikeMerge, advanceMergeQueue, ensureAgentReadyForMerge, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, journalQueueDrop, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
+import { syncBranchSteps } from './merge-agent-sync-steps.js';
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 
@@ -789,7 +790,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       const agentId = request.kind === 'strike' ? request.recoveryTarget : `agent-${issueId.toLowerCase()}`;
       const rebaseMsg = request.kind === 'strike'
         ? `STRIKE PR UPDATE REQUEST: bring ${branchName} up to date with ${targetBranch} (\`pan sync-main ${issueId}\`), resolve conflicts, run the full quality gates, and push only ${branchName}. Do NOT merge the pull request or push ${targetBranch}.`
-        : `MERGE REQUESTED: The human has clicked MERGE for ${issueId}. Please rebase onto ${targetBranch} and push:\n\n1. git fetch origin ${targetBranch}\n2. git rebase origin/${targetBranch}\n3. If conflicts: resolve them, git add, git rebase --continue\n4. git push --force-with-lease\n\nAfter pushing, the server will handle verification and merge automatically. Do NOT run gh pr merge yourself.`;
+        : `MERGE REQUESTED: The human has clicked MERGE for ${issueId}. The server could not bring ${branchName} up to date with ${targetBranch} by itself, so update it and push:\n\n${syncBranchSteps(issueId, targetBranch)}\n\nAfter pushing, the server will handle verification and merge automatically. Do NOT run gh pr merge yourself.`;
 
       setStatus(issueId, { step: 'rebasing' });
       console.log(`[merge] Rebasing ${branchName} onto ${targetBranch} for ${issueId} (agent=${(await isAlive(agentId)).alive ? 'running' : 'not confirmed running'})...`);
