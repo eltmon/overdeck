@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6718",
+  "created": "2026-12-18T23:56:23.277Z",
+  "updated": "2026-12-18T23:56:23.278Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "clip-code-pane-root": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6718",
+      "claimedAt": "2026-12-18T23:56:23.277Z"
+    }
+  }
+}
