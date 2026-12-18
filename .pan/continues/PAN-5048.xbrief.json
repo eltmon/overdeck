@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5048",
   "created": "2026-12-18T14:22:15.767Z",
-  "updated": "2026-12-18T14:48:47.598Z",
+  "updated": "2026-12-18T14:48:50.077Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,6 +76,11 @@
     "feed-hook-denied-test.ac2": {
       "status": "completed",
       "doneAt": "2026-12-18T14:48:47.597Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5048",
+      "claimedAt": "2026-12-18T14:48:50.077Z"
     }
   }
 }
