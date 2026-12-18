@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6687",
   "created": "2026-12-18T22:32:15.622Z",
-  "updated": "2026-12-18T22:45:53.491Z",
+  "updated": "2026-12-18T22:46:03.694Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "no-store-http-test.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T22:45:53.490Z"
+    },
+    "done-timeout-stable-ids": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6687",
+      "claimedAt": "2026-12-18T22:46:03.694Z"
     }
   }
 }
