@@ -114,7 +114,8 @@ console.log("[prepare-server] Copied migration SQL → drizzle/");
 // at boot and `pan sync` reads skills, rules, agents, dev skills, and hooks from
 // <packageRoot>/sync-sources. packageRoot is resources/ in the packaged app
 // (extraResources maps sync-sources → sync-sources), so Sync Now needs the full
-// tree rather than only the hook bundle.
+// tree. The hook bundles are not in it: they are build output, staged
+// separately from dist/hooks/ below (PAN-6079).
 const hooksStageDir = join(desktopDir, "sync-sources");
 rmSync(hooksStageDir, { recursive: true, force: true });
 cpSync(join(repoRoot, "sync-sources"), hooksStageDir, { recursive: true });
@@ -420,6 +421,16 @@ cpSync(distCli, join(cliDir, "cli"), {
   recursive: true,
   filter: (source) => !source.endsWith(".map"),
 });
+
+// PAN-6079: hook bundles are build output in dist/hooks/. extraResources maps
+// cli/ to resources/dist/, so provisioning finds them at <packageRoot>/dist/hooks.
+const distHooks = join(distRoot, "hooks");
+if (!existsSync(join(distHooks, "record-cost-event.js"))) {
+  console.error("[prepare-server] dist/hooks/record-cost-event.js not found — run 'npm run build' at the repo root first.");
+  process.exit(1);
+}
+cpSync(distHooks, join(cliDir, "hooks"), { recursive: true });
+console.log("[prepare-server] Staged hook bundles → cli/hooks/");
 
 const { seen: cliSeen, packages: cliPackages } = scanImportClosure(distRoot, ["cli/index.js"]);
 for (const file of cliSeen) {
