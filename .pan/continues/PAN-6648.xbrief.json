@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6648",
   "created": "2026-12-18T22:23:27.563Z",
-  "updated": "2026-12-18T22:27:49.466Z",
+  "updated": "2026-12-18T22:27:56.510Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "width-default.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T22:27:49.465Z"
+    },
+    "app-drawer-default-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6648",
+      "claimedAt": "2026-12-18T22:27:56.510Z"
     }
   }
 }
