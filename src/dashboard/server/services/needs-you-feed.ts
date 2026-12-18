@@ -9,6 +9,7 @@
  * rest). One build serves every caller for 5 s. The hash rides in the link
  * heartbeat as `needsYouHash`: the heartbeat takes the last computed value
  * synchronously while a refresh runs in the background, so a beat never waits.
+ * A failed conversation read keeps the last successful list (PAN-5048).
  */
 import { createHash } from 'node:crypto';
 
@@ -66,10 +67,14 @@ export function invalidateConversationsPendingInputShared(): void {
   conversationReadCache.invalidate('conversations', { includeInFlight: true });
 }
 
+/** PAN-5048: the last successful conversation list; a failed read is no evidence that a question was answered. */
+let lastGoodConversations: unknown[] = [];
+
 async function pendingConversations(): Promise<unknown[]> {
   const read = await readConversationsPendingInputShared();
   // PAN-6440: a successful ConversationReadResult has no status; only failures set one.
-  return read.status === undefined && Array.isArray(read.body) ? read.body : [];
+  if (read.status === undefined && Array.isArray(read.body)) lastGoodConversations = read.body;
+  return lastGoodConversations;
 }
 
 export const defaultNeedsYouDeps: NeedsYouDeps = { conversations: pendingConversations, agents: readAgentSnapshots, now: Date.now };
@@ -111,5 +116,6 @@ export function needsYouHashForHeartbeat(deps: NeedsYouDeps = defaultNeedsYouDep
 export function _resetNeedsYouForTests(): void {
   cached = null;
   lastHash = undefined;
+  lastGoodConversations = [];
   invalidateConversationsPendingInputShared();
 }
