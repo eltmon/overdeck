@@ -1,0 +1,346 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T14:28:13Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6497: Vitest worker console RPC teardown flake recurs, this time attributed to conversation-messages-read-by-id.test.ts",
+    "updated": "2026-12-18T14:39:18.912Z"
+  },
+  "plan": {
+    "id": "pan-6497",
+    "title": "Vitest worker console RPC teardown flake recurs, this time attributed to conversation-messages-read-by-id.test.ts",
+    "status": "proposed",
+    "uid": "6c60aeda-c8fb-4618-bc3e-9c525e460b21",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T14:28:13Z",
+    "updated": "2026-12-18T14:39:18.912Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6497",
+        "label": "PAN-6497",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/3669",
+        "label": "PAN-3669",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/3815",
+        "label": "PAN-3815",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6497.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "test-infra",
+      "vitest",
+      "flake",
+      "dashboard-server",
+      "conversations"
+    ],
+    "narratives": {
+      "Problem": "CI shard runs fail after every test passes with 'EnvironmentTeardownError: [vitest-worker]: Closing rpc while \"onUserConsoleLog\" was pending', attributed to src/lib/overdeck/__tests__/conversation-messages-read-by-id.test.ts. Planning verified the root cause: that test's ac4 imports src/dashboard/server/routes/conversations.ts, which calls startConversationModelBackfill(resolveSessionFile) at module scope (line 199). The fire-and-forget backfill runs the real resolveSessionFile over every conversation row; each fixture row ends at console.error('[conversations] UNRESOLVED claude-code session ...') after the last test returns, so console RPCs are still pending when the worker closes. CI job 150919113417 shows six such stderr lines from this file after its last test; locally --detectAsyncLeaks reports 12 leaks, all through conversations.ts:199, and exits 1. Six test files and three production services import the route module, so any of them can trigger it.",
+      "Proposal": "Move the backfill start out of the route module's scope into startConversationSweeps() (src/dashboard/server/services/conversation-sweeps.ts), which main.ts already calls only on a primary dashboard. Remove the module-scope call and its now-unused import from routes/conversations.ts. Add two runtime regression tests in PAN-3815's shape: importing the route module starts no backfill (fails on the current code), and startConversationSweeps() starts it once with resolveSessionFile. Remove the attributed file from scripts/flaky-quarantine.txt and prove it leak-free under CI=true --detectAsyncLeaks three runs in a row. Document the no-import-time-background-work rule in docs/TESTING.md and the codebase conventions map, and correct TESTING.md's stale 'two-worker CI concurrency' sentence. Full-suite acceptance: the PR's required CI test-shard jobs fail on any EnvironmentTeardownError, and a red shard returns to the work agent as verification feedback. Test role: the PR's four 'test-shard (n/4)' CI jobs pass and their logs contain no 'EnvironmentTeardownError', on the first run and after one 'gh run rerun' of that workflow run; vitest.config.ts is absent from the PR diff. Review role: confirm the regression test in tests/unit/dashboard/server/routes/conversations-import-side-effects.test.ts would fail if the module-scope startConversationModelBackfill call were restored (it asserts the mocked start was not called after import).",
+      "NonGoals": "- No Vitest config change: pool, maxWorkers, retry, memory limits, dangerouslyIgnoreUnhandledErrors or onUnhandledError filters stay as they are\n- No edit to src/lib/overdeck/__tests__/conversation-messages-read-by-id.test.ts\n- No change to what backfillConversationModels does or to the UNRESOLVED console.error in resolveSessionFile\n- No fixes for unrelated async leaks in other test files (file follow-up issues instead)\n- No removal of the pre-existing unused backfillConversationModels import in routes/conversations.ts\n- No suite-wide leak detector, new lint rule, or source-reading test (lint:source-introspection rejects those)\n- No it.skip / skipIf / .only additions\n- No full npm test run on the host"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Treat the attributed file as the real source, contrary to the issue body's 'unrelated' assumption",
+        "rationale": "pool 'forks' with default isolation attributes the error to the file whose worker closed; planning reproduced 12 async leaks in that file, all through routes/conversations.ts:199, and the CI log shows six backfill-originated UNRESOLVED stderr lines from this file right after its last test. Not a contradiction between authoritative inputs; the issue's required outcome (fix the root cause in scaffolding/config shape) still holds."
+      },
+      {
+        "summary": "Start the backfill from startConversationSweeps() rather than directly in main.ts",
+        "rationale": "main.ts cannot be imported in a test and source-reading tests fail lint:source-introspection; startConversationSweeps() is a plain testable function main.ts already calls, and it already groups conversation overdeck.db writers. main.ts is also 987 lines, near the 1000-line ceiling."
+      },
+      {
+        "summary": "Peer dashboards stop running the model backfill",
+        "rationale": "The backfill writes overdeck.db; main.ts and conversation-sweeps.ts document that overdeck.db writers never run in a peer, and a peer shares the primary's ~/.overdeck so the primary's run fills the same rows."
+      },
+      {
+        "summary": "Prove 'repeated sharded runs' with local CI=true --detectAsyncLeaks loops plus PR CI shard runs and one rerun",
+        "rationale": "The repo forbids running the full npm test on the host; CI runs the full sharded suite on the PR head, and the test role can rerun it once."
+      },
+      {
+        "summary": "Un-quarantine the attributed file in the same PR",
+        "rationale": "Issue step 4 quarantined it only until fixed; removing a quarantine entry needs no issue reference, and CI must exercise the fixed file to prove the fix."
+      },
+      {
+        "summary": "Issue step 1 (reproduce under the full sharded run) is met by the CI job 150919113417 log plus a single-file host reproduction of the exact EnvironmentTeardownError",
+        "rationale": "The repo forbids running the full npm test on the host. A second single-file --detectAsyncLeaks run during planning reproduced the same error message attributed to the same file, and all 12 leak stacks pass through routes/conversations.ts:199."
+      },
+      {
+        "summary": "Record the codebase-map pitfall in concerns.md, not conventions.md",
+        "rationale": "conventions.md is already at the map's 150-line size; concerns.md already holds the neighbouring Vitest pitfalls (PAN-5783)."
+      }
+    ],
+    "items": [
+      {
+        "id": "boot-backfill",
+        "title": "Start the conversation model backfill from startConversationSweeps()",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:28:13Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6497",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-sweeps.ts",
+            "src/dashboard/server/services/__tests__/conversation-sweeps-backfill.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-sweeps-backfill.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "conversation-sweeps-backfill.test.ts: 2 tests passed",
+            "lint:changed exits 0",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/dashboard/server/services/conversation-sweeps.ts: add `import { startConversationModelBackfill } from '../../../lib/overdeck/conversation-runtime.js';` and `import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';`, make `startConversationModelBackfill(resolveSessionFile);` the first statement of startConversationSweeps(), and extend the header comment's last line with 'PAN-6497 conversation model backfill (once at boot; never at route-module import).'. Leave stopConversationSweeps() unchanged. Create src/dashboard/server/services/__tests__/conversation-sweeps-backfill.test.ts: vi.hoisted mocks; vi.mock with full factories (no importOriginal) for '../../../../lib/overdeck/conversation-runtime.js' (startConversationModelBackfill: vi.fn()), '../../../../lib/overdeck/conversation-reads.js' (resolveSessionFile: vi.fn()), '../pull-request-sync-service.js', '../conversation-schedule-service.js', '../conversation-idle-settle-service.js' (startConversationIdleSettleService returns false) and '../agent-token-sweep.js' (start/stop vi.fn()); beforeEach vi.clearAllMocks() and vi.spyOn(console, 'log').mockImplementation(() => {}); afterEach restore. Test 1: startConversationSweeps() calls startConversationModelBackfill exactly once with the mocked resolveSessionFile as its only argument. Test 2: stopConversationSweeps() alone does not call it. Do not touch main.ts."
+        },
+        "items": [
+          {
+            "id": "boot-backfill.ac1",
+            "title": "Given the sub-services are mocked, when startConversationSweeps() runs, then startConversationModelBackfill is called exactly once with resolveSessionFile from conversation-reads.js as its only argument (conversation-sweeps-backfill.test.ts passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boot-backfill.ac2",
+            "title": "When stopConversationSweeps() runs alone, then startConversationModelBackfill is not called, and the new test makes no console.log RPCs because console.log is spied and silenced",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boot-backfill.ac3",
+            "title": "src/dashboard/server/main.ts is absent from the item's diff, and `npm run lint:circular` exits 0 after the new imports in conversation-sweeps.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-no-import-backfill",
+        "title": "Remove the module-scope backfill start from routes/conversations.ts with an import regression test",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:28:13Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6497",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/conversations.ts",
+            "tests/unit/dashboard/server/routes/conversations-import-side-effects.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash -c 'out=$(npx vitest run tests/unit/dashboard/server/routes/conversations-import-side-effects.test.ts --detectAsyncLeaks 2>&1) || { echo \"$out\"; exit 1; }; ! grep -qE \"Leaks|EnvironmentTeardownError\" <<<\"$out\"'",
+            "npm run lint:changed",
+            "bash -c \"! grep -q 'startConversationModelBackfill' src/dashboard/server/routes/conversations.ts\""
+          ],
+          "expected_outputs": [
+            "the vitest command exits 0 with 1 test passed and no Leaks or EnvironmentTeardownError in its output",
+            "lint:changed exits 0",
+            "the grep guard exits 0 (no match in routes/conversations.ts)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. First create tests/unit/dashboard/server/routes/conversations-import-side-effects.test.ts exactly as in the PRD: vi.hoisted runtime mocks { startConversationModelBackfill: vi.fn(), backfillConversationModels: vi.fn(async () => undefined) }; vi.mock('../../../../../src/lib/overdeck/conversation-runtime.js', async (importOriginal) => ({ ...await importOriginal(), ...runtime })); a module-scope `await import('../../../../../src/dashboard/server/routes/conversations.js')` (loading the route graph takes longer than the 5 s test timeout, so it must not be inside a test); one test that awaits vi.dynamicImportSettled() and expects neither mock to have been called. CHECKPOINT: run it before editing conversations.ts and confirm it FAILS (the module calls the mocked start at import). If it passes on the unfixed code, stop and work out why before continuing. Then in src/dashboard/server/routes/conversations.ts delete the `startConversationModelBackfill,` specifier from the conversation-runtime.js import (line 39) and the module-scope `startConversationModelBackfill(resolveSessionFile);` line (line 199). Keep the resolveSessionFile import (still used at lines 190, 196, 386, 854). Leave the pre-existing unused backfillConversationModels import alone. Do not edit src/lib/overdeck/__tests__/conversation-messages-read-by-id.test.ts or vitest.config.ts."
+        },
+        "items": [
+          {
+            "id": "route-no-import-backfill.ac1",
+            "title": "Given the pre-fix route module, the new conversations-import-side-effects.test.ts fails because startConversationModelBackfill was called on import; after the two-line deletion it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-no-import-backfill.ac2",
+            "title": "`grep -q 'startConversationModelBackfill' src/dashboard/server/routes/conversations.ts` finds no match, and `grep -rn 'startConversationModelBackfill(' src --include=*.ts | grep -v __tests__` returns only the definition in conversation-runtime.ts and the call in conversation-sweeps.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-no-import-backfill.ac3",
+            "title": "`npx vitest run tests/unit/dashboard/server/routes/conversations-import-side-effects.test.ts --detectAsyncLeaks` exits 0 and its output contains no Leaks line and no EnvironmentTeardownError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "unquarantine",
+        "title": "Remove conversation-messages-read-by-id.test.ts from the flaky quarantine list",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:28:13Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6497",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/flaky-quarantine.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash -c \"! grep -q 'conversation-messages-read-by-id' scripts/flaky-quarantine.txt\"",
+            "bash -c 'for i in 1 2 3; do out=$(CI=true npx vitest run src/lib/overdeck/__tests__/conversation-messages-read-by-id.test.ts --detectAsyncLeaks 2>&1) || { echo \"$out\"; exit 1; }; grep -q \"7 passed (7)\" <<<\"$out\" || exit 1; ! grep -qE \"Leaks|EnvironmentTeardownError\" <<<\"$out\" || { echo \"$out\"; exit 1; }; done'",
+            "npm run lint:quarantine-audit"
+          ],
+          "expected_outputs": [
+            "the quarantine grep guard exits 0",
+            "the three-run loop exits 0: each run reports 7 passed (7) with no Leaks line and no EnvironmentTeardownError",
+            "lint:quarantine-audit exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ],
+          "acJustification": "Two ACs: removal from the list, and the repeated leak-free CI=true runs that prove the fix. A planned third AC (other importers) was dropped after its baseline showed no backfill frames on unfixed code, so it could not distinguish before from after."
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Delete the line `src/lib/overdeck/__tests__/conversation-messages-read-by-id.test.ts  # PAN-6497` from scripts/flaky-quarantine.txt (line 24 at planning time; grep for it). Then run the three-run CI=true --detectAsyncLeaks loop from verify_commands. CI=true proves the file is no longer excluded: while quarantined, the same command printed 'No test files found' and exited 1. The output grep is required, because --detectAsyncLeaks leaks alone do not change the exit code."
+        },
+        "items": [
+          {
+            "id": "unquarantine.ac1",
+            "title": "`grep -q 'conversation-messages-read-by-id' scripts/flaky-quarantine.txt` finds no match and `npm run lint:quarantine-audit` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unquarantine.ac2",
+            "title": "Three consecutive `CI=true npx vitest run src/lib/overdeck/__tests__/conversation-messages-read-by-id.test.ts --detectAsyncLeaks` runs each exit 0 and report '7 passed (7)', and no run's output contains a Leaks line or EnvironmentTeardownError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the no-import-time-background-work rule in TESTING.md and the conventions map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:28:13Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6497",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -q 'must not start background work at module scope' docs/TESTING.md",
+            "bash -c \"! grep -q 'two-worker' docs/TESTING.md\"",
+            "grep -q 'PAN-6497' .overdeck/context/codebase/concerns.md",
+            "npm run lint:last-verified",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the TESTING.md rule grep exits 0",
+            "the two-worker guard exits 0",
+            "the concerns.md grep exits 0",
+            "lint:last-verified exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In docs/TESTING.md (Mocking section, the paragraph ending '...to hide a leak.', currently lines 101-104): replace 'two-worker CI concurrency' (line 104) with 'CI worker count (`maxWorkers: 4` in `vitest.config.ts`)', then add the paragraph quoted in the PRD. It says dashboard route and service modules must not start background work at module scope, describes the PAN-6497 incident (routes/conversations.ts started the conversation model backfill on import, and UNRESOLVED claude-code session lines were logged after the last test), and says to start boot work from main.ts or a start*() service such as startConversationSweeps() and to test the wiring by calling that function, not by reading main.ts source. In .overdeck/context/codebase/concerns.md add the 'Import-time background work fails green suites (PAN-6497)' bullet quoted in the PRD, directly after the 'A timed-out Vitest test keeps running (PAN-5783)' bullet. Leave every last-verified footer unchanged. Do not edit conventions.md, which is already at the 150-line map size. No changelog.d entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/TESTING.md contains 'must not start background work at module scope', names PAN-6497 and startConversationSweeps(), and `grep -c 'two-worker' docs/TESTING.md` prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": ".overdeck/context/codebase/concerns.md contains an 'Import-time background work fails green suites' bullet naming startConversationSweeps() and PAN-6497 directly after the PAN-5783 bullet, its last-verified footer is unchanged, and `npm run lint:last-verified` and `npm run lint:docs` exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "boot-backfill",
+        "to": "route-no-import-backfill",
+        "type": "blocks"
+      },
+      {
+        "from": "route-no-import-backfill",
+        "to": "unquarantine",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-6497-vitest-worker-console-rpc-teardown-flake-recurs-this-time-attributed-to-conversation-messages-read-by-id-test-ts.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
