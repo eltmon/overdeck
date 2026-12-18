@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4842",
   "created": "2026-12-18T14:28:41.754Z",
-  "updated": "2026-12-18T14:51:51.679Z",
+  "updated": "2026-12-18T14:52:07.295Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -154,6 +154,11 @@
     "mobile-readme-pointer.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T14:51:51.679Z"
+    },
+    "changelog-entry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4842",
+      "claimedAt": "2026-12-18T14:52:07.295Z"
     }
   }
 }
