@@ -13,7 +13,7 @@
 
 import { colorForKey, colorKeyFor, type Rgb } from './colors.js';
 import type { Layout } from './layout.js';
-import { grow } from './layout-physics.js';
+import { NODE_RADIUS, grow } from './layout-physics.js';
 import { LINE_STRIDE, POINT_STRIDE, type LineBatch, type PointBatch } from './renderer.js';
 import type { Attributes } from './schema.js';
 import { DEFAULT_THEME, parseColorOr, type ThemeTokens } from './theme.js';
@@ -23,6 +23,14 @@ import type { Timeline } from './timeline.js';
 export const GLOW_SECONDS = 3 * 86_400;
 const FILE_SIZE = 0.9;
 const DIR_SIZE = 1.4;
+/** D33: per-directory bloom sprites. */
+export const BLOOM_ALPHA = 0.16;
+export const BLOOM_SPREAD = 2.2;
+export const BLOOM_MIN_PX = 16;
+export const BLOOM_MAX_PX = 128;
+/** Largest total bloom sprite area per frame, CSS px² (SwiftShader holds 60 fps under it). */
+export const BLOOM_FILL_BUDGET = 1_500_000;
+const BLOOM_WHITE_MIX = 0.45;
 /** D32: edge quad width in CSS pixels. */
 export const EDGE_PX = 1.75;
 const EDGE_ALPHA = 0.7;
@@ -40,6 +48,8 @@ export class Scene {
   private dirData: Float32Array = new Float32Array(0);
   private glowData: Float32Array = new Float32Array(0);
   private edgeData: Float32Array = new Float32Array(0);
+  private bloomData: Float32Array = new Float32Array(0);
+  private bloomPx: Float32Array = new Float32Array(0);
   /** File positions from the last files() call; glow() reuses them in the same frame. */
   private positions: Float32Array = new Float32Array(0);
   private readonly dirColor;
@@ -229,6 +239,43 @@ export class Scene {
       n += 1;
     }
     return { data: out, count: n, minPx: 2, maxPx: 12 };
+  }
+
+  /**
+   * D33: one additive sprite per alive non-root directory with own files, at
+   * the directory node, in its tint mixed 45% toward white. Its CSS diameter
+   * is clamp(2 × discRadius × BLOOM_SPREAD × scale, 16, 128), shrunk
+   * uniformly so the summed sprite area stays under BLOOM_FILL_BUDGET CSS px²
+   * at any dpr. Not affected by reduced motion. Call after refreshTints().
+   */
+  bloom(view: { scale: number; dpr: number }): PointBatch {
+    const layout = this.layout;
+    const positions = layout.directoryPositions();
+    this.bloomData = growTo(this.bloomData, layout.directoryCount * POINT_STRIDE);
+    this.bloomPx = growTo(this.bloomPx, layout.directoryCount);
+    const out = this.bloomData;
+    const sizes = this.bloomPx;
+    let n = 0;
+    let fill = 0;
+    for (let slot = 1; slot < layout.directoryCapacity; slot++) {
+      if (!layout.isDirectoryAlive(slot)) continue;
+      const disc = layout.discRadius(slot);
+      if (disc <= NODE_RADIUS) continue;
+      const px = Math.min(BLOOM_MAX_PX, Math.max(BLOOM_MIN_PX, 2 * disc * BLOOM_SPREAD * view.scale));
+      sizes[n] = px;
+      fill += px * px;
+      const o = n * POINT_STRIDE;
+      out[o] = positions[slot * 2];
+      out[o + 1] = positions[slot * 2 + 1];
+      out[o + 3] = this.tint[slot * 3] + (1 - this.tint[slot * 3]) * BLOOM_WHITE_MIX;
+      out[o + 4] = this.tint[slot * 3 + 1] + (1 - this.tint[slot * 3 + 1]) * BLOOM_WHITE_MIX;
+      out[o + 5] = this.tint[slot * 3 + 2] + (1 - this.tint[slot * 3 + 2]) * BLOOM_WHITE_MIX;
+      out[o + 6] = BLOOM_ALPHA;
+      n += 1;
+    }
+    const shrink = fill > BLOOM_FILL_BUDGET ? Math.sqrt(BLOOM_FILL_BUDGET / fill) : 1;
+    for (let i = 0; i < n; i++) out[i * POINT_STRIDE + 2] = (sizes[i] * shrink) / view.scale;
+    return { data: out, count: n, minPx: 1, maxPx: BLOOM_MAX_PX, additive: true, falloff: 'bloom' };
   }
 
   /**

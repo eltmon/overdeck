@@ -143,6 +143,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
       camera,
       dpr: dpr(),
       background,
+      bloom: scene.bloom({ scale: camera.scale, dpr: dpr() }),
       edges: scene.edges(1 / camera.scale),
       dirs: scene.dirs(),
       files,

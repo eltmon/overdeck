@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { colorForKey } from '../core/colors.js';
-import { Layout } from '../core/layout.js';
-import { LINE_STRIDE } from '../core/renderer.js';
-import { EDGE_PX, Scene } from '../core/scene.js';
+import { Layout, NODE_RADIUS } from '../core/layout.js';
+import { LINE_STRIDE, POINT_STRIDE } from '../core/renderer.js';
+import { BLOOM_ALPHA, BLOOM_FILL_BUDGET, BLOOM_MAX_PX, BLOOM_MIN_PX, EDGE_PX, Scene } from '../core/scene.js';
 import type { TimelapseEvent } from '../core/schema.js';
 import { DEFAULT_THEME, parseColorOr } from '../core/theme.js';
 import { Timeline } from '../core/timeline.js';
@@ -206,5 +206,70 @@ describe('Scene tints and edges (PAN-6688 D31, D32)', () => {
     close(tintOf(scene, layout, 'n'), [r, g, b]);
     const batch = scene.edges(1);
     for (let v = 0; v < batch.count; v++) expect(batch.data[v * LINE_STRIDE + 5]).toBeCloseTo(a, 5);
+  });
+});
+
+describe('Scene bloom (PAN-6688 D33)', () => {
+  /** A tree with many directories, so the budget binds at large scales. */
+  function bigScene(): { scene: Scene; layout: Layout } {
+    const events: TimelapseEvent[] = [];
+    for (let d = 0; d < 400; d++) for (let f = 0; f < 3 + (d % 5); f++) events.push({ t: 1000, path: `g${d % 9}/d${d}/f${f}.${EXTENSIONS[f % 4]}`, action: 'A' });
+    events.push({ t: 1000, path: 'root.ts', action: 'A' });
+    const timeline = new Timeline(events);
+    timeline.seek(timeline.endT);
+    const layout = new Layout();
+    layout.rebuild(timeline.alive.keys(), 20);
+    const scene = new Scene(timeline, layout, DEFAULT_THEME, undefined);
+    scene.recolorAll('extension');
+    scene.refreshTints('extension');
+    return { scene, layout };
+  }
+
+  it('keeps the summed sprite area within the fill budget at any scale and dpr', () => {
+    const { scene } = bigScene();
+    for (const scale of [0.05, 0.42, 1, 3, 10, 40]) {
+      for (const dpr of [1, 2, 3]) {
+        const batch = scene.bloom({ scale, dpr });
+        let fill = 0;
+        for (let i = 0; i < batch.count; i++) fill += (batch.data[i * POINT_STRIDE + 2] * scale) ** 2;
+        expect(fill, `scale ${scale} dpr ${dpr}`).toBeLessThanOrEqual(BLOOM_FILL_BUDGET * 1.0001);
+        expect(batch.minPx).toBe(1);
+        expect(batch.maxPx).toBe(BLOOM_MAX_PX);
+        expect(batch.falloff).toBe('bloom');
+        expect(batch.additive).toBe(true);
+      }
+    }
+    // At a large scale the budget binds; at a small one every sprite keeps its unshrunk size.
+    const large = scene.bloom({ scale: 40, dpr: 1 });
+    let largeFill = 0;
+    for (let i = 0; i < large.count; i++) largeFill += (large.data[i * POINT_STRIDE + 2] * 40) ** 2;
+    expect(largeFill).toBeGreaterThan(BLOOM_FILL_BUDGET * 0.999);
+  });
+
+  it('skips the root and directories with no own files, and mixes each tint 45% toward white', () => {
+    const { scene, layout } = bigScene();
+    const batch = scene.bloom({ scale: 1, dpr: 1 });
+    const positions = layout.directoryPositions();
+    const expectedSlots: number[] = [];
+    for (let slot = 1; slot < layout.directoryCapacity; slot++) {
+      if (layout.isDirectoryAlive(slot) && layout.discRadius(slot) > NODE_RADIUS) expectedSlots.push(slot);
+    }
+    // The g* parents hold only subdirectories, so they get no sprite.
+    expect(layout.discRadius(layout.directoryIndexOf('g0'))).toBe(NODE_RADIUS);
+    expect(batch.count).toBe(expectedSlots.length);
+    expectedSlots.forEach((slot, i) => {
+      const o = i * POINT_STRIDE;
+      expect(batch.data[o]).toBe(positions[slot * 2]);
+      expect(batch.data[o + 1]).toBe(positions[slot * 2 + 1]);
+      const tint = scene.directoryTint(slot);
+      for (let c = 0; c < 3; c++) expect(batch.data[o + 3 + c]).toBeCloseTo(tint[c] + (1 - tint[c]) * 0.45, 5);
+      expect(batch.data[o + 6]).toBeCloseTo(BLOOM_ALPHA, 6);
+    });
+  });
+
+  it('clamps unshrunk sprites to 16-128 CSS px', () => {
+    const { scene } = bigScene();
+    const batch = scene.bloom({ scale: 0.05, dpr: 1 });
+    for (let i = 0; i < batch.count; i++) expect(batch.data[i * POINT_STRIDE + 2] * 0.05).toBeCloseTo(BLOOM_MIN_PX, 3);
   });
 });
