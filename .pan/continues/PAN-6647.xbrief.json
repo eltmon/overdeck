@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6647",
+  "created": "2026-12-18T14:31:08.037Z",
+  "updated": "2026-12-18T14:31:08.037Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "router-fallback": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6647",
+      "claimedAt": "2026-12-18T14:31:08.037Z"
+    }
+  }
+}
