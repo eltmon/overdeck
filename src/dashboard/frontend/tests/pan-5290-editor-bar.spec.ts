@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * Code beside the chat, the editor bar, Create PR and stale tabs (PAN-5290,
  * WI-12; parent AC-C, NFR-6), in a real browser against a real server, plus
@@ -25,6 +26,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { fetchForRoute } from './fixtures/route-teardown.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 
 const execFileAsync = promisify(execFile);
@@ -235,13 +237,15 @@ for (const theme of ['light', 'dark'] as const) {
       checksPassing: false,
     };
     await page.route(`**/api/explorer/edit-workspaces/${workspaceId}`, async (route) => {
-      const real = await route.fetch();
-      const status = (await real.json()) as Record<string, unknown>;
+      const fetched = await fetchForRoute(route, async (response) => (await response.json()) as Record<string, unknown>);
+      if (!fetched) return;
+      const status = fetched.body;
       await route.fulfill({ json: { ...status, pr: prBody, unpushedCommits: false, prSupport: { available: true, reason: null } } });
     });
     await page.route(`**/api/explorer/edit-workspaces/${workspaceId}/changes`, async (route) => {
-      const real = await route.fetch();
-      const changes = (await real.json()) as Record<string, unknown>;
+      const fetched = await fetchForRoute(route, async (response) => (await response.json()) as Record<string, unknown>);
+      if (!fetched) return;
+      const changes = fetched.body;
       await route.fulfill({ json: { ...changes, uncommittedPaths: [] } });
     });
     let mergeCalls = 0;

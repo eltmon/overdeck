@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, useEffect } from 'react';
+import { defaultRangeExtractor } from '@tanstack/react-virtual';
 import { currencySymbol } from '@overdeck/contracts';
 import { useMoneyFormat } from '../../lib/displayCurrency';
 
@@ -27,8 +28,11 @@ import {
   type ShipRowStatus,
   type WorkAgentRecord,
 } from '../../lib/pipeline-state';
+import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { useSharedTick } from '../../lib/useSharedTick';
+import { useVirtualList } from '../../lib/useVirtualList';
 import { cn } from '../../lib/utils';
+import { matchesWorkQuery } from '../../lib/work/workRoute';
 import type { Agent, DerivedIssueState, Issue } from '../../types';
 import MetricStrip from '../primitives/MetricStrip';
 import PhaseHeader from '../primitives/PhaseHeader';
@@ -43,6 +47,24 @@ import { IssueActionMenu } from '../IssueActionMenu';
 // Definition-of-Ready issues surface, in the 'ready' lane (PAN-1966). Backlog is
 // still grouped (see groupedIssues) but never shown.
 const PHASES: PipelineIssuePhase[] = [...PIPELINE_BOARD_PHASES];
+
+// PAN-6446: the phases flatten into one virtualized list of header and issue rows.
+type PipelineFlatRow =
+  | { kind: 'header'; key: string; phase: PipelineIssuePhase }
+  | { kind: 'issue'; key: string; phase: PipelineIssuePhase; issue: Issue };
+
+const HEADER_ROW_ESTIMATE = 40;
+const ISSUE_ROW_ESTIMATE = 62;
+
+/** The last header index at or above `startIndex`: the phase at the top of the viewport. */
+function activeHeader(headerIndexes: number[], startIndex: number): number | undefined {
+  let active: number | undefined;
+  for (const index of headerIndexes) {
+    if (index > startIndex) break;
+    active = index;
+  }
+  return active;
+}
 const PHASE_FILTERS: Array<PipelineIssuePhase | 'all'> = ['all', ...PHASES];
 
 const PRIORITY_MAP: Record<number, IssueRowPriority> = {
@@ -54,14 +76,8 @@ const PRIORITY_MAP: Record<number, IssueRowPriority> = {
 
 type PipelineFilterState = {
   phase: PipelineIssuePhase | 'all';
-  projects: string[];
   blocked: boolean;
   noPr: boolean;
-};
-
-type ProjectOption = {
-  id: string;
-  name: string;
 };
 
 function priorityForIssue(priority: number): IssueRowPriority {
@@ -74,17 +90,15 @@ function agentSub(agent: Agent) {
 
 function readFilterState(): PipelineFilterState {
   if (typeof window === 'undefined') {
-    return { phase: 'all', projects: [], blocked: false, noPr: false };
+    return { phase: 'all', blocked: false, noPr: false };
   }
 
   const params = new URLSearchParams(window.location.search);
   const phaseParam = params.get('phase');
   const phase = PHASES.includes(phaseParam as PipelineIssuePhase) ? (phaseParam as PipelineIssuePhase) : 'all';
-  const projects = params.get('projects')?.split(',').map((project) => project.trim()).filter(Boolean) ?? [];
 
   return {
     phase,
-    projects,
     blocked: params.has('blocked'),
     noPr: params.has('noPr'),
   };
@@ -100,12 +114,6 @@ function replaceFilterUrl(filter: PipelineFilterState) {
     url.searchParams.set('phase', filter.phase);
   }
 
-  if (filter.projects.length > 0) {
-    url.searchParams.set('projects', filter.projects.join(','));
-  } else {
-    url.searchParams.delete('projects');
-  }
-
   if (filter.blocked) {
     url.searchParams.set('blocked', '1');
   } else {
@@ -119,11 +127,6 @@ function replaceFilterUrl(filter: PipelineFilterState) {
   }
 
   window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
-}
-
-function projectOptionForIssue(issue: Issue): ProjectOption | null {
-  if (!issue.project) return null;
-  return { id: issue.project.id || issue.project.name, name: issue.project.name };
 }
 
 /** The forge refuses this PR — red checks or a conflict. */
@@ -196,9 +199,12 @@ function verbBadgeForPhase(phase: PipelineIssuePhase, issue: Issue, derived: Der
 
 type PipelineViewProps = {
   onSearchOpen?: () => void;
-  onTabChange?: (tab: string) => void;
   /** PAN-1234: suppress j/k/Enter shortcuts while search/command palette is open. */
   keyboardShortcutsDisabled?: boolean;
+  /** PAN-6510: the shared Work project (a registered project key); null or absent shows all projects. */
+  project?: string | null;
+  /** PAN-6510: the shared Work search text (matched against the issue id and title). */
+  query?: string;
 };
 
 type PipelineIssueRowProps = {
@@ -252,7 +258,7 @@ function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focuse
   );
 }
 
-export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisabled = false }: PipelineViewProps = {}) {
+export function PipelineView({ onSearchOpen, keyboardShortcutsDisabled = false, project = null, query = '' }: PipelineViewProps = {}) {
   const { formatCost, display } = useMoneyFormat();
   const issues = useDashboardStore(selectIssues) as Issue[];
   const derivedByIssueId = useDashboardStore((state) => state.derivedIssueStateByIssueId);
@@ -266,6 +272,7 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
   const liveReviewerCount = liveReviewerIssueIds.size;
   const openIssue = useDashboardStore((state) => state.openIssue);
   const drawerIssueId = useDashboardStore((state) => state.drawer.issueId);
+  const resolver = useProjectResolver();
   const [filter, setFilter] = useState(readFilterState);
   // PAN-1234: keyboard navigation focus target on the Pipeline lens.
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
@@ -275,14 +282,8 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
   // PAN-6067: plain consts, like liveReviewerIssueIds above — React Compiler memoizes.
   const agentActivity = agentActivityByIssue(Object.values(backendPanesById));
   const workAgents = workAgentByIssue(agents, now.getTime());
-  const phaseRefs = useRef<Record<PipelineIssuePhase, HTMLElement | null>>({
-    ship: null,
-    review: null,
-    work: null,
-    plan: null,
-    ready: null,
-    todo: null,
-  });
+  // PAN-6446: a phase-pill click scrolls once the filtered rows have rendered.
+  const pendingPhaseScroll = useRef<PipelineIssuePhase | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const savedScrollTop = useRef<number>(0);
 
@@ -305,17 +306,6 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
 
   const agentByIssueId = useMemo(() => firstAgentByIssueId(agents), [agents]);
 
-  const projectOptions = useMemo(() => {
-    const map = new Map<string, ProjectOption>();
-    for (const issue of issues) {
-      const option = projectOptionForIssue(issue);
-      if (option && !map.has(option.id)) {
-        map.set(option.id, option);
-      }
-    }
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [issues]);
-
   const groupedIssues = useMemo(() => {
     const groups: Record<PipelineIssuePhase, Issue[]> = {
       ship: [],
@@ -329,10 +319,9 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
     for (const issue of issues) {
       if (isOutsidePipeline(issue)) continue;
 
-      const projectOption = projectOptionForIssue(issue);
-      if (filter.projects.length > 0 && (!projectOption || !filter.projects.includes(projectOption.id))) {
-        continue;
-      }
+      // PAN-6510: the shared Work filters — one registered project key and the search text.
+      if (project && resolver.issue(issue.identifier) !== project) continue;
+      if (!matchesWorkQuery([issue.identifier, issue.title], query)) continue;
 
       const derived = derivedForIssue(derivedByIssueId, issue);
       let phase = getPipelineIssuePhase(derived, issue);
@@ -357,7 +346,7 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
     }
 
     return groups;
-  }, [filter, issues, derivedByIssueId]);
+  }, [filter, issues, derivedByIssueId, project, query, resolver]);
 
   const visiblePhases = filter.phase === 'all' ? PHASES : [filter.phase];
 
@@ -366,6 +355,39 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
     return visiblePhases.flatMap((phase) => groupedIssues[phase].map((issue) => issue.identifier));
   }, [visiblePhases, groupedIssues]);
 
+  // PAN-6446: plain consts; the React Compiler memoizes them.
+  const flatRows: PipelineFlatRow[] = [];
+  const headerIndexes: number[] = [];
+  const phaseStart: Partial<Record<PipelineIssuePhase, number>> = {};
+  const issueIndex = new Map<string, number>();
+  for (const phase of visiblePhases) {
+    phaseStart[phase] = flatRows.length;
+    headerIndexes.push(flatRows.length);
+    flatRows.push({ kind: 'header', key: `header:${phase}`, phase });
+    for (const issue of groupedIssues[phase]) {
+      issueIndex.set(issue.identifier, flatRows.length);
+      flatRows.push({ kind: 'issue', key: `issue:${issue.identifier}`, phase, issue });
+    }
+  }
+  const list = useVirtualList({
+    count: flatRows.length,
+    getScrollElement: () => scrollContainerRef.current,
+    getItemKey: (index) => flatRows[index]!.key,
+    estimateSize: (index) => (flatRows[index]!.kind === 'header' ? HEADER_ROW_ESTIMATE : ISSUE_ROW_ESTIMATE),
+    overscan: 8,
+    // Keep the header of the phase at the top of the viewport mounted, so it
+    // stays sticky while its rows scroll under it.
+    rangeExtractor: (range) => {
+      const sticky = activeHeader(headerIndexes, range.startIndex);
+      const indexes = defaultRangeExtractor(range);
+      if (sticky === undefined || indexes.includes(sticky)) return indexes;
+      return [sticky, ...indexes];
+    },
+  });
+  // The same start index the rangeExtractor saw, not the first overscanned row.
+  const stickyHeaderIndex = activeHeader(headerIndexes, list.rangeStart);
+  const { scrollToIndex } = list;
+
   // Drop selection when the selected row leaves the filtered list.
   useEffect(() => {
     if (selectedIssueId && !pipelineIssueIds.includes(selectedIssueId)) {
@@ -373,12 +395,21 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
     }
   }, [pipelineIssueIds, selectedIssueId]);
 
-  // Scroll the focused row into view when it changes.
+  // Scroll the focused row into view when it changes (it may not be mounted).
+  const selectedIndex = selectedIssueId ? issueIndex.get(selectedIssueId) ?? -1 : -1;
   useEffect(() => {
-    if (!selectedIssueId) return;
-    const row = document.querySelector(`[data-component="issue-row"][data-issue-id="${selectedIssueId}"]`);
-    row?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [selectedIssueId]);
+    if (selectedIndex >= 0) scrollToIndex(selectedIndex, { align: 'auto' });
+  }, [selectedIndex, scrollToIndex]);
+
+  // A phase pill scrolls to its phase header once the filtered rows render.
+  useEffect(() => {
+    const phase = pendingPhaseScroll.current;
+    if (!phase) return;
+    const index = phaseStart[phase];
+    if (index === undefined) return;
+    pendingPhaseScroll.current = null;
+    scrollToIndex(index, { align: 'start' });
+  });
 
   // PAN-1234: j/k row navigation; Enter opens the selected row.
   useEffect(() => {
@@ -450,21 +481,12 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
   function updateFilter(next: PipelineFilterState, scrollToPhase?: PipelineIssuePhase) {
     setFilter(next);
     replaceFilterUrl(next);
-    if (scrollToPhase) {
-      window.requestAnimationFrame(() => phaseRefs.current[scrollToPhase]?.scrollIntoView?.({ block: 'start' }));
-    }
+    if (scrollToPhase) pendingPhaseScroll.current = scrollToPhase;
   }
 
   function selectPhase(phase: PipelineIssuePhase | 'all') {
     const next = { ...filter, phase };
     updateFilter(next, phase === 'all' ? undefined : phase);
-  }
-
-  function toggleProject(projectId: string) {
-    const projects = filter.projects.includes(projectId)
-      ? filter.projects.filter((selected) => selected !== projectId)
-      : [...filter.projects, projectId];
-    updateFilter({ ...filter, projects });
   }
 
   function toggleShipModifier(modifier: 'blocked' | 'noPr') {
@@ -474,8 +496,8 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
   return (
     <section className="flex h-full w-full flex-col overflow-hidden bg-background" data-component="pipeline-view">
       <TopBar
-        title="Pipeline"
-        breadcrumb="Unified operations"
+        title="List"
+        breadcrumb="Work"
         search={
           onSearchOpen ? (
             <button
@@ -486,32 +508,6 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
             >
               Search issues, agents, branches…
             </button>
-          ) : undefined
-        }
-        segmentedControl={
-          onTabChange ? (
-            <div
-              data-component="pipeline-segmented-control"
-              className="flex items-center gap-[2px] rounded-[var(--radius-lg)] border border-border bg-card p-[2px]"
-            >
-              {(['List', 'Board', 'Analytics'] as const).map((label) => (
-                <button
-                  key={label}
-                  type="button"
-                  aria-pressed={label === 'List'}
-                  onClick={() => {
-                    if (label === 'Board') onTabChange('kanban');
-                    else if (label === 'Analytics') onTabChange('metrics');
-                  }}
-                  className={cn(
-                    'rounded-[calc(var(--radius-lg)-2px)] px-[10px] py-[5px] text-[12px] font-medium leading-none text-muted-foreground transition-colors hover:text-foreground',
-                    label === 'List' && 'bg-accent text-foreground',
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
           ) : undefined
         }
         actions={
@@ -546,27 +542,6 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
             </button>
           ))}
         </div>
-        {projectOptions.length > 0 && (
-          <div className="flex min-w-0 flex-wrap items-center gap-[6px]" aria-label="Pipeline project filter">
-            {projectOptions.map((project) => {
-              const selected = filter.projects.includes(project.id);
-              return (
-                <button
-                  key={project.id}
-                  type="button"
-                  className={cn(
-                    'rounded-full border border-border px-[9px] py-[5px] text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground',
-                    selected && 'border-primary/50 bg-primary/10 text-foreground',
-                  )}
-                  aria-pressed={selected}
-                  onClick={() => toggleProject(project.id)}
-                >
-                  {project.name}
-                </button>
-              );
-            })}
-          </div>
-        )}
         <div className="ml-auto flex items-center gap-[6px]" aria-label="Pipeline merge modifiers">
           <button
             type="button"
@@ -600,34 +575,51 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
           >
             No issues match the selected filters.
           </div>
-        ) : visiblePhases.map((phase) => (
-          <section
-            key={phase}
-            ref={(element) => {
-              phaseRefs.current[phase] = element;
-            }}
-            data-component="pipeline-phase"
-            data-phase={phase}
-          >
-            <PhaseHeader phase={phase} count={groupedIssues[phase].length} />
-            {groupedIssues[phase].map((issue) => (
-              <PipelineIssueRow
-                key={issue.identifier}
-                issue={issue}
-                phase={phase}
-                agent={agentByIssueId.get(issue.identifier.toLowerCase())}
-                costEvents={eventsByIssue[issue.identifier]}
-                now={now}
-                focused={selectedIssueId === issue.identifier}
-                onOpen={(id) => { savedScrollTop.current = scrollContainerRef.current?.scrollTop ?? 0; openIssue(id); }}
-                derived={derivedForIssue(derivedByIssueId, issue)}
-                reviewerLive={liveReviewerIssueIds.has(issue.identifier.toUpperCase())}
-                activity={agentActivity.get(issue.identifier.toUpperCase())}
-                workAgent={workAgents.get(issue.identifier.toUpperCase())}
-              />
-            ))}
-          </section>
-        ))}
+        ) : (
+          <div className="relative w-full" style={{ height: list.totalSize }}>
+            {list.virtualItems.map((item) => {
+              const row = flatRows[item.index]!;
+              const sticky = row.kind === 'header' && item.index === stickyHeaderIndex;
+              // The active header is the one row in normal flow: position
+              // sticky keeps it at the top while its phase's rows scroll under.
+              const style = sticky
+                ? { position: 'sticky' as const, top: 0, zIndex: 1, width: '100%' }
+                : { position: 'absolute' as const, top: 0, left: 0, width: '100%', transform: `translateY(${item.start}px)` };
+              if (row.kind === 'header') {
+                return (
+                  <div
+                    key={item.key}
+                    ref={list.measureElement}
+                    data-index={item.index}
+                    data-component="pipeline-phase"
+                    data-phase={row.phase}
+                    style={style}
+                  >
+                    <PhaseHeader phase={row.phase} count={groupedIssues[row.phase].length} />
+                  </div>
+                );
+              }
+              const issue = row.issue;
+              return (
+                <div key={item.key} ref={list.measureElement} data-index={item.index} data-phase={row.phase} style={style}>
+                  <PipelineIssueRow
+                    issue={issue}
+                    phase={row.phase}
+                    agent={agentByIssueId.get(issue.identifier.toLowerCase())}
+                    costEvents={eventsByIssue[issue.identifier]}
+                    now={now}
+                    focused={selectedIssueId === issue.identifier}
+                    onOpen={(id) => { savedScrollTop.current = scrollContainerRef.current?.scrollTop ?? 0; openIssue(id); }}
+                    derived={derivedForIssue(derivedByIssueId, issue)}
+                    reviewerLive={liveReviewerIssueIds.has(issue.identifier.toUpperCase())}
+                    activity={agentActivity.get(issue.identifier.toUpperCase())}
+                    workAgent={workAgents.get(issue.identifier.toUpperCase())}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
         <div className="h-[72px]" data-component="pipeline-footer-empty" />
       </div>
     </section>

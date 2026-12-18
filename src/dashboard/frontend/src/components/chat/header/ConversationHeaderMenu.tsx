@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type RefObject } from 'react';
-import { Archive, Copy, Download, ExternalLink, FileDiff, FileText, GitBranchPlus, Hash, Info, Loader2, MonitorSmartphone, PackagePlus, Share2, Sparkles, Square, Star, Users, Wrench } from 'lucide-react';
+import { Archive, BarChart3, Copy, Download, ExternalLink, FileDiff, FileText, GitBranchPlus, Hash, Info, LayoutGrid, Loader2, MessageSquareQuote, MonitorSmartphone, PackagePlus, Share2, Sparkles, Square, Star, Users, UsersRound, Wrench } from 'lucide-react';
 import { getHarnessBehavior } from '@overdeck/contracts';
 import { toast } from 'sonner';
 import type { Conversation } from '../../CommandDeck/ConversationList';
@@ -9,6 +9,7 @@ import { useConfirm } from '../../DialogProvider';
 import { MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../../shared/ContextMenu';
 import { PullHereButton, runsHere } from '../ConversationMachineBanner';
 import { ShareConversationMenuItem } from '../sharing/ShareDialog';
+import { useProjectTeamDialog } from '../../project/team/projectTeamDialog';
 import { BookmarksMenuItem } from '../bookmarks/BookmarksDrawer';
 import { OpenFolderMenuItems } from './OpenFolderMenuItems';
 import { continueTargetOf, openContinueOnDevice } from '../continueOnDevice/continueOnDeviceStore';
@@ -17,6 +18,13 @@ import { useConversationChangesContext } from '../conversationChanges/Conversati
 import { fetchFullTranscript, type MessagesResponse } from '../messagesQuery';
 import type { ViewMode } from '../useNeedsTerminalAutoSwitch';
 import { useSkillsPanelStore } from '../../skills/sessionSkills';
+import { useQuery } from '@tanstack/react-query';
+import { fetchRegisteredProjects } from '../../CommandDeck/UnknownProjectState';
+import { resolveEffectiveProjectKey } from '../../CommandDeck/projectsData';
+import { workLink } from '../../../lib/work/workRoute';
+import { useAcceptanceProject } from '../../factory-results';
+import { useFeedbackEnabledProjects } from '../../feedback/feedbackApi';
+import { useSharedProjectKeys } from '../../team-social/teamSocialApi';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 
 type DeliveryMethod = 'auto' | 'channels' | 'tmux';
@@ -43,6 +51,119 @@ function copyText(text: string, done: string): void {
   );
 }
 
+/**
+ * PAN-6510 (D-11, D-17): open Work's Board with the conversation's project and issue, so the
+ * App's popstate handler switches to Work and the issue drawer opens. The project is the row's
+ * projectKey, else the key resolveEffectiveProjectKey derives from it (what the project resolver
+ * returns for this conversation), read from the registered-projects query the header shares.
+ */
+function OpenInWorkMenuItem({ conversation, onDone }: { conversation: Conversation; onDone: () => void }) {
+  const { data: registeredProjects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
+  const project = conversation.projectKey ?? resolveEffectiveProjectKey(conversation, registeredProjects ?? []);
+  if (!conversation.issueId && !project) return null;
+  return (
+    <MenuItemButton
+      data-testid="conversation-menu-open-in-work"
+      onClick={() => {
+        onDone();
+        window.history.pushState({ tab: 'kanban' }, '', workLink('board', { project, issue: conversation.issueId }));
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }}
+    >
+      <LayoutGrid size={14} />
+      Open in Work
+    </MenuItemButton>
+  );
+}
+
+/**
+ * PAN-6519 D-15: Work → Analytics delivery metrics for the conversation's project, with its issue.
+ * Shown whenever a project resolves: with Experimental features off, Analytics shows its
+ * unavailable panel with Open Settings.
+ */
+function DeliveryMetricsMenuItem({ conversation, onDone }: { conversation: Conversation; onDone: () => void }) {
+  const { data: registeredProjects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
+  const project = conversation.projectKey ?? resolveEffectiveProjectKey(conversation, registeredProjects ?? []) ?? null;
+  if (!project) return null;
+  return (
+    <MenuItemButton
+      data-testid="conversation-menu-delivery-metrics"
+      onClick={() => {
+        onDone();
+        window.history.pushState({ tab: 'metrics' }, '', workLink('analytics', { project, issue: conversation.issueId }));
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }}
+    >
+      <BarChart3 size={14} />
+      Delivery metrics
+    </MenuItemButton>
+  );
+}
+
+/** PAN-6515 D-12: the issue's acceptance results in Work, for an opted-in project. */
+function AcceptanceResultsMenuItem({ conversation, onDone }: { conversation: Conversation; onDone: () => void }) {
+  const { data: registeredProjects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
+  const project = conversation.projectKey ?? resolveEffectiveProjectKey(conversation, registeredProjects ?? []) ?? null;
+  const { enabled } = useAcceptanceProject(conversation.issueId ? project : null);
+  if (!conversation.issueId || !project || !enabled) return null;
+  return (
+    <MenuItemButton
+      data-testid="conversation-menu-acceptance"
+      onClick={() => {
+        onDone();
+        window.history.pushState({ tab: 'kanban' }, '', workLink('board', { project, issue: conversation.issueId, tab: 'acceptance' }));
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }}
+    >
+      <FileText size={14} />
+      Acceptance results
+    </MenuItemButton>
+  );
+}
+
+/** PAN-6521 D-14: opens the conversation's issue on Work's Team tab, shown only when its project is shared with a team. */
+function TeamNotesMenuItem({ conversation, onDone }: { conversation: Conversation; onDone: () => void }) {
+  const { data: registeredProjects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
+  const project = conversation.projectKey ?? resolveEffectiveProjectKey(conversation, registeredProjects ?? []) ?? null;
+  // Asks GET /api/team/me only for a conversation that has an issue and a project, like the Acceptance item.
+  const shared = useSharedProjectKeys(Boolean(conversation.issueId && project));
+  if (!conversation.issueId || !project || !shared.has(project)) return null;
+  return (
+    <MenuItemButton
+      data-testid="conversation-menu-team-notes"
+      onClick={() => {
+        onDone();
+        window.history.pushState({ tab: 'kanban' }, '', workLink('board', { project, issue: conversation.issueId, tab: 'team' }));
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }}
+    >
+      <UsersRound size={14} />
+      Team notes
+    </MenuItemButton>
+  );
+}
+
+/** PAN-6522 D-23: the project's customer feedback in Work, for a project with feedback on. */
+function FeedbackMenuItem({ conversation, onDone }: { conversation: Conversation; onDone: () => void }) {
+  const { data: registeredProjects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
+  const project = conversation.projectKey ?? resolveEffectiveProjectKey(conversation, registeredProjects ?? []) ?? null;
+  const { projects } = useFeedbackEnabledProjects(!!project);
+  if (!project || !projects.some((entry) => entry.projectKey === project)) return null;
+  return (
+    <MenuItemButton
+      data-testid="conversation-menu-feedback"
+      onClick={() => {
+        onDone();
+        window.history.pushState({ tab: 'feedback' }, '', workLink('feedback', { project, issue: conversation.issueId }));
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }}
+    >
+      <MessageSquareQuote size={14} />
+      Customer feedback
+    </MenuItemButton>
+  );
+}
+
 export interface ConversationHeaderMenuProps {
   /** The menu stays mounted so its delivery-method state outlives a close; only the surface is gated. */
   open: boolean;
@@ -66,6 +187,9 @@ export interface ConversationHeaderMenuProps {
   /** Regenerate title — the mutation lives in the header, whose title shows its pending state. */
   retitlePending: boolean;
   onRetitle: () => void;
+  /** The conversation's project (PAN-2608 FR-3): shows "Project team…" when set and not on the phone. */
+  projectKey?: string | null;
+  projectName?: string | null;
 }
 
 /** The header's ⋯ menu (PAN-5291 D1-3): view toggles, the conversation's actions, Advanced, and the end-of-life actions. */
@@ -88,6 +212,8 @@ export function ConversationHeaderMenu({
   onToggleSubagents,
   retitlePending,
   onRetitle,
+  projectKey = null,
+  projectName = null,
 }: ConversationHeaderMenuProps) {
   const confirm = useConfirm();
   // The diff window's Open file actions use the panel's explorer root (PAN-5295 WI-5).
@@ -240,10 +366,25 @@ export function ConversationHeaderMenu({
           <ExternalLink size={14} />
           Open in new window
         </MenuItemButton>
+        {!native && !window.location.pathname.startsWith('/popout/') && (
+          <>
+            <OpenInWorkMenuItem conversation={conversation} onDone={onClose} />
+            <AcceptanceResultsMenuItem conversation={conversation} onDone={onClose} />
+            <TeamNotesMenuItem conversation={conversation} onDone={onClose} />
+            <DeliveryMetricsMenuItem conversation={conversation} onDone={onClose} />
+            <FeedbackMenuItem conversation={conversation} onDone={onClose} />
+          </>
+        )}
         {hasConversationChanges(conversation) && (
           <MenuItemButton onClick={() => { openConversationDiffWindow(conversation, { rootId: changesRootId }); onClose(); }}>
             <FileDiff size={14} />
             Full diff in a new window
+          </MenuItemButton>
+        )}
+        {!native && projectKey && (
+          <MenuItemButton onClick={() => { useProjectTeamDialog.getState().show({ projectKey, projectName, issueId: conversation.issueId }); onClose(); }}>
+            <UsersRound size={14} />
+            Project team…
           </MenuItemButton>
         )}
 

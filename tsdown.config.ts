@@ -33,6 +33,9 @@ export default defineConfig({
   },
   outExtensions: () => ({ js: '.js', dts: '.d.ts' }),
   alias: {
+    // PAN-6443: the specific subpath must come before the bare package alias,
+    // or it resolves to packages/contracts/src/index.ts/telemetry-cli-verbs.
+    '@overdeck/contracts/telemetry-cli-verbs': resolve(import.meta.dirname, 'packages/contracts/src/telemetry-cli-verbs.ts'),
     '@overdeck/contracts': resolve(import.meta.dirname, 'packages/contracts/src/index.ts'),
   },
   deps: {

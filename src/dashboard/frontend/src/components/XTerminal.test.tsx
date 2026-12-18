@@ -51,7 +51,8 @@ vi.mock('@xterm/xterm', () => ({
     wheelHandler: ((event: WheelEvent) => boolean) | null = null;
     keyEventHandler: ((event: KeyboardEvent) => boolean) | null = null;
     onData(): { dispose(): void } { return { dispose() {} }; }
-    onSelectionChange(): { dispose(): void } { return { dispose() {} }; }
+    selectionHandler: (() => void) | null = null;
+    onSelectionChange(handler: () => void): { dispose(): void } { this.selectionHandler = handler; return { dispose() {} }; }
     onResize(): { dispose(): void } { return { dispose() {} }; }
     attachCustomWheelEventHandler = vi.fn((handler: (event: WheelEvent) => boolean) => {
       this.wheelHandler = handler;
@@ -403,6 +404,24 @@ describe('XTerminal', () => {
     expect(term.write.mock.calls.some(([data]) => typeof data === 'string' && data.includes('ping'))).toBe(false);
   });
 
+  it('decodes a UTF-8 character split across two binary frames (PAN-6445)', async () => {
+    render(<XTerminal sessionName="test-session" />);
+
+    await waitFor(() => {
+      expect(MockWebSocket.instances).toHaveLength(1);
+    });
+
+    const ws = MockWebSocket.instances[0];
+    const term = (Terminal as unknown as { instances: Array<{ write: ReturnType<typeof vi.fn> }> }).instances[0];
+
+    ws.onmessage?.({ data: new Uint8Array([0xf0, 0x9f]).buffer });
+    ws.onmessage?.({ data: new Uint8Array([0x9a, 0x80]).buffer });
+
+    const written = term.write.mock.calls.map(([data]) => (typeof data === 'string' ? data : '')).join('');
+    expect(written).toContain('\u{1F680}');
+    expect(written).not.toContain('\uFFFD');
+  });
+
   it('drops unknown control frames', async () => {
     render(<XTerminal sessionName="test-session" />);
 
@@ -667,6 +686,83 @@ describe('XTerminal', () => {
     );
     // Same handler instance (terminal not recreated) now lets Ctrl+V through.
     expect(term.keyEventHandler!(ctrlV)).toBe(true);
+  });
+});
+
+describe('XTerminal - Auto-copy toggle (PAN-6445)', () => {
+  let originalClientWidth: PropertyDescriptor | undefined;
+  let originalClientHeight: PropertyDescriptor | undefined;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    MockWebSocket.instances = [];
+    (Terminal as unknown as { instances: unknown[] }).instances = [];
+    vi.mocked(localStorageMock.getItem).mockReturnValue(null);
+    originalClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+    originalClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 800 });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 600 });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    if (originalClientWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', originalClientWidth);
+    if (originalClientHeight) Object.defineProperty(HTMLElement.prototype, 'clientHeight', originalClientHeight);
+  });
+
+  async function openAndToggleAutoCopy() {
+    render(<XTerminal sessionName="test-session" />);
+    await waitFor(() => {
+      expect(MockWebSocket.instances).toHaveLength(1);
+    });
+    fireEvent.click(screen.getByTitle('Terminal settings'));
+    const checkbox = screen.getByLabelText('Auto-copy on selection') as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+    fireEvent.click(checkbox);
+    expect(checkbox.checked).toBe(false);
+  }
+
+  it('keeps the same WebSocket and terminal when Auto-copy is toggled', async () => {
+    await openAndToggleAutoCopy();
+    const term = (Terminal as unknown as { instances: Array<{ dispose: ReturnType<typeof vi.fn> }> }).instances[0]!;
+
+    expect(MockWebSocket.instances).toHaveLength(1);
+    expect(term.dispose).not.toHaveBeenCalled();
+    expect((Terminal as unknown as { instances: unknown[] }).instances).toHaveLength(1);
+  });
+
+  it('drops a pending copy when Auto-copy is turned off before its timer runs', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText, readText: vi.fn() }, configurable: true });
+    render(<XTerminal sessionName="test-session" />);
+    await waitFor(() => {
+      expect(MockWebSocket.instances).toHaveLength(1);
+    });
+    const term = (Terminal as unknown as { instances: Array<{ selection: string; selectionHandler: (() => void) | null }> }).instances[0]!;
+
+    vi.useFakeTimers();
+    term.selection = 'first selection';
+    term.selectionHandler?.();
+    fireEvent.click(screen.getByTitle('Terminal settings'));
+    fireEvent.click(screen.getByLabelText('Auto-copy on selection'));
+    term.selection = 'second selection';
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it('does not copy a selection once Auto-copy is turned off after connect', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText, readText: vi.fn() }, configurable: true });
+    await openAndToggleAutoCopy();
+    const term = (Terminal as unknown as { instances: Array<{ selection: string; selectionHandler: (() => void) | null }> }).instances[0]!;
+
+    vi.useFakeTimers();
+    term.selection = 'selected text';
+    term.selectionHandler?.();
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(writeText).not.toHaveBeenCalled();
   });
 });
 

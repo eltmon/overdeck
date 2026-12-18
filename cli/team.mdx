@@ -1,0 +1,67 @@
+---
+title: "pan team: read who can reach your shared projects"
+sidebarTitle: pan team
+description: "Print who this machine acts as, a shared project's team, the teammates who hold dashboard access, and the access log."
+---
+
+Read who can reach the projects you shared with a team. Every verb is read-only and calls your
+running dashboard with this machine's internal token. Giving and revoking a teammate's dashboard
+access needs your browser session, so it lives in the Team section of the dashboard, not here. See
+[Teammates on your dashboard](/configuration/shared-sessions#teammates-on-your-dashboard).
+
+Each verb takes `--json`, which prints the route's answer unchanged. When the route refuses, the
+command prints its error and exits with status 1. When the dashboard is not running, it says so;
+start it with `pan up`.
+
+## whoami
+
+```bash
+pan team whoami [--json]
+```
+
+Prints who this machine acts as on its own dashboard:
+
+```
+operator (octo-host)
+```
+
+`not signed in` replaces the login when this machine is signed out of overdeck.ai.
+
+## members
+
+```bash
+pan team members <project> [--json]
+```
+
+Lists the project's team members with their team role and their effective access to the project
+(the higher of their access to every project and to this one). A local project prints that it is
+not shared with a team. An unknown project prints `Project not found` and exits 1.
+
+## access
+
+```bash
+pan team access <project> [--json]
+```
+
+Lists the teammates who hold dashboard access to the project: login, credential id, when it was
+created and last used, and the issues their agents are working on.
+
+## audit
+
+```bash
+pan team audit <project> [--limit <n>] [--json]
+```
+
+| Flag | Effect |
+| --- | --- |
+| `--limit <n>` | How many entries, from 1 to 500. Default 100. |
+| `--json` | Print `{ entries }` as JSON. |
+
+Prints the project's access log, newest first: each teammate request your dashboard allowed or
+refused, and each grant, exchange, change and revoke of dashboard access, with its sequence
+number.
+
+## Why there is no `--as`
+
+Who a request acts as comes only from its credential. No option, header or body field can make
+a request act as someone else, so `pan team --as <user>` is an unknown option.

@@ -106,7 +106,7 @@ describe('/ws/browser input-to-frame latency against real Chromium (CP-2)', () =
 
   it('prints p50 and p95 for a 1920x1080 viewer', async () => {
     const tab = await Effect.runPromise(
-      browser.openTab({ owner: { kind: 'issue', issueId: 'PAN-6038' }, url: `${base}/`, force: true }),
+      browser.openTab({ owner: { kind: 'issue', issueId: 'PAN-6038' }, url: `${base}/` }),
     );
     const { token } = await createAccessToken({ name: 'admin', kind: 'token', scopes: ['admin'] });
     const ws = new WsClient(`ws://127.0.0.1:${port}/ws/browser?tabId=${tab.tabId}&maxWidth=${WIDTH}&maxHeight=${HEIGHT}`, {

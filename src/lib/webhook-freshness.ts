@@ -18,6 +18,8 @@ const TIMESTAMP_PATHS: ReadonlyArray<readonly string[]> = [
   ['review', 'submitted_at'],
   ['comment', 'updated_at'],
   ['issue', 'updated_at'],
+  ['deployment_status', 'updated_at'],
+  ['deployment_status', 'created_at'],
   ['updated_at'],
 ];
 

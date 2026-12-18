@@ -100,7 +100,7 @@ describe('select menus against real Chromium (PAN-6038)', () => {
         return yield* ServerBrowser;
       }).pipe(Effect.provide(Layer.effect(ServerBrowser, make(deps())).pipe(Layer.provide(tabManagerLayer)))),
     );
-    const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6038' }, url: `${base}/select`, force: true }));
+    const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6038' }, url: `${base}/select` }));
     await vi.waitFor(async () => {
       expect((await Effect.runPromise(host.getTab(tab.tabId))).navStatus).toMatchObject({ _tag: 'Success', title: 'Select' });
     }, { timeout: 20_000, interval: 100 });

@@ -121,13 +121,13 @@ describe('ServerBrowser against real Chromium (PAN-6037)', () => {
     const owner = { kind: 'issue', issueId: 'PAN-6037' } as const;
 
     // Open → Success with the page title.
-    const opened = await Effect.runPromise(host.openTab({ owner, url: `${base}/`, force: true }));
+    const opened = await Effect.runPromise(host.openTab({ owner, url: `${base}/` }));
     await vi.waitFor(async () => {
       expect((await tabOf(host, opened.tabId)).navStatus).toEqual({ _tag: 'Success', url: `${base}/`, title: 'Overdeck test page' });
     }, { timeout: 20_000, interval: 100 });
 
     // A target=_blank link → an adopted popup tab with openerTabId.
-    const opener = await Effect.runPromise(host.openTab({ owner, url: `${base}/opener`, force: true }));
+    const opener = await Effect.runPromise(host.openTab({ owner, url: `${base}/opener` }));
     await vi.waitFor(async () => {
       const listed = await Effect.runPromise(host.listTabs({ owner }));
       const popup = listed.tabs.find((tab) => tab.openerTabId === opener.tabId);

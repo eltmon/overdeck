@@ -4,11 +4,13 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
+import successorStyles from '../styles/conversation-successors.module.css';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConversationList, updateConversationTitle } from '../ConversationList';
 import { __resetTriageUndoStackForTests } from '../useConversationMutations';
 import { DialogProvider } from '../../DialogProvider';
+import { useDashboardStore } from '../../../lib/store';
 
 // PAN-4650: the hidden-machines footer reads the machine list; keep it off the fetch these tests count.
 vi.mock('../../Settings/anywhere/machinesApi', () => ({
@@ -172,7 +174,7 @@ describe('ConversationList rename flow', () => {
     expect(screen.getByText('My Test Conversation')).toBeInTheDocument();
   });
 
-  it('renders the harness word and keeps the model in the meta line tooltip (PAN-5293 F-D15)', () => {
+  it('names the harness and model on the provider tag, not the meta line (PAN-6564)', () => {
     const client = makeClient();
     client.setQueryData(['conversations'], [{
       ...mockConversation,
@@ -187,8 +189,10 @@ describe('ConversationList rename flow', () => {
       </DialogProvider>,
     );
 
-    expect(screen.getByTitle('Harness: Codex')).toHaveTextContent('Codex');
-    expect(screen.getByTestId('conversation-meta-line').getAttribute('title')).toContain('Model gpt-5.5-codex');
+    const tag = screen.getByTestId('conversation-provider-tag');
+    expect(tag).toHaveTextContent('GPT-5.5');
+    expect(tag.getAttribute('title')).toBe('Harness Codex · Model GPT-5.5 (gpt-5.5-codex)');
+    expect(screen.getByTestId('conversation-meta-line')).not.toHaveTextContent('Codex');
   });
 
   it('renders a spinner for actively working conversations', () => {
@@ -613,31 +617,60 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
 
   it('renders one toggle and three nested lanes; the toggle collapses them and persists the choice', () => {
     renderRows([parent, lane(11, { sessionAlive: true, status: 'active' }), lane(12), lane(13)]);
-    expect(screen.getByRole('button', { name: '▸ 3 lanes' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show 3 lanes of Orchestrator' })).toBeInTheDocument();
     expect(screen.queryByText('Lane 12')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '▸ 3 lanes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show 3 lanes of Orchestrator' }));
     expect(screen.getByText('Lane 11')).toBeInTheDocument();
     expect(screen.getByText('Lane 12')).toBeInTheDocument();
     expect(screen.getByText('Lane 13')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '▾ 3 lanes' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Hide 3 lanes of Orchestrator' })).toHaveAttribute('aria-expanded', 'true');
 
-    fireEvent.click(screen.getByRole('button', { name: '▾ 3 lanes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide 3 lanes of Orchestrator' }));
     expect(screen.queryByText('Lane 12')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '▸ 3 lanes' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Show 3 lanes of Orchestrator' })).toHaveAttribute('aria-expanded', 'false');
     expect(JSON.parse(localStorage.getItem('commandDeck.groups.collapsed') ?? '[]')).toEqual(['orchestrator']);
+  });
+
+  it('virtualizes an expanded 100-lane group into flat rows', () => {
+    const lanes = Array.from({ length: 100 }, (_, index) => lane(11 + index));
+    renderRows([parent, ...lanes, lane(200, { parentConversationId: 11 })]);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Show \d+ lanes/ }));
+
+    const toggle = screen.getByRole('button', { name: /^Hide / });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const mounted = document.querySelectorAll('[data-component="conversation-list-rows"] [data-index]').length;
+    expect(mounted).toBeGreaterThan(10);
+    expect(mounted).toBeLessThan(50);
+    const nested = document.querySelector(`[data-component="conversation-list-rows"] .${successorStyles.convTreeDepth1}`);
+    expect(nested).not.toBeNull();
+    expect(nested).toHaveAttribute('data-section');
+  });
+
+  it('toggles disclosure with Enter and Space', async () => {
+    renderRows([parent, lane(11)]);
+    const user = userEvent.setup();
+    const toggle = screen.getByRole('button', { name: 'Show 1 lane of Orchestrator' });
+    toggle.focus();
+    await user.keyboard('{Enter}');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Lane 11')).toBeInTheDocument();
+    await user.keyboard(' ');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Lane 11')).not.toBeInTheDocument();
   });
 
   it('collapses a group with a working successor by default', () => {
     const successor = { ...mockConversation, id: 20, name: 'successor', tmuxSession: 'conv-successor', title: 'Successor', parentConversationId: 10, sessionAlive: true, status: 'active', isWorking: true };
     renderRows([parent, successor]);
-    expect(screen.getByRole('button', { name: '▸ 1 successor · 1 working' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show 1 successor · 1 working of Orchestrator' })).toBeInTheDocument();
     expect(screen.queryByText('Successor')).not.toBeInTheDocument();
   });
 
   it('collapses a group whose descendants have all ended', () => {
     renderRows([parent, lane(11, { laneReport: { seq: 1, at: 'x', status: 'done' } }), lane(12)]);
-    expect(screen.getByRole('button', { name: '▸ 2 lanes · 1 reported' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show 2 lanes · 1 reported of Orchestrator' })).toBeInTheDocument();
     expect(screen.queryByText('Lane 11')).not.toBeInTheDocument();
   });
 
@@ -645,7 +678,7 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
     renderRows([parent, lane(11, { sessionAlive: true, status: 'active' })]);
-    const toggle = screen.getByRole('button', { name: '▸ 1 lane' });
+    const toggle = screen.getByRole('button', { name: 'Show 1 lane of Orchestrator' });
     fireEvent.click(toggle);
     expect(screen.getByText('Lane 11')).toBeInTheDocument();
   });
@@ -653,7 +686,7 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
   it('expands a group with a successor that needs you', () => {
     const successor = { ...mockConversation, id: 21, name: 'successor', tmuxSession: 'conv-successor', title: 'Successor', parentConversationId: 10, pendingInputCount: 1 };
     renderRows([parent, successor]);
-    expect(screen.getByRole('button', { name: '▾ 1 successor · 1 needs you' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hide 1 successor · 1 needs you of Orchestrator' })).toBeInTheDocument();
     expect(screen.getByText('Successor')).toBeInTheDocument();
   });
 
@@ -661,7 +694,7 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
     const successorA = { ...mockConversation, id: 22, name: 'successor-a', tmuxSession: 'conv-successor-a', title: 'Successor A', parentConversationId: 10 };
     const successorB = { ...mockConversation, id: 23, name: 'successor-b', tmuxSession: 'conv-successor-b', title: 'Successor B', parentConversationId: 10 };
     renderRows([parent, successorA, successorB], 'successor-a');
-    expect(screen.getByRole('button', { name: '▸ 2 successors' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show 2 successors of Orchestrator' })).toBeInTheDocument();
     expect(screen.getByText('Successor A')).toBeInTheDocument();
     expect(screen.queryByText('Successor B')).not.toBeInTheDocument();
   });
@@ -1101,5 +1134,236 @@ describe('ConversationList grouped by project (PAN-5343 H-D3)', () => {
     fireEvent.click(screen.getByTitle('alpha-1'));
     expect(onSelectConversation).toHaveBeenCalledWith('alpha-1');
     expect(onOpenProject).not.toHaveBeenCalled();
+  });
+});
+
+// ─── Virtualized rows (PAN-6446) ──────────────────────────────────────────────
+
+describe('conversation.created invalidation debounce (PAN-6485)', () => {
+  function conversationInvalidations(spy: ReturnType<typeof vi.spyOn>): number {
+    return spy.mock.calls.filter(([filters]) =>
+      JSON.stringify((filters as { queryKey?: unknown } | undefined)?.queryKey) === JSON.stringify(['conversations'])).length;
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('[]', { status: 200 })));
+    useDashboardStore.setState({ conversationsListRevision: 0 } as never);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    useDashboardStore.setState({ conversationsListRevision: 0 } as never);
+  });
+
+  it('coalesces a burst of conversationsListRevision bumps into one invalidation after 750 ms', async () => {
+    const client = renderList();
+    const spy = vi.spyOn(client, 'invalidateQueries');
+
+    for (let n = 1; n <= 5; n += 1) {
+      act(() => { useDashboardStore.setState({ conversationsListRevision: n } as never); });
+      if (n < 5) await vi.advanceTimersByTimeAsync(100);
+    }
+
+    await vi.advanceTimersByTimeAsync(749);
+    expect(conversationInvalidations(spy)).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(conversationInvalidations(spy)).toBe(1);
+  });
+
+  it('clears the pending invalidation on unmount', async () => {
+    const client = makeClient();
+    const spy = vi.spyOn(client, 'invalidateQueries');
+    const { unmount } = render(
+      <QueryClientProvider client={client}>
+        <ConversationList selectedConversation={null} onSelectConversation={() => {}} />
+      </QueryClientProvider>,
+    );
+
+    act(() => { useDashboardStore.setState({ conversationsListRevision: 1 } as never); });
+    unmount();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(conversationInvalidations(spy)).toBe(0);
+  });
+});
+
+describe('ConversationList virtualized rows (PAN-6446)', () => {
+  function manyConversations(count: number, extra: Partial<typeof mockConversation> & { settledAt?: string } = {}) {
+    return Array.from({ length: count }, (_, i) => ({
+      ...mockConversation,
+      id: 1000 + i,
+      name: `conv-${i}`,
+      tmuxSession: `session-${i}`,
+      title: `Conv ${i}`,
+      ...extra,
+    }));
+  }
+
+  function renderMany(conversations: unknown[], scrollParent = false) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(['conversations'], conversations);
+    client.setQueryData(['registered-projects'], []);
+    const list = (
+      <QueryClientProvider client={client}>
+        <ConversationList selectedConversation={null} onSelectConversation={() => {}} />
+      </QueryClientProvider>
+    );
+    return render(scrollParent ? <div data-testid="scroll-parent" style={{ overflowY: 'auto', height: 600 }}>{list}</div> : list);
+  }
+
+  function renderedTitles(): string[] {
+    return screen.queryAllByText(/^Conv \d+$/).map((el) => el.textContent ?? '');
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('[]', { status: 200 })));
+    localStorage.removeItem('commandDeck.sections.expanded');
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    localStorage.removeItem('commandDeck.sections.expanded');
+  });
+
+  it.each([
+    ...['detach', 'detach-successors'].flatMap(operation =>
+      (operation === 'detach' ? ['inbox', 'settled', 'snoozed', 'needsYou'] : ['inbox']).flatMap(destination =>
+        [false, true].map(moveFocus => ({ operation, destination, moveFocus, scope: 'all' as const, nested: false })))),
+    ...['settled', 'snoozed'].map(destination => ({ operation: 'detach', destination, moveFocus: false, scope: 'active' as const, nested: false })),
+    ...['settled', 'snoozed', 'inbox'].flatMap(destination => [
+      { operation: 'detach-successors', destination, moveFocus: false, scope: 'all' as const, nested: true },
+      { operation: 'detach-successors', destination, moveFocus: true, scope: 'all' as const, nested: true },
+      { operation: 'detach-successors', destination, moveFocus: false, scope: 'active' as const, nested: true },
+    ]),
+  ])(
+    'handles $operation focus in $destination (user moved focus: $moveFocus, scope: $scope, nested: $nested)', async ({ operation, destination, moveFocus, scope, nested }) => {
+      const bulk = operation === 'detach-successors';
+      const target = nested ? 'nested' : bulk ? 'source' : 'child';
+      let conversations = [
+        ...manyConversations(100),
+        { ...mockConversation, id: 2000, name: 'source', title: 'Source', createdAt: '2023-01-01',
+          sessionAlive: !bulk, directSuccessorCount: 1, parentConversationId: null,
+          settledAt: nested && destination === 'settled' ? '2026-12-01T00:00:00Z' : null,
+          snoozedUntil: nested && destination === 'snoozed' ? '2099-01-01T00:00:00Z' : null },
+        { ...mockConversation, id: 2001, name: 'child', title: 'Child', createdAt: '2023-01-02',
+          sessionAlive: bulk && !nested, parentConversationId: nested ? 2002 : 2000,
+          settledAt: !nested && ['settled', 'needsYou'].includes(destination) ? '2026-12-01T00:00:00Z' : null,
+          snoozedUntil: !nested && ['snoozed', 'needsYou'].includes(destination) ? '2099-01-01T00:00:00Z' : null,
+          pendingInputCount: nested || destination === 'needsYou' ? 1 : 0 },
+        ...(nested ? [{ ...mockConversation, id: 2002, name: 'nested', title: 'Nested',
+          createdAt: '2023-01-01', parentConversationId: 2000, directSuccessorCount: 1 }] : []),
+      ];
+      let completePatch!: () => void;
+      const patchReady = new Promise<void>(resolve => { completePatch = resolve; });
+      let patchStarted = false;
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url).endsWith('/api/dashboard/session')) return new Response(JSON.stringify({ csrfToken: 'test' }));
+        if (init?.method === 'PATCH') {
+          patchStarted = true;
+          await patchReady;
+          conversations = conversations.map(c => c.name === 'child' ? { ...c, parentConversationId: null } : c);
+          return new Response(JSON.stringify({ success: true, changedNames: ['child'], count: 1 }));
+        }
+        return new Response(JSON.stringify(url === '/api/conversations' ? conversations : []));
+      }));
+      const client = makeClient();
+      client.setQueryData(['conversations'], conversations);
+      render(<QueryClientProvider client={client}>
+        <div data-testid="scroll-parent" style={{ overflowY: 'auto', height: 600 }}>
+          <ConversationList selectedConversation={target} onSelectConversation={() => {}} scope={scope} />
+        </div>
+        <textarea aria-label="Composer" />
+      </QueryClientProvider>);
+      const scroller = screen.getByTestId('scroll-parent');
+      // Supply layout and native scroll events that happy-dom does not implement.
+      Object.defineProperty(scroller, 'scrollHeight', { configurable: true, get: () =>
+        parseFloat(document.querySelector<HTMLElement>('[data-component="conversation-list-rows"] > div')!.style.height) });
+      Object.defineProperty(scroller, 'clientHeight', { configurable: true, get: () => 600 });
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        const top = this.dataset.component === 'conversation-list-rows' ? -scroller.scrollTop : 0;
+        return { top, bottom: top + 600, left: 0, right: 300, width: 300, height: 600, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+      });
+      vi.spyOn(scroller, 'scrollTo').mockImplementation((options: ScrollToOptions | number) => {
+        scroller.scrollTop = typeof options === 'number' ? options : options.top ?? 0;
+        queueMicrotask(() => fireEvent.scroll(scroller));
+      });
+      const targetRow = () => document.querySelector<HTMLButtonElement>(`[data-conversation-name="${target}"]`);
+      expect(targetRow()).not.toBeNull();
+      fireEvent.contextMenu(targetRow()!);
+      fireEvent.click(screen.getByRole('menuitem', { name: bulk ? 'Detach all successors' : 'Move to main list', exact: true }));
+      await waitFor(() => expect(patchStarted).toBe(true));
+      if (moveFocus) screen.getByRole('textbox', { name: 'Composer' }).focus();
+      await act(async () => completePatch());
+      await waitFor(() => expect(conversations.find(c => c.name === 'child')).toMatchObject({ parentConversationId: null }));
+      await waitFor(() => expect(client.getQueryData(['conversations'])).toEqual(conversations));
+      await waitFor(() => expect(client.isMutating()).toBe(0));
+      if (moveFocus) {
+        expect(screen.getByRole('textbox', { name: 'Composer' })).toHaveFocus();
+        expect(scroller.scrollTop).toBe(0);
+      } else if (scope === 'active' && destination !== 'inbox') {
+        expect(targetRow()).toBeNull();
+        expect(scroller.scrollTop).toBe(0);
+      } else {
+        await waitFor(() => {
+          if (destination !== 'needsYou') expect(scroller.scrollTop).toBeGreaterThan(4000);
+          expect(targetRow()).toHaveFocus();
+        });
+      }
+      if (nested) {
+        expect(conversations.find(c => c.name === 'nested')?.parentConversationId).toBe(2000);
+        if (!moveFocus && (scope === 'all' || destination === 'inbox')) {
+          expect(screen.getByRole('button', { name: 'Show 1 successor of Source' })).toHaveAttribute('aria-expanded', 'false');
+          expect(targetRow()).toHaveFocus();
+        }
+      }
+      const expanded = JSON.parse(localStorage.getItem('commandDeck.sections.expanded') ?? '[]');
+      expect(expanded).toEqual(!moveFocus && scope === 'all' && ['settled', 'snoozed'].includes(destination) ? [destination] : []);
+      expect(document.querySelectorAll('[data-conversation-name]').length).toBeLessThan(40);
+      expect(client.getQueryData(['conversations'])).toEqual(conversations);
+      client.clear();
+    });
+
+  it('mounts fewer than 40 rows for 300 conversations', () => {
+    renderMany(manyConversations(300));
+    const titles = renderedTitles();
+    expect(titles.length).toBeGreaterThan(0);
+    expect(titles.length).toBeLessThan(40);
+  });
+
+  it('removes a section\'s rows when its header collapses', () => {
+    localStorage.setItem('commandDeck.sections.expanded', JSON.stringify(['settled']));
+    renderMany(manyConversations(5, { settledAt: '2026-12-01T00:00:00Z' }));
+    expect(renderedTitles()).toHaveLength(5);
+
+    fireEvent.click(screen.getByRole('button', { name: /Settled/ }));
+
+    expect(renderedTitles()).toHaveLength(0);
+  });
+
+  it('moves the window when the ancestor that holds the list scrolls', () => {
+    renderMany(manyConversations(300), true);
+    expect(renderedTitles()).toContain('Conv 0');
+
+    // The list's top has scrolled 5,000 px above the scroll parent's top.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const top = this.getAttribute('data-component') === 'conversation-list-rows' ? -5000 : 0;
+      return { top, bottom: top + 600, left: 0, right: 300, width: 300, height: 600, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+    });
+    act(() => {
+      fireEvent.scroll(screen.getByTestId('scroll-parent'));
+    });
+
+    const titles = renderedTitles();
+    expect(titles).not.toContain('Conv 0');
+    expect(titles.some((title) => {
+      const n = Number(title.replace('Conv ', ''));
+      return n >= 80 && n <= 100;
+    })).toBe(true);
+    expect(titles.length).toBeLessThan(40);
   });
 });

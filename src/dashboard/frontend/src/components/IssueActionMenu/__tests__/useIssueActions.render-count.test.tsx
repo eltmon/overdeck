@@ -90,7 +90,7 @@ describe('useIssueActions render isolation', () => {
     applyStoreEvents([statusChanged(2, 'stopped', 2)]);
     expect(renders.count).toBe(0);
 
-    applyStoreEvents([event('issues.delta', { length: 2, changes: [{ index: 1, issue: issue(2, 'Renamed second issue') }] }, 3)]);
+    applyStoreEvents([event('issues.delta', { upserts: [issue(2, 'Renamed second issue')], removed: [] }, 3)]);
     expect(renders.count).toBe(0);
   });
 

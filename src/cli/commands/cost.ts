@@ -37,6 +37,8 @@ import { getAgentRollup, getCostForIssueAggregate, getEffortRollup, type EffortR
 import { codexHome, codexSessionsRoot } from '../../lib/runtimes/storage/codex.js';
 import { piSessionsRoot, piUserAgentDir } from '../../lib/runtimes/storage/pi.js';
 import { getLegacyHome } from '../../lib/paths.js';
+import { holdReasonText, type HoldDetail, type HoldReason, type LimitScopeKind } from '../../lib/cloister/factory-limits.js';
+import { callDashboard, errorText } from './dashboard-call.js';
 
 /**
  * Run the cost sync action (shared by `pan cost sync` and `pan sync-costs`).
@@ -319,6 +321,82 @@ export function formatEffortRollup(rows: EffortRollup[], issueId?: string): stri
     lines.push(`  ${row.effort.padEnd(10)} ${formatDisplayCost(row.totalCost)}  ${row.calls} calls  ${row.totalTokens.toLocaleString()} tokens`);
   }
   return lines;
+}
+
+// ── PAN-6517: budget holds ─────────────────────────────────────────────────
+
+export interface BudgetHoldWire {
+  id: string;
+  issueId: string;
+  projectKey: string;
+  scope: LimitScopeKind;
+  scopeKey: string;
+  reason: HoldReason;
+  detail: HoldDetail;
+  createdAt: string;
+}
+
+export interface CostHoldsDeps {
+  callDashboard?: typeof callDashboard;
+  log?: (line: string) => void;
+}
+
+export const OPERATOR_ONLY_RESUME = 'Budget resumes are an operator decision; run this from your own terminal.';
+
+/** One line per open hold: id, issue, scope, reason text, then settled and in-flight spend in their own columns. */
+export function formatBudgetHolds(holds: readonly BudgetHoldWire[]): string[] {
+  if (holds.length === 0) return ['No budget holds.'];
+  return holds.map((hold) => [
+    hold.id,
+    hold.issueId,
+    hold.scope,
+    holdReasonText(hold.scope, hold.reason, hold.detail),
+    `settled ${formatDisplayCost(hold.detail.settled ?? null, { empty: '-' })}`,
+    `in flight ${formatDisplayCost(hold.detail.inFlight ?? null, { empty: '-' })}`,
+  ].join('  '));
+}
+
+/** `pan cost holds`: the open budget holds. */
+export async function runCostHolds(options: { json?: boolean }, deps: CostHoldsDeps = {}): Promise<number> {
+  const log = deps.log ?? console.log;
+  const response = await (deps.callDashboard ?? callDashboard)('/api/budgets/holds', { method: 'GET' });
+  if (!response.ok) throw new Error(await errorText(response));
+  const { holds } = await response.json() as { holds: BudgetHoldWire[] };
+  if (options.json) log(JSON.stringify(holds, null, 2));
+  else for (const line of formatBudgetHolds(holds)) log(line);
+  return 0;
+}
+
+export interface CostResumeOptions {
+  addUsd?: string;
+  addMinutes?: string;
+  addRetries?: string;
+  allowUnpriced?: boolean;
+  reason?: string;
+}
+
+/** `pan cost resume`: an operator's logged adjustment. Refused inside an agent session. */
+export async function runCostResume(holdId: string, options: CostResumeOptions, deps: CostHoldsDeps = {}): Promise<number> {
+  const log = deps.log ?? console.log;
+  if (process.env.OVERDECK_AGENT_ID) {
+    console.error(OPERATOR_ONLY_RESUME);
+    return 1;
+  }
+  const add: { usd?: number; minutes?: number; retries?: number } = {};
+  if (options.addUsd !== undefined) add.usd = Number(options.addUsd);
+  if (options.addMinutes !== undefined) add.minutes = Number(options.addMinutes);
+  if (options.addRetries !== undefined) add.retries = Number(options.addRetries);
+  const body: Record<string, unknown> = { reason: options.reason ?? '' };
+  if (Object.keys(add).length > 0) body.add = add;
+  if (options.allowUnpriced) body.allowUnpriced = true;
+  const response = await (deps.callDashboard ?? callDashboard)(`/api/budgets/holds/${encodeURIComponent(holdId)}/resume`, { method: 'POST', body });
+  if (!response.ok) {
+    console.error(await errorText(response));
+    return 1;
+  }
+  const result = await response.json() as { resolved: string[] };
+  log(`Resumed ${result.resolved.length} hold(s). Start the issue again to continue.`);
+  return 0;
 }
 
 export function createCostCommand(): Command {
@@ -688,6 +766,37 @@ export function createCostCommand(): Command {
     });
 
   // Sync cost events from all project WAL files
+  cost
+    .command('holds')
+    .description('List work launches paused by a hard budget (PAN-6517)')
+    .option('--json', 'Print the holds as JSON')
+    .action(async (options: { json?: boolean }) => {
+      try {
+        await runCostHolds(options);
+      } catch (error: unknown) {
+        console.error(chalk.red('Error:'), error instanceof Error ? error.message : String(error));
+        return exitCli(1);
+      }
+    });
+
+  cost
+    .command('resume <holdId>')
+    .description('Raise a paused budget with a logged adjustment (operator only)')
+    .option('--add-usd <n>', 'Raise the spend limit by this many US dollars')
+    .option('--add-minutes <n>', 'Raise the elapsed-time limit by this many minutes')
+    .option('--add-retries <n>', 'Raise the retry limit by this many retries')
+    .option('--allow-unpriced', 'Allow a model with no price for this run')
+    .requiredOption('--reason <text>', 'Why the budget is raised (kept in the audit log)')
+    .action(async (holdId: string, options: CostResumeOptions) => {
+      try {
+        const code = await runCostResume(holdId, options);
+        if (code !== 0) return exitCli(code);
+      } catch (error: unknown) {
+        console.error(chalk.red('Error:'), error instanceof Error ? error.message : String(error));
+        return exitCli(1);
+      }
+    });
+
   cost
     .command('sync')
     .description('Import cost events from per-project WAL files into the local database')

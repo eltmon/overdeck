@@ -1,10 +1,12 @@
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import successorStyles from './styles/conversation-successors.module.css';
 import { memo, useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AnimatePresence, motion } from 'framer-motion';
 import { ForkModal } from './ForkModal';
 import { ConversationRow } from './ConversationRow';
+import { VirtualConversationRows, type ConversationFlatRow } from './VirtualConversationRows';
 import { HiddenMachinesFooter } from './LinkedConversationRow';
-import { buildConversationTree, groupSummary, type ConversationTreeNode } from './conversation-tree';
+import { buildConversationTree, groupSummary, preferredSuccessorId, type ConversationTreeNode } from './conversation-tree';
 import { partitionConversationSections, SECTION_ORDER, snoozePresets, type ConversationSectionId } from './conversation-triage';
 import { useConversationMutations, type ConversationMutations } from './useConversationMutations';
 import { useDashboardStore } from '../../lib/store';
@@ -133,6 +135,10 @@ export interface Conversation extends LinkedRowFields {
   /** PAN-4223: legacy id of the launching (lane) or source (successor) conversation. Null = root. */
   parentConversationId?: number | null;
   parentConversationName?: string | null;
+  originalParentConversationUuid?: string | null;
+  originalParentConversationId?: number | null;
+  originalParentLabel?: string | null;
+  directSuccessorCount?: number;
   /** PAN-4223: gauntlet lane facts; null unless the row is a lane. */
   gauntletRun?: string | null;
   laneKey?: string | null;
@@ -206,6 +212,9 @@ export async function fetchConversations(): Promise<Conversation[]> {
   if (!res.ok) throw new Error('Failed to fetch conversations');
   return res.json();
 }
+
+/** PAN-6485: coalesce bursts of conversation.created events (e.g. gauntlet lane launches) into one refetch. */
+export const CONVERSATION_CREATED_INVALIDATE_DEBOUNCE_MS = 750;
 
 export async function updateConversationTitle(name: string, title: string): Promise<void> {
   const res = await fetch(`/api/conversations/${encodeURIComponent(name)}`, {
@@ -339,7 +348,9 @@ function writeExpandedSections(ids: ReadonlySet<ConversationSectionId>): void {
 
 // ─── List item (PAN-4560) ─────────────────────────────────────────────────────
 //
-// One top-level entry: the row, its group toggle and its nested rows.
+// One flat list entry: a top-level row with its group toggle, or (PAN-6485) one
+// nested child/lane row (`node.depth > 0`). Children are separate virtual rows,
+// so expanding a 100-lane group mounts only the visible ones.
 // `buildConversationTree` rebuilds every node on each list poll, but the query
 // cache keeps unchanged conversation objects identical. `itemPropsEqual`
 // compares what the item renders (the conversations by reference, the tree
@@ -355,7 +366,13 @@ interface ConversationListItemProps {
   /** PAN-4639: which section this top-level row renders in (D6). */
   section: ConversationSectionId;
   collapsed: boolean;
-  selectedConversation: string | null;
+  isSelected: boolean;
+  /** PAN-6485: whether this top-level row owns a group toggle. */
+  hasDescendants: boolean;
+  /** PAN-6485: the group toggle's counts text (empty when `hasDescendants` is false). */
+  summaryText: string;
+  parentLabel?: string;
+  latest?: boolean;
   onSelectConversation: (name: string) => void;
   /** PAN-4639 D14: multi-select click handling for the top-level row. */
   onRowClick: (event: React.MouseEvent, name: string) => void;
@@ -390,7 +407,11 @@ function ConversationListItemImpl({
   node,
   section,
   collapsed,
-  selectedConversation,
+  isSelected,
+  hasDescendants,
+  summaryText,
+  parentLabel,
+  latest,
   onSelectConversation,
   onRowClick,
   isMultiSelected,
@@ -404,24 +425,36 @@ function ConversationListItemImpl({
   onOpenInProject,
   dragDeckKey,
 }: ConversationListItemProps) {
+  if (node.depth > 0) {
+    return (
+      <div data-section={section} className={node.depth === 2 ? successorStyles.convTreeDepth2 : successorStyles.convTreeDepth1}>
+        <ConversationRow
+          conv={node.conv}
+          variant={node.conv.laneKey ? "nested" : "successor"}
+          parentLabel={parentLabel}
+          latest={latest}
+          isSelected={isSelected}
+          onSelect={onSelectConversation}
+          mutations={mutations}
+          registeredProjects={registeredProjects}
+          flattenedFrom={node.flattenedFrom}
+          criticOf={node.criticOf}
+        />
+      </div>
+    );
+  }
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, y: -4 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -4 }}
-      transition={{ duration: 0.15, ease: 'easeOut' }}
-      data-section={section}
-    >
+    <div data-section={section}>
       <ConversationRow
         conv={node.conv}
-        isSelected={selectedConversation === node.conv.name}
+        isSelected={isSelected}
         onSelect={onSelectConversation}
         onRowClick={onRowClick}
         isMultiSelected={isMultiSelected}
         mutations={mutations}
         registeredProjects={registeredProjects}
         orphanOf={node.orphanOf}
+        parentLabel={parentLabel}
         markProjectKey={markProjectKey}
         markName={markName}
         paneSlot={paneSlot}
@@ -429,57 +462,34 @@ function ConversationListItemImpl({
         onOpenInProject={onOpenInProject}
         dragDeckKey={dragDeckKey}
       />
-      {node.descendants.length > 0 && (
+      {hasDescendants && (
         <button
           type="button"
-          className={styles.convGroupToggle}
+          className={successorStyles.convGroupToggle}
+          aria-label={`${collapsed ? 'Show' : 'Hide'} ${summaryText} of ${node.conv.title ?? node.conv.name}`}
           aria-expanded={!collapsed}
           onClick={() => onToggleGroup(node)}
         >
-          {`${collapsed ? '▸' : '▾'} ${groupSummaryText(node)}`}
+          {collapsed ? <ChevronRight size={12} aria-hidden /> : <ChevronDown size={12} aria-hidden />}
+          {summaryText}
         </button>
       )}
-      {(collapsed
-        ? node.descendants.filter((child) => child.conv.name === selectedConversation)
-        : node.descendants
-      ).map((child) => (
-        <div
-          key={child.conv.id}
-          className={child.depth === 2 ? styles.convTreeDepth2 : styles.convTreeDepth1}
-        >
-          <ConversationRow
-            conv={child.conv}
-            variant="nested"
-            isSelected={selectedConversation === child.conv.name}
-            onSelect={onSelectConversation}
-            mutations={mutations}
-            registeredProjects={registeredProjects}
-            flattenedFrom={child.flattenedFrom}
-            criticOf={child.criticOf}
-          />
-        </div>
-      ))}
-    </motion.div>
+    </div>
   );
 }
 
 function itemPropsEqual(a: ConversationListItemProps, b: ConversationListItemProps): boolean {
   if (a.node.conv !== b.node.conv || a.node.orphanOf !== b.node.orphanOf) return false;
+  if (a.node.depth !== b.node.depth || a.node.flattenedFrom !== b.node.flattenedFrom || a.node.criticOf !== b.node.criticOf) return false;
+  if (a.parentLabel !== b.parentLabel || a.latest !== b.latest) return false;
   if (a.section !== b.section) return false;
   if (a.collapsed !== b.collapsed) return false;
+  if (a.isSelected !== b.isSelected) return false;
   if (a.isMultiSelected !== b.isMultiSelected) return false;
+  if (a.hasDescendants !== b.hasDescendants || a.summaryText !== b.summaryText) return false;
   if (a.markProjectKey !== b.markProjectKey || a.markName !== b.markName) return false;
   if (a.paneSlot !== b.paneSlot) return false;
   if (a.dragDeckKey !== b.dragDeckKey) return false;
-  if ((a.selectedConversation === a.node.conv.name) !== (b.selectedConversation === b.node.conv.name)) return false;
-  if (a.node.descendants.length !== b.node.descendants.length) return false;
-  for (let i = 0; i < a.node.descendants.length; i += 1) {
-    const prev = a.node.descendants[i]!;
-    const next = b.node.descendants[i]!;
-    if (prev.conv !== next.conv || prev.depth !== next.depth) return false;
-    if (prev.flattenedFrom !== next.flattenedFrom || prev.criticOf !== next.criticOf) return false;
-    if ((a.selectedConversation === prev.conv.name) !== (b.selectedConversation === next.conv.name)) return false;
-  }
   return (
     Object.is(a.onSelectConversation, b.onSelectConversation)
     && Object.is(a.onRowClick, b.onRowClick)
@@ -498,7 +508,8 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   const [sort, setSort] = useState<SortOption>(loadSort);
   const [tab, setTab] = useState<ListTab>(loadTab);
 
-  const mutations = useConversationMutations(selectedConversation, onSelectConversation);
+  const [pendingFocus, setPendingFocus] = useState<string | null>(null);
+  const mutations = useConversationMutations(selectedConversation, onSelectConversation, setPendingFocus);
   const queryClient = useQueryClient();
 
   const { data: conversations = [], isLoading } = useQuery({
@@ -515,14 +526,17 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
     staleTime: 60000,
   });
 
-  // Refresh the list the instant a conversation is created (server emits a
-  // `conversation.created` domain event that bumps this revision), instead of
-  // waiting up to 10s for the next poll tick.
+  // Refresh the list shortly after a conversation is created (the server's
+  // `conversation.created` event bumps this revision). PAN-6485: debounced
+  // 750 ms so a burst of lane launches costs one refetch; creators in this tab
+  // also invalidate directly after their own POST.
   const conversationsListRevision = useDashboardStore((s) => s.conversationsListRevision);
   useEffect(() => {
-    if (conversationsListRevision > 0) {
+    if (conversationsListRevision <= 0) return;
+    const timer = setTimeout(() => {
       void queryClient.invalidateQueries({ queryKey: ['conversations'] });
-    }
+    }, CONVERSATION_CREATED_INVALIDATE_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
   }, [conversationsListRevision, queryClient]);
 
   const handleSortChange = useCallback((e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -616,6 +630,26 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
       return next;
     });
   }, []);
+
+  // Reveal the target's section, including a nested parent after bulk detach.
+  const focusSection = pendingFocus ? sections.find(({ id, nodes }) => shownSections.includes(id)
+    && nodes.some(({ conv, descendants }) => conv.name === pendingFocus
+      || descendants.some((child) => child.conv.name === pendingFocus)))?.id : undefined;
+  const focusSectionToExpand = focusSection && COLLAPSIBLE_SECTIONS.has(focusSection)
+    && !expandedSections.has(focusSection) ? focusSection : null;
+  useEffect(() => {
+    if (!focusSectionToExpand) return;
+    const active = document.activeElement;
+    if (active && active !== document.body
+      && active.closest('[data-conversation-name]')?.getAttribute('data-conversation-name') !== pendingFocus) {
+      setPendingFocus(null); return;
+    }
+    setExpandedSections(previous => {
+      const next = new Set(previous).add(focusSectionToExpand);
+      writeExpandedSections(next);
+      return next;
+    });
+  }, [focusSectionToExpand, pendingFocus]);
 
   // PAN-4639 WI-9 (D11): Cmd/Ctrl+Z undoes the last triage change while the
   // list has focus, unless the user is typing (rename input, etc.).
@@ -739,30 +773,111 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
     return sectionNodes(id).map((node) => node.conv.name);
   });
 
-  const renderItem = (node: ConversationTreeNode<Conversation>, id: ConversationSectionId, withMark: boolean) => {
+  // PAN-6485: a top-level row and each of its visible children/lanes become
+  // separate flat rows, so the virtual list mounts only the lanes in view.
+  const appendNodeRows = (
+    rendered: ConversationFlatRow[],
+    node: ConversationTreeNode<Conversation>,
+    id: ConversationSectionId,
+    withMark: boolean,
+  ) => {
     const mark = withMark && groupByProject ? groupByProject(node.conv) : undefined;
-    return (
+    const hasDescendants = node.descendants.length > 0;
+    const collapsed = hasDescendants && isGroupCollapsed(node);
+    const latestId = preferredSuccessorId(node);
+    const labels = new Map([node, ...node.descendants].map(({ conv }) => [conv.id, conv.title ?? conv.name]));
+    const itemFor = (row: ConversationTreeNode<Conversation>) => (
       <ConversationListItem
-        key={node.conv.id}
-        node={node}
+        node={row}
+        parentLabel={labels.get(row.conv.parentConversationId ?? -1)}
+        latest={row.conv.id === latestId}
         section={id}
-        collapsed={node.descendants.length > 0 && isGroupCollapsed(node)}
-        selectedConversation={selectedConversation}
+        collapsed={row === node && collapsed}
+        hasDescendants={row === node && hasDescendants}
+        summaryText={row === node && hasDescendants ? groupSummaryText(node) : ''}
+        isSelected={selectedConversation === row.conv.name}
         onSelectConversation={onSelectConversation}
         onRowClick={handleRowClick}
-        isMultiSelected={selected.has(node.conv.name)}
+        isMultiSelected={row === node && selected.has(node.conv.name)}
         onToggleGroup={toggleGroup}
         mutations={mutations}
         registeredProjects={registeredProjects}
-        markProjectKey={mark?.key}
-        markName={mark?.label}
-        paneSlot={paneSlots?.get(node.conv.name)}
+        markProjectKey={row === node ? mark?.key : undefined}
+        markName={row === node ? mark?.label : undefined}
+        paneSlot={row === node ? paneSlots?.get(node.conv.name) : undefined}
         onOpenBeside={onOpenBeside}
         onOpenInProject={onOpenInProject}
-        dragDeckKey={deckKeyOf?.(node.conv)}
+        dragDeckKey={row === node ? deckKeyOf?.(node.conv) : undefined}
       />
     );
+    rendered.push({ key: `conv-${node.conv.id}`, conversationName: node.conv.name, estimate: hasDescendants ? 78 : 56, node: itemFor(node) });
+    if (!hasDescendants) return;
+    const visibleChildren = collapsed
+      ? node.descendants.filter((child) => child.conv.name === selectedConversation)
+      : node.descendants;
+    for (const child of visibleChildren) {
+      rendered.push({ key: `conv-${child.conv.id}`, conversationName: child.conv.name, estimate: child.conv.laneKey ? 32 : 66, node: itemFor(child) });
+    }
   };
+
+  // PAN-6446: section headers, project groups and rows flatten into one
+  // virtualized list (estimates: headers 28 px, conversation rows 56 px).
+  const conversationRows: ConversationFlatRow[] = shownSections.flatMap((id) => {
+    const nodes = sectionsById.get(id)?.nodes ?? [];
+    const rendered: ConversationFlatRow[] = [];
+
+    if (id === 'needsYou' && nodes.length > 0) {
+      rendered.push({ key: 'section-header-needsYou', estimate: 28, node: (
+        <div
+          className={`${styles.convSectionHeader} text-state-needs-you`}
+          role="heading"
+          aria-level={3}
+          data-section="needsYou"
+        >
+          {SECTION_LABELS.needsYou}
+          <span className={styles.convSectionCount}> · {nodes.length}</span>
+        </div>
+      ) });
+    }
+
+    if (id === 'inbox' && showInboxClear) {
+      rendered.push({ key: 'section-inbox-clear', estimate: 28, node: (
+        <div className={styles.conversationEmpty} data-section="inbox">
+          Inbox clear
+        </div>
+      ) });
+    }
+
+    if (COLLAPSIBLE_SECTIONS.has(id) && nodes.length > 0) {
+      const expanded = expandedSections.has(id);
+      rendered.push({ key: `section-header-${id}`, estimate: 28, node: (
+        <button
+          type="button"
+          className={styles.convSectionHeader}
+          aria-expanded={expanded}
+          data-section={id}
+          onClick={() => toggleSection(id)}
+        >
+          {`${expanded ? '▾' : '▸'} ${SECTION_LABELS[id]}`}
+          <span className={styles.convSectionCount}> · {nodes.length}</span>
+        </button>
+      ) });
+      if (!expanded) return rendered;
+    }
+
+    if (id === 'inbox' && inboxGroups) {
+      for (const group of inboxGroups) {
+        rendered.push({ key: `project-group-${group.key}`, estimate: 28, node: (
+          <ProjectGroupHeader projectKey={group.key} label={group.label} working={group.working} onOpenProject={onOpenProject} />
+        ) });
+        for (const node of group.nodes) appendNodeRows(rendered, node, id, false);
+      }
+      return rendered;
+    }
+
+    for (const node of nodes) appendNodeRows(rendered, node, id, true);
+    return rendered;
+  });
 
   return (
     <div className={styles.conversationListWrapper} onKeyDown={handleKeyDown}>
@@ -840,68 +955,8 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
             : 'No conversations yet'}
         </div>
       ) : (
-        <div className={styles.conversationList}>
-          <AnimatePresence initial={false}>
-            {shownSections.flatMap((id) => {
-              const nodes = sectionsById.get(id)?.nodes ?? [];
-              const rendered: React.ReactNode[] = [];
-
-              if (id === 'needsYou' && nodes.length > 0) {
-                rendered.push(
-                  <div
-                    key="section-header-needsYou"
-                    className={`${styles.convSectionHeader} text-state-needs-you`}
-                    role="heading"
-                    aria-level={3}
-                    data-section="needsYou"
-                  >
-                    {SECTION_LABELS.needsYou}
-                    <span className={styles.convSectionCount}> · {nodes.length}</span>
-                  </div>,
-                );
-              }
-
-              if (id === 'inbox' && showInboxClear) {
-                rendered.push(
-                  <div key="section-inbox-clear" className={styles.conversationEmpty} data-section="inbox">
-                    Inbox clear
-                  </div>,
-                );
-              }
-
-              if (COLLAPSIBLE_SECTIONS.has(id) && nodes.length > 0) {
-                const expanded = expandedSections.has(id);
-                rendered.push(
-                  <button
-                    key={`section-header-${id}`}
-                    type="button"
-                    className={styles.convSectionHeader}
-                    aria-expanded={expanded}
-                    data-section={id}
-                    onClick={() => toggleSection(id)}
-                  >
-                    {`${expanded ? '▾' : '▸'} ${SECTION_LABELS[id]}`}
-                    <span className={styles.convSectionCount}> · {nodes.length}</span>
-                  </button>,
-                );
-                if (!expanded) return rendered;
-              }
-
-              if (id === 'inbox' && inboxGroups) {
-                for (const group of inboxGroups) {
-                  rendered.push(
-                    <ProjectGroupHeader key={`project-group-${group.key}`} projectKey={group.key} label={group.label} working={group.working} onOpenProject={onOpenProject} />,
-                  );
-                  for (const node of group.nodes) rendered.push(renderItem(node, id, false));
-                }
-                return rendered;
-              }
-
-              for (const node of nodes) rendered.push(renderItem(node, id, true));
-              return rendered;
-            })}
-          </AnimatePresence>
-        </div>
+        <VirtualConversationRows className={styles.conversationList} rows={conversationRows}
+          pendingFocus={focusSectionToExpand ? null : pendingFocus} onFocusHandled={() => setPendingFocus(null)} />
       )}
       <HiddenMachinesFooter />
 

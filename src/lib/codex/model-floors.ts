@@ -18,8 +18,9 @@
  * ChatGPT login answers 400, 0.159.0 succeeds. gpt-6.1-terra (PAN-4633,
  * measured 2026-10-26): 0.158.0 with a ChatGPT login answers 400
  * model_not_found, 0.159.0 succeeds. gpt-6.2-astra and gpt-6.2-sol (PAN-5522,
- * 2026-11-18): 0.170.0 is the version verified to list both. API-key auth
- * has no floor.
+ * 2026-11-18): 0.170.0 is the version verified to list both. gpt-6.3-astra
+ * (PAN-6432, measured 2026-12-11): `codex debug models` on 0.175.0, 0.176.0,
+ * 0.176.1 and 0.177.0 does not list it; 0.177.1 does. API-key auth has no floor.
  */
 export const CODEX_MODEL_MINIMUM_VERSIONS: Readonly<Record<string, string>> = {
   'gpt-6-sol': '0.156.1',
@@ -28,6 +29,7 @@ export const CODEX_MODEL_MINIMUM_VERSIONS: Readonly<Record<string, string>> = {
   'gpt-6.1-terra': '0.159.0',
   'gpt-6.2-astra': '0.170.0',
   'gpt-6.2-sol': '0.170.0',
+  'gpt-6.3-astra': '0.177.1',
 };
 
 /** Copyable Codex CLI install/upgrade command; Overdeck never runs it. */

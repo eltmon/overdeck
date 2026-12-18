@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 import type { ApiSettingsConfig } from '../settings-api.js';
 
 const mockLoadConfig = vi.fn();
@@ -591,6 +592,22 @@ describe('saveSettingsApi', () => {
 
     mockLoadConfig.mockReturnValue(baseConfig({ providerHarnesses: { openai: 'ohmypi' } }));
     expect(loadSettingsApi().models.provider_harnesses?.openai).toBe('ohmypi');
+  });
+
+  it('keeps models.providers.google.antigravity_auth on a Settings save (PAN-6434 D14)', async () => {
+    mockLoadConfig.mockReturnValue(baseConfig({
+      enabledProviders: new Set(['anthropic', 'google']),
+      antigravityAuth: 'google-sign-in',
+    }));
+    const { loadSettingsApi, saveSettingsApi } = await import('../settings-api.js');
+    const settings = loadSettingsApi();
+
+    await saveSettingsApi(settings);
+
+    const written = parseYaml(String(mockWriteFile.mock.calls[0]?.[1])) as {
+      models: { providers: { google: unknown } };
+    };
+    expect(written.models.providers.google).toEqual({ enabled: true, antigravity_auth: 'google-sign-in' });
   });
 
   it('removes provider harness overrides when saved as empty or absent', async () => {

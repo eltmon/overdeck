@@ -26,9 +26,10 @@ describe('PLAN_USAGE_PROVIDER_TABLE', () => {
     for (const row of ask) expect(row.launchedByOverdeck).toBe(false);
   });
 
-  it('reads nothing local for Antigravity and hides its access row', () => {
-    expect(providerInfo('antigravity').localRead).toBe(false);
-    expect(providerInfo('antigravity').reads).toBeNull();
+  it('runs agy for Antigravity without asking (PAN-6434 D9)', () => {
+    expect(providerInfo('antigravity').localRead).toBe(true);
+    expect(providerInfo('antigravity').reads).toBe('Runs agy login --status and agy usage');
+    expect(providerInfo('antigravity').defaultAccess).toBe('allowed');
   });
 
   it('keeps the S1 provider facts in the derived PLAN_USAGE_PROVIDERS', () => {

@@ -58,5 +58,29 @@
     "name": "Wiki and viewer (PAN-6387 set)",
     "status": "complete",
     "updatedAt": "2026-12-11T03:54:54.106Z"
+  },
+  {
+    "id": "2026-12-12-performance-overhaul-and-antigravity-sign-in",
+    "name": "Performance overhaul and Antigravity sign-in",
+    "status": "complete",
+    "updatedAt": "2026-12-12T22:45:32.440Z"
+  },
+  {
+    "id": "2026-12-12-performance-wave-2-and-follow-ups",
+    "name": "Performance wave 2 and follow-ups",
+    "status": "draft",
+    "updatedAt": "2026-12-12T22:49:39.184Z"
+  },
+  {
+    "id": "2026-12-13-ai-software-factory-verified-delivery-pan-6505",
+    "name": "AI software factory · verified delivery (PAN-6505)",
+    "status": "complete",
+    "updatedAt": "2026-12-18T14:06:52.883Z"
+  },
+  {
+    "id": "2026-12-16-phone-app-reliability",
+    "name": "Phone app reliability",
+    "status": "ready",
+    "updatedAt": "2026-12-18T14:08:32.562Z"
   }
 ]

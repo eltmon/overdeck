@@ -363,11 +363,16 @@ export function expectedActions(
     ...railExtras.map((action) => [nonIssueId(action.scope, action.key), true] as const),
   ]);
 
+  // PAN-6511: a ready-to-merge Board card pins "Review changes" next to the
+  // registry's own merge/viewPr actions — a raw pinned override, not a
+  // registry entry, so it is not part of `actions`/`groupOrder` above.
+  const pinnedComponents = surface === 'board' && state.derived?.state === 'ready' ? ['review-changes'] : [];
+
   return {
     actions,
     groupOrder,
     sessionExtras: railExtras.map((action) => nonIssueId(action.scope, action.key)),
-    pinnedComponents: [],
+    pinnedComponents,
     dangerLast: groupOrder.at(-1) === 'danger',
   };
 }

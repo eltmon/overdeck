@@ -44,7 +44,9 @@ export type PendingInputKind =
   /** PAN-5070 — a bot connector just paired with this machine. */
   | 'connectorConnected'
   /** PAN-6057 — a plan window at or above usage.warn_percent; nothing waits on it. */
-  | 'planUsageAlert';
+  | 'planUsageAlert'
+  /** PAN-6517 — a hard budget refused a work launch; an operator resumes it. */
+  | 'budgetHold';
 
 /** Short label for a single kind (used in tooltips, joined by comma). */
 export const PENDING_INPUT_KIND_LABEL: Record<string, string> = {
@@ -70,6 +72,7 @@ export const PENDING_INPUT_KIND_LABEL: Record<string, string> = {
   backendRestart: 'Stopped by a restart or shutdown',
   connectorConnected: 'Bot connected',
   planUsageAlert: 'Plan near its usage limit',
+  budgetHold: 'Budget paused',
 };
 
 /** PAN-4371 — replaces "Answer the agent" when Jev read the turn end with confidence. */

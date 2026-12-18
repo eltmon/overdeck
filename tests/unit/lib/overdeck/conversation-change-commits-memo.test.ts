@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { WorkLogEntry } from '@overdeck/contracts';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const isolated = await vi.hoisted(async () => {
   const saved = {
@@ -122,7 +122,7 @@ beforeEach(() => {
 });
 
 describe('listConversationCommits lookups memo (PAN-5812)', () => {
-  it('spawns at most the trailer-log rev-parse on a repeat call with HEAD unchanged (ac1)', async () => {
+  it('spawns nothing on a repeat call with HEAD unchanged (ac1)', async () => {
     const first = await list();
     expect(first.commits.map((c) => [c.sha, c.pushed, c.attribution])).toEqual([
       [localSha, false, 'tool-output'],
@@ -131,8 +131,8 @@ describe('listConversationCommits lookups memo (PAN-5812)', () => {
 
     ledger.reset();
     const second = await list();
-    expect(ledger.count({ programs: ['git'] })).toBeLessThanOrEqual(1);
-    expect(ledger.count()).toBeLessThanOrEqual(1);
+    expect(ledger.count({ programs: ['git'] })).toBe(0);
+    expect(ledger.count()).toBe(0);
     expect(second).toEqual(first);
   });
 
@@ -168,5 +168,103 @@ describe('listConversationCommits lookups memo (PAN-5812)', () => {
     const second = await listLocalShas(repo);
     expect(second.shas.has('not-a-sha')).toBe(false);
     expect(second.shas.size).toBeGreaterThan(0);
+  });
+});
+
+describe('listConversationCommits batching (PAN-6185)', () => {
+  it('reads every tool-output commit\'s files in one diff-tree', async () => {
+    const added = [toolCommit('batch-1.txt', 'batch one'), toolCommit('batch-2.txt', 'batch two'), toolCommit('batch-3.txt', 'batch three')];
+    ledger.reset();
+    const result = await list();
+    // Cold, six tool-output candidates (one, two, the ac2 test's three, and the three above):
+    //   1 status (readRepoState)        + 1 log (trailer log at the explicit head)
+    // + 6 × (rev-parse + merge-base)    (reachability from head)
+    // + 6 show                          (commit summaries)
+    // + 1 diff-tree --stdin             (all six commits' files)
+    // + 1 rev-list @{u}..head           (local shas)
+    // = 22. Reading files one commit at a time would have cost 6 diff-tree, 27 in all.
+    expect(workLog).toHaveLength(6);
+    expect(ledger.count({ programs: ['git'] })).toBe(22);
+    for (const [i, sha] of added.entries()) {
+      expect(result.commits.find((c) => c.sha === sha)?.files).toEqual([
+        { path: `batch-${i + 1}.txt`, status: 'A', additions: 1, deletions: 0 },
+      ]);
+    }
+  });
+
+  it('listLocalShas with an explicit head reads no repo state', async () => {
+    const { head } = await readRepoState(repo);
+    const expected = await listLocalShas(repo);
+    resetAll();
+    ledger.reset();
+    const withHead = await listLocalShas(repo, head);
+    // Only the local-shas read itself: rev-list @{u}..<head>. No git status.
+    expect(ledger.count({ programs: ['git'] })).toBe(1);
+    expect(withHead).toEqual(expected);
+  });
+});
+
+describe('listLocalShas remote state (PAN-6483)', () => {
+  let n = 0;
+
+  function freshRepo(): string {
+    const dir = join(root, `remote-state-${++n}`);
+    git(['init', '--quiet', '-b', 'main', dir], root);
+    git(['commit', '--quiet', '--allow-empty', '-m', 'base'], dir);
+    return dir;
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('spawns no git process for a repo with no remote (ac1)', async () => {
+    const dir = freshRepo();
+    const head = git(['rev-parse', 'HEAD'], dir);
+    ledger.reset();
+    expect(await listLocalShas(dir, head)).toEqual({ shas: new Set(), hasUpstream: false });
+    expect(ledger.count({ programs: ['git'] })).toBe(0);
+  });
+
+  it('spawns once for an upstream-less branch with a remote, then serves 60 s from the memo (ac2)', async () => {
+    const dir = freshRepo();
+    git(['init', '--quiet', '--bare', join(root, `remote-state-origin-${n}.git`)], root);
+    git(['remote', 'add', 'origin', join(root, `remote-state-origin-${n}.git`)], dir);
+    git(['checkout', '--quiet', '-b', 'lane'], dir);
+    git(['commit', '--quiet', '--allow-empty', '-m', 'lane work'], dir);
+    const head = git(['rev-parse', 'HEAD'], dir);
+
+    ledger.reset();
+    const first = await listLocalShas(dir, head);
+    expect(ledger.count({ programs: ['git'] })).toBe(1);
+    expect(first.hasUpstream).toBe(true);
+    expect(first.shas.has(head)).toBe(true);
+
+    vi.advanceTimersByTime(59_000);
+    ledger.reset();
+    expect(await listLocalShas(dir, head)).toEqual(first);
+    expect(ledger.count({ programs: ['git'] })).toBe(0);
+  });
+
+  it('reads again inside the window after the branch is pushed, and the pushed commit is no longer local (ac3)', async () => {
+    const dir = freshRepo();
+    const origin = join(root, `remote-state-origin-${n}.git`);
+    git(['init', '--quiet', '--bare', origin], root);
+    git(['remote', 'add', 'origin', origin], dir);
+    git(['checkout', '--quiet', '-b', 'feature/lane'], dir);
+    git(['commit', '--quiet', '--allow-empty', '-m', 'lane work'], dir);
+    const head = git(['rev-parse', 'HEAD'], dir);
+    expect((await listLocalShas(dir, head)).shas.has(head)).toBe(true);
+
+    git(['push', '--quiet', 'origin', 'feature/lane'], dir);
+    vi.advanceTimersByTime(10_000);
+    ledger.reset();
+    const after = await listLocalShas(dir, head);
+    expect(ledger.count({ programs: ['git'] })).toBe(1);
+    expect(after.shas.has(head)).toBe(false);
   });
 });

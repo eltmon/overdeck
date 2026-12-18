@@ -1,5 +1,6 @@
 /**
- * CostArchiveLive.loadSeen streaming regression (PAN-6090).
+ * CostArchiveLive dedup through the on-disk archive key index (PAN-6437),
+ * and the streaming regression it keeps (PAN-6090).
  *
  * node:fs's readFileSync is mocked to throw on the cost log so a
  * regression back to readFileSync fails loudly instead of silently
@@ -11,11 +12,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-const { throwOnCostLog, costLogAppends } = vi.hoisted(() => {
+const { throwOnCostLog, costLogAppends, afterCostLogAppend } = vi.hoisted(() => {
   // Shared across vi.resetModules() re-imports: every appendFileSync on the cost log lands here.
   const costLogAppends: string[] = [];
+  // PAN-6461: a test can act right after a real cost-log append (runs once, then clears).
+  const afterCostLogAppend: { fn: (() => void) | null } = { fn: null };
   return {
     costLogAppends,
+    afterCostLogAppend,
     throwOnCostLog: (actual: typeof import('node:fs')) => ({
       ...actual,
       readFileSync: vi.fn((p: unknown, ...rest: unknown[]) => {
@@ -23,8 +27,15 @@ const { throwOnCostLog, costLogAppends } = vi.hoisted(() => {
         return (actual.readFileSync as (...a: unknown[]) => unknown)(p, ...rest);
       }),
       appendFileSync: vi.fn((p: unknown, data: unknown, ...rest: unknown[]) => {
-        if (/[\\/]costs[\\/]events\.jsonl$/.test(String(p))) costLogAppends.push(String(data));
-        return (actual.appendFileSync as (...a: unknown[]) => unknown)(p, data, ...rest);
+        const costLog = /[\\/]costs[\\/]events\.jsonl$/.test(String(p));
+        if (costLog) costLogAppends.push(String(data));
+        const result = (actual.appendFileSync as (...a: unknown[]) => unknown)(p, data, ...rest);
+        const after = costLog ? afterCostLogAppend.fn : null;
+        if (after) {
+          afterCostLogAppend.fn = null;
+          after();
+        }
+        return result;
       }),
     }),
   };
@@ -50,7 +61,7 @@ function makeRequestEvent(requestId: string) {
   };
 }
 
-describe('CostArchiveLive.loadSeen (PAN-6090)', () => {
+describe('CostArchiveLive archive key index (PAN-6090, PAN-6437)', () => {
   let originalOverdeckHome: string | undefined;
   let home: string;
 
@@ -61,6 +72,7 @@ describe('CostArchiveLive.loadSeen (PAN-6090)', () => {
     mkdirSync(join(home, 'costs'), { recursive: true });
     vi.resetModules();
     costLogAppends.length = 0;
+    afterCostLogAppend.fn = null;
   });
 
   afterEach(() => {
@@ -106,7 +118,7 @@ describe('CostArchiveLive.loadSeen (PAN-6090)', () => {
     expect(realFs.readFileSync(logPath(), 'utf8')).toBe(initial);
   });
 
-  it('appends exactly one new line whose requestId is req-3', async () => {
+  it('terminates an unterminated last line before appending req-3 (PAN-6461)', async () => {
     const req1 = makeRequestEvent('req-1');
     const req2 = makeRequestEvent('req-2');
     const initial = `${JSON.stringify(req1)}\n${JSON.stringify(req2)}`; // unterminated trailing line
@@ -115,17 +127,28 @@ describe('CostArchiveLive.loadSeen (PAN-6090)', () => {
     const req3 = makeRequestEvent('req-3');
     await appendViaArchive(req3);
 
-    // append() never repairs an unterminated last line (out of scope for this
-    // item, PAN-6090 hazard), so the bytes it writes land directly after the
-    // existing unterminated req-2 line. Assert on what append appended rather
-    // than re-splitting the whole file on '\n'.
     const realFs = await vi.importActual<typeof import('node:fs')>('node:fs');
     const content = realFs.readFileSync(logPath(), 'utf8');
-    expect(content.startsWith(initial)).toBe(true);
-    const added = content.slice(initial.length);
-    expect(added.endsWith('\n')).toBe(true);
-    expect(added.slice(0, -1)).not.toContain('\n'); // exactly one line added
-    expect((JSON.parse(added) as { requestId: string }).requestId).toBe('req-3');
+    expect(content).toBe(`${initial}\n${JSON.stringify(req3)}\n`);
+    const ids = content.split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { requestId: string }).requestId);
+    expect(ids).toEqual(['req-1', 'req-2', 'req-3']);
+  });
+
+  it('an event appended after an unterminated line stays parseable and deduped after reopen (PAN-6461)', async () => {
+    const req1 = makeRequestEvent('req-1');
+    const req2 = makeRequestEvent('req-2');
+    writeFileSync(logPath(), `${JSON.stringify(req1)}\n${JSON.stringify(req2)}`);
+    const req3 = makeRequestEvent('req-3');
+
+    await appendViaArchive(req3);
+    vi.resetModules();
+    await appendViaArchive(req3);
+
+    const realFs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    const ids = realFs.readFileSync(logPath(), 'utf8').split('\n').filter(Boolean)
+      .map((l) => (JSON.parse(l) as { requestId: string }).requestId);
+    expect(ids).toEqual(['req-1', 'req-2', 'req-3']);
+    expect(costLogAppends).toHaveLength(1);
   });
 
   async function appendManyViaArchive(events: ReadonlyArray<ReturnType<typeof makeRequestEvent>>) {
@@ -174,5 +197,60 @@ describe('CostArchiveLive.loadSeen (PAN-6090)', () => {
     expect(lines).toHaveLength(1);
     expect((JSON.parse(lines[0]!) as { requestId: string }).requestId).toBe('req-new');
     expect(costLogAppends).toHaveLength(1);
+  });
+
+  function requestLines(content: string, requestId: string): number {
+    return content.split('\n').filter(Boolean).filter((line) => (JSON.parse(line) as { requestId: string }).requestId === requestId).length;
+  }
+
+  it('a second process-level layer instance dedups against keys a first instance appended (PAN-6437)', async () => {
+    await appendViaArchive(makeRequestEvent('req-shared'));
+    vi.resetModules();
+
+    await appendViaArchive(makeRequestEvent('req-shared'));
+
+    expect(requestLines(await readLog(), 'req-shared')).toBe(1);
+    expect(costLogAppends).toHaveLength(1);
+  });
+
+  it('an event appended by an outside writer between appends is still deduped (PAN-6437)', async () => {
+    await appendViaArchive(makeRequestEvent('req-a'));
+    const realFs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    realFs.appendFileSync(logPath(), `${JSON.stringify(makeRequestEvent('req-b'))}\n`);
+
+    await appendViaArchive(makeRequestEvent('req-b'));
+
+    const content = await readLog();
+    expect(requestLines(content, 'req-a')).toBe(1);
+    expect(requestLines(content, 'req-b')).toBe(1);
+  });
+
+  it('an event is archived again after events.jsonl is deleted between appends (PAN-6437)', async () => {
+    await appendViaArchive(makeRequestEvent('req-a'));
+    rmSync(logPath());
+
+    await appendViaArchive(makeRequestEvent('req-a'));
+
+    expect(requestLines(await readLog(), 'req-a')).toBe(1);
+    expect(costLogAppends).toHaveLength(2);
+  });
+  it('replays the append when the archive is replaced between appendFileSync and recordAppended (PAN-6461)', async () => {
+    const realFs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    writeFileSync(logPath(), '');
+    afterCostLogAppend.fn = () => {
+      const replacement = `${logPath()}.new`;
+      realFs.writeFileSync(replacement, '');
+      realFs.renameSync(replacement, logPath());
+    };
+
+    await appendViaArchive(makeRequestEvent('req-replay'));
+
+    const lines = realFs.readFileSync(logPath(), 'utf8').split('\n').filter(Boolean);
+    expect(lines.map((l) => (JSON.parse(l) as { requestId: string }).requestId)).toEqual(['req-replay']);
+    expect(costLogAppends).toHaveLength(2);
+
+    await appendViaArchive(makeRequestEvent('req-replay'));
+    expect(costLogAppends).toHaveLength(2);
+    expect(realFs.readFileSync(logPath(), 'utf8').split('\n').filter(Boolean)).toHaveLength(1);
   });
 });

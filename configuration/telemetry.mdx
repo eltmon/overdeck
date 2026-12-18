@@ -149,6 +149,12 @@ mechanically checked event and property list is in
 created and the daily instance heartbeat is skipped for them. The vault talks only to the
 backend you configured with `pan vault setup`.
 
+`pan --version`, `pan -V` and the help invocations (`pan --help`, `pan -h`, `pan help`) send
+nothing and load no telemetry code.
+
+Other commands hand their events to a background process when they exit, so the command
+returns without waiting for the network.
+
 ## What is never sent
 
 - Source code or file contents

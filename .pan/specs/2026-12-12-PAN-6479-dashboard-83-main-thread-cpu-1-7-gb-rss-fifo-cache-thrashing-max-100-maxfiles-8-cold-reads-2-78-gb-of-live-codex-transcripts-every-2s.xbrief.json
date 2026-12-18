@@ -1,0 +1,521 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T23:04:20Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6479: Dashboard 83% main-thread CPU & 1.7 GB RSS: FIFO cache thrashing (max=100 / maxFiles=8) cold-reads 2.78 GB of live Codex transcripts every 2s",
+    "updated": "2026-12-12T23:16:49.208Z"
+  },
+  "plan": {
+    "id": "pan-6479",
+    "title": "Dashboard 83% main-thread CPU & 1.7 GB RSS: FIFO cache thrashing (max=100 / maxFiles=8) cold-reads 2.78 GB of live Codex transcripts every 2s",
+    "status": "running",
+    "uid": "18744591-aa9b-42da-8dc7-2bf5f25b3e54",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-12T23:04:20Z",
+    "updated": "2026-12-12T23:16:49.208Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6479",
+        "label": "PAN-6479",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6479/.pan/drafts/pan-6479.md",
+        "label": "PRD draft (.pan/drafts/pan-6479.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard-server",
+      "codex",
+      "conversation-list",
+      "cache"
+    ],
+    "narratives": {
+      "Problem": "List enrichment (every 2 s) calls summarizeConversationActivity for every live Codex conversation. Its cache is a 100-entry FIFO that holds full messages arrays, so at 101+ live conversations every lookup misses; each miss runs the chat-panel Codex parser, whose incremental reader keeps only 8 files and cold-reads up to 64 MiB per rollout, scrubbing and JSON.parsing every line on the main thread. Measured: 64-83% main-thread CPU, 19% GC, 1.67 GB RSS, 324 ms /api/health.",
+      "Proposal": "Follow the PRD (.pan/drafts/pan-6479.md, revision 2): (1) add a stateless Codex tail-activity reader parseCodexConversationActivity (512 KiB window, one widen to 4 MiB, scrub+parse each complete line, scalars only); (2) replace ConversationActivitySummary.messages with lastMessageId + messageCount; (3) make activitySummaryCache a 512-entry true LRU of scalar facts and materialize recency guards at Date.now() on every call; (4) route codex-rollout-jsonl to a new codex-tail activity source and delete toolsInWorkLog; (5) make the incremental reader's maxFiles configurable with default 32; (6) document all of it plus a changelog fragment.",
+      "NonGoals": "- No change to src/lib/overdeck/conversation-list.ts or any other non-test file under src/lib/.\n- No caching or change for readCodexLastTurn (src/lib/conversations/codex-thread-status.ts) provider-error reads (PRD D12).\n- No runtime-state (rt) fast path for Codex working status.\n- No change to the chat-panel Codex parser output (parseCodexConversationMessages / createCodexConversationAccumulator), its ids, or its 64 MiB tail read.\n- No change to the snapshot cache MAX_SNAPSHOTS = 8 in shared-transcript-parser.ts or to the 32 Mi-character reader budget.\n- No incremental (stateful) tail reader for Codex activity: each cache miss re-reads the bounded window.\n- No change to ACP or Claude activity semantics beyond hit-time re-application of the existing recency guards.\n- No edit to changelog.mdx and no allowlist/file-size cap raise."
+    },
+    "autoDecisions": [
+      {
+        "summary": "activitySummaryCache capacity is 512.",
+        "rationale": "The issue requires >= 512; it matches MAX_ENTRIES = 512 in src/lib/pending-inputs-cache.ts (PAN-6440) and costs about 100 KB at full capacity."
+      },
+      {
+        "summary": "Codex list activity uses a bounded tail reader instead of a runtime-state fast path.",
+        "rationale": "The issue offers either; Codex has no hooks that update rt mid-turn, so the rollout stays the source of truth, and conversation-list.ts can stay unchanged."
+      },
+      {
+        "summary": "The tail reader scrubs and JSON.parses every complete line in its window; no 256 KiB oversized-line skip path.",
+        "rationale": "Lines inside a <= 4 MiB window are below the full parser's 8 MiB parse limit, so this gives per-line parity, and a skip path would hide image-bearing user messages (PRD D6)."
+      },
+      {
+        "summary": "Incremental transcript reader default maxFiles is 32 and configurable.",
+        "rationale": "The 32 Mi-character budget already bounds memory; 32 keeps more open chat panels warm (PRD D10)."
+      },
+      {
+        "summary": "Small, listed behaviour differences from the full-parser activity path are accepted (PRD D7 a-e).",
+        "rationale": "Each one is more correct (cleared pending tools at turn end, empty outputs clear their call) or a window artefact with no user-visible effect; the five existing Codex activity tests pin the common cases."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-12-PAN-6479-dashboard-83-main-thread-cpu-1-7-gb-rss-fifo-cache-thrashing-max-100-maxfiles-8-cold-reads-2-78-gb-of-live-codex-transcripts-every-2s.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "codex-tail-activity-reader",
+        "title": "Add the bounded Codex tail-activity reader parseCodexConversationActivity",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T23:04:20Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6479",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "codex-activity-routing"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/codex-conversation-parser.ts",
+            "src/dashboard/server/services/__tests__/codex-conversation-parser.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/codex-conversation-parser.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "codex-conversation-parser.test.ts passes including the new 'parseCodexConversationActivity (PAN-6479)' describe block",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 1 (revision 2 + critique response). In codex-conversation-parser.ts add the node:fs constants and node:fs/promises open/FileHandle imports, add scrubImageDataUrls to the tool-result-bounds import, and after parseCodexConversationMessages add exported CODEX_ACTIVITY_TAIL_BYTES (512 KiB), CODEX_ACTIVITY_MAX_TAIL_BYTES (4 MiB), interface CodexActivitySnapshot (with inconclusive), private readCodexRange and scanCodexActivityWindow, exported readCodexActivityTail(handle: Pick<FileHandle,'read'>, size, mtimeMs) and exported parseCodexConversationActivity exactly as the PRD snippets show. Reads start one probe byte before the window; the widen reads only the preceding 3.5 MiB and concatenates it with the first buffer; every kept line is scrubbed and JSON.parsed; inconclusive is true only when the 4 MiB window has zero recognized records and does not reach byte 0. Add the nine PRD test cases."
+        },
+        "items": [
+          {
+            "id": "codex-tail-activity-reader.ac1",
+            "title": "Given a ~4 MiB rollout whose head holds padding and a 1 MiB image user_message, when parseCodexConversationActivity runs, then it returns lastMessageId codex-agent-@<offset of the final agent_message>, lastTurnCompletedAt equal to the final task_complete timestamp and currentTool null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-tail-activity-reader.ac2",
+            "title": "Given an image-bearing user_message after task_complete, either ~300 KiB inside the window or ~1 MiB as the final line, when the reader runs, then it returns lastMessageRole 'user' and lastTurnCompletedAt undefined.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-tail-activity-reader.ac3",
+            "title": "Given an 8 MiB rollout read through readCodexActivityTail with a byte-counting read wrapper, then the total bytes read equals 512 KiB + 1 when the last 512 KiB holds an agent_message, and equals 4 MiB + 1 when it widens to find an agent_message 1 MiB from the end.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-tail-activity-reader.ac4",
+            "title": "Given an agent_message line that starts exactly at size - CODEX_ACTIVITY_TAIL_BYTES, when the reader runs, then it returns lastMessageId 'codex-agent-@' + (size - CODEX_ACTIVITY_TAIL_BYTES).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-tail-activity-reader.ac5",
+            "title": "Given agent_message and task_complete followed by more than 4 MiB of token_count lines, when the reader runs, then it returns inconclusive true; given function_call then turn_aborted it returns currentTool null; given a 0-byte file it returns messageCount 0 and inconclusive false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "activity-summary-scalar-fields",
+        "title": "Replace ConversationActivitySummary.messages with lastMessageId and messageCount",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T23:04:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6479",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation/types.ts",
+            "src/dashboard/server/services/conversation/activity-summary.ts",
+            "src/dashboard/server/sharing/submit-queue.ts",
+            "src/dashboard/server/services/conversation/__tests__/activity-summary-acp.test.ts",
+            "src/dashboard/server/services/conversation/__tests__/activity-summary-turn-ended.test.ts",
+            "src/lib/overdeck/__tests__/conversation-list-codex-provider-error.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/conversation/__tests__/activity-summary-acp.test.ts src/dashboard/server/services/conversation/__tests__/activity-summary-turn-ended.test.ts src/lib/overdeck/__tests__/conversation-list-codex-provider-error.test.ts src/dashboard/server/services/__tests__/conversation-service.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "typecheck exits 0 (no remaining reader of summary.messages)",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2. In types.ts replace messages: ChatMessage[] in ConversationActivitySummary with lastMessageId: string | null and messageCount: number (keep the other fields and doc comments). In activity-summary.ts set lastMessageId: lastMsg?.id ?? null and messageCount: <messages>.length in the projected summary (line ~110) and the parsed summary (line ~206). In submit-queue.ts line 241 return { working: summary.isWorking, lastMessageId: summary.lastMessageId }. Update the ACP, turn-ended and conversation-list-codex-provider-error tests exactly as the PRD lists. Do not change the cache in this item."
+        },
+        "items": [
+          {
+            "id": "activity-summary-scalar-fields.ac1",
+            "title": "Given any transcript, when summarizeConversationActivity returns, then the summary has lastMessageId (string or null) and messageCount (number) and 'messages' in summary is false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-summary-scalar-fields.ac2",
+            "title": "When productionSubmitQueueDeps(...).activity() runs on a Claude transcript, then it returns lastMessageId equal to summary.lastMessageId (submit-queue.ts no longer references summary.messages).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-summary-scalar-fields.ac3",
+            "title": "npm run typecheck exits 0 and activity-summary-acp, activity-summary-turn-ended, conversation-list-codex-provider-error and conversation-service tests pass with the PRD's replacement assertions.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "activity-summary-lru-cache",
+        "title": "Make activitySummaryCache a 512-entry true LRU of scalar facts with hit-time recency",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T23:04:20Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6479",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "codex-activity-routing"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/conversation/activity-summary.ts",
+            "src/dashboard/server/services/conversation/__tests__/activity-summary-cache.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/conversation/__tests__/activity-summary-cache.test.ts src/dashboard/server/services/conversation/__tests__/activity-summary-acp.test.ts src/dashboard/server/services/conversation/__tests__/activity-summary-turn-ended.test.ts src/dashboard/server/services/conversation/__tests__/activity-summary-sources.test.ts src/dashboard/server/services/__tests__/conversation-service.test.ts src/dashboard/server/services/__tests__/codex-conversation-parser.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "activity-summary-cache.test.ts passes (LRU promotion, recency on hit, no messages key, size 512)",
+            "existing ACP, turn-ended, sources, conversation-service and codex-conversation-parser tests still pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ],
+          "parallelSafeReason": "It runs after activity-summary-scalar-fields and before codex-activity-routing (blocks edges serialize the shared activity-summary.ts); its only other file is a new test file, so it is safe in its own slot."
+        },
+        "narrative": {
+          "Action": "PRD work item 3. In activity-summary.ts replace the FIFO cache (lines 50-66) with exported ACTIVITY_SUMMARY_CACHE_MAX = 512, CURRENT_TOOL_RECENCY_MS = 30_000, interface CachedActivityEntry (keyMtimeMs, keySize, sourceMtimeMs, projected, lastMessageId, messageCount, streaming, turnEnded, rawIsWorking, trailingWorkTsMs, rawCurrentTool), _resetActivitySummaryCacheForTests, _activitySummaryCacheSizeForTests, materializeActivitySummary and rememberActivity (delete-then-set, evict keys().next() over capacity, return materialized). Cache hit compares keyMtimeMs/keySize with fileStats and returns rememberActivity(cacheKey, cached, Date.now()). Rewrite the projected and parsed branches to build entries exactly as the PRD snippets (rawIsWorking and trailingWorkTsMs both gated on !lastTurnCompletedAt; localCommand check kept; rawCurrentTool computed without the 30 s gate; the toolsInWorkLog loop stays in this item). Keep the existing explanatory comments next to the matching lines. Add activity-summary-cache.test.ts with a mocked ../parser.js and vi.useFakeTimers({ toFake: ['Date'] }) as the PRD describes."
+        },
+        "items": [
+          {
+            "id": "activity-summary-lru-cache.ac1",
+            "title": "Given 512 cached entries f0..f511, when f0 is read again and then f512 is summarized, then a later read of f0 makes no parser call and a read of f1 makes exactly one parser call (true LRU, not FIFO).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-summary-lru-cache.ac2",
+            "title": "Given a cached open turn with pending tool 'Bash' and an unchanged file, when system time moves to mtime+35 s and then mtime+190 s, then the parser is not called again, currentTool becomes null at 35 s, isWorking becomes false at 190 s, and turnEnded stays false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-summary-lru-cache.ac3",
+            "title": "After 600 distinct files are summarized, _activitySummaryCacheSizeForTests() returns 512 and no returned summary has a messages key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-summary-lru-cache.ac4",
+            "title": "Each of the existing ACP stall test, the turn-ended tests, conversation-service.test.ts and the five Codex activity tests in codex-conversation-parser.test.ts passes with no assertion edits in this item.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-activity-routing",
+        "title": "Route Codex list activity to the tail reader through a codex-tail activity source",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T23:04:20Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6479",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation/activity-summary.ts",
+            "src/dashboard/server/services/conversation/__tests__/activity-summary-codex-tail.test.ts",
+            "src/dashboard/server/services/conversation/__tests__/activity-summary-sources.test.ts",
+            "tests/unit/lib/harness-capability-contract.test.ts",
+            "src/dashboard/server/routes/__tests__/agent-conversation-external.test.ts",
+            "src/dashboard/server/routes/__tests__/agent-conversation-subagent.test.ts",
+            "src/dashboard/server/routes/__tests__/agents-conversation.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/conversation/__tests__/activity-summary-codex-tail.test.ts src/dashboard/server/services/conversation/__tests__/activity-summary-sources.test.ts src/dashboard/server/services/conversation/__tests__/activity-summary-cache.test.ts src/dashboard/server/services/__tests__/codex-conversation-parser.test.ts tests/unit/lib/harness-capability-contract.test.ts",
+            "npx vitest run src/dashboard/server/routes/__tests__/agent-conversation-external.test.ts src/dashboard/server/routes/__tests__/agent-conversation-subagent.test.ts src/dashboard/server/routes/__tests__/agents-conversation.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "activity-summary-codex-tail.test.ts passes: 150 activity-reader calls, 0 full-parser calls, cache size 150",
+            "sources, cache, codex-conversation-parser and harness-capability-contract tests pass",
+            "the three route tests pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 4 (revision 2 + critique response). In activity-summary.ts import parseCodexConversationActivity, parseCodexConversationMessages and CodexActivitySnapshot; add the 'codex-tail' ActivitySource variant with parse and fallback; set ACTIVITY_SOURCES['codex-rollout-jsonl'] = { kind: 'codex-tail', parse: parseCodexConversationActivity, fallback: parseCodexConversationMessages }; delete the toolsInWorkLog field from ActivitySource, every table row and the table doc comment; make the parsed branch call activityEntryFromParse(..., false); insert the codex-tail branch from the PRD, which first returns activityEntryFromParse(await source.fallback(sessionFile), fileStats, true) when tail.inconclusive, otherwise builds the entry from the snapshot (openTurn = messageCount === 0 || lastMessageRole === 'user'; rawIsWorking and trailingWorkTsMs gated on !lastTurnCompletedAt; streaming false). Update the sources and harness-capability-contract mocks to export both parseCodexConversationActivity and parseCodexConversationMessages. Run the three route tests; only on the error 'No \"parseCodexConversationActivity\" export is defined on the mock' add parseCodexConversationActivity: vi.fn() to that file's mock factory. Add activity-summary-codex-tail.test.ts with importOriginal-wrapped spies and the three PRD cases."
+        },
+        "items": [
+          {
+            "id": "codex-activity-routing.ac1",
+            "title": "Given 150 distinct unchanged Codex rollouts summarized twice with harness 'codex', then parseCodexConversationActivity is called exactly 150 times, parseCodexConversationMessages 0 times, and the cache holds 150 entries.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-activity-routing.ac2",
+            "title": "Given a cached Codex rollout, when a user_message line is appended, then the next summary calls the activity reader once more and returns isWorking true with a new lastMessageId.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-activity-routing.ac3",
+            "title": "Each of the five existing Codex activity tests in codex-conversation-parser.test.ts (completed turn, unmatched exec_command returns 'Shell', narrated mid-turn working, final message after tools, failed task_complete) passes with no edits to its assertions.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-activity-routing.ac4",
+            "title": "No ActivitySource variant or ACTIVITY_SOURCES row contains a toolsInWorkLog field, and the sources test, harness-capability-contract test and the three route tests each passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-activity-routing.ac5",
+            "title": "Given a fresh rollout of user_message, agent_message, task_complete and then more than 4 MiB of token_count lines, when summarized with harness 'codex', then it returns isWorking false and turnEnded true after exactly one parseCodexConversationMessages call, and an unchanged second call makes no parser call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "incremental-reader-max-files",
+        "title": "Make the incremental transcript reader's maxFiles configurable with default 32",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T23:04:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6479",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/incremental-transcript-reader.ts",
+            "src/dashboard/server/services/__tests__/codex-incremental-parser.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/codex-incremental-parser.test.ts src/dashboard/server/services/__tests__/codex-transcript-memory.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "codex-incremental-parser.test.ts passes including the new 32-file test",
+            "codex-transcript-memory.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 5. Export DEFAULT_INCREMENTAL_READER_MAX_FILES = 32 near the top of incremental-transcript-reader.ts, add readonly maxFiles?: number to IncrementalTranscriptReaderOptions, and replace line 186 const maxFiles = 8 with Math.max(1, options.maxFiles ?? DEFAULT_INCREMENTAL_READER_MAX_FILES). Pass { maxFiles: 8 } in the existing eviction test (codex-incremental-parser.test.ts lines 78-92) and add the 32-file LRU test described in the PRD."
+        },
+        "items": [
+          {
+            "id": "incremental-reader-max-files.ac1",
+            "title": "Given a reader created with default options, when 32 small files are read and file 0 is re-read, then the accumulator factory has been called 32 times (no eviction).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "incremental-reader-max-files.ac2",
+            "title": "When a 33rd file is read after file 0 was touched, then re-reading file 0 creates no new accumulator and re-reading file 1 creates exactly one (LRU eviction preserved).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "incremental-reader-max-files.ac3",
+            "title": "Given createIncrementalTranscriptReader(create, { maxFiles: 8 }), the existing cold-eviction test passes with its 1 + 8 eviction assertion unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the scalar LRU activity cache, Codex tail reader and 32-file reader default",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T23:04:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6479",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/SHARED-SESSIONS.md",
+            "changelog.d/pan-6479.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 6. In docs/DASHBOARD-ARCHITECTURE.md (search 'The reader cache and the main-thread snapshot cache') state the reader cache's 32-file default (DEFAULT_INCREMENTAL_READER_MAX_FILES, maxFiles option) and the snapshot cache's 8 (MAX_SNAPSHOTS), and add the PRD's activity-summary bullet (512-entry LRU ACTIVITY_SUMMARY_CACHE_MAX of scalars, recency re-applied each call, Codex via parseCodexConversationActivity reading 512 KiB / 4 MiB once). In docs/SHARED-SESSIONS.md line 353 name lastMessageId. Create changelog.d/pan-6479.md with the PRD's #### Fixed bullet."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md states that the activity summary keeps a 512-entry LRU named ACTIVITY_SUMMARY_CACHE_MAX holding no messages, that Codex activity comes from parseCodexConversationActivity reading the last 512 KiB (4 MiB once), and that the reader cache defaults to 32 files while the snapshot cache keeps 8.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "docs/SHARED-SESSIONS.md contains the text lastMessageId in its description of the submit queue reading isWorking from summarizeConversationActivity.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-6479.md exists with exactly one #### Fixed heading and one bullet ending in the #6479 issue link, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "activity-summary-scalar-fields",
+        "to": "activity-summary-lru-cache",
+        "type": "blocks"
+      },
+      {
+        "from": "activity-summary-lru-cache",
+        "to": "codex-activity-routing",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-tail-activity-reader",
+        "to": "codex-activity-routing",
+        "type": "blocks"
+      },
+      {
+        "from": "activity-summary-scalar-fields",
+        "to": "codex-activity-routing",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

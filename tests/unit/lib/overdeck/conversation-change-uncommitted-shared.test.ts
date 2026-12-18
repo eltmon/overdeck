@@ -102,10 +102,10 @@ beforeEach(() => {
 });
 
 describe('listUncommittedFiles on the shared repo state (PAN-5812)', () => {
-  it('spawns 5 git calls for the first conversation and 2 for the second (ac1, ac2), equal to fresh results (ac4)', async () => {
+  it('spawns 3 git calls for the first conversation and 2 for the second (ac1, ac2), equal to fresh results (ac4)', async () => {
     const first = await list(mine);
-    expect(ledger.count({ programs: ['git'] })).toBe(5);
-    expect(ledger.count()).toBe(5);
+    expect(ledger.count({ programs: ['git'] })).toBe(3);
+    expect(ledger.count()).toBe(3);
     expect(first.map((f) => f.path)).toEqual(['shared.md']);
 
     ledger.reset();

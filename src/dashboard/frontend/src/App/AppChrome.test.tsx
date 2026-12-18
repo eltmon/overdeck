@@ -3,10 +3,9 @@
  * test pins only what AppChrome itself composes: order, removals, the search
  * box and what the health dot hosts.
  */
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ShutdownSnapshot } from '@overdeck/contracts';
 
 import type { Tab } from '../components/Header';
 
@@ -45,7 +44,12 @@ vi.mock('../components/ShutdownBanner', async (importOriginal) => ({
   ShutdownBanner: marker('mock-shutdown-banner'),
 }));
 vi.mock('../components/ShutdownDialog', () => ({ ShutdownSystemControl: marker('mock-shutdown-control') }));
-vi.mock('../components/DegradedModeBanner', () => ({ DegradedModeBanner: marker('mock-degraded') }));
+// PAN-6445: the health/status leaves own their polls; AppHealthHosts.render-count.test.tsx covers them.
+vi.mock('./AppHealthHosts', () => ({
+  DegradedModeHost: marker('mock-degraded'),
+  MissingTrackerKeysBanner: marker('mock-tracker-banner'),
+  CliproxyDownBanner: marker('mock-cliproxy-banner'),
+}));
 // The system-notices row and banners above the bar are unchanged by this child.
 for (const [path, name] of [
   ['../components/NewBuildBanner', 'NewBuildBanner'],
@@ -66,22 +70,15 @@ const { AppChrome } = await import('./AppChrome');
 const { useDashboardStore } = await import('../lib/store');
 const { PALETTE_SEARCH_PLACEHOLDER, paletteKeycap } = await import('./appChromeLabels');
 
-function renderChrome(overrides: { activeTab?: Tab; onPaletteOpen?: () => void; onGoHome?: () => void } = {}) {
+function renderChrome(overrides: { activeTab?: Tab; onPaletteOpen?: () => void; onGoHome?: () => void; isSessionFeedSidebarOpen?: boolean; onToggleSessionFeedSidebar?: () => void } = {}) {
   return render(
     <AppChrome
       activeTab={overrides.activeTab ?? 'home'}
       selectedProjectKey="overdeck"
-      dashboardLifecycle={{ active: false }}
-      missingKeyTrackers={[]}
-      trackerBannerDismissed={false}
-      showCliproxyBanner={false}
-      isRestartBackendPending={false}
-      isRestartCliproxyPending={false}
+      isSessionFeedSidebarOpen={overrides.isSessionFeedSidebarOpen ?? true}
+      onToggleSessionFeedSidebar={overrides.onToggleSessionFeedSidebar ?? vi.fn()}
       onPaletteOpen={overrides.onPaletteOpen ?? vi.fn()}
       onOpenSettings={vi.fn()}
-      onDismissTrackerBanner={vi.fn()}
-      onRestartBackend={vi.fn()}
-      onRestartCliproxy={vi.fn()}
       onProjectCreated={vi.fn()}
       onGoHome={overrides.onGoHome ?? vi.fn()}
     />,
@@ -151,13 +148,18 @@ describe('AppChrome top bar (PAN-5292)', () => {
     }
   });
 
-  it('has no Activity-feed toggle on any page (PAN-5293 F-D22)', () => {
-    const { unmount } = renderChrome({ activeTab: 'flywheel' });
-    expect(screen.queryByRole('button', { name: 'Toggle activity feed' })).toBeNull();
+  it('shows the Activity feed toggle on every page with pressed state and ] tooltip', () => {
+    const onToggleSessionFeedSidebar = vi.fn();
+    const { unmount } = renderChrome({ activeTab: 'flywheel', onToggleSessionFeedSidebar });
+    const toggle = screen.getByRole('button', { name: 'Toggle activity feed' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toHaveAttribute('title', 'Activity Feed (])');
+    fireEvent.click(toggle);
+    expect(onToggleSessionFeedSidebar).toHaveBeenCalledOnce();
     unmount();
 
-    renderChrome({ activeTab: 'command-deck' });
-    expect(screen.queryByRole('button', { name: 'Toggle activity feed' })).toBeNull();
+    renderChrome({ activeTab: 'command-deck', isSessionFeedSidebarOpen: false });
+    expect(screen.getByRole('button', { name: 'Toggle activity feed' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('opens the palette from the search box, which names what it searches and shows the palette keycap', () => {
@@ -177,24 +179,11 @@ describe('AppChrome top bar (PAN-5292)', () => {
     expect(banner.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('hides the degraded-mode banner once the shutdown is complete (PAN-5342 D-12)', () => {
-    const setShutdown = (phase: ShutdownSnapshot['phase'] | null) => act(() => {
-      useDashboardStore.setState({
-        shutdown: phase === null ? null : {
-          phase, startedAt: '', deadlineAt: '', overdue: false, reboot: false, force: 'never',
-          pending: [], writers: [], stoppedCount: 0, warnings: [],
-        },
-      } as Parameters<typeof useDashboardStore.setState>[0]);
-    });
-    setShutdown(null);
+  it('mounts the degraded-mode host, the new-build banner and the tracker and CLIProxy banners above the bar (PAN-6445)', () => {
     renderChrome();
-    expect(screen.getByTestId('mock-degraded')).toBeInTheDocument();
-
-    setShutdown('draining');
-    expect(screen.getByTestId('mock-degraded')).toBeInTheDocument();
-
-    setShutdown('complete');
-    expect(screen.queryByTestId('mock-degraded')).toBeNull();
+    const order = domOrder('mock-degraded', 'mock-tracker-banner', 'mock-cliproxy-banner', 'topbar');
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
   it('compacts the brand and search box below sm (PAN-5585)', () => {

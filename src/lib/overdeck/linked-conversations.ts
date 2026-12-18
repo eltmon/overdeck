@@ -114,6 +114,16 @@ export function deleteLinkedConversationsFor(environmentId: string): void {
   getOverdeckDatabase().prepare('DELETE FROM linked_conversations WHERE environment_id = ?').run(environmentId);
 }
 
+/** Drop one cached row after its owner archived it (PAN-4918 D-14); the env keeps its list hash. */
+export function deleteLinkedConversation(environmentId: string, name: string): void {
+  const hash = cachedListHash(environmentId);
+  const db = getOverdeckDatabase();
+  db.prepare('DELETE FROM linked_conversations WHERE environment_id = ? AND name = ?').run(environmentId, name);
+  const left = db.prepare('SELECT 1 FROM linked_conversations WHERE environment_id = ? LIMIT 1').get(environmentId);
+  // The last row carried the hash: keep it, so the deletion itself does not look like a new answer.
+  if (!left && hash !== null) emptyAnswerHashes.set(environmentId, hash);
+}
+
 /** The list hash of the last answer cached for `environmentId`, or null when nothing is cached. */
 export function cachedListHash(environmentId: string): string | null {
   const row = getOverdeckDatabase()

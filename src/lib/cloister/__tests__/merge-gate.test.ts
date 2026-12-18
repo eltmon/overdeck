@@ -20,6 +20,9 @@ import type { IssuePullRequestData } from '../../overdeck/pull-requests.js';
 // PAN-4852: the SageOx merge guard reads git and projects.yaml; these tests judge
 // forge facts and the Deft guard only (repo-merge-guards.test.ts covers SageOx).
 vi.mock('../../sageox/merge-guard.js', () => ({ sageoxMergeGuardForIssue: vi.fn(async () => ({ ok: true })) }));
+// PAN-6514: the default acceptance decision reads projects.yaml, git and the receipt
+// store; here it answers as a project without the opt-in does (factory-proof.test.ts covers it).
+vi.mock('../factory-proof-load.js', () => ({ readAcceptanceMergeDecision: vi.fn(async () => ({ mode: 'disabled', ok: true })) }));
 
 const HEAD = 'dddd444400000000000000000000000000000000';
 
@@ -415,5 +418,68 @@ describe('evaluateIssueMergeGate — ci: none member CI waiver (PAN-5637)', () =
     const refused = await evaluateIssueMergeGate('MIN-9', { getFacts: async () => withoutCiNone, ciTestsRequired: () => false });
     expect(refused.ready).toBe(false);
     expect(refused.reason).toContain('no CI checks reported');
+  });
+});
+
+describe('evaluateIssueMergeGate — acceptance evidence decision (PAN-6514)', () => {
+  const base = (issueId: string, overrides: Partial<PrFacts> = {}) => ({
+    getFacts: async () => readyFacts(issueId, overrides),
+    ciTestsRequired: () => false,
+    isDeftPipeline: async () => false,
+    repoGuards: async () => ({ ok: true as const }),
+  });
+  const refusal = `acceptance evidence is unsatisfied at ${HEAD.slice(0, 12)}: item-1/item-1.ac1 missing (no-receipt)`;
+
+  it('an enforce refusal turns an otherwise-ready PR not ready, with the decision attached', async () => {
+    const decision = { mode: 'enforce' as const, ok: false, reason: refusal };
+    const acceptanceEvidence = vi.fn(async () => decision);
+    const result = await evaluateIssueMergeGate('PAN-61', { ...base('PAN-61'), acceptanceEvidence });
+    expect(result).toMatchObject({ ready: false, reason: refusal, acceptance: decision });
+    expect(acceptanceEvidence).toHaveBeenCalledWith('PAN-61', [{ repoKey: null, sha: HEAD }], { strike: false });
+  });
+
+  it('observe attaches the decision and leaves the PR ready', async () => {
+    const decision = { mode: 'observe' as const, ok: true, reason: refusal };
+    const result = await evaluateIssueMergeGate('PAN-62', { ...base('PAN-62'), acceptanceEvidence: async () => decision });
+    expect(result.ready).toBe(true);
+    expect(result.reason).toBeUndefined();
+    expect(result.acceptance).toEqual(decision);
+  });
+
+  it('disabled returns exactly the result without the dep', async () => {
+    const withDep = await evaluateIssueMergeGate('PAN-63', {
+      ...base('PAN-63'),
+      acceptanceEvidence: async () => ({ mode: 'disabled' as const, ok: true }),
+    });
+    // Without the dep the default decision runs (mocked above as a project with no verification.acceptance).
+    const without = await evaluateIssueMergeGate('PAN-63', base('PAN-63'));
+    expect(withDep).toEqual(without);
+    expect(withDep).not.toHaveProperty('acceptance');
+    expect(withDep.ready).toBe(true);
+  });
+
+  it('a strike merge asks for the strike worktree', async () => {
+    const acceptanceEvidence = vi.fn(async () => ({ mode: 'disabled' as const, ok: true }));
+    await evaluateIssueMergeGate(
+      'PAN-64',
+      { ...base('PAN-64', { headBranch: 'strike/pan-64' }), acceptanceEvidence },
+      { preferBranch: 'strike/pan-64', requireApprovalAtHead: false },
+    );
+    expect(acceptanceEvidence).toHaveBeenCalledWith('PAN-64', [{ repoKey: null, sha: HEAD }], { strike: true });
+  });
+
+  it('a not-ready PR or a repo-guard refusal keeps its reason and never asks for evidence', async () => {
+    const acceptanceEvidence = vi.fn(async () => ({ mode: 'enforce' as const, ok: false, reason: refusal }));
+    const red = await evaluateIssueMergeGate('PAN-65', { ...base('PAN-65', { checks: 'red' }), acceptanceEvidence });
+    expect(red.ready).toBe(false);
+    expect(red.reason).not.toBe(refusal);
+    expect(red).not.toHaveProperty('acceptance');
+    const guarded = await evaluateIssueMergeGate('PAN-66', {
+      ...base('PAN-66'),
+      repoGuards: async () => ({ ok: false as const, reason: 'SageOx guard refused' }),
+      acceptanceEvidence,
+    });
+    expect(guarded).toMatchObject({ ready: false, reason: 'SageOx guard refused' });
+    expect(acceptanceEvidence).not.toHaveBeenCalled();
   });
 });

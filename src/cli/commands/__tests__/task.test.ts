@@ -279,6 +279,72 @@ describe('pan task CLI', () => {
   });
 });
 
+describe('pan task cancel guard for workflow stages (PAN-6516)', () => {
+  const snapshotStages = [
+    { id: 'reproduce', title: 'Reproduce the problem', kind: 'plan-item', after: [], approval: null, mandatory: false },
+    { id: 'implement', title: 'Implement', kind: 'pipeline', after: ['reproduce'], approval: null, mandatory: true },
+  ];
+  const pinnedPlan = (resolved: unknown = { stages: snapshotStages }) => ({
+    plan: {
+      id: 'PAN-1',
+      metadata: { workflow: { id: 'fix', version: 1, digest: 'sha256:x', resolved } },
+      items: [
+        { id: 'repro', title: 'Reproduce', status: 'pending', metadata: { stage: 'reproduce' }, subItems: [] },
+        { id: 'build', title: 'Build', status: 'pending', metadata: {}, subItems: [] },
+      ],
+      edges: [],
+    },
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    process.exitCode = undefined;
+    mocks.commit.mockResolvedValue({ committed: true, sha: 'abc' });
+    mocks.repos.mockReturnValue(null);
+    mocks.repoRoots.mockReturnValue(['.']);
+  });
+
+  it('refuses to cancel a stage item of a pinned plan and writes nothing', async () => {
+    mocks.readPlan.mockReturnValue(pinnedPlan());
+    await program().parseAsync(['node', 'pan', 'task', 'cancel', 'PAN-1', 'repro']);
+    expect(process.exitCode).toBe(1);
+    expect(console.error).toHaveBeenCalledWith(
+      'repro is the workflow\'s "reproduce" stage and cannot be cancelled. Complete it, or return the issue to planning to change the workflow.',
+    );
+    expect(mocks.setItemStatus).not.toHaveBeenCalled();
+    expect(mocks.withTaskStateLock).not.toHaveBeenCalled();
+  });
+
+  it('fails closed on a pin without a readable snapshot', async () => {
+    mocks.readPlan.mockReturnValue(pinnedPlan('not a snapshot'));
+    await program().parseAsync(['node', 'pan', 'task', 'cancel', 'PAN-1', 'repro']);
+    expect(process.exitCode).toBe(1);
+    expect(mocks.setItemStatus).not.toHaveBeenCalled();
+  });
+
+  it('still cancels a non-stage item of a pinned plan, and any item of an unpinned plan', async () => {
+    mocks.readPlan.mockReturnValue(pinnedPlan());
+    await program().parseAsync(['node', 'pan', 'task', 'cancel', 'PAN-1', 'build']);
+    expect(mocks.setItemStatus).toHaveBeenCalledWith(expect.any(String), 'PAN-1', 'build', 'cancelled');
+
+    const unpinned = pinnedPlan();
+    delete (unpinned.plan as { metadata?: unknown }).metadata;
+    mocks.readPlan.mockReturnValue(unpinned);
+    await program().parseAsync(['node', 'pan', 'task', 'cancel', 'PAN-1', 'repro']);
+    expect(mocks.setItemStatus).toHaveBeenCalledWith(expect.any(String), 'PAN-1', 'repro', 'cancelled');
+    expect(mocks.withTaskStateLock).toHaveBeenCalledTimes(2);
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it('still blocks a stage item', async () => {
+    mocks.readPlan.mockReturnValue(pinnedPlan());
+    await program().parseAsync(['node', 'pan', 'task', 'block', 'PAN-1', 'repro']);
+    expect(mocks.setItemStatus).toHaveBeenCalledWith(expect.any(String), 'PAN-1', 'repro', 'blocked');
+  });
+});
+
 describe('pan task claim refusals (PAN-4339)', () => {
   const itemA = { id: 'PAN-1-a', title: 'A', status: 'pending', metadata: { files_scope: ['src/a/**'] } };
   const itemB = { id: 'PAN-1-b', title: 'B', status: 'pending', metadata: { files_scope: ['src/a/x.ts'] } };

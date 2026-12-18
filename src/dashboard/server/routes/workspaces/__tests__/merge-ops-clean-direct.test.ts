@@ -24,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   appendPipelineEntry: vi.fn(),
   issueWorkspacePath: null as string | null,
   mergeGate: vi.fn(),
+  // PAN-6514: the door's acceptance evidence re-check; null (no refusal) unless a test says otherwise.
+  acceptanceMergeRefusal: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
   getCurrentMerge: vi.fn((..._args: unknown[]): string | null => null),
   enqueueMerge: vi.fn(() => 1),
   markMergeProcessing: vi.fn(),
@@ -220,6 +222,9 @@ vi.mock('../../../../../lib/cloister/pipeline-journal.js', () => ({
 }));
 vi.mock('../../../../../lib/overdeck/issue-projects.js', () => ({
   getIssueWorkspacePath: () => mocks.issueWorkspacePath,
+}));
+vi.mock('../../../../../lib/cloister/factory-proof-load.js', () => ({
+  acceptanceMergeRefusal: (...args: unknown[]) => mocks.acceptanceMergeRefusal(...args),
 }));
 
 import { endQueuedMergeRun, reconcileGitHubMergeStatus, triggerMerge } from '../merge-ops.js';
@@ -481,6 +486,53 @@ describe('triggerMerge clean PR direct merge', () => {
 
 // PAN-5771: only an explicit `passed` post-rebase verification merges. Any
 // other outcome stops before the success commit statuses and the squash-merge.
+describe('triggerMerge acceptance evidence re-check (PAN-6514)', () => {
+  const REFUSAL = `Cannot merge: acceptance evidence is unsatisfied at ${HEAD_SHA.slice(0, 12)}: item-1/item-1.ac1 missing (no-receipt)`;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.derivedState = 'ready';
+    mocks.mergeRun = null;
+    mocks.ciGreen = true;
+    mocks.getCurrentMerge.mockReturnValue(null);
+    mocks.mergeGate.mockResolvedValue({ ready: true, facts: { headBranch: 'feature/pan-3110', headSha: HEAD_SHA, url: PR_URL } });
+    mocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'passed' }));
+    mocks.getPullRequestState.mockResolvedValue(pullRequestState());
+    mocks.mergeReviewArtifact.mockResolvedValue(undefined);
+    mocks.exec.mockImplementation(gitHeads(HEAD_SHA));
+    mocks.execFile.mockImplementation(async (file, args) => {
+      if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') {
+        return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+      }
+      if (file === 'git' && args[0] === 'merge-base') throw new Error('not rebased');
+      return { stdout: '', stderr: '' };
+    });
+  });
+
+  it('a refusal stops a clean direct merge before the forge merge, marked refused', async () => {
+    mocks.acceptanceMergeRefusal.mockResolvedValueOnce(REFUSAL);
+    const result = await triggerMerge('PAN-3110');
+    expect(result).toEqual(expect.objectContaining({ success: false, statusCode: 409, refused: true, error: REFUSAL }));
+    expect(mocks.acceptanceMergeRefusal).toHaveBeenCalledWith('PAN-3110', [{ repoKey: null, sha: HEAD_SHA }], { strike: false });
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
+
+  it('an automatic merge is checked at its approved head', async () => {
+    mocks.acceptanceMergeRefusal.mockResolvedValueOnce(REFUSAL);
+    const result = await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA });
+    expect(result).toEqual(expect.objectContaining({ success: false, statusCode: 409, refused: true, error: REFUSAL }));
+    expect(mocks.acceptanceMergeRefusal).toHaveBeenCalledWith('PAN-3110', [{ repoKey: null, sha: HEAD_SHA }], { strike: false });
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
+
+  it('no refusal keeps the existing merged result', async () => {
+    const result = await triggerMerge('PAN-3110');
+    expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+    expect(mocks.acceptanceMergeRefusal).toHaveBeenCalledOnce();
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledOnce();
+  });
+});
+
 describe('triggerMerge post-rebase verification outcomes (PAN-5771)', () => {
   beforeEach(() => {
     vi.clearAllMocks();

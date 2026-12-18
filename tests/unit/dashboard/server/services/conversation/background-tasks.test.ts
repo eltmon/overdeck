@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createBackgroundTaskScanner,
   startBackgroundTaskPolling,
+  _resetSharedBackgroundPollersForTests,
 } from '../../../../../../src/dashboard/server/services/conversation/background-tasks.js';
 
 const UID = 1000;
@@ -282,6 +283,7 @@ describe('startBackgroundTaskPolling', () => {
   });
 
   afterEach(async () => {
+    _resetSharedBackgroundPollersForTests();
     await rm(tempDir, { recursive: true, force: true });
   });
 
@@ -553,5 +555,75 @@ describe('startBackgroundTaskPolling', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('shared poller (PAN-6440)', () => {
+    async function oneTask(): Promise<void> {
+      await writeFile(outputPathFor('task_s'), 'line-1');
+      await writeTranscript([
+        launchLine({
+          toolUseId: 'toolu_s',
+          taskId: 'task_s',
+          outputPath: outputPathFor('task_s'),
+          resultText: 'running',
+          at: '2026-12-10T00:00:00.000Z',
+        }),
+      ]);
+    }
+    const ids = (emit: ReturnType<typeof vi.fn>) =>
+      emit.mock.calls.map(([event]) => (event as { tasks: Array<{ toolUseId: string }> }).tasks.map((t) => t.toolUseId));
+
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('runs one interval for two subscribers and sends the tracked tasks to the joiner', async () => {
+      await oneTask();
+      const before = vi.getTimerCount();
+      const a = vi.fn();
+      const b = vi.fn();
+      const pa = await startBackgroundTaskPolling(sessionFile, a, { roots: [tempDir], uid: UID });
+      await pa.refresh();
+      const pb = await startBackgroundTaskPolling(sessionFile, b, { roots: [tempDir], uid: UID });
+      await pb.refresh();
+      expect(vi.getTimerCount()).toBe(before + 1);
+      expect(ids(a)).toEqual([['toolu_s']]);
+      expect(ids(b)).toEqual([['toolu_s']]);
+      pa.stop();
+      pb.stop();
+      expect(vi.getTimerCount()).toBe(before);
+    });
+
+    it('creates one interval for two subscribers started together', async () => {
+      await oneTask();
+      const before = vi.getTimerCount();
+      const a = vi.fn();
+      const b = vi.fn();
+      const [pa, pb] = await Promise.all([
+        startBackgroundTaskPolling(sessionFile, a, { roots: [tempDir], uid: UID }),
+        startBackgroundTaskPolling(sessionFile, b, { roots: [tempDir], uid: UID }),
+      ]);
+      await pa.refresh();
+      expect(vi.getTimerCount()).toBe(before + 1);
+      expect(ids(a)).toEqual([['toolu_s']]);
+      expect(ids(b)).toEqual([['toolu_s']]);
+      pa.stop();
+      pb.stop();
+    });
+
+    it('resends on forceReplay to that subscriber only', async () => {
+      await oneTask();
+      const a = vi.fn();
+      const b = vi.fn();
+      const pa = await startBackgroundTaskPolling(sessionFile, a, { roots: [tempDir], uid: UID });
+      const pb = await startBackgroundTaskPolling(sessionFile, b, { roots: [tempDir], uid: UID });
+      await pa.refresh();
+      expect(a).toHaveBeenCalledTimes(1);
+      expect(b).toHaveBeenCalledTimes(1);
+      await pb.forceReplay();
+      expect(a).toHaveBeenCalledTimes(1);
+      expect(b).toHaveBeenCalledTimes(2);
+      pa.stop();
+      pb.stop();
+    });
   });
 });

@@ -4,7 +4,7 @@
  * generic "Plan ready" label a plan simply awaiting its first start gets.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../DialogProvider', () => ({
@@ -12,10 +12,35 @@ vi.mock('../DialogProvider', () => ({
   useConfirm: () => vi.fn(async () => true),
 }));
 
+// PAN-6511: NeedsYouStrip now calls useDecisions() for BoardDecision; its
+// real implementation polls many endpoints (fleet, disk alert, Anywhere
+// status, …) that are out of scope for these cases.
+vi.mock('../../lib/useDecisions', () => ({ useDecisions: () => [] }));
+
+// PAN-6511 (strip-work-filter): the Ready-to-start/Having-trouble filter
+// resolves a derivation's project via useProjectResolver, whose real
+// implementation polls registered projects and conversations — out of scope
+// for these cases, which only exercise the main items list filter.
+vi.mock('../../lib/selectors/projectOf', () => ({ useProjectResolver: () => ({ issue: () => undefined, conversation: () => undefined }) }));
+
 const mockUseNeedsYouItems = vi.fn();
 vi.mock('../../lib/selectors/needsYou', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/selectors/needsYou')>()),
   useNeedsYouItems: () => mockUseNeedsYouItems(),
+}));
+
+// PAN-6511 (strip-routing.ac6): a controllable `busy` for NeedsYouRow's
+// free-text Enter guard, without a real pending mutation.
+const mockAnswerMutate = vi.fn();
+let mockAnswerPending = false;
+vi.mock('../../lib/simple/useSimpleActions', () => ({
+  useSimpleActions: () => ({
+    tell: { mutate: vi.fn(), isPending: false },
+    recover: { mutate: vi.fn(), isPending: false },
+    unstick: { mutate: vi.fn(), isPending: false },
+    answer: { mutate: mockAnswerMutate, isPending: mockAnswerPending },
+    startWork: { mutate: vi.fn(), isPending: false },
+  }),
 }));
 
 import { NeedsYouRow, NeedsYouStrip } from './NeedsYouStrip';
@@ -25,6 +50,9 @@ import { useDashboardStore } from '../../lib/store';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
 import type { DerivedIssueState, Issue } from '../../types';
 import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
+import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
+import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
+import { usePendingInputDialogs } from '../../App/hooks/usePendingInputDialogs';
 
 function makeIssue(overrides: Partial<Issue> = {}): Issue {
   return {
@@ -107,5 +135,218 @@ describe('NeedsYouStrip — Flywheel item opens through item.open() (PAN-5684)',
     expect(screen.getByText('decide X')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open' }));
     expect(openMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** PAN-6511 (WI-5, strip-routing). */
+describe('NeedsYouStrip — board decisions and the board hold (PAN-6511)', () => {
+  afterEach(() => {
+    useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE });
+    useLoopPopupHold.getState().setBoard(false);
+    useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set(), resolvedPlanToolUseIds: new Set() });
+    mockAnswerPending = false;
+    vi.clearAllMocks();
+  });
+
+  it('strip-routing.ac4: an open-kind item (no structured payload) renders Open, calls item.open() once, and sends no answer POST', () => {
+    const openMock = vi.fn();
+    const fetchMock = vi.fn(async () => new Response('{}', { headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const plainItem: NeedsYouItem = {
+        key: 'agent:agent-plain',
+        kind: 'pending-input',
+        title: 'Needs manual review',
+        ask: 'Check the logs',
+        open: openMock,
+      };
+      mockUseNeedsYouItems.mockReturnValue([plainItem]);
+
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <NeedsYouStrip onOpenIssue={vi.fn()} />
+        </QueryClientProvider>,
+      );
+
+      expect(screen.getByText('Check the logs')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+      expect(openMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes('answer-question'))).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('strip-routing.ac5: holds the app-wide question modal while mounted with the drawer closed, keeps a typed draft as a second question arrives, and releases on drawer-open and on unmount', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } });
+    qc.setQueryData(['conv-ask-user-question'], []);
+    qc.setQueryData(['confirmations'], []);
+
+    const questionFor = (agentId: string, issueId: string) => ({
+      toolUseId: `tool-${agentId}`,
+      askedAt: '2026-12-05T10:00:00.000Z',
+      questions: [{ question: `Which way, ${issueId}?`, options: [{ label: 'Left' }, { label: 'Right' }] }],
+    });
+    const itemFor = (agentId: string, issueId: string): NeedsYouItem => ({
+      key: `agent:${agentId}`,
+      kind: 'pending-input',
+      title: `${issueId} — Which way?`,
+      ask: 'Which way?',
+      issueId,
+      open: vi.fn(),
+      subject: {
+        agentId,
+        source: 'agent',
+        issueId,
+        kinds: ['askUserQuestion'],
+        permissionRequestIds: [],
+        since: '2026-12-05T10:00:00.000Z',
+        pendingAskUserQuestion: questionFor(agentId, issueId),
+      },
+    });
+
+    useDashboardStore.setState({
+      drawer: { issueId: null, tab: 'overview' },
+      agentsById: { 'agent-a': { id: 'agent-a', issueId: 'PAN-1', status: 'running', pendingInputKinds: ['askUserQuestion'], pendingAskUserQuestion: questionFor('agent-a', 'PAN-1') } },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    mockUseNeedsYouItems.mockReturnValue([itemFor('agent-a', 'PAN-1')]);
+
+    const { unmount: unmountStrip } = render(
+      <QueryClientProvider client={qc}>
+        <NeedsYouStrip onOpenIssue={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    const { result } = renderHook(() => usePendingInputDialogs(), {
+      wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>,
+    });
+
+    await waitFor(() => expect(useLoopPopupHold.getState().board).toBe(true));
+    expect(result.current.currentAskUserQuestionSubject).toBeNull();
+
+    const cardAInput = screen.getByLabelText('Your answer') as HTMLInputElement;
+    fireEvent.change(cardAInput, { target: { value: 'Use Postgres' } });
+    cardAInput.focus();
+    expect(document.activeElement).toBe(cardAInput);
+
+    // A second agent's question arrives — never opens the app-wide modal,
+    // and card A's draft and focus survive.
+    act(() => {
+      mockUseNeedsYouItems.mockReturnValue([itemFor('agent-a', 'PAN-1'), itemFor('agent-b', 'PAN-2')]);
+      useDashboardStore.setState({
+        agentsById: {
+          'agent-a': { id: 'agent-a', issueId: 'PAN-1', status: 'running', pendingInputKinds: ['askUserQuestion'], pendingAskUserQuestion: questionFor('agent-a', 'PAN-1') },
+          'agent-b': { id: 'agent-b', issueId: 'PAN-2', status: 'running', pendingInputKinds: ['askUserQuestion'], pendingAskUserQuestion: questionFor('agent-b', 'PAN-2') },
+        },
+      } as Parameters<typeof useDashboardStore.setState>[0]);
+    });
+
+    expect(result.current.currentAskUserQuestionSubject).toBeNull();
+    const inputsAfter = screen.getAllByLabelText('Your answer') as HTMLInputElement[];
+    expect(document.activeElement).toBe(cardAInput);
+    expect(inputsAfter[0].value).toBe('Use Postgres');
+
+    act(() => useDashboardStore.getState().openIssue('PAN-1'));
+    await waitFor(() => expect(useLoopPopupHold.getState().board).toBe(false));
+
+    // Closing the drawer again re-applies the hold; unmounting the strip
+    // then clears it regardless of the drawer's state.
+    act(() => useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } } as Parameters<typeof useDashboardStore.setState>[0]));
+    await waitFor(() => expect(useLoopPopupHold.getState().board).toBe(true));
+    unmountStrip();
+    expect(useLoopPopupHold.getState().board).toBe(false);
+  });
+
+  it('strip-routing.ac6: NeedsYouRow\'s free-text Enter sends nothing while a send is pending', () => {
+    mockAnswerPending = true;
+    const pendingAgent = { id: 'agent-pending', issueId: 'PAN-4399', status: 'running' as const, pendingAskUserQuestion: { questions: [{ question: 'Which way?' }] } } as any;
+    const derivation = deriveSimpleIssue(makeIssue(), [pendingAgent], { issueId: 'PAN-4399', state: 'working', attention: 'needs-you' } as DerivedIssueState, []);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <NeedsYouRow item={derivation} kind="question" question="Which way?" onOpen={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText('Type your answer…'), { target: { value: 'anything' } });
+    fireEvent.keyDown(screen.getByPlaceholderText('Type your answer…'), { key: 'Enter' });
+
+    expect(mockAnswerMutate).not.toHaveBeenCalled();
+  });
+
+  it('strip-routing.ac6: the more button reads "+N more in Loop" and navigates to /work/loop', () => {
+    const items: NeedsYouItem[] = Array.from({ length: 8 }, (_, i) => ({
+      key: `agent:agent-${i}`,
+      kind: 'pending-input',
+      title: `Item ${i}`,
+      ask: 'Waiting',
+      open: vi.fn(),
+    }));
+    mockUseNeedsYouItems.mockReturnValue(items);
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <NeedsYouStrip onOpenIssue={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    const moreButton = screen.getByTestId('needs-you-strip-more');
+    expect(moreButton).toHaveTextContent('+2 more in Loop');
+
+    fireEvent.click(moreButton);
+    expect(window.location.pathname).toBe('/work/loop');
+  });
+});
+
+/** PAN-6511 (WI-6, D-10, strip-work-filter): Work owns project/search; the strip only reads them. */
+describe('NeedsYouStrip — filtered by Work project and search (PAN-6511)', () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function twoProjectItems(): NeedsYouItem[] {
+    return [
+      { key: 'agent:overdeck-1', kind: 'pending-input', title: 'Fix the Board header', ask: 'Waiting', open: vi.fn(), projectKey: 'overdeck' },
+      { key: 'agent:ops-1', kind: 'pending-input', title: 'Rotate keys', ask: 'Waiting', open: vi.fn(), projectKey: 'ops' },
+    ];
+  }
+
+  it('strip-work-filter.ac1: a project filter keeps only that project\'s item', () => {
+    mockUseNeedsYouItems.mockReturnValue(twoProjectItems());
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <NeedsYouStrip onOpenIssue={vi.fn()} project="ops" />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getAllByTestId('needs-you-strip-row')).toHaveLength(1);
+    expect(screen.getByTestId('needs-you-strip-count')).toHaveTextContent('1');
+    expect(screen.getByText('Rotate keys')).toBeInTheDocument();
+    expect(screen.queryByText('Fix the Board header')).toBeNull();
+  });
+
+  it('strip-work-filter.ac2: a search filter keeps only the matching item; no filter shows both', () => {
+    mockUseNeedsYouItems.mockReturnValue(twoProjectItems());
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const { rerender } = render(
+      <QueryClientProvider client={qc}>
+        <NeedsYouStrip onOpenIssue={vi.fn()} query="rotate" />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getAllByTestId('needs-you-strip-row')).toHaveLength(1);
+    expect(screen.getByText('Rotate keys')).toBeInTheDocument();
+    expect(screen.queryByText('Fix the Board header')).toBeNull();
+
+    rerender(
+      <QueryClientProvider client={qc}>
+        <NeedsYouStrip onOpenIssue={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getAllByTestId('needs-you-strip-row')).toHaveLength(2);
+    expect(screen.getByTestId('needs-you-strip-count')).toHaveTextContent('2');
   });
 });

@@ -17,6 +17,10 @@ class FakeWorker extends EventEmitter {
   answer(id: string, result: unknown): void {
     this.emit('message', { id, ok: true, result });
   }
+
+  fail(id: string, error: { name?: string; message: string; code?: string }): void {
+    this.emit('message', { id, ok: false, error });
+  }
 }
 
 const spawned = vi.hoisted(() => ({ workers: [] as unknown[] }));
@@ -29,7 +33,7 @@ vi.mock('../../../src/lib/module-worker.js', () => ({
   }),
 }));
 
-import { __testInternals, runDashboardDbJob } from '../../../src/dashboard/server/services/dashboard-db-task.js';
+import { __testInternals, runDashboardDbJob, waitForDashboardDbLaneIdle } from '../../../src/dashboard/server/services/dashboard-db-task.js';
 
 const vectorPayload = (tag: string) => ({ dbPath: '/tmp/embeddings.db', model: 'text-embedding-3-small', embedding: new Float32Array([1]), limit: 5, tag });
 
@@ -116,6 +120,76 @@ describe('dashboard DB jobs: abort and serial conversation lanes (PAN-5447)', ()
     await expect(inFlight).rejects.toThrow('in-flight gone');
 
     expect(worker.terminate).not.toHaveBeenCalled();
+  });
+
+  it('an aborted conversation-index waiter is never posted (PAN-6437)', async () => {
+    const config = { enabled: true, provider: 'openai', model: 'text-embedding-3-small', dbPath: '/tmp/embeddings.db' };
+    const first = runDashboardDbJob('indexConversationFile', { filePath: '/a.jsonl', config });
+    const controller = new AbortController();
+    const waiter = runDashboardDbJob('indexConversationFile', { filePath: '/b.jsonl', config }, undefined, { signal: controller.signal });
+    const third = runDashboardDbJob('removeConversationSearchFile', { filePath: '/c.jsonl', config });
+    const worker = onlyWorker();
+    expect(worker.posted.map((job) => (job.payload as { filePath: string }).filePath)).toEqual(['/a.jsonl']);
+
+    const reason = new Error('watcher stopped');
+    controller.abort(reason);
+    await expect(waiter).rejects.toBe(reason);
+
+    worker.answer(worker.posted[0]!.id, 'a-result');
+    await expect(first).resolves.toBe('a-result');
+    expect(worker.posted.map((job) => (job.payload as { filePath: string }).filePath)).toEqual(['/a.jsonl', '/c.jsonl']);
+
+    worker.answer(worker.posted[1]!.id, null);
+    await expect(third).resolves.toBeNull();
+  });
+
+  it('a worker error with code ENOENT rejects with err.code === ENOENT (PAN-6437)', async () => {
+    const job = runDashboardDbJob('indexConversationFile', { filePath: '/gone.jsonl' });
+    const worker = onlyWorker();
+
+    worker.fail(worker.posted[0]!.id, { name: 'Error', message: "ENOENT: no such file or directory, open '/gone.jsonl'", code: 'ENOENT' });
+
+    await expect(job).rejects.toMatchObject({ code: 'ENOENT', message: expect.stringContaining('ENOENT') });
+  });
+
+  it('waitForDashboardDbLaneIdle waits for an aborted in-flight conversation-index job to be answered (PAN-6461)', async () => {
+    const controller = new AbortController();
+    const job = runDashboardDbJob('indexConversationFile', { filePath: '/tmp/a.jsonl', config: {} }, undefined, { signal: controller.signal });
+    const worker = onlyWorker();
+
+    const reason = new Error('watcher stopped');
+    controller.abort(reason);
+    await expect(job).rejects.toBe(reason);
+
+    let idle = false;
+    const idlePromise = waitForDashboardDbLaneIdle('conversation-index').then(() => { idle = true; });
+    await Promise.resolve();
+    await Promise.resolve();
+    // The worker is still running the accepted job, so the lane is not idle.
+    expect(idle).toBe(false);
+
+    worker.answer(worker.posted[0]!.id, { indexed: true });
+    await idlePromise;
+    expect(idle).toBe(true);
+  });
+
+  it('waitForDashboardDbLaneIdle resolves at once on an idle lane and when the lane worker exits (PAN-6461)', async () => {
+    await expect(waitForDashboardDbLaneIdle('conversation-index')).resolves.toBeUndefined();
+
+    const job = runDashboardDbJob('indexConversationFile', { filePath: '/tmp/a.jsonl', config: {} });
+    // The exit rejects the accepted job; observe it so it is not an unhandled rejection.
+    const jobSettled = expect(job).rejects.toThrow('exited with code 1');
+    const worker = onlyWorker();
+
+    let idle = false;
+    const idlePromise = waitForDashboardDbLaneIdle('conversation-index').then(() => { idle = true; });
+    await Promise.resolve();
+    expect(idle).toBe(false);
+
+    worker.emit('exit', 1);
+    await idlePromise;
+    expect(idle).toBe(true);
+    await jobSettled;
   });
 
   it('an already-aborted signal rejects without posting', async () => {

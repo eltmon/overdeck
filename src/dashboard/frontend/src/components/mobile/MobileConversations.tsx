@@ -63,6 +63,7 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
   const { data, isLoading, isError } = useQuery({
     queryKey: ['mobile-conversations'],
     queryFn: fetchConversationList,
+    refetchInterval: 15_000,
   });
   const projectsQuery = useQuery({
     queryKey: ['mobile-registered-projects'],

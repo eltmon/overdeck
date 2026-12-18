@@ -1,0 +1,364 @@
+{
+  "version": "1",
+  "issueId": "PAN-6484",
+  "created": "2026-12-13T06:05:12.726Z",
+  "updated": "2026-12-13T08:27:27.787Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-13T08:01Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2026-12-13T08:01:29.236Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-13T08:03Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-13T08:03:22.170Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-13T08:13Z] coderabbit → FINDINGS — seq 3",
+      "timestamp": "2026-12-13T08:13:33.132Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-13T08:27Z] review-agent → CHANGES-REQUESTED — seq 4",
+      "timestamp": "2026-12-13T08:27:27.787Z"
+    }
+  ],
+  "items": {
+    "agent-cost-rollup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T06:05:12.726Z",
+      "doneAt": "2026-12-13T06:12:50.658Z"
+    },
+    "agent-cost-rollup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:12:50.658Z"
+    },
+    "agent-cost-rollup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:12:50.658Z"
+    },
+    "agent-cost-rollup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:12:50.658Z"
+    },
+    "agent-cost-rollup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:12:50.658Z"
+    },
+    "agent-cost-rollup.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:12:50.658Z"
+    },
+    "agent-cost-stats-read": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T06:12:57.435Z",
+      "doneAt": "2026-12-13T06:29:25.655Z"
+    },
+    "agent-cost-stats-read.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:29:25.655Z"
+    },
+    "agent-cost-stats-read.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:29:25.655Z"
+    },
+    "agent-cost-stats-read.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:29:25.655Z"
+    },
+    "resources-idle-light-tick": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T06:29:33.547Z",
+      "doneAt": "2026-12-13T06:37:27.195Z"
+    },
+    "resources-idle-light-tick.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:37:27.195Z"
+    },
+    "resources-idle-light-tick.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:37:27.195Z"
+    },
+    "resources-idle-light-tick.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:37:27.195Z"
+    },
+    "skip-cache-batch-writer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T06:37:36.806Z",
+      "doneAt": "2026-12-13T06:40:32.285Z"
+    },
+    "skip-cache-batch-writer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:40:32.285Z"
+    },
+    "skip-cache-batch-writer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:40:32.285Z"
+    },
+    "skip-cache-batch-writer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:40:32.285Z"
+    },
+    "codex-batch-flush": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T06:41:08.431Z",
+      "doneAt": "2026-12-13T06:44:44.915Z"
+    },
+    "codex-batch-flush.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:44:44.915Z"
+    },
+    "codex-batch-flush.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:44:44.915Z"
+    },
+    "pi-walk-lazy-scope": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T06:44:54.368Z",
+      "doneAt": "2026-12-13T06:52:25.185Z"
+    },
+    "pi-walk-lazy-scope.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:52:25.185Z"
+    },
+    "pi-walk-lazy-scope.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:52:25.185Z"
+    },
+    "pi-walk-lazy-scope.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:52:25.185Z"
+    },
+    "pi-walk-lazy-scope.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:52:25.185Z"
+    },
+    "pi-batch-flush": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T06:52:35.445Z",
+      "doneAt": "2026-12-13T06:59:06.057Z"
+    },
+    "pi-batch-flush.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:59:06.057Z"
+    },
+    "pi-batch-flush.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:59:06.057Z"
+    },
+    "pi-batch-flush.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T06:59:06.057Z"
+    },
+    "sweep-payload-forwarding": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T06:59:16.449Z",
+      "doneAt": "2026-12-13T07:04:41.805Z"
+    },
+    "sweep-payload-forwarding.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:04:41.805Z"
+    },
+    "sweep-payload-forwarding.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:04:41.805Z"
+    },
+    "reconcile-service-batch-writes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T07:04:51.143Z",
+      "doneAt": "2026-12-13T07:10:31.283Z"
+    },
+    "reconcile-service-batch-writes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:10:31.283Z"
+    },
+    "reconcile-service-batch-writes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:10:31.283Z"
+    },
+    "reconcile-service-scoping": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T07:10:40.872Z",
+      "doneAt": "2026-12-13T07:19:04.296Z"
+    },
+    "reconcile-service-scoping.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:19:04.296Z"
+    },
+    "reconcile-service-scoping.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:19:04.296Z"
+    },
+    "reconcile-service-scoping.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:19:04.296Z"
+    },
+    "reconcile-service-scoping.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:19:04.296Z"
+    },
+    "reconcile-service-scoping.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:19:04.296Z"
+    },
+    "agent-dir-discovery": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T07:19:15.355Z",
+      "doneAt": "2026-12-13T07:26:39.865Z"
+    },
+    "agent-dir-discovery.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:26:39.865Z"
+    },
+    "agent-dir-discovery.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:26:39.865Z"
+    },
+    "agent-dir-discovery.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:26:39.865Z"
+    },
+    "agent-dir-discovery.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:26:39.865Z"
+    },
+    "scan-prediscovered-files": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T07:26:50.120Z",
+      "doneAt": "2026-12-13T07:32:41.525Z"
+    },
+    "scan-prediscovered-files.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:32:41.525Z"
+    },
+    "scan-prediscovered-files.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:32:41.525Z"
+    },
+    "discover-files-job": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T07:32:49.937Z",
+      "doneAt": "2026-12-13T07:39:22.730Z"
+    },
+    "discover-files-job.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:39:22.730Z"
+    },
+    "discover-files-job.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:39:22.730Z"
+    },
+    "chunked-scan-runner": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T07:39:32.867Z",
+      "doneAt": "2026-12-13T07:45:13.049Z"
+    },
+    "chunked-scan-runner.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:45:13.049Z"
+    },
+    "chunked-scan-runner.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:45:13.049Z"
+    },
+    "chunked-scan-runner.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:45:13.049Z"
+    },
+    "chunked-scan-runner.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:45:13.049Z"
+    },
+    "chunked-scan-callers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T07:45:21.521Z",
+      "doneAt": "2026-12-13T07:50:42.641Z"
+    },
+    "chunked-scan-callers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:50:42.641Z"
+    },
+    "chunked-scan-callers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:50:42.641Z"
+    },
+    "chunked-scan-callers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:50:42.641Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6484",
+      "claimedAt": "2026-12-13T07:50:53.320Z",
+      "doneAt": "2026-12-13T07:55:14.290Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:55:14.290Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:55:14.290Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:55:14.290Z"
+    },
+    "docs-changelog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-13T07:55:14.290Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-13T08:01:29Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-6484 (attempt 1/3):\n\nFailed check: typecheck\n\nVerification FAILED at typecheck (65907ms).\n\nFull gate output: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6484/.overdeck/verification/2026-12-13T08-00-10-727Z-98447478.json\n\n## REQUIRED: Fix the failing check, push, and request a new review\n\n1. Read the complete gate output at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-6484/.overdeck/verification/2026-12-13T08-00-10-727Z-98447478.json` carefully\n2. Fix the code causing the failure\n3. Run the failing check locally to verify it passes\n4. Commit every change\n5. Invoke the /rebase-and-submit skill for PAN-6484 — this is an atomic task. Because verification already ran once (a PR exists), the skill will push your branch and run `pan review request PAN-6484 -m \"Fixed typecheck\"` for you. NEVER curl `/api/review/...` or any dashboard endpoint — `pan review request` is the only supported re-entry point.\n\n`pan review request` returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals — Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, reconcile the failure and try again."
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-13T08:03:22Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6484\n\nPull request: https://github.com/eltmon/overdeck/pull/6503 (head `98447478`)\n\nSource: check_run:build (22)\n\n## Failing checks (1)\n\n### build (22)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/150987371006/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49084699482/job/150987371006  \n```\ner>' is not assignable to type 'WrapperOr<Effect<{ readonly total: number; readonly embedded: number; readonly model: string; } | Deferred<{ readonly total: number; readonly embedded: number; readonly model: string; }, PanRpcError>, PanRpcError, any>>'.\n  Reproduce: node scripts/tsc-admitted.mjs --noEmit -p src/dashboard/server/tsconfig.json\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/3caced69-71df-424b-8ecc-55d243c92e14' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-13T08:13:33Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6484 (PR #6503)\n\nCodeRabbit posted 5 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4903096826 · src/dashboard/server/services/conversation-scan-chunks.ts:13 [Major]: Accept the readonly directory arrays supplied by both handlers.\n  https://github.com/eltmon/overdeck/pull/6503#discussion_r4903096826\n- Thread 4903096830 · src/lib/conversations/harness-discovery.ts:165 [Minor]: Keep child discovery available when the agent directory cannot be listed.\n  https://github.com/eltmon/overdeck/pull/6503#discussion_r4903096830\n- Thread 4903096832 · src/lib/costs/codex-collector.ts:142 [Minor]: Keep pending batches when another candidate cannot be statted.\n  https://github.com/eltmon/overdeck/pull/6503#discussion_r4903096832\n- Thread 4903096834 · src/lib/overdeck/cost-agent-rollup.ts:210 [Minor]: Preserve the compensation term during backfill.\n  https://github.com/eltmon/overdeck/pull/6503#discussion_r4903096834\n- Thread 4903096837 · sync-sources/hooks/record-cost-event.js:45980 [Minor]: Preserve historical compensation when seeding the rollup.\n  https://github.com/eltmon/overdeck/pull/6503#discussion_r4903096837\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6503/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6484 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6503 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 4,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-13T08:27:27Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6484\n\n# Review — PAN-6484\n## Verdict: CHANGES REQUESTED — cost_agent_rollup seeding drops SUM()'s rounding residual, so agent lifetime totals change by one cent (1.96 → 1.95) against the \"cost math stays exactly as today\" must-not\n\n## Context\n- Run ID: agent-pan-6484-review-e868a93f\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6484/.pan/review/agent-pan-6484-review-e868a93f/context.json\n- Branch / workspace: feature/pan-6484 · /home/eltmon/Projects/overdeck/workspaces/feature-pan-6484 · PR #6503\n- HEAD reviewed: e868a93f62d221e05ee7bdc736cf75fe7d710985 (re-confirmed just before writing)\n- Base: afcb268811ceb2af6085569d49c7b20f600bddb6 (merge-base with origin/main) · prior cycle SHA: none\n- Workspace note: during this review the work agent had **uncommitted** edits in `src/lib/costs/codex-collector.ts`, `src/lib/conversations/harness-discovery.ts`, their tests and the xBRIEF (CodeRabbit fixes in progress). Every finding below is about committed HEAD only. Those edits are not reviewed here.\n\n## Blocking Findings\n\n### [correctness] Rollup seeding loses the compensated residual; lifetime totals drift one cent from the full scan — `src/lib/overdeck/cost-agent-rollup.ts:197-215`\n- Severity: ! (MUST)\n- Classification / requirement scope: implementation defect; in_pr_scope (NonGoal 5: \"No change to the cost math: rounding to cents … stay exactly as today\"; AC-6 equivalence with `getAgentCostStatsFullScan`).\n- Trigger and changed-code connection: `installCostAgentRollup` seeds each agent row from the snapshot `SUM()` with `billable_err = 0` (and `DELTA_UPSERT_SQL` adds the delta with err 0). SQLite's `SUM()` keeps its own compensation term internally and returns only the rounded double. Later trigger additions run Neumaier from that rounded value, so the residual is gone. Every existing database installs the rollup over existing history, and every agent that is live at upgrade keeps adding rows after the install. That is the normal production path, not an edge path.\n- Expected / observed / impact: Expected `getAgentCostStats(...).totalUsd` to equal the full scan, as it did before this change. Observed: with the repo's own half-cent fixture `[1, 0.5, 0.255, 0.2]` (`tests/lib/overdeck/cost-sync.test.ts:343-349`), installing before the 4th event gives rollup **1.95** against full-scan **1.96**. A second case `[0.009999, 0.005, 0.000001]` installed before the 3rd event gives **0.01** against **0.02**. Installing before events 0–2 matches. Impact: the displayed per-agent lifetime total (Resources agent rows, the fleet `totalUsd`, and the history samples) can be one cent off at half-cent boundaries. `cost_events` rows are untouched, so no ledger data is lost. The existing half-cent test passes only because test databases install the rollup on an empty table.\n- Evidence: an isolated Vitest probe in the session scratchpad (temp `OVERDECK_HOME`; drop the rollup, insert rows, call `ensureCostAgentRollup` at index k, insert the rest, compare `getAgentCostStats` with `getAgentCostStatsFullScan`). Output: `install before event 3 {\"rollup\":1.95,\"full\":1.96}`, `case2 install before 2 {\"rollup\":0.01,\"full\":0.02}`. The rollup and stats files were clean in the working tree, so this result holds for HEAD. CodeRabbit reported the same defect independently (inline comments on cost-agent-rollup.ts:210 and record-cost-event.js). The docstring claim at line 205 (\"Snapshot and delta rows carry billable_err = 0: both come from a single SUM() aggregate, already exact\") is false.\n- Fix: either (a) seed a residual-preserving value. For example, compute each agent's snapshot sum and error term with the same Neumaier step that the triggers use, or switch the rollup to an exact integer micro-dollar accumulator. Then add a regression test that installs between the 3rd and 4th events of the half-cent fixture and expects 1.96. Then regenerate `sync-sources/hooks/record-cost-event.js`. Or (b) have the operator accept a spec correction that allows one-cent display drift for histories that straddle the install. In that case, correct the docstring and add a test that documents the bound. A reviewer cannot waive the must-not alone.\n\n## Non-blocking Findings\n\n1. **~ [correctness] Codex batching loses already-buffered files when a later candidate cannot be statted** — `src/lib/costs/codex-collector.ts:114` (HEAD). The `statSync(file)` call was unguarded at base too, but the old per-file `flush()` delivered every earlier file first. With `maybeFlush`, up to 99 verdicts and up to 249 events that sit before a dangling or vanished `.jsonl` are dropped, and the sweep rejects. For a persistent dangling link, those files are never imported while the link exists. Because `sweepFailed` stays true, `lastFullSweepAtMs` never advances, so every 5-minute tick becomes a full sweep. That is the same root cause, not a second bug. The trigger needs an abnormal file: a dangling symlink, or a rollout moved between the walk and the stat (self-heals on the next sweep). Static trace only. An uncommitted try/catch fix exists in the workspace and is not reviewed here. Fix: catch `statSync` per candidate, push to `errors`, and `continue`.\n2. **~ [requirements] AC-7 wording against implementation** — AC-7 says `getAgentCostStats` \"prepares exactly one statement per call once the rollup exists\". The test (`tests/lib/overdeck/cost-agent-rollup.test.ts:276-288`) now asserts **two** `prepare` calls: the `ensureCostAgentRollup` sqlite_master check plus one combined data read. The real intent holds: one statement reads both totals, so they come from one snapshot. Either memoize the installed state per connection or correct the AC wording.\n3. **? [performance] Install failure retries the 5 s aggregate on every read.** If `ensureCostAgentRollup` keeps failing (for example, `BEGIN IMMEDIATE` stays busy), each `getAgentCostStats` call on the DB worker reruns the roughly 5 s snapshot aggregate and then the full scan. This happens only while installation fails. `cost_session_rollup` (PAN-6436) has the same pattern. A per-process backoff would bound it. Needs a sustained failure to matter.\n4. **? [performance] One-time install cost on first open after upgrade.** `ensureRuntimeIndexesSync` runs the roughly 5 s snapshot read in whichever process opens the DB first: the dashboard main thread, or the `record-cost-event` hook. The PRD accepts this. It runs once.\n5. **≉ [performance] Per-chunk fixed costs.** Each 1,000-file chunk rebuilds `buildCorrelationMap` (a full `conversations ⨝ conversation_files` read), the locator map, and a fresh `HashResolver`. Two concurrent chunked scans no longer coalesce at the chunk level, because the payloads differ. Upserts are idempotent and the cost is bounded, so this is advisory.\n6. **? [correctness] Discovery skips known children when an agent dir is unlistable** (`harness-discovery.ts:162-165` at HEAD; CodeRabbit). Before the change, discovery probed `sessions/`, `codex-home/sessions` and Muse paths directly. Now an EACCES on the agent dir returns nothing. Overdeck creates these dirs as the operator, so the trigger is unlikely. An uncommitted fallback exists in the workspace.\n7. **Docs nit** — `docs/overdeck-db-erd-notes.md` does not mention the `billable_err` column. Once finding 1 is fixed, say that the total is `billable_cost + billable_err`.\n\n## Coverage\n\n### Changed-file ledger (45 files, HEAD e868a93f)\n| File | Status |\n| --- | --- |\n| src/lib/overdeck/cost-agent-rollup.ts | reviewed: triggers (ai/au/ad incl. NULL transitions), snapshot/delta install, lock scope. Blocking finding 1 |\n| src/lib/overdeck/cost-agent-stats.ts | reviewed: combined SQL, fallback, rounding. Finding 1 impact, advisory 2 and 3 |\n| src/lib/overdeck/infra.ts | reviewed: install call; 972 lines (≤1000) |\n| sync-sources/hooks/record-cost-event.js | reviewed: rebuild only (symbol renames plus rollup region); `check-hook-bundles` passes |\n| src/lib/costs/codex-collector.ts | reviewed: maxVerdicts, maybeFlush. Advisory 1 |\n| src/lib/costs/reconciler.ts | reviewed: NON_TRANSCRIPT_JSONL, agentIds scope (symlinks still followed through join), lazy state.json meta, maybeFlush, batched verdict write |\n| src/lib/costs/skip-cache.ts | reviewed: `recordFileReconcileStates`, one BEGIN IMMEDIATE, rollback, empty no-op |\n| src/lib/runtimes/storage/codex.ts, src/lib/codex/app-server-host.ts | reviewed: constant extraction, no behavior change |\n| src/dashboard/server/services/cost-reconcile-service.ts | reviewed: scope/grace/full-sweep timing, skip of empty event writes, backfill still every tick. Advisory 1 knock-on |\n| src/dashboard/server/services/dashboard-db-task.ts, dashboard-db-worker.ts | reviewed: payload forwarding (no `source` key), new discover op on coalesced set |\n| src/lib/conversations/harness-discovery.ts | reviewed: bounded concurrency, order preserved per index, invalid Muse id now caught, symlinked subdirs counted. Advisory 6 |\n| src/lib/conversations/scanner.ts, hash-resolver.ts | reviewed: `discoverScanFiles`, `prediscoveredFiles`, readonly widening; no step depends on the whole file set (correlation is per path) |\n| src/dashboard/server/services/conversation-scan-chunks.ts | reviewed: chunking, progress offset (sessionsFound = inserted + updated, matches scanner), shouldStop, empty discovery, warnings |\n| src/dashboard/server/services/conversation-rescan-scheduler.ts | reviewed |\n| src/dashboard/server/ws-rpc.ts | reviewed: 1080 lines (≤1083); started, progress and complete events kept; return shape kept |\n| src/dashboard/server/routes/discovered-sessions.ts | reviewed: same event flow through the chunk runner |\n| src/dashboard/server/routes/resources/agents-stats.ts | reviewed: `minimalAgentFromPane` extraction |\n| src/dashboard/server/routes/resources/snapshot.ts | reviewed: idle tick skips the census; fleet sum matches `buildAgentStatsSnapshot`'s per-row rounding sum; payload shape unchanged |\n| tests (12 files: cost-agent-rollup, cost-agent-stats-fallback, skip-cache, codex-skip-cache, reconciler-collect, reconciler-batching, cost-reconcile-sweep-job, cost-reconcile-service, harness-discovery, scanner, conversation-scan-chunks, conversation-rescan-scheduler, db-task-lanes, resources-snapshot-cadence) | reviewed against ACs; all are under the default vitest include and run in the CI shards |\n| docs/DASHBOARD-ARCHITECTURE.md, docs/overdeck-db-erd-notes.md, changelog.d/pan-6484.md, .overdeck/context/codebase/{architecture,concerns}.md | reviewed: AC-48 to AC-51. Nit 7 |\n| .pan/drafts/*, .pan/continues/*, .pan/specs xbrief | not applicable (planning artifacts); read for requirements only |\n\n### Dimensions\n- **Correctness:** trigger maintenance is correct for insert, update and delete, including agent moves and NULL transitions. The only `UPDATE cost_events` writer touches `issue_id` (`src/lib/costs/attribution.ts:49`), and there are no REPLACE inserts, so the install's no-update assumption holds. The seeding residual is blocking finding 1. Codex stat abort is advisory 1. Other collector callers (`reconcilePiTranscripts`, `src/lib/overdeck/cost.ts:729`) pass no `onBatch`, so `maxVerdicts` stays infinite and their behavior is unchanged. `src/lib/cloister/pi-cost-reconciler.ts` does not call these collectors (NonGoal 2 holds).\n- **Security:** `agentIds` come from internal backend-pane `agentId` tokens, not request input. The new DB-worker op takes `mode`, `dirs` and `watchDirs`, the same inputs as the existing scan path. All SQL is parameterized; the generated SQL uses only fixed identifiers. No new trust boundary.\n- **Performance:** the agent cost read is a primary-key lookup plus an indexed window (EXPLAIN test). Idle ticks run no census. Verdict writes are batched. Scans are chunked. Advisories 3 to 5 are bounded.\n- **Requirements/UX:** the scan events and `/api/resources` shape are unchanged. Scoped sweeps can delay cost import by up to 60 minutes; the PRD accepts this as Decision 3.\n\n### AC matrix\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1 | met | rollup test \"installs v1 objects on a fresh database…\" passed |\n| 2 | met | parity test across insert, update and delete passed |\n| 3 | met | \"counts rows a second connection inserts…\" passed |\n| 4 | met | concurrent-insert and second-call lock tests passed |\n| 5 | met | `check-hook-bundles` exit 0; bundle contains cost_agent_rollup; infra.ts has 972 lines |\n| 6 | met for the fixture; **violated on the install-straddle path** | fixture test passed; probe 1.95 vs 1.96 (blocking finding 1) |\n| 7 | partially met | EXPLAIN plan test passed; test asserts 2 prepares, not 1 (advisory 2) |\n| 8 | met | fallback test passed |\n| 9–11 | met | resources-snapshot-cadence tests passed |\n| 12–14 | met | skip-cache tests passed |\n| 15–16 | met | codex-skip-cache tests passed (working tree; test file dirty, see Verification) |\n| 17–22 | met | reconciler-collect tests passed |\n| 23 | met | reconciler-batching test passed |\n| 24–25 | met | cost-reconcile-sweep-job tests passed |\n| 26–32 | met | cost-reconcile-service tests (verdict-only batch, maxVerdicts, scoping, grace, idle, hourly, failed codex) passed |\n| 33–36 | met (working-tree run) | harness-discovery tests passed; impl and test dirty during the run, see Verification |\n| 37–38 | met | scanner tests passed |\n| 39–40 | met | db-task-lanes tests passed |\n| 41–44 | met | conversation-scan-chunks tests passed |\n| 45 | met | rescan-scheduler test passed |\n| 46 | met | `git grep \"'scanConversations'\"` at HEAD lists only dashboard-db-task.ts, dashboard-db-worker.ts and conversation-scan-chunks.ts |\n| 47 | met | ws-rpc.ts has 1080 lines; started, progress and complete still appended |\n| 48 | met | erd-notes paragraph (one row per non-null agent_id, delete trigger, getAgentCostStats reads it) |\n| 49 | met | DASHBOARD-ARCHITECTURE: discoverConversationFiles, 100 verdicts, hourly sweep and 30-minute scope, idle tick with no process census |\n| 50 | met | changelog `#### Improved` bullet links #6484; `npm run lint:docs` exit 0 |\n| 51 | met | both codebase files contain cost_agent_rollup; last-verified lines unchanged |\n\n## Verification\n- CI for HEAD e868a93f (`gh pr checks 6503`): test-shard 1/4 to 4/4 **pass**; lint, lint-group core, effect, skills and state **pass**; build (22), clean-install smoke and integrations **pass**; `overdeck/test` verification gate **pass**. Still **pending**: test-e2e and bare-host-linux (unverified).\n- `npm run lint:effect-diagnostics`: CI lint-group (effect) passed on HEAD. A local run also passed (\"227 known findings; none new\"), but on the dirty tree.\n- Focused vitest (15 files, 173 tests): all passed. Caveat: they ran on the working tree. `codex-skip-cache.test.ts`, `harness-discovery.test.ts` and their implementations had uncommitted edits, so those two files are not exact-HEAD evidence. The CI shards on HEAD cover them.\n- `node scripts/check-hook-bundles.mjs`: exit 0. `npm run lint:docs`: exit 0.\n- Rounding probe: an isolated Vitest file in the session scratchpad with a temp OVERDECK_HOME; results in finding 1.\n- Full `npm test` was not run (policy).\n\n## Scope Note\nThe work agent is pushing CodeRabbit fixes as uncommitted edits while review runs, and review evaluates only committed HEAD. Finding 1 needs either a code fix or an operator decision to relax NonGoal 5 for straddling histories.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6484/.pan/review/agent-pan-6484-review-e868a93f/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6484 -m \"Fixed review issues\"`"
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import type { WikiIndexResult, WikiPage } from '@overdeck/contracts'
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WikiSource } from '../wikiSource'
 import { StageDeckProvider, type StageDeckContextValue } from '../../Stage/StageDeckContext'
 
@@ -43,6 +43,7 @@ const TEXTS: Record<string, string> = {
   'wiki/c.md': '# Gamma body\n\n[Beta](b.md)\n',
   'wiki/toc.md': '# Reading path\n',
   'wiki/attach.md': '# Attachments\n\nRead the [report](../assets/report.pdf).\n',
+  'wiki/d.md': '# Delta body\n\n## Usage {#use}\n\nHow to use it.\n',
 }
 
 const INDEX: WikiIndexResult = {
@@ -97,6 +98,8 @@ function makeSource(index: WikiIndexResult = INDEX) {
 
 interface Overrides {
   path?: string
+  fragment?: string
+  nonce?: number
   kind?: 'karpathy' | 'okf'
   source?: ReturnType<typeof makeSource>
   history?: { canBack: boolean; canForward: boolean; onBack(): void; onForward(): void }
@@ -120,6 +123,8 @@ function renderView(overrides: Overrides = {}) {
         label="knowledge"
         kind={overrides.kind ?? 'okf'}
         path={overrides.path}
+        fragment={overrides.fragment}
+        nonce={overrides.nonce}
         onNavigate={onNavigate}
         history={history}
         onEdit={overrides.onEdit}
@@ -134,8 +139,18 @@ function renderView(overrides: Overrides = {}) {
   return { source, onNavigate, onOpenSource, history }
 }
 
+const hadScrollIntoView = typeof Element.prototype.scrollIntoView === 'function'
+if (!hadScrollIntoView) {
+  // happy-dom may not define scrollIntoView.
+  Element.prototype.scrollIntoView = function () {}
+}
+
 beforeEach(() => {
   changeCallback = null
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 describe('WikiView', () => {
@@ -302,5 +317,55 @@ describe('WikiView', () => {
     renderView({ path: 'wiki/missing.md' })
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't open wiki/missing.md: missing")
     expect(screen.getByTestId('wiki-sidebar')).toBeInTheDocument()
+  })
+
+  it('a fragment matching no heading shows a not-found notice', async () => {
+    renderView({ path: 'wiki/b.md', fragment: 'nope', nonce: 1 })
+    expect(await screen.findByTestId('wiki-section-missing')).toHaveTextContent('#nope')
+  })
+
+  it('a fragment matching a legacy auto slug shows no notice', async () => {
+    renderView({ path: 'wiki/b.md', fragment: 'usage', nonce: 1 })
+    await screen.findByText('How to use it.')
+    expect(screen.queryByTestId('wiki-section-missing')).toBeNull()
+  })
+
+  it('a fragment matching an explicit section id shows no notice and scrolls to it', async () => {
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView')
+    renderView({ path: 'wiki/d.md', fragment: 'use', nonce: 1 })
+    await screen.findByText('How to use it.')
+    expect(screen.queryByTestId('wiki-section-missing')).toBeNull()
+    expect(spy).toHaveBeenCalled()
+    spy.mockRestore()
+  })
+
+  it('no notice while the page fetch is pending', async () => {
+    const source = makeSource()
+    source.readPage.mockImplementation(() => new Promise<string>(() => {}))
+    renderView({ source, path: 'wiki/b.md', fragment: 'nope', nonce: 1 })
+    await screen.findByTestId('wiki-toolbar')
+    expect(screen.queryByTestId('wiki-section-missing')).toBeNull()
+  })
+
+  it('an okf page with an explicit section id shows a copy button that copies its address', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    renderView({ path: 'wiki/d.md', kind: 'okf' })
+    const heading = await screen.findByRole('heading', { name: 'Usage' })
+    expect(heading).toBeInTheDocument()
+    fireEvent.click(within(heading).getByRole('button', { name: 'Copy link to section use' }))
+    expect(writeText).toHaveBeenCalledWith('wiki/d#use')
+  })
+
+  it('a karpathy page with an explicit section id shows no copy button', async () => {
+    renderView({ path: 'wiki/d.md', kind: 'karpathy' })
+    await screen.findByRole('heading', { name: 'Usage' })
+    expect(screen.queryByRole('button', { name: /Copy link to section/ })).toBeNull()
+  })
+
+  it('a heading with no explicit section id shows no copy button', async () => {
+    renderView({ path: 'wiki/b.md', kind: 'okf' })
+    await screen.findByRole('heading', { name: 'Usage' })
+    expect(screen.queryByRole('button', { name: /Copy link to section/ })).toBeNull()
   })
 })

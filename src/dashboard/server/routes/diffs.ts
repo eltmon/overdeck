@@ -2,7 +2,9 @@
  * Diff routes — turn diff summaries and unified diff computation
  *
  * GET /api/agents/:agentId/diffs          — all turn diff summaries
- * GET /api/agents/:agentId/diffs/:turnId  — unified diff for a specific turn
+ * GET /api/agents/:agentId/diffs/:turnId  — unified diff for a specific turn; with
+ *                                          ?filesOnly=1, the turn's full file list and no
+ *                                          patch (a summary's files are capped at 50, PAN-6483)
  * GET /api/agents/:agentId/diffs/full     — full thread diff (all turns combined)
  * GET /api/agents/:agentId/diffs/vs-main  — workspace vs the project's default branch (three-dot)
  */
@@ -12,6 +14,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http'
 import { jsonResponse } from '../http-helpers.js'
 import { ReadModelService } from '../read-model.js'
 import { getEventStore } from '../event-store.js'
+import { capTurnDiffFiles } from '../services/domain-services.js'
 import {
   captureCheckpoint,
   diffCheckpoints,
@@ -82,6 +85,35 @@ const getDiffsRoute = HttpRouter.add(
 
 // ─── Route: GET /api/agents/:agentId/diffs/:turnId ────────────────────────────
 
+/**
+ * The turn diff body once the agent's workspace is known. With `filesOnly`
+ * (PAN-6483) it returns the turn's full file list and computes no patch; the
+ * Diff panel asks for it when a summary's file list was capped. Otherwise it
+ * returns the unified diff, optionally for one file.
+ */
+export async function readTurnDiffResponse(input: {
+  workspace: string
+  agentId: string
+  turnId: string
+  filePath?: string
+  filesOnly: boolean
+  diffOptions: ReturnType<typeof diffOptionsFromSearchParams>
+}): Promise<{ status: number; body: Record<string, unknown> }> {
+  const { workspace, agentId, turnId, diffOptions } = input
+  const checkpoints = await Effect.runPromise(listCheckpoints(workspace, agentId))
+  const turnIdx = checkpoints.indexOf(turnId)
+  if (turnIdx < 0) {
+    return { status: 404, body: { error: 'Checkpoint not found' } }
+  }
+  const fromTurnId = turnIdx > 0 ? checkpoints[turnIdx - 1]! : turnId
+  if (input.filesOnly) {
+    const files = await Effect.runPromise(diffCheckpointFiles(workspace, agentId, fromTurnId, turnId, diffOptions))
+    return { status: 200, body: { agentId, turnId, fromTurnId, files } }
+  }
+  const diff = await Effect.runPromise(diffCheckpoints(workspace, agentId, fromTurnId, turnId, input.filePath, diffOptions))
+  return { status: 200, body: { agentId, turnId, fromTurnId, diff } }
+}
+
 const getTurnDiffRoute = HttpRouter.add(
   'GET',
   '/api/agents/:agentId/diffs/:turnId',
@@ -113,19 +145,16 @@ const getTurnDiffRoute = HttpRouter.add(
           return jsonResponse({ error: 'Agent has no workspace' }, { status: 400 })
         }
 
-        const checkpoints = await Effect.runPromise(listCheckpoints(workspace, agentId))
-        const turnIdx = checkpoints.indexOf(turnId)
-        if (turnIdx < 0) {
-          return jsonResponse({ error: 'Checkpoint not found' }, { status: 404 })
-        }
-
-        const fromTurnId = turnIdx > 0 ? checkpoints[turnIdx - 1] : turnId
         const url = new URL(request.url, 'http://localhost')
-        const filePath = url.searchParams.get('file') ?? undefined
-        const diffOptions = diffOptionsFromSearchParams(url.searchParams)
-        const diff = await Effect.runPromise(diffCheckpoints(workspace, agentId, fromTurnId, turnId, filePath, diffOptions))
-
-        return jsonResponse({ agentId, turnId, fromTurnId, diff })
+        const { status, body } = await readTurnDiffResponse({
+          workspace,
+          agentId,
+          turnId,
+          filePath: url.searchParams.get('file') ?? undefined,
+          filesOnly: url.searchParams.get('filesOnly') === '1',
+          diffOptions: diffOptionsFromSearchParams(url.searchParams),
+        })
+        return jsonResponse(body, { status })
       } catch (error: unknown) {
         const msg = error instanceof Error ? error.message : String(error)
         console.error('[diffs] get turn diff failed:', msg)
@@ -297,7 +326,7 @@ const postTestCheckpointRoute = HttpRouter.add(
             agentId,
             turnId,
             completedAt: new Date().toISOString(),
-            files,
+            ...capTurnDiffFiles(files),
             checkpointRef: `refs/pan/turn/${agentId}/${turnId}`,
             assistantMessageId: undefined,
             checkpointTurnCount: checkpoints.length,

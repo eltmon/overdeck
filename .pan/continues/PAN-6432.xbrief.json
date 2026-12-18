@@ -1,0 +1,136 @@
+{
+  "version": "1",
+  "issueId": "PAN-6432",
+  "created": "2026-12-11T22:17:42.714Z",
+  "updated": "2026-12-11T23:03:55.704Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-11T23:03Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-11T23:03:55.704Z"
+    }
+  ],
+  "items": {
+    "catalog-entries": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6432",
+      "claimedAt": "2026-12-11T22:17:42.714Z",
+      "doneAt": "2026-12-11T22:27:06.674Z"
+    },
+    "catalog-entries.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:27:06.674Z"
+    },
+    "catalog-entries.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:27:06.674Z"
+    },
+    "catalog-entries.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:27:06.674Z"
+    },
+    "catalog-entries.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:27:06.674Z"
+    },
+    "catalog-entries.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:27:06.674Z"
+    },
+    "cost-row": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6432",
+      "claimedAt": "2026-12-11T22:27:11.621Z",
+      "doneAt": "2026-12-11T22:30:28.366Z"
+    },
+    "cost-row.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:30:28.366Z"
+    },
+    "cost-row.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:30:28.366Z"
+    },
+    "codex-floor": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6432",
+      "claimedAt": "2026-12-11T22:30:32.404Z",
+      "doneAt": "2026-12-11T22:34:46.016Z"
+    },
+    "codex-floor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:34:46.016Z"
+    },
+    "codex-floor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:34:46.016Z"
+    },
+    "codex-floor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:34:46.016Z"
+    },
+    "codex-floor.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:34:46.016Z"
+    },
+    "frontend-lists": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6432",
+      "claimedAt": "2026-12-11T22:34:50.836Z",
+      "doneAt": "2026-12-11T22:38:15.033Z"
+    },
+    "frontend-lists.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:38:15.033Z"
+    },
+    "frontend-lists.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:38:15.033Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6432",
+      "claimedAt": "2026-12-11T22:38:18.769Z",
+      "doneAt": "2026-12-11T22:39:49.413Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:39:49.413Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:39:49.413Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:39:49.413Z"
+    },
+    "hook-bundle": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6432",
+      "claimedAt": "2026-12-11T22:39:52.934Z",
+      "doneAt": "2026-12-11T22:51:24.975Z"
+    },
+    "hook-bundle.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:51:24.975Z"
+    },
+    "hook-bundle.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T22:51:24.975Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-11T23:03:55Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6432 (PR #6433)\n\nCodeRabbit posted 2 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4895058161 · changelog.d/pan-6432.md:3 [Minor]: Changelog should say to set Codex on the crew or tier.\n  https://github.com/eltmon/overdeck/pull/6433#discussion_r4895058161\n- Thread 4895058184 · src/lib/providers.ts:489 [Minor]: Block the unsupported Claude Code pairing for this model.\n  https://github.com/eltmon/overdeck/pull/6433#discussion_r4895058184\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6433/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6432 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6433 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

@@ -1,0 +1,1053 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T14:22:35Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6509: Delegate Rally work and return results to the work item",
+    "updated": "2026-12-15T14:23:13.581Z"
+  },
+  "plan": {
+    "id": "pan-6509",
+    "title": "Delegate Rally work and return results to the work item",
+    "status": "running",
+    "uid": "ef700f39-9f40-4524-8612-557bd83e2b7e",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-15T14:22:35Z",
+    "updated": "2026-12-15T14:23:13.581Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6509",
+        "label": "PAN-6509",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6509/.pan/drafts/pan-6509.md",
+        "label": "PRD draft (.pan/drafts/pan-6509.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6605",
+        "label": "PAN-6605: Rally ids in the pipeline (needed for live use)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "rally",
+      "delegation",
+      "software-factory"
+    ],
+    "narratives": {
+      "Problem": "People who plan work in Rally cannot hand a work item to Overdeck from Rally or see the result there. Rally lookups by FormattedID can also pick another artifact with the same number.",
+      "Proposal": "An allowed Rally user posts '@overdeck start' in a work item's discussion. The dashboard reads new posts with the operator's API key, checks the author, the artifact and the project, starts the issue through the normal pipeline, and posts progress and one final result to the same discussion. Everything else gets a dashboard link. The feature is off by default.",
+      "NonGoals": "- No Rally webhook, public endpoint or connect Worker change\n- No stop, steering or answering from Rally; those commands get a dashboard link\n- No question text, plan steps or keepalive posts in the discussion\n- No new Rally state change, tag or field edit\n- No fix for Rally ids in workspace, branch, spec or agent names (PAN-6605)\n- No change to RallyTracker.getComments\n- No IssueTracker or DirectoryClient edit, no new dashboard route, no Settings panel and no pan integrations change\n- No arbitration between two machines that watch one Rally project\n- No claim of a live Rally check from fixture results"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Read commands from the Rally discussion every 60 seconds instead of receiving webhooks",
+        "rationale": "Rally names the author of each post over the operator's own authenticated connection. Webhooks need a public endpoint and a Rally administrator, and Rally does not guarantee their delivery."
+      },
+      {
+        "summary": "Check at run time that a client cannot set a post's author; otherwise reply with a dashboard link and start nothing",
+        "rationale": "The PRD requires proven sender identity, and no Rally page that was read settles it."
+      },
+      {
+        "summary": "Accept only '@overdeck start'; every other command gets a dashboard link",
+        "rationale": "The issue says to keep unsupported actions in Overdeck."
+      },
+      {
+        "summary": "Keep the opt-in and the allowed users in the global config, off and empty by default",
+        "rationale": "Who may start agents on this machine is the operator's decision, and project files cannot set it (PAN-6147 D-15)."
+      },
+      {
+        "summary": "Refuse to start while Rally ids cannot pass through the pipeline (PAN-6605)",
+        "rationale": "Workspace, branch and spec lookups return null for us100 today. The same pattern is in 46 files, which is over the plan size limit, so it is a separate issue."
+      },
+      {
+        "summary": "Reuse the PAN-6506 contract and the PAN-6146 ledger with an envelope built on this machine",
+        "rationale": "One dedupe and audit path for every provider. PAN-6507 made the same choice."
+      },
+      {
+        "summary": "Treat access revocation as both a removed allowed user and a refused API key, and test both",
+        "rationale": "The acceptance criterion does not say which is meant, and both must start nothing and change no state."
+      },
+      {
+        "summary": "Use the Slack contract fixture for the separation test",
+        "rationale": "Slack delivery is not live yet (PAN-6141)."
+      },
+      {
+        "summary": "Leave question text out of Rally posts",
+        "rationale": "A discussion is visible to the whole Rally project."
+      },
+      {
+        "summary": "Name the changelog file changelog.d/pan-6509.md",
+        "rationale": "changelog.d/README.md requires the lowercase issue id with its prefix."
+      }
+    ],
+    "items": [
+      {
+        "id": "exact-artifact-match",
+        "title": "Match Rally FormattedIDs exactly",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:22:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6509",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tracker/rally-artifact.ts",
+            "src/lib/tracker/rally.ts",
+            "src/lib/tracker/__tests__/rally-artifact.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/tracker/__tests__/rally-artifact.test.ts tests/lib/tracker/rally.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "rally-artifact.test.ts passes",
+            "tests/lib/tracker/rally.test.ts passes without edits"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6509.md, WI-1 and “Rally identity helpers”. Create src/lib/tracker/rally-artifact.ts with the pure helpers rallyRefPath, rallyObjectId, exactFormattedIdRows and rallyPlainText. In src/lib/tracker/rally.ts replace the Results[0] pick in getIssue, updateIssue and addComment with exactFormattedIdRows(...)[0], and add FormattedID to the fetch list of addComment. Leave getComments unchanged."
+        },
+        "items": [
+          {
+            "id": "exact-artifact-match.ac1",
+            "title": "Given a query answer with DE100 first and US100 second, getIssue('US100') returns US100 and addComment('US100') creates a post whose Artifact is the US100 ref",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exact-artifact-match.ac2",
+            "title": "Given a query answer with only DE100, getIssue('US100') fails with IssueNotFoundError, and updateIssue and addComment send no write to Rally",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exact-artifact-match.ac3",
+            "title": "rallyRefPath returns '/hierarchicalrequirement/123' for the full URL form and '/portfolioitem/feature/123' for a feature, and returns null for a value with no ObjectID",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exact-artifact-match.ac4",
+            "title": "rallyPlainText returns '@overdeck start' for '<p>@overdeck&nbsp;start</p>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "discussion-client",
+        "title": "Read and write Rally discussions by artifact ref",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:22:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6509",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/tracker/rally-discussion.ts",
+            "src/lib/tracker/rally.ts",
+            "src/lib/tracker/__tests__/rally-discussion.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/tracker/__tests__/rally-discussion.test.ts src/lib/tracker/__tests__/rally-artifact.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "rally-discussion.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "foundationFor": [
+            "delegate-rally",
+            "receive-post",
+            "poll-loop"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6509.md, WI-2 and “Discussion client”. Create the class RallyDiscussions with listPosts, resolveArtifact, projectWithin, authorIsServerSet and addPost, using exactly the queries in the PRD table, and add RallyTracker.discussions() that returns it on the tracker's own REST client and workspace."
+        },
+        "items": [
+          {
+            "id": "discussion-client.ac1",
+            "title": "resolveArtifact returns the ObjectID, FormattedID, project ObjectID and artifact ref when the ObjectID lookup and the exact FormattedID lookup name the same object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "discussion-client.ac2",
+            "title": "resolveArtifact returns not_found for an artifact Rally no longer returns, and ambiguous when the FormattedID matches two rows or another ObjectID",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "discussion-client.ac3",
+            "title": "projectWithin returns true for a grandchild of the bound project, and returns false for a sibling project and after 20 parent levels",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "discussion-client.ac4",
+            "title": "authorIsServerSet returns true only when the User attribute of ConversationPost has ReadOnly true, and returns false when the type or the attribute is missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "discussion-client.ac5",
+            "title": "listPosts sends a CreationDate query ordered by CreationDate and ObjectID with a limit of 200, and returns plain text, author ObjectID and artifact ref per post",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "contract-rally",
+        "title": "Add Rally to the delegation contract",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:22:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6509",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/factory-bridge.ts",
+            "packages/contracts/src/__tests__/factory-bridge.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/factory-bridge.test.ts",
+            "npm run build:contracts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-bridge.test.ts passes",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6509.md, WI-3 and “Contract”. Add 'rally' to DELEGATION_PROVIDERS, the rally-discussion reply address, the rallyFacts adapter and its codec support. Choose the adapter with a switch on the provider, so no provider falls into the Linear adapter. Keep any provider that PAN-6507 or PAN-6508 already added."
+        },
+        "items": [
+          {
+            "id": "contract-rally.ac1",
+            "title": "Given the Rally body from the PRD, decodeDelegation returns a start command with subject tracker rally and ref US100, event id post:900 and a rally-discussion reply address",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-rally.ac2",
+            "title": "A Rally body with verb stop returns a stop command, and any other verb returns a steer command with empty text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-rally.ac3",
+            "title": "decodeDelegation rejects the id US-100, a non-digit user id and a malformed artifact ref as unrecognized_event, and rejects another workspace as cross_install",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-rally.ac4",
+            "title": "A Rally command survives encodeDelegationCommand and parseDelegationCommand unchanged, and the existing Linear and Slack cases return the same results as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "config-rally",
+        "title": "Add the Rally delegation opt-in and allowed users",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:22:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6509",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/integrations.ts",
+            "src/lib/config-yaml/defaults.ts",
+            "src/lib/config-yaml/merge.ts",
+            "src/lib/config-yaml/__tests__/integrations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/integrations.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integrations.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6509.md, WI-4 and “Configuration”. Add integrations.rally.delegation and integrations.rally.allowed_users, normalized to rally.delegation and rally.allowedUsers. Fold each provider block independently, and copy the allowedUsers array in defaults.ts and merge.ts so no default is shared by reference."
+        },
+        "items": [
+          {
+            "id": "config-rally.ac1",
+            "title": "With no integrations block the merged config contains rally.delegation false and an empty rally.allowedUsers list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-rally.ac2",
+            "title": "A rally block applies when the linear block is absent, and a linear block applies when the rally block is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-rally.ac3",
+            "title": "allowed_users [7, \"7\", \"8\"] returns the list 7 and 8 as strings, and a string, 1.5 or a name throws an error that names integrations.rally.allowed_users",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-rally.ac4",
+            "title": "A rally block in a project file is dropped, so the merged config falls back to delegation false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "run-store",
+        "title": "Persist Rally runs, reading position and own posts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:22:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6509",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/rally-delegations.ts",
+            "src/dashboard/server/services/__tests__/rally-delegations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/rally-delegations.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "rally-delegations.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6509.md, WI-5 and “Run store”. Create RallyDelegationStore with the interface in the PRD, writing ${OVERDECK_HOME}/integrations/rally-delegations.json with the persistence rules of linear-mirror-ledger.ts."
+        },
+        "items": [
+          {
+            "id": "run-store.ac1",
+            "title": "US100 and DE100 hold separate active runs, and a second startRun for the same workspace and ObjectID returns joined true with the first runId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "run-store.ac2",
+            "title": "A second store on the same path returns the same cursor, runs and own-post ids",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "run-store.ac3",
+            "title": "When the file write fails, the operation rejects and the store returns the previous state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "run-store.ac4",
+            "title": "updateRun and finishRun with a runId that is not the active run leave the file content unchanged: the stored run stays deep-equal when read back",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "delegate-rally",
+        "title": "Start a Rally issue through delegateRally",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:22:35Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6509",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-rally.ts",
+            "src/dashboard/server/services/factory-linearStart.ts",
+            "src/dashboard/server/services/__tests__/factory-rally.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-rally.test.ts src/dashboard/server/services/__tests__/factory-linearStart.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-rally.test.ts passes",
+            "factory-linearStart.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ],
+          "readinessReason": "Runs alone on factory-rally.ts once its blockers land; the only shared edit is one export in factory-linearStart.ts."
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6509.md, WI-6 and the delegateRally steps in “The handler”. Create factory-rally.ts with RallyPort, RallyPortError, parseRallyCommand, the reply texts, rallyPipelineReady and delegateRally. Reuse the work-agent action helper as D-16 says: import it from delegation-agents.ts when that file exists, otherwise export defaultWorkAgentAction from factory-linearStart.ts."
+        },
+        "items": [
+          {
+            "id": "delegate-rally.ac1",
+            "title": "Given an artifact in the bound Rally project, delegateRally launches 'start US100 --plan auto' once and returns the runRef and the discussion target",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delegate-rally.ac2",
+            "title": "For no_project, wrong_project, pipeline_unavailable and agent_blocked, delegateRally returns that refusal, launches nothing and stores no run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delegate-rally.ac3",
+            "title": "A stopped agent is resumed with 'resume US100', and a running agent returns attached with no launch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delegate-rally.ac4",
+            "title": "When the launched command exits with an error, the run is marked finished and exactly one start-failed post is sent to the artifact's ref",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delegate-rally.ac5",
+            "title": "parseRallyCommand returns null for every reply text Overdeck posts, and a project name that contains < is escaped in the reply when it is posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "receive-post",
+        "title": "Turn one discussion post into at most one start and one reply",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:22:35Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6509",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/factory-rally.ts",
+            "src/dashboard/server/services/__tests__/factory-rally.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-rally.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-rally.test.ts passes, including “rally applies the configured behavior”"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "poll-loop",
+            "acceptance-retry"
+          ],
+          "readinessReason": "Serialized behind delegate-rally by a blocks edge; no other open item edits factory-rally.ts."
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6509.md, WI-7 and the receiveRallyPost steps in “The handler”. Resolve the artifact, check the author, build envelope v2, decode it, claim it in the shared ledger, then start or refuse and reply. Write the AC-1 test “rally applies the configured behavior” with cases (a) to (d)."
+        },
+        "items": [
+          {
+            "id": "receive-post.ac1",
+            "title": "Given US100 and DE100 with the same number, two start posts launch two different issue ids, store two runs with different ObjectIDs, and each reply goes to its own artifact ref",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "receive-post.ac2",
+            "title": "Given the same post delivered again, also after a restart on the same files, it is ignored when processed: no launch, no run change, no reply and no artifact lookup",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "receive-post.ac3",
+            "title": "After the author is removed from allowed_users, a new start post launches nothing, preserves both runs unchanged and posts one refusal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "receive-post.ac4",
+            "title": "An ambiguous or deleted artifact produces no launch, no run, no ledger key and no reply",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "receive-post.ac5",
+            "title": "A post that fails with a RallyPortError before the claim returns retry, and the ledger contains no key for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "progress-updates",
+        "title": "Post pull request, attention and final result updates",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:22:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6509",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/rally-delegation-service.ts",
+            "src/dashboard/server/services/__tests__/rally-delegation-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/rally-delegation-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "rally-delegation-service.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6509.md, WI-8 and the rallyUpdates table in “The service”. Create rally-delegation-service.ts with the pure exported rallyUpdates function and the pass that posts each update and then stores its mark. Keep question text out of every post."
+        },
+        "items": [
+          {
+            "id": "progress-updates.ac1",
+            "title": "A new pull request, a needs-you episode and the ready state each produce one post, and a second pass with the same facts sends none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "progress-updates.ac2",
+            "title": "When needs-you ends and starts again, a second needs-a-person post is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "progress-updates.ac3",
+            "title": "When a run that was seen unfinished becomes merged, one final result post is sent and the run is marked finished; a run first seen as merged sends none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "progress-updates.ac4",
+            "title": "A failed post is retried on the next pass and sent once when it succeeds, and after 20 failures its mark is stored and the pass continues",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "poll-loop",
+        "title": "Poll Rally discussions on a bounded cursor",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:22:35Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6509",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/rally-delegation-service.ts",
+            "src/dashboard/server/services/__tests__/rally-delegation-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/rally-delegation-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "rally-delegation-service.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "readinessReason": "Serialized behind progress-updates by a blocks edge; no other open item edits the service file."
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6509.md, WI-9 and the tick steps in “The service”. Add startRallyDelegation with the 60-second interval, the opt-in and configuration check, the cursor with floor, overlap and 24-hour limit, paging, and the live RallyPort with a 30-second timeout per call. Use fake timers in the tests."
+        },
+        "items": [
+          {
+            "id": "poll-loop.ac1",
+            "title": "With delegation off or no Rally workspace configured, a tick makes no Rally call and stores a null cursor when one existed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "poll-loop.ac2",
+            "title": "The first tick after delegation is turned on stores the current time and acts on no earlier post, and a post older than 24 hours is ignored when read later",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "poll-loop.ac3",
+            "title": "A post that returns retry holds the cursor before it, so the next tick receives it again while posts already claimed are not acted on twice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "poll-loop.ac4",
+            "title": "When Rally refuses the API key, the tick logs auth_failed and leaves the cursor and every run unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "poll-loop.ac5",
+            "title": "A tick that is still running when the interval fires is not started twice, and stop() ends the interval when called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "acceptance-retry",
+        "title": "Prove refusal, retry and separation end to end",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:22:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6509",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/__tests__/factory-rally.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-rally.test.ts src/dashboard/server/services/__tests__/rally-delegation-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-rally.test.ts passes, including “rally preserves state on refusal or retry”"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6509.md, WI-10. Write the AC-2 test “rally preserves state on refusal or retry” with cases (a) to (f), driving tick() directly."
+        },
+        "items": [
+          {
+            "id": "acceptance-retry.ac1",
+            "title": "When the ledger write fails once, nothing is launched or posted, and the next tick launches once and replies once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acceptance-retry.ac2",
+            "title": "When Rally does not prove the author, the post receives one reply with the dashboard link, with zero launches, zero runs and no second reply on the next tick",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acceptance-retry.ac3",
+            "title": "Without opt-in, three ticks make zero Rally calls and zero launches, and the run store contains no run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acceptance-retry.ac4",
+            "title": "The Slack fixture for acme/web#42 sent through the same ledger returns one Slack command with a github subject, and produces no Rally launch, run or post",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acceptance-retry.ac5",
+            "title": "When US100 reaches merged, exactly one result post is sent to its artifact ref across three ticks, and Overdeck's own posts read back produce no launch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "boot-wiring",
+        "title": "Start and stop the Rally service with the dashboard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:22:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6509",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/anywhere-boot.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6509.md, WI-12. In startAnywhere call startRallyDelegation({ ledger: integrationLedger }) right after setIntegrationLedger(integrationLedger) and keep the returned service in a module variable. In stopAnywhere stop it and set the variable to null, next to the Linear mirror."
+        },
+        "items": [
+          {
+            "id": "boot-wiring.ac1",
+            "title": "startAnywhere on the primary dashboard starts one Rally service and passes it the same IntegrationLedgerStore instance as the integration intake, when read in the diff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boot-wiring.ac2",
+            "title": "The start call sits below the non-primary return in startAnywhere, so a dashboard that is not the primary opens no Rally poll",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boot-wiring.ac3",
+            "title": "stopAnywhere stops the Rally service and resets its variable to null, so a later startAnywhere opens a new one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-rally",
+        "title": "Document Rally delegation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:22:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6509",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/issue-trackers.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "changelog.d/pan-6509.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "git diff --check prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/pan-6509.md, WI-11. Add the section “Delegate from a Rally discussion” to configuration/issue-trackers.mdx with setup, the US100 worked example, who can start work, limitations, the disabled behavior and recovery. Update the Providers paragraph and add a Rally discussions paragraph in docs/CONNECT-SERVICE.md. Add changelog.d/pan-6509.md. State the live-check result as it was observed."
+        },
+        "items": [
+          {
+            "id": "docs-rally.ac1",
+            "title": "configuration/issue-trackers.mdx contains the worked example with '@overdeck start' on US100, and its reply texts match the strings asserted in factory-rally.test.ts when compared",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-rally.ac2",
+            "title": "The section shows the config block, how to find a Rally user ObjectID, the limitations, what happens when delegation is off and how to recover",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-rally.ac3",
+            "title": "docs/CONNECT-SERVICE.md names rally as a provider the Worker does not serve and contains a Rally discussions paragraph with the modules, the identity check and the failure rules",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-rally.ac4",
+            "title": "npm run lint:docs exits 0 and every link added resolves to an existing page or issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "exact-artifact-match",
+        "to": "discussion-client",
+        "type": "blocks"
+      },
+      {
+        "from": "discussion-client",
+        "to": "delegate-rally",
+        "type": "blocks"
+      },
+      {
+        "from": "run-store",
+        "to": "delegate-rally",
+        "type": "blocks"
+      },
+      {
+        "from": "delegate-rally",
+        "to": "receive-post",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-rally",
+        "to": "receive-post",
+        "type": "blocks"
+      },
+      {
+        "from": "run-store",
+        "to": "progress-updates",
+        "type": "blocks"
+      },
+      {
+        "from": "delegate-rally",
+        "to": "progress-updates",
+        "type": "blocks"
+      },
+      {
+        "from": "receive-post",
+        "to": "poll-loop",
+        "type": "blocks"
+      },
+      {
+        "from": "progress-updates",
+        "to": "poll-loop",
+        "type": "blocks"
+      },
+      {
+        "from": "config-rally",
+        "to": "poll-loop",
+        "type": "blocks"
+      },
+      {
+        "from": "poll-loop",
+        "to": "acceptance-retry",
+        "type": "blocks"
+      },
+      {
+        "from": "receive-post",
+        "to": "acceptance-retry",
+        "type": "blocks"
+      },
+      {
+        "from": "delegate-rally",
+        "to": "acceptance-retry",
+        "type": "blocks"
+      },
+      {
+        "from": "acceptance-retry",
+        "to": "docs-rally",
+        "type": "blocks"
+      },
+      {
+        "from": "poll-loop",
+        "to": "boot-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "boot-wiring",
+        "to": "docs-rally",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-15-PAN-6509-delegate-rally-work-and-return-results-to-the-work-item.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

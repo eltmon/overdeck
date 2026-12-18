@@ -1,0 +1,144 @@
+{
+  "id": "2026-12-12-performance-overhaul-and-antigravity-sign-in",
+  "name": "Performance overhaul and Antigravity sign-in",
+  "status": "complete",
+  "settings": {
+    "laneAConcurrency": 2,
+    "posture": "open"
+  },
+  "items": [
+    {
+      "issue": "PAN-6434",
+      "lane": "A",
+      "order": 1,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-12T02:48:43.289Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6436",
+      "lane": "A",
+      "order": 2,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-12T02:48:43.289Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6444",
+      "lane": "A",
+      "order": 3,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-12T02:48:43.289Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6185",
+      "lane": "A",
+      "order": 4,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-12T02:48:43.289Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6443",
+      "lane": "A",
+      "order": 5,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-12T02:48:43.289Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6440",
+      "lane": "A",
+      "order": 6,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-12T02:48:43.289Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6437",
+      "lane": "A",
+      "order": 7,
+      "prereqs": [
+        "PAN-6436"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-12T02:49:16.102Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6438",
+      "lane": "A",
+      "order": 8,
+      "prereqs": [
+        "PAN-6436"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-12T02:49:16.102Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6439",
+      "lane": "A",
+      "order": 9,
+      "prereqs": [
+        "PAN-6436"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-12T02:49:16.102Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6445",
+      "lane": "A",
+      "order": 10,
+      "prereqs": [
+        "PAN-6444"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-12T02:50:03.417Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6441",
+      "lane": "A",
+      "order": 11,
+      "prereqs": [
+        "PAN-6440"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-12T02:50:44.771Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6442",
+      "lane": "A",
+      "order": 12,
+      "prereqs": [
+        "PAN-6437"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-12T02:51:36.122Z",
+      "addedBy": "operator"
+    },
+    {
+      "issue": "PAN-6446",
+      "lane": "A",
+      "order": 13,
+      "prereqs": [
+        "PAN-6445"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-12T02:52:34.369Z",
+      "addedBy": "operator"
+    }
+  ],
+  "createdAt": "2026-12-12T02:46:38.349Z",
+  "updatedAt": "2026-12-12T22:45:32.440Z"
+}

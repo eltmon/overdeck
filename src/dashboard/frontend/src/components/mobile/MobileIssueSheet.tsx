@@ -74,7 +74,11 @@ export function MobileIssueSheet({
         <BrowserSection issueId={identifier} />
         <CostSection issueId={identifier} />
         <PrChecksSection issueId={identifier} derived={derived} />
-        <DescriptionSection text={issue?.description ?? ''} available={Boolean(issue)} />
+        <DescriptionSection
+          text={issue?.description ?? ''}
+          available={Boolean(issue)}
+          partial={(issue as { descriptionTruncated?: boolean } | null)?.descriptionTruncated === true}
+        />
         {issue?.project && (
           <div>
             <dt className="text-xs text-muted-foreground">Project</dt>

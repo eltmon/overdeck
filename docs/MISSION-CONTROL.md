@@ -8,10 +8,11 @@ Mission Control is Overdeck's default landing view — a unified monitoring inte
 
 ### Layout
 
-Mission Control uses a two-panel layout:
+The desktop frame has left navigation, routed main content, and an optional right activity panel. The left navigation shows projects, conversations, issues and workspaces. The main area shows the selected view, including conversations and issue cockpits. The activity panel keeps the cross-session feed beside any view.
 
-- **Sidebar (left)**: Resizable project tree showing all configured projects with their active features/workspaces
-- **Main panel (right)**: Feature activity view, planning artifacts, and status reviews
+Use the top bar's History icon or press `]` outside an editor to toggle the activity panel. It remembers its open state in `overdeck.ui.sessionFeedSidebarOpen` and its width in `overdeck.ui.sessionFeedSidebarWidth`. The panel starts at 320 px; drag its left edge to resize it between 240 and 640 px. Below 900 px it becomes a right overlay drawer; click outside it or use Close activity feed to dismiss it. Selecting a feed entry navigates without closing the panel. The `/activity` page remains another home for the same feed.
+
+The panel's Project scope includes the selected project's issues and conversations. With no selected project, No project or All projects, Project is hidden and Global remains available. Needs you remains available in every scope.
 
 ### Project Tree
 

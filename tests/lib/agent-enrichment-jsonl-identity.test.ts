@@ -93,6 +93,7 @@ function writePendingAuqTranscript(sessionId: string, mtime: Date): void {
   const transcript = join(projectDir, `${sessionId}.jsonl`);
   writeFileSync(transcript, JSON.stringify({
     timestamp: '2026-07-28T10:00:00.000Z',
+    type: 'assistant',
     message: {
       content: [{
         type: 'tool_use',

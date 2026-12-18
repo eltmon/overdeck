@@ -31,6 +31,20 @@ const TRIGGERS = [
     signingSecretSet: false,
     createdAt: '2026-10-30T00:00:00.000Z',
   },
+  {
+    id: 'trg_bbbbbbbbbbbb',
+    name: 'web-jira',
+    target: {
+      kind: 'jira',
+      projectKey: 'web',
+      startLabel: 'overdeck',
+      allowedActors: [{ id: 'acc-1', name: 'Dana Kim' }, { id: 'acc-2', name: 'Lee Park' }],
+    },
+    template: null,
+    verify: 'none',
+    signingSecretSet: false,
+    createdAt: '2026-12-15T00:00:00.000Z',
+  },
 ];
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -59,7 +73,7 @@ describe('TriggersPanel (PAN-4648)', () => {
       if (url === '/api/triggers' && !init?.method) {
         return Promise.resolve(jsonResponse(200, { triggers: TRIGGERS, funnel: { port: 8443, baseUrl: null, command: FUNNEL_COMMAND } }));
       }
-      if (url === '/api/triggers/trg_3f9a0c1d2e4b' && init?.method === 'DELETE') {
+      if ((url === '/api/triggers/trg_3f9a0c1d2e4b' || url === '/api/triggers/trg_bbbbbbbbbbbb') && init?.method === 'DELETE') {
         return Promise.resolve(jsonResponse(200, { removed: true }));
       }
       return Promise.resolve(jsonResponse(404, { error: 'not found' }));
@@ -97,6 +111,27 @@ describe('TriggersPanel (PAN-4648)', () => {
 
     await waitFor(() => expect(deleteCalls()).toHaveLength(1));
     expect(deleteCalls()[0]?.[0]).toBe('/api/triggers/trg_3f9a0c1d2e4b');
+  });
+
+  it('shows a Jira trigger as running Jira issues with its label and number of people (PAN-6508)', async () => {
+    renderWithProviders(<TriggersPanel />);
+
+    const jira = (await screen.findByText('web-jira')).closest('li') as HTMLElement;
+    expect(within(jira).getByText(/Runs Jira issues of web labelled overdeck · 2 people/)).toBeInTheDocument();
+    expect(within(jira).queryByText(/Starts a conversation/)).toBeNull();
+  });
+
+  it('removes a Jira trigger with one DELETE after the in-app confirm (PAN-6508)', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<TriggersPanel />);
+
+    const row = (await screen.findByText('web-jira')).closest('li') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: 'Remove' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+
+    await waitFor(() => expect(deleteCalls()).toHaveLength(1));
+    expect(deleteCalls()[0]?.[0]).toBe('/api/triggers/trg_bbbbbbbbbbbb');
   });
 
   it('sends no DELETE when the confirm is declined', async () => {

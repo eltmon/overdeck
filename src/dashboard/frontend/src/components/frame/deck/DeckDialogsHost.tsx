@@ -5,16 +5,17 @@
  * opened through useDeckDialogs.
  */
 
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Conversation } from '../../CommandDeck/ConversationList';
 import { ForkModal } from '../../CommandDeck/ForkModal';
 import { useConversationMutations } from '../../CommandDeck/useConversationMutations';
-import { PlanDialog } from '../../PlanDialog';
 import { refreshDashboardState } from '../../../lib/refresh-dashboard-state';
 import { useCommandDeckSelection } from '../../../lib/commandDeckSelection';
 import { useDeckDialogs } from './useIssueSessionActions';
 import { useOpenConversation } from './useOpenConversation';
+
+const PlanDialog = lazy(() => import('../../PlanDialog').then((m) => ({ default: m.PlanDialog })));
 
 export function DeckDialogsHost({ selectedProject }: { selectedProject: string | null }) {
   const queryClient = useQueryClient();
@@ -66,15 +67,17 @@ export function DeckDialogsHost({ selectedProject }: { selectedProject: string |
         />
       )}
       {planDialogIssue && (
-        <PlanDialog
-          issue={planDialogIssue}
-          isOpen={true}
-          onClose={() => useDeckDialogs.getState().setPlanDialogIssue(null)}
-          onComplete={async () => {
-            useDeckDialogs.getState().setPlanDialogIssue(null);
-            await refreshDashboardState(queryClient);
-          }}
-        />
+        <Suspense fallback={null}>
+          <PlanDialog
+            issue={planDialogIssue}
+            isOpen={true}
+            onClose={() => useDeckDialogs.getState().setPlanDialogIssue(null)}
+            onComplete={async () => {
+              useDeckDialogs.getState().setPlanDialogIssue(null);
+              await refreshDashboardState(queryClient);
+            }}
+          />
+        </Suspense>
       )}
     </>
   );

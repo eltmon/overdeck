@@ -72,7 +72,8 @@ async function runTranscriptRetention(): Promise<string[]> {
  * Wrap a routine so a tick that fires while its previous pass is still running is
  * skipped. A Codex sign-in sync pass reads each VM in turn with no request timeout,
  * so it can outlast its 60 s interval; two passes deciding from different sign-in
- * snapshots could push and pull against each other (PAN-4296).
+ * snapshots could push and pull against each other (PAN-4296). Since PAN-6441
+ * every scheduled routine is wrapped, so a slow pass never piles up behind itself.
  */
 function singleFlight(fn: () => Promise<string[]>): () => Promise<string[]> {
   let running = false;
@@ -108,7 +109,7 @@ export function startHygieneScheduler(): void {
     ['sweepSpriteMachines', () => sweepSpriteMachines(), REMOTE_HEARTBEAT_INTERVAL_MS],
     // PAN-4296: Codex sign-in sync, outside the freeze too: a VM refresh must reach home
     // before home's own next refresh, or one side's refresh token is burned. One pass at a time.
-    ['syncFlyCodexAuth', singleFlight(() => syncFlyCodexAuth()), REMOTE_HEARTBEAT_INTERVAL_MS],
+    ['syncFlyCodexAuth', () => syncFlyCodexAuth(), REMOTE_HEARTBEAT_INTERVAL_MS],
     ['reapOrphanedDashboardServers', reapOrphanedDashboardServers, ORPHAN_DASHBOARD_SERVER_INTERVAL_MS],
     ['reapLeftoverPlaywrightBrowsers', reapLeftoverPlaywrightBrowsers, PLAYWRIGHT_REAPER_INTERVAL_MS],
     ['reapHerdrResiduePanes', reapHerdrResiduePanes, HERDR_RESIDUE_INTERVAL_MS],
@@ -119,8 +120,10 @@ export function startHygieneScheduler(): void {
   ];
 
   for (const [name, fn, intervalMs] of routines) {
-    runAndLog(name, fn); // run once at startup, same as deacon.ts's startup patrol
-    const handle = setInterval(() => runAndLog(name, fn), intervalMs);
+    // PAN-6441: every routine runs one pass at a time; a slow pass skips the ticks it overlaps.
+    const guarded = singleFlight(fn);
+    runAndLog(name, guarded); // run once at startup, same as deacon.ts's startup patrol
+    const handle = setInterval(() => runAndLog(name, guarded), intervalMs);
     handle.unref?.();
     intervals.push(handle);
   }

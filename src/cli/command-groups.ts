@@ -21,6 +21,11 @@ export const COMMAND_GROUPS = {
     load: () => import('./commands/review-subcommands.js'),
     register: (mod, program) => mod.registerReviewCommands(program),
   }),
+  acceptance: group({
+    names: ['acceptance'],
+    load: () => import('./commands/acceptance.js'),
+    register: (mod, program) => mod.registerAcceptanceCommands(program),
+  }),
   monitor: group({
     names: ['monitor', 'inbox'],
     load: () => import('./commands/monitor.js'),
@@ -243,6 +248,46 @@ export const COMMAND_GROUPS = {
     names: ['browser'],
     load: () => import('./commands/browser.js'),
     register: (mod, program) => mod.registerBrowserCommands(program),
+  }),
+  skills: group({
+    names: ['skills'],
+    load: () => import('./commands/skills.js'),
+    register: (mod, program) => mod.registerSkillsCommands(program),
+  }),
+  pair: group({
+    names: ['pair', 'devices', 'machines', 'connect'],
+    load: () => import('./commands/pair.js'),
+    register: (mod, program) => mod.registerPairCommands(program),
+  }),
+  tailscale: group({
+    names: ['tailscale'],
+    load: () => import('./commands/tailscale.js'),
+    register: (mod, program) => mod.registerTailscaleCommands(program),
+  }),
+  token: group({
+    names: ['token'],
+    load: () => import('./commands/token.js'),
+    register: (mod, program) => mod.registerTokenCommands(program),
+  }),
+  team: group({
+    names: ['team'],
+    load: () => import('./commands/team.js'),
+    register: (mod, program) => mod.registerTeamCommands(program),
+  }),
+  mcp: group({
+    names: ['mcp'],
+    load: () => import('./commands/mcp.js'),
+    register: (mod, program) => mod.registerMcpCommands(program),
+  }),
+  triggers: group({
+    names: ['triggers'],
+    load: () => import('./commands/triggers.js'),
+    register: (mod, program) => mod.registerTriggersCommands(program),
+  }),
+  integrations: group({
+    names: ['integrations'],
+    load: () => import('./commands/integrations.js'),
+    register: (mod, program) => mod.registerIntegrationsCommands(program),
   }),
 };
 

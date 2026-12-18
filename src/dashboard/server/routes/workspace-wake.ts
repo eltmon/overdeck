@@ -120,7 +120,7 @@ function stateMessage(status: Pick<WakeStatus, 'issueId' | 'state' | 'started' |
         ? `Started ${status.started.join(', ')}. Waiting for the app to answer…`
         : `${id}'s containers are running. Waiting for the app to answer…`;
     case 'failed':
-      return `Starting ${id} failed: ${status.error ?? 'unknown error'}. Run pan workspace up ${id} in a terminal.`;
+      return `Starting ${id} failed: ${status.error ?? 'unknown error'}. Run pan workspace up ${id} --ui in a terminal.`;
     case 'no-stack':
       return `${id} has no Docker stack to start.`;
   }
@@ -160,7 +160,7 @@ export function getWorkspaceWakeStatus(issueId: string): WakeStatus {
 async function runWake(id: string, trigger: 'browser' | 'dashboard', d: WorkspaceWakeDeps): Promise<WakeStatus> {
   let status: Omit<WakeStatus, 'message' | 'appUrl'>;
   try {
-    const result = await d.wake({ issueId: id, trigger });
+    const result = await d.wake({ issueId: id, trigger, ui: true });
     if (result.kind === 'woken') {
       const restoredStarted = result.restored.kind === 'restored' ? result.restored.started : [];
       const restoredRunning = result.restored.kind === 'restored' ? result.restored.alreadyRunning : [];
@@ -179,6 +179,9 @@ async function runWake(id: string, trigger: 'browser' | 'dashboard', d: Workspac
   } catch (error) {
     status = { issueId: id, state: 'failed', error: error instanceof Error ? error.message : String(error), started: [], alreadyRunning: [] };
   }
+  // PAN-6449: a wake that started containers may have created the frontend
+  // for the first time; drop any cached null label host so it is re-read.
+  if (status.started.length > 0) appHosts.delete(id);
   const appUrl = appUrlFor(await resolveAppHost(id, d));
   const finished: WakeStatus = { ...status, message: stateMessage(status), appUrl, finishedAt: d.now() };
   records.set(id, finished);
@@ -187,12 +190,15 @@ async function runWake(id: string, trigger: 'browser' | 'dashboard', d: Workspac
 
 /**
  * Wakes the issue's stack at most once at a time (FR-10). A call during a wake
- * joins it; a finished, non-failed outcome is reused for WAKE_RESULT_TTL_MS.
+ * joins it; a finished, non-failed outcome is reused for WAKE_RESULT_TTL_MS
+ * unless `fresh` is true, which skips that reuse but still joins a wake
+ * already in flight (PAN-6449, so a Start after a Stop starts again).
  * The finished record stays readable afterwards for the status path. Never rejects.
  */
 export function requestWorkspaceWake(
   issueId: string,
   trigger: 'browser' | 'dashboard',
+  options: { fresh?: boolean } = {},
   deps?: Partial<WorkspaceWakeDeps>,
 ): Promise<WakeStatus> {
   const d = resolveDeps(deps);
@@ -200,7 +206,7 @@ export function requestWorkspaceWake(
   const running = inFlight.get(id);
   if (running) return running;
   const prior = records.get(id);
-  if (prior?.finishedAt !== undefined && prior.state !== 'failed' && d.now() - prior.finishedAt < WAKE_RESULT_TTL_MS) {
+  if (!options.fresh && prior?.finishedAt !== undefined && prior.state !== 'failed' && d.now() - prior.finishedAt < WAKE_RESULT_TTL_MS) {
     return Promise.resolve(prior);
   }
   const startingBase = { issueId: id, state: 'starting' as const, started: [], alreadyRunning: [] };
@@ -285,16 +291,27 @@ export function renderWakePage(input: { issueId: string; host: string }): string
   function render(body) {
     if (!body || typeof body.state !== 'string') return;
     if (body.state === 'failed') {
-      show('Starting failed: ' + (body.error || 'unknown error') + '. Run pan workspace up ' + ISSUE_ID + ' in a terminal.');
+      show('Starting failed: ' + (body.error || 'unknown error') + '. Run pan workspace up ' + ISSUE_ID + ' --ui in a terminal.');
     } else if (body.state === 'no-stack') {
       show(ISSUE_ID + ' has no Docker stack to start.');
     } else if (body.state === 'idle') {
       // The dashboard lost the wake (for example it restarted). Polling never starts a stack.
-      show('Nothing is starting ' + ISSUE_ID + "'s app. Reload this page to start it, or run pan workspace up " + ISSUE_ID + ' in a terminal.');
+      show('Nothing is starting ' + ISSUE_ID + "'s app. Reload this page to start it, or run pan workspace up " + ISSUE_ID + ' --ui in a terminal.');
     } else if (body.state === 'started') {
+      // PAN-6449: once the app's own frontend container exists, the status
+      // response carries its appUrl. Jump straight there instead of waiting
+      // for this wake-host page to keep polling a host nothing now answers on.
+      if (typeof body.appUrl === 'string') {
+        try {
+          if (new URL(body.appUrl).host !== location.host) {
+            location.replace(body.appUrl + location.pathname + location.search);
+            return;
+          }
+        } catch (e) {}
+      }
       if (startedSince === null) startedSince = Date.now();
       if (Date.now() - startedSince > STARTED_LIMIT_MS) {
-        show('The containers started, but the app has not answered after 2 minutes. Run pan workspace up ' + ISSUE_ID + ' in a terminal.');
+        show('The containers started, but the app has not answered after 2 minutes. Run pan workspace up ' + ISSUE_ID + ' --ui in a terminal.');
       } else if (typeof body.message === 'string') {
         show(body.message);
       }
@@ -401,7 +418,7 @@ export async function handleWakeHostRequest(
     }
 
     // (f) FR-7: start the wake and answer at once.
-    void requestWorkspaceWake(issueId, 'browser', d);
+    void requestWorkspaceWake(issueId, 'browser', {}, d);
     const status = getWorkspaceWakeStatus(issueId);
     const accept = String(request.headers.accept ?? '');
     if (accept.includes('text/html')) {

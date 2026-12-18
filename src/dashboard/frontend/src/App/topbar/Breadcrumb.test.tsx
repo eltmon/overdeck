@@ -158,4 +158,42 @@ describe('Breadcrumb (PAN-5292 WI-E8)', () => {
       expect(screen.getByTestId('topbar-crumb')).toHaveTextContent('No project/New conversation');
     });
   });
+
+  describe('passive conversations read (PAN-6485)', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function conversationFetches(): number {
+      const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+      return fetchMock.mock.calls.filter(([input]) => String(input).includes('/api/conversations')).length;
+    }
+
+    function renderWithClient(ui: React.ReactElement, conversations?: unknown[]) {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      queryClient.setQueryData(['registered-projects'], PROJECTS);
+      queryClient.setQueryData(['workspace-registry'], []);
+      if (conversations) queryClient.setQueryData(['conversations'], conversations);
+      return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+    }
+
+    it('does not fetch /api/conversations for a non-conversation pane and never polls it', async () => {
+      vi.useFakeTimers();
+      usePanesStore.getState().addPane('od-registry', { paneType: 'terminal', label: 'Terminal' });
+      const first = renderWithClient(<Breadcrumb activeTab="command-deck" selectedProjectKey="od-registry" />);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(conversationFetches()).toBe(0);
+      first.unmount();
+
+      usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} });
+      usePanesStore.getState().addPane('od-registry', { paneType: 'agent', label: 'Fort 3D', conversationId: 'c1' });
+      renderWithClient(
+        <Breadcrumb activeTab="command-deck" selectedProjectKey="od-registry" />,
+        [{ name: 'c1', cwd: '/p/overdeck', projectKey: 'od-registry' }],
+      );
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(conversationFetches()).toBe(0);
+      expect(screen.getByTestId('topbar-crumb')).toHaveTextContent('overdeck/Fort 3D');
+    });
+  });
 });

@@ -8,8 +8,8 @@ import { listLiveAgentIds } from '../terminal-backends/inventory.js';
 import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
 import type { HealthState } from '../runtimes/types.js';
 import { writeHealthEvent } from '../overdeck/health-events.js';
-import type { CloisterConfig } from './config.js';
-import { checkCostLimits, type CostAlert } from './cost-monitor.js';
+import { getHealthThresholdsMs, type CloisterConfig } from './config.js';
+import { checkCostLimits, checkDailyTotalCostLimit, type CostAlert } from './cost-monitor.js';
 import { determineModel } from '../agents/provider-env.js';
 import { performHandoff } from './handoff.js';
 import { createHandoffEvent, logHandoffEvent } from './handoff-logger.js';
@@ -103,13 +103,15 @@ export async function performHealthCheck(host: HealthHost): Promise<void> {
         return;
       }
 
-      // Get health for all agents
+      // Get health for all agents. PAN-6441: the thresholds are read once per
+      // check, not once per agent.
       const agentHealths: AgentHealth[] = [];
+      const thresholdsMs = getHealthThresholdsMs();
 
       for (const agentId of agentIds) {
         const runtime = getRuntimeForAgent(agentId);
         if (runtime) {
-          const health = getAgentHealth(agentId, runtime);
+          const health = getAgentHealth(agentId, runtime, thresholdsMs);
           agentHealths.push(health);
 
           // Write health event to database
@@ -389,13 +391,7 @@ export function checkCostAlerts(host: HealthHost, agentIds: string[]): void {
     const active = host.activeCostAlertKeys;
     const firing = new Set<string>();
 
-    for (const agentId of agentIds) {
-      // Extract issue ID from agent ID (format: agent-issue-123 or issue-123)
-      const issueId = agentId.startsWith('agent-')
-        ? agentId.replace(/^agent-/, '')
-        : agentId;
-
-      const alerts = checkCostLimits(agentId, issueId, config);
+    const emitAlerts = (alerts: readonly CostAlert[]): void => {
       for (const alert of alerts) {
         // Resolve the entity label: for daily_total, use explicit "(unattributed)" bucket
         const entityLabel = alert.agentId || alert.issueId || '(unattributed)';
@@ -419,7 +415,18 @@ export function checkCostAlerts(host: HealthHost, agentIds: string[]): void {
           );
         }
       }
+    };
+
+    for (const agentId of agentIds) {
+      // Extract issue ID from agent ID (format: agent-issue-123 or issue-123)
+      const issueId = agentId.startsWith('agent-')
+        ? agentId.replace(/^agent-/, '')
+        : agentId;
+
+      // PAN-6441: the host-wide daily total is checked once below, not per agent.
+      emitAlerts(checkCostLimits(agentId, issueId, config, { skipDailyTotal: true }));
     }
+    if (agentIds.length > 0) emitAlerts(checkDailyTotalCostLimit(config));
 
     // Drop keys that stopped firing so the next crossing re-alerts.
     for (const key of active) {

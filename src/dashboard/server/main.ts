@@ -18,8 +18,8 @@ import { startGateStarvationService, stopGateStarvationService } from './service
 import { startHarnessAutoUpdateService, stopHarnessAutoUpdateService } from './services/harness-auto-update-service.js';
 import { startNeedsYouPushService, stopNeedsYouPushService } from './services/needs-you-push-service.js';
 import { startLiveActivityService, stopLiveActivityService } from './services/live-activity-service.js';
-import { conversationReadDependencies } from './routes/conversations.js';
-import { getConversationsPendingInputFeed } from '../../lib/overdeck/conversation-reads.js';
+import { startTerminalBackendBoot } from './services/terminal-backend-boot.js';
+import { readConversationsPendingInputShared } from './services/needs-you-feed.js';
 import { startResourceRefreshTriggers } from './services/resource-refresh-triggers.js';
 import {
   enqueueProjectsResourceRefreshStaggered,
@@ -52,7 +52,7 @@ import { ensureInternalToken } from '../../lib/internal-token.js';
 import { refreshAccessTokens, startAccessTokenRefresh } from '../../lib/access-tokens.js';
 import { registerRevocationClosers } from './ws-rpc-auth.js';
 import { recoverStuckForks, waitForInFlightForkPipelines } from '../../lib/overdeck/conversation-forks.js';
-import { getEventStore, initEventStore } from './event-store.js';
+import { getEventStore, initEventStore, startEventStoreCompaction } from './event-store.js';
 import { emitActivityEntry, emitActivityTts } from '../../lib/activity-logger.js';
 import { shouldAutoStart } from '../../lib/cloister/config.js';
 import { adoptSurvivingVerificationWorkers } from '../../lib/cloister/verification-boot-adoption.js';
@@ -89,6 +89,8 @@ import { stopServerBrowser } from '../../lib/browser/server-browser.js';
 import { ensureOperatorHash } from '../../lib/telemetry/operator-hash.js';
 import { closeConversationSearchService } from './services/conversation-search-service.js';
 import { startCostReconcileService, stopCostReconcileService } from './services/cost-reconcile-service.js';
+import { startTeamMembershipService, stopTeamMembershipService } from './services/team-membership.js';
+import { primeWorkOwnership } from '../../lib/teams/work-ownership.js';
 import { startSyncAutoService, stopSyncAutoService } from './services/sync-auto-service.js';
 import { startOperatorMemorySyncService, stopOperatorMemorySyncService } from './services/operator-memory-sync-service.js';
 import { startEventLoopMonitor, stopEventLoopMonitor } from './services/event-loop-monitor.js';
@@ -129,21 +131,7 @@ initDashboardLogFile();
 // spawn→listen window attributable. See server.ts for the matching listen mark.
 console.log(`[boot-timing] module graph loaded at +${Math.round(performance.now())}ms (since process start)`);
 console.log(`[overdeck] Boot gates: ${formatBootGateState(resolveBootGates())}`);
-// PAN-3956: name the terminal backend once, and say loudly when the default
-// cannot serve — a tmux fallback used to happen here in silence.
-void (async () => {
-  try {
-    const { selectTerminalBackend, probeHerdrAvailability, describeTerminalBackendBoot } =
-      await import('../../lib/terminal-backends/select.js');
-    const { loadConfigSync } = await import('../../lib/config-yaml.js');
-    const selection = await selectTerminalBackend(loadConfigSync().config);
-    const probe = selection.backend === 'herdr' ? await probeHerdrAvailability() : null;
-    const { level, line } = describeTerminalBackendBoot(selection, probe);
-    console[level](line);
-  } catch (err) {
-    console.warn('[terminal] backend selection could not be logged:', err instanceof Error ? err.message : String(err));
-  }
-})();
+void startTerminalBackendBoot(); // PAN-3956: names the terminal backend once; PAN-6557: installs a missing Herdr
 
 // Ensure OVERDECK_HOME exists before any service that needs it (e.g. CacheService opening cache.db)
 await mkdir(getOverdeckHome(), { recursive: true, mode: 0o700 }).then(() => import('../../lib/home-permissions.js')).then((m) => m.tightenOverdeckHomeDirectory(getOverdeckHome())); // PAN-5743: owner-only
@@ -163,6 +151,9 @@ ensureInternalToken();
 await refreshAccessTokens().catch(() => undefined);
 startAccessTokenRefresh();
 registerRevocationClosers(); // PAN-4645 D-4645-16: revokes (any process) close live sockets and channels.
+// PAN-630 D-3: the team membership snapshot the member gates read; refreshes now, then every 30 s, only for orgs a member credential names.
+if (!isPeerDashboardProcess()) startTeamMembershipService();
+if (!isPeerDashboardProcess()) void primeWorkOwnership().catch((error) => console.warn('[team-queue] ownership cache not loaded:', error instanceof Error ? error.message : error)); // PAN-6520 D-3: the push service reads it synchronously
 
 // PAN-785 prepared the managed tmux context here, before any code path could spawn
 // tmux. Since PAN-1379 made that boot hook an Effect, the `await` here returned
@@ -291,7 +282,7 @@ console.log(`[overdeck] AgentEnrichmentService started${isPeerDashboard ? ' (pee
 // PAN-2354: needs-you push to phones (Web Push, optional ntfy). Primary only —
 // a peer dashboard would send every notification twice.
 if (!isPeerDashboard) {
-  startNeedsYouPushService({ readConversationFeed: () => getConversationsPendingInputFeed(conversationReadDependencies) });
+  startNeedsYouPushService({ readConversationFeed: () => readConversationsPendingInputShared() });
   startDiskAlertService(); // PAN-5093
   startGateStarvationService(); // PAN-5621
   startHarnessAutoUpdateService(); // PAN-5108
@@ -654,7 +645,7 @@ if (!isPeerDashboard) {
 }
 
 void (async () => {
-  const store = await initEventStore();
+  const store = startEventStoreCompaction(await initEventStore());
   // PAN-5609: the startup sweep can begin (and emit) before this resolves;
   // republish whatever the tracker currently holds so a client that connects
   // in that window still sees it instead of a stuck idle indicator.
@@ -793,6 +784,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopEventLoopMonitor();
   stopTranscriptPoller();
   stopCostReconcileService();
+  stopTeamMembershipService();
   stopSyncAutoService();
   stopOperatorMemorySyncService();
   stopRestartAnnouncer();

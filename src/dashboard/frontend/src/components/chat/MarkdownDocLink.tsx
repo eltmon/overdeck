@@ -11,7 +11,7 @@
 import { type KeyboardEvent, type ReactNode } from 'react';
 import { useActiveDock } from '../dock/activeDock';
 import { useWorkDockStore } from '../dock/workDockStore';
-import { useStageDeck, type StageDeckContextValue } from '../Stage/StageDeckContext';
+import { useStageDeckActions, type StageDeckActionsContextValue } from '../Stage/StageDeckContext';
 import { openCodePane } from '../explorer/openCodePane';
 import { isMarkdownPath } from '../explorer/code/CodePaneHeader';
 import { resolveDocPath, type DocHref, type ResolvedDocPath } from '../../lib/markdownDocLinks';
@@ -48,7 +48,7 @@ function NotFoundSpan({
   );
 }
 
-function openFile(deck: StageDeckContextValue, target: DocLinkTarget): void {
+function openFile(deck: StageDeckActionsContextValue, target: DocLinkTarget): void {
   // D2/D3: a Markdown target with no line opens in Preview; a fragment rides along.
   const asPreview = target.line === undefined && isMarkdownPath(target.path);
   const input = {
@@ -63,7 +63,7 @@ function openFile(deck: StageDeckContextValue, target: DocLinkTarget): void {
   else openCodePane(deck.deckKey, input);
 }
 
-function revealFolder(deck: StageDeckContextValue, rootId: string, path: string): void {
+function revealFolder(deck: StageDeckActionsContextValue, rootId: string, path: string): void {
   const activeDock = useActiveDock.getState().current;
   if (activeDock?.deckKey === deck.deckKey && activeDock.rootId !== rootId) {
     useWorkDockStore.getState().setRootOverride(deck.deckKey, rootId, activeDock.activePaneId ?? undefined);
@@ -75,7 +75,7 @@ export function MarkdownDocLink({ rootId, fromDir, target, children }: MarkdownD
   const resolved: ResolvedDocPath = resolveDocPath(fromDir, target.path);
   const insidePath = resolved.kind === 'inside' ? resolved.path : '';
   const targetState = useDocLinkTarget(rootId, insidePath);
-  const deck = useStageDeck();
+  const deck = useStageDeckActions();
   const navigator = useDocLinkNavigator();
 
   if (resolved.kind === 'outside') {

@@ -2,7 +2,7 @@ import { defineConfig } from 'tsdown';
 
 export default defineConfig([
   {
-    entry: ['src/index.ts'],
+    entry: ['src/index.ts', 'src/telemetry-cli-verbs.ts'],
     format: 'esm',
     dts: true,
     // PAN-1664: during a `pan dev` hot-reload (PAN-1662), cleaning dist deletes
@@ -15,7 +15,7 @@ export default defineConfig([
     outDir: 'dist',
   },
   {
-    entry: ['src/index.ts'],
+    entry: ['src/index.ts', 'src/telemetry-cli-verbs.ts'],
     format: 'cjs',
     dts: false,
     clean: false,

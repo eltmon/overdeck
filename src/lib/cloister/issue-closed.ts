@@ -151,8 +151,10 @@ async function isLinearIssueClosed(issueId: string): Promise<boolean> {
   if (!tracker) return false;
 
   try {
+    // PAN-6442: a Linear tracker answers the state alone in one request.
     const issue = await Effect.runPromise(
-      tracker.getIssue(issueId).pipe(Effect.timeout('10 seconds')),
+      (tracker instanceof LinearTracker ? tracker.getIssueState(issueId) : tracker.getIssue(issueId))
+        .pipe(Effect.timeout('10 seconds')),
     );
     return issue.state === 'closed'
       && issue.ref?.toUpperCase() === issueId.toUpperCase();

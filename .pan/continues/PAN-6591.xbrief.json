@@ -1,0 +1,119 @@
+{
+  "version": "1",
+  "issueId": "PAN-6591",
+  "created": "2026-12-14T18:33:58.758Z",
+  "updated": "2026-12-14T18:46:37.593Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "ancestry-path-candidates": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6591",
+      "claimedAt": "2026-12-14T18:33:58.758Z",
+      "doneAt": "2026-12-14T18:36:15.600Z"
+    },
+    "ancestry-path-candidates.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:36:15.600Z"
+    },
+    "ancestry-path-candidates.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:36:15.600Z"
+    },
+    "ancestry-path-candidates.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:36:15.600Z"
+    },
+    "ancestry-path-candidates.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:36:15.600Z"
+    },
+    "main-push-provenance-module": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6591",
+      "claimedAt": "2026-12-14T18:36:22.939Z",
+      "doneAt": "2026-12-14T18:38:53.517Z"
+    },
+    "main-push-provenance-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:38:53.517Z"
+    },
+    "main-push-provenance-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:38:53.517Z"
+    },
+    "main-push-provenance-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:38:53.517Z"
+    },
+    "main-push-provenance-module.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:38:53.517Z"
+    },
+    "later-green-provenance-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6591",
+      "claimedAt": "2026-12-14T18:38:56.740Z",
+      "doneAt": "2026-12-14T18:41:00.039Z"
+    },
+    "later-green-provenance-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:41:00.039Z"
+    },
+    "later-green-provenance-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:41:00.039Z"
+    },
+    "later-green-provenance-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:41:00.039Z"
+    },
+    "later-green-provenance-gate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:41:00.039Z"
+    },
+    "wire-provenance-row6": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6591",
+      "claimedAt": "2026-12-14T18:41:06.311Z",
+      "doneAt": "2026-12-14T18:45:24.385Z"
+    },
+    "wire-provenance-row6.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:45:24.385Z"
+    },
+    "wire-provenance-row6.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:45:24.385Z"
+    },
+    "wire-provenance-row6.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:45:24.385Z"
+    },
+    "wire-provenance-row6.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:45:24.385Z"
+    },
+    "docs-ancestry-path": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6591",
+      "claimedAt": "2026-12-14T18:45:27.879Z",
+      "doneAt": "2026-12-14T18:46:37.593Z"
+    },
+    "docs-ancestry-path.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:46:37.593Z"
+    },
+    "docs-ancestry-path.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:46:37.593Z"
+    },
+    "docs-ancestry-path.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T18:46:37.593Z"
+    }
+  }
+}

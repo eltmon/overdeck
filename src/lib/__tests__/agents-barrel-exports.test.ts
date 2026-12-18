@@ -50,6 +50,7 @@ const EXPECTED_EXPORTS = Object.freeze([
   'isQualifiedAgentId',
   'isRole',
   'listAgentStates',
+  'listAgentStatesAsync',
   'listRunningAgents',
   'listRunningAgentsSync',
   'markAgentRunningState',

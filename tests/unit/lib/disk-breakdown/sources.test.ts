@@ -85,7 +85,7 @@ describe('listDiskSources', () => {
     expect(cadence('overdeck:logs')).toBe(DISK_CADENCE_MS.overdeck);
     expect(cadence('protected:claude-projects')).toBe(DISK_CADENCE_MS.protected);
     expect([DISK_CADENCE_MS.docker, DISK_CADENCE_MS.worktree, DISK_CADENCE_MS.cache, DISK_CADENCE_MS.protected])
-      .toEqual([300_000, 900_000, 1_800_000, 3_600_000]);
+      .toEqual([300_000, 1_800_000, 1_800_000, 3_600_000]);
   });
 
   it('follows UV_CACHE_DIR, then XDG_CACHE_HOME, for the uv cache', () => {

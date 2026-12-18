@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  conceptAddressUrl,
   getViewerLocation,
   navigateViewer,
   parseViewerUrl,
@@ -89,6 +90,28 @@ describe('viewerLocation', () => {
     const second = getViewerLocation()
     expect(second).not.toBe(first)
     expect(getViewerLocation()).toBe(second)
+  })
+
+  it('conceptAddressUrl rewrites ?c=<concept>#<section> to /p/<concept>.md#<section>', () => {
+    expect(conceptAddressUrl('/', '?c=capture/log', '#two-layers')).toBe('/p/capture/log.md#two-layers')
+  })
+
+  it('conceptAddressUrl reads an inline %23 the same as a hash', () => {
+    expect(conceptAddressUrl('/', '?c=capture%2Flog%23two-layers', '')).toBe('/p/capture/log.md#two-layers')
+  })
+
+  it('conceptAddressUrl is null for an empty concept, a non-root pathname, or a missing param', () => {
+    expect(conceptAddressUrl('/', '?c=', '')).toBeNull()
+    expect(conceptAddressUrl('/p/x.md', '?c=capture/log', '')).toBeNull()
+    expect(conceptAddressUrl('/', '', '')).toBeNull()
+  })
+
+  it('a reload with a ?c= URL rewrites it in place with no new history entry', () => {
+    history.replaceState(null, '', '/?c=wiki/b#use')
+    const length = history.length
+    expect(getViewerLocation()).toMatchObject({ path: 'wiki/b.md', fragment: 'use', canBack: false })
+    expect(window.location.pathname).toBe('/p/wiki/b.md')
+    expect(history.length).toBe(length)
   })
 
   it('stepViewer calls history.back and history.forward', () => {

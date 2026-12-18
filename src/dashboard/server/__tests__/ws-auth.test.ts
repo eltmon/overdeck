@@ -8,7 +8,8 @@ import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAcc
 import { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } from '../../../lib/internal-token.js';
 import { _resetDashboardSessionTokenForTests, dashboardSessionCookieHeader } from '../routes/dashboard-auth.js';
 import { _resetTrustedOriginsForTests } from '../routes/origin-validation.js';
-import { authorizeDashboardUpgrade } from '../ws-auth.js';
+import { authorizeDashboardUpgrade, authorizeMemberTerminalUpgrade } from '../ws-auth.js';
+import type { TeamAccessDeps } from '../team-access.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 
 const TRUSTED_ORIGIN = 'http://localhost:3011';
@@ -167,5 +168,72 @@ describe('authorizeDashboardUpgrade scopes (PAN-2351)', () => {
     expect(authorizeDashboardUpgrade(internal, 'GET', 'operate').ok).toBe(true);
     const cookie = requestCookie(dashboardSessionCookieHeader());
     expect(authorizeDashboardUpgrade({ origin: TRUSTED_ORIGIN, cookie }, 'GET', 'operate').ok).toBe(true);
+  });
+});
+
+describe('authorizeMemberTerminalUpgrade (PAN-630 D-8)', () => {
+  const originalHome = process.env.OVERDECK_HOME;
+  const ORG_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const EDITOR = '11111111-1111-4111-8111-111111111111';
+  let home: string;
+  let fresh = true;
+  const deps: TeamAccessDeps = {
+    effectiveRole: (_orgId, _userId, projectKey) => (fresh ? { fresh: true, linked: projectKey === 'alpha', role: projectKey === 'alpha' ? 'editor' : null } : { fresh: false }),
+    projectExists: (projectKey) => projectKey === 'alpha' || projectKey === 'beta',
+    issueProject: (issueId) => ({ 'ALP-1': 'alpha', 'BET-1': 'beta' } as Record<string, string>)[issueId] ?? null,
+    agentIssue: (agentId) => ({ 'agent-alp-1': 'ALP-1', 'agent-bet-1': 'BET-1' } as Record<string, string>)[agentId] ?? null,
+  };
+
+  beforeEach(() => {
+    fresh = true;
+    home = mkdtempSync(join(tmpdir(), 'pan-630-ws-auth-'));
+    process.env.OVERDECK_HOME = home;
+    process.env.OVERDECK_INTERNAL_TOKEN = 'stable-internal-token';
+    _resetInternalTokenCacheForTests();
+    _resetDashboardSessionTokenForTests();
+    _resetTrustedOriginsForTests();
+    _resetAccessTokensForTests();
+  });
+
+  afterEach(async () => {
+    await _settleAccessTokenWritesForTests();
+    _resetAccessTokensForTests();
+    delete process.env.OVERDECK_INTERNAL_TOKEN;
+    _resetInternalTokenCacheForTests();
+    _resetDashboardSessionTokenForTests();
+    _resetTrustedOriginsForTests();
+    if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = originalHome;
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  async function memberHeaders() {
+    const { token } = await createAccessToken({ name: 'Teammate', kind: 'member', scopes: [], memberUserId: EDITOR, memberLogin: 'octo', orgId: ORG_A });
+    return { authorization: `Bearer ${token}` };
+  }
+
+  it('authorizes an editor on its project\'s agent session and names the project', async () => {
+    expect(authorizeMemberTerminalUpgrade(await memberHeaders(), 'GET', null, 'agent-alp-1', deps)).toMatchObject({ ok: true, projectKey: 'alpha', principal: { kind: 'member', userId: EDITOR } });
+  });
+
+  it('refuses another project\'s agent, a reauth session, a missing session and an unknown one with 403', async () => {
+    const headers = await memberHeaders();
+    expect(authorizeMemberTerminalUpgrade(headers, 'GET', null, 'agent-bet-1', deps)).toMatchObject({ ok: false, status: 403, reason: 'not-shared' });
+    for (const session of ['reauth-x', null, 'agent-gone']) {
+      expect(authorizeMemberTerminalUpgrade(headers, 'GET', null, session, deps), String(session)).toMatchObject({ ok: false, status: 403, reason: 'no-project-context' });
+    }
+  });
+
+  it('answers 503 when the membership snapshot is stale, and keeps the shared pre-checks', async () => {
+    const headers = await memberHeaders();
+    fresh = false;
+    expect(authorizeMemberTerminalUpgrade(headers, 'GET', null, 'agent-alp-1', deps)).toMatchObject({ ok: false, status: 503 });
+    expect(authorizeMemberTerminalUpgrade({}, 'GET', null, 'agent-alp-1', deps)).toMatchObject({ ok: false, status: 401 });
+    expect(authorizeMemberTerminalUpgrade({ ...headers, 'tailscale-funnel-request': '?1' }, 'GET', null, 'agent-alp-1', deps)).toMatchObject({ ok: false, status: 403 });
+    expect(authorizeMemberTerminalUpgrade({ ...headers, origin: 'https://evil.example' }, 'GET', null, 'agent-alp-1', deps)).toMatchObject({ ok: false, status: 403 });
+  });
+
+  it('never lets a member credential through the scope-based upgrade', async () => {
+    expect(authorizeDashboardUpgrade(await memberHeaders(), 'GET', 'operate')).toMatchObject({ ok: false, status: 403 });
   });
 });

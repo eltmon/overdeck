@@ -7,12 +7,17 @@ import { phoneIssueSheetPath } from '@overdeck/contracts';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../agent-enrichment-service.js', () => ({ pollEnrichmentNow: vi.fn() }));
+vi.mock('../needs-you-feed.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../needs-you-feed.js')>()),
+  invalidateConversationsPendingInputShared: vi.fn(),
+}));
 vi.mock('../../../../lib/config-yaml.js', async () => {
   const { defaultPushConfig } = await import('../../../../lib/config-yaml/push-config.js');
   return { loadConfigSync: () => ({ config: { push: defaultPushConfig() } }) };
 });
 
 const { pollEnrichmentNow } = await import('../agent-enrichment-service.js');
+const { invalidateConversationsPendingInputShared } = await import('../needs-you-feed.js');
 const {
   getPushHistoryView,
   startNeedsYouPushService,
@@ -124,6 +129,19 @@ describe('needs-you push service (PAN-2354)', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(provider.sent).toHaveLength(1);
     expect(pollEnrichmentNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the shared conversation read before a wake scan (PAN-6440)', async () => {
+    const feed = feedWithQuestion();
+    startNeedsYouPushService({ readConversationFeed: feed, store: fakeStore().store, providers: [fakeProvider(true)] });
+    vi.mocked(invalidateConversationsPendingInputShared).mockClear();
+    feed.mockClear();
+    wakeNeedsYouPush('auq');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(invalidateConversationsPendingInputShared).toHaveBeenCalledTimes(1);
+    expect(feed).toHaveBeenCalled();
+    expect(vi.mocked(invalidateConversationsPendingInputShared).mock.invocationCallOrder[0]!)
+      .toBeLessThan(feed.mock.invocationCallOrder[0]!);
   });
 
   it('wakes on a waiting conversation.permission_changed event', async () => {
@@ -387,6 +405,18 @@ describe('needs-you push service history (PAN-5111)', () => {
     expect(entries.map((e) => [e.key, e.resolution?.outcome ?? null])).toEqual([['auq:toolu_h', 'resolved-without-answer']]);
   });
 
+  it('keeps a tracked question when the feed read fails (PAN-6440)', async () => {
+    const feed = mutableFeed([question(new Date(START).toISOString())]);
+    const read = vi.fn(async (): Promise<{ body: unknown; status?: number }> => ({ body: feed.rows }));
+    startNeedsYouPushService({ readConversationFeed: read, store: fakeStore().store, providers: [switchableProvider()], history });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect((await getPushHistoryView()).map((e) => e.state)).toEqual(['open']);
+
+    read.mockImplementation(async () => ({ body: [], status: 500 }));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect((await getPushHistoryView()).map((e) => e.state)).toEqual(['open']);
+  });
+
   it('re-adopts an open entry after a restart instead of calling it withdrawn', async () => {
     const askedAt = new Date(START).toISOString();
     const feed = mutableFeed([question(askedAt)]);
@@ -414,5 +444,96 @@ describe('needs-you push service history (PAN-5111)', () => {
     const [entry] = await restarted.recent();
     expect(entry!.id).toBe(pushed!.id);
     expect(entry!.resolution?.outcome).toBe('resolved-without-answer');
+  });
+});
+
+describe('needs-you push routing to a task owner (PAN-6520 D-7a)', () => {
+  const USER_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(pollEnrichmentNow).mockClear();
+  });
+
+  afterEach(() => {
+    stopNeedsYouPushService();
+    vi.useRealTimers();
+  });
+
+  function questionAndPlan(issueId: string) {
+    const askedAt = new Date().toISOString();
+    return {
+      type: 'agent.enrichment_changed',
+      payload: {
+        agentId: `agent-${issueId.toLowerCase()}`,
+        issueId,
+        pendingAskUserQuestion: { toolUseId: `toolu_${issueId}`, askedAt, questions: [] },
+        pendingProposedPlan: { toolUseId: `plan_${issueId}`, askedAt, plan: 'Do it' },
+      },
+    };
+  }
+
+  async function sentKinds(routedToTeammate?: (issueId: string) => boolean, issueId = 'PAN-1'): Promise<string[]> {
+    const provider = fakeProvider(true);
+    const events = fakeStore();
+    startNeedsYouPushService({
+      readConversationFeed: vi.fn(async () => ({ body: [] })),
+      store: events.store,
+      providers: [provider],
+      isPaused: () => false,
+      ...(routedToTeammate ? { routedToTeammate } : {}),
+    });
+    events.emit(questionAndPlan(issueId));
+    await vi.advanceTimersByTimeAsync(0);
+    return provider.sent.map((notification) => notification.kind).sort();
+  }
+
+  // AC push-routing.ac1
+  it('observes the plan item and not the question item of a task routed to a teammate', async () => {
+    expect(await sentKinds((issueId) => issueId === 'PAN-1', 'PAN-1')).toEqual(['approval']);
+  });
+
+  it('still pushes a Deft escalation on a teammate-owned task, and skips the routing read when no question is routable', async () => {
+    const provider = fakeProvider(true);
+    const events = fakeStore();
+    const routed = vi.fn(() => true);
+    startNeedsYouPushService({ readConversationFeed: vi.fn(async () => ({ body: [] })), store: events.store, providers: [provider], isPaused: () => false, routedToTeammate: routed });
+    events.emit({
+      type: 'agent.enrichment_changed',
+      payload: { agentId: 'agent-pan-1', issueId: 'PAN-1', pendingAskUserQuestion: { toolUseId: 'deft-escalation:esc-1', askedAt: new Date().toISOString(), questions: [] } },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(provider.sent.map((notification) => notification.kind)).toEqual(['question']);
+    expect(routed).not.toHaveBeenCalled();
+  });
+
+  // AC push-routing.ac2
+  it('observes both items of a task that is not routed', async () => {
+    expect(await sentKinds((issueId) => issueId === 'PAN-1', 'PAN-2')).toEqual(['approval', 'question']);
+  });
+
+  // AC push-routing.ac3
+  it('with the default routing and no shared project, both items are observed as on main', async () => {
+    expect(await sentKinds(undefined, 'PAN-3')).toEqual(['approval', 'question']);
+  });
+
+  // AC push-routing.ac3
+  it('isQuestionRoutedToTeammate answers false for an unknown or inactive owner and true only for an active one', async () => {
+    const { isQuestionRoutedToTeammate } = await import('../factory-queue.js');
+    let fresh = true;
+    let records = [{ id: 'rec-a', memberUserId: USER_A, orgId: 'org-1' }];
+    const deps = {
+      issueProject: () => 'alpha',
+      peekOwnership: () => ({ owner: { kind: 'member' as const, userId: USER_A }, revision: 1, updatedAt: 'now' }),
+      agentState: () => null,
+      liveMemberRecords: () => records,
+      membership: () => ({ effectiveRole: () => (fresh ? { fresh: true as const, linked: true, role: 'editor' as const } : { fresh: false as const }) }),
+    } as unknown as Parameters<typeof isQuestionRoutedToTeammate>[1];
+    expect(isQuestionRoutedToTeammate('PAN-1', deps)).toBe(true);
+    fresh = false;
+    expect(isQuestionRoutedToTeammate('PAN-1', deps)).toBe(false);
+    fresh = true;
+    records = [];
+    expect(isQuestionRoutedToTeammate('PAN-1', deps)).toBe(false);
   });
 });

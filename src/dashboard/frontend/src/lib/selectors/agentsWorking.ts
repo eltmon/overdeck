@@ -118,6 +118,9 @@ export function buildAgentsWorking(
   return { count: kept.length, byRole, rows: kept }
 }
 
+/** PAN-6485: passive readers of ['conversations'] (Breadcrumb, AgentsMenuPopover) reuse the canonical poller's data for this long instead of polling themselves. */
+export const CONVERSATIONS_SHARED_STALE_MS = 10_000
+
 /** The agents-working count over the store's agents and the shared `['conversations']` query. */
 export function useAgentsWorking(opts?: { projectKey?: string }): AgentsWorking {
   const agents = useDashboardStore(selectAgents)

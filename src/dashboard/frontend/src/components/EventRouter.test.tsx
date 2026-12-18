@@ -50,6 +50,7 @@ const snapshotCacheEntry = vi.hoisted(() => ({
 vi.mock('../lib/snapshotCache', () => ({
   loadSnapshotCacheEntry: () => snapshotCacheEntry.current,
   saveSnapshotToCache: vi.fn(),
+  scheduleSnapshotCacheSave: vi.fn(),
 }))
 
 const snapshot: DashboardSnapshot = {

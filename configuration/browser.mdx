@@ -291,10 +291,9 @@ message, then `Fix: <command>`, and exits 1. The routes answer `503` with
 | `missing_libraries` | Chromium cannot load shared libraries; the response names them. | `sudo pan browser setup` |
 | `running_as_root` | The server runs as root with the sandbox on, which Chrome refuses. | Run Overdeck as a normal user, or set `browser.sandbox: false` and restart the dashboard. |
 | `profile_in_use` | Another Overdeck server on this machine owns the browser profile (`~/.overdeck/browser/host.lock`). | Stop it, or give this dashboard its own `OVERDECK_HOME`. |
-| `resource_pressure` | Starting the engine was refused because the CPU is saturated or memory is under hard pressure. | Try again later, or force it (`--force`, or `force: true`). |
 | `launch_failed` | Chromium did not start for another reason; the message has the first line of its error. | Read the message. |
 
-Opening a tab in a running engine is never refused for load; only a cold start is.
+Overdeck never refuses to start the engine or open a tab because the machine is busy: it does not check CPU or memory pressure.
 
 ## Memory Saver
 

@@ -121,6 +121,10 @@ describe('POST /api/settings/conversation-search/reindex', () => {
 
     expect(res.status).toBe(200);
     expect(mocks.stopConversationSearchWatcher).toHaveBeenCalledTimes(1);
+    // PAN-6461: the stop drains accepted index jobs before cursors are reset.
+    expect(mocks.stopConversationSearchWatcher).toHaveBeenCalledWith({ drainIndexLane: true });
+    expect(mocks.stopConversationSearchWatcher.mock.invocationCallOrder[0])
+      .toBeLessThan(mocks.fullReindexConversationSearch.mock.invocationCallOrder[0]!);
     expect(mocks.syncConversationSearchWatcher).toHaveBeenCalledTimes(1);
     const snapshotDuringJob = progressCalls[0] as ConversationSearchActivitySnapshot;
     expect(snapshotDuringJob.active).toBe(true);

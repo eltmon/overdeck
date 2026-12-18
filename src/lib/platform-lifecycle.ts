@@ -26,6 +26,7 @@ import { join } from 'path';
 import { parse as parseToml } from '@iarna/toml';
 import { LOGS_DIR, OVERDECK_HOME, TRAEFIK_DIR, CONFIG_FILE } from './paths.js';
 import { readDevSupervisorMarker } from './dev-supervisor.js';
+import { writeDashboardStopIntent } from './dashboard-stop-intent.js';
 
 const execAsync = promisify(exec);
 
@@ -127,6 +128,8 @@ type DashboardStopOptions = {
   graceTimeoutMs?: number;
   portOwnerProbe?: (port: number) => Promise<number[]>;
   pidSurvivorProbe?: PidSurvivorProbe;
+  /** Records that a stop door ends this run (PAN-6465); tests pass a fake. Never rejects. */
+  writeStopIntent?: (targetPids: readonly number[]) => Promise<void>;
 };
 
 export function readPlatformConfig(): PlatformConfig {
@@ -386,6 +389,7 @@ async function stopDashboardBody(
   const ports = [config.dashboardPort, config.dashboardApiPort];
   const portOwnerProbe = opts.portOwnerProbe ?? pidsOnPort;
   const pidSurvivorProbe = opts.pidSurvivorProbe ?? describeSurvivingPid;
+  const writeStopIntent = opts.writeStopIntent ?? writeDashboardStopIntent;
 
   // 0. If an interactive `pan dev` session owns these ports, route the stop to
   //    the supervisor itself rather than port-killing its children. The dev
@@ -395,6 +399,8 @@ async function stopDashboardBody(
   //    cleared, no respawn. (PAN: dashboard-dev-resilience)
   const dev = readDevSupervisorMarker();
   if (dev && dev.dashboardPort === config.dashboardPort && dev.apiPort === config.dashboardApiPort) {
+    // Record the stop intent first so the dashboard stamps `cleanExitCause: 'operator'` (PAN-6465).
+    await writeStopIntent([dev.pid]);
     killPidsSync([dev.pid], 'SIGTERM');
     const freed = await Promise.all(ports.map((p) => waitForPortFree(p, graceMs, portOwnerProbe)));
     if (freed.every(Boolean)) return;
@@ -410,6 +416,8 @@ async function stopDashboardBody(
   }
   if (allPids.size === 0) return;
 
+  // Record the stop intent first so the dashboard stamps `cleanExitCause: 'operator'` (PAN-6465).
+  await writeStopIntent([...allPids]);
   killPidsSync([...allPids], 'SIGTERM');
 
   // 2. Wait for ports to free. A process that closes its listener but survives

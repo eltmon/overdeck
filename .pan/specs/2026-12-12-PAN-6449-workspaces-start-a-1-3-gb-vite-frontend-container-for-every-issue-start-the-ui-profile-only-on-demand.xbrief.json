@@ -1,0 +1,857 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T08:05:45Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6449: Workspaces start a 1.3 GB Vite frontend container for every issue; start the UI profile only on demand",
+    "updated": "2026-12-12T08:26:23.199Z"
+  },
+  "plan": {
+    "id": "pan-6449",
+    "title": "Workspaces start a 1.3 GB Vite frontend container for every issue; start the UI profile only on demand",
+    "status": "running",
+    "uid": "f7c8490b-5904-402e-a19d-ead468f586ac",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-12T08:05:45Z",
+    "updated": "2026-12-12T08:26:23.199Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6449",
+        "label": "PAN-6449",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6449.md",
+        "label": "PRD draft",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "workspace",
+      "docker",
+      "compose-profile",
+      "memory",
+      "uat"
+    ],
+    "metadata": {
+      "sizeJustification": "One coherent change that cannot ship in parts: profiling the template's UI services without the on-demand start paths breaks the wake page, UAT and the batch UAT stack, and the teardown --profile fixes are no-ops without the template change. The surface is wide but shallow (argv changes behind one helper in docker.ts), so it crosses the subsystem count while each item stays small.",
+      "canonicalFilename": "2026-12-12-PAN-6449-workspaces-start-a-1-3-gb-vite-frontend-container-for-every-issue-start-the-ui-profile-only-on-demand.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Every Overdeck feature workspace starts dev, init-perms, init, frontend (Vite, ~1.3 GB) and server (~200 MB) at creation, although most issues never open the workspace UI. On 2026-12-12 five workspaces held ~4 GB and every agent's quality gates waited on memory in the admission queue.",
+      "Proposal": "Put init-perms, init, frontend and server behind a Compose profile named ui in infra/.devcontainer-template, so creation starts only dev. Add profile helpers to src/lib/workspace-manager/docker.ts and use them on every path: a new create-if-missing step ensureUiContainersRunning (stack-restore.ts) runs `--profile ui up -d --build` only when a ui service has no running/exited container, and the wake door calls it when asked for the UI; the wake host and start-app route wake with ui:true; `pan workspace up --ui`; the test-role spawn gate starts the UI for UAT; the batch UAT stack enables the profile; the dashboard stack/start action goes through the wake coordinator and stop/restart pass the profile; every `-f ... down/stop` path passes --profile ui so profiled containers and their volume are still removed (verified: Compose skips them otherwise). Docs and changelog explain when the UI runs. Full detail: .pan/drafts/PAN-6449.md.",
+      "NonGoals": "- No new idle-stop mechanism; PAN-5250's idle stop already stops an unused frontend, and its in-use rules stay unchanged.\n- No change to the workspace creation code paths (src/lib/workspace-manager/create.ts, src/cli/commands/workspace-create.ts, src/dashboard/server/services/workspace-service.ts).\n- No migration or re-render of existing workspaces' .devcontainer/.\n- No projects.yaml setting to turn on-demand UI off; a project opts in through its own compose template.\n- No change to other projects' templates (MYN or any other).\n- No change to startComposeService or container gates.\n- No --ui flag on pan workspace rebuild; rebuild never starts the ui profile.\n- No edit to roles/test.md.\n- Never put the dev service in the ui profile.\n- Never use --profile '*' (older Compose v2 lacks it); always the explicit --profile ui.\n- No reserveDiskFloor reservation for a UI start; startWorkspaceUiProfile only calls checkDiskFloor.\n- No Traefik network reconcile after a UI start (Traefik routes over the shared overdeck network).\n- The test-role spawn never calls the full wake door; it only creates missing ui containers."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Profile name is `ui`; init-perms, init, frontend and server join it; dev stays unprofiled.",
+        "rationale": "The issue names `ui` as the example. server only serves the workspace dashboard and init only builds what frontend/server run; dev must remain because a stack with zero containers fails stack health and the spawn gate would rebuild it."
+      },
+      {
+        "summary": "Issue item 2 (optional idle stop of the ui profile) is satisfied for the frontend by the existing PAN-5250 idle stop; the server keeps running unless a project lists it in idle_stop.services; no new mechanism.",
+        "rationale": "The issue marks item 2 optional, and PAN-5250 already stops an unused frontend after idle_stop.minutes (5 for Overdeck on this machine)."
+      },
+      {
+        "summary": "The wake door runs `--profile ui up -d --build` only when a ui service has no running or exited container; existing exited containers are started with docker start as today.",
+        "rationale": "A probe on Compose v5.1.0 showed `--profile ui up -d` re-runs init (bun install) even while frontend runs, which would rewrite node_modules under a live Vite."
+      },
+      {
+        "summary": "`pan workspace up` without --ui keeps today's behavior; --ui also creates missing ui containers.",
+        "rationale": "The issue names `pan workspace up <id> --ui` as the on-demand command; keeping the bare verb unchanged avoids surprising existing users."
+      },
+      {
+        "summary": "The test-role spawn starts the ui profile through the wake door and awaits it; failure warns and never blocks the spawn.",
+        "rationale": "The test role performs browser UAT against api-feature-<issue>, which the wake router does not cover; the test dispatch path has no timeout around spawnRun, so awaiting is safe and deterministic."
+      },
+      {
+        "summary": "pan workspace rebuild tears ui containers down (--profile ui on its down) and never starts the ui profile.",
+        "rationale": "One rule (UI only on demand); every on-demand path recreates the UI after a rebuild."
+      },
+      {
+        "summary": "The workspace configuration page the issue names is features/workspaces.mdx (Docker Integration section); developer docs go in docs/WORKSPACES-AND-PROJECTS.md.",
+        "rationale": "features/workspaces.mdx is the user-facing workspace page and already documents Docker integration; configuration/ has no workspace page."
+      },
+      {
+        "summary": "Ship as one issue with plan.metadata.sizeJustification rather than sibling issues.",
+        "rationale": "The template change and the start/teardown paths only work together; splitting would leave a broken or inert intermediate state."
+      },
+      {
+        "summary": "The test-role spawn calls only the create-if-missing step, not the full wake door; a failed ui-services read skips the create step instead of failing the wake.",
+        "rationale": "The wake door also starts every exited wakeable container (on MYN a manually stopped api), and browser/dashboard wakes always ask for the UI, so a project whose compose file cannot be read alone must keep waking as it does today."
+      },
+      {
+        "summary": "stack/start runs through requestWorkspaceWake as a background activity; UI starts check the disk floor but take no reservation; no Traefik reconcile after a UI start.",
+        "rationale": "compose start never creates containers and an unconditional up re-runs init outside the stack lock; the disk reservation exists for concurrent setups (PAN-4961); Traefik's docker provider routes over the shared overdeck network that frontend and server join."
+      }
+    ],
+    "items": [
+      {
+        "id": "ui-profile-helpers",
+        "title": "Add UI-profile compose helpers to workspace-manager/docker.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T08:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6449",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "teardown-profile",
+            "wake-door-ui",
+            "rebuild-down-profile",
+            "uat-stack-profile",
+            "stack-action-args"
+          ],
+          "files_scope": [
+            "src/lib/workspace-manager/docker.ts",
+            "src/lib/workspace-manager/__tests__/docker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspace-manager/__tests__/docker.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "docker.test.ts passes including the new 'workspace UI profile (PAN-6449)' describe block",
+            "lint:changed exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Export from src/lib/workspace-manager/docker.ts: WORKSPACE_UI_PROFILE = 'ui'; findWorkspaceComposeFile(workspacePath) (first existing file under .devcontainer/ from the list stopWorkspaceDocker uses; null when none); workspaceComposeArgs(composeFiles, projectName|null, { ui }) returning ['compose', '-f', f..., ('-p', name)?, ('--profile', 'ui')?]; readWorkspaceUiServices(composeFile, projectName) = `--profile ui config --services` minus `config --services` ([] when equal, null when a call fails); startWorkspaceUiProfile(composeFile, projectName) that first calls checkDiskFloor(dirname(composeFile)) from src/lib/disk-floor.ts (an error string => return {ok:false,error} without calling docker; no reserveDiskFloor reservation, PRD D11) and then runs `docker compose -f F -p P --profile ui up -d --build` with cwd dirname(F) and timeout 600000, returning {ok:true}|{ok:false,error} and never throwing. Validate projectName with COMPOSE_PROJECT_RE from src/lib/workspace/stack-reclaim-docker.ts before any docker call. Use execFileAsync with argv arrays only."
+        },
+        "items": [
+          {
+            "id": "ui-profile-helpers.ac1",
+            "title": "Given ui:true, workspaceComposeArgs(['F'], 'p', {ui:true}) returns ['compose','-f','F','-p','p','--profile','ui']; with ui:false the returned array contains no '--profile'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-profile-helpers.ac2",
+            "title": "Given mocked `config --services` outputs, readWorkspaceUiServices returns the services present only under --profile ui, returns [] when both lists match, and returns null when a docker call rejects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-profile-helpers.ac3",
+            "title": "startWorkspaceUiProfile calls docker with ['compose','-f',F,'-p',P,'--profile','ui','up','-d','--build'], returns {ok:false} without throwing when the call rejects, and refuses an invalid project name or a below-floor disk (checkDiskFloor returns an error) without calling docker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "teardown-profile",
+        "title": "stopWorkspaceDocker enables the ui profile on its compose down",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T08:05:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6449",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspace-manager/docker.ts",
+            "src/lib/workspace-manager/__tests__/docker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspace-manager/__tests__/docker.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "docker.test.ts passes, including the stopWorkspaceDocker PAN-5956 cases updated for --profile ui",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In stopWorkspaceDocker (docker.ts ~line 213, search `['compose', ...fileArgs, '-p', composeProjectName, ...downArgs]`) build the argv as [...workspaceComposeArgs(composeFiles, composeProjectName, { ui: true }), ...downArgs]. Leave the orphan branch (`['compose', '-p', composeProjectName, ...downArgs]`, -p only) unchanged: a -p-only down already removes profiled containers. Update the 'stopWorkspaceDocker keeps volumes unless wipeVolumes is set (PAN-5956)' tests to expect '--profile','ui' before 'down'."
+        },
+        "items": [
+          {
+            "id": "teardown-profile.ac1",
+            "title": "Given compose files present, stopWorkspaceDocker's compose down argv contains '--profile','ui' before 'down' both with and without wipeVolumes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "teardown-profile.ac2",
+            "title": "Given no compose files and orphaned containers, stopWorkspaceDocker still runs `docker compose -p <project> down` without -f and without --profile",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "template-ui-profile",
+        "title": "Template puts init-perms, init, frontend and server behind the ui profile",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T08:05:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6449",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "infra/.devcontainer-template/docker-compose.devcontainer.yml.template",
+            "infra/.devcontainer-template/dev.template",
+            "tests/unit/lib/workspace/devcontainer-init-command.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/workspace/devcontainer-init-command.test.ts tests/unit/lib/workspace/devcontainer-proxy-target.test.ts src/lib/workspace/__tests__/ensure-devcontainer.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "devcontainer-init-command.test.ts passes with the new profile test",
+            "devcontainer-proxy-target.test.ts and ensure-devcontainer.test.ts still pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In infra/.devcontainer-template/docker-compose.devcontainer.yml.template add `profiles: [ui]` directly under the init-perms, init, frontend and server service keys, plus the PAN-6449 comment above init-perms (text in the PRD, including 'Never profile `dev`'). Do not touch dev. In dev.template change the two `down` lines (search `docker-compose.devcontainer.yml down`) to `... --profile ui down -v` and `... --profile ui down`. In tests/unit/lib/workspace/devcontainer-init-command.test.ts add `profiles?: string[]` to DevcontainerService and a test that dev has no profiles and each of init-perms, init, frontend, server has profiles equal to ['ui']."
+        },
+        "items": [
+          {
+            "id": "template-ui-profile.ac1",
+            "title": "Given the rendered template, the dev service has no profiles key and init-perms, init, frontend and server each have profiles equal to ['ui'] (asserted in devcontainer-init-command.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "template-ui-profile.ac2",
+            "title": "`grep -c -- '--profile ui down' infra/.devcontainer-template/dev.template` returns 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wake-door-ui",
+        "title": "Ensure-UI step (ensureUiContainersRunning) and the wake door's ui option",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T08:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6449",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "wake-host-ui",
+            "cli-up-ui",
+            "test-spawn-ui",
+            "stack-action-args"
+          ],
+          "files_scope": [
+            "src/lib/workspace/stack-restore.ts",
+            "src/lib/workspace/__tests__/stack-restore.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspace/__tests__/stack-restore.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "stack-restore.test.ts passes including the five PAN-6449 wake cases",
+            "lint:changed exits 0 (no lint:circular finding)",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In src/lib/workspace/stack-restore.ts add deps findComposeFile, readUiServices, startUiProfile (defaults findWorkspaceComposeFile, readWorkspaceUiServices, startWorkspaceUiProfile from ../workspace-manager/docker.js) and export ensureUiContainersRunning({ issueId, workspacePath? }, deps?) returning {kind:'none'} | {kind:'running'} | {kind:'started', started} | {kind:'failed', error}. Rules in order: no workspace/compose project => none; findComposeFile null => none; readUiServices null => console.warn and none (PRD D12); [] => none; then inside d.withLock(stackLockPath(workspacePath)): list containers (null => failed); remember running names; (a) startContainer every container of this compose project whose composeService is a ui service AND in d.wakeableServices(issueId) AND whose state is 'exited' (starts an idle-stopped or manually stopped frontend/server; never init/init-perms); a failed start => failed; (b) when some ui service has no container of this project in state running or exited, call startUiProfile once ({ok:false} => failed) and re-list; return running when nothing was started, else started with the ui-service containers of this project now running that were not running before; refresh the lifecycle snapshot when started is non-empty. Never throws. wakeWorkspaceStack input gains ui?: boolean (default false); after its own withLock callback returns 'woken' (the lock is not re-entrant, so not inside it), when ui is true call ensureUiContainersRunning: started => append names to the wake's started; failed => return {kind:'failed', error, failed: []}; none/running => unchanged. ensureUiContainersRunning is the only code that runs `--profile ui up`. Update the module header."
+        },
+        "items": [
+          {
+            "id": "wake-door-ui.ac1",
+            "title": "Given ui services ['init','frontend','server'] and no frontend/server containers, ensureUiContainersRunning calls startUiProfile exactly once and returns kind 'started' with the newly running frontend and server names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wake-door-ui.ac2",
+            "title": "Given an idle-stopped frontend (frontend and init exited, server running), ensureUiContainersRunning calls startContainer for the frontend only, never for init, does not call startUiProfile, and returns kind 'started' with the frontend name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wake-door-ui.ac3",
+            "title": "Given readUiServices returns null or [], ensureUiContainersRunning returns kind 'none' without any docker mutation; given frontend and server running and init exited it returns kind 'running'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wake-door-ui.ac4",
+            "title": "Given startUiProfile returns {ok:false,error:'x'}, ensureUiContainersRunning returns {kind:'failed',error:'x'} and does not throw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wake-door-ui.ac5",
+            "title": "Given ui:false (the default), wakeWorkspaceStack never calls readUiServices; given ui:true and a 'started' result, wakeWorkspaceStack returns 'woken' whose started contains those names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wake-host-ui",
+        "title": "Wake host and start-app route wake the UI and follow the label host",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T08:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6449",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/workspace-wake.ts",
+            "src/dashboard/server/routes/__tests__/workspace-wake.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/workspace-wake.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "workspace-wake.test.ts passes including the PAN-6449 cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In runWake (search `const result = await d.wake({ issueId: id, trigger });`) pass `ui: true` for both 'browser' and 'dashboard' triggers. When the computed `started` is non-empty, delete the appHosts cache entry for the issue before calling resolveAppHost, so a null label host cached before the frontend existed is re-read. In renderWakePage's script, in render(body): when body.state === 'started' and body.appUrl is a string whose `new URL(body.appUrl).host` differs from location.host (try/catch around the parse), call location.replace(body.appUrl + location.pathname + location.search). Change the three recovery strings 'Run pan workspace up <id> in a terminal' (stateMessage 'failed' and the two in the page script) to 'Run pan workspace up <id> --ui in a terminal'. Also cover line 293's idle-state text ('or run pan workspace up ...'): no recovery string in workspace-wake.ts may name `pan workspace up <id>` without `--ui`. Change requestWorkspaceWake(issueId, trigger, deps?) to requestWorkspaceWake(issueId, trigger, options: { fresh?: boolean } = {}, deps?) and update its in-file callers (the wake handler and the POST .../wake route keep the default); with fresh: true it skips the WAKE_RESULT_TTL_MS reuse of a finished result but still joins a wake in flight."
+        },
+        "items": [
+          {
+            "id": "wake-host-ui.ac1",
+            "title": "Given a browser or dashboard wake request, the injected wake dependency receives ui: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wake-host-ui.ac2",
+            "title": "Given a cached null label host and a wake that started containers, the status returned by requestWorkspaceWake carries the appUrl from a fresh readLabelHost call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wake-host-ui.ac3",
+            "title": "renderWakePage output contains `location.replace` guarded by an appUrl host comparison, and no recovery string in workspace-wake.ts (lines ~123, 288, 293, 297) names `pan workspace up <id>` without `--ui`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wake-host-ui.ac4",
+            "title": "Given a finished 'started' wake, requestWorkspaceWake(id, 'dashboard', { fresh: true }) within 15 s calls the wake dependency again, while the same call without fresh returns the reused record",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-up-ui",
+        "title": "Add --ui to pan workspace up",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T08:05:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6449",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/workspace.ts",
+            "src/cli/commands/workspace-stack.ts",
+            "src/cli/commands/__tests__/workspace-stack.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            ".devcontainer/docker-compose.devcontainer.yml"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/workspace-stack.test.ts",
+            "node scripts/generate-slash-commands.mjs --from-source",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run lint:changed",
+            "npm run build && node dist/cli/index.js workspace up PAN-6449 --ui && docker ps --filter label=com.docker.compose.project=overdeck-feature-pan-6449 --format '{{.Names}}'"
+          ],
+          "expected_outputs": [
+            "workspace-stack.test.ts passes",
+            "lint-slash-commands.sh --from-source exits 0 after the regenerated manifest is committed",
+            "lint:changed exits 0",
+            "after the PRD AC-9 steps 1-2, docker ps lists only overdeck-feature-pan-6449-dev-1; after `workspace up PAN-6449 --ui` it also lists overdeck-feature-pan-6449-frontend-1 and overdeck-feature-pan-6449-server-1 running"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In src/cli/commands/workspace.ts (search `.command('up <issueId>')`) add `.option('--ui', \"Also create and start the workspace UI containers (frontend, server) when they do not exist\")`, update the description to \"Start a workspace's stopped Docker containers (idle-stopped or reclaimed); --ui also starts its UI containers\", and pass `{ ui: opts.ui === true }`. In src/cli/commands/workspace-stack.ts change the signature to workspaceUpCommand(issueId, options: { ui?: boolean } = {}, deps?) and pass `ui: options.ui === true` to d.wake; update existing tests for the new parameter order. Run `node scripts/generate-slash-commands.mjs --from-source` and commit packages/contracts/src/composer-commands.generated.ts (contract gate slash-command-manifest). Then run the PRD AC-9 pre-merge live check exactly: (1) add `profiles: [ui]` under init-perms, init, frontend and server in this workspace's gitignored .devcontainer/docker-compose.devcontainer.yml; (2) `docker compose -f .devcontainer/docker-compose.devcontainer.yml --profile ui down` then `docker compose -f .devcontainer/docker-compose.devcontainer.yml up -d --build` and confirm only the dev container runs; (3) `npm run build` and `node dist/cli/index.js workspace up PAN-6449 --ui`; confirm frontend and server run; (4) in an isolated Playwright browser profile open https://feature-pan-6449.overdeck.localhost and confirm the dashboard renders; (5) clean up with `docker compose -f .devcontainer/docker-compose.devcontainer.yml --profile ui down` and run `bun install` on the host (hazard H1). Never edit the primary checkout."
+        },
+        "items": [
+          {
+            "id": "cli-up-ui.ac1",
+            "title": "Given workspaceUpCommand('PAN-1', { ui: true }, deps), the wake dependency receives ui: true; given no options it receives ui: false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-up-ui.ac2",
+            "title": "`bash scripts/lint-slash-commands.sh --from-source` exits 0 with the committed manifest",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-up-ui.ac3",
+            "title": "Given the PRD AC-9 steps 1-2 on this workspace, `node dist/cli/index.js workspace up PAN-6449 --ui` exits 0 and docker ps then shows the frontend and server containers running, and https://feature-pan-6449.overdeck.localhost renders the dashboard in an isolated Playwright profile",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "test-spawn-ui",
+        "title": "Test-role spawn starts the workspace UI before the health read",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T08:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6449",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/workspace-stack-spawn-gate.ts",
+            "src/lib/agents/__tests__/spawn-gate-stack-restore.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/spawn-gate-stack-restore.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "spawn-gate-stack-restore.test.ts passes including the PAN-6449 cases",
+            "lint:changed exits 0 (no lint:circular finding)",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. In assertWorkspaceStackHealthyForSpawn (search `const containers = await restoreReclaimedStackForSpawn(issueId, workspacePath);`) keep restoreReclaimedStackForSpawn for every role (rename its result to `restored`), then when role === 'test' call a module-local startUiForTestSpawn(normalizedIssue, workspacePath, restored) and use its return as `containers` for the unchanged health read. startUiForTestSpawn calls ensureUiContainersRunning({ issueId, workspacePath }) ONLY (never wakeWorkspaceStack, which would also start unrelated exited containers such as a manually stopped MYN api); on kind 'failed' it emits one activity entry { source: 'test', level: 'warn', issueId, message: `workspace-ui-start-failed: <ISSUE>`, details naming the error and `pan workspace up <ISSUE> --ui` }; on 'started' it returns a fresh listing from collectDockerContainerLifecycleSnapshot() recorded with recordDockerContainerLifecycleSnapshot (undefined on error), so the health read sees the started frontend; otherwise it returns `restored`. It never throws. Also in the rebuild-success branch (search `rebuilt — proceeding with spawn`), when role === 'test', await startUiForTestSpawn again before returning, because rebuild comes back without the ui profile (WI-8). Awaiting is intended (PRD D5); Overdeck's first quality gate (bun install) repairs host node_modules after init."
+        },
+        "items": [
+          {
+            "id": "test-spawn-ui.ac1",
+            "title": "Given role 'test', the spawn gate calls restoreReclaimedStackForSpawn and then ensureUiContainersRunning before the health read, and never calls wakeWorkspaceStack",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-spawn-ui.ac2",
+            "title": "Given role 'work', the spawn gate does not call ensureUiContainersRunning and still calls restoreReclaimedStackForSpawn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-spawn-ui.ac3",
+            "title": "Given role 'test' and an ensureUiContainersRunning result of kind 'failed', assertWorkspaceStackHealthyForSpawn still resolves for a healthy stack and emits exactly one warn activity entry whose message starts with workspace-ui-start-failed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-spawn-ui.ac4",
+            "title": "Given role 'test' and an unhealthy stack whose injected rebuild succeeds, the spawn gate calls ensureUiContainersRunning again after the rebuild before it resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rebuild-down-profile",
+        "title": "Rebuild's pre-render teardown enables the ui profile",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T08:05:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6449",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspace/rebuild-stack.ts",
+            "src/lib/workspace/__tests__/rebuild-stack-volumes-lock.test.ts",
+            "tests/unit/lib/workspace/rebuild-stack.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspace/__tests__/rebuild-stack-volumes-lock.test.ts tests/unit/lib/workspace/rebuild-stack.test.ts src/lib/workspace/__tests__/rebuild-stack.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "all three rebuild test files pass",
+            "lint:changed exits 0",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. In rebuild-stack.ts (search `'-p', preRenderComposeProjectName, 'down'`) build the teardown argv as [...workspaceComposeArgs([existingComposeFile], preRenderComposeProjectName, { ui: true }).slice(1), 'down', ...(options.wipeVolumes ? ['-v'] : []), '--remove-orphans'] (dockerCompose already prepends 'compose'; adjust to whichever shape the local helper takes). Leave the `up -d --build` call without a profile (PRD D4) and say so in the module header comment. Update the exact argv expectations in rebuild-stack-volumes-lock.test.ts (lines ~112 and ~120) and add an assertion that the up call has no '--profile'."
+        },
+        "items": [
+          {
+            "id": "rebuild-down-profile.ac1",
+            "title": "Given a rebuild with an existing compose file, the down argv contains '--profile','ui' before 'down', with and without wipeVolumes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rebuild-down-profile.ac2",
+            "title": "Given a rebuild, the `up -d --build` argv contains no '--profile', so the rebuilt stack starts only unprofiled services",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uat-stack-profile",
+        "title": "Batch UAT stack enables the ui profile on every compose call",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T08:05:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6449",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/uat-stack.ts",
+            "tests/unit/lib/cloister/uat-stack.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/uat-stack.test.ts src/lib/cloister/__tests__/uat-stack-teardown-within.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "uat-stack.test.ts passes with a --profile ui assertion",
+            "uat-stack-teardown-within.test.ts still passes",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. In src/lib/cloister/uat-stack.ts defaultDeps() (search `composeUp: async (composeFile, projectName) => {`) build every compose argv (composeUp, composeDown, composePs, composeServices, composeServiceLogs) with the prefix from workspaceComposeArgs([composeFile], projectName, { ui: true }), so the batch UAT stack starts frontend/server, its probe expects them, and its down removes them and their volume. If defaultDeps cannot be exercised in a test without spawning Docker, export a pure uatComposeArgs(composeFile, projectName) from uat-stack.ts and test it in tests/unit/lib/cloister/uat-stack.test.ts."
+        },
+        "items": [
+          {
+            "id": "uat-stack-profile.ac1",
+            "title": "Given a batch UAT generation, the compose argv used for up, down, ps and config --services each contains '--profile','ui' (asserted in uat-stack.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-stack-profile.ac2",
+            "title": "Given the existing uat-stack.test.ts and uat-stack-teardown-within.test.ts cases, each passes with the profile change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stack-action-args",
+        "title": "Dashboard stack start goes through the wake coordinator; stop/restart include the ui profile",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T08:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6449",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspace-manager/docker.ts",
+            "src/lib/workspace-manager/__tests__/docker.test.ts",
+            "src/dashboard/server/routes/workspaces/uat-stack-actions.ts",
+            "src/dashboard/server/routes/__tests__/uat-stack-actions-auth.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspace-manager/__tests__/docker.test.ts src/dashboard/server/routes/__tests__/uat-stack-actions-auth.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "docker.test.ts passes with workspaceStackActionArgs cases for stop and restart",
+            "uat-stack-actions-auth.test.ts passes including the stack/start wake case",
+            "lint:changed exits 0",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Export workspaceStackActionArgs(action: 'stop'|'restart', composeFile, projectName) from docker.ts returning [...workspaceComposeArgs([composeFile], projectName, { ui: true }), action]. In src/dashboard/server/routes/workspaces/uat-stack-actions.ts postWorkspaceStackActionRoute: for 'start', replace the compose spawn with spawnEffectActivity(description, context.issueId, 'start-stack', async () => { const status = await requestWorkspaceWake(context.issueId, 'dashboard', { fresh: true }); if (status.state === 'failed' || status.state === 'no-stack') throw new Error(status.message); }) importing requestWorkspaceWake from '../workspace-wake.js' (compose start never creates a container, and an unconditional up would re-run init outside the stack lock); keep the response shape { success, message, activityId } so uat-action-handlers.ts and BrowserPaneMessage.tsx (they read only response.ok) need no change. For 'stop'/'restart' with a compose file use workspaceStackActionArgs; the no-compose-file branch (['compose','-p',discovered,action]) stays. Tests: docker.test.ts one case per action; uat-stack-actions-auth.test.ts with ../workspace-wake.js mocked asserts an authorized POST .../stack/start answers 200 with an activityId and calls requestWorkspaceWake with 'dashboard' and { fresh: true } (fresh skips the 15 s reuse of a finished wake, so a Start after a Stop starts again)."
+        },
+        "items": [
+          {
+            "id": "stack-action-args.ac1",
+            "title": "workspaceStackActionArgs('stop', F, P) returns ['compose','-f',F,'-p',P,'--profile','ui','stop'] and ('restart', F, P) returns the same prefix followed by 'restart'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stack-action-args.ac2",
+            "title": "Given an authorized POST /api/workspaces/PAN-1/stack/start, the route answers 200 with an activityId and calls requestWorkspaceWake('PAN-1', 'dashboard', { fresh: true }) (asserted in uat-stack-actions-auth.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stack-action-args.ac3",
+            "title": "Given a wake status of 'failed' or 'no-stack', the stack/start background activity records status 'failed' and emits a '... failed' activity entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-ui-on-demand",
+        "title": "Document on-demand workspace UI containers and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T08:05:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6449",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "features/workspaces.mdx",
+            "infra/.devcontainer-template/README.md",
+            "changelog.d/pan-6449.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'Workspace UI containers start on demand (PAN-6449)' docs/WORKSPACES-AND-PROJECTS.md",
+            "grep -n 'pan workspace up <ISSUE> --ui' features/workspaces.mdx",
+            "test -f changelog.d/pan-6449.md"
+          ],
+          "expected_outputs": [
+            "each grep prints one matching line",
+            "changelog.d/pan-6449.md exists"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. docs/WORKSPACES-AND-PROJECTS.md: add section '## Workspace UI containers start on demand (PAN-6449)' before '## Idle workspace containers (PAN-5250)': which services are in the ui profile and why dev is not; every starter (wake host, start-app action, pan workspace up --ui, test-role spawn, batch UAT stack, stack/start); the create rule (only when a ui service has no running/exited container) and that it re-runs init; that every -f down/stop/restart passes --profile ui; that rebuild does not start the ui profile; that a project opts in by adding profiles: [ui] to its template and must not put a container-gate service there. In the PAN-5250 section update the operator/browser/dashboard trigger rows and the '`pan workspace up <issue>`' paragraph to describe --ui. features/workspaces.mdx, section 'Docker Integration': add subsection 'When the workspace app runs' (creation starts only dev; the app starts when you open its URL, run `pan workspace up <ISSUE> --ui`, or a test agent runs UAT; the idle stop stops the frontend again after the idle-stop minutes, while the API server keeps running until teardown unless the project lists `server` in idle_stop.services). infra/.devcontainer-template/README.md: add a Profile column to the Services table and one line on `docker compose --profile ui up -d`. changelog.d/pan-6449.md per changelog.d/README.md with an '#### Improved' entry linking #6449. Also: in docs/WORKSPACES-AND-PROJECTS.md '## Rebuild' (line ~486) state that a rebuild removes the ui containers and brings the stack back without them; in features/workspaces.mdx 'Starting Containers with Workspaces' (step 3, `docker compose -f <compose file> up -d --build`) add that services behind the template's ui profile are not started by this step."
+        },
+        "items": [
+          {
+            "id": "docs-ui-on-demand.ac1",
+            "title": "docs/WORKSPACES-AND-PROJECTS.md contains the heading 'Workspace UI containers start on demand (PAN-6449)', states that dev is never in the ui profile, and its Rebuild section says a rebuild comes back without the ui containers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-ui-on-demand.ac2",
+            "title": "features/workspaces.mdx contains a 'When the workspace app runs' subsection that names `pan workspace up <ISSUE> --ui` and says the idle stop leaves the API server running unless `server` is listed in idle_stop.services",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-ui-on-demand.ac3",
+            "title": "changelog.d/pan-6449.md exists with an '#### Improved' entry linking https://github.com/eltmon/overdeck/issues/6449, and the template README Services table shows profile 'ui' for init-perms, init, frontend and server",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ui-profile-helpers",
+        "to": "teardown-profile",
+        "type": "blocks"
+      },
+      {
+        "from": "ui-profile-helpers",
+        "to": "wake-door-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "ui-profile-helpers",
+        "to": "rebuild-down-profile",
+        "type": "blocks"
+      },
+      {
+        "from": "ui-profile-helpers",
+        "to": "uat-stack-profile",
+        "type": "blocks"
+      },
+      {
+        "from": "teardown-profile",
+        "to": "stack-action-args",
+        "type": "blocks"
+      },
+      {
+        "from": "wake-door-ui",
+        "to": "wake-host-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "wake-door-ui",
+        "to": "cli-up-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "wake-door-ui",
+        "to": "test-spawn-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "wake-host-ui",
+        "to": "stack-action-args",
+        "type": "blocks"
+      },
+      {
+        "from": "ui-profile-helpers",
+        "to": "stack-action-args",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

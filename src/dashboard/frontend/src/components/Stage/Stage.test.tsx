@@ -1,3 +1,6 @@
+import { subscribePaneNavigation } from '../../lib/deckHistory'
+import { resetDeckLayoutStore, useDeckLayoutStore } from '../../lib/deckLayoutStore'
+import { collectLeafIds } from '../../lib/paneLayout'
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -56,6 +59,7 @@ function renderStage(ui: ReactElement) {
 beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
+  resetDeckLayoutStore()
   usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} })
   useTerminalStateStore.setState({ terminalStateByThreadId: {} })
 })
@@ -171,4 +175,48 @@ describe('Stage', () => {
     expect(openSpy).toHaveBeenCalledWith('/popout/conversation/42', '_blank', expect.stringContaining('popup=yes'))
     openSpy.mockRestore()
   })
+})
+
+
+it('tab selection reveals a hidden split pane and closing its region only replaces focus', () => {
+  const panes = usePanesStore.getState()
+  panes.ensureHome(DECK)
+  const home = panes.panesByWorkspace[DECK]?.[0]?.paneId ?? usePanesStore.getState().panesByWorkspace[DECK][0].paneId
+  const a = panes.addPane(DECK, { paneType: 'issue', issueId: 'PAN-1', label: 'PAN-1' })
+  const b = panes.addPane(DECK, { paneType: 'issue', issueId: 'PAN-2', label: 'PAN-2' })
+  useDeckLayoutStore.getState().setLayout(DECK, { kind: 'split', dir: 'row', ratio: 0.6, a: { kind: 'leaf', paneId: a }, b: { kind: 'leaf', paneId: b } })
+  renderStage(<Stage deckKey={DECK} renderHome={renderHome} renderIssue={renderIssue} />)
+  const events = vi.fn()
+  const stop = subscribePaneNavigation(events)
+  try {
+    fireEvent.click(screen.getByRole('tab', { name: 'Home' }))
+    expect(collectLeafIds(useDeckLayoutStore.getState().getLayout(DECK)!)).toEqual([a, home])
+    expect(screen.getByTestId('project-home')).toBeVisible()
+    expect(events).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'push', pane: expect.objectContaining({ paneId: home }) }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close pane' })[1])
+    expect(events).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'replace' }))
+    expect(usePanesStore.getState().activePaneByWorkspace[DECK]).toBe(a)
+  } finally { stop() }
+})
+
+it('closing an unfocused split region does not publish a focus visit', () => {
+  const panes = usePanesStore.getState()
+  panes.ensureHome(DECK)
+  const home = usePanesStore.getState().activePaneByWorkspace[DECK]
+  const a = panes.addPane(DECK, { paneType: 'issue', issueId: 'PAN-1', label: 'PAN-1' })
+  panes.setActivePane(DECK, home)
+  useDeckLayoutStore.getState().setLayout(DECK, { kind: 'split', dir: 'row', ratio: 0.6, a: { kind: 'leaf', paneId: a }, b: { kind: 'leaf', paneId: home } })
+  renderStage(<Stage deckKey={DECK} renderHome={renderHome} renderIssue={renderIssue} />)
+  const events = vi.fn()
+  const stop = subscribePaneNavigation(events)
+  try {
+    const close = screen.getAllByRole('button', { name: 'Close pane' })[0]
+    fireEvent.mouseDown(close)
+    fireEvent.focus(close)
+    fireEvent.click(close)
+    expect(events.mock.calls.some(([event]) => event.mode === 'push')).toBe(false)
+    expect(usePanesStore.getState().activePaneByWorkspace[DECK]).toBe(home)
+    expect(useDeckLayoutStore.getState().getLayout(DECK)).toBeNull()
+    expect(screen.getByTestId('project-home')).toBeVisible()
+  } finally { stop() }
 })

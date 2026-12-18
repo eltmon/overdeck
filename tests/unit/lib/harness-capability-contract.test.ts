@@ -24,7 +24,10 @@ const activityParsers = vi.hoisted(() => {
     latestAssistantUsage: null, observedEffort: null, contextBoundaryOffset: 0, contextActiveBytes: 0,
     pendingToolUse: new Map(), unresolvedResults: new Map(), lastSequence: 0, mtimeMs: 0,
   });
-  return { codex: vi.fn(async () => result()), kimi: vi.fn(async () => result()) };
+  const codexSnapshot = () => ({
+    mtimeMs: 0, size: 0, messageCount: 0, lastMessageId: null, lastMessageRole: null, currentTool: null, inconclusive: false,
+  });
+  return { codex: vi.fn(async () => codexSnapshot()), kimi: vi.fn(async () => result()) };
 });
 
 vi.mock('@overdeck/contracts', async (importOriginal) => {
@@ -52,7 +55,8 @@ vi.mock('../../../src/dashboard/server/event-store.js', () => ({
   getEventStore: vi.fn(() => ({ emitOnly: vi.fn() })),
 }));
 vi.mock('../../../src/dashboard/server/services/codex-conversation-parser.js', () => ({
-  parseCodexConversationMessages: activityParsers.codex,
+  parseCodexConversationActivity: activityParsers.codex,
+  parseCodexConversationMessages: vi.fn(),
 }));
 vi.mock('../../../src/dashboard/server/services/kimi-conversation-parser.js', () => ({
   parseKimiConversationMessages: activityParsers.kimi,

@@ -1,15 +1,12 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 
 import { githubPrLookupSource, lookupPullRequestForBranch } from '../github-pr-lookup.js';
+import { runGh } from '../github-quota/run-gh.js';
 import { resolveGitHubPullRequestRepo } from '../tracker-utils.js';
 import {
   getCachedIssuePrTabResponse,
   getIssuePrTabCacheGeneration,
   setCachedIssuePrTabResponse,
 } from '../../dashboard/server/services/pr-tab-cache.js';
-
-const execFileAsync = promisify(execFile);
 
 const GH_PR_VIEW_FIELDS = [
   'number',
@@ -110,11 +107,10 @@ export async function fetchCommitCheckRuns(
   repo: string,
   commit: string,
 ): Promise<CommitCheckRuns> {
-  const { stdout } = await execFileAsync(
-    'gh',
+  const { stdout } = await runGh(
     ['api', `repos/${owner}/${repo}/commits/${encodeURIComponent(commit)}/check-runs?per_page=100`,
       '-H', 'Accept: application/vnd.github+json'],
-    { encoding: 'utf-8', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
+    { timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
   );
   const payload = JSON.parse(stdout) as { check_runs?: Array<{ name?: string; status?: string; conclusion?: string | null }> };
   const runs = payload.check_runs ?? [];
@@ -145,15 +141,14 @@ export async function fetchRequiredStatusChecks(
   fallback: string[],
 ): Promise<string[]> {
   try {
-    const { stdout } = await execFileAsync(
-      'gh',
+    const { stdout } = await runGh(
       [
         'api',
         `repos/${owner}/${repo}/branches/${encodeURIComponent(branch)}/protection/required_status_checks`,
         '-H',
         'Accept: application/vnd.github+json',
       ],
-      { encoding: 'utf-8', timeout: 15000, maxBuffer: 1024 * 1024 },
+      { timeout: 15000, maxBuffer: 1024 * 1024 },
     );
     const payload = JSON.parse(stdout) as { contexts?: unknown };
     if (
@@ -203,6 +198,8 @@ async function resolveIssuePullRequestRef(issueId: string, preferBranch?: string
   // supersede a closed feature PR during close-out (PAN-2883).
   // #4016: a caller landing a specific branch (a strike) probes that branch
   // first, so an open feature PR cannot stand in for the strike PR.
+  // PAN-6442: an OPEN first candidate ends the probe (nothing outranks it);
+  // otherwise the remaining candidates are probed in parallel and ranked.
   const defaultCandidates = [
     `feature/${issueId.toLowerCase()}`,
     `strike/${issueId.toLowerCase()}`,
@@ -213,11 +210,10 @@ async function resolveIssuePullRequestRef(issueId: string, preferBranch?: string
   const repoArg = `${githubCheck.owner}/${githubCheck.repo}`;
 
   try {
-    const candidates = [];
-    for (const branchName of branchCandidates) {
-      const pr = await lookupPullRequestForBranch(githubCheck.owner, githubCheck.repo, branchName);
-      if (pr) candidates.push(pr);
-    }
+    const first = await lookupPullRequestForBranch(githubCheck.owner, githubCheck.repo, branchCandidates[0]!);
+    if (first?.state === 'OPEN') return { issueId: upper, repoArg, prNumber: String(first.number) };
+    const rest = await Promise.all(branchCandidates.slice(1).map((branch) => lookupPullRequestForBranch(githubCheck.owner, githubCheck.repo, branch)));
+    const candidates = [first, ...rest].filter((pr): pr is NonNullable<typeof pr> => pr !== null);
     if (candidates.length === 0) {
       return { issueId: upper, repoArg: null, prNumber: null };
     }
@@ -246,14 +242,13 @@ async function fetchIssuePullRequestFromRef(
   }
 
   try {
-    const { stdout } = await execFileAsync(
-      'gh',
+    const { stdout } = await runGh(
       [
         'pr', 'view', prRef.prNumber,
         '--repo', prRef.repoArg,
         '--json', GH_PR_VIEW_FIELDS,
       ],
-      { encoding: 'utf-8', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
+      { timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
     );
     return {
       issueId: prRef.issueId,
@@ -297,14 +292,13 @@ async function fetchIssuePullRequestDiffFromRef(
   }
 
   try {
-    const { stdout } = await execFileAsync(
-      'gh',
+    const { stdout } = await runGh(
       [
         'pr', 'diff', prRef.prNumber,
         '--repo', prRef.repoArg,
         '--patch',
       ],
-      { encoding: 'utf-8', timeout: 30000, maxBuffer: 16 * 1024 * 1024 },
+      { timeout: 30000, maxBuffer: 16 * 1024 * 1024 },
     );
     return { issueId: prRef.issueId, diff: stdout };
   } catch (err: any) {
@@ -439,15 +433,14 @@ export async function fetchIssueCheckRuns(issueId: string): Promise<IssueCheckRu
   const checkRef = pr.headRefOid || pr.headRefName || `feature/${issueId.toLowerCase()}`;
 
   try {
-    const { stdout } = await execFileAsync(
-      'gh',
+    const { stdout } = await runGh(
       [
         'api',
         `repos/${repoOwner}/${repoName}/commits/${encodeURIComponent(checkRef)}/check-runs?per_page=100`,
         '-H',
         'Accept: application/vnd.github+json',
       ],
-      { encoding: 'utf-8', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
+      { timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
     );
     const payload = JSON.parse(stdout) as { check_runs?: any[] };
     const checkRuns = (payload.check_runs ?? []).map(normalizeCheckRun);

@@ -99,7 +99,7 @@ describe('clipboard against real Chromium (PAN-6039, WI-18)', () => {
         return yield* ServerBrowser;
       }).pipe(Effect.provide(Layer.effect(ServerBrowser, make(deps())).pipe(Layer.provide(tabManagerLayer)))),
     );
-    const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6039' }, url: `${base}/`, force: true }));
+    const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6039' }, url: `${base}/` }));
     await vi.waitFor(
       async () => expect((await Effect.runPromise(host.getTab(tab.tabId))).navStatus).toMatchObject({ _tag: 'Success', title: 'Clip' }),
       { timeout: 20_000, interval: 100 },

@@ -131,15 +131,15 @@ two real `gemini-4-argon` turns (a few cents). The recorder resolves the
 credential with `resolveAntigravityCredential()`, which reads the Google key
 from an **enabled** Google provider in `$OVERDECK_HOME/config.yaml`. Point the
 recorder at a throwaway home that holds only that key, written by a script that
-never prints it (Overdeck never selects Antigravity's Google sign-in, so OAuth is
-not an option):
+never prints it (set `antigravity_auth: api-key` in that home so the recorder
+uses the key, not a Google sign-in):
 
 ```bash
 AGY_HOME=<scratch dir>/agy-record-home   # mode 0700
 # config.yaml (mode 0600), written by a script that copies the key without echoing it:
 #   models:
 #     providers:
-#       google: { enabled: true, api_key: <literal key> }
+#       google: { enabled: true, api_key: <literal key>, antigravity_auth: api-key }
 OVERDECK_HOME="$AGY_HOME" node --import tsx src/lib/protocol-capture/record.ts \
   --harness antigravity --scenario antigravity-turn-completion \
   --out src/lib/acp/__tests__/fixtures/replay/antigravity-turn-completion.jsonl

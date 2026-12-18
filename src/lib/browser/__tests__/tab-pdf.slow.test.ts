@@ -123,7 +123,7 @@ describe('PDFs against real Chromium (PAN-6039, CP-P)', () => {
     };
     /** The frames a viewer gets from a tab at `path` within 3 s. */
     const framesOf = async (path: string, title: string) => {
-      const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6039' }, url: `${base}${path}`, force: true }));
+      const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6039' }, url: `${base}${path}` }));
       await vi.waitFor(
         async () => expect((await Effect.runPromise(host.getTab(tab.tabId))).navStatus).toMatchObject({ _tag: 'Success', url: `${base}${path}`, title }),
         { timeout: 20_000, interval: 100 },

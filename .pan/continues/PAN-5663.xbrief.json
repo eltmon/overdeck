@@ -1,0 +1,123 @@
+{
+  "version": "1",
+  "issueId": "PAN-5663",
+  "created": "2026-12-12T21:28:06.974Z",
+  "updated": "2026-12-12T21:58:01.876Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "main-verify-checks-module": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5663",
+      "claimedAt": "2026-12-12T21:28:06.974Z",
+      "doneAt": "2026-12-12T21:34:19.507Z"
+    },
+    "main-verify-checks-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:34:19.507Z"
+    },
+    "main-verify-checks-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:34:19.507Z"
+    },
+    "main-verify-checks-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:34:19.507Z"
+    },
+    "main-verify-checks-module.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:34:19.507Z"
+    },
+    "later-green-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5663",
+      "claimedAt": "2026-12-12T21:34:33.241Z",
+      "doneAt": "2026-12-12T21:40:30.495Z"
+    },
+    "later-green-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:40:30.495Z"
+    },
+    "later-green-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:40:30.495Z"
+    },
+    "later-green-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:40:30.495Z"
+    },
+    "later-green-rule.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:40:30.495Z"
+    },
+    "later-green-rule.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:40:30.495Z"
+    },
+    "row6-all-checks-mode": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5663",
+      "claimedAt": "2026-12-12T21:40:40.626Z",
+      "doneAt": "2026-12-12T21:48:28.419Z"
+    },
+    "row6-all-checks-mode.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:48:28.419Z"
+    },
+    "row6-all-checks-mode.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:48:28.419Z"
+    },
+    "row6-all-checks-mode.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:48:28.419Z"
+    },
+    "row6-all-checks-mode.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:48:28.419Z"
+    },
+    "row6-all-checks-mode.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:48:28.419Z"
+    },
+    "docs-row6-reference": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5663",
+      "claimedAt": "2026-12-12T21:48:38.726Z",
+      "doneAt": "2026-12-12T21:53:11.980Z"
+    },
+    "docs-row6-reference.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:53:11.980Z"
+    },
+    "docs-row6-reference.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:53:11.980Z"
+    },
+    "docs-row6-reference.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:53:11.980Z"
+    },
+    "docs-row6-reference.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:53:11.980Z"
+    },
+    "skills-main-verify-setting": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5663",
+      "claimedAt": "2026-12-12T21:53:22.709Z",
+      "doneAt": "2026-12-12T21:58:01.876Z"
+    },
+    "skills-main-verify-setting.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:58:01.876Z"
+    },
+    "skills-main-verify-setting.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:58:01.876Z"
+    }
+  }
+}

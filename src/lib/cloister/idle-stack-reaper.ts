@@ -80,9 +80,17 @@ const DEV_CONTAINER_RE = /-dev-1$/i;
  */
 const firstIdleAt = new Map<string, number>();
 
+/**
+ * PAN-6441: the 30-day verification-artifact prune walks every workspace, so
+ * it runs at most hourly, not on every 60 s reaper cycle.
+ */
+const ARTIFACT_PRUNE_INTERVAL_MS = 60 * 60_000;
+let lastArtifactPruneAt: number | null = null;
+
 /** Test-only: reset the in-memory grace clock between cases. */
 export function __resetIdleStackReaperState(): void {
   firstIdleAt.clear();
+  lastArtifactPruneAt = null;
 }
 
 /**
@@ -205,26 +213,42 @@ export async function reconcileIdleWorkspaceStacks(
 
   // PAN-3847 (FR-11): prune immutable per-run verification artifacts older than
   // 30 days. Runs before the docker tiers so retention does not depend on the
-  // docker daemon being reachable.
-  try {
-    let prunedRuns = 0;
-    for (const ws of listWorkspaces({})) {
-      prunedRuns += pruneVerificationRunArtifacts(ws.path, d.now());
+  // docker daemon being reachable. PAN-6441: at most hourly.
+  const pruneNow = d.now();
+  if (lastArtifactPruneAt === null || pruneNow - lastArtifactPruneAt >= ARTIFACT_PRUNE_INTERVAL_MS) {
+    lastArtifactPruneAt = pruneNow;
+    try {
+      let prunedRuns = 0;
+      for (const ws of listWorkspaces({})) {
+        prunedRuns += pruneVerificationRunArtifacts(ws.path, pruneNow);
+      }
+      if (prunedRuns > 0) {
+        actions.push(`Pruned ${prunedRuns} verification run artifact(s) older than 30 days`);
+        console.log(`[deacon] Pruned ${prunedRuns} stale verification run artifact(s)`);
+      }
+    } catch (err: any) {
+      console.warn(`[deacon] verification run artifact prune failed (non-fatal): ${err?.message ?? err}`);
     }
-    if (prunedRuns > 0) {
-      actions.push(`Pruned ${prunedRuns} verification run artifact(s) older than 30 days`);
-      console.log(`[deacon] Pruned ${prunedRuns} stale verification run artifact(s)`);
-    }
-  } catch (err: any) {
-    console.warn(`[deacon] verification run artifact prune failed (non-fatal): ${err?.message ?? err}`);
   }
 
+  // PAN-6441: with the default docker listing, one `docker ps` (names and
+  // labels) serves both tiers. A caller that overrides either listing keeps
+  // its own two calls, exactly as before.
+  const unifiedDockerPs = !deps.listContainerNames && !deps.listComposeContainers;
+  let prefetchedCompose: ComposeContainerRef[] | null = null;
   let containerNames: string[];
   try {
-    containerNames = await d.listContainerNames();
+    if (unifiedDockerPs) {
+      prefetchedCompose = await d.listComposeContainers();
+      containerNames = prefetchedCompose.map((container) => container.name);
+    } else {
+      containerNames = await d.listContainerNames();
+    }
   } catch {
     return actions; // docker not reachable — skip this cycle
   }
+  /** Containers the UI tier stopped this cycle; a fresh `docker ps` would no longer list them. */
+  const stoppedThisCycle = new Set<string>();
 
   // Group the server/frontend UI containers by issue.
   const byIssue = new Map<string, string[]>();
@@ -273,6 +297,7 @@ export async function reconcileIdleWorkspaceStacks(
 
     try {
       await d.stopContainers(names);
+      for (const name of names) stoppedThisCycle.add(name);
       firstIdleAt.delete(issueLower);
       const issueId = issueLower.toUpperCase();
       const idleMin = Math.round((nowMs - since) / 60000);
@@ -296,10 +321,14 @@ export async function reconcileIdleWorkspaceStacks(
   // are reaped too. docker stop keeps named volumes; the spawn path rebuilds
   // and agents restart services on demand.
   let composeContainers: ComposeContainerRef[] = [];
-  try {
-    composeContainers = await d.listComposeContainers();
-  } catch {
-    composeContainers = []; // docker not reachable for labels — skip the tier
+  if (prefetchedCompose !== null) {
+    composeContainers = prefetchedCompose.filter((container) => !stoppedThisCycle.has(container.name));
+  } else {
+    try {
+      composeContainers = await d.listComposeContainers();
+    } catch {
+      composeContainers = []; // docker not reachable for labels — skip the tier
+    }
   }
 
   const byProject = new Map<string, { issueLower: string; names: string[] }>();

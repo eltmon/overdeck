@@ -1,0 +1,384 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T15:17:56Z",
+    "author": "overdeck/0.96.4",
+    "description": "Plan for PAN-6610: Browser Back skips the conversation you were on after opening the browser pane",
+    "updated": "2026-12-15T16:36:43.110Z"
+  },
+  "plan": {
+    "id": "pan-6610",
+    "title": "Make Back and Forward retrace conversation and pane visits",
+    "status": "running",
+    "uid": "a99c70d2-4a79-4bed-a0b5-e296bbc8e68d",
+    "author": "agent:gpt-6-astra",
+    "sequence": 4,
+    "created": "2026-12-15T15:17:56Z",
+    "updated": "2026-12-15T16:36:43.110Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6610",
+        "label": "PAN-6610",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6610.md",
+        "label": "Executable PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "navigation",
+      "browser",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "An isolated signed-in Chromium reproduction on 2026-12-15 showed project Home, conversation A, conversation B and Browser all occupying one dashboard history entry. App replaces the route for each conversation and Stage pane activation writes no history. Back leaves the dashboard instead of returning to the opener.",
+      "Proposal": "Follow .pan/drafts/pan-6610.md. Extract one deck history writer and explicit push/replace/restore modes. User conversation actions commit only their final destination. Resolved pane add/focus operations notify the same writer, which deduplicates by deck, pane and view mode. Namespaced history-state locators restore generic panes through the existing popstate path; hydration and programmatic synchronization never push. Preserve existing route syntax and split visibility rules. Verify through behavioral unit tests and an isolated Playwright regression.",
+      "NonGoals": "- Do not change embedded browser page history or server browser tab lifecycle.\n- Do not recreate deliberately closed panes or browser resources from history.\n- Do not introduce cross-device generic-pane bookmarks or snapshot editor contents.\n- Do not undo historical split geometry, ratios or embedded browser tab selection.\n- Do not replace the router or redesign Work filters and drawer URL semantics.\n- Do not redesign mobile or standalone popout navigation.\n- Do not restart or deploy the live dashboard during planning."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use the existing router with one deck history writer rather than introducing a routing dependency.",
+        "rationale": "The defect is in mutation ownership and missing pane identity, not route matching; existing deep-link parsing already supports conversation and cockpit restoration."
+      },
+      {
+        "summary": "Store generic pane identity in a versioned, path-bound history.state.overdeckDeck locator while retaining existing URLs.",
+        "rationale": "Back/Forward and same-context reload need local pane identity; cross-device generic-pane bookmarks are not requested. Different panes on the same pathname still require separate history entries."
+      },
+      {
+        "summary": "Count distinct pane focus as a visit, but treat hydration, close fallback and agent reveal as synchronization.",
+        "rationale": "This follows the issue's user-intent rule and avoids filling history with polls, browser metadata and automatic UI commands. The reveal toast's Show button remains user navigation."
+      },
+      {
+        "summary": "Restore visibility and focus using current split rules, without snapshotting historical layouts or reopening closed tabs.",
+        "rationale": "Navigation should return to the selected destination without undoing layout edits or resurrecting intentionally closed browser resources."
+      },
+      {
+        "summary": "Use an isolated dashboard and deterministic browser API fixtures for regression tests.",
+        "rationale": "The bug is in outer navigation and must be verified through real UI controls without launching agents, depending on live conversations or sharing an operator browser profile."
+      }
+    ],
+    "items": [
+      {
+        "id": "conversation-history",
+        "title": "Make explicit conversation visits one history step",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T15:17:56Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6610",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "pane-history",
+            "browser-regression"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/useDeckHistory.ts",
+            "src/dashboard/frontend/src/lib/deckHistory.ts",
+            "src/dashboard/frontend/src/App/deckHistory.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/index.tsx",
+            "src/dashboard/frontend/src/components/frame/deck/deckNavigation.tsx",
+            "src/dashboard/frontend/src/components/frame/deck/__tests__/deckNavigation.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "parallelSafeReason": "The only initially parallel item edits documentation files with no overlap. The pane-history consumer shares files and is explicitly blocked by this item.",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/App/deckHistory.test.tsx src/dashboard/frontend/src/components/frame/deck/__tests__/deckNavigation.test.tsx src/dashboard/frontend/src/App/routes.linked.test.ts src/dashboard/frontend/src/App/routes.legacy-redirect.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "Behavioral tests report exactly one push per distinct explicit conversation visit and zero on replay or reselection.",
+            "Linked and legacy route tests pass without changed URL syntax.",
+            "Changed-file lint and typecheck exit zero."
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-1. Extract deck route mutation/restoration from App into App/useDeckHistory.ts. Add the import-leaf lib/deckHistory.ts with push/replace/restore modes, nest-safe synchronous mode scoping, destination equality and a state-preserving writer. Use the PRD's version-1 overdeckDeck locator; do not import panesStore from this leaf. Move the History API call out of setConversationViewModes' updater. Explicit openInDeck, palette/message jumps, project selection and conversation view actions commit one final destination; changing the surface during a compound action is state-only, never an intermediate /command-deck push. Separate synchronization callbacks from user route setters and keep async deep-link application silent. Deduplicate same destinations, preserve unrelated history.state keys, and retain linked and terminal route semantics. Add mounted/StrictMode behavioral tests and include the new test in scripts/frontend-test-subset.txt. Keep App below 1000 lines by extracting, not raising allowances. The PRD's chosen design and before/after snippets are the implementation contract."
+        },
+        "items": [
+          {
+            "id": "conversation-history.ac1",
+            "title": "Given Home then explicit conversation A then B navigation, history gains two entries and Back restores A then Home without an intermediate deck entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-history.ac2",
+            "title": "Given an already selected conversation, reselection creates zero entries; opening it from a non-deck route creates exactly one final destination.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-history.ac3",
+            "title": "Given StrictMode replay, refetch, deep-link hydration or canonicalization, synchronization preserves unrelated history-state keys and creates no extra push.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-history.ac4",
+            "title": "Given terminal-mode and linked-conversation destinations, Back and Forward preserve existing URL syntax and render the requested view mode.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-history",
+        "title": "Restore Stage pane visits through browser history",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T15:17:56Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6610",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/useDeckHistory.ts",
+            "src/dashboard/frontend/src/lib/deckHistory.ts",
+            "src/dashboard/frontend/src/App/deckHistory.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/index.tsx",
+            "src/dashboard/frontend/src/lib/panesStore.ts",
+            "src/dashboard/frontend/src/lib/panesStore.test.ts",
+            "src/dashboard/frontend/src/lib/revealDeckPane.ts",
+            "src/dashboard/frontend/src/components/Stage/index.tsx",
+            "src/dashboard/frontend/src/components/Stage/Stage.test.tsx",
+            "src/dashboard/frontend/src/lib/uiCommands/revealBrowserTab.ts",
+            "src/dashboard/frontend/src/lib/uiCommands/revealBrowserTab.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "parallelSafeReason": "This item starts only after the shared writer and overlapping files from conversation-history are committed. Its only independent peer is documentation, and the browser regression is a downstream consumer.",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/lib/panesStore.test.ts src/dashboard/frontend/src/components/Stage/Stage.test.tsx src/dashboard/frontend/src/lib/uiCommands/revealBrowserTab.test.ts src/dashboard/frontend/src/App/deckHistory.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Tests report one history entry for a different pane, zero for add-plus-focus duplicates and metadata patches, and silent restoration.",
+            "Tests restore visible pane focus for Browser, Home, issue, split and All projects destinations and safely fall back for a closed pane.",
+            "Changed-file lint exits zero without any file-size allowance increase."
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-2 on the shared writer. Publish a resolved pane notification after addPane/setActivePane mutations, outside Zustand setters; same active pane is a no-op. Hydration and metadata updates stay silent, close fallback uses replace, and only the App controller for the currently visible deck records visits. Deduplicate a sidebar pane activation plus openInDeck by deck/pane/view identity, replacing only canonical URL enrichment. Record the outgoing/current initial locator before its active pane is lost. Use existing project URLs for generic panes and the PRD's versioned, path-bound history.state locator. Extend the existing popstate path and initial load to restore that locator, hydrate evicted decks before lookup, and fall back without recreating closed browser tabs. Extract Stage's split tab-reveal rule into lib/revealDeckPane.ts for restoration and tab clicks. Wrap deep-link applications in synchronous restore mode, reset applied route refs when absent, remove competing selection-to-URL effect writes, and reject stale async route applications. Pass a replace-scoped callback specifically to CommandDeck's useDefaultDeckSelection hook and wrap its single-project auto-select effect; keep user project selection separate. Wrap whole Stage closeLeaf and close-all actions in replace mode, including their subsequent setActivePane calls. Wrap the complete agent reveal in replace mode; preserve its off-screen policy and make its explicit Show callback navigate to the revealed pane once. Preserve the browser's own web-page history. Add the behavioral tests listed in WI-2 and ensure mandatory test files are in the frontend CI subset."
+        },
+        "items": [
+          {
+            "id": "pane-history.ac1",
+            "title": "Given B then Browser from its header, transcript link or dev-server action, one entry is created; Back renders focused B and Forward renders the same Browser pane, while focused-owner reopen adds none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-history.ac2",
+            "title": "Given tab or shortcut selection of a different pane, one visit is recorded even on the same pathname; add-plus-focus, repeated selection and title metadata updates create no duplicate visit.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-history.ac3",
+            "title": "Given popstate or reload, a valid locator restores the intended deck, visible pane and view mode after delayed lookup/refetch; a closed or invalid locator falls back without a push, exception or browser resource creation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-history.ac4",
+            "title": "Given hydration, close fallback or an agent Browser reveal, zero user steps are created; an off-screen reveal preserves the visible deck and its Show action creates exactly one visit to the revealed pane.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-history.ac5",
+            "title": "Given project, All projects and split-pane visits, traversal preserves unrelated history-state keys and renders the intended focused target without undoing layout edits or navigating the embedded web page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-regression",
+        "title": "Prove Back and Forward order in an isolated browser",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T15:17:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6610",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6610-navigation-history.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "NFR-3"
+          ],
+          "verify_commands": [
+            "npm run build",
+            "npx playwright test --config src/dashboard/frontend/playwright.config.ts pan-6610-navigation-history.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The branch build exits zero and the isolated Playwright spec verifies Home/A/B/Browser with three Back and three Forward traversals.",
+            "The browser tests report correct selected and visible panes, expected history deltas and no unexpected page errors.",
+            "The new spec has no CI exclusion header and changed-file lint exits zero."
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-3 in one new Playwright spec, reusing tests/fixtures/isolated-dashboard.ts with an explicit scratch home and assigned port. Use a fresh browser context and reproducible normal session auth, deterministic project/two-conversation/message/browser API fixtures, and no real harness launch. If using the snapshot cache, seed current timestamps before navigation and close /ws/rpc to prevent live replacement. Keep the real App router, sidebar and Stage controls. Start on project Home, click A then B then B's Browser action; assert history deltas, selected Stage tabs, visible target content and URLs through three page.goBack and three page.goForward calls. Add focused transcript-link/dev-server, existing-tab reselection, Browser reload and missing-pane cases. Do not mock history traversal or add production test hooks. Capture and inspect the branch Browser-to-Back screenshot. Close all owned resources in cleanup. Do not copy legacy playwright-ci: exclude headers: the current runner discovers this new spec automatically."
+        },
+        "items": [
+          {
+            "id": "browser-regression.ac1",
+            "title": "Given Home to A to B to Browser through real controls, three Backs render B, A and Home, then three Forwards render A, B and Browser, with exactly three new history entries.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-regression.ac2",
+            "title": "Given link/dev-server opening, pane reselection, Browser reload or a closed target, the browser renders the intended active pane or specified fallback without duplicate visits or an unrelated-conversation redirect.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-regression.ac3",
+            "title": "Given isolated dashboard and browser state, the spec creates its own authenticated session, produces no unexpected page errors and appears in the normal Playwright CI runner's discovered tests.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "navigation-docs",
+        "title": "Explain dashboard Back and Forward behavior",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T15:17:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6610",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-6610.md",
+            "features/browser.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "NFR-4"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Documentation lint and changed-file lint exit zero.",
+            "The fragment, browser guide and replacement openInDeck section describe the same navigation contract without growing the large developer document."
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-4 independently of implementation files. Add changelog.d/pan-6610.md using the Fixed heading and an issue-6610 link; do not edit changelog.mdx. Extend features/browser.mdx's Opening the browser section to distinguish outer dashboard Back/Forward from the Browser pane's web-page arrows, including same-destination no-op and closed-pane fallback. Replace docs/DASHBOARD-ARCHITECTURE.md's obsolete openInDeck effect-owned route description with the single final destination writer, explicit modes, local history-state locator and restore/fallback policy. Keep this large developer doc at or below its base line count; do not append a parallel explanation or raise any size allowance."
+        },
+        "items": [
+          {
+            "id": "navigation-docs.ac1",
+            "title": "The changelog fragment contains a Fixed entry linked to issue 6610 describing Back returning to the preceding conversation or pane.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "navigation-docs.ac2",
+            "title": "The browser guide distinguishes outer navigation from embedded page history, and the developer section contains push/replace/restore rules and the closed-pane fallback without obsolete effect-owned routing instructions.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "conversation-history",
+        "to": "pane-history",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-history",
+        "to": "browser-regression",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-15-PAN-6610-make-back-and-forward-retrace-conversation-and-pane-visits.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

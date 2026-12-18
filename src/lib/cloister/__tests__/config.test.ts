@@ -11,16 +11,24 @@ vi.mock('fs', async (importOriginal) => {
     existsSync: vi.fn((path: string) => String(path) !== '/tmp/test-overdeck/cloister.toml'),
     mkdirSync: vi.fn(),
     readFileSync: vi.fn(),
+    statSync: vi.fn(),
     writeFileSync: vi.fn(),
   };
 });
 
-import { existsSync, readFileSync, writeFileSync } from 'fs';
-import { DEFAULT_CLOISTER_CONFIG, loadCloisterConfigSync } from '../config.js';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'fs';
+import {
+  __setCloisterConfigCacheEnabledForTests,
+  clearCloisterConfigCache,
+  DEFAULT_CLOISTER_CONFIG,
+  loadCloisterConfigSync,
+  saveCloisterConfigSync,
+} from '../config.js';
 
 const mockedExistsSync = vi.mocked(existsSync);
 const mockedReadFileSync = vi.mocked(readFileSync);
 const mockedWriteFileSync = vi.mocked(writeFileSync);
+const mockedStatSync = vi.mocked(statSync);
 
 describe('loadCloisterConfig', () => {
   afterEach(() => {
@@ -127,4 +135,58 @@ describe('loadCloisterConfig', () => {
     expect(config.specialists?.review_agent).toEqual({ enabled: false, auto_wake: false });
   });
 
+
+  describe('cloister.toml cache (PAN-6441)', () => {
+    let fileStat = { mtimeMs: 1_000, size: 40 };
+
+    afterEach(() => {
+      __setCloisterConfigCacheEnabledForTests(false);
+      mockedStatSync.mockReset();
+    });
+
+    function enableCache(): void {
+      __setCloisterConfigCacheEnabledForTests(true);
+      fileStat = { mtimeMs: 1_000, size: 40 };
+      mockedExistsSync.mockReturnValue(true);
+      mockedStatSync.mockImplementation((() => fileStat) as never);
+      mockedReadFileSync.mockReturnValue('[stuck_remediation]\nstage1_minutes = 10\n');
+    }
+
+    it('loadCloisterConfigSync caches parsed config while cloister.toml mtime/size are unchanged and invalidates on saveCloisterConfigSync', () => {
+      enableCache();
+
+      expect(loadCloisterConfigSync().stuck_remediation?.stage1_minutes).toBe(10);
+      expect(loadCloisterConfigSync().stuck_remediation?.stage1_minutes).toBe(10);
+      expect(mockedReadFileSync).toHaveBeenCalledTimes(1);
+
+      // An edit by another process changes mtime or size: read fresh.
+      mockedReadFileSync.mockReturnValue('[stuck_remediation]\nstage1_minutes = 12\n');
+      fileStat = { mtimeMs: 2_000, size: 40 };
+      expect(loadCloisterConfigSync().stuck_remediation?.stage1_minutes).toBe(12);
+      expect(mockedReadFileSync).toHaveBeenCalledTimes(2);
+
+      // An in-process save invalidates even when mtime and size look unchanged.
+      saveCloisterConfigSync(DEFAULT_CLOISTER_CONFIG);
+      mockedReadFileSync.mockReturnValue('[stuck_remediation]\nstage1_minutes = 14\n');
+      expect(loadCloisterConfigSync().stuck_remediation?.stage1_minutes).toBe(14);
+      expect(mockedReadFileSync).toHaveBeenCalledTimes(3);
+    });
+
+    it('gives every caller its own copy, so a mutation never reaches the next read', () => {
+      enableCache();
+
+      const first = loadCloisterConfigSync();
+      first.stuck_remediation!.stage1_minutes = 999;
+      expect(loadCloisterConfigSync().stuck_remediation?.stage1_minutes).toBe(10);
+    });
+
+    it('clearCloisterConfigCache() forces a fresh read', () => {
+      enableCache();
+
+      loadCloisterConfigSync();
+      clearCloisterConfigCache();
+      loadCloisterConfigSync();
+      expect(mockedReadFileSync).toHaveBeenCalledTimes(2);
+    });
+  });
 });

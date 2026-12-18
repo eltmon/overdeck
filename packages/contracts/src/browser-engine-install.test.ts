@@ -64,7 +64,7 @@ describe("BrowserHostStatus install state (PAN-6336)", () => {
     expect(() => decodeStatus({ ...baseStatus, engine: installingEngine, install })).toThrow()
   })
 
-  it("keeps every existing failure reason in place and appends engine_installing last", () => {
+  it("keeps the failure reasons in order with engine_installing last", () => {
     expect(BROWSER_ENGINE_FAILURE_REASONS).toEqual([
       "driver_missing",
       "engine_not_installed",
@@ -74,7 +74,6 @@ describe("BrowserHostStatus install state (PAN-6336)", () => {
       "missing_libraries",
       "running_as_root",
       "profile_in_use",
-      "resource_pressure",
       "launch_failed",
       "engine_installing",
     ])

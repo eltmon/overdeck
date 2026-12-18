@@ -30,12 +30,19 @@ import { leafCount } from '../../lib/paneLayout';
 import { useRootLabel } from '../../components/explorer/rootForConversation';
 import { selectActivePane, usePanesStore } from '../../lib/panesStore';
 import { projectCrumbLabel, TAB_TITLES } from '../appChromeLabels';
+import { CONVERSATIONS_SHARED_STALE_MS } from '../../lib/selectors/agentsWorking';
 
 const CRUMB_CLASS = 'flex min-w-0 shrink items-center gap-1.5 text-sm max-sm:hidden';
 
 /** PAN-6385: the project label of the conversation in the active pane; undefined = not a resolvable conversation pane. */
 function useConversationCrumbProject(conversationId: string | undefined): string | undefined {
-  const { data: conversations } = useQuery({ queryKey: ['conversations'], queryFn: fetchConversations, refetchInterval: 10000 });
+  // PAN-6485: read the shared ['conversations'] cache; useAgentsWorking owns the poll.
+  const { data: conversations } = useQuery({
+    queryKey: ['conversations'],
+    queryFn: fetchConversations,
+    enabled: Boolean(conversationId),
+    staleTime: CONVERSATIONS_SHARED_STALE_MS,
+  });
   const { data: projects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
   if (!conversationId || !Array.isArray(conversations) || !Array.isArray(projects)) return undefined;
   const conv = conversations.find((c) => c.name === conversationId);

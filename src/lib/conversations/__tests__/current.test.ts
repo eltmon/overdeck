@@ -51,4 +51,12 @@ describe('resolveCurrentConversation (PAN-1520)', () => {
     const { currentTmuxSession } = await import('../current.js');
     expect(await currentTmuxSession()).toBe('conv-from-env');
   });
+
+  it('resolves the Flywheel row, whose name keeps the conv- prefix (PAN-6426)', async () => {
+    createConversation({ name: 'conv-flywheel', tmuxSession: 'conv-flywheel', cwd: '/cwd' });
+    process.env.OVERDECK_AGENT_ID = 'conv-flywheel';
+
+    const { resolveCurrentConversation } = await import('../current.js');
+    expect((await resolveCurrentConversation())?.name).toBe('conv-flywheel');
+  });
 });

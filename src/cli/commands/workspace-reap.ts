@@ -8,7 +8,7 @@ import chalk from 'chalk';
 import { getOverdeckHome } from '../../lib/paths.js';
 import { getAgentState } from '../../lib/agents.js';
 import { inferIssueIdFromStackContainerName } from '../../lib/workspace/stack-health.js';
-import { removeComposeProjectNetworks } from '../../lib/workspace-manager/docker.js';
+import { removeComposeProjectNetworks, workspaceComposeArgs } from '../../lib/workspace-manager/docker.js';
 import {
   findOrphanedWorkspaceNetworks,
   removeOrphanedWorkspaceNetwork,
@@ -241,15 +241,15 @@ async function confirmApply(total: number, yes: boolean | undefined): Promise<bo
 }
 
 async function composeDown(candidate: ReapCandidate): Promise<void> {
-  const args = [
-    'compose',
-    ...candidate.composeFiles.flatMap(file => ['-f', file]),
-    '-p',
-    candidate.project,
-    'down',
-    '-v',
-    '--remove-orphans',
-  ];
+  // PAN-6449 review fix: a project whose template puts services behind the
+  // `ui` profile (frontend, server, the one-shot init/init-perms) needs
+  // --profile ui on `down`, or those containers, their volumes and the
+  // network survive reap. The -p-only fallback (no compose files found) is
+  // unchanged — a -p-only down already removes a project's containers by
+  // label, profiled or not.
+  const args = candidate.composeFiles.length > 0
+    ? [...workspaceComposeArgs(candidate.composeFiles, candidate.project, { ui: true }), 'down', '-v', '--remove-orphans']
+    : ['compose', '-p', candidate.project, 'down', '-v', '--remove-orphans'];
   await execFileAsync('docker', args, {
     cwd: candidate.workingDir && existsSync(candidate.workingDir) ? candidate.workingDir : process.cwd(),
     encoding: 'utf-8',

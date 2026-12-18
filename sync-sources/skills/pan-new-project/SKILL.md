@@ -199,6 +199,16 @@ the operator wants something different from what the remote says.
         required: true
 ```
 
+`main_verify_required_checks` lists the CI check names close-out's DoD row 6 needs green on
+the merge commit. Leave it unset to require every check run on the merge commit to pass (at
+least one, none failed, none still running). Set it when some checks on `main` are allowed to
+fail, or when CI on `main` is path-filtered and a small workflow runs on every commit:
+
+```yaml
+    main_verify_required_checks:
+      - test
+```
+
 **Full config** (for projects with services, Docker, DNS):
 
 ```yaml

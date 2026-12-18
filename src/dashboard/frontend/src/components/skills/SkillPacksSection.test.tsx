@@ -202,6 +202,8 @@ describe('SkillPacksSection', () => {
     expect(packRow('mattpocock').querySelector('[data-skill-source]')?.textContent).toBe('off · this issue');
     fireEvent.click(within(packRow('mattpocock')).getByRole('button', { name: 'Reset mattpocock pack to the project setting' }));
     await waitFor(() => expect(putBodies).toEqual([{ level: 'issue', pack: 'mattpocock', enabled: null, issueId: 'PAN-1' }]));
+    // The reset is followed by a live-load read; wait for it so it never lands after the test's fetch mock is gone.
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/skills/running-conversations?issue=PAN-1'));
   });
 
   it('names the pack level a pack skill inherits from and turns it off with the switch', async () => {

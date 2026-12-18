@@ -1,12 +1,13 @@
 /**
  * Runtime infrastructure for the canonical overdeck.db cache.
  * Schema top-ups tolerate idempotency errors, log unexpected failures without
- * blocking boot, and getOverdeckDatabaseSync follows them with a report-only
- * schema audit that warns about drift without mutating the database.
+ * blocking later top-ups. Writable open validates the conversation projection
+ * before caching; getOverdeckDatabaseSync also reports other schema drift.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { readFile } from 'node:fs/promises';
+import { isMainThread } from 'node:worker_threads';
 import { isAbsolute, join } from 'node:path';
 
 import { Context, Effect, Layer, Queue, Stream } from 'effect';
@@ -15,6 +16,8 @@ import { drizzle, type RemoteCallback, type SqliteRemoteDatabase } from 'drizzle
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 import {
+  applyConnectionPragmas,
+  createStatementCache,
   openDatabase,
   type SqliteDatabase,
   type SqliteRow,
@@ -24,10 +27,14 @@ import { isPeerDashboardProcess } from '../boot-gates.js';
 import type { ProjectConfig } from '../projects.js';
 import { packageRoot, getOverdeckHome } from '../paths.js';
 import { sessionExists as tmuxSessionExists, killSession as tmuxKillSession, getAgentSessions } from '../tmux.js';
+import { LEGACY_CONVERSATION_SELECT } from './conversation-select.js';
 import { CONVERSATION_STARTED_BY_BACKFILL_SQL } from './conversation-started-by.js';
 import { toCostArchiveEvent } from './cost-archive-event.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
-import { archiveKey, loadCostArchiveKeys } from './cost-archive-keys.js';
+import { ensureCostSessionRollup } from './cost-session-rollup.js';
+import { ensureCostAgentRollup } from './cost-agent-rollup.js';
+import { OVERDECK_PERFORMANCE_INDEX_DDL } from './performance-indexes.js';
+import { appendCostArchiveEvents, costArchiveKeyIndexPath, createCostArchiveKeyIndex, type CostArchiveKeyIndex } from './cost-archive-keys.js';
 import { getOverdeckDatabasePath, OVERDECK_MIGRATION_PATH } from './paths.js';
 
 export const overdeckEvents = sqliteTable('events', {
@@ -53,6 +60,8 @@ export interface DbServiceShape {
 export class Db extends Context.Service<Db, DbServiceShape>()('overdeck/Db') {}
 
 let overdeckDbSync: { path: string; db: SqliteDatabase } | null = null;
+// PAN-6436: shared writable-connection PRAGMAs (auto_vacuum is set before WAL by applyConnectionPragmas).
+const OVERDECK_WRITE_PRAGMAS = { foreignKeys: true, mmapSizeBytes: 268_435_456, incrementalAutoVacuum: true } as const;
 let overdeckReadOnlyDbSync: { path: string; db: SqliteDatabase } | null = null;
 
 function runOverdeckMigrationSync(db: SqliteDatabase): void {
@@ -88,6 +97,17 @@ export function runSchemaTopUp(db: SqliteDatabase, statement: string): void {
 }
 
 /**
+ * PAN-6519: append-only delivery measurement facts (`src/lib/cloister/delivery-facts.ts`).
+ * The capture-start row is inserted once, when the table first exists on this machine;
+ * `INSERT OR IGNORE` on its dedupe key keeps later top-ups from moving it.
+ */
+export function ensureDeliveryFactsTableSync(db: SqliteDatabase): void {
+  runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `delivery_facts` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `issue_id` text NOT NULL, `kind` text NOT NULL, `actor` text, `at` integer NOT NULL, `dedupe_key` text NOT NULL UNIQUE)');
+  runSchemaTopUp(db, 'CREATE INDEX IF NOT EXISTS `delivery_facts_issue_idx` ON `delivery_facts` (`issue_id`, `at`)');
+  runSchemaTopUp(db, "INSERT OR IGNORE INTO `delivery_facts` (`issue_id`, `kind`, `actor`, `at`, `dedupe_key`) VALUES ('*', 'capture-started', NULL, CAST(strftime('%s','now') AS INTEGER) * 1000, 'capture-started')");
+}
+
+/**
  * Idempotent schema top-ups for databases created before a field/index existed
  * in the init migration. The init migration only runs on a fresh database.
  * PAN-2220: the conversation ledger-cost query joins cost_events on session_id;
@@ -115,11 +135,21 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'CREATE INDEX IF NOT EXISTS `conv_files_locator_idx` ON `conversation_files` (`locator`)');
   // PAN-4724: trigger-maintained per-issue cost rollup (installed once, atomically with its backfill).
   ensureCostIssueRollup(db);
+  ensureCostSessionRollup(db); // PAN-6436: per-session rollup for getConversationLedgerCosts.
+  ensureCostAgentRollup(db); // PAN-6484: per-agent billable rollup for getAgentCostStats.
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `cost_reconcile_file_state` (`path` text PRIMARY KEY NOT NULL, `mtime_ms` integer NOT NULL, `size` integer NOT NULL, `verdict` text NOT NULL)');
+  // PAN-6442: byte-offset cursors for append-only transcript tailing (nullable: older rows re-read once).
+  runSchemaTopUp(db, 'ALTER TABLE `cost_reconcile_file_state` ADD COLUMN `inode` integer');
+  runSchemaTopUp(db, 'ALTER TABLE `cost_reconcile_file_state` ADD COLUMN `byte_offset` integer');
+  // PAN-6442 review: hash of the bytes just before byte_offset, checked before tailing.
+  runSchemaTopUp(db, 'ALTER TABLE `cost_reconcile_file_state` ADD COLUMN `prefix_hash` text');
   // PAN-5786: review dispatches and verdicts the server records (`review-run-records.ts`).
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `review_run_records` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `issue_id` text NOT NULL, `run_id` text NOT NULL, `kind` text NOT NULL, `mode` text, `anchor` text, `verdict` text, `unproven` text, `source` text NOT NULL, `recorded_at` integer NOT NULL)');
   runSchemaTopUp(db, 'CREATE INDEX IF NOT EXISTS `review_run_records_issue_idx` ON `review_run_records` (`issue_id`, `id`)');
+  ensureDeliveryFactsTableSync(db); // PAN-6519: delivery measurement facts.
   ensureWorkspaceTablesSync(db);
+  // PAN-6436: hot-query indexes (conversations, workspaces, events, event_idempotency).
+  for (const ddl of OVERDECK_PERFORMANCE_INDEX_DDL) runSchemaTopUp(db, ddl);
   // PAN-1577: explicit project assignment override for moving a conversation
   // between projects without relying on cwd-derived grouping.
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `project_key` text');
@@ -165,6 +195,9 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'CREATE INDEX IF NOT EXISTS `idx_conversation_schedules_conversation` ON `conversation_schedules` (`conversation_id`)');
   // Gauntlet lanes: launch-time facts written once by the lane door (.pan/drafts/pan-4223.md).
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `parent_conversation_id` text REFERENCES `conversations`(`id`)');
+  runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `original_parent_conversation_id` text');
+  runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `original_parent_label` text');
+  runSchemaTopUp(db, 'CREATE INDEX IF NOT EXISTS `conversations_original_parent_idx` ON `conversations` (`original_parent_conversation_id`)');
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `gauntlet_run` text');
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `lane_key` text');
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `lane_role` text');
@@ -637,13 +670,18 @@ export function getOverdeckDatabase(
   }
 
   const db = openDatabase(dbPath);
-  db.pragma('journal_mode = WAL');
-  db.pragma('foreign_keys = ON');
-  db.pragma('synchronous = NORMAL');
-  runOverdeckMigrationSync(db);
-  ensureRuntimeIndexesSync(db);
-  overdeckDbSync = { path: dbPath, db };
-  return db;
+  try {
+    applyConnectionPragmas(db, { ...OVERDECK_WRITE_PRAGMAS, cacheSizeKiB: isMainThread ? 64_000 : 16_000 });
+    runOverdeckMigrationSync(db);
+    ensureRuntimeIndexesSync(db);
+    // Compile every required column/join without scanning conversation rows.
+    db.prepare(`${LEGACY_CONVERSATION_SELECT} LIMIT 0`).all();
+    overdeckDbSync = { path: dbPath, db };
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 }
 
 function getOverdeckDatabaseReadOnlySync(dbPath: string): SqliteDatabase {
@@ -651,12 +689,12 @@ function getOverdeckDatabaseReadOnlySync(dbPath: string): SqliteDatabase {
 
   overdeckReadOnlyDbSync?.db.close();
   const db = openDatabase(dbPath, { readOnly: true });
-  db.pragma('foreign_keys = ON');
+  applyConnectionPragmas(db, { readOnly: true, foreignKeys: true, cacheSizeKiB: 32_000, mmapSizeBytes: 268_435_456 });
   overdeckReadOnlyDbSync = { path: dbPath, db };
   return db;
 }
 
-/** Test seam: no production caller; tests use it to set up or observe module state (PAN-3958 CH-8). */
+/** Closes this process's overdeck.db handles: the DB worker's idle shutdown (PAN-6437) and tests (PAN-3958 CH-8). */
 export function closeOverdeckDatabase(): void {
   overdeckDbSync?.db.close();
   overdeckDbSync = null;
@@ -669,8 +707,9 @@ function rowValues(row: SqliteRow | undefined): SqliteScalar[] {
 }
 
 function createDrizzleNodeSqliteDatabase(raw: SqliteDatabase): OverdeckDrizzleDatabase {
+  const prepare = createStatementCache(raw, 256);
   const callback: RemoteCallback = async (sql, params, method) => {
-    const statement = raw.prepare(sql);
+    const statement = prepare(sql);
 
     if (method === 'run') {
       statement.run(params);
@@ -693,7 +732,7 @@ export function makeDbLive(dbPath = getOverdeckDatabasePath()): Layer.Layer<Db> 
     Effect.acquireRelease(
       Effect.sync(() => {
         const raw = openDatabase(dbPath);
-        raw.exec('PRAGMA foreign_keys = ON');
+        applyConnectionPragmas(raw, { ...OVERDECK_WRITE_PRAGMAS, cacheSizeKiB: 64_000 });
         return raw;
       }),
       (raw) => Effect.sync(() => raw.close()),
@@ -904,35 +943,21 @@ function costArchivePath(): string {
 export const CostArchiveLive = Layer.succeed(
   CostArchive,
   CostArchive.of((() => {
-    let seen: Set<string> | null = null;
-
-    const loadSeen = () => {
-      if (seen) return seen;
-      // Cache only after the scan returns, so a failed read is retried
-      // instead of caching an empty set that would let duplicates through.
-      const loaded = loadCostArchiveKeys(costArchivePath());
-      seen = loaded;
-      return loaded;
+    // PAN-6437: dedup reads an on-disk key index derived from the archive, never an in-memory set of every key.
+    let opened: { path: string; index: CostArchiveKeyIndex } | null = null;
+    const keyIndex = (path: string): CostArchiveKeyIndex => {
+      if (opened?.path === path) return opened.index;
+      opened?.index.close();
+      opened = null;
+      // A failed open throws and leaves `opened` null, so the next call retries.
+      const index = createCostArchiveKeyIndex(costArchiveKeyIndexPath(path));
+      opened = { path, index };
+      return index;
     };
 
     const appendMany = (events: ReadonlyArray<unknown>) => Effect.sync(() => {
-      const archiveSeen = loadSeen();
-      const lines: string[] = [];
-      const keys: string[] = [];
-      const batchKeys = new Set<string>();
-      for (const event of events) {
-        const normalized = toCostArchiveEvent(event as Record<string, unknown>);
-        const key = archiveKey(normalized);
-        if (key && (archiveSeen.has(key) || batchKeys.has(key))) continue;
-        if (key) { batchKeys.add(key); keys.push(key); }
-        lines.push(JSON.stringify(normalized));
-      }
-      if (lines.length === 0) return;
       const path = costArchivePath();
-      mkdirSync(dirname(path), { recursive: true });
-      // appendFileSync creates a missing file; keys join the seen set only after the write succeeds.
-      appendFileSync(path, `${lines.join('\n')}\n`, 'utf8');
-      for (const key of keys) archiveSeen.add(key);
+      appendCostArchiveEvents(keyIndex(path), path, events.map((event) => toCostArchiveEvent(event as Record<string, unknown>)));
     });
 
     return { append: (event) => appendMany([event]), appendMany };

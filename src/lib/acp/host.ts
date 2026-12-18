@@ -31,7 +31,7 @@ import {
   isRejectPermissionOption,
   selectAutoPermissionOutcome,
 } from "./permissions.js";
-import { resolveAcpModelId, resolveAcpProviderSupport, type AcpProviderSupport } from "./providers.js";
+import { AntigravityModelNotServedError, resolveAcpModelId, resolveAcpProviderSupport, type AcpProviderSupport } from "./providers.js";
 import { collectSessionConfigOptionValues } from "./runtime-model.js";
 import { ANTIGRAVITY_AUTH_REQUIRED } from "../antigravity-auth.js";
 import { appendSessionIdToHistory } from "../session-history.js";
@@ -40,7 +40,8 @@ import {
   type AcpSessionRuntimeEvent,
   type AcpSessionRuntimeStartResult,
 } from "./session-runtime.js";
-import { AcpTranscriptWriter, readOwedAcpPrompts } from "./transcript.js";
+import { AcpTranscriptWriter, readOwedAcpPrompts, withUsageAccountKey } from "./transcript.js";
+import { accountKeyForAntigravityMethod, type AccountKey } from "../costs/account-key.js";
 import { ACP_TRANSCRIPT_FILE } from "../runtimes/storage/acp.js";
 import { acpCaptureProtocolLogging } from "../protocol-capture/acp-logging.js";
 import { protocolCaptureFromEnv } from "../protocol-capture/capture.js";
@@ -89,6 +90,8 @@ export interface AcpHostOptions {
   readonly fetch?: typeof fetch;
   /** Turn inactivity timeout in ms; 0 disables it. Defaults to DEFAULT_ACP_TURN_STALL_TIMEOUT_MS. */
   readonly turnStallTimeoutMs?: number;
+  /** Stamped on each turn's usage: the account the launch credential bills (PAN-6434 D10). */
+  readonly usageAccountKey?: AccountKey;
 }
 
 interface HostOpResult {
@@ -216,7 +219,7 @@ export class AcpHost {
         ? "Kimi authentication is required. Run `kimi`, then /login, and retry."
         : this.options.provider === "grok" && isAuthenticationFailure(error)
           ? "Grok sign-in is required. Run grok login, then retry."
-          : this.options.provider === "antigravity" && isAuthenticationFailure(error)
+          : this.options.provider === "antigravity" && !(error instanceof AntigravityModelNotServedError) && isAuthenticationFailure(error)
             ? ANTIGRAVITY_AUTH_REQUIRED
             : errorMessage(error);
       this.writePaneLine(`[error] ${launchError}`);
@@ -329,7 +332,7 @@ export class AcpHost {
           promptId,
           event: "turn_completed",
           stopReason: promptResult.stopReason,
-          usage: resolveAcpProviderSupport(this.options.provider).extractTurnUsage?.(promptResult, this.options.model ?? ""),
+          usage: withUsageAccountKey(resolveAcpProviderSupport(this.options.provider).extractTurnUsage?.(promptResult, this.options.model ?? ""), this.options.usageAccountKey),
         });
       } catch (error) {
         const message = errorMessage(error);
@@ -901,7 +904,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
   let hostStarted = false;
   try {
     // Resolved before the runtime is built, so a credential failure never spawns the agent (PAN-5587 D5).
-    const credential = support.resolveCredential ? await support.resolveCredential() : undefined;
+    const credential = support.resolveCredential ? await support.resolveCredential({ binaryPath: args.binaryPath, agentId: args.agentId }) : undefined;
     const runtime = await Effect.runPromise(
       Effect.gen(function* () {
         const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -942,6 +945,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
       disposeRuntime: closeScope,
       openCodePort,
       turnStallTimeoutMs: parseTurnStallTimeoutMs(process.env.OVERDECK_ACP_TURN_STALL_MS),
+      usageAccountKey: credential ? accountKeyForAntigravityMethod(credential.method) : undefined,
     });
     hostStarted = true;
     await host.start();

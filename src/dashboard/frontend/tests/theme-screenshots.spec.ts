@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 import { test, expect } from '@playwright/test';
 
 const BASE_URL = 'http://localhost:3012'; // Vite dev server port

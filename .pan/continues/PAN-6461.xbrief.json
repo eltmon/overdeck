@@ -1,0 +1,247 @@
+{
+  "version": "1",
+  "issueId": "PAN-6461",
+  "created": "2026-12-13T03:54:25.976Z",
+  "updated": "2026-12-13T04:15:45.957Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "lane-idle-wait": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6461",
+      "claimedAt": "2026-12-13T03:54:25.975Z",
+      "doneAt": "2026-12-13T03:57:14.059Z"
+    },
+    "lane-idle-wait.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T03:57:14.059Z"
+    },
+    "lane-idle-wait.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T03:57:14.059Z"
+    },
+    "lane-idle-wait.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T03:57:14.059Z"
+    },
+    "reindex-drains-index-lane": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6461",
+      "claimedAt": "2026-12-13T03:57:18.226Z",
+      "doneAt": "2026-12-13T03:59:51.475Z"
+    },
+    "reindex-drains-index-lane.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T03:59:51.475Z"
+    },
+    "reindex-drains-index-lane.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T03:59:51.475Z"
+    },
+    "reindex-drains-index-lane.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T03:59:51.475Z"
+    },
+    "provider-generation": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6461",
+      "claimedAt": "2026-12-13T03:59:52.684Z",
+      "doneAt": "2026-12-13T04:02:39.901Z"
+    },
+    "provider-generation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:02:39.901Z"
+    },
+    "provider-generation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:02:39.901Z"
+    },
+    "provider-generation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:02:39.901Z"
+    },
+    "unlink-index-ordering": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6461",
+      "claimedAt": "2026-12-13T04:02:41.177Z",
+      "doneAt": "2026-12-13T04:04:31.842Z"
+    },
+    "unlink-index-ordering.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:04:31.842Z"
+    },
+    "unlink-index-ordering.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:04:31.842Z"
+    },
+    "unlink-index-ordering.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:04:31.842Z"
+    },
+    "cost-append-extract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6461",
+      "claimedAt": "2026-12-13T04:04:32.922Z",
+      "doneAt": "2026-12-13T04:05:42.286Z"
+    },
+    "cost-append-extract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:05:42.286Z"
+    },
+    "cost-append-extract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:05:42.286Z"
+    },
+    "cost-append-extract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:05:42.286Z"
+    },
+    "archive-generation-locked-replace": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6461",
+      "claimedAt": "2026-12-13T04:05:43.294Z",
+      "doneAt": "2026-12-13T04:08:54.306Z"
+    },
+    "archive-generation-locked-replace.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:08:54.306Z"
+    },
+    "archive-generation-locked-replace.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:08:54.306Z"
+    },
+    "archive-generation-locked-replace.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:08:54.306Z"
+    },
+    "archive-generation-locked-replace.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:08:54.306Z"
+    },
+    "provisional-tail-keys": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6461",
+      "claimedAt": "2026-12-13T04:08:55.248Z",
+      "doneAt": "2026-12-13T04:09:40.627Z"
+    },
+    "provisional-tail-keys.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:09:40.627Z"
+    },
+    "provisional-tail-keys.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:09:40.627Z"
+    },
+    "provisional-tail-keys.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:09:40.627Z"
+    },
+    "scan-commits-check-generation": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6461",
+      "claimedAt": "2026-12-13T04:09:41.663Z",
+      "doneAt": "2026-12-13T04:10:23.175Z"
+    },
+    "scan-commits-check-generation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:10:23.175Z"
+    },
+    "scan-commits-check-generation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:10:23.175Z"
+    },
+    "refresh-empty-identity": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6461",
+      "claimedAt": "2026-12-13T04:10:24.128Z",
+      "doneAt": "2026-12-13T04:11:18.077Z"
+    },
+    "refresh-empty-identity.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:11:18.077Z"
+    },
+    "refresh-empty-identity.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:11:18.077Z"
+    },
+    "generation-bound-record-appended": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6461",
+      "claimedAt": "2026-12-13T04:11:19.168Z",
+      "doneAt": "2026-12-13T04:12:53.032Z"
+    },
+    "generation-bound-record-appended.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:12:53.032Z"
+    },
+    "generation-bound-record-appended.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:12:53.032Z"
+    },
+    "generation-bound-record-appended.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:12:53.032Z"
+    },
+    "append-on-jsonl-boundary": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6461",
+      "claimedAt": "2026-12-13T04:12:53.960Z",
+      "doneAt": "2026-12-13T04:13:57.808Z"
+    },
+    "append-on-jsonl-boundary.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:13:57.808Z"
+    },
+    "append-on-jsonl-boundary.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:13:57.808Z"
+    },
+    "append-on-jsonl-boundary.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:13:57.808Z"
+    },
+    "append-on-jsonl-boundary.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:13:57.808Z"
+    },
+    "hook-bundle": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6461",
+      "claimedAt": "2026-12-13T04:13:58.743Z",
+      "doneAt": "2026-12-13T04:15:00.155Z"
+    },
+    "hook-bundle.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:15:00.155Z"
+    },
+    "hook-bundle.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:15:00.155Z"
+    },
+    "hook-bundle.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:15:00.155Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6461",
+      "claimedAt": "2026-12-13T04:15:01.211Z",
+      "doneAt": "2026-12-13T04:15:45.957Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:15:45.957Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:15:45.957Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:15:45.957Z"
+    }
+  }
+}

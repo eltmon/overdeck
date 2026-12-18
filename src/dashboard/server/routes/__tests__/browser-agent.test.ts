@@ -175,20 +175,14 @@ describe('agent browser routes', () => {
     expect(asOperator.body as unknown as unknown[]).toHaveLength(2);
   });
 
-  it('drops the force hint from a resource-pressure refusal, since agents cannot force a launch', async () => {
+  it('passes an engine refusal to agents with its own reason and message', async () => {
     const response = agentErrorResponse(
-      new BrowserUnavailableError({
-        reason: 'resource_pressure',
-        detail: 'Overdeck did not start the browser engine because memory is under hard pressure. Try again when the machine is less busy, or force the launch (--force, or force: true).',
-        fixCommand: null,
-      }),
+      new BrowserUnavailableError({ reason: 'launch_failed', detail: 'Chromium failed to start: boom', fixCommand: null }),
     );
     expect(response.status).toBe(503);
     const body = JSON.parse(new TextDecoder().decode((response.body as { body: Uint8Array }).body)) as { reason: string; message: string };
-    expect(body.reason).toBe('resource_pressure');
-    expect(body.message).toBe(
-      'Overdeck did not start the browser engine because memory is under hard pressure. Try again when the machine is less busy. Agents cannot force the launch; ask the operator to open the tab if it cannot wait.',
-    );
+    expect(body.reason).toBe('launch_failed');
+    expect(body.message).toBe('Chromium failed to start: boom');
   });
 
   it('answers 400 bad_request for an invalid body', async () => {

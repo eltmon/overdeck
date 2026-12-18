@@ -114,7 +114,8 @@ describe('summarizeConversationActivity turnEnded (PAN-5853 WI-5a)', () => {
 
     const summary = await summarizeConversationActivity(file);
 
-    expect(summary.messages[summary.messages.length - 1]?.text).toContain('All green.');
+    expect(summary.lastMessageId).toEqual(expect.any(String));
+    expect(summary.messageCount).toBeGreaterThanOrEqual(2);
     expect(summary.turnEnded).toBe(true);
   });
 });

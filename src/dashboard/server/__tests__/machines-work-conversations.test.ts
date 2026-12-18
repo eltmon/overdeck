@@ -38,6 +38,7 @@ function deps(overrides: Partial<ConversationDoorDeps> = {}) {
     thisLabel: async () => 'desk',
     create,
     markStartedBy: markConversationStartedBy,
+    antigravitySignInRefusal: async () => null,
     ...overrides,
   };
   return { value, create };
@@ -105,5 +106,29 @@ describe('conversation work door (D-4651-3)', () => {
     expect(readJsonResponse(await handleWorkConversation(laptop(), { gitOrigin: null, message: 'x', model: 'bad model' }, d.value)))
       .toEqual({ status: 400, body: { error: 'Invalid model' } });
     expect(markStartedBy).not.toHaveBeenCalled();
+  });
+});
+
+describe('conversation work door and Antigravity sign-in (PAN-6434 R3)', () => {
+  it('answers 409 antigravity-sign-in-local-only and creates nothing when the guard refuses', async () => {
+    const antigravitySignInRefusal = vi.fn(async () => 'refused: sign-in is local only');
+    const d = deps({ antigravitySignInRefusal });
+    const response = readJsonResponse(await handleWorkConversation(laptop(), {
+      gitOrigin: 'github.com/eltmon/overdeck', message: 'hi', model: 'gemini-4-neon', harness: 'antigravity',
+    }, d.value));
+    expect(response).toEqual({ status: 409, body: { error: 'refused: sign-in is local only', code: 'antigravity-sign-in-local-only' } });
+    expect(antigravitySignInRefusal).toHaveBeenCalledWith({ door: 'conversation', harness: 'antigravity', model: 'gemini-4-neon', issueId: undefined });
+    expect(d.create).not.toHaveBeenCalled();
+  });
+
+  it('creates as before when the guard allows', async () => {
+    const antigravitySignInRefusal = vi.fn(async () => null);
+    const d = deps({ antigravitySignInRefusal });
+    const response = readJsonResponse(await handleWorkConversation(laptop(), {
+      gitOrigin: 'github.com/eltmon/overdeck', message: 'hi', model: 'claude-opus-5-5',
+    }, d.value));
+    expect(response.status).toBe(201);
+    expect(antigravitySignInRefusal).toHaveBeenCalledTimes(1);
+    expect(d.create).toHaveBeenCalledWith({ message: 'hi', model: 'claude-opus-5-5', projectKey: 'overdeck' });
   });
 });

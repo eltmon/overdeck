@@ -52,6 +52,17 @@ function octokitToProgram<A>(
   });
 }
 
+/**
+ * PAN-6442: labels known to exist, keyed `owner/repo/name`, so each transition
+ * stops re-checking a label it already found or created. A failed create is not
+ * recorded, so the next transition checks again.
+ */
+const confirmedGitHubLabels = new Set<string>();
+
+export function _resetConfirmedGitHubLabelsForTests(): void {
+  confirmedGitHubLabels.clear();
+}
+
 export class GitHubTracker implements IssueTracker {
   readonly name: TrackerType = 'github';
   private octokit: Octokit;
@@ -173,7 +184,8 @@ export class GitHubTracker implements IssueTracker {
         issue_number: issueNumber,
         ...updatePayload,
       }),
-    ).pipe(Effect.flatMap(() => this.getIssue(id)));
+    // PAN-6442: the update response is the updated issue; no second issues.get.
+    ).pipe(Effect.map(({ data: issue }) => this.normalizeIssue(issue)));
   }
 
   createIssue(
@@ -296,8 +308,11 @@ export class GitHubTracker implements IssueTracker {
         }),
       }).pipe(Effect.orElseSucceed(() => undefined));
 
-    const ensureLabelExists = (name: string, description: string, color: string) =>
-      Effect.tryPromise({
+    const ensureLabelExists = (name: string, description: string, color: string) => {
+      const labelKey = `${owner}/${repo}/${name}`;
+      if (confirmedGitHubLabels.has(labelKey)) return Effect.succeed(undefined);
+      const confirm = () => { confirmedGitHubLabels.add(labelKey); };
+      return Effect.tryPromise({
         try: () => octokit.issues.getLabel({ owner, repo, name }),
         catch: () => new GitHubApiError({
           operation: 'getLabel',
@@ -321,10 +336,11 @@ export class GitHubTracker implements IssueTracker {
                 status: 0,
                 message: 'create failed',
               }),
-            }).pipe(Effect.orElseSucceed(() => undefined)),
-          onSuccess: () => Effect.succeed(undefined),
+            }).pipe(Effect.map(confirm), Effect.orElseSucceed(() => undefined)),
+          onSuccess: () => Effect.sync(confirm),
         }),
       );
+    };
 
     if (state === 'in_progress') {
       return self.getIssue(id).pipe(

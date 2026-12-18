@@ -80,6 +80,7 @@ vi.mock('../../../../src/dashboard/server/routes/resources/host-vitals.js', asyn
 const {
   getResourcesSnapshotEffect,
   refreshResourcesSnapshot,
+  settleResourcesSnapshotForTests,
   startResourcesSnapshotService,
   stopResourcesSnapshotService,
 } = await import('../../../../src/dashboard/server/routes/resources/snapshot.js');
@@ -109,8 +110,9 @@ describe('resources snapshot disk and Docker (PAN-5839)', () => {
   });
 
   it('leaves disk at zero for the tick when statfs fails, without failing the snapshot', async () => {
-    readHostDiskUsage.mockRejectedValueOnce(new Error('EACCES'));
     startResourcesSnapshotService();
+    await settleResourcesSnapshotForTests();
+    readHostDiskUsage.mockRejectedValueOnce(new Error('EACCES'));
     await refreshResourcesSnapshot();
 
     const snapshot = await readSnapshot();

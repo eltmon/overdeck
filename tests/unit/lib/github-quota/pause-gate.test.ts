@@ -18,6 +18,10 @@ import {
   reconcileGitHubPauseWithSample,
   recordGitHubRefusal,
 } from '../../../../src/lib/github-quota/pause-gate.js';
+import {
+  onGitHubRefusal as onGitHubRefusalLeaf,
+  type GitHubRefusalEvent,
+} from '../../../../src/lib/github-quota/refusal-listeners.js';
 
 const NOW = Date.UTC(2026, 8, 27, 15, 0);
 const MINUTE = 60_000;
@@ -219,6 +223,25 @@ describe('GitHub pause gate (PAN-4264)', () => {
     expect(events).toEqual([
       { caller: 'pipeline-membership', pool: 'user', bucket: 'graphql', kind: 'primary', ownUsageLow: true },
       { caller: 'pr-sync', pool: 'user', bucket: 'rest', kind: 'secondary', ownUsageLow: true },
+    ]);
+  });
+
+  it('delivers refusals to a listener subscribed through the leaf until it unsubscribes (PAN-6443)', async () => {
+    const events: GitHubRefusalEvent[] = [];
+    const off = onGitHubRefusalLeaf((event) => events.push(event));
+    try {
+      await recordGitHubRefusal({
+        pool: 'user', bucket: 'graphql', caller: 'pr-sync', refusal: { kind: 'primary' },
+      });
+    } finally {
+      off();
+    }
+    await recordGitHubRefusal({
+      pool: 'user', bucket: 'rest', caller: 'pr-sync', refusal: { kind: 'secondary' },
+    });
+
+    expect(events).toEqual([
+      { caller: 'pr-sync', pool: 'user', bucket: 'graphql', kind: 'primary', ownUsageLow: true },
     ]);
   });
 

@@ -5,7 +5,7 @@
   branch `feature/<issue-lowercase>`. Never `git checkout` inside a workspace; never
   `git stash` (commit, discard, or surface instead).
 - Conventional-commit subjects, lower-case start, ≤100 chars.
-- Quality gates before `pan done`: `npm run typecheck`, `npm run lint`, and `npx vitest run <touched test files>`. Never run the full `npm test` on the host; CI runs it against the PR head (PAN-3965); `pan done` then runs the matching rows of `scripts/contract-gates.json` (PAN-6299).
+- Quality gates: per item, `npm run lint:changed` and `npx vitest run <touched test files>`; before `pan done`, `npm run typecheck` once (full `npm run lint` optional — CI's required check runs it). Never run the full `npm test` on the host; CI runs it against the PR head (PAN-3965); `pan done` then runs the matching rows of `scripts/contract-gates.json` (PAN-6299).
 - `bun install` per worktree (never symlink node_modules); rebuild
   `packages/contracts` if touched.
 
@@ -100,16 +100,25 @@
   own `it` and keep an `it` to ≤3 page loads within its 45 s budget (PAN-4767); the serial
   browser lane is PAN-4733. Each harness passes a private `cacheDir` and the `pdfjs-dist-assets`
   alias from `tests/e2e/fixtures/vite-harness.ts`; a shared `node_modules/.vite` lets one spec's
-  optimizer commit replace another's deps (PAN-5298).
-- Playwright specs under `src/dashboard/frontend/tests/` run in CI only when listed in the
-  `test:playwright` script of `src/dashboard/frontend/package.json`. To put issues/agents in the
-  store there, seed `localStorage['pan-snapshot-cache-v1']` with `addInitScript` and close
-  `/ws/rpc` (`pan-4523-river-bands.spec.ts`); never add a production store hook.
+  optimizer commit replace another's deps (PAN-5298). A harness that runs Tailwind passes
+  `harnessTailwindConfig` (absolute content globs); the frontend config's cwd-relative globs scan
+  the whole repo `src/` from the repo root (PAN-6532).
+- Every Playwright spec under `src/dashboard/frontend/tests/` runs in CI (`npm run test:playwright`
+  → `scripts/run-playwright-ci.mjs`) unless its first line is `// playwright-ci: exclude <reason>`;
+  adding a spec edits no shared file (PAN-6567). To put issues/agents in the store there, seed
+  `localStorage['pan-snapshot-cache-v1']` with `addInitScript` and close `/ws/rpc`
+  (`pan-4523-river-bands.spec.ts`); never add a production store hook. Proxy handlers use
+  `fetchForRoute`/`closeContextQuietly` (`tests/fixtures/route-teardown.ts`), never raw
+  `route.fetch()` (PAN-6626).
 
 - Wall-clock tests (real child-process sleeps or deadlines) go in `<name>.slow.test.ts`;
   `vitest.config.ts` excludes them unless `VITEST_INCLUDE_SLOW=1`, and CI runs only the slow files
   a workflow step names (`docs/TESTING.md`, PAN-5117).
-- Issue IDs are `LETTERS-NUMBER`: `parseIssueId` (`src/lib/issue-id.ts`) and dozens of path/session regexes assume a letters-only prefix, so project issue prefixes must be letters only; use `issue_pattern` for other ID shapes (PAN-4860).
+- No wall-clock budgets in root-suite tests: `vi.waitFor`/`expect.poll`/deadline loops are
+  ratcheted by `npm run lint:test-wall-clock` (baseline `scripts/test-wall-clock-baseline.txt`);
+  use `eventually()` from `tests/helpers/eventually.ts` or fake timers (`docs/TESTING.md`,
+  PAN-6580). CI shards publish per-test timeout headroom in the job summary.
+- Issue IDs are `LETTERS-NUMBER`: `parseIssueId` (`src/lib/issue-id.ts`) and dozens of path/session regexes assume a letters-only prefix, so project issue prefixes must be letters only; use `issue_pattern` for other ID shapes (PAN-4860). `parseIssueId` also accepts Rally ids (`US100`), but workspace, branch and spec-file lookups do not yet (#6605).
 - Spawn budgets: `tests/helpers/spawn-budget.ts` counts and denies host-tool spawns at the real
   `node:child_process` boundary. Install it in `vi.hoisted`, before the subject is imported, never
   `vi.mock` `child_process` in the same file, and `restore()` in `afterAll` (`docs/TESTING.md`,

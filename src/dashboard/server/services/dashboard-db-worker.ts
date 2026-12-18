@@ -1,15 +1,23 @@
 import { getCostsByIssueSnapshot } from './dashboard-cost-snapshot.js';
+import { listDeliveryCostRowsJob } from './delivery-cost-rows-job.js';
 import { getAgentCostStats } from '../../../lib/overdeck/cost-sync.js';
-import { getConversationSearchStats } from '../../../lib/overdeck/conversations-search.js';
+import { reclassifyUnknownCostEvents } from '../../../lib/costs/attribution.js';
 import {
+  closeChunkSearchHandles,
   filterLiveConversationSessionsJob,
+  getConversationSearchStatsJob,
+  indexConversationFileJob,
+  pruneConversationSearchSessionsJob,
+  removeConversationSearchFileJob,
   searchConversationBm25Job,
   searchConversationVectorJob,
   upgradeConversationSearchIndexJob,
+  type ChunkSearchDbRef,
 } from '../../../lib/conversation-search/chunk-search-jobs.js';
 import { parseMuseConversationMessages } from './muse-conversation-parser.js';
 import { parsePrimeAgentConversationMessages } from './prime-agent-conversation-parser.js';
 import { parentPort } from 'node:worker_threads';
+import { closeOverdeckDatabase } from '../../../lib/overdeck/infra.js';
 import {
   aggregateDiscoveredSessionCost,
   aggregateDiscoveredSessionCostBy,
@@ -25,7 +33,7 @@ import { getSessionsFeedFacets, listSessionsFeed } from '../../../lib/overdeck/s
 import type { SessionsFeedFilter } from '../../../lib/overdeck/sessions-feed.js';
 import { searchSessions } from '../../../lib/conversations/search.js';
 import type { SearchQuery } from '../../../lib/conversations/search.js';
-import { scan } from '../../../lib/conversations/scanner.js';
+import { discoverScanFiles, scan } from '../../../lib/conversations/scanner.js';
 import type { ScanOptions } from '../../../lib/conversations/scanner.js';
 import { enrichSessions, CostThresholdError } from '../../../lib/conversations/enrichment/index.js';
 import type { EnrichOptions } from '../../../lib/conversations/enrichment/index.js';
@@ -56,6 +64,7 @@ type DashboardDbOperation =
   | 'searchSessions'
   | 'searchSessionsSemantic'
   | 'scanConversations'
+  | 'discoverConversationFiles'
   | 'enrichSessions'
   | 'embedSessions'
   | 'getConversationByName'
@@ -66,10 +75,15 @@ type DashboardDbOperation =
   | 'unshareArtifactBySlug'
   | 'parseTranscriptSnapshot'
   | 'costReconcileSweep'
+  | 'reclassifyUnknownCostEvents'
   | 'searchConversationBm25'
   | 'searchConversationVector'
   | 'filterLiveConversationSessions'
-  | 'upgradeConversationSearchIndex';
+  | 'upgradeConversationSearchIndex'
+  | 'indexConversationFile'
+  | 'pruneConversationSearchSessions'
+  | 'removeConversationSearchFile'
+  | 'listDeliveryCostRows';
 
 type TranscriptParserName = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi' | 'muse' | 'prime-agent' | 'claude-initial';
 type TranscriptParser = (sessionFile: string) => Promise<ParseResult>;
@@ -89,6 +103,10 @@ interface DashboardDbRequest {
   id: string;
   operation: DashboardDbOperation;
   payload: unknown;
+}
+
+interface DashboardDbControl {
+  control: 'shutdown';
 }
 
 interface DashboardDbAck {
@@ -126,7 +144,7 @@ async function runJob(
     case 'getCostsByIssueSnapshot':
       return getCostsByIssueSnapshot();
     case 'getConversationSearchStats':
-      return getConversationSearchStats(payload as { dbPath: string; model: string });
+      return getConversationSearchStatsJob(payload as ChunkSearchDbRef);
     case 'getConversationLedgerCosts':
       return [...getConversationLedgerCosts()];
     case 'getDiscoveredStats':
@@ -153,6 +171,8 @@ async function runJob(
       return searchSessions(payload as SearchQuery);
     case 'scanConversations':
       return scan({ ...(payload as ScanOptions), onProgress: emitProgress });
+    case 'discoverConversationFiles':
+      return discoverScanFiles(payload as Pick<ScanOptions, 'mode' | 'dirs' | 'watchDirs'>);
     case 'enrichSessions':
       return enrichSessions({ ...(payload as EnrichOptions), onProgress: emitProgress });
     case 'embedSessions':
@@ -184,10 +204,15 @@ async function runJob(
       const { unshareArtifactBySlugJob } = await import('./artifact-index-jobs.js');
       return unshareArtifactBySlugJob(payload as string);
     }
-    case 'costReconcileSweep':
-      return (payload as { source: 'codex' | 'pi' }).source === 'pi'
-        ? collectPiCostEvents({ ...(payload as { maxEvents?: number }), onBatch: emitProgress })
-        : collectCodexCostEvents({ ...(payload as { maxEvents?: number }), onBatch: emitProgress });
+    case 'costReconcileSweep': {
+      const sweep = payload as { source: 'codex' | 'pi'; maxEvents?: number; maxVerdicts?: number; agentIds?: string[] };
+      const options = { maxEvents: sweep.maxEvents, maxVerdicts: sweep.maxVerdicts, agentIds: sweep.agentIds };
+      return sweep.source === 'pi'
+        ? collectPiCostEvents({ ...options, onBatch: emitProgress })
+        : collectCodexCostEvents({ ...options, onBatch: emitProgress });
+    }
+    case 'reclassifyUnknownCostEvents':
+      return reclassifyUnknownCostEvents();
     case 'searchConversationBm25':
       return searchConversationBm25Job(payload as Parameters<typeof searchConversationBm25Job>[0]);
     case 'searchConversationVector':
@@ -196,6 +221,14 @@ async function runJob(
       return filterLiveConversationSessionsJob(payload as Parameters<typeof filterLiveConversationSessionsJob>[0]);
     case 'upgradeConversationSearchIndex':
       return upgradeConversationSearchIndexJob(payload as Parameters<typeof upgradeConversationSearchIndexJob>[0]);
+    case 'indexConversationFile':
+      return indexConversationFileJob(payload as Parameters<typeof indexConversationFileJob>[0]);
+    case 'pruneConversationSearchSessions':
+      return pruneConversationSearchSessionsJob(payload as Parameters<typeof pruneConversationSearchSessionsJob>[0]);
+    case 'removeConversationSearchFile':
+      return removeConversationSearchFileJob(payload as Parameters<typeof removeConversationSearchFileJob>[0]);
+    case 'listDeliveryCostRows':
+      return listDeliveryCostRowsJob(payload as Parameters<typeof listDeliveryCostRowsJob>[0]);
   }
 }
 
@@ -224,6 +257,7 @@ async function execute(message: DashboardDbRequest): Promise<void> {
         estimatedCost: err instanceof CostThresholdError ? err.estimatedCost : undefined,
         threshold: err instanceof CostThresholdError ? err.threshold : undefined,
         sessionCount: err instanceof CostThresholdError ? err.sessionCount : undefined,
+        code: (err as NodeJS.ErrnoException | undefined)?.code,
       },
     });
   }
@@ -241,7 +275,17 @@ function drainQueue(): void {
   }
 }
 
-parentPort?.on('message', (message: DashboardDbRequest | DashboardDbAck) => {
+parentPort?.on('message', (message: DashboardDbRequest | DashboardDbAck | DashboardDbControl) => {
+  if ('control' in message) {
+    // PAN-6437: idle reap. Exit only when nothing is queued or running; the main
+    // thread terminates a worker that does not exit within 2 s.
+    if (message.control === 'shutdown' && activeJobs === 0 && queue.length === 0) {
+      try { closeChunkSearchHandles(); } catch { /* best effort */ }
+      try { closeOverdeckDatabase(); } catch { /* best effort */ }
+      process.exit(0);
+    }
+    return;
+  }
   if ('ack' in message) {
     const resolve = progressAcks.get(`${message.id}:${message.ack}`);
     progressAcks.delete(`${message.id}:${message.ack}`);

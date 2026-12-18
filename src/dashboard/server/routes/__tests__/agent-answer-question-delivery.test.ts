@@ -1,0 +1,58 @@
+/**
+ * PAN-6149 D-20: answering an AskUserQuestion reports whether the answer reached the agent
+ * (`deliveryOk`), so the Linear reply module never says "Sent" for an answer that was not delivered.
+ * The field is additive: the status code and the other fields do not change.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  deliverAgentMessage: vi.fn(),
+  getAgentPendingQuestions: vi.fn(),
+}));
+
+vi.mock('../../../../lib/pipeline-notifier.js', () => ({ notifyPipeline: vi.fn() }));
+vi.mock('../../../../lib/deft/issue-pipeline.js', () => ({ isDeftPipelineIssue: async () => false }));
+vi.mock('../../../../lib/agents/delivery.js', () => ({ deliverAgentMessage: mocks.deliverAgentMessage }));
+vi.mock('../../../../lib/agents.js', () => ({
+  deliverAgentMessage: mocks.deliverAgentMessage,
+  deliverAgentPermissionDecision: vi.fn(),
+  getAgentRuntimeState: vi.fn(),
+  getAgentState: vi.fn(),
+}));
+vi.mock('../agents/shared.js', () => ({
+  constantTimeTokenEqual: vi.fn(),
+  getAgentPendingQuestions: mocks.getAgentPendingQuestions,
+  readJsonBody: vi.fn(),
+}));
+
+const { handlePostAgentAnswerQuestion } = await import('../agents/permissions.js');
+
+const agentId = 'agent-eng-42';
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.getAgentPendingQuestions.mockResolvedValue([
+    {
+      toolId: 'tu-1',
+      timestamp: '2026-12-14T12:00:00.000Z',
+      questions: [{ question: 'Which DB?', options: [{ label: 'Postgres' }, { label: 'SQLite' }], multiSelect: false }],
+    },
+  ]);
+});
+
+describe('handlePostAgentAnswerQuestion delivery result (PAN-6149 D-20)', () => {
+  it('answers success with deliveryOk false and no status when the delivery failed', async () => {
+    mocks.deliverAgentMessage.mockResolvedValue({ ok: false, failure: 'pane gone' });
+    const result = await handlePostAgentAnswerQuestion(agentId, { answers: ['Postgres'], toolUseId: 'tu-1' });
+    expect(result.status).toBeUndefined();
+    expect(result.body).toEqual({ success: true, agentId, delivered: 1, deliveryOk: false });
+  });
+
+  it('answers deliveryOk true when the delivery succeeded', async () => {
+    mocks.deliverAgentMessage.mockResolvedValue({ ok: true, path: 'tmux' });
+    const result = await handlePostAgentAnswerQuestion(agentId, { answers: ['Postgres'], toolUseId: 'tu-1' });
+    expect(result.status).toBeUndefined();
+    expect(result.body).toMatchObject({ success: true, deliveryOk: true });
+    expect(mocks.deliverAgentMessage).toHaveBeenCalledTimes(1);
+  });
+});

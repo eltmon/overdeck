@@ -4,10 +4,10 @@
  * Resolves specialist session state, token usage, and startup status.
  */
 
-import { existsSync } from 'fs';
-import { basename } from 'path';
+import { existsSync, statSync } from 'fs';
+import { join } from 'path';
 import { readLatestIndexedSessionId } from '../session-history.js';
-import { getAllSessionFiles, parseClaudeSession } from '../cost-parsers/jsonl-parser.js';
+import { getProjectDirs, parseClaudeSession } from '../cost-parsers/jsonl-parser.js';
 import { isAlive } from '../agents/liveness.js';
 import { getAgentState } from '../agents/agent-state-read.js';
 import {
@@ -50,26 +50,35 @@ export function getSpecialistState(
 /**
  * Find JSONL file for a session ID
  *
- * Searches through Claude Code project directories to find the JSONL file.
+ * Probes `<projectDir>/<sessionId>.jsonl` in each Claude Code project
+ * directory (PAN-6441 FR-5) instead of listing and sorting every transcript.
+ * When several directories hold it, the newest copy wins, as before.
  *
  * @param sessionId - Session ID to find
  * @returns Path to JSONL file or null if not found
  */
 export function findSessionFile(sessionId: string): string | null {
+  // A transcript's basename never holds a path separator, so such an id never
+  // matched; it must not reach join() either.
+  if (!sessionId || sessionId.includes('/') || sessionId.includes('\\')) return null;
+  let newest: { path: string; mtimeMs: number } | null = null;
   try {
-    const allFiles = getAllSessionFiles();
-
-    for (const file of allFiles) {
-      const fileSessionId = basename(file, '.jsonl');
-      if (fileSessionId === sessionId) {
-        return file;
+    for (const projectDir of getProjectDirs()) {
+      const candidate = join(projectDir, `${sessionId}.jsonl`);
+      if (!existsSync(candidate)) continue;
+      let mtimeMs = 0;
+      try {
+        mtimeMs = statSync(candidate).mtimeMs;
+      } catch {
+        // Vanished between the probe and the stat.
       }
+      if (newest === null || mtimeMs > newest.mtimeMs) newest = { path: candidate, mtimeMs };
     }
   } catch {
     // Session files not available
   }
 
-  return null;
+  return newest?.path ?? null;
 }
 
 /**

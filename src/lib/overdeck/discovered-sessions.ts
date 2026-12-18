@@ -368,6 +368,28 @@ export function getDiscoveredSessionByJsonlPath(jsonlPath: string): DiscoveredSe
   return row ? rowToSession(row) : null;
 }
 
+const JSONL_PATH_CHUNK = 500;
+
+/**
+ * The stored rows for many paths at once, keyed by jsonl_path: one SELECT per
+ * 500 paths instead of one per path (PAN-6442; the scanner preloads a scan's files).
+ */
+export function getDiscoveredSessionsByJsonlPaths(paths: readonly string[]): Map<string, DiscoveredSession> {
+  const db = overdeckDb();
+  const sessions = new Map<string, DiscoveredSession>();
+  for (let offset = 0; offset < paths.length; offset += JSONL_PATH_CHUNK) {
+    const chunk = paths.slice(offset, offset + JSONL_PATH_CHUNK);
+    const placeholders = chunk.map(() => '?').join(',');
+    const rows = db.prepare(`SELECT * FROM discovered_sessions WHERE jsonl_path IN (${placeholders})`)
+      .all(...chunk) as Array<Record<string, unknown>>;
+    for (const row of rows) {
+      const session = rowToSession(row);
+      sessions.set(session.jsonlPath, session);
+    }
+  }
+  return sessions;
+}
+
 export function getDiscoveredSessionBySessionId(sessionId: string): DiscoveredSession | null {
   const db = overdeckDb();
   const row = db.prepare(

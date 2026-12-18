@@ -151,8 +151,9 @@ interface BranchRead {
  *
  * A branch absent from the map yields `null` from the caller, exactly as
  * `readBranchWithGit` returns `null` when its `rev-list` fails. A deterministic
- * exact-listing failure (not a repo, no `origin/main`) falls back to the
- * legacy pair, whose own result decides cacheability. A transient exact
+ * exact-listing failure (not a repo, no `origin/main`) is the empty map,
+ * cacheable, with no legacy calls: the legacy pair lists against
+ * `origin/main` too and would fail the same way (PAN-6185). A transient exact
  * failure never falls through to the legacy pair's 0/1 counts as a
  * cacheable answer — it answers with the legacy branches (so something is
  * shown) but marks the read uncacheable, so a retry follows soon rather
@@ -163,9 +164,9 @@ async function readFeatureBranchesRead(projectPath: string): Promise<BranchRead>
     if (await gitSupportsAheadBehind()) {
       const exact = await readExact(projectPath);
       if (exact.ok) return { branches: exact.branches, cacheable: true };
-      if (!exact.deterministic) {
-        return { branches: (await readLegacy(projectPath)).branches, cacheable: false };
-      }
+      // A deterministic failure (not a repo, no origin/main) fails the legacy pair the same way (PAN-6185).
+      if (exact.deterministic) return { branches: new Map(), cacheable: true };
+      return { branches: (await readLegacy(projectPath)).branches, cacheable: false };
     }
     return await readLegacy(projectPath);
   } catch {

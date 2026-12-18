@@ -49,6 +49,15 @@ const TONE_CLASSES: Record<PullRequestBadgeTone, string> = {
   destructive: 'badge-bg-destructive badge-border-destructive text-destructive-foreground',
 };
 
+/** Compact mark: the tone's text colour only, with no border or fill (PAN-6564). */
+const TONE_TEXT_CLASSES: Record<PullRequestBadgeTone, string> = {
+  muted: 'text-muted-foreground',
+  info: 'text-info-foreground',
+  warning: 'text-warning-foreground',
+  success: 'text-success-foreground',
+  destructive: 'text-destructive-foreground',
+};
+
 function StateIcon({ link }: { link: PullRequestBadgeLink }) {
   const state = link.snapshot?.state;
   if (state === 'merged') return <GitMerge size={10} aria-hidden />;
@@ -61,14 +70,21 @@ function StateIcon({ link }: { link: PullRequestBadgeLink }) {
  * The effective pull request of a conversation, rendered from its stored
  * snapshot (no live forge read). Clicking opens the PR and never selects the
  * surrounding row. `extraCount` appends `+N` for additional live links.
+ *
+ * `compact` (PAN-6564, the conversation row's narrow meta tail) draws only
+ * `#N` in the tone's text colour, in `font-mono-ui`: no icon, border or
+ * padding, so a 4-digit PR is 30px and fits the 34px tail. The failing-checks mark and the `+N` count move into the
+ * tooltip; the tone law is unchanged.
  */
-export function PullRequestBadge({ link, extraCount = 0, className }: {
+export function PullRequestBadge({ link, extraCount = 0, compact = false, className }: {
   link: PullRequestBadgeLink;
   extraCount?: number;
+  compact?: boolean;
   className?: string;
 }) {
   const tone = pullRequestBadgeTone(link);
-  const label = pullRequestBadgeLabel(link);
+  const baseLabel = pullRequestBadgeLabel(link);
+  const label = compact && extraCount > 0 ? `${baseLabel} · +${extraCount} more linked` : baseLabel;
   const open = () => { window.open(link.url, '_blank', 'noopener,noreferrer'); };
   // A span with role="link", not an <a>: conversation rows are <button>s, and
   // interactive content may not nest inside a button (same as the row's stop control).
@@ -89,15 +105,23 @@ export function PullRequestBadge({ link, extraCount = 0, className }: {
         }
       }}
       className={cn(
-        'inline-flex shrink-0 cursor-pointer items-center gap-[3px] rounded-[4px] border px-1.5 text-[10px] leading-4 hover:underline',
-        TONE_CLASSES[tone],
+        compact
+          ? 'inline-flex shrink-0 cursor-pointer items-center font-mono-ui text-[10px] leading-4 tabular-nums hover:underline'
+          : 'inline-flex shrink-0 cursor-pointer items-center gap-[3px] rounded-[4px] border px-1.5 text-[10px] leading-4 hover:underline',
+        compact ? TONE_TEXT_CLASSES[tone] : TONE_CLASSES[tone],
         className,
       )}
     >
-      <StateIcon link={link} />
-      <span>#{link.number}</span>
-      {link.snapshot?.checks === 'red' && <span aria-hidden>×</span>}
-      {extraCount > 0 && <span className="text-muted-foreground">+{extraCount}</span>}
+      {compact ? (
+        <span>#{link.number}</span>
+      ) : (
+        <>
+          <StateIcon link={link} />
+          <span>#{link.number}</span>
+          {link.snapshot?.checks === 'red' && <span aria-hidden>×</span>}
+          {extraCount > 0 && <span className="text-muted-foreground">+{extraCount}</span>}
+        </>
+      )}
     </span>
   );
 }

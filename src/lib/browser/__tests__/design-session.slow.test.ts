@@ -100,7 +100,7 @@ describe('Design Mode against real Chromium (PAN-6040 CP-D)', () => {
         return yield* ServerBrowser;
       }).pipe(Effect.provide(Layer.effect(ServerBrowser, make(deps())).pipe(Layer.provide(tabManagerLayer)))),
     );
-    const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6040' }, url: `${base}/`, force: true }));
+    const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6040' }, url: `${base}/` }));
     await vi.waitFor(async () => {
       expect((await Effect.runPromise(host.getTab(tab.tabId))).navStatus).toMatchObject({ _tag: 'Success', title: 'Design' });
     }, { timeout: 20_000, interval: 100 });

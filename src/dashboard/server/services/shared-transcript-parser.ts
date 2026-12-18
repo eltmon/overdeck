@@ -60,7 +60,9 @@ export function sharedTranscriptParser(parser: Parser) {
       snapshots.set(key, cached);
       return cached.result;
     }
-    const result = runDashboardDbJob<ParseResult>('parseTranscriptSnapshot', { sessionFile, parser });
+    // PAN-6558: the signature is part of the job's coalescing key, so a request made after an
+    // append never joins a parse that started before it (and never caches that older result).
+    const result = runDashboardDbJob<ParseResult>('parseTranscriptSnapshot', { sessionFile, parser, signature });
     const entry: CachedParse = { signature, retainedChars: 0, result };
     snapshots.delete(key);
     snapshots.set(key, entry);

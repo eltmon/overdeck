@@ -19,6 +19,13 @@
  * never reaches this function, because `setupRelayIngressGuard` answers every
  * upgrade on a relay socket with 403 first (PAN-5492 D-6). See
  * docs/DASHBOARD-AUTH.md.
+ *
+ * PAN-630 D-8: a teammate's member credential carries no scopes, so it never
+ * passes `authorizeDashboardUpgrade`. `/ws/terminal` judges it with
+ * `authorizeMemberTerminalUpgrade` instead: the same Funnel, origin,
+ * configured-token and credential checks (one private helper), then
+ * `authorizeWorkspace` for `act` on the session's agent. A `reauth-*` session
+ * is never a member's.
  */
 import type { Socket } from 'node:net';
 
@@ -26,6 +33,8 @@ import { scopeSatisfies, type AccessTokenScope } from '../../lib/access-tokens.j
 import { getInternalToken } from '../../lib/internal-token.js';
 import type { ChannelMarker } from './channel-peer.js';
 import { registerDeviceConnection, revocableCredentialId } from './device-connections.js';
+import { authorizeWorkspace, type Principal, type TeamAccessDeps } from './team-access.js';
+import { liveTeamAccessDeps } from './team-access-live.js';
 import { isBrowserViewerCredential } from './phone-browser-access.js';
 import { hasFunnelHeader } from './public-ingress.js';
 import { credentialScopes, resolveDashboardCredential, type DashboardCredential } from './routes/dashboard-auth.js';
@@ -48,12 +57,8 @@ export { channelOfIncoming, channelOfRequest } from './channel-peer.js';
  * `channel` is the secure-channel marker of the upgrading socket (PAN-4645):
  * inside a channel only its `machine` credential resolves (D-4645-9).
  */
-export function authorizeDashboardUpgrade(
-  headers: HeaderMap,
-  method: string,
-  requiredScope: AccessTokenScope = 'admin',
-  channel: ChannelMarker | null = null,
-): UpgradeAuthResult {
+/** The checks every upgrade runs before its own rule: Funnel, origin, a configured token, a credential. */
+function upgradePreChecks(headers: HeaderMap, method: string, channel: ChannelMarker | null): UpgradeAuthResult {
   if (hasFunnelHeader(headers)) return { ok: false, status: 403, message: 'Forbidden: public requests cannot open sockets' };
   const origin = validateOriginHeaders(headers, method);
   if (!origin.ok) return { ok: false, status: 403, message: origin.error };
@@ -61,10 +66,55 @@ export function authorizeDashboardUpgrade(
   // PAN-2351 D-10: access tokens arrive only in the Authorization header, never in the URL.
   const credential = resolveDashboardCredential(headers, channel);
   if (!credential) return { ok: false, status: 401, message: 'Unauthorized' };
+  return { ok: true, credential };
+}
+
+export function authorizeDashboardUpgrade(
+  headers: HeaderMap,
+  method: string,
+  requiredScope: AccessTokenScope = 'admin',
+  channel: ChannelMarker | null = null,
+): UpgradeAuthResult {
+  const pre = upgradePreChecks(headers, method, channel);
+  if (!pre.ok) return pre;
+  const { credential } = pre;
   if (!scopeSatisfies(credentialScopes(credential), requiredScope)) {
     return { ok: false, status: 403, message: `Forbidden: missing scope ${requiredScope}` };
   }
   return { ok: true, credential };
+}
+
+export type MemberTerminalUpgradeResult =
+  | { ok: true; credential: DashboardCredential; principal: Extract<Principal, { kind: 'member' }>; projectKey: string }
+  | { ok: false; status: 401 | 403 | 503; message: string; principal?: Extract<Principal, { kind: 'member' }>; reason?: string };
+
+/**
+ * PAN-630 D-8: a member credential's `/ws/terminal` upgrade. The shared pre-checks, then `act` on the agent whose id
+ * is `sessionName` (an editor or owner of its project). A `reauth-*` session, a missing session and a session that
+ * maps to no project are refused with 403; a stale membership snapshot with 503.
+ */
+export function authorizeMemberTerminalUpgrade(
+  headers: HeaderMap,
+  method: string,
+  channel: ChannelMarker | null,
+  sessionName: string | null,
+  deps: TeamAccessDeps = liveTeamAccessDeps(),
+): MemberTerminalUpgradeResult {
+  const pre = upgradePreChecks(headers, method, channel);
+  if (!pre.ok) return pre;
+  const { credential } = pre;
+  if (credential.kind !== 'member') return { ok: false, status: 403, message: 'Forbidden: not a member credential' };
+  const principal = { kind: 'member' as const, tokenId: credential.tokenId, userId: credential.userId, orgId: credential.orgId, login: credential.login };
+  if (!sessionName || sessionName.startsWith('reauth-')) {
+    return { ok: false, status: 403, message: 'Forbidden: no-project-context', principal, reason: 'no-project-context' };
+  }
+  const decision = authorizeWorkspace(principal, { kind: 'session', sessionName }, 'act', deps);
+  if (!decision.ok) {
+    return decision.status === 503
+      ? { ok: false, status: 503, message: 'Team access is unavailable', principal, reason: decision.reason }
+      : { ok: false, status: 403, message: `Forbidden: ${decision.reason}`, principal, reason: decision.reason };
+  }
+  return { ok: true, credential, principal, projectKey: decision.projectKey };
 }
 
 /**

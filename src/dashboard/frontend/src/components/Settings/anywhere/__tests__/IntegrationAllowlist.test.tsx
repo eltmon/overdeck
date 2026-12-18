@@ -1,0 +1,172 @@
+/**
+ * PAN-6528 WI-8: the allowlist editor and member picker against a mocked `fetch`.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+import { IntegrationAllowlist } from '../IntegrationAllowlist';
+import type { IntegrationInstallRow } from '../integrationsApi';
+
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: toastError } }));
+vi.mock('../../../../lib/wsTransport', () => ({
+  dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'test' })),
+}));
+
+const INSTALL: IntegrationInstallRow = {
+  provider: 'linear',
+  workspaceId: 'ws-acme',
+  workspaceName: 'Acme',
+  environmentId: 'env-this',
+  status: 'active',
+  installedAt: 1_700_000_000_000,
+  installer: { id: 'u-iris', name: 'Iris Installer' },
+  allowlist: [
+    { id: 'u-ann', name: 'Ann Lee' },
+    { id: 'u-bob', name: 'Bob Stone' },
+  ],
+  target: { thisMachine: true, label: 'desk' },
+};
+
+const MEMBERS = {
+  members: [
+    { id: 'u-ann', name: 'Ann Lee', displayName: 'ann' },
+    { id: 'u-carla', name: 'Carla Diaz', displayName: 'carla' },
+    { id: 'u-dev', name: 'Dev Patel', displayName: 'dev' },
+    { id: 'u-iris', name: 'Iris Installer', displayName: 'iris' },
+  ],
+  truncated: false,
+};
+
+let fetchMock: ReturnType<typeof vi.fn>;
+let allowlistAnswer: { status: number; body: unknown };
+let onInstalls: ReturnType<typeof vi.fn>;
+
+function jsonResponse(status: number, body: unknown): Response {
+  return { status, ok: status >= 200 && status < 300, json: () => Promise.resolve(body) } as Response;
+}
+
+function renderEditor(install: IntegrationInstallRow = INSTALL) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <IntegrationAllowlist install={install} onInstalls={onInstalls} />
+    </QueryClientProvider>,
+  );
+}
+
+function postCalls() {
+  return fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'POST');
+}
+
+function memberCalls() {
+  return fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/members'));
+}
+
+describe('IntegrationAllowlist (PAN-6528 WI-8)', () => {
+  beforeEach(() => {
+    toastError.mockReset();
+    onInstalls = vi.fn();
+    allowlistAnswer = { status: 200, body: { installs: [{ ...INSTALL, allowlist: [{ id: 'u-bob', name: 'Bob Stone' }] }] } };
+    fetchMock = vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const url = input.toString();
+      if (url === '/api/anywhere/integrations/linear/ws-acme/members') return Promise.resolve(jsonResponse(200, MEMBERS));
+      if (url === '/api/anywhere/integrations/linear/ws-acme/allowlist' && init?.method === 'POST') {
+        return Promise.resolve(jsonResponse(allowlistAnswer.status, allowlistAnswer.body));
+      }
+      return Promise.resolve(jsonResponse(404, { error: 'not found' }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('lists the installer without a Remove button and removes an allowlisted user with one POST', async () => {
+    const user = userEvent.setup();
+    renderEditor();
+
+    expect(screen.getByText('Iris Installer (installer, always allowed)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove Iris Installer' })).toBeNull();
+    expect(screen.getByText('2 of 200 people besides the installer')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Remove Ann Lee' }));
+
+    await waitFor(() => expect(onInstalls).toHaveBeenCalledTimes(1));
+    expect(postCalls()).toHaveLength(1);
+    expect(JSON.parse(String((postCalls()[0]?.[1] as RequestInit).body))).toEqual({ add: [], remove: ['u-ann'] });
+    expect(onInstalls.mock.calls[0]?.[0][0].allowlist).toEqual([{ id: 'u-bob', name: 'Bob Stone' }]);
+  });
+
+  it('replaces the picker with where-to-go text on a machine that is not the target, and loads no members', async () => {
+    const user = userEvent.setup();
+    renderEditor({ ...INSTALL, target: { thisMachine: false, label: 'laptop' } });
+
+    await user.click(screen.getByRole('button', { name: 'Add people' }));
+
+    expect(screen.getByTestId('integration-members-elsewhere')).toHaveTextContent(
+      'Only laptop can read the Linear member list. Open Settings there to add people.',
+    );
+    expect(screen.queryByLabelText('Filter members')).toBeNull();
+    expect(memberCalls()).toHaveLength(0);
+  });
+
+  it('filters the members, disables already-allowed ones, and allows a member with one POST', async () => {
+    const user = userEvent.setup();
+    renderEditor();
+
+    await user.click(screen.getByRole('button', { name: 'Add people' }));
+    const picker = await screen.findByTestId('integration-member-picker');
+    await within(picker).findByRole('button', { name: 'Allow Carla Diaz' });
+    const allowedButtons = within(picker).getAllByRole('button', { name: 'Allowed' });
+    expect(allowedButtons).toHaveLength(2); // Ann (allowlisted) and Iris (installer)
+    for (const button of allowedButtons) expect(button).toBeDisabled();
+
+    await user.type(within(picker).getByLabelText('Filter members'), 'dev');
+    expect(within(picker).queryByRole('button', { name: 'Allow Carla Diaz' })).toBeNull();
+    await user.click(within(picker).getByRole('button', { name: 'Allow Dev Patel' }));
+
+    await waitFor(() => expect(postCalls()).toHaveLength(1));
+    expect(JSON.parse(String((postCalls()[0]?.[1] as RequestInit).body))).toEqual({ add: [{ id: 'u-dev', name: 'Dev Patel' }], remove: [] });
+    expect(memberCalls()).toHaveLength(1);
+  });
+
+  it('closes the picker on Escape and returns focus to Add people', async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    const add = screen.getByRole('button', { name: 'Add people' });
+
+    await user.click(add);
+    const input = await screen.findByLabelText('Filter members');
+    input.focus();
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByTestId('integration-member-picker')).toBeNull();
+    expect(add).toHaveFocus();
+  });
+
+  it('shows a 409 error text from the allowlist POST in a toast', async () => {
+    const user = userEvent.setup();
+    allowlistAnswer = { status: 409, body: { error: 'The allowlist holds at most 200 people besides the installer', code: 'allowlist_full' } };
+    renderEditor();
+
+    await user.click(screen.getByRole('button', { name: 'Add people' }));
+    await user.click(await screen.findByRole('button', { name: 'Allow Carla Diaz' }));
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('The allowlist holds at most 200 people besides the installer'));
+    expect(onInstalls).not.toHaveBeenCalled();
+  });
+
+  it('notes a truncated member list', async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(200, { ...MEMBERS, truncated: true })));
+    renderEditor();
+
+    await user.click(screen.getByRole('button', { name: 'Add people' }));
+
+    expect(await screen.findByText('Showing the first 1000 members')).toBeInTheDocument();
+  });
+});

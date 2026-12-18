@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-4255: the composer effort chip shows `<Level> · <source>` for a running
  * claude-code conversation (never "Effort unverified"), and a pick sends a

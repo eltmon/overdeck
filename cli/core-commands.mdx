@@ -161,14 +161,14 @@ pan browser navigate 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 example.com
 pan browser reload 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 --hard
 pan browser back 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10
 pan browser forward 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10
-pan browser load 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 --force
+pan browser load 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10
 ```
 
 Flags: `open` takes `--conversation <name>` or `--issue <id>` (neither means a floating tab),
-`--profile <id>`, `--hidden`, `--force` (start a cold engine even under CPU or memory pressure)
+`--profile <id>`, `--hidden`,
 and `--render server` (open a streamed tab even when the desktop app would render it natively;
 agents pass `render: "server"` to `browser_open` for the same);
-`navigate` and `load` take `--force`; `status`, `tabs` and `open` take `--json`. See
+`status`, `tabs` and `open` take `--json`. See
 [Browser](/configuration/browser).
 
 Profiles, site settings, certificates and permission answers:
@@ -531,6 +531,8 @@ pan cost budget check team-monthly
 | `pan cost budget list` | Lists all budgets | none |
 | `pan cost budget check <id>` | Checks budget status | none |
 | `pan cost budget delete <id>` | Deletes a budget | none |
+| `pan cost holds` | Lists work launches paused by a [hard budget](/features/costs#hard-budgets), with settled and in-flight spend | `--json` |
+| `pan cost resume <holdId>` | Raises a paused budget with a logged adjustment and lifts the scope's holds; refused inside an agent session | `--add-usd <n>`, `--add-minutes <n>`, `--add-retries <n>`, `--allow-unpriced`, `--reason <text>` (required) |
 | `pan cost sync` | Imports cost events from per-project WAL files into the local database | none |
 | `pan cost backfill` | Reconstructs cost events from stored harness session transcripts | `--write` (persists non-duplicate reconstructed events in paced batches; prints the expected write time first, then progress) |
 

@@ -48,6 +48,8 @@ import { getWorkspaceStackHealth } from '../../../../lib/workspace/stack-health.
 import { restoreReclaimedStackForSpawn } from '../../../../lib/workspace/stack-restore.js';
 import { writeAutoStartXBrief } from '../../../../lib/xbrief/auto-synthesize.js';
 import { findPlan, readPlan } from '../../../../lib/xbrief/io.js';
+import { workflowStartRefusal } from '../../../../lib/xbrief/factory-recipes.js';
+import { budgetPreflightResponse } from '../../../../lib/cloister/factory-limits-gate.js';
 import { resolveIssueWorkspacePlanHome, transitionIssueXBrief, updatePlanStatus } from '../../../../lib/xbrief/lifecycle-io.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { ReadModelService } from '../../read-model.js';
@@ -223,7 +225,7 @@ export async function spawnAfterClearingStartGates<T>(input: {
  * `internalRequest` is whether the caller is Overdeck itself (see
  * `isInternalAgentRequest`); the work door passes false.
  */
-export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest: boolean }) =>
+export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest: boolean; /** PAN-630 D-9: set by the teammate start route; replaces the body's startedBy. */ startedBy?: string }) =>
   Effect.gen(function* () {
     const body = input.body;
     const eventStore = yield* EventStoreService;
@@ -232,7 +234,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     const { issueId, projectId } = body as any;
     const internalRequest = input.internalRequest;
     let startedBy: string;
-    try { startedBy = resolveRequestedStartedBy((body as any).startedBy, internalRequest); }
+    try { startedBy = input.startedBy ?? resolveRequestedStartedBy((body as any).startedBy, internalRequest); }
     catch (error) { return jsonResponse({ error: error instanceof Error ? error.message : String(error) }, { status: 400 }); }
     const autoStart = (body as any).auto === true;
     const autoSpawnConsentRequired = internalRequest && (body as any).autoSpawnConsentRequired === true;
@@ -422,6 +424,12 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
         issueId,
       }, { status: 422 });
     }
+    // PAN-6516: a workflow with an operator approval needs an operator start, now or earlier.
+    const workflowRefusal = workflowStartRefusal(planDoc, { issueId: String(issueId), startedBy, priorStartedBy: initialAgentState?.startedBy });
+    if (workflowRefusal) return jsonResponse(workflowRefusal, { status: 403 });
+    // PAN-6517: a paused budget refuses here (409, never 403); the detached pan start reserves the attempt.
+    const budgetRefusal = budgetPreflightResponse({ issueId: String(issueId), planDoc, workspace: workspacePath });
+    if (budgetRefusal) return jsonResponse(budgetRefusal.body, { status: budgetRefusal.status });
 
     const health = yield* Effect.promise(() => getSystemHealthSnapshot());
     const cpu = yield* Effect.promise(() => assessCpuPressure());

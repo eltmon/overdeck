@@ -1,11 +1,13 @@
 /**
  * navGroups — the "More" navigation groups (PAN-5293 F-D11, moved verbatim
  * from Sidebar.tsx). Every route outside the primary nav stays reachable here.
+ * Board, Pipeline (List) and Metrics (Analytics) are Work views, reached through
+ * the primary Work entry (PAN-6510).
  */
 
 import {
-  LayoutGrid, Bot, Server, Terminal, BarChart3, HeartPulse, Cpu, Settings,
-  Zap, GitBranch, GitMerge, History, Mic, FileText, BookOpen, Shield, ListOrdered,
+  Bot, Server, Terminal, HeartPulse, Cpu, Settings,
+  Zap, GitMerge, History, Mic, FileText, BookOpen, Shield, ListOrdered,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Tab } from '../Header';
@@ -27,8 +29,6 @@ export const MORE_GROUPS: NavGroup[] = [
     label: 'Operations',
     items: [
       { id: 'backlog' as Tab, label: 'Backlog', icon: ListOrdered },
-      { id: 'kanban' as Tab, label: 'Board', icon: LayoutGrid },
-      { id: 'pipeline' as Tab, label: 'Pipeline', icon: GitBranch },
       { id: 'awaiting-merge' as Tab, label: 'Awaiting Merge', icon: GitMerge },
       { id: 'agents' as Tab, label: 'Agents', icon: Bot },
       { id: 'autopreso' as Tab, label: 'AutoPreso', icon: Mic },
@@ -45,7 +45,6 @@ export const MORE_GROUPS: NavGroup[] = [
     items: [
       { id: 'activity' as Tab, label: 'Activity', icon: Terminal },
       { id: 'sessions' as Tab, label: 'Sessions', icon: History },
-      { id: 'metrics' as Tab, label: 'Metrics', icon: BarChart3 },
       { id: 'health' as Tab, label: 'Health', icon: HeartPulse },
       { id: 'deacon' as Tab, label: 'Deacon', icon: Shield },
     ],

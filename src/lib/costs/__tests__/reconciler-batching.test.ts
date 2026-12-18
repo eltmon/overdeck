@@ -152,11 +152,17 @@ describe('reconciler batching (PAN-6109)', () => {
 
     const result = await reconcilePiTranscripts({ pacer });
     const rows = countRows(`request_id LIKE 'pi-resp-6109-%'`);
+    const verdictPath = join(home, '.overdeck', 'agents', 'agent-pan-6109', 'pi-session-6109.jsonl');
+    const verdictRow = (await import('../../overdeck/infra.js')).getOverdeckDatabase()
+      .prepare('SELECT verdict FROM cost_reconcile_file_state WHERE path = ?')
+      .get<{ verdict: string }>(verdictPath);
     closeOverdeckDatabase();
 
     expect(result.eventsImported).toBe(5);
     // One recordAll call for the collection: one transaction, not one per event.
     expect(afterCommit.mock.calls.map(([commit]) => commit.inserted)).toEqual([5]);
     expect(rows).toBe(5);
+    // PAN-6484: recordFileReconcileStates writes every collected verdict in one transaction.
+    expect(verdictRow).toEqual({ verdict: 'imported' });
   });
 });

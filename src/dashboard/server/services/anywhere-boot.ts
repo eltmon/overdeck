@@ -35,7 +35,22 @@ import { startDirectoryRtc, stopDirectoryRtc } from './directory-rtc.js';
 import { InboxDedupe } from '../../../lib/triggers/inbox.js';
 import { triggerDeliveryDependencies } from '../routes/trigger-hooks.js';
 import { InboxClient } from './inbox-client.js';
+import { IntegrationIntake } from './factory-intake.js';
+import { createLinearHandler } from './factory-linearStart.js';
+import { integrationHandlers } from './integration-handlers.js';
+import { IntegrationInstalls, setIntegrationInstalls } from './integration-installs.js';
+import { IntegrationLedgerStore, setIntegrationLedger } from './integration-ledger.js';
+import { IntegrationTokens, setIntegrationTokens } from './integration-tokens.js';
+import { type LinearConversationRelay, startLinearConversationRelay } from './linear-conversation-relay.js';
+import { setGitHubMirror } from './factory-github.js';
+import { startJiraDelegation, stopJiraDelegation } from './factory-jira.js';
+import { GitHubDelegationStore, setGitHubDelegations } from './github-delegations.js';
+import { type GitHubMirror, startGitHubMirror } from './github-mirror-service.js';
+import { LinearMirrorLedger } from './linear-mirror-ledger.js';
+import { type LinearMirror, startLinearMirror } from './linear-mirror-service.js';
+import { LinearSessionStore, setLinearSessions } from './linear-sessions.js';
 import { startMcpRelayTunnel, stopMcpRelayTunnel } from './mcp-relay-service.js';
+import { type RallyDelegationService, startRallyDelegation } from './rally-delegation-service.js';
 import { RelayClient, setRelayClient } from './relay-client.js';
 import { setHeartbeatConversationsHashSource, setHeartbeatEndpointsHashSource, setHeartbeatMachineFactsSource } from './link-heartbeat.js';
 import { startTransferSweep } from './conversation-release-service.js';
@@ -61,6 +76,15 @@ let directory: DirectoryClient | null = null;
 let approvals: DirectoryApprovalService | null = null;
 let relay: RelayClient | null = null;
 let inbox: InboxClient | null = null;
+let integrationInstalls: IntegrationInstalls | null = null;
+let integrationTokens: IntegrationTokens | null = null;
+let integrationIntake: IntegrationIntake | null = null;
+let linearSessions: LinearSessionStore | null = null;
+let unregisterLinearHandler: (() => void) | null = null;
+let githubMirror: GitHubMirror | null = null;
+let linearMirror: LinearMirror | null = null;
+let rallyDelegation: RallyDelegationService | null = null;
+let linearRelay: LinearConversationRelay | null = null;
 let reconcileTimer: NodeJS.Timeout | null = null;
 let stopTransferSweep: (() => void) | null = null;
 let workerFollower: RemoteWorkerFollower | null = null;
@@ -123,6 +147,48 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
     random: Math.random,
   });
   setDirectoryClient(directory);
+  // PAN-6146: integration intake, installs cache and token client subscribe before the socket opens (D-11).
+  integrationInstalls = new IntegrationInstalls(directory);
+  integrationInstalls.start();
+  setIntegrationInstalls(integrationInstalls);
+  integrationTokens = new IntegrationTokens({ directory, keyPair: ensureMachineKey, now: Date.now });
+  integrationTokens.start();
+  setIntegrationTokens(integrationTokens);
+  // PAN-6147: the Linear delegation handler and its session map, registered before the intake starts.
+  linearSessions = new LinearSessionStore();
+  setLinearSessions(linearSessions);
+  // PAN-6149 D-14: one mirror ledger, shared, so a Linear reply sees the question keys the mirror wrote.
+  const linearMirrorLedger = new LinearMirrorLedger();
+  unregisterLinearHandler = integrationHandlers.register(createLinearHandler({ sessions: linearSessions, ledger: linearMirrorLedger }));
+  // PAN-6148: mirror progress, plan, questions, PR and result into each delegated issue's Linear session.
+  linearMirror = startLinearMirror({ sessions: linearSessions, tokens: integrationTokens, ledger: linearMirrorLedger });
+  // PAN-6149 D-13: post each mention conversation's answer to its Linear session when its turn ends.
+  linearRelay = startLinearConversationRelay({ sessions: linearSessions, tokens: integrationTokens });
+  // PAN-6528 D-2: one ledger store, shared with the management routes through the accessor.
+  const integrationLedger = new IntegrationLedgerStore();
+  setIntegrationLedger(integrationLedger);
+  // PAN-6509: read Rally discussion commands and post results; the same ledger as the intake, so one post acts once.
+  rallyDelegation = startRallyDelegation({ ledger: integrationLedger });
+  // GitHub App deliveries use the local signed webhook, even when signed out of overdeck.ai.
+  const githubDelegations = new GitHubDelegationStore();
+  setGitHubDelegations(githubDelegations);
+  githubMirror = startGitHubMirror({
+    store: githubDelegations,
+    dashboardUrl: process.env['DASHBOARD_URL'] ?? `http://localhost:${dashboardPort()}`,
+  });
+  setGitHubMirror(githubMirror);
+  // PAN-6508: Jira automation deliveries reach Jira triggers; the store, mirror and port live here too.
+  startJiraDelegation();
+  integrationIntake = new IntegrationIntake(directory, {
+    keyPair: ensureMachineKey,
+    environmentId: async () => (await ensureEnvironmentIdentity()).environmentId,
+    installs: integrationInstalls,
+    ledger: integrationLedger,
+    handlers: integrationHandlers,
+    tokens: integrationTokens,
+    now: Date.now,
+  });
+  integrationIntake.start();
   await directory.start();
   // WI-11: `rtc://` and `rtc+turn://` routes dial through the directory; incoming data channels
   // run the same secure-channel handshake as TCP.
@@ -243,6 +309,30 @@ export function stopAnywhere(): void {
   supervisor = null;
   inbox?.stop();
   inbox = null;
+  integrationIntake?.stop();
+  integrationIntake = null;
+  setIntegrationLedger(null);
+  githubMirror?.stop();
+  githubMirror = null;
+  setGitHubMirror(null);
+  setGitHubDelegations(null);
+  stopJiraDelegation();
+  linearMirror?.stop();
+  linearMirror = null;
+  rallyDelegation?.stop();
+  rallyDelegation = null;
+  linearRelay?.stop();
+  linearRelay = null;
+  unregisterLinearHandler?.();
+  unregisterLinearHandler = null;
+  linearSessions = null;
+  setLinearSessions(null);
+  integrationTokens?.stop();
+  integrationTokens = null;
+  setIntegrationTokens(null);
+  integrationInstalls?.stop();
+  integrationInstalls = null;
+  setIntegrationInstalls(null);
   approvals?.stop();
   approvals = null;
   setApprovalService(null);

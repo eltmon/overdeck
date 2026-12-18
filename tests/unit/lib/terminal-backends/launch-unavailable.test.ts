@@ -35,6 +35,7 @@ import {
   resolveLaunchBackend,
 } from '../../../../src/lib/terminal-backends/launch.js';
 import { registerTerminalBackend, resolveTerminalBackend } from '../../../../src/lib/terminal-backends/registry.js';
+import { inventoryCacheGeneration } from '../../../../src/lib/terminal-backends/inventory-cache.js';
 import {
   TerminalBackendUnavailableError,
   type TerminalBackend,
@@ -126,8 +127,11 @@ describe('closeAgentPane while Herdr is unavailable', () => {
     };
     registerTerminalBackend(spy);
     try {
+      const before = inventoryCacheGeneration();
       await expect(closeAgentPane('agent-pan-3956')).resolves.toBe(true);
       expect(closed).toEqual(['agent-pan-3956']);
+      // PAN-6441: a backend close drops the cached live-agent inventory.
+      expect(inventoryCacheGeneration()).toBeGreaterThan(before);
     } finally {
       registerTerminalBackend(real);
     }

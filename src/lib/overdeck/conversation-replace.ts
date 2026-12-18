@@ -20,7 +20,7 @@ export function vacateConversationName(db: SqliteDatabase, name: string, now: nu
   const linked = db.prepare(`
     SELECT old.id FROM conversations old WHERE old.name = ? AND EXISTS (
       SELECT 1 FROM conversations c WHERE c.parent_conversation_id = old.id OR c.critic_of_conversation_id = old.id
-        OR c.cleared_to_conv_id = old.id OR c.handoff_target_conv_id = old.id)
+        OR c.original_parent_conversation_id = old.id OR c.cleared_to_conv_id = old.id OR c.handoff_target_conv_id = old.id)
   `).get(name) as { id: string } | undefined;
   if (linked) {
     db.prepare(`

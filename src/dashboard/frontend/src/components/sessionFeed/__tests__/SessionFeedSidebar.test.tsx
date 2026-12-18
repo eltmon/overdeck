@@ -695,4 +695,41 @@ describe('navigateToFeedEntry', () => {
 
     expect(pushState).toHaveBeenCalledWith(null, '', '/conv/conv-lane-alpha');
   });
+
+  it('advances the Needs-you waiting label on the shared tick with no store event (PAN-6445)', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-05-23T01:05:00.000Z'));
+      fetchControl = installStrictFetchMock(({ method, url }) => {
+        if (method === 'GET' && url === '/api/conversations/pending-input') {
+          return Response.json([
+            {
+              name: 'conv-tick',
+              title: 'Tick',
+              pendingPermission: {
+                signature: 'sig-tick', answerable: true, agentLabel: 'Main agent', agentKey: null, toolName: 'Bash', header: 'Bash command',
+                detailLines: ['ls'], reason: null, options: [], since: '2026-05-23T01:04:00.000Z',
+              },
+            },
+          ]);
+        }
+        return undefined;
+      });
+
+      render(<SessionFeedSidebar onClose={vi.fn()} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      const row = screen.getByTestId('needs-you-row-conv-tick');
+      expect(within(row).getByText('waiting 1m ago')).toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(120_000);
+      });
+
+      expect(within(screen.getByTestId('needs-you-row-conv-tick')).getByText('waiting 3m ago')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -1,0 +1,747 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T03:08:52Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6436: SQLite performance: trigger-maintained cost_session_rollup, missing indexes, PRAGMAs, and main-thread offload",
+    "updated": "2026-12-12T03:24:52.553Z"
+  },
+  "plan": {
+    "id": "pan-6436",
+    "title": "SQLite performance: trigger-maintained cost_session_rollup, missing indexes, PRAGMAs, and main-thread offload",
+    "status": "running",
+    "uid": "ebc07665-d812-4700-9828-4be6bf7ba266",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-12T03:08:52Z",
+    "updated": "2026-12-12T03:24:52.553Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6436",
+        "label": "PAN-6436",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6436/.pan/drafts/pan-6436.md",
+        "label": "PRD draft (.pan/drafts/pan-6436.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "performance",
+      "sqlite",
+      "costs",
+      "event-store",
+      "database"
+    ],
+    "narratives": {
+      "Problem": "On the live 1.6 GB overdeck.db (2.11M cost_events rows), getConversationLedgerCosts() aggregates the whole cost ledger every 15 s on the poll DB worker lane (avg 3.1 s, max 15 s), stalling getCostsByIssueSnapshot and getAgentCostStats behind it. reclassifyUnknownCostEvents runs un-transacted UPDATE loops on the dashboard main thread every 5 minutes. overdeck.db and cache.db run with SQLite's 2 MB default page cache, no temp_store/mmap/journal_size_limit, and synchronous = FULL on cache.db and makeDbLive. Hot queries on conversations(tmux_session), workspaces(issue_id), events(timestamp), events(type, sequence) and event_idempotency(created_at) have no index. Event-store compaction runs only at boot, auto_vacuum is never enabled, git_operations has no retention, and driver.ts re-scans SQL text for named parameters on every statement execution.",
+      "Proposal": "Lower PRD .pan/drafts/pan-6436.md (revision 2) into eight items: (1) a trigger-maintained cost_session_rollup table, PAN-4724-style, that getConversationLedgerCosts reads instead of cost_events; (2) the five missing indexes in the init SQL and one runtime DDL list; (3) driver.ts resolves named placeholders once per prepared statement; (4) one applyConnectionPragmas helper (auto_vacuum before WAL, synchronous NORMAL, journal_size_limit 64 MiB, page cache 64 MiB main / 16 MiB workers, mmap, temp_store MEMORY) plus statement caches for Drizzle and CacheService; (5) dashboard-only 6-hour compaction with 30-day git_operations retention and bounded incremental_vacuum, and incremental auto_vacuum for fresh databases; (6) reclassifyUnknownCostEvents in one BEGIN IMMEDIATE transaction on the long worker lane; (7) docs and changelog; (8) hook bundle rebuild and full gates.",
+      "NonGoals": "- No boot-time or offline VACUUM of existing overdeck.db files, and no claim that space is reclaimed on them (they stay auto_vacuum = NONE)\n- No PRAGMA optimize or ANALYZE\n- No indexes beyond the five in FR-3: not conversations_workspace_id_idx, conversations_archived_at_idx, idx_workspace_path or cost_issue_id_unknown_idx\n- No change to OVERDECK_TABLE_COUNT (stays 44)\n- No embeddings.db changes and no DB worker idle reaping (PAN-6437)\n- No issueId-to-workspaceId caching in EventStore.withWorkspaceId (PAN-6439)\n- No periodic compaction timer in any process other than the dashboard (initEventStore must not start one)\n- No allowlist raise in scripts/file-size-allowlist.txt\n- No edit to changelog.mdx\n- Never open the live ~/.overdeck/overdeck.db writable from a test or benchmark"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Set auto_vacuum = INCREMENTAL before journal_mode = WAL in the openers and in createOverdeckDatabase's applyMigration, not in runOverdeckMigrationSync",
+        "rationale": "A node:sqlite 3.50.4 probe showed WAL-first leaves auto_vacuum = 0; main.ts creates fresh databases through createOverdeckDatabase, so both fresh-DB paths need it."
+      },
+      {
+        "summary": "Add journal_size_limit = 67108864 to every writable connection",
+        "rationale": "The issue's acceptance names journal_size_limit; revision 1 of the PRD omitted it."
+      },
+      {
+        "summary": "Add only the five indexes the issue names and retire four revision-1 extras",
+        "rationale": "Planner probes showed archived_at captures a 57%-of-rows predicate, the UNKNOWN partial index is unused next to cost_issue_idx, and no hot query reads workspaces.path or conversations.workspace_id."
+      },
+      {
+        "summary": "Use PAN-6439's exact DDL for idx_workspace_issue_active",
+        "rationale": "Both issues create an index with this name; identical DDL makes landing order irrelevant, and it matches getWorkspaceForIssue's predicate exactly."
+      },
+      {
+        "summary": "Drop PRAGMA optimize from compaction",
+        "rationale": "The live DB has no sqlite_stat1, so the first optimize would ANALYZE large tables and change query plans app-wide, outside this issue's scope."
+      },
+      {
+        "summary": "Start the 6-hour compaction timer only from the dashboard's main.ts via startEventStoreCompaction",
+        "rationale": "initEventStore is called by 9+ CLI and library paths, and commit c8ea5dc2eb5 records a compaction timer crashing pan flywheel start; main.ts is at 995/1000 lines so the call is folded into the existing line."
+      },
+      {
+        "summary": "Use a 16 MiB page cache for worker-thread connections and 64 MiB on the main thread",
+        "rationale": "Seven DB worker lanes each hold a writable overdeck.db connection; 64 MiB each could add about 0.5 GB RSS, against sibling PAN-6437's RSS goal."
+      },
+      {
+        "summary": "Keep PAN-6436 as one issue despite about 30 files",
+        "rationale": "The issue's acceptance binds all parts, sibling issues PAN-6437..6446 already carry neighboring work, and the items have no false dependencies so they still run in parallel."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 30 files, but most are tests (10) and docs (5); each source change is small (the largest, the rollup module, is about 140 lines). The operator filed the rollup, indexes, PRAGMAs, compaction and offload as one issue with one acceptance list inside a performance order book whose neighboring work is already split into siblings PAN-6437..6446. The eight items are vertical slices with only shared-file and docs/bundle edges, so they parallelize inside this plan.",
+      "canonicalFilename": "2026-12-12-PAN-6436-sqlite-performance-trigger-maintained-cost-session-rollup-missing-indexes-pragmas-and-main-thread-offload.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "cost-session-rollup",
+        "title": "Serve getConversationLedgerCosts from a trigger-maintained cost_session_rollup table",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T03:08:52Z",
+        "metadata": {
+          "issueLabel": "pan-6436",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "docs-changelog",
+            "hook-bundle"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/cost-session-rollup.ts",
+            "src/lib/overdeck/conversation-ledger-costs.ts",
+            "src/lib/overdeck/infra.ts",
+            "tests/lib/overdeck/cost-session-rollup.test.ts"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run tests/lib/overdeck/cost-session-rollup.test.ts tests/lib/overdeck/cost-issue-rollup.test.ts tests/unit/scripts/create-overdeck-db.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "cost-session-rollup.test.ts, cost-issue-rollup.test.ts and create-overdeck-db.test.ts pass"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Touches only the new rollup module, conversation-ledger-costs.ts, its own new test, and two lines of infra.ts; the infra.ts overlap with missing-indexes and sqlite-pragmas-and-stmt-cache is serialized by blocks edges."
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 1 (.pan/drafts/pan-6436.md). Create src/lib/overdeck/cost-session-rollup.ts (COST_SESSION_ROLLUP_TABLE, COST_SESSION_ROLLUP_V1_OBJECTS, COST_SESSION_ROLLUP_GRAIN_SELECT_SQL, ensureCostSessionRollup) modeled on src/lib/overdeck/cost-issue-rollup.ts, with the exact ai/au/ad _v1 trigger DDL in the PRD (probe-verified on node:sqlite 3.50.4). It imports only the SqliteDatabase type from ../database/driver.js, never infra.ts. In src/lib/overdeck/infra.ts import it and call ensureCostSessionRollup(db) on the line after ensureCostIssueRollup(db). Rewrite src/lib/overdeck/conversation-ledger-costs.ts to read COST_SESSION_ROLLUP_READ_SQL, export getConversationLedgerCostsFullScan as the fallback/oracle, and warn once on fallback. Tests compare cost with toBeCloseTo(...,6) and integers with toEqual (Decision 15). Run the NFR-1 timing checkpoint (five calls of the complete getConversationLedgerCosts()) on a VACUUM INTO scratch copy, never on the live DB writable. Verify with typecheck + targeted vitest, not npm run lint (hook bundle is rebuilt in hook-bundle)."
+        },
+        "items": [
+          {
+            "id": "cost-session-rollup.ac1",
+            "title": "Given a database with pre-existing cost_events rows, when ensureCostSessionRollup runs, then it creates cost_session_rollup plus the three _v1 triggers and the rollup rows equal COST_SESSION_ROLLUP_GRAIN_SELECT_SQL (rows with NULL session_id excluded), and the table count from createOverdeckDatabase stays OVERDECK_TABLE_COUNT (44)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-session-rollup.ac2",
+            "title": "Given the installed rollup, when cost_events rows are inserted, updated (session move, NULL to value, value to NULL, issue_id-only, cost/token change) and deleted, then the rollup matches the grain oracle after every step (calls and tokens exact, cost within 1e-6) and a session whose last row leaves is removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-session-rollup.ac3",
+            "title": "EXPLAIN QUERY PLAN of COST_SESSION_ROLLUP_READ_SQL returns detail rows that mention cost_session_rollup and none that mention cost_events, and getConversationLedgerCosts() returns the same map as getConversationLedgerCostsFullScan() for conversations with several locators",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-session-rollup.ac4",
+            "title": "When ensureCostSessionRollup returns false, getConversationLedgerCosts falls back to getConversationLedgerCostsFullScan and emits exactly one console.warn across two calls; a second ensureCostSessionRollup call on an installed rollup takes no write lock",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-session-rollup.ac5",
+            "title": "The cost-session-rollup commit message body records the median of five timed calls of the complete getConversationLedgerCosts() on a VACUUM INTO scratch copy of the live overdeck.db, under 50 ms, or states why the copy was skipped (less than 4 GB free, or the live DB is unreadable)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "missing-indexes",
+        "title": "Add the five hot-query indexes to the init migration and the runtime top-ups",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T03:08:52Z",
+        "metadata": {
+          "issueLabel": "pan-6436",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/overdeck/performance-indexes.ts",
+            "drizzle/overdeck/0000_overdeck_init.sql",
+            "src/lib/overdeck/infra.ts",
+            "tests/lib/overdeck/overdeck-indexes.test.ts"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run tests/lib/overdeck/overdeck-indexes.test.ts tests/unit/scripts/create-overdeck-db.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "overdeck-indexes.test.ts and create-overdeck-db.test.ts pass"
+          ],
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 2. Create src/lib/overdeck/performance-indexes.ts exporting OVERDECK_PERFORMANCE_INDEX_DDL and OVERDECK_PERFORMANCE_INDEX_NAMES with exactly the five DDL strings in the PRD (idx_workspace_issue_active must be byte-identical to PAN-6439's: (issue_id) WHERE kind = 'issue' AND is_archived = 0). It must not import infra.ts. In infra.ts ensureRuntimeIndexesSync, directly after ensureWorkspaceTablesSync(db), loop runSchemaTopUp over the list. Add the same five indexes (plain CREATE INDEX, statement-breakpoint style) to drizzle/overdeck/0000_overdeck_init.sql at the PRD's anchors. Do NOT add conversations_workspace_id_idx, conversations_archived_at_idx, idx_workspace_path or cost_issue_id_unknown_idx (Decision 11). Write tests/lib/overdeck/overdeck-indexes.test.ts with fresh-DB, legacy-DB and EXPLAIN QUERY PLAN cases."
+        },
+        "items": [
+          {
+            "id": "missing-indexes.ac1",
+            "title": "Given a fresh database built by createOverdeckDatabase, sqlite_master lists all five OVERDECK_PERFORMANCE_INDEX_NAMES and the table count is still 44",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "missing-indexes.ac2",
+            "title": "Given a legacy database with the five indexes dropped, when it is opened through getOverdeckDatabase, then all five indexes exist again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "missing-indexes.ac3",
+            "title": "Given a database built from the init SQL, EXPLAIN QUERY PLAN returns detail rows naming conversations_tmux_session_idx for the tmux_session lookup, idx_workspace_issue_active for getWorkspaceForIssue's query, events_timestamp_idx for DELETE FROM events WHERE timestamp < ?, events_type_seq_idx for the type-ordered-by-sequence query, and event_idempotency_created_at_idx for DELETE FROM event_idempotency WHERE created_at < ?",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "missing-indexes.ac4",
+            "title": "Review of the diff (not a test that reads source) shows it creates none of conversations_workspace_id_idx, conversations_archived_at_idx, idx_workspace_path or cost_issue_id_unknown_idx, and npm run lint:circular exits 0 with performance-indexes.ts present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "driver-bind-fast-path",
+        "title": "Resolve named bind placeholders once at prepare time in driver.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T03:08:52Z",
+        "metadata": {
+          "issueLabel": "pan-6436",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "refactor",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/database/driver.ts",
+            "src/lib/database/__tests__/driver.test.ts"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/lib/database/__tests__/driver.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "driver.test.ts passes, including the existing positional and unprefixed-named tests"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 6 in src/lib/database/driver.ts: add extractNamedParamMap (regex /([:@$])([A-Za-z0-9_]+)/g over the SQL once per wrapStatement; names may start with a digit, e.g. :1), normalizeNamedBindRecordWithMap (accepts a null map, treated as empty), and normalizeBindParamsWithMap (returns the caller's positional list unchanged when it holds no record; never early-returns on a null map when a record is present, so a record bound to SQL without named placeholders still becomes {} as before). Keep @ before : before $ priority for bare keys. Delete normalizeNamedBindRecord/normalizeBindParams once unused. Add the five driver tests named in the PRD."
+        },
+        "items": [
+          {
+            "id": "driver-bind-fast-path.ac1",
+            "title": "Given SQL with @, : and $ named parameters, when a statement runs with prefixed or bare-key records, then each value binds to its own parameter, extra keys are dropped, and a bare key that matches several prefixes binds to @ before : before $",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "driver-bind-fast-path.ac2",
+            "title": "Given SQL containing both @id and @id2, when a statement runs with the record { id: 1, id2: 2 }, then it returns a row showing each value bound to its own named parameter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "driver-bind-fast-path.ac3",
+            "title": "Given SQL with no named parameters, a record argument still normalizes to {} as before, and a positional array argument passes through without being copied or mutated",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "driver-bind-fast-path.ac4",
+            "title": "Review of the diff (not a test that reads source) shows wrapStatement creates the named-parameter map once per prepared statement and contains no sql.includes call in the bind path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "driver-bind-fast-path.ac5",
+            "title": "Given SELECT :1 AS value, when the statement runs with { ':1': 42 } or with the bare key { '1': 42 }, then it returns 42 (numeric named parameters keep working)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sqlite-pragmas-and-stmt-cache",
+        "title": "Apply standard SQLite PRAGMAs to every overdeck.db and cache.db opener and stop re-preparing hot statements",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T03:08:52Z",
+        "metadata": {
+          "issueLabel": "pan-6436",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/database/driver.ts",
+            "src/lib/overdeck/infra.ts",
+            "src/dashboard/server/services/cache-service.ts",
+            "tests/lib/overdeck/overdeck-pragmas.test.ts",
+            "src/lib/database/__tests__/driver.test.ts",
+            "src/dashboard/server/services/__tests__/cache-service.test.ts"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run tests/lib/overdeck/overdeck-pragmas.test.ts src/lib/database/__tests__/driver.test.ts src/dashboard/server/services/__tests__/cache-service.test.ts tests/unit/scripts/create-overdeck-db.test.ts",
+            "wc -l src/lib/overdeck/infra.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "overdeck-pragmas.test.ts, driver.test.ts, cache-service.test.ts and create-overdeck-db.test.ts pass",
+            "infra.ts reports 982 lines or fewer"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Its shared files (infra.ts, driver.ts, driver.test.ts) are serialized behind missing-indexes and driver-bind-fast-path by blocks edges; cache-service.ts and its new tests are touched by no other item."
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 3. In src/lib/database/driver.ts export ConnectionPragmaOptions, applyConnectionPragmas (auto_vacuum = INCREMENTAL strictly before journal_mode = WAL when incrementalAutoVacuum is set; writable connections also get synchronous = NORMAL and journal_size_limit = 67108864) and createStatementCache(db, max) with FIFO eviction. In infra.ts use them in getOverdeckDatabase (cache 64000 KiB on isMainThread, 16000 in workers), getOverdeckDatabaseReadOnlySync (query_only, 32000), makeDbLive (64000, auto_vacuum first) and createDrizzleNodeSqliteDatabase (createStatementCache(raw, 256)). In cache-service.ts apply WAL/NORMAL/journal_size_limit/16000 KiB/temp_store MEMORY/mmap 0 and prepare the six hot statements once after createSchema(). Keep infra.ts at or below 982 lines. Tests use file databases, not :memory:, for journal_mode assertions."
+        },
+        "items": [
+          {
+            "id": "sqlite-pragmas-and-stmt-cache.ac1",
+            "title": "Given a fresh file path, when getOverdeckDatabase opens it on the main thread, then PRAGMA reads return auto_vacuum=2, journal_mode=wal, synchronous=1, foreign_keys=1, journal_size_limit=67108864, cache_size=-64000 and temp_store=2; given a populated file created with auto_vacuum=0, opening it leaves auto_vacuum=0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sqlite-pragmas-and-stmt-cache.ac2",
+            "title": "A read-only open through getOverdeckDatabase(path, { readOnly: true }) returns query_only=1 and cache_size=-32000, and a connection built by makeDbLive returns journal_mode=wal, synchronous=1, journal_size_limit=67108864 and cache_size=-64000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sqlite-pragmas-and-stmt-cache.ac3",
+            "title": "A CacheService instance returns synchronous=1, journal_size_limit=67108864, cache_size=-16000 and temp_store=2, still round-trips cache entries and rate limits, and a spy on its db.prepare installed after construction records zero calls across repeated get/getStale/set/getEtag/getRateLimit/updateRateLimit calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sqlite-pragmas-and-stmt-cache.ac4",
+            "title": "createStatementCache returns the identical statement object for repeated SQL and evicts the oldest entry once max entries exist, and running the same Drizzle query twice through a makeDbLive connection calls raw.prepare once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "event-store-compaction-and-retention",
+        "title": "Compact the event store every 6 hours from the dashboard, prune git_operations after 30 days, and create fresh databases with incremental auto_vacuum",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T03:08:52Z",
+        "metadata": {
+          "issueLabel": "pan-6436",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "scripts/create-overdeck-db.ts",
+            "src/dashboard/server/event-store.ts",
+            "src/dashboard/server/main.ts",
+            "tests/dashboard/event-store.test.ts",
+            "tests/unit/scripts/create-overdeck-db.test.ts"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run tests/dashboard/event-store.test.ts tests/dashboard/event-store-open.test.ts tests/unit/scripts/create-overdeck-db.test.ts",
+            "wc -l src/dashboard/server/main.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "event-store.test.ts, event-store-open.test.ts and create-overdeck-db.test.ts pass",
+            "main.ts still reports 995 lines (or its origin/main count)"
+          ],
+          "traces": [
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 4. In scripts/create-overdeck-db.ts applyMigration, run PRAGMA auto_vacuum = INCREMENTAL before PRAGMA foreign_keys = ON and the DDL (do not touch runOverdeckMigrationSync). In src/dashboard/server/event-store.ts: export EVENT_COMPACT_INTERVAL_MS and GIT_OPERATIONS_RETENTION_MS; in compact() delete git_operations rows with ts < Date.now() - 30 days (epoch ms) inside try/catch, then PRAGMA incremental_vacuum(500) inside try/catch; no PRAGMA optimize; replace both bare PRAGMA incremental_vacuum calls in initEventStore with incremental_vacuum(500) and drop the stale src/lib/database/index.ts comment; add startEventStoreCompaction(store) (returns store, idempotent, unref'd 6 h setInterval, catches and logs errors) and stopEventStoreCompaction(). initEventStore never starts the timer. In src/dashboard/server/main.ts change 'const store = await initEventStore();' to 'const store = startEventStoreCompaction(await initEventStore());' and extend the existing event-store import on its own line, zero net lines. Timer tests use vi.useFakeTimers()/vi.advanceTimersByTimeAsync and restore real timers in afterEach."
+        },
+        "items": [
+          {
+            "id": "event-store-compaction-and-retention.ac1",
+            "title": "Given createOverdeckDatabase on a new path, PRAGMA auto_vacuum on the created file returns 2 and the table count is still 44",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event-store-compaction-and-retention.ac2",
+            "title": "Given git_operations rows with ts of now minus 31 days and now minus 1 day, when compact() runs, then the 31-day-old row is deleted and the 1-day-old row persists; compact() also succeeds on a schema without git_operations",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event-store-compaction-and-retention.ac3",
+            "title": "Given fake timers, when startEventStoreCompaction runs, then store.compact is called once per EVENT_COMPACT_INTERVAL_MS, a second start call creates no second timer, a throwing compact logs the error and the timer keeps running, and after stopEventStoreCompaction no further calls happen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event-store-compaction-and-retention.ac4",
+            "title": "Under fake timers, after initEventStore() resolves in a temp test home, advancing EVENT_COMPACT_INTERVAL_MS triggers no periodic compaction (initEventStore starts no timer); the diff (checked by review) shows main.ts calling startEventStoreCompaction exactly once, and wc -l src/dashboard/server/main.ts is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "offload-reclassify-unknown",
+        "title": "Run reclassifyUnknownCostEvents in one transaction on the long DB worker lane",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T03:08:52Z",
+        "metadata": {
+          "issueLabel": "pan-6436",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/costs/attribution.ts",
+            "src/dashboard/server/services/dashboard-db-task.ts",
+            "src/dashboard/server/services/dashboard-db-worker.ts",
+            "src/dashboard/server/services/cost-reconcile-service.ts",
+            "src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts",
+            "tests/unit/dashboard/db-task-lanes.test.ts",
+            "src/lib/costs/__tests__/attribution.test.ts"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/dashboard/server/services/__tests__/cost-reconcile-service.test.ts tests/unit/dashboard/db-task-lanes.test.ts src/lib/costs/__tests__/attribution.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "cost-reconcile-service.test.ts, db-task-lanes.test.ts and attribution.test.ts pass"
+          ],
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 5. In src/lib/costs/attribution.ts return { updated: 0 } before any write when no row is UNKNOWN; classify all rows first, then run every UPDATE inside one db.exec('BEGIN IMMEDIATE') ... COMMIT with a best-effort ROLLBACK in the catch. Add 'reclassifyUnknownCostEvents' to DashboardDbOperation in both dashboard-db-task.ts and dashboard-db-worker.ts, to COALESCED_OPERATIONS, route it to 'long' in workerLane next to costReconcileSweep, and add the executeInline and runJob cases. In cost-reconcile-service.ts drop the direct attribution import and call await runDashboardDbJob<{ updated: number }>('reclassifyUnknownCostEvents'). Update cost-reconcile-service.test.ts (handle the op in the runDashboardDbJob mock, assert the call, remove the attribution mock), db-task-lanes.test.ts (add to the long it.each list) and attribution.test.ts (two new cases using setupOverdeckTestDb)."
+        },
+        "items": [
+          {
+            "id": "offload-reclassify-unknown.ac1",
+            "title": "workerLane('reclassifyUnknownCostEvents') returns 'long', and cost-reconcile-service.test.ts, with no mock of lib/costs/attribution.js, observes runCostReconcileOnce calling runDashboardDbJob('reclassifyUnknownCostEvents')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "offload-reclassify-unknown.ac2",
+            "title": "Given several UNKNOWN cost_events rows, reclassifyUnknownCostEvents updates them all inside one BEGIN IMMEDIATE/COMMIT pair and returns the number of changed rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "offload-reclassify-unknown.ac3",
+            "title": "Given no UNKNOWN rows, reclassifyUnknownCostEvents returns { updated: 0 } and never executes BEGIN IMMEDIATE",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "offload-reclassify-unknown.ac4",
+            "title": "Given the worker job surface, when runDashboardDbJob('reclassifyUnknownCostEvents') runs (worker runJob or executeInline), then it returns reclassifyUnknownCostEvents()'s { updated } result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document cost_session_rollup, the new indexes, connection PRAGMAs and periodic compaction",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T03:08:52Z",
+        "metadata": {
+          "issueLabel": "pan-6436",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/overdeck-db-erd-notes.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            ".overdeck/context/codebase/concerns.md",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-6436.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:last-verified exits 0"
+          ],
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 7 exactly: extend docs/overdeck-db-erd-notes.md (rollup paragraph at line 18), docs/DASHBOARD-ARCHITECTURE.md (DB job worker lanes list at line 411), .overdeck/context/codebase/concerns.md (lines 548-552) and .overdeck/context/codebase/architecture.md (lines 171-172) with the facts the PRD lists, leave every <!-- last-verified: --> line unchanged, and create changelog.d/pan-6436.md with the PRD's #### Improved entry. Do not edit changelog.mdx. Write every claim to match the merged code of the other items."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/overdeck-db-erd-notes.md contains cost_session_rollup with its _v1 triggers including the AFTER DELETE trigger, states it stays outside OVERDECK_TABLE_COUNT, names OVERDECK_PERFORMANCE_INDEX_DDL as the runtime home of the five indexes, and states that only fresh databases get auto_vacuum = INCREMENTAL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md's DB job worker lanes list contains that getConversationLedgerCosts reads cost_session_rollup, that reclassifyUnknownCostEvents routes to the long lane, the connection PRAGMA values with 64,000 KiB main / 16,000 KiB worker page caches, and the dashboard-only 6-hour compaction with 30-day git_operations retention",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "Both codebase-map files contain src/lib/overdeck/cost-session-rollup.ts next to cost-issue-rollup.ts and preserve their last-verified dates, and npm run lint:last-verified exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac4",
+            "title": "changelog.d/pan-6436.md contains exactly one #### Improved heading with one bullet linking issue #6436, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hook-bundle",
+        "title": "Rebuild the record-cost-event hook bundle and run the full quality gates",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T03:08:52Z",
+        "metadata": {
+          "issueLabel": "pan-6436",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "medium",
+          "difficulty": "simple",
+          "kind": "infra",
+          "requiresInspection": false,
+          "files_scope": [
+            "sync-sources/hooks/record-cost-event.js"
+          ],
+          "verify_commands": [
+            "node scripts/check-hook-bundles.mjs",
+            "npx vitest run tests/unit/hooks/record-cost-event-bundle.test.ts",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "check-hook-bundles.mjs exits 0",
+            "record-cost-event-bundle.test.ts passes",
+            "typecheck completes without errors",
+            "lint exits 0"
+          ],
+          "traces": [
+            "FR-8",
+            "NFR-2"
+          ],
+          "acJustification": "Two criteria cover the whole item: bundle freshness and the full gate run; there is no other behavior to check."
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 8. After every other code item has landed on the branch, run npm run build:scripts and commit whatever it changes under sync-sources/hooks/ (expected: record-cost-event.js); never hand-edit a bundle. Then run npm run typecheck and npm run lint once (lint includes lint:hook-bundles, lint:file-size and lint:circular). Re-run build:scripts after any rebase or pan sync-main."
+        },
+        "items": [
+          {
+            "id": "hook-bundle.ac1",
+            "title": "node scripts/check-hook-bundles.mjs exits 0 against the committed sync-sources/hooks files, and tests/unit/hooks/record-cost-event-bundle.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-bundle.ac2",
+            "title": "On the final branch head, npm run typecheck exits 0 and npm run lint exits 0, including lint:file-size (infra.ts at or below 982 lines, main.ts not grown) and lint:circular",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "cost-session-rollup",
+        "to": "missing-indexes",
+        "type": "blocks"
+      },
+      {
+        "from": "missing-indexes",
+        "to": "sqlite-pragmas-and-stmt-cache",
+        "type": "blocks"
+      },
+      {
+        "from": "driver-bind-fast-path",
+        "to": "sqlite-pragmas-and-stmt-cache",
+        "type": "blocks"
+      },
+      {
+        "from": "cost-session-rollup",
+        "to": "docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "missing-indexes",
+        "to": "docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "sqlite-pragmas-and-stmt-cache",
+        "to": "docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "event-store-compaction-and-retention",
+        "to": "docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "offload-reclassify-unknown",
+        "to": "docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "cost-session-rollup",
+        "to": "hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "missing-indexes",
+        "to": "hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "driver-bind-fast-path",
+        "to": "hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "sqlite-pragmas-and-stmt-cache",
+        "to": "hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "event-store-compaction-and-retention",
+        "to": "hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "offload-reclassify-unknown",
+        "to": "hook-bundle",
+        "type": "blocks"
+      },
+      {
+        "from": "cost-session-rollup",
+        "to": "sqlite-pragmas-and-stmt-cache",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

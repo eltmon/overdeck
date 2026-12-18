@@ -22,59 +22,28 @@ async function hasAgentRuntimeInSubtree(rootPid: string, harness: RuntimeName = 
 
 type ProcInfo = { comm: string; args: string };
 
-let procs: Record<string, ProcInfo> = {};
-let children: Record<string, string[]> = {};
-
 const execMocks = vi.hoisted(() => ({
-  exec: vi.fn(),
+  execFile: vi.fn(),
 }));
 
 vi.mock('child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('child_process')>();
-  return { ...actual, exec: execMocks.exec };
+  return { ...actual, execFile: execMocks.execFile };
 });
 
-function noSuchProcess(): NodeJS.ErrnoException {
-  return Object.assign(new Error('ps: no such process'), { code: 1 });
-}
-
-function installProcTable(nextProcs: Record<string, ProcInfo>, nextChildren: Record<string, string[]>): void {
-  procs = nextProcs;
-  children = nextChildren;
-  execMocks.exec.mockImplementation((cmd: string, cb: (err: unknown, result?: { stdout: string }) => void) => {
-    const pidMatch = /ps -p (\d+)/.exec(cmd);
-    if (cmd.startsWith('pgrep -P ')) {
-      const parent = cmd.slice('pgrep -P '.length).trim();
-      const kids = children[parent] ?? [];
-      if (kids.length === 0) {
-        cb(Object.assign(new Error('pgrep: no children'), { code: 1 }));
-      } else {
-        cb(null, { stdout: `${kids.join('\n')}\n` });
-      }
-      return;
-    }
-    if (pidMatch && cmd.includes('-o comm=')) {
-      const info = procs[pidMatch[1]!];
-      if (!info) {
-        cb(noSuchProcess());
-      } else {
-        cb(null, { stdout: `${info.comm}\n` });
-      }
-      return;
-    }
-    if (pidMatch && cmd.includes('-o args=')) {
-      const info = procs[pidMatch[1]!];
-      if (!info) {
-        cb(noSuchProcess());
-      } else {
-        cb(null, { stdout: `${info.args}\n` });
-      }
-      return;
-    }
-    cb(noSuchProcess());
+/** Serve a process table as the one `ps -eo pid=,ppid=,comm=,args=` the probe runs (PAN-6441). */
+function installProcTable(procs: Record<string, ProcInfo>, children: Record<string, string[]>): void {
+  const parentOf = new Map<string, string>();
+  for (const [parent, kids] of Object.entries(children)) {
+    for (const kid of kids) parentOf.set(kid, parent);
+  }
+  const output = Object.entries(procs)
+    .map(([pid, info]) => `${pid.padStart(7)} ${(parentOf.get(pid) ?? '1').padStart(7)} ${info.comm.padEnd(15)} ${info.args}`)
+    .join('\n');
+  execMocks.execFile.mockImplementation((_file: string, _args: string[], _opts: unknown, cb: (err: unknown, result?: { stdout: string }) => void) => {
+    cb(null, { stdout: `${output}\n` });
   });
 }
-
 
 describe('hasAgentRuntimeInSubtree (PAN-3879)', () => {
   beforeEach(() => {

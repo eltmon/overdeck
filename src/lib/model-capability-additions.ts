@@ -554,6 +554,34 @@ export const AUDITED_MODEL_ADDITIONS = {
     notes: 'OpenAI GPT-6.1 workhorse tier (October 26, 2026), below gpt-6.1-sol in the slot gpt-5.6-terra fills for GPT-5.6. Pinned to the 272K billing tier (CLIPROXY_GPT56_CONTEXT_WINDOW) — >272K input is billed 2x in / 1.5x out for the full request (PAN-3388). No [372k] variant. 1.05M marketing context. Codex under ChatGPT sign-in needs CLI 0.159.0+. The claude-code route through CLIProxy 7.3.16 was verified on 2026-11-11 (PAN-4634).',
   },
 
+  // GPT-6.3 Astra (PAN-6432, verified 2026-12-11). Codex 0.177.1 `codex debug models`: context_window 272000,
+  // max_context_window 872000, supported_in_api true, default effort medium. Codex also offers ultra and
+  // persistent efforts; Overdeck exposes low through max. Same price as gpt-6.2-astra, whose skills it inherits.
+  // CLIProxy 8.0.71 did not list or serve it on 2026-12-11, so it is not in GPT_56_MODELS.
+  'gpt-6.3-astra': {
+    model: 'gpt-6.3-astra',
+    provider: 'openai',
+    displayName: 'GPT-6.3 Astra',
+    costPer1MTokens: 24, // $8.00 in / $40.00 out ($0.40 cached)
+    contextWindow: CLIPROXY_GPT56_CONTEXT_WINDOW,
+    minTier: 'plus',
+    effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
+    skills: {
+      'code-generation': 99,
+      'code-review': 97,
+      debugging: 98,
+      planning: 98,
+      documentation: 95,
+      testing: 96,
+      security: 95,
+      performance: 95,
+      synthesis: 97,
+      speed: 55,
+      'context-length': 95,
+    },
+    notes: 'OpenAI GPT-6.3 flagship (December 11, 2026), successor to gpt-6.2-astra at the same API price. Pinned to the 272K billing tier (CLIPROXY_GPT56_CONTEXT_WINDOW) (PAN-3388). No [372k] variant. Codex under ChatGPT sign-in needs CLI 0.177.1+. Not served by CLIProxy 8.0.71 (checked 2026-12-11); use the Codex harness.',
+  },
+
   // GPT-6.2 Astra and GPT-6.2 Sol (PAN-5522, verified 2026-11-18). Codex 0.170.0 `codex debug models`:
   // astra context_window 272000, sol context_window 500000, both max_context_window 872000,
   // supported_in_api true, default effort low; both pinned to 272K like the rest of the GPT-6 family.

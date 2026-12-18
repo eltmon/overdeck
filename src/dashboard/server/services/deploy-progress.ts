@@ -12,10 +12,16 @@
  * The projection fans out through `project.deploy_changed` with `emitOnly`, so
  * it reaches `/ws/rpc` subscribers without entering the durable event log, and
  * a server restart simply derives it again. The frontend never polls.
+ *
+ * PAN-6518: a project held by a failed release (factory-release-store.ts)
+ * also shows as a `failed` deploy, trigger `release verification · <env>`,
+ * until the operator clears the hold ({@link withReleaseHolds}). A live or
+ * recently failed reload of the same project wins.
  */
 import { open, readlink, stat } from 'node:fs/promises';
 import type { ProjectDeploySnapshot, RestartGateSnapshot } from '@overdeck/contracts';
 
+import { listReleaseHolds, type ReleaseHold } from '../../../lib/cloister/factory-release-store.js';
 import { readActiveDashboardBundle } from '../../../lib/deploy/active-dashboard-bundle.js';
 import { findProjectKeyByPath } from '../../../lib/projects/project-key.js';
 import { readRestartLockHolder, type RestartLockHolder } from '../../../lib/restart-lock.js';
@@ -113,6 +119,23 @@ async function stdoutLogPath(pid: number): Promise<string | undefined> {
   return info?.isFile() ? target : undefined;
 }
 
+/** Pure (D-18): adds a failed deploy entry for each held project that has no reload entry. */
+export function withReleaseHolds(projection: DeployProjection, holds: readonly ReleaseHold[]): DeployProjection {
+  if (holds.length === 0) return projection;
+  const next: DeployProjection = { ...projection };
+  for (const hold of holds) {
+    if (next[hold.projectKey]) continue;
+    next[hold.projectKey] = {
+      projectKey: hold.projectKey,
+      trigger: `release verification · ${hold.environment}`,
+      phase: 'failed',
+      startedAt: hold.placedAt,
+      error: hold.summary,
+    };
+  }
+  return next;
+}
+
 /** The deploying repo: the reload's cwd while it lives, else the active dashboard bundle's source repo. */
 async function deployProjectKey(pid: number | undefined): Promise<string | null> {
   const cwd = pid ? await readlink(`/proc/${pid}/cwd`).catch(() => undefined) : undefined;
@@ -132,6 +155,8 @@ export interface DeployProgressDeps {
   /** Resolves true once the projection reached subscribers. */
   emit?: (deploys: DeployProjection) => Promise<boolean>;
   now?: () => number;
+  /** PAN-6518: the active release holds; `listReleaseHolds` by default. */
+  readHolds?: () => Promise<ReleaseHold[]>;
 }
 
 async function emitThroughEventStore(deploys: DeployProjection): Promise<boolean> {
@@ -164,6 +189,7 @@ export function createDeployProgressObserver(deps: DeployProgressDeps = {}): Dep
   const readTail = deps.readTail ?? ((path: string) => readLogTail(path));
   const emit = deps.emit ?? emitThroughEventStore;
   const now = deps.now ?? Date.now;
+  const readHolds = deps.readHolds ?? listReleaseHolds;
 
   let firstSeen: { pid: number; at: string } | null = null;
   // The last live reload's stdout file, kept after it exits so a failure can
@@ -204,6 +230,7 @@ export function createDeployProgressObserver(deps: DeployProgressDeps = {}): Dep
           nowMs,
         });
       }
+      projection = withReleaseHolds(projection, await readHolds().catch((): ReleaseHold[] => []));
       const serialized = JSON.stringify(projection);
       if (serialized !== published && await emit(projection)) {
         published = serialized;

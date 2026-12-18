@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   appCoversRepo: vi.fn(async (..._args: unknown[]) => true),
   completePendingOperation: vi.fn(),
   evaluateIssueMergeGate: vi.fn(),
+  // PAN-6514: the door's acceptance evidence re-check; null (no refusal) unless a test says otherwise.
+  acceptanceMergeRefusal: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
   exec: vi.fn<[string, any?], Promise<{ stdout: string; stderr: string }>>(),
   execFile: vi.fn<[string, string[], any?], Promise<{ stdout: string; stderr: string }>>(),
   existsSync: vi.fn(() => true),
@@ -163,6 +165,10 @@ vi.mock('../../../services/merge-queue-service.js', () => ({
 // (pr-facts, merge-gate, merge-queue-advance); here it lets the merge through.
 vi.mock('../../../../../lib/cloister/merge-gate.js', () => ({
   evaluateIssueMergeGate: mocks.evaluateIssueMergeGate,
+}));
+
+vi.mock('../../../../../lib/cloister/factory-proof-load.js', () => ({
+  acceptanceMergeRefusal: (...args: unknown[]) => mocks.acceptanceMergeRefusal(...args),
 }));
 
 vi.mock('../../specialists.js', () => ({ _serverManagedMerges: new Set<string>() }));
@@ -497,6 +503,22 @@ describe('triggerMerge server rebase escalation', () => {
       expect(mocks.appCoversRepo).toHaveBeenCalledWith('eltmon', 'overdeck');
       expect(mocks.reportCommitStatus).toHaveBeenCalledWith('eltmon', 'overdeck', REBASED, 'success', 'overdeck/review', 'Review passed');
       expect(mocks.reportCommitStatus).toHaveBeenCalledWith('eltmon', 'overdeck', REBASED, 'success', 'overdeck/test', 'Merge path: CI green');
+    });
+
+    // PAN-6514 (D-1): evidence is judged at the approved head, never at the server's rebase.
+    it('re-checks acceptance evidence at the approved head and stops a refused merge before the forge merge', async () => {
+      gitHeads(HEAD_SHA, HEAD_SHA);
+      mocks.rebaseFeatureBranch.mockReturnValue(Effect.succeed({ success: true, newHead: REBASED }));
+      mocks.getPullRequestState.mockImplementation(async () => pullRequestState(mocks.rebaseFeatureBranch.mock.calls.length > 0 ? { headSha: REBASED } : {}));
+      const refusal = `Cannot merge: acceptance evidence is unsatisfied at ${HEAD_SHA.slice(0, 12)}: item-1/item-1.ac1 stale (other-head)`;
+      mocks.acceptanceMergeRefusal.mockResolvedValueOnce(refusal);
+
+      const result = await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA });
+
+      expect(result).toEqual(expect.objectContaining({ success: false, statusCode: 409, refused: true, error: refusal }));
+      expect(mocks.acceptanceMergeRefusal).toHaveBeenCalledWith('PAN-3110', [{ repoKey: null, sha: HEAD_SHA }], { strike: false });
+      expect(mocks.acceptanceMergeRefusal).not.toHaveBeenCalledWith('PAN-3110', [{ repoKey: null, sha: REBASED }], expect.anything());
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
     });
 
     it('never verifies or pins a push that lands after the start check on an up-to-date branch (#4066 review, R3-1)', async () => {

@@ -104,7 +104,8 @@ describe('LoopPrsColumn', () => {
 
     await waitFor(() => expect(confirmMock).toHaveBeenCalled());
     await Promise.resolve();
-    expect(fetch).not.toHaveBeenCalled();
+    // The only request is the column's acceptance read (PAN-6515); no merge is posted.
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => !url.startsWith('/api/projects/'))).toEqual([]);
   });
 
   it('offers Merge only on ready rows', () => {
@@ -133,5 +134,82 @@ describe('LoopPrsColumn', () => {
   it('shows No pull requests yet with no rows', () => {
     renderColumn();
     expect(screen.getByText('No pull requests yet')).toBeTruthy();
+  });
+});
+
+describe('LoopPrsColumn acceptance summaries (PAN-6515)', () => {
+  const head = 'b'.repeat(40);
+  const readyView = (id: string) => ({
+    issueId: id,
+    status: 'ready',
+    head: { sha: head, source: 'workspace' },
+    criteria: [{
+      itemId: 'intake', subItemId: 'intake.ac1', title: `Criterion of ${id}`, scenarioId: 'alpha', status: 'passed', reason: null,
+      receipt: {
+        evaluationId: '11111111-1111-4111-8111-111111111111', replayOf: null, commit: head, outcome: 'pass', reason: null, detail: null,
+        observations: [], startedAt: '2026-12-01T10:00:00.000Z', finishedAt: '2026-12-01T10:00:01.000Z', durationMs: 1, evidence: [], dropped: [], replayable: false,
+      },
+      receiptCount: 1,
+    }],
+    counts: { passed: 1, failed: 0, absent: 0, stale: 0, unavailable: 0 },
+    replays: [],
+  });
+
+  function stubAcceptance(enabled: boolean) {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith('/api/projects/p/acceptance')) {
+        const ids = new URL(url, 'http://local').searchParams.get('issues')?.split(',') ?? [];
+        return Response.json({ projectKey: 'p', enabled, issues: enabled ? Object.fromEntries(ids.map((id) => [id, readyView(id)])) : {} });
+      }
+      return Response.json({ ok: true });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  const acceptanceCalls = (fetchMock: ReturnType<typeof stubAcceptance>) =>
+    fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith('/api/projects/'));
+
+  it('loop-rows.ac1: one read names every non-merged row of the project, and each row shows its summary', async () => {
+    const fetchMock = stubAcceptance(true);
+    renderColumn({
+      groups: groups({
+        ready: [prRow('PAN-1', 'ready', { projectKey: 'p' })],
+        review: [prRow('PAN-2', 'review', { projectKey: 'p' }), prRow('PAN-3', 'review', { projectKey: 'p' })],
+      }),
+    });
+    await waitFor(() => expect(screen.getAllByTestId('acceptance-toggle')).toHaveLength(3));
+    expect(acceptanceCalls(fetchMock)).toEqual(['/api/projects/p/acceptance?issues=PAN-1,PAN-2,PAN-3']);
+    expect(screen.getAllByTestId('acceptance-toggle').map((b) => b.textContent)).toEqual([
+      'Acceptance · 1 passed', 'Acceptance · 1 passed', 'Acceptance · 1 passed',
+    ]);
+  });
+
+  it('loop-rows.ac2: a disabled project shows no summary, and a merged row is neither read nor shown', async () => {
+    const fetchMock = stubAcceptance(false);
+    renderColumn({
+      groups: groups({
+        review: [prRow('PAN-2', 'review', { projectKey: 'p' })],
+        merged: [prRow('PAN-9', 'merged', { projectKey: 'p' })],
+      }),
+    });
+    await waitFor(() => expect(acceptanceCalls(fetchMock)).toEqual(['/api/projects/p/acceptance?issues=PAN-2']));
+    await Promise.resolve();
+    expect(screen.queryByTestId('acceptance-summary')).toBeNull();
+  });
+
+  it('loop-rows.ac3: expanding a row summary neither selects nor opens the row', async () => {
+    stubAcceptance(true);
+    const onSelect = vi.fn();
+    const { onOpen } = renderColumn({ onSelect, groups: groups({ review: [prRow('PAN-2', 'review', { projectKey: 'p' })] }) });
+    const toggle = await screen.findByTestId('acceptance-toggle');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.mouseDown(toggle);
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('Criterion of PAN-2')).toBeTruthy();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
   });
 });

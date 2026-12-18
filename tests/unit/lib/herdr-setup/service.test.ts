@@ -5,10 +5,12 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { applyGitRepoExecGuard } from '../../../../src/lib/git-repo-exec-guard.js';
 import {
   defaultSpawnDetached,
   ensureHerdrServer,
   herdrPersistentUnitWanted,
+  herdrServerEnv,
   herdrUnitName,
   renderHerdrUnit,
   type HerdrSystemd,
@@ -68,6 +70,7 @@ function assertNeverStopsOrRestarts(calls: readonly Call[]): void {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 describe('unit rendering (PAN-3956 W7)', () => {
@@ -238,6 +241,47 @@ describe('defaultSpawnDetached (review finding 7)', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("gives the server an environment without the dashboard's git guard or private variables (PAN-6557)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-spawn-env-'));
+    try {
+      vi.stubEnv('ELECTRON_RUN_AS_NODE', '1');
+      vi.stubEnv('OVERDECK_MODE', 'desktop');
+      vi.stubEnv('OVERDECK_AUTH_TOKEN', 'fixture');
+      vi.stubEnv('ANTHROPIC_API_KEY', 'fixture-key');
+      const spawnImpl = vi.fn((..._args: unknown[]) => ({ on: vi.fn(), unref: vi.fn() }));
+      await defaultSpawnDetached(BINARY, ['server'], join(dir, 'server.log'), spawnImpl as never);
+      const { env } = spawnImpl.mock.calls[0]![2] as { env: NodeJS.ProcessEnv };
+      expect(env).not.toHaveProperty('ELECTRON_RUN_AS_NODE');
+      expect(env).not.toHaveProperty('OVERDECK_MODE');
+      expect(env).not.toHaveProperty('OVERDECK_AUTH_TOKEN');
+      expect(env.PATH).toBe(process.env.PATH);
+      expect(env.ANTHROPIC_API_KEY).toBe('fixture-key');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('herdrServerEnv removes the git guard entries and leaves its input unchanged (PAN-6557)', () => {
+    const base: NodeJS.ProcessEnv = {
+      PATH: '/usr/bin',
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: 'user.name',
+      GIT_CONFIG_VALUE_0: 'op',
+      OVERDECK_DESKTOP_BROWSER_EVENTS_FD: '3',
+      OVERDECK_DESKTOP_BROWSER_COMMANDS_FD: '4',
+    };
+    applyGitRepoExecGuard(base);
+    const before = { ...base };
+    expect(Object.values(base)).toContain('core.hooksPath');
+    expect(herdrServerEnv(base)).toEqual({
+      PATH: '/usr/bin',
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: 'user.name',
+      GIT_CONFIG_VALUE_0: 'op',
+    });
+    expect(base).toEqual(before);
   });
 
   it.skipIf(process.platform === 'win32')(

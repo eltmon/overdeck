@@ -80,6 +80,7 @@ export function stripProjectTtsEndpoint(config: YamlConfig | null): YamlConfig |
  * PAN-4947 D-2: the same holds for `mcp.public` (public MCP through Tailscale Funnel).
  * PAN-5108 D13: and for `harnesses` (harness CLI auto-update is machine-wide).
  * PAN-5452: and for computer_use (desktop control is the operator's call), PAN-6037: and browser.
+ * PAN-6147: and for integrations (whether a Linear user can start agents here is the operator's call).
  * PAN-6231: and for the keys that choose the program a launch runs or its permission mode:
  * `kimiCode.binaryPath`, `acp.kimi.binaryPath`, `ui.open_in_editor_command`,
  * `models.providers.<provider>.harness` and `claude`/`codex`/`acp` `permissionMode`.
@@ -87,7 +88,7 @@ export function stripProjectTtsEndpoint(config: YamlConfig | null): YamlConfig |
 export function stripProjectSecurity(config: YamlConfig | null): YamlConfig | null {
   if (!config) return config;
   // PAN-5108: harness CLI auto-update is machine-wide; a project file never sets it.
-  const { security: _security, harnesses: _harnesses, computer_use: _computerUse, browser: _browser, ...stripped } = config;
+  const { security: _security, harnesses: _harnesses, computer_use: _computerUse, browser: _browser, integrations: _integrations, ...stripped } = config;
   // PAN-5754 D-2: agent isolation is the operator's switch; an agent can commit a .pan.yaml.
   // PAN-6231: the launched program and its permission mode are the operator's choice too.
   const rest = stripLaunchKeys(stripAgentIsolation(stripped));
@@ -234,10 +235,28 @@ async function pathExistsFromDisk(filePath: string): Promise<boolean> {
 interface ConfigCache {
   globalMtime: number;
   projectMtime: number;
+  /** The cwd the mtimes were last checked from (the project file is found from it). */
+  cwd: string;
+  /** When the mtimes were last checked (epoch ms). */
+  checkedAt: number;
   result: ConfigLoadResult;
 }
 
 let configCache: ConfigCache | null = null;
+
+/**
+ * PAN-6441 FR-6: `loadConfigSync` runs on every `tmuxExecAsync`, and checking
+ * the mtimes walks parent directories for `.git` and stats two files. Within
+ * this window after a check, from the same cwd, the cached result is served
+ * without re-checking. `clearConfigCache()` still invalidates at once. Off
+ * under Vitest, where suites rewrite config.yaml between reads.
+ */
+let configStatCooldownMs = process.env.VITEST ? 0 : 1_000;
+
+/** @internal Test seam to exercise the mtime-stat cooldown deterministically under vitest. */
+export function __setConfigStatCooldownMsForTests(ms: number): void {
+  configStatCooldownMs = ms;
+}
 
 /**
  * Explicitly clear the in-memory config cache.
@@ -391,6 +410,8 @@ export async function loadConfigNoMigration(): Promise<ConfigLoadResult> {
   configCache = {
     globalMtime: freshMtimes.global,
     projectMtime: freshMtimes.project,
+    cwd: process.cwd(),
+    checkedAt: Date.now(),
     result,
   };
   return result;
@@ -413,15 +434,29 @@ export async function loadGlobalConfigNoMigration(): Promise<ConfigLoadResult> {
  * Never writes config.yaml.
  *
  * Results are cached in memory and invalidated when the underlying config
- * files change (checked via mtime).
+ * files change (checked via mtime, at most once a second per cwd outside
+ * tests; `clearConfigCache()` invalidates at once).
  */
 export function loadConfigSync(): ConfigLoadResult {
+  const cwd = process.cwd();
+  const now = Date.now();
+  if (
+    configCache &&
+    configCache.cwd === cwd &&
+    configStatCooldownMs > 0 &&
+    now - configCache.checkedAt < configStatCooldownMs
+  ) {
+    return configCache.result;
+  }
+
   const mtimes = getConfigMtimes();
   if (
     configCache &&
     configCache.globalMtime === mtimes.global &&
     configCache.projectMtime === mtimes.project
   ) {
+    configCache.cwd = cwd;
+    configCache.checkedAt = now;
     return configCache.result;
   }
 
@@ -439,6 +474,8 @@ export function loadConfigSync(): ConfigLoadResult {
   configCache = {
     globalMtime: freshMtimes.global,
     projectMtime: freshMtimes.project,
+    cwd,
+    checkedAt: now,
     result,
   };
 

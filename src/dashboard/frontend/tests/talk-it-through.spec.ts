@@ -1,6 +1,12 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 import { test, expect } from '@playwright/test';
+import { fetchForRoute } from './fixtures/route-teardown.js';
 
 const BASE = process.env.OVERDECK_DASHBOARD_URL ?? 'http://127.0.0.1:3011';
+
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
 
 // PAN-3834: exercise the real long model label and badges. No agent is launched.
 // PAN-4280 / PAN-6032: the composer is HomeComposer's prompt editor; typing
@@ -16,8 +22,9 @@ for (const width of [1280, 785, 390, 320]) {
       localStorage.removeItem('pan-settings-cache');
     });
     await page.route('**/api/settings', async (route) => {
-      const response = await route.fetch();
-      const settings = await response.json();
+      const fetched = await fetchForRoute(route, (response) => response.json());
+      if (!fetched) return;
+      const { response, body: settings } = fetched;
       settings.models.default_conversation_model = 'gpt-6-astra';
       settings.models.provider_harnesses = { ...settings.models.provider_harnesses, openai: 'codex' };
       settings.experimental = { ...settings.experimental, showHarnessModelPermutations: false };

@@ -1,0 +1,191 @@
+/**
+ * The allowlist editor of one Linear install (PAN-6528 WI-8, FR-4, FR-6).
+ *
+ * The installer is always allowed and has no Remove button. **Add people** opens a member picker
+ * only on the install's target machine: the Linear member list needs the install's access token,
+ * which overdeck.ai gives only to that machine (D-6). Elsewhere it says where to go instead. Every
+ * edit is one allowlist request; its answer is the account's installs, handed to `onInstalls`.
+ * Linear names are third-party text and render as React text only.
+ */
+import { useRef, useState, type KeyboardEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import type { IntegrationUser } from '@overdeck/contracts';
+
+import { apiError, isOk } from './anywhereApi';
+import { fetchMembers, setAllowlist, type IntegrationInstallRow, type IntegrationMember, type IntegrationMembersResponse } from './integrationsApi';
+
+/** `INTEGRATION_ALLOWLIST_MAX` in `@overdeck/contracts`. */
+const ALLOWLIST_MAX = 200;
+const MATCHES_SHOWN = 50;
+
+const buttonClass = 'shrink-0 rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:bg-muted/40 transition-colors disabled:opacity-50';
+const removeButtonClass = 'shrink-0 rounded-md border border-border px-2 py-0.5 text-xs text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50';
+
+export function membersQueryKey(provider: string, workspaceId: string) {
+  return ['anywhere-integration-members', provider, workspaceId] as const;
+}
+
+async function loadMembers(provider: string, workspaceId: string): Promise<IntegrationMembersResponse> {
+  const result = await fetchMembers(provider, workspaceId);
+  if (isOk(result)) return result.body;
+  const message = apiError(result);
+  toast.error(message);
+  throw new Error(message);
+}
+
+function matches(member: IntegrationMember, filter: string): boolean {
+  const needle = filter.trim().toLowerCase();
+  if (needle === '') return true;
+  return member.name.toLowerCase().includes(needle) || member.displayName.toLowerCase().includes(needle);
+}
+
+interface PickerProps {
+  readonly install: IntegrationInstallRow;
+  readonly allowed: ReadonlySet<string>;
+  readonly busy: boolean;
+  onAllow(user: IntegrationUser): void;
+  onClose(): void;
+}
+
+function MemberPicker({ install, allowed, busy, onAllow, onClose }: PickerProps) {
+  const [filter, setFilter] = useState('');
+  const { data, error, isLoading } = useQuery({
+    queryKey: membersQueryKey(install.provider, install.workspaceId),
+    queryFn: () => loadMembers(install.provider, install.workspaceId),
+    staleTime: 60_000,
+  });
+  const shown = (data?.members ?? []).filter((member) => matches(member, filter)).slice(0, MATCHES_SHOWN);
+  const inputId = `integration-members-filter-${install.workspaceId}`;
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    onClose();
+  };
+
+  return (
+    <div data-testid="integration-member-picker" onKeyDown={handleKeyDown} className="mt-2 rounded-md border border-border p-2">
+      <label htmlFor={inputId} className="block text-xs text-muted-foreground mb-1">
+        Filter members
+      </label>
+      <input
+        id={inputId}
+        type="text"
+        value={filter}
+        onChange={(event) => setFilter(event.target.value)}
+        autoFocus
+        className="w-full rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground"
+      />
+      {isLoading ? (
+        <p className="text-xs text-muted-foreground pt-2">Loading members…</p>
+      ) : error ? (
+        <p className="text-xs text-destructive pt-2 break-words">Could not load members: {(error as Error).message}</p>
+      ) : (
+        <>
+          {data?.truncated ? <p className="text-xs text-muted-foreground pt-2">Showing the first 1000 members</p> : null}
+          {shown.length === 0 ? (
+            <p className="text-xs text-muted-foreground pt-2">No member matches.</p>
+          ) : (
+            <ul className="pt-1">
+              {shown.map((member) => {
+                const isAllowed = allowed.has(member.id);
+                return (
+                  <li key={member.id} className="flex items-center justify-between gap-2 py-1">
+                    <span className="min-w-0 flex-1 break-words text-xs text-foreground">
+                      {member.name}
+                      {member.displayName && member.displayName !== member.name ? (
+                        <span className="text-muted-foreground"> ({member.displayName})</span>
+                      ) : null}
+                    </span>
+                    {isAllowed ? (
+                      <button type="button" disabled className={buttonClass}>
+                        Allowed
+                      </button>
+                    ) : (
+                      <button type="button" disabled={busy} onClick={() => onAllow({ id: member.id, name: member.name })} className={buttonClass}>
+                        Allow {member.name}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export interface IntegrationAllowlistProps {
+  readonly install: IntegrationInstallRow;
+  onInstalls(installs: readonly IntegrationInstallRow[]): void;
+}
+
+/** Who may delegate to Overdeck in one Linear workspace: the installer plus the allowlist. */
+export function IntegrationAllowlist({ install, onInstalls }: IntegrationAllowlistProps) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const allowed = new Set([install.installer.id, ...install.allowlist.map((user) => user.id)]);
+
+  const edit = async (change: { add: readonly IntegrationUser[]; remove: readonly string[] }) => {
+    setBusy(true);
+    try {
+      const result = await setAllowlist(install.provider, install.workspaceId, change);
+      if (isOk(result)) onInstalls(result.body.installs);
+      else toast.error(apiError(result));
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+    setBusy(false);
+  };
+
+  const close = () => {
+    setOpen(false);
+    addButton.current?.focus();
+  };
+
+  const where = install.target.label ?? 'the machine this installation sends events to';
+
+  return (
+    <div data-testid="integration-allowlist" className="mt-2">
+      <ul className="space-y-0.5">
+        <li className="text-xs text-foreground break-words">{install.installer.name} (installer, always allowed)</li>
+        {install.allowlist.map((user) => (
+          <li key={user.id} className="flex items-center justify-between gap-2">
+            <span className="min-w-0 flex-1 break-words text-xs text-foreground">{user.name}</span>
+            <button
+              type="button"
+              aria-label={`Remove ${user.name}`}
+              disabled={busy}
+              onClick={() => void edit({ add: [], remove: [user.id] })}
+              className={removeButtonClass}
+            >
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <span className="text-xs text-muted-foreground">
+          {install.allowlist.length} of {ALLOWLIST_MAX} people besides the installer
+        </span>
+        <button ref={addButton} type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={buttonClass}>
+          Add people
+        </button>
+      </div>
+      {open ? (
+        install.target.thisMachine ? (
+          <MemberPicker install={install} allowed={allowed} busy={busy} onAllow={(user) => void edit({ add: [user], remove: [] })} onClose={close} />
+        ) : (
+          <p data-testid="integration-members-elsewhere" className="text-xs text-muted-foreground pt-2 break-words">
+            Only {where} can read the Linear member list. Open Settings there to add people.
+          </p>
+        )
+      ) : null}
+    </div>
+  );
+}

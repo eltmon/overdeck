@@ -112,13 +112,21 @@ import { fleetProjectsRouteLayer } from './routes/fleet-projects.js'
 import { machinesProjectsRouteLayer } from './routes/machines-projects.js'
 import { fleetAwarenessRouteLayer } from './routes/fleet-awareness.js'
 import { needsYouRouteLayer } from './routes/needs-you.js'
+import { factoryResultsRouteLayer } from './routes/factory-results.js'
+import { deliveryMetricsRouteLayer } from './routes/delivery-metrics.js'
+import { factorySignalsRouteLayer } from './routes/factory-signals.js'
 import { costsDigestRouteLayer } from './routes/costs-digest.js'
 import { displayCurrencyRouteLayer } from './routes/display-currency.js'
 import { fleetUsageRouteLayer } from './routes/fleet-usage.js'
 import { settingsResolvedRouteLayer } from './routes/settings-resolved.js'
 import { fleetSettingsRouteLayer } from './routes/fleet-settings.js'
 import { directoryRouteLayer } from './routes/directory.js'
+import { anywhereIntegrationsRouteLayer } from './routes/anywhere-integrations.js'
 import { accountRouteLayer } from './routes/account.js'
+import { projectTeamRouteLayer } from './routes/project-team.js'
+import { teamMemberRouteLayer } from './routes/team-member.js'
+import { teamQueueRouteLayer } from './routes/team-queue.js'
+import { teamSocialRouteLayer } from './routes/team-social.js'
 import { directoryApprovalRouteLayer } from './routes/directory-approval.js'
 import { pushRouteLayer } from './routes/push.js'
 import { tailscaleRouteLayer } from './routes/tailscale.js'
@@ -208,6 +216,7 @@ import { githubIdentitiesRouteLayer } from './routes/github-identities.js';
 import { diskAlertRouteLayer } from './routes/disk-alert.js';
 import { backendRestartRecoveryRouteLayer } from './routes/backend-restart-recovery.js';
 import { usageLimitHoldRouteLayer } from './routes/usage-limit-hold.js';
+import { budgetsRouteLayer } from './routes/budgets.js';
 import { notificationsRouteLayer } from './routes/notifications.js';
 import { shutdownRouteLayer } from './routes/shutdown.js';
 import { harnessAutoUpdateRouteLayer } from './routes/harness-auto-update.js';
@@ -222,6 +231,7 @@ import { hooksRouteLayer } from './routes/hooks.js';
 import { diffsRouteLayer } from './routes/diffs.js';
 import { diffCompareRouteLayer } from './routes/diff-compare.js';
 import { codexAuthRouteLayer } from './routes/codex-auth.js';
+import { antigravityAuthRouteLayer } from './routes/antigravity-auth.js';
 import { claudeCodeRouteLayer } from './routes/claude-code.js';
 import { linearMcpAuthRouteLayer } from './routes/linear-mcp-auth.js';
 import { terminalsRouteLayer } from './routes/terminals.js';
@@ -590,6 +600,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   diskAlertRouteLayer,
   backendRestartRecoveryRouteLayer,
   usageLimitHoldRouteLayer,
+  budgetsRouteLayer, // PAN-6517: budget holds, root credential only
   notificationsRouteLayer,
   shutdownRouteLayer,
   harnessAutoUpdateRouteLayer,
@@ -604,6 +615,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   diffsRouteLayer,
   diffCompareRouteLayer,
   codexAuthRouteLayer,
+  antigravityAuthRouteLayer,
   claudeCodeRouteLayer,
   linearMcpAuthRouteLayer,
   terminalsRouteLayer,
@@ -642,13 +654,21 @@ export const makeRoutesLayer = Layer.mergeAll(
   machinesProjectsRouteLayer,
   fleetAwarenessRouteLayer,
   needsYouRouteLayer,
+  factoryResultsRouteLayer,
+  deliveryMetricsRouteLayer,
+  factorySignalsRouteLayer,
   costsDigestRouteLayer,
   displayCurrencyRouteLayer,
   fleetUsageRouteLayer,
   settingsResolvedRouteLayer,
   fleetSettingsRouteLayer,
   directoryRouteLayer,
+  anywhereIntegrationsRouteLayer,
   accountRouteLayer,
+  projectTeamRouteLayer,
+  teamMemberRouteLayer,
+  teamQueueRouteLayer,
+  teamSocialRouteLayer,
   directoryApprovalRouteLayer,
   pushRouteLayer,
   tailscaleRouteLayer,

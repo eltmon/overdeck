@@ -1,0 +1,17 @@
+plan-digest: 5e8a9440cc883ace8b0e9c3ece88444d68a72945b7cb35d0dc614dd6419591e1
+
+## blocks-the-design: settled git facts can stay wrong forever
+
+The proposed `laneGitFingerprint` records `HEAD`, branch, `.git/index` mtime and only the checkout root mtime (PRD lines 220–241); `reusable` then permits unlimited reuse for a settled read (lines 263–265). A tracked file edited inside an existing subdirectory changes none of those fields. I reproduced this in a temporary Git repository: `root_mtime_unchanged=True`, `index_mtime_unchanged=True`, while `git_status_dirty=True`. The same gap makes `doneReportVouches` (lines 268–289) return `dirty: false` after a post-report subdirectory edit: the repro also yielded `report_postdates_fingerprint=True`. The existing `readHeadFs` only resolves refs (`src/lib/git/git-dir-fs.ts:93–105`); it cannot detect worktree edits. Remove the cold done-report shortcut and cap settled-cache reuse (for example at the same 60 seconds as live reads), or add a reliable change signal that covers nested files. Test a nested tracked-file edit after both a settled read and a builder done report.
+
+## blocks-the-design: archived report cache freezes later reports
+
+The cache key is only `name + archivedAt` and the proposed test explicitly expects an archived lane to keep showing report sequence 1 after sequence 2 is written (PRD lines 448–472). Archive only sets `archived_at` (`src/lib/overdeck/conversations.ts:902–905`); `reportLane` checks lane identity but never rejects an archived row (`src/lib/lanes/report.ts:109–139`), and `writeWorkerReport` can append a new sequence (`src/lib/agents/worker/report.ts:125–148`). Thus `GET /api/lanes` can show an obsolete report indefinitely, including its status and verdict. Validate the cache against the report directory's mtime or latest sequence, and change the test to expect sequence 2 after the new report.
+
+## blocks-the-design: self report invalidation misses completion
+
+The proposed handler invalidates only when its first `jobs.wait` returns `status: 'done'` (PRD lines 563–570). That wait stops after 50 seconds or on request cancellation (`src/dashboard/server/services/self-jobs.ts:295–319`); a later successful `lane-report` job finishes without this handler running again, and `GET /api/self/jobs/:id/wait` only returns the result (`src/dashboard/server/routes/self-jobs.ts:55–68`). Also, `SelfJobs` sets `status: 'done'` for nonzero exit codes (`src/dashboard/server/services/self-jobs.ts:259–265`), so the proposed code invalidates failed reports and causes unnecessary lane rebuilds. Attach invalidation to successful completion of the `lane-report` job, regardless of which wait observes it, and test a job that completes after the first wait times out plus a failed job.
+
+## sharpens-framing: activity freshness exceeds twenty seconds
+
+The proposed `allowStale: true` call in `buildLaneViews` (PRD line 442) may return a conversation snapshot up to 60 seconds old while its enrichment refreshes (`src/lib/overdeck/conversation-list.ts:86–115`). A new lane-view build can therefore settle with old local activity, then remain fresh for another 20 seconds under the proposed memo (PRD lines 403–418). The PRD's Decision 5 and the proposed Anywhere documentation say activity shows within the 20-second fresh window; that bound does not follow for local activity. State the actual bound, or ensure an activity-sensitive view build waits for current enrichment. Add a test where the enriched snapshot is stale when a lane view rebuild starts.

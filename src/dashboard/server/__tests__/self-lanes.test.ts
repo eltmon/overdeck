@@ -16,7 +16,7 @@ import type { SelfCallerDeps } from '../self-caller.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
 import type { FleetCaller } from '../routes/fleet-work.js';
 import { handleSelfLaneReport, handleSelfLaneStart, handleSelfLaneWait, NOT_A_CONVERSATION, NOT_A_LANE } from '../routes/self-lanes.js';
-import { createSelfJobs, type SelfJobRunInput, type SelfJobRunResult } from '../services/self-jobs.js';
+import { createSelfJobs, type SelfJobRunInput, type SelfJobRunResult, type SelfJobs, type SelfJobState } from '../services/self-jobs.js';
 
 const AGENT_TOKEN: DashboardCredential = { kind: 'token', tokenId: 't', scopes: ['operate'], agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' };
 const CONVERSATION_TOKEN: DashboardCredential = { kind: 'token', tokenId: 't', scopes: ['operate'], agentId: 'abc', agentKind: 'conversation', role: 'conversation' };
@@ -177,6 +177,56 @@ describe('POST /api/self/lanes/report (PAN-4938 D-12)', () => {
     expect((await handleSelfLaneReport(CONVERSATION_TOKEN, { report: 'r', status: 'finished' }, undefined, deps)).status).toBe(400);
     expect((await handleSelfLaneReport(CONVERSATION_TOKEN, { report: '' }, undefined, deps)).status).toBe(400);
     expect(calls).toEqual([]);
+  });
+
+  describe('lane view invalidation (PAN-6481 FR-6)', () => {
+    /** A job store whose wait answers from a script, repeating the last answer once the script runs out. */
+    function scriptedJobs(answers: ReadonlyArray<Pick<SelfJobState, 'status' | 'exitCode'>>) {
+      let index = 0;
+      const wait = vi.fn(async (): Promise<SelfJobState> => {
+        const answer = answers[Math.min(index++, answers.length - 1)]!;
+        return {
+          jobId: 'job-1', verb: 'lane-report', startedAt: '2026-12-12T00:00:00.000Z', endedAt: null,
+          signal: null, timedOut: false, stdout: '', stderr: '', error: null, ...answer,
+        };
+      });
+      const jobs = { start: () => ({ ok: true, jobId: 'job-1' }), wait } as unknown as SelfJobs;
+      return { jobs, wait };
+    }
+
+    it('invalidates once when the job succeeds after the request answered running (ac1)', async () => {
+      const { jobs, wait } = scriptedJobs([
+        { status: 'running', exitCode: null },
+        { status: 'running', exitCode: null },
+        { status: 'done', exitCode: 0 },
+      ]);
+      const invalidateViews = vi.fn();
+      const result = await handleSelfLaneReport(CONVERSATION_TOKEN, { report: 'r' }, undefined, { caller: callerDeps, jobs, laneOf, invalidateViews });
+
+      expect(result).toMatchObject({ status: 200, body: { status: 'running' } });
+      await vi.waitFor(() => expect(invalidateViews).toHaveBeenCalledTimes(1));
+      expect(wait).toHaveBeenCalledTimes(3);
+    });
+
+    it('never invalidates when the job fails (ac2)', async () => {
+      const { jobs, wait } = scriptedJobs([{ status: 'done', exitCode: 1 }]);
+      const invalidateViews = vi.fn();
+      const result = await handleSelfLaneReport(CONVERSATION_TOKEN, { report: 'r' }, undefined, { caller: callerDeps, jobs, laneOf, invalidateViews });
+
+      expect(result).toMatchObject({ status: 200, body: { status: 'done', exitCode: 1 } });
+      expect(wait).toHaveBeenCalledTimes(2);
+      await Promise.resolve();
+      expect(invalidateViews).not.toHaveBeenCalled();
+    });
+
+    it('invalidates once when the job is done at once (ac3)', async () => {
+      const { jobs } = scriptedJobs([{ status: 'done', exitCode: 0 }]);
+      const invalidateViews = vi.fn();
+      const result = await handleSelfLaneReport(CONVERSATION_TOKEN, { report: 'r' }, undefined, { caller: callerDeps, jobs, laneOf, invalidateViews });
+
+      expect(result).toMatchObject({ status: 200, body: { status: 'done', exitCode: 0 } });
+      await vi.waitFor(() => expect(invalidateViews).toHaveBeenCalledTimes(1));
+    });
   });
 });
 

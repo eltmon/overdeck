@@ -1,0 +1,13 @@
+plan-digest: df0d1d46d9f0b4f498b5ed615612609316ed08bdb4712745f3e30c46b828f060
+
+## blocks-the-design: stale CPU clock survives a head handoff
+
+The proposed WI-5 clears only `memoryBlockedSince` when `queueBlock` blocks an effective head; it never clears `cpuBlockedSince`. In the current code, `markCpuBlocked` retains an existing ticket clock (`src/lib/cloister/quality-gate-admission.ts`, lines 669–677), and the bypass uses `Math.min(ownSince, queueSince ?? Infinity)` (lines 871–874). The planned branches allow this sequence: a hopeless memory head A lets B become effective head and record CPU pressure at t=1; A later fits, so B loses that role; A admits on a low CPU sample and clears the queue marker (line 952); after A releases, pressure returns at t=10,000. B becomes position 0 with its old `cpuBlockedSince=1` and immediately satisfies the 1,000 ms CPU bypass even though the new pressure episode just began. WI-5's new test covers an effective head that *admits* and clears the marker; it does not cover a head that loses its role while waiting. Clear B's ticket CPU clock when it loses head status, while preserving the queue marker for a continuous episode, and add this handoff sequence as a fake-timer test.
+
+## blocks-the-design: full slots skip the memory clock reset
+
+FR-7 says a waiter that ceases to be effective head clears `memoryBlockedSince` on that poll. WI-5 inserts that reset only after `queueBlock`, but `src/lib/cloister/quality-gate-admission.ts`, lines 830–837, continues before memory sampling or queue judgement whenever all slots are held. An effective head B can acquire a memory clock, then lose head status when A becomes fit while other gates occupy all slots. If A takes the next free slot and removes its ticket before B polls with a free slot, B becomes position 0 without ever clearing its old clock; the planned run-alone check (current lines 853–858) can then admit B as soon as slots empty, without a fresh bypass interval. Ensure a formerly effective waiter resets its memory clock when it loses the role even across the full-slots path, and test A's recovery and admission while slots are full.
+
+## sharpens-framing: container drain description contradicts the rule
+
+FR-3 and WI-3 explicitly count zero drainable bytes for `fullReservation` owners (`.pan/drafts/PAN-6448.md`, line 102 and lines 235–250). WI-4's required module-header replacement instead says to add back "their tree RSS, or footprint for container gates" (same PRD, line 330). The latter would reintroduce the false projection this round intends to remove. Change that one header sentence to say container gates and unreadable trees contribute zero drainable bytes.

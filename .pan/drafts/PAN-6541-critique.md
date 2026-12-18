@@ -1,0 +1,7 @@
+plan-digest: 5951b796e41c3ffc279c155eb8eea225733b53137138160dd03410e9c7adf60c
+
+## blocks-the-design: Global median can admit a gate below the hard reserve
+
+FR-2 and WI-1 change `readGateFootprintEstimate` for every key, including `gate:`, `chain:`, `tsc:` and `vitest:...:suite`; only the Vitest named-file keys get the proposed heavy/light split. The gate key is just `gate:${name}:${gate.command}` in `src/lib/cloister/validation.ts:464-472`, so one key can retain peaks of 1, 1 and 9 GiB. WI-1's upper median estimates that gate at 1 GiB. With 64 GiB RAM, the existing defaults are soft 9.6 GiB and hard 5.12 GiB (`src/lib/config-yaml/governor-reserves.ts:21-34`). At 12 GiB MemAvailable, the admission check accepts the 1 GiB estimate (`src/lib/cloister/quality-gate-memory.ts:145-149`), while a 9 GiB run would leave only 3 GiB, below the hard reserve. The pre-start recheck still uses the same estimate (`src/lib/cloister/quality-gate-admission.ts:914-935`), and an owner reserves only its estimated footprint (`src/lib/cloister/quality-gate-memory.ts:170-182`). A later poll cannot undo that admission. The PRD's statement that the soft reserve absorbs the under-estimate is false for this valid history.
+
+Smallest change: keep the max estimate for keys without a heavy/light split, or retain max globally and use the new `named`/`heavy` keys to fix the reported cross-class contamination. Add an admission test with the 1, 1, 9 GiB history and the memory values above before adopting any median rule for a shared key.

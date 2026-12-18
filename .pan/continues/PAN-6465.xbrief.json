@@ -1,0 +1,115 @@
+{
+  "version": "1",
+  "issueId": "PAN-6465",
+  "created": "2026-12-12T14:57:09.130Z",
+  "updated": "2026-12-12T15:15:05.445Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "stop-intent-module": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6465",
+      "claimedAt": "2026-12-12T14:57:09.130Z",
+      "doneAt": "2026-12-12T15:01:11.697Z"
+    },
+    "stop-intent-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:01:11.697Z"
+    },
+    "stop-intent-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:01:11.697Z"
+    },
+    "stop-intent-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:01:11.697Z"
+    },
+    "stop-intent-module.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:01:11.697Z"
+    },
+    "stop-door-writes-intent": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6465",
+      "claimedAt": "2026-12-12T15:01:24.971Z",
+      "doneAt": "2026-12-12T15:04:39.998Z"
+    },
+    "stop-door-writes-intent.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:04:39.998Z"
+    },
+    "stop-door-writes-intent.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:04:39.998Z"
+    },
+    "stop-door-writes-intent.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:04:39.998Z"
+    },
+    "stamp-records-cause": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6465",
+      "claimedAt": "2026-12-12T15:04:43.170Z",
+      "doneAt": "2026-12-12T15:09:17.518Z"
+    },
+    "stamp-records-cause.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:09:17.518Z"
+    },
+    "stamp-records-cause.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:09:17.518Z"
+    },
+    "stamp-records-cause.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:09:17.518Z"
+    },
+    "stamp-records-cause.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:09:17.518Z"
+    },
+    "classify-signal-cause": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6465",
+      "claimedAt": "2026-12-12T15:09:21.280Z",
+      "doneAt": "2026-12-12T15:12:26.295Z"
+    },
+    "classify-signal-cause.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:12:26.295Z"
+    },
+    "classify-signal-cause.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:12:26.295Z"
+    },
+    "classify-signal-cause.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:12:26.295Z"
+    },
+    "classify-signal-cause.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:12:26.295Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6465",
+      "claimedAt": "2026-12-12T15:12:30.420Z",
+      "doneAt": "2026-12-12T15:15:05.444Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:15:05.444Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:15:05.444Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:15:05.444Z"
+    }
+  }
+}

@@ -25,7 +25,7 @@ export function usageSetup(over: Partial<PlanUsageSetup> = {}): PlanUsageSetup {
       row('copilot', 'Copilot', { launchedByOverdeck: false, defaultAccess: 'ask', access: 'ask' }),
       row('minimax', 'MiniMax', { localRead: false, credential: key('minimax', 'MiniMax API key') }),
       row('deepseek', 'DeepSeek', { launchedByOverdeck: false, defaultAccess: 'ask', access: 'ask', localRead: false, credential: key('deepseek', 'DeepSeek API key') }),
-      row('antigravity', 'Antigravity', { localRead: false, reads: null }),
+      row('antigravity', 'Antigravity', { reads: 'Runs agy login --status and agy usage' }),
       row('muse', 'Muse'),
     ],
     sources: [],

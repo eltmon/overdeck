@@ -30,7 +30,8 @@ The dashboard server uses **Effect.js** for HTTP routes and structured RPC, plus
 retained parse state by design, so a cap adds no protection against that bug. A cap set too
 low would turn a transient spike (a burst of large parses across the worker lanes) into an
 out-of-memory crash, and that crash takes down every conversation view and the pipeline UI
-at once. Revisit this if the steady-state heap passes 1 GiB.
+at once. Revisit this if the steady-state heap passes 1 GiB. Idle reaping (below), not a heap
+cap, bounds the memory of idle worker isolates (PAN-6437).
 
 **WebSocket endpoints:**
 - `/ws/rpc` — Effect RPC (PanRpcGroup): domain events, snapshots, replay. Uses typed Schema.
@@ -413,14 +414,17 @@ door that does not exist; a real record read door would be a separate change.
   `getConversationByName`). The `poll` lane runs the four polling aggregates —
   `getCostsByIssueSnapshot`, `getConversationSearchStats`, `getConversationLedgerCosts`,
   and `getAgentCostStats` — so their multi-second refreshes never queue behind, or ahead
-  of, an interactive lookup. The `long` lane handles bulk scans and reconciliation, and
+  of, an interactive lookup. `getConversationSearchStats` answers from the worker's cached
+  `embeddings.db` handle and reads the chunk count from the schema v4 `chunks_meta`
+  counter, which triggers on `chunks` keep exact, so it never scans `chunks` (PAN-6437;
+  the `COUNT(*)` took 1.5 s on a 564k-chunk index). The `long` lane handles bulk scans and reconciliation, and
   the `semantic` lane isolates embedding and semantic-search work. The `parse` lane runs
   `parseTranscriptSnapshot`. Transcript parsing is CPU-bound and can take seconds, so its
   own lane cannot block interactive reads or wait behind bulk sweeps. Rule: an aggregate
   or scan never shares a lane with a lookup that sits on an interactive path (PAN-4312 —
   before this, the polling aggregates shared `read` with `getConversationByName`, so a
   live conversation subscribe could wait behind a 13-second search-stats refresh).
-- Seven lanes, counting the two conversation-search lanes (PAN-5447). The
+- Eight lanes, counting the three conversation-search lanes (PAN-5447, PAN-6437). The
   `conversation-text` lane runs the palette's BM25 scan (`searchConversationBm25`) and
   its live-transcript filter (`filterLiveConversationSessions`). The same lane also runs
   the newest-first recency scan (`searchConversationBm25` with `order: 'recent'`), which
@@ -436,9 +440,26 @@ door that does not exist; a real record read door would be a separate change.
   keep a vector job that cannot be stopped from delaying the next query's BM25 scan.
   The `long` lane runs `upgradeConversationSearchIndex`, one bounded index-upgrade batch
   per job, driven by `services/conversation-search-upgrade.ts`.
-  Each worker keeps one `embeddings.db` read handle
+  Each worker keeps one `embeddings.db` handle
   (`src/lib/conversation-search/chunk-search-jobs.ts`).
-- Both conversation lanes are **serial lanes**: `runDashboardDbJob` posts one job at a
+- The `conversation-index` lane (PAN-6437) runs the conversation-search watcher's writes:
+  `indexConversationFile`, `pruneConversationSearchSessions` and
+  `removeConversationSearchFile`, through the worker's cached handle and one cached
+  embedding provider. The watcher discovers files on the main thread and posts one job per
+  file, so stopping it stops a sweep at the next file; unlink prunes run one at a time. The
+  main thread never opens `embeddings.db` or loads sqlite-vec for the watcher. An index job
+  waits on embedding API calls, so it has its own lane instead of delaying `long`. Each
+  embed batch (64 chunks) writes its chunks, vectors and cursor in one transaction.
+  Before a full reindex resets cursors, the reindex route calls
+  `stopConversationSearchWatcher({ drainIndexLane: true })`, which also waits
+  (`waitForDashboardDbLaneIdle`) for any index job the worker already accepted;
+  shutdown and settings restarts do not wait (PAN-6461). A file whose unlink
+  removal has not finished is not indexed until it does, so a removal never
+  deletes a recreated file's chunks. Each watcher sends its own
+  `providerGeneration` with every index job, and the worker keys its cached
+  embedding provider on it, so a restarted watcher never reuses a provider that
+  holds an old API key.
+- All three conversation lanes are **serial lanes**: `runDashboardDbJob` posts one job at a
   time to the lane's worker and keeps the rest in a main-thread FIFO. Callers pass an
   abort signal as the fourth parameter, `runDashboardDbJob(op, payload, onProgress,
   { signal })`. An abort removes a waiting job from the FIFO before the worker sees it
@@ -447,6 +468,30 @@ door that does not exist; a real record read door would be a separate change.
   discarded; the lane posts its next waiter only when the worker answers. The worker is
   never terminated to cancel a job: termination cannot stop a native SQLite call, and a
   replacement worker would reopen the multi-gigabyte DB and scan alongside the dying one.
+- `getConversationLedgerCosts` reads the trigger-maintained `cost_session_rollup`, one
+  pre-aggregated row per session, so the `poll` lane never scans `cost_events` (PAN-6436;
+  before this it averaged 3.1 s on a 2.1M-row ledger and stalled the other polling
+  aggregates behind it). `reclassifyUnknownCostEvents` runs on the `long` lane, writing
+  every update in one `BEGIN IMMEDIATE` transaction and taking no lock when no row is
+  `UNKNOWN`.
+- Connection settings (PAN-6436): `overdeck.db` and `cache.db` connections apply
+  `applyConnectionPragmas` (`src/lib/database/driver.ts`): WAL, `synchronous = NORMAL`,
+  `journal_size_limit` 64 MiB, `temp_store = MEMORY`, and a 64,000 KiB page cache on the
+  main thread or 16,000 KiB in worker lanes (read-only opens use 32,000 KiB and
+  `query_only`). The dashboard runs `EventStore.compact()` every 6 hours
+  (`startEventStoreCompaction`, dashboard only; CLI callers of `initEventStore()` start
+  no timer), which also prunes `git_operations` older than 30 days. `embeddings.db`
+  connections apply the same helper with a 16,000 KiB page cache and `mmap_size = 0`, so
+  the multi-gigabyte file never inflates RSS (PAN-6437).
+- Idle reap (PAN-6437): each lane counts the jobs posted to its current worker that the
+  worker has not answered yet, aborted jobs included. When the count is 0 with no serial
+  waiters for `IDLE_WORKER_TTL_MS` (300,000 ms), the main thread retires the worker and
+  posts `{ control: 'shutdown' }`; an idle worker closes its `embeddings.db` and
+  `overdeck.db` handles and exits with code 0, and a worker still alive after 2,000 ms is
+  terminated. The next job on the lane spawns a new worker. `exit`, `error` and `message`
+  events from a retired worker (reaped, or replaced after a semantic cancel or timeout)
+  never touch the lane's current worker or its jobs. The `poll` lane, polled every 60 s,
+  stays warm.
 - Worker implementations live in `src/dashboard/server/services/dashboard-db-worker.ts`.
   Add each new operation to both `dashboard-db-task.ts` and the worker dispatch table so
   the main thread and worker remain type-safe.
@@ -475,10 +520,21 @@ door that does not exist; a real record read door would be a separate change.
   `[db-jobs] slow: op=<operation> lane=<lane> waitMs=<n> runMs=<n> depth=<n>`.
   The line identifies whether queue delay or worker execution caused the slowdown.
 - `costReconcileSweep` walks and parses transcript files in the `long` lane. The main
-  thread records bounded 250-event progress batches through the canonical write doors and
-  acknowledges each batch before the worker continues its single-pass scan. This limits
-  transfer memory without repeated parsing while preserving EventBus publication and
-  durable skip-cache updates.
+  thread records progress batches of up to 250 events or 100 file verdicts (one worker
+  round trip per batch, not per file) and writes each batch's verdicts in one transaction
+  (`recordFileReconcileStates`) through the canonical write doors, acknowledging each
+  batch before the worker continues its single-pass scan. This limits transfer memory
+  without repeated parsing while preserving EventBus publication and durable skip-cache
+  updates. Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
+  (PAN-6442). Claude, pi and ACP transcripts are read from `byte_offset` when the same
+  inode grew and the stored hash of the 4 KiB before the cursor still matches, and from
+  byte 0 otherwise (a new inode, a shrink, or a rewrite in place). Codex, Prime Agent and
+  oh-my-pi files are re-parsed in full when changed, because their cost is computed from
+  the whole file. The startup sweep and one sweep an hour walk every agent directory; the
+  5-minute sweeps in between walk only agents seen live in the last 30 minutes and are
+  skipped when there are none (PAN-6484). The pi collector reads an agent's `state.json`
+  only when one of its transcripts changed, and never opens `appserver-events.jsonl` or
+  `acp-session.jsonl`.
 - Cost polling, conversation-list ledger totals, and search counters use shared worker
   snapshots on the `poll` lane. Concurrent refreshes coalesce. Cost snapshots refresh
   after 15 seconds; search counters refresh after 60 seconds and read `lastIndexedAt`
@@ -494,7 +550,9 @@ door that does not exist; a real record read door would be a separate change.
   invalidated when agent membership changes. Hourly burn remains twice the sum in the
   last 30 minutes, with the inclusive cutoff and rounding to cents preserved. SQLite's
   more accurate summation can correct a cent at a half-cent floating-point boundary.
-  Resource polling no longer materializes each agent's full ledger history.
+  Resource polling no longer materializes each agent's full ledger history. Lifetime
+  totals come from the trigger-maintained `cost_agent_rollup`; only the 30-minute window
+  reads `cost_events`, over `idx_cost_agent_id` (PAN-6484).
 - `subscribeConversationMessages` resolves the conversation row with a `read`-lane point
   lookup (`getConversationByName`), then resolves transcript paths on the main thread and
   shares worker parse results across subscribers. The Claude initial transcript snapshot
@@ -516,6 +574,40 @@ door that does not exist; a real record read door would be a separate change.
   message/tool rows and metadata. Every later snapshot (a file reset or a full-parse
   reorder) is windowed too, and explicit resets replace history after
   truncation/replacement; metadata snapshots clear removed plans or compact boundaries.
+  The Claude stream starts its file watcher right after the first event; the subagent list
+  (`{ kind: "subagents" }`) is computed in the background and may arrive after the first
+  deltas (PAN-6467). The handler logs `[ws-rpc] subscribeConversationMessages invoked
+  conversation=<name> agentId=<id|-> resume=<yes|no>` on every subscribe, before any lookup.
+  Each Claude stream logs `[conv-stream] open <name>[ agent=<id>] first=<resume|snapshot>
+  messages=<n> workLog=<n> initialParseMs=<ms>` once and `[conv-stream] close <name>[ agent=<id>]
+  deltas=<n> lifetimeMs=<ms>` when it ends, and warns `[conv-stream] <name>: first subagent
+  listing took <ms> ms; deltas were not blocked` when the first listing exceeds 5 s
+  (`SLOW_SUBAGENT_LISTING_MS`).
+  An open stream never depends on a single change signal (PAN-6558). The Claude stream
+  (`followConversationSession`) re-resolves its transcript on every write-door
+  session-changed notice and every `RECONCILE_INTERVAL_MS` (5 s), and switches with a reset
+  snapshot when the resolved file differs, so a rotation announced in another process, or
+  never announced, still reaches the view; a null or failed re-resolve keeps the current
+  stream. Its resolver reads the same file a reload reads: the cwd-computed
+  `sessionFilePath` when it exists, else the by-id search `findClaudeSessionFileById`
+  across project dirs. Once a full-parse stream has content it stats its transcript every
+  `FULL_PARSE_RECONCILE_MS` (5 s) and re-reads it when the stat signature changed or the
+  last parse failed, even when the directory watcher missed the event, failed to attach or
+  emitted `error`; it re-resolves the path every `FULL_PARSE_RERESOLVE_MS` (30 s) and
+  switches files when the transcript moved (a Codex thread on a new rollout). Parse jobs
+  coalesce only for the same stat signature: `sharedTranscriptParser` puts the signature in
+  the job payload, so a request made after an append never joins, or caches, a parse that
+  started before it. Log lines: each full-parse stream logs `[conv-stream] full-parse open
+  file=<path> first=<resume|snapshot> messages=<n> workLog=<n> initialParseMs=<ms>` once,
+  `[conv-stream] full-parse close file=<path> deltas=<n> reconciles=<n> lifetimeMs=<ms>` when
+  it ends, `[conv-stream] full-parse reconcile re-read <path>: the watcher reported no
+  change` the first time the reconcile re-reads, and `[conv-stream] full-parse switch <old>
+  -> <new>` on a path switch. A Claude stream that switches on the timer logs
+  `[conv-stream] <name>: transcript re-resolved to <path> without a session-change notice`.
+  The Claude watcher (`watchConversation`) warns `[conv-watch] fs.watch failed (<code>)` or
+  `[conv-watch] fs.watch ended` once when it falls back to 500 ms polling (never on a stop),
+  and `[conv-watch] reconcile found <n> unread bytes in <path>; fs.watch missed them` once
+  per watcher.
   Selection lives in `services/conversation/window.ts` and keeps full rows server-side.
   The Claude stream also emits `backgroundTasks` events for the main transcript's background
   Bash commands; see [docs/CONVERSATION-BACKGROUND-TASKS.md](CONVERSATION-BACKGROUND-TASKS.md).
@@ -539,12 +631,24 @@ door that does not exist; a real record read door would be a separate change.
       "omitted" marker) through `services/conversation/tool-result-bounds.ts`, for Codex,
       pi, prime-agent, ohmypi and kimi. ACP keeps its 500-character cap.
     - The reader cache and the main-thread snapshot cache (`shared-transcript-parser.ts`)
-      budget retained characters, not file bytes: 32 Mi characters in total, a 16 Mi hard
-      cap per entry (an entry over it is returned and then dropped), and 8 files. Each
-      budget applies per cache. There are four caches: the reader cache on the main
-      thread, the reader cache in the worker parse lane, the snapshot cache, and
-      `messagesCache` in `conversation-reads.ts`, which evicts by count (100 entries) and
-      has no character budget. There is no dashboard-wide limit.
+      budget retained characters, not file bytes: 32 Mi characters in total and a 16 Mi
+      hard cap per entry (an entry over it is returned and then dropped). The reader cache
+      keeps at most 32 files by default (`DEFAULT_INCREMENTAL_READER_MAX_FILES`, which the
+      `maxFiles` option overrides), and the snapshot cache (`MAX_SNAPSHOTS` in
+      `shared-transcript-parser.ts`) keeps 8. Each budget applies per cache. There are
+      four caches: the reader cache on the main thread, the reader cache in the worker
+      parse lane, the snapshot cache, and `messagesCache` in `conversation-reads.ts`,
+      which evicts by count (100 entries) and has no character budget. There is no
+      dashboard-wide limit.
+    - List enrichment's activity summary (`services/conversation/activity-summary.ts`,
+      PAN-6479) keeps a 512-entry LRU (`ACTIVITY_SUMMARY_CACHE_MAX`) of scalar facts
+      only — last message id, message count, raw working and tool state, mtimes — never
+      messages. Each call re-applies the 30 s tool, 180 s working and 300 s ACP stall
+      rules at the current time, so a cache hit never freezes a spinner. For Codex it
+      calls `parseCodexConversationActivity` (`services/codex-conversation-parser.ts`),
+      which reads the last 512 KiB of the rollout (the preceding 3.5 MiB too when that
+      window has no message, turn-end or tool record). Only when even that 4 MiB holds no
+      such record does it fall back to the chat-panel parser for that file.
     - Codex rows carry record-offset sequences: a row's `sequence` is the byte offset of
       the record that created it, and its id is `codex-user-@<offset>`,
       `codex-agent-@<offset>` (or the `call_id` for tool rows), so a record has the same id
@@ -650,7 +754,10 @@ door that does not exist; a real record read door would be a separate change.
     re-checks every minute and waits up to 15 minutes (PAN-5974). `scan()` reports
     progress at most once per 500 ms plus the final state: each report waits for a
     main-thread acknowledgement, and one per skipped transcript held a 20,000-file
-    rescan to about 200 s on a busy dashboard.
+    rescan to about 200 s on a busy dashboard. Every scan (boot, interval, Scan button,
+    `pan conv scan` over RPC) runs as one `discoverConversationFiles` job and then
+    1,000-file `scanConversations` jobs (`runChunkedConversationScan`, PAN-6484), so
+    other `long`-lane jobs run between chunks.
   - `/diffs` polls only while the conversation's session is alive (an ended conversation
     cannot gain new edits), runs one `git diff` pair per repo across every edited turn
     instead of one pair per turn, and caches its result for 30 seconds keyed by the
@@ -676,11 +783,15 @@ door that does not exist; a real record read door would be a separate change.
     edit records. It returns `files`
     and honors `?file=`. The conversation diff routes live in
     `routes/conversation-diffs.ts`.
-- Global issue updates use `issues.delta`: complete changed rows at their original
-  array positions plus the resulting length. Initial/reconnect snapshots retain all
-  rows and descriptions. Shared reducers preserve order, removal, and arbitrary tracker
-  fields without repeatedly transmitting unchanged descriptions. These projections use
-  in-memory publication and never enter the durable event log.
+- Global issue updates use `issues.delta`, keyed by issue identifier (`identifier`,
+  else `id`; PAN-6439): `upserts` carries complete changed or new rows, `removed`
+  carries the keys of rows that left, `order` carries the full key order only when
+  the order changed, and `unkeyed` carries rows with no usable key (or a duplicate
+  key) at their index. One updated issue moving to the top sends one row plus the
+  key list, not the whole list. Initial/reconnect snapshots retain all rows and
+  descriptions. The shared reducer (`applyIssueDelta`) keeps unchanged rows' object
+  identity, and rows compare with a structural `deepEqual`, never `JSON.stringify`.
+  These projections use in-memory publication and never enter the durable event log.
 
 **Conversation loading and delivery:**
 - A `/conv/<id>` deep link loads that conversation directly, independently of the
@@ -853,17 +964,21 @@ door that does not exist; a real record read door would be a separate change.
   idle-settled groups with a live member whose transcript activity is newer
   than `settled_at`.
 - `GET /api/conversations/:name/messages` and `/message-locator` resolve registered
-  rows first. A name that is a bare Claude session UUID with no row (a Cmd-K hit on an
-  indexed transcript Overdeck never registered) falls back to an exact `<uuid>.jsonl`
-  lookup under `~/.claude/projects/` and is served read-only (no composer). `agent-*`
-  names never trigger a scan: work agents use `/api/agents/:id/conversation`, and
-  subagent hits open their parent conversation with `?agentId=<bare id>` (PAN-3982).
+  rows first: a stored name, then (PAN-6469) a numeric id — the `rowid` shown in a
+  `/conv/<id>` dashboard link — when no row has that string as its name. A name that is
+  a bare Claude session UUID with no row (a Cmd-K hit on an indexed transcript Overdeck
+  never registered) falls back to an exact `<uuid>.jsonl` lookup under
+  `~/.claude/projects/` and is served read-only (no composer). `agent-*` names never
+  trigger a scan: work agents use `/api/agents/:id/conversation`, and subagent hits open
+  their parent conversation with `?agentId=<bare id>` (PAN-3982).
   - Windowing and paging (PAN-4558): with no paging params the messages read returns the
     newest window and a `window` field. `?before=<cursor>&limit=<n>` returns the rows
     strictly older than the cursor (`limit` defaults to 75 and clamps to [1, 200]; a
     malformed cursor is HTTP 400 `{ "error": "Invalid cursor" }`) and combines with
-    `agentId`. `?window=all` returns the full, unprojected body with no `window`
-    (transcript export). `GET /api/conversations/:name/tool-body/:toolUseId`
+    `agentId`. `?limit=<n>` with no `before` (PAN-6469) returns the newest `n` rows
+    (clamped to [1, 200]) with no pinned open tools instead of the default window.
+    `?window=all` returns the full, unprojected body with no `window` (transcript
+    export), and ignores `limit`. `GET /api/conversations/:name/tool-body/:toolUseId`
     (`?agentId=` for a subagent) returns `{ entry }`, the full work entry, or 404
     `{ "error": "Tool entry not found" }`.
   - `GET /api/agents/:id/conversation` stays full without params (TerminalPanel,
@@ -953,12 +1068,28 @@ door that does not exist; a real record read door would be a separate change.
   ensure-main guards, then presses Ctrl+X Ctrl+S; a refusal becomes a toast.
   Conversation rows carry `inputTarget` (`'main' | { subagent } | 'unknown'`), which
   drives the composer's "Typed messages are going to subagent" notice. An `accepted` bubble
-  that stays unmatched for `TURN_STALL_MS` (4 minutes) **while the conversation is not
-  streaming** moves to the outbox as "Not found in transcript", with **Resend** (a fresh
-  send identity — new `clientMessageId`, no inherited `createdAt`, no `retry` flag, since
-  the original send may still land) and **Copy** (writes the text to the clipboard); while
-  streaming, the same delay proves nothing, since a message queued behind a long tool
-  call is legitimately unrendered until consumed. Two or more quick sends that Claude
+  that stays unmatched for `TURN_STALL_MS` (4 minutes) moves to the outbox as "Not found in
+  transcript", with **Resend** (a fresh send identity — new `clientMessageId`, no inherited
+  `createdAt`, no `retry` flag, since the original send may still land) and **Copy** (writes
+  the text to the clipboard) — but only when **neither busy signal** is set and the
+  connection is live (PAN-6644). The busy signals are `streaming` (a message queued behind
+  a turn in progress is legitimately unrendered until consumed) and `hasRunningTool()`
+  (`useComposerEchoes.ts`): a tool call still running holds the transcript file unchanged, so
+  the server's 5 s `streaming` heuristic reads false mid-turn on a long call (minutes), and
+  the newest work-log entry having no result, started under `PENDING_TOOL_BUSY_MS` (30
+  minutes) ago, is read as busy too. The mark also needs `deriveConnectionPhase(...) ===
+  'live'` (`src/lib/connectionState.ts`): a display delay while the phone's connection to the
+  machine is down proves nothing either way, so the check defers to another `TURN_STALL_MS`
+  instead of marking not-found, and while disconnected an accepted bubble reads "Sent ·
+  connection lost, delivery unknown" with no **Send now** button. A reconnect (any non-live
+  phase transitioning to `live`) re-reads the transcript once and reconciles immediately,
+  rather than waiting for the next stall window, when the conversation has optimistic
+  bubbles or not-found/delivery-unknown outbox entries. Echo matching tolerates
+  `ECHO_CLOCK_SKEW_MS` (60 s) of clock disagreement between a record's timestamp and the
+  bubble's send time, instead of requiring the record to be no older than the send: the
+  phone's clock and the machine's transcript clock can disagree, and Claude Code also
+  back-dates a `queued_command` record to before the POST that created it arrives. Two or
+  more quick sends that Claude
   Code joins into one queued message are reconciled together: the single transcript
   record clears every contributing bubble at once, not just the first. Claude Code
   records a long composer paste as `<pasted_content id="N">…</pasted_content id="N">`
@@ -1094,7 +1225,9 @@ door that does not exist; a real record read door would be a separate change.
   file. It adopts a candidate only after a lineage check finds a shared entry uuid with
   the current file. It never adopts a /clear session, a session in another project dir,
   or a session another conversation owns (`src/lib/overdeck/conversation-fork-adoption.ts`).
-  `setConversationClaudeSessionId` is the one write door: it makes the id current
+  `setConversationClaudeSessionId` uses `BEGIN IMMEDIATE` to reserve the SQLite writer
+  before reading the current locator. This keeps a concurrent dashboard write from
+  invalidating the read during session rotation. It makes the id current
   without duplicating a locator row (the cost ledger sums every row) and notifies the
   live stream, so an open Conversation tab switches to the new transcript with a reset
   snapshot. Resume launches `--resume <current locator>`. Stop still matches the process
@@ -1135,7 +1268,7 @@ marker so the no-loss gate proves that no existing surface disappeared.
 
 **God View:** `/god-view` centers the Confluence production canvas from [PAN-3447](https://github.com/eltmon/overdeck/issues/3447); its deliberate style-guide exemption and live-data contract are documented in `docs/GOD-VIEW.md`.
 
-**Derived issue state on board routes (PAN-3925):** routes that derive many issues go through the server adapter's batch doors in `services/derived-issue-state.ts`: `loadIssueStatesForProject` for one project, and `loadIssueStatesForIssues` for ids from many projects (one batch per project, the projects in parallel). A batch costs the open plus the closed PR listing per repo (PAN-5042: measured open 0.75s, closed 2.1s on a busy repo — a combined `--state all` read with `statusCheckRollup` measured an HTTP 504 at ~11s instead), one `git for-each-ref` call (two on git older than 2.41), shared through a 5 s per-project branch map (`src/lib/overdeck/feature-branch-cache.ts`, PAN-6151), and no per-issue spawn. The server's single-issue door reads branch facts from the same map, so `getDerivedIssueState` costs no per-issue `git` on the server; only the CLI (`pan show`) still runs `readBranchWithGit`. The server batch doors read the PR listing stale-while-revalidate (`listRepoPullRequestsStaleOk`): once the 30s TTL passes, reads get the last combined listing immediately while a single refresh runs. A read waits for the forge only when no listing is younger than two minutes. Gates that act on readiness (merge scheduling, the ready set) keep the strict `listRepoPullRequests`, or `readOpenRepoPullRequests` when only open PRs matter. Route code must not call `getDerivedIssueState` in a loop.
+**Derived issue state on board routes (PAN-3925):** routes that derive many issues go through the server adapter's batch doors in `services/derived-issue-state.ts`: `loadIssueStatesForProject` for one project, and `loadIssueStatesForIssues` for ids from many projects (one batch per project, the projects in parallel). A batch costs the open plus the closed PR listing per repo (PAN-5042: measured open 0.75s, closed 2.1s on a busy repo — a combined `--state all` read with `statusCheckRollup` measured an HTTP 504 at ~11s instead), one `git for-each-ref` call (two on git older than 2.41), shared through a 5 s per-project branch map (`src/lib/overdeck/feature-branch-cache.ts`, PAN-6151), and no per-issue spawn. The server's single-issue door reads branch facts from the same map, so `getDerivedIssueState` costs no per-issue `git` on the server; only the CLI (`pan show`) still runs `readBranchWithGit`. The server batch doors read the PR listing stale-while-revalidate (`listRepoPullRequestsStaleOk`): once the 30s TTL passes, reads get the last combined listing immediately while a single refresh runs. A read waits for the forge only when no listing is younger than two minutes. Gates that act on readiness (merge scheduling, the ready set) keep the strict `listRepoPullRequests`, or `readOpenRepoPullRequests` when only open PRs matter. Route code must not call `getDerivedIssueState` in a loop. GitLab projects resolve a batch from one MR listing per member repo (`loadGitLabPrsForIssues`, PAN-6480), and the server batch doors read that listing stale-while-revalidate (`readRepoMergeRequestsStaleOk`, the same two-minute rule as GitHub). A batch reads panes, `.pan/parked.md`, `.pan/specs/` and `workspaces/` once, and skips the work-start and Deft pipeline reads where the derivation ignores them.
 
 **Session lifecycle rules:**
 - On WebSocket close, do NOT kill the PTY — the tmux session survives independently.
@@ -1148,14 +1281,18 @@ marker so the no-loss gate proves that no existing surface disappeared.
 
 The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` call re-renders its component whenever the selector's result is not `Object.is`-equal to the last one, after any store `set()`. Domain events arrive in 16 ms batches and a Claude Code agent produces at least two runtime events per tool call, so a selector that returns a new value on every call re-renders its component many times a second. The Command Deck route follows these rules.
 
-- **Select the field, not the slice.** A row, the `App` shell and `CommandDeck` never subscribe to `selectAgents` or `selectIssues`. They select one entry (`useIssueActions` selects its issue row and its active agent), a primitive (`App` selects `countRunningAgents(agentsById)`, a number; `useAgentSetInvalidation` selects the agent-id signature, a string), or a derived map kept stable by `useShallow` (`CommandDeck/agentIdsByIssueKey.ts`, the issue-title map in `usePendingInputDialogs`).
+- **Select the field, not the slice.** A row, the `App` shell and `CommandDeck` never subscribe to `selectAgents` or `selectIssues`. They select one entry (`useIssueActions` selects its issue row and its active agent), a primitive (`UpdateDialogHost` selects `countRunningAgents(agentsById)`, a number, and only while the update dialog is open; `useAgentSetInvalidation` selects the agent-id signature, a string), or a derived map kept stable by `useShallow` (`CommandDeck/agentIdsByIssueKey.ts`, the issue-title map in `usePendingInputDialogs`).
 - **A selector that builds an array or object keeps identity.** Use `memoizeArraySelector`, `deriveMemo`, a per-key cache like the one in `selectBackendPanes` (the last result per issue, returned while that issue's panes are the same objects in the same order), or `useShallow`. Never write `?? []` inline in a selector; use a module-level empty constant.
 - **Reducers change only the slice and entry an event is about.** Runtime events (`agent.activity_changed`, `agent.thinking_*`, `agent.message_received` and the rest) write `agentRuntimeById` only and leave `agentsById` untouched.
 - **Click handlers read the store at call time.** A component that needs a slice only to look something up when the operator clicks reads `useDashboardStore.getState()` inside the handler instead of subscribing.
 - **Streamed deltas reach only the open conversation.** A delta is a `setQueryData` on `['conversation-messages', name]`; it re-renders `ConversationPanel` and its timeline. `ComposerFooter` and `ConversationListItem` are memoized, so their props must stay identity-stable: `useStableComposerProps` gives the composer a send callback that reads the latest messages from a ref, and `useConversationMutations` returns one memoized object built from the mutations' stable `.mutate` functions. Archive- and stop-pending state are not per instance: the archive and stop mutations carry `mutationKey: ['conversation-archive']` and `mutationKey: ['conversation-stop']`, every hook instance reads the pending names from the MutationCache with `useMutationState`, and the returned object changes identity only when one of those lists changes (PAN-4584). Both mutations' `onSuccess` await the `['conversations']` invalidate promise before their side effects, so pending lasts until the refetch lands, not just until the POST resolves (PAN-4626).
 - **Live-store consumers of the shell live in `AppLiveStoreHost`.** The pending-input dialogs, desktop activity notifications and the "Rebuild stack for" workspace invalidation follow agent, issue and activity changes. They render in `App/AppLiveStoreHost.tsx`, a sibling of the routed tree, so those changes do not re-render `App` and everything below it.
 - **Aggregate chrome is the exception.** `AgentsMenu`, `StoppedAgentsBanner`, `SystemHealthPill`, `NeedsYouIndicator`, `LeftColumn` and `ConversationDock` show cross-issue totals, so they may re-render when any agent or issue entry changes.
-- **The 5 s health poll still re-renders `App`.** `App` reads `dataUpdatedAt` from the `backend-health` query, and several relative-time labels advance only because of that re-render. It stays until those labels move onto a shared clock (the PAN-4560 follow-up issue).
+- **Health and status polls live in leaf components (PAN-6445).** `App` only dispatches routes, once per page load, and returns `<DesktopApp />`, which the React Compiler compiles. The `backend-health`, `tracker-status` and `cliproxy-status` polls, both restart mutations and the dashboard-lifecycle read live in `App/AppHealthHosts.tsx` (`BackendHealthPoller`, `DegradedModeHost`, `MissingTrackerKeysBanner`, `CliproxyDownBanner`, `UpdateDialogHost`), so a poll result re-renders only its leaf and never `DesktopApp`. Relative-time labels (`AgentsMenu`, `StoppedAgentsBanner`, `HomePage`, `SessionFeedSidebar`) take `now` from `useSharedTick()` (5 s), so they advance without a shell re-render.
+- **Timeline rows keep their identity across streaming deltas (PAN-6445).** `deriveMessagesTimelineRows` reuses message, work and compact-boundary rows through `WeakMap` caches in `MessagesTimeline.logic.ts`, keyed on the immutable `ChatMessage`, the first `WorkLogEntry` of a group and the `CompactBoundary`, so `memo(TimelineRowRenderer)` bails out for every unchanged row. Only the trailing in-progress assistant row renders as streaming (`findStreamingAssistantRowId`: the newest assistant row after the last user message, while it has no `completedAt`), because the Claude parser leaves `completedAt` unset on every assistant message that stopped for a tool call. Edit from here still reads the conversation-wide flag, and only the `working` row receives `workingPhase`.
+- **`highlightCache` holds sanitized Shiki HTML and is read while streaming (PAN-6445).** `highlightCode` in `ChatMarkdown.tsx` reads the cache first, sanitizes once on a miss, and writes only when not streaming, since a partial block's code changes on every delta. `CodeBlock` renders the cached string with no second `DOMParser` pass.
+- **Chat content reads narrow contexts (PAN-6445).** `useTranscriptConversation()` reads a name-only context, so a pull-request link change does not re-render every `ChatMarkdown`. `StageDeckProvider` also provides an action-only value read by `useStageDeckActions()` (`TranscriptLink`, `MarkdownFileLink`, `MarkdownDocLink`); it changes only when an action or the deck key changes, because `revealPane`, `openBeside` and `openBrowserBeside` read the layout, active pane and panes from the stores at call time. `useStageDeck()` keeps the full value, `conversationBeside` included.
+- **`XTerminal` decodes each socket's PTY frames with one streaming `TextDecoder` (PAN-6445),** so a UTF-8 character split across frames stays intact, skips `setConnectionStatus` when the status is unchanged (a ref guard), and reads Auto-copy through a ref, so toggling it never reconnects.
 
 The React Compiler now memoizes every component it can compile; see [React Compiler (PAN-4561)](#react-compiler-pan-4561) for the rules that make it skip one and for the no-manual-memo policy.
 
@@ -1169,6 +1306,8 @@ which runs the files listed in `scripts/frontend-test-subset.txt`:
 - `src/components/Stage/cockpit/IssueMissionControl.render-count.test.tsx`
 - `src/components/chat/__tests__/ComposerFooter.streaming-render-count.test.tsx`
 - `src/components/CommandDeck/__tests__/ConversationList.render-count.test.tsx`
+- `src/App/AppHealthHosts.render-count.test.tsx`
+- `src/components/Stage/__tests__/stageDeckActions.render-count.test.tsx`
 - `src/test-utils/renderCounter.test.tsx` (the harness itself)
 
 A test fails when a subtree re-renders more than it should. To count renders of a memoized component, count inside it (for example through a hook it calls on every render, as the composer test does with `useHandoffNotice`), because a `Profiler` wrapped around a memoized child also fires when the wrapper re-renders.
@@ -1212,11 +1351,102 @@ When a fix needs more than one of these, move the logic into a module-level func
 
 The ESLint rules use the plugin's Babel build of the compiler, which disagrees with oxc on some files, so the skip baseline (oxc, same version as the build) is the authority for "skipped" and the lint allowlist is kept separately. `react-hooks/exhaustive-deps` stays off: the compiler validates memo dependencies itself.
 
+**The coverage test has an explicit timeout.** `reactCompilerCoverage.test.ts` compiles every frontend source file (about 1,700 in December 2026), which takes 3 to 5.3 s on CI, so its baseline test sets `{ timeout: 60_000 }` instead of Vitest's 5 s default, which failed `main` once ([PAN-6550](https://github.com/eltmon/overdeck/issues/6550)). The scan is synchronous, so the larger timeout adds no run time. If CI times approach 30 s, make the scan cheaper rather than raising the timeout again.
+
 **No manual memo.** New `useMemo`, `useCallback` and `memo` are rejected by `lint:manual-memo`. Existing ones go away only after their file has no row in the skip baseline: in a skipped file the compiler adds no memoization, so removing hand-written memo there would undo the render fixes above. Until a file leaves the skip baseline, the Render discipline rules about identity-stable props for memoized children still apply to it.
 
 **Renames and moved code.** A row follows a path, not a component. When a baselined file is renamed, or code moves out of it into a new file, hand-edit the rows in all three ratchet files to the new paths, in a commit whose message names an issue, because `lint-ratchet-audit.sh` treats a new path as an increase.
 
 **Regenerating after a main merge.** Before `pan done` on a branch that created these files, re-create them so rows from files main changed are counted: `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --init`; delete `scripts/manual-memo-baseline.txt` and run `bash scripts/lint-manual-memo.sh --update`; and regenerate `eslint-react-compiler-allowlist.json` from an ESLint JSON run without it. `--init` is for that case only; normal work uses `--update`.
+
+## Bundle splitting and lazy loading (PAN-6444)
+
+Every dashboard page load used to eagerly fetch every route, every shell
+dialog and Monaco, whether or not the tab ever visited `/context` or opened
+a Plan dialog. Before this work: 45 eager assets, 12,858,852 bytes. Measured
+after: 144 eager assets, 4,053,716 bytes — a ~69% cut, with routes, overlays
+and heavy libraries now loading only when something actually needs them.
+
+**The eager rule.** `App/AppRoutes.tsx` statically imports only Home, the
+four skeletons, `BootstrapGate` and `BackendConnectionBoundary`; every other
+route is `lazy()`. Of the remaining shell dialogs, only `ResumableSessionDialog`,
+`ShutdownDialog` and `EmergencyStopOverlay` stay static — each is cheap and
+always mountable, never gated behind an open flag. `App/LazyHosts.tsx` is
+the one file that declares
+`lazy()` wrappers for the standalone popout routes (`SharedConversationRoute`,
+the four `Standalone*Route`s, `StandalonePaneRoute`), the shell overlays
+(`SearchModal`, `CommandPalette`, `UpdateDialog`, `ShortcutsSheet`,
+`IssueDrawer`) and the viewer hosts (`TasksViewerHost`, `PrdViewerHost`,
+`XBriefViewerHost`, each gating a lazy `TasksDialog` / `PrdViewer` /
+`XBriefFullscreen` on its own store id being non-null). Every lazy element is
+wrapped in its own `<Suspense fallback={null}>` (or, for a route, the
+branch's existing skeleton), so a chunk is requested only once the element
+actually mounts.
+
+**The drawer URL-sync rule.** `IssueDrawer` mounts only while
+`drawer.issueId` is set, which is too late for it to sync itself from
+`?issue=`/`/issues/:id` on a fresh load — nothing has opened it yet. `App.tsx`
+owns that sync instead: an effect calling `syncDrawerFromUrl()` runs on
+mount, declared before the effect that calls `applyIssueRoute()`, so a direct
+deep link still opens the drawer once `IssueDrawer`'s chunk mounts.
+
+**The CSS-in-lazy-factory rule.** A library's own stylesheet imported at
+module scope (`import '@excalidraw/excalidraw/index.css'`) ships in the
+*entry* CSS even when the component using it is `lazy()` — Vite has no way to
+know the two are only ever used together. The fix is importing the
+stylesheet inside the `lazy()` factory itself, alongside the JS, via
+`Promise.all`: `AutoPresoView.tsx`'s Excalidraw loader is the canonical
+example, following `ChatMarkdown.tsx`'s `StreamdownRenderer` precedent.
+
+**The shell-leak rule.** A component that is itself small and used rarely
+can still drag a heavy library into the eager bundle if it imports that
+library's binding statically at module scope — `CodexAuthBanner.tsx` and
+`ClaudeCodeUpgradeBanner.tsx` both imported `popoutTerminal` from
+`./TerminalPanel` (xterm, react-rnd) just to call it once, behind a click,
+inside an already-`async` handler. The fix is a dynamic `await import(...)`
+at the call site instead of a static import at the top of the file
+(`components/plan-usage/planUsageActions.ts` is the existing precedent).
+`IssueActionMenu.tsx` and `DeckDialogsHost.tsx` each declare their own lazy
+`PlanDialog`, and `AnywhereDialogHost.tsx` declares a lazy
+`TailscaleSetupDialog`, for the same reason.
+
+**Vendor code-splitting groups.** `vite.config.ts` exports
+`VENDOR_CODE_SPLITTING_GROUPS`, wired into
+`build.rolldownOptions.output.codeSplitting.groups`: `vendor-react`
+(`react`, `react-dom`, `scheduler`), `vendor-query`
+(`@tanstack/react-query`, `@tanstack/query-core`, `zustand`) and
+`vendor-motion` (`framer-motion`, `motion-dom`, `motion-utils`) — the
+libraries every eager entry already needs, pulled into their own named
+chunks instead of one undifferentiated vendor blob. A group's `test` regex
+matches a module id, which Rolldown resolves the same way for a dynamically
+imported module — so a library that is only ever loaded lazily (Monaco,
+Excalidraw, xterm, `@pierre/diffs`, Shiki, Mermaid, pdf.js, Chart.js,
+ReactFlow, `react-markdown`, `react-rnd`, `@tanstack/react-virtual`, Effect)
+must never be added to a group, or it would ship eager again regardless of
+where it's imported from.
+
+**The report.** `node src/dashboard/frontend/scripts/initialLoadReport.mjs`
+reads a built `dist/dashboard/public/index.html`, lists every asset reached
+through `<script src>`, `<link rel="modulepreload">` or
+`<link rel="stylesheet">`, and prints each one's size (largest first) plus an
+`eager assets: <n>  total: <bytes> bytes` line. `--max-bytes <n>` fails the
+run (and prints `OVER BUDGET`) once the total exceeds it; `--forbid
+<pkg,...>` fails when any eager `.js` asset's sourcemap `sources[]` names
+`node_modules/<pkg>/`; `--forbid-css <sel,...>` fails when an eager `.css`
+asset's text contains the selector. Use `.monaco-scrollable-element`, not
+`.monaco-editor`, as the Monaco CSS marker — `src/index.css` has an
+app-owned `.monaco-editor .code-changed-line` rule that stays eager by
+design, and would false-positive on the broader selector.
+
+**Recovery across a deploy.** A tab left open across a deploy keeps running
+its already-loaded bundle; the first time it lazily navigates to a route or
+overlay whose chunk hash no longer exists on the server, the fetch fails and
+`recovery.tsx` (`vite:preloadError`, a window `error` on a same-origin
+script/link, an `unhandledrejection`, or `RootErrorBoundary` for a harder
+crash) polls the origin and reloads once — one unavoidable reload on first
+lazy navigation after a deploy, not a broken tab. `public/sw.js` has no
+fetch handler and caches nothing, and `index.html` is served `no-store`, so
+neither can mask or delay that reload.
 
 ## Diff compare and ignore-whitespace (PAN-4503)
 
@@ -1357,7 +1587,7 @@ and tells a dead dashboard from a starved one.
   the spawn, not from when `pan restart` finished its own health wait. A first healthy
   answer does not end this hold, because the successor's boot work starts
   after it. Second, while host CPU is saturated (`assessCpuPressure`, the same
-  `resources.governor_cpu_psi_hold_avg60` threshold the lane door uses), the
+  `resources.governor_cpu_psi_hold_avg60` threshold the lane warning uses), the
   watchdog logs the dashboard as starved and waits until the timeout streak
   has lasted `OVERDECK_SUPERVISOR_STARVED_MAX_MS` (15 min). A pressure reading
   that fails counts as not saturated.
@@ -1393,7 +1623,7 @@ pauses or messages anything (see "Runaway processes" in
 **Resources paid band and Held by issue (PAN-5840).** The Fly read is
 `src/dashboard/server/routes/resources/paid-resources.ts`, a 60 s background collector
 (`PAID_RESOURCES_INTERVAL_MS`) that `startResourcesSnapshotService()` starts and
-`stopResourcesSnapshotService()` stops; the 3 s snapshot only reads its cached value, never the
+`stopResourcesSnapshotService()` stops; the snapshot only reads its cached value, never the
 Fly API. It lists only machines named by a local store: `~/.overdeck/fly-machines.json`, an active
 `RemoteAgentState`, or a remote workspace YAML. Owner precedence is the remote agent's issue, then
 the workspace's issue, then the linked machine's label. With all three stores empty it makes no API
@@ -1403,6 +1633,27 @@ in `held-by-issue.ts` is pure: it places every non-exited backend pane exactly o
 live agents, Conversations, Finished, or terminal panes with no agent), attributes a no-agent pane
 to an issue by its `workspaces/feature-<issue>` cwd, and adds stacks, paid machines and remote
 agents to issue rows. The snapshot serves it as `held` beside an unchanged `agents[]`.
+
+**Resources viewers (PAN-6438).** The Resources snapshot service builds the full payload only while
+someone reads it. `src/dashboard/server/routes/resources/viewer-activity.ts` is a leaf that holds the
+time of the last `GET /api/resources` or `POST /api/resources/actions/preview`; the snapshot service
+and the disk breakdown collector both import it, so neither imports the other. While a viewer came in
+the last 90 s (`RESOURCES_VIEWER_TTL_MS`), the service runs a full build every 3 s
+(`RESOURCES_SNAPSHOT_INTERVAL_MS`). Otherwise it runs a light tick every 30 s
+(`RESOURCES_IDLE_INTERVAL_MS`): it reads only the host vitals, records one history sample and feeds the
+host-process burst retention, and runs no process census, Herdr shell-pid probe or idle-age read: it
+reads agent cost only when a live agent pane exists, for the history's cost-per-hour series (PAN-6484),
+with no stacks, held resources, reclaim, forecast, titles or `JSON.stringify`. Startup runs a light tick. A `GET` or action preview that finds the cached snapshot
+missing or older than 15 s (`RESOURCES_STALE_AFTER_MS`) awaits one full build (shared with any build in
+flight) and then answers; a failed build serves the previous snapshot. Every `GET /api/resources`
+caller counts as a viewer, including the Command Deck's container-stats poll (`useContainerStats`).
+`loadClosedIssueIds()` in `reclaim.ts` reads IssueDataService's derived-state cache first, then a 60 s
+per-issue cache, and sends the rest in one `loadIssueStatesForIssues()` batch, never one
+`getDerivedIssueState()` per issue; a full build calls it once, and the disk collector reads closed
+state through it too. A `.venv` delete re-checks its issue through `getDerivedIssueState()` just before
+`rm` and refuses unless the issue is merged or closed; its preview refuses while the disk collector's
+closed-issue answers are older than 10 minutes. `forecast.ts` reads `resource-forecast-peaks.json`
+once and keeps it in memory; `saveForecastStore()` updates the copy.
 
 **Resources agent stats (PAN-5843).** On Herdr, an agent row's root pid comes from
 `readPaneShellPid` (`pane.process_info`), not a tmux session lookup. `agents-stats.ts` caches
@@ -2097,7 +2348,9 @@ is replaced. The transcript link is appended with the async `appendSessionIdToHi
 
 ## Activity feed
 
-The feed renders on the **Feed** tab of `/activity` (PAN-5293). `ActivityPanel`
+The feed renders in the desktop frame's right activity panel and on the **Feed** tab of `/activity`. The top bar's History button and the `]` shortcut outside editing toggle the frame panel on every desktop route, including Command Deck, backlog and God View. `DesktopApp` persists open state under `overdeck.ui.sessionFeedSidebarOpen` (missing or invalid means open). `RightColumn` (`components/frame/RightColumn.tsx`) persists width under `overdeck.ui.sessionFeedSidebarWidth`, starting at 320 px and clamping left-edge drag to 240–640 px. Below 900 px it renders a right overlay drawer within the viewport; its overlay or feed close button dismisses it. Feed entry navigation leaves it open. The `/activity` page remains available, and both feed hosts may be open together.
+
+`ActivityPanel`
 (`components/ActivityPanel.tsx`) shows Feed first and selects it by default; the
 last stream choice persists in `localStorage` key `overdeck.ui.activityStream`.
 Feed is the only stream unless experimental features are on. Then the Activity
@@ -2121,8 +2374,7 @@ same agent-request card (`components/chat/PendingAgentRequestCard.tsx`)
 pins to the top of the owner's `ConversationPanel` (PAN-5541 WI-6). Project
 and Global show one merged feed with three tabs: All, Chats and Activity. The
 Git, Files and Comments tabs are gone because no source ever wrote rows for
-them; a stored hidden tab falls back to All. The Command Deck has no feed
-column, and the top bar has no feed toggle.
+them; a stored hidden tab falls back to All. `RightColumn` embeds the same `SessionFeedSidebar` with its own header and close button. Both hosts use `isRealProjectKey` and `useProjectScope` to pass the selected project's issue and conversation sets. Null, No project and All projects hide Project; selecting a feed entry uses the existing navigation path without closing the panel.
 
 **Issue titles in notifications (PAN-6118).** The event store stamps the
 issue title into `activity.entry` `message` and `activity.tts` `utterance` at
@@ -2209,7 +2461,11 @@ facts and archived lanes.
 
 Everything above is a selector over existing rows and events; nothing is stored.
 `activity.entry` is meant for news (something shipped, failed, finished or needs
-the operator); progress telemetry belongs in `activity.detailed`. Moving the
+the operator); progress telemetry belongs in `activity.detailed`. Its `details`
+is a string or an object: resource annotations (the spike sampler and the
+runaway-process patrol) store `{ category: 'resources', targetKind, ... }`,
+which `routes/resources/history.ts` queries as `$.details.category`, and
+`ActivityPanel` shows an object as indented JSON (PAN-6483). Moving the
 remaining telemetry emit sites is tracked in PAN-4306.
 
 ## Needs-you push (PAN-2354)
@@ -2230,6 +2486,16 @@ Records without an `origin` object still count unless they are `isMeta`,
 `isCompactSummary`, or their text starts with `<task-notification>`,
 `<system-reminder>` or `<local-command`. Text pasted into the terminal by
 `pan tell` is recorded as `human` and does answer it.
+
+**Which records the scan reads (PAN-6640).** `scanPendingInputs` reads
+`tool_use` blocks (AskUserQuestion, ExitPlanMode, EnterPlanMode) only from
+`assistant` records and `tool_result` blocks only from `user` records.
+Claude Code also writes `api-request-blob` records: timestamp-less copies of
+past model requests that repeat old `tool_use` and `tool_result` blocks. The
+scan reads the last 512 KB of a transcript, so a blob can be inside that
+window while the question it copies, and its answer, are not. Reading the
+copy re-showed an answered question dated "now". Every record type other
+than `assistant` and `user` is skipped for this reason.
 
 **Detection.** `src/dashboard/server/services/needs-you-push-service.ts` feeds
 one dispatcher from four sources:
@@ -2718,11 +2984,17 @@ the header, the Files tab dots and the Changes tab share the cache entry
 disabled for synthetic rows (`id < 0`) and for linked and vault conversations.
 It refetches every 5 s only while the conversation works.
 
-**Pushed without an upstream (PAN-5334).** `listLocalShas` uses
-`git rev-list @{u}..HEAD`. When `@{u}` does not resolve — a detached checkout
-has no upstream branch — and the repo has a remote, it falls back to
-`git rev-list HEAD --not --remotes`; with no remote every commit is not
-pushed. A detached checkout's branch renders as `detached`. Copy session id
+**Pushed without an upstream (PAN-5334, PAN-6483).** `listLocalShas` first
+reads the branch's upstream and the remotes from `.git/config` with no git
+process (`readGitRemoteState`, `src/lib/git/git-dir-fs.ts`). With no upstream
+and no remote, every commit is not pushed and no git process runs. With no
+upstream and a remote — a detached checkout or a lane branch that was never
+pushed with `-u` — it runs one `git rev-list HEAD --not --remotes`. With an
+upstream (including `remote = .`), it uses `git rev-list @{u}..HEAD`, and when
+`@{u}` does not resolve it falls back to `git remote` and the `--not
+--remotes` read. Config the reader does not model (`include`, `includeIf`,
+`worktreeConfig`, dotted section headers, legacy `remotes/` files) takes that
+`@{u}` path too. A detached checkout's branch renders as `detached`. Copy session id
 reads `claudeSessionId`, falling back to the `sessionFile` basename.
 
 **Chip resync.** `ConversationChangesList` subscribes to the deck's `openSeq`;
@@ -3025,7 +3297,17 @@ User docs: `features/usage.mdx`.
   OAuth usage, ChatGPT wham usage, `readPool()`), each with its own 10 s timeout,
   backoff (30 s × 2ⁿ⁻¹ up to 15 min, never shorter than `Retry-After`) and
   `usage.refresh_minutes` schedule, and pauses upstream polls while idle (no
-  client interest for 30 min, no running agent, no active conversation). Parsers
+  client interest for 30 min, no running agent, no active conversation). A 429
+  holds the unit's `retryNotBefore` (`plan-usage-records.ts`) for its whole
+  backoff — `UnitOutcome.throttled`, set only on an actual HTTP 429 — so
+  `markPlanUsageDue` and a manual refresh cannot read it sooner than that
+  (PAN-6606); every other failure keeps only `Retry-After` as the hard floor,
+  so a saved key, source edit or access change still reads at once. Manual
+  refresh (`refreshPlanUsage({ manual: true })`) enforces this failure backoff
+  on every unit, native `claude`/`codex`/`pool` included, not only the S2
+  `collector:`/`hub:`/`http:` units below. This per-unit state is process-local
+  and in memory only: it is lost, and every unit reads at once, across a
+  dashboard restart. Parsers
   live in `src/lib/plan-usage/` (`claude.ts`, `codex.ts`); the pool reader uses
   the same parsers. After each pool read the service applies reset-first routing
   to that same reading (`applyPoolRouting`) and stores it (`setPoolSnapshot`),
@@ -3064,11 +3346,28 @@ User docs: `features/usage.mdx`.
   app-server host writes each `account/rateLimits/updated` to
   `codex-<agentId>.json`. The service ingests fresh drops (under 15 min old) on
   every tick and also merges live Codex rollout `token_count.rate_limits`
-  (scanned at most once a minute). After each Claude OAuth read it writes the
-  raw body to `~/.overdeck/cache/plan-usage/claude-native.json`, and to
-  `claude-native.ttl` its refresh interval plus 60 s; `statusline.sh` reads the
-  body instead of polling Anthropic for that long. Per-agent Codex drops older
-  than 15 min are deleted.
+  (scanned at most once a minute). After each successful Claude OAuth read
+  only — a failed read never overwrites it — the service writes the raw body
+  to `~/.overdeck/cache/plan-usage/claude-native.json`, and to
+  `claude-native.ttl` its refresh interval plus 60 s. `statusline.sh` (PAN-6606)
+  reads only `claude-native.json`, at any age, labeling it `(stale)` past 15
+  minutes; `claude-native.ttl` is compatibility data the server still writes
+  for an older installed script and the current one no longer consumes. The
+  script makes no usage request of any kind — stdin windows (zero included)
+  take precedence over the cache, with an independently absent window left
+  absent — so it is never a source of upstream request volume. Per-agent Codex
+  drops older than 15 min are deleted.
+- **Pool-account cooldowns (PAN-6606).** `src/lib/cliproxy-pool.ts` keeps two
+  process-local, in-memory maps, never persisted or shared across processes:
+  one per account (keyed by normalized management base URL, provider, name
+  and `authIndex`), one per management-listing target (base URL only). A 429
+  on an account's usage read, or on that target's `GET auth-files`, records a
+  30 s-doubling-to-900-s deadline honoring a longer `Retry-After`; every
+  `readPool`/`listPoolAccounts` caller skips the request until it clears and
+  gets back the account's stored fixed error, never a fabricated fresh
+  reading. This is a different scope from the unit floors above: one account
+  going into cooldown never holds back another account or the whole pool, and
+  neither cooldown map survives a dashboard or process restart.
 - **Fixture mode.** With `OVERDECK_PLAN_USAGE_FIXTURE=<absolute path>` the
   service publishes that snapshot file (decoded with the contracts schema,
   source `fixture`) and makes no upstream call, also in a peer dashboard
@@ -3319,6 +3618,25 @@ root pads `env(safe-area-inset-top)`.
 - **Width.** 264 px by default. Dragging the right edge resizes it between 240
   and 640 px. The width persists in `localStorage` key
   `overdeck.ui.leftColumnWidth`.
+- **Navigation height.** Drag the top divider to resize the navigation menu
+  and New conversation button together. They scroll below the fixed project
+  switcher. `overdeck.ui.leftColumnTopHeight` stores a maximum height in pixels,
+  from 40 px up to the content's natural height. Reaching that height clears
+  the key. The lists keep at least 160 px when the window shrinks.
+- **Conversation list height.** Drag the divider between Conversations and
+  Issues to set `overdeck.ui.leftColumnListsSplit` to 15–85% of the lists area.
+  Issues and Workspaces share a separate scrolling pane. By default,
+  Conversations takes its natural height up to 60% of the area, plus any
+  space the lower pane leaves unused. A `ResizeObserver` measures the lower
+  pane's content so collapsing Issues frees space for Conversations.
+- **Controls.** Both horizontal dividers save their positions in
+  `localStorage`. Double-click either divider to clear its key and restore
+  its default. With the divider focused, the Up and Down arrow keys move it
+  by 16 px for navigation or 5 percentage points for Conversations.
+  Project and No project decks show both dividers. All projects shows only
+  the top divider and gives Conversations the full lists area. The collapsed
+  rail, drawer and initial view with no selection hide both dividers.
+  A hidden divider ignores its saved position.
 - **Collapsed.** `[` (shortcut `frame.collapse`) toggles a 48 px strip: the
   project mark (opens the switcher menu), nav icons with titles, a `+` New
   conversation icon and the footer icons, with no lists. The state persists in
@@ -3415,9 +3733,9 @@ Top to bottom:
    whether this is a source checkout), **Rebuild** (source checkout only), the
    freshness indicator, and `?` for the shortcuts sheet.
 
-Conversations, Issues and Workspaces share one scroll area. With no project
-selected, that area shows "Pick a project to see its conversations and issues"
-instead. In the collapsed strip it is not rendered.
+Conversations scrolls separately from Issues and Workspaces. With no project
+selected, the lists area shows "Pick a project to see its conversations and
+issues" instead. The collapsed strip hides the lists.
 
 ### Deck controller modules
 
@@ -3450,32 +3768,48 @@ still sees it.
 | `DeckDataHost.tsx` | Renders `null`. Calls `useSessionTreeSubscription(useDeckProjects().projects)` and nothing else. |
 | `DeckDialogsHost.tsx` | The deck's fork modal (its own `useConversationMutations` instance), the `overdeck:open-fork-modal` listener for `/handoff`, and the Plan dialog. |
 
-Two row helpers sit beside the deck: `shortModel`, moved out of
-`ConversationRow`, is in `components/CommandDeck/modelLabels.ts`, and
-`conversationMetaParts`, which builds a conversation row's meta line in words,
-is in `components/CommandDeck/conversationMeta.ts`.
+The conversation row's parts sit beside the deck in `components/CommandDeck/`
+(PAN-6564). `modelLabels.ts` holds `shortModel` and `conversationModelLabel`,
+which turns a model id into a display name such as `Opus 5.5`.
+`conversationStatus.ts` holds `resolveConversationStatus`, the one pure,
+priority-ordered resolver for a row's status. `ConversationStatusSlot.tsx` draws
+that status as the leading glyph in a fixed-width box, in the `--state-*`
+colours. `ConversationProviderTag.tsx` puts the harness glyph and model name at
+the right end of the title line on every row. `conversationMeta.ts` holds
+`conversationMetaSlots`, which fills the ACTIVITY, DIFF and COST slots, and
+`ConversationMetaLine.tsx` renders them with the tail as a four-track grid. The
+design brief with the measured slot widths is
+`docs/design/pan-6564-conversation-row.md`.
 
 ### openInDeck
 
-`openInDeck(target)` is the one door into the deck. `App.tsx` implements it,
-because it holds the route state, and provides it through
-`DeckNavigationProvider`. The caller first opens or focuses the Stage pane
-through `panesStore` (`openConversationTab`, `openIssueTabIn`,
-`openSessionPaneIn`, `openTerminalTabIn`). `openInDeck` then only switches the
-project, shows the deck and writes the URL.
+`App/useDeckHistory.ts` owns `openInDeck(target)`, exposed through
+`DeckNavigationProvider`. Callers choose a pane through `panesStore`, then
+open its deck. `lib/deckHistory.ts` writes the final destination once;
+`CommandDeck` mirrors selection without a competing URL-sync effect.
 
-`deckNavigationActions(state, target)` decides the steps:
+- **push:** explicit conversation, project, issue or pane visits add an entry.
+  Re-selecting the same deck, pane and view mode adds none.
+- **replace:** hydration, alias normalization, automatic selection and pane
+  closure repair the current entry without adding a visit.
+- **restore:** popstate and deep-link application suppress navigation writes.
+  The synchronous mode scope restores its previous value in `finally`.
 
-1. If the target's project is not the selected project: `select-project`
-   first. It does not reset the pane to Home, because the caller chose it.
-2. Off the deck (`activeTab !== 'command-deck'`): `show-deck`, then the
-   target's route: `/conv/<routeKey>` for a conversation,
-   `/command-deck/<project>/<issue>` for an issue, `/command-deck/<project>`
-   for a project.
-3. On the deck: a conversation still writes its route, so re-clicking the open
-   conversation resyncs the `/conv` URL. An issue or a project does nothing
-   more, because `CommandDeck`'s selection URL-sync effect writes the cockpit
-   URL.
+The local `history.state.overdeckDeck` locator stores version 1, deck key,
+pane ID, optional view mode and path, preserving unrelated state keys.
+Different panes can share a project URL and still have separate visits. On Back,
+Forward or reload, a valid locator wins over asynchronous route lookup. `revealDeckPane` makes the saved pane visible in the current split;
+history does not restore old split geometry. A missing pane falls back to Home,
+then an existing pane or an empty deck, replacing the entry without reopening
+browser resources. Entries without a locator use URL restoration.
+
+Conversation creation caches its returned ID/name mapping before opening its pane.
+Creation and palette opens suppress intermediate pane changes, then commit the
+final destination once. Split close controls skip pointer and keyboard activation,
+so closing an unfocused region cannot insert a visit. Only initial pane hydration
+annotates an existing entry; a new pane never overwrites the outgoing empty deck.
+Cockpit project aliases are replaced after resolution, and stale reveal targets
+leave the current split untouched.
 
 ### One owner per subscription, poll and shortcut
 
@@ -3699,28 +4033,74 @@ Below that cache, the git reads are shared and memoized (PAN-5812), because
 the list pump recomputes many conversations in the same few repositories:
 
 - **Repository root.** `repoRootForDir` (`conversation-diffs.ts`) answers from
-  a 60 s memo per directory (512 entries) and runs `git rev-parse
-  --show-toplevel` without a shell. A directory outside any repository caches
-  `null`.
+  a 5 min memo per directory (512 entries) and resolves the root with
+  `findGitToplevel` (`src/lib/git/git-dir-fs.ts`), which reads `.git` from
+  disk and runs no git process (PAN-6483). It matches `git rev-parse
+  --show-toplevel`: symlinks resolve, a parent `.git` directory without a valid
+  `HEAD`, `objects/` and `refs/` is skipped, a path inside `.git` and a broken
+  `.git` file answer `null`, and `GIT_CEILING_DIRECTORIES` is respected. A
+  directory outside any repository caches `null`.
 - **Per-repo state.** `readRepoState` (`conversation-change-repo-state.ts`)
-  reads `HEAD`, the branch and `git status --porcelain=v2` once per repository
-  per 5 s, shared by every conversation there. A read is reused only if it
-  started at or after the transcript's mtime, so a recompute caused by the
-  conversation's own edit never sees a status taken before it. `fullResult`
-  hands that one state to the commit and uncommitted-file readers.
-- **Immutable commit facts.** A full sha's changed files
-  (`listCommitFiles`), its subject and date (`git show -s`) and its
-  reachability from a given head sha never change, so they are cached without
-  expiry (bounded, oldest evicted).
-- **Trailer log.** `listAttributedCommits` caches its matched commits by
-  repository, `HEAD` sha, trailer key and value, `since` and `maxCount`, so an
-  unchanged `HEAD` runs only its `rev-parse`.
+  runs one `git status --porcelain=v2 --branch -z` per worktree per 5 s,
+  giving the `HEAD` sha, the branch and the status, shared by every
+  conversation there. A read is reused only if it started at or after the
+  transcript's mtime, so a recompute caused by the conversation's own edit
+  never sees a status taken before it. `fullResult` hands that one state to
+  the commit and uncommitted-file readers. A warm `fullResult` read (same
+  transcript, same snapshot generation, under 30 s) checks `HEAD` with
+  `readRepoHeadFast`, a disk read through `src/lib/git/git-dir-fs.ts`, and
+  runs no git process (PAN-6185).
+- **Immutable commit facts.** A full sha's changed files, its subject and
+  date (`git show -s`) and its reachability from a given head sha never
+  change, so they are cached without expiry (bounded, oldest evicted). They
+  are keyed by the git common dir, so every worktree of a repository shares
+  them. Missed commit files are read for many shas in one
+  `git diff-tree --stdin --always … --raw --numstat` (`listCommitFilesBatch`).
+- **Trailer log.** `listAttributedCommits` takes the caller's head sha and
+  runs `git log <head>`, cached by common dir, head, trailer key and value,
+  `since` and `maxCount`. An unchanged `HEAD` runs no git process.
 - **Local shas.** `listLocalShas` counts against the shared head sha and is
-  memoized per (repository, head) for 5 s.
+  memoized for 60 s per (worktree, head, `refStamp`), 512 entries (PAN-6483).
+  `refStamp` comes from `readGitRemoteState`: the mtimes of the config,
+  `packed-refs`, `FETCH_HEAD`, `refs/remotes`, each remote's ref dir, the
+  upstream's tracking ref and the remote ref named like the current branch, so
+  a push or fetch starts a new entry inside the 60 s. These stay per worktree,
+  because `@{u}` is per branch. An upstream-less branch with no remote costs no
+  git process; with a remote, one.
+- **Turn snapshot listing.** `conversationTurnEvidence` skips it when the
+  transcript has no turns. Otherwise it is memoized per conversation until
+  the snapshot generation changes (capture, rewind, prune, delete), the
+  transcript's last turn changes, or 5 min pass (PAN-6483).
+- **List totals.** `stampChangeTotals` keeps up to 256 entries. A row whose
+  last activity is at least 5 min old refreshes every 5 min when it has ended
+  (`endedAt`), its session is not alive (`sessionAlive: false`), or it is a
+  nested lane or child row (`laneKey` or `parentConversationName`) that is
+  not working; every other row refreshes every 30 s (PAN-6483). Opening a
+  conversation's Changes view computes it at once.
+- **Per-root cost.** A worktree root with open conversations costs about 2
+  git spawns a minute (the status read on each 30 s expiry; the repository
+  root and, with no remote, the local shas run no git process), so the
+  under-30 target holds for conversations in many distinct worktrees.
+
+**Turn diff summaries (PAN-6483).** `agent.turn_diff_completed`
+(`startCheckpointCaptureOnActivity`, `services/domain-services.ts`) carries at
+most 50 files (`TURN_DIFF_EVENT_MAX_FILES`), in git's order; a capped event adds
+`totalFiles` and `filesTruncated: true`, which the reducer copies onto the
+`TurnDiffSummary`. For a selected turn whose summary is capped, `DiffPanel`
+fetches the full list from `GET /api/agents/:agentId/diffs/:turnId?filesOnly=1`,
+which returns `files` and computes no patch. The capture skips an agent whose
+previous capture is still running and a workspace `findGitToplevel` finds no
+repository for, with no git process and no error log.
 
 Tests that change a repository between two reads call
 `__resetRepoStateForTests()` (and `__resetCommitLookupCachesForTests()` for
 local shas).
+
+Conversation and agent branch chips (`services/git-info.ts`) read `HEAD`
+from disk with no git process for healthy checkouts, linked worktrees and a
+detached `HEAD`, and fall back to one
+`git rev-parse --abbrev-ref HEAD --git-common-dir --git-dir` otherwise.
+Concurrent cold reads of one path share one read.
 
 Every full computation writes a totals map. `GET /api/conversations` stamps
 `changeTotals` on rows active in the last 24 h from that map only. The list
@@ -3791,8 +4171,9 @@ never in CI. Wait until the dashboard has run at least 5 minutes on the new
 3. **Spawn census.** Poll `/proc/<pid>/task/*/children` for 60 s and count
    children by command. Expected: `git diff-tree` at most 20, no `sh … rev-parse
    --show-toplevel`, no tmux `capture-pane` or `has-session` on a Herdr host
-   (legacy tmux agents excepted), and at most one `rev-parse HEAD` /
-   `--abbrev-ref` / `status` set per repository per 5 s.
+   (legacy tmux agents excepted), and at most one
+   `git status --porcelain=v2 --branch` per worktree per 5 s, and none for a
+   warm Changes read (PAN-6185).
 4. Post the three results on PAN-5812.
 
 Decision rule: p99 under 200 ms with idle at least 30% completes PAN-5812. If
@@ -3819,12 +4200,39 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   single-flight. Both the batch door and the server's single-issue door read
   it, so no route spawns `git` per issue.
 - **Health specialist lifecycles in the background.** `specialistLifecycles`
-  (`services/system-health-service.ts`) answers synchronously from the last
+  (`services/system-health-specialists.ts`) answers synchronously from the last
   completed read and starts at most one background refresh through the batch
-  door with git disabled, for live review/test/uat panes only. Specialist
-  panes count as warm until the first read completes. A collection still
-  running after 5 s logs `[system-health] collection still running after
-  5000ms: …` with each phase's duration or `pending`.
+  door with git disabled, for live review/test/uat panes only. The read gets
+  the collection's panes, so it never re-reads the inventory. Specialist
+  panes count as warm until the first read completes. A read still running
+  after 60 s is abandoned and the next collection starts a new one; a
+  generation counter drops the abandoned read's late result. A collection
+  still running after 5 s logs `[system-health] collection still running
+  after 5000ms: …` with each phase's duration or `pending`.
+- **Inotify scan off the shared pool (PAN-6482).** `sampleInotify()`
+  (`src/lib/system-health/inotify.ts`) walks `/proc/<pid>/fd` synchronously in
+  a `worker_threads` worker, so it takes no libuv threadpool slot and no
+  main-thread time. The async walk it replaced queued tens of thousands of
+  readlinks on the 4-thread pool and took up to 270 s. The worker gives up at
+  5 s and the host terminates it at 6 s; either way the scan reports `null`,
+  never a partial count. The Linux collector (`linux.ts`) dates its 60 s
+  inotify cache from when a scan finishes, keeps one scan in flight, waits at
+  most 5 s (`INOTIFY_WAIT_MS`) for a scan it started and not at all for one
+  already running, and reads the cheap `/proc` files at the same time.
+- **Bounded health phases (PAN-6177).** `boundCollectionPhase`
+  (`services/system-health-phases.ts`) settles a phase that has not finished
+  in 10 s with a fallback: every host signal unavailable (host sampling is
+  single-flight), the last completed agent inventory at most 2 minutes old
+  or an unknown work-agent count, the last runtime census or no memory
+  attribution, and `[]`/`null` for docker and deploy. The sample stays
+  valid, so a hung phase cannot hold the gate in `measuring`. The sampler
+  cuts a whole collection off at 20 s (`collectTimeoutMs`) as an invalid
+  sample, and publishes transitions without blocking the next collection.
+  Signals the newest collection could not measure are `null` in the
+  compatibility admission at once, whatever the hysteresis state, so the
+  spawn guardrail refuses with 503. Timeouts on the tmux and `ps` leaf reads
+  are [#6476](https://github.com/eltmon/overdeck/issues/6476); the inotify
+  scan's bound is PAN-6482 (above).
 - **Metrics stuck set is single-flight.** `getStuckIssueIdsCached`
   (`routes/metrics.ts`) shares one in-flight computation across concurrent
   requests and dates its 5 s cache from when the reads settle.
@@ -3836,6 +4244,17 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
 - **Prerequisite catalog.** `GET /api/prerequisites` reuses the host-tool
   catalog for 5 minutes, single-flight; `?refresh=1` (the setup banner's and
   the Get set up card's Re-check) bypasses and replaces it.
+- **Setup installs.** The dashboard startup check and Home share one in-memory
+  installer (`services/setup-installs.ts`). `GET /api/prereqs/installs` reports
+  each target's block reason, if any, and job state (`idle`, `running`,
+  `succeeded` or `failed`). The admin-only `POST /api/prereqs/installs/:target`
+  starts a job for `herdr`, `tmux`, `gh` or `socat` or returns its running job
+  (202). A blocked target returns 409 and an unknown one returns 400.
+  Home checks status every two seconds while a job runs. On success or failure,
+  the server clears the host tools cache (`refreshHostTools`), first-run check
+  memo (`resetFirstRunCheckMemo`) and prerequisite catalog
+  (`invalidatePrerequisiteCatalog`). Home then fetches `GET /api/prerequisites`
+  again so the rows reflect the tools the server can use.
 - **Spawn counts.** `services/child-spawn-counter.ts` counts every async
   spawn by source (`git`, `gh`, `glab`, `other`) on the `child_process`
   diagnostics channel. Each 60 s event-loop sample carries the window's counts
@@ -3851,7 +4270,8 @@ the change (verify `buildCommit` first), never in CI:
    then poll `curl -s --max-time 30 localhost:3011/api/system/health | jq -r .state`
    every 5 s. Target: not `measuring` within 60 s of the restart. If it misses,
    read the `[system-health] collection still running …` / `slow collection …`
-   lines in `~/.overdeck/logs/dashboard.log`; they name the slow phase.
+   lines in `~/.overdeck/logs/dashboard.log`; they name the slow phase. If it
+   misses, a `phase did not finish` line names the phase that fell back.
 2. **Loop delay and spawn counts.** After 5 minutes of uptime, run
    `curl -s --max-time 30 localhost:3011/api/metrics/summary | jq .eventLoop`
    three times, 60 s apart. Target: `p99` under 200 ms. Record `childSpawns`;
@@ -3862,6 +4282,87 @@ the change (verify `buildCommit` first), never in CI:
    the remaining load is outside this issue (PAN-5972 rows for PR listings,
    docker, `du`; PAN-4544 cost scan): say so on PAN-5972 rather than reopening
    this issue.
+
+## Polling, store indexes and list virtualization (PAN-6446)
+
+An idle dashboard tab used to run 20+ HTTP pollers, every Kanban card and
+Pipeline row scanned the whole store, and long lists mounted every row. PRD:
+`.pan/drafts/pan-6446.md`.
+
+- **Query polling is opt-in.** `lib/queryClientOptions.ts` exports
+  `DEFAULT_QUERY_CLIENT_OPTIONS` (`refetchInterval: false`, `staleTime` 30 s,
+  no background polling); `main.tsx` passes it to the `QueryClient`. A query
+  gets its own `refetchInterval` only when it shows live server state on a
+  long-lived surface and has neither another polling observer on its key nor
+  an `invalidateQueries` path; static or dialog-scoped data gets none. Seven
+  queries met that rule and set an interval: `metrics-summary` 60 s,
+  `issueCosts` 60 s, session trees 30 s, `mobile-conversations` 15 s,
+  `planning-state` 30 s, `drawer-workspace` 60 s, `project-changes` 60 s.
+  `refetchOnWindowFocus` stays on, so a returning tab refreshes stale data.
+- **Local conversations have their own key.** `/api/conversations?linked=0`
+  is cached under `['conversations', 'local']` (`CloisterStatusBar`,
+  `useConfluenceData`), so it never overwrites the all-machines
+  `['conversations']` list. `CloisterStatusBar` fetches it only while its
+  restart popover is open.
+- **The cost stream is one rolling window.** `hooks/useCostStream.ts` caches
+  one entry per `limit` (`['cost-stream', limit]`) holding the events, the
+  per-issue lists and the `since` cursor (the largest `ts` across `byIssue`,
+  because the server caps `events` at 50). `mergeCostStream` drops repeats
+  and keeps the newest `limit` entries, so the total no longer collapses to
+  the latest batch.
+- **O(1) store lookups.** `lib/store.ts` derives `issuesByIdentifier` and
+  `agentsByIssueId` index maps once per slice reference and exports
+  `selectIssueByIdentifier` and `selectActiveAgentForIssue` (live agent,
+  then `agent-<issue>`, then the first). `useIssueActions` uses them.
+  `selectIssuesByCycle` returns module-level selectors, so its filtered array
+  survives re-renders.
+- **Action menus mount on demand.** An `overflow-only` `IssueActionMenu` with
+  no pins (each Pipeline row) renders a button-only shell, named "Issue
+  actions", until it is first opened; only then does it mount
+  `useIssueActions`. On a device that can hover, a non-pinned Kanban card
+  mounts its action row on first hover, focus or right-click. A Kanban card
+  still runs one `useIssueActions`, through its always-visible Start/Resume
+  chip (`StartAgentCta`), down from three.
+- **`useVirtualList` is the only way to virtualize.** `lib/useVirtualList.ts`
+  wraps the `Virtualizer` class from `@tanstack/react-virtual` and compiles
+  with no React Compiler skip; calling `useVirtualizer` directly adds one
+  skip per file. It ignores 0x0 rect reports and keeps the estimate for a
+  0 px row, so happy-dom tests see a bounded window. Rows render absolutely
+  positioned inside a `position: relative` box of height `totalSize`, with
+  `ref={list.measureElement}` and `data-index`. Grouped lists flatten into
+  header and item rows; the Pipeline keeps its phase headers sticky with a
+  `rangeExtractor` that always includes the header of the phase at
+  `rangeStart`, and Kanban columns over 25 cards keep the dragged card in
+  range. For `ConversationList`, `findScrollParent(list)` finds the
+  Conversations pane. Its header and controls scroll with the rows, so
+  `getListElement` returns the list itself to measure offsets from its top.
+  Virtualized today: the Kanban all, backlog and canceled lists, flat Kanban
+  columns over 25 cards, the Pipeline, the ActivityPanel streams and the
+  ConversationList. Since PAN-6485 an expanded group's nested child and lane
+  rows are separate virtual rows (`appendNodeRows`), each rendered through the
+  memoized `ConversationListItem`, so expanding a 100-lane parent mounts only
+  the visible lanes and a poll re-renders only the lanes that changed.
+- **Narrow subscriptions.** `ActivityPanel` polls only the active stream's
+  REST queries. `AgentsMenu` subscribes to nothing but `useAgentsWorking`
+  while closed. `useSharedTick` keeps one timer per interval, so a 30 s
+  subscriber no longer slows 5 s clocks. A God View `AgentCard` selects its
+  own agent's status and permission flag, and its uptime uses the shared
+  1 s tick. `Breadcrumb` and `AgentsMenuPopover` read `['conversations']`
+  passively (`staleTime: CONVERSATIONS_SHARED_STALE_MS`, 10 s, no
+  `refetchInterval`); `useAgentsWorking` and `ConversationList` own the
+  polling. `ConversationList` debounces the `conversation.created`
+  invalidation by 750 ms (PAN-6485).
+- **Snapshot cache off the connect path.** `lib/snapshotCache.ts` caches a
+  stripped copy (issue descriptions over 512 characters truncated and marked
+  `descriptionTruncated`, `recentActivity` omitted), and the store writes it
+  through `scheduleSnapshotCacheSave`, which coalesces writes into one
+  `requestIdleCallback` (50 ms timer fallback). The server sends the same
+  512-character prefix: `GET /api/issues` and the read model's `cleanIssues`
+  (snapshot and `issues.delta`) project rows through
+  `services/issue-list-projection.ts`; `GET /api/issues/:id` and
+  `GET /api/issues?includeDescriptions=1` (SearchModal Deep search) return
+  full text, and `useIssueRecord` refetches the full row when the listed
+  row's `updatedAt` is newer (PAN-6485).
 
 ## Main-thread load, part 3 (PAN-6174)
 
@@ -3889,8 +4390,14 @@ counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
   captures only a session that exists; the agent output service skips a
   capture when neither the inventory nor tmux lists the agent; the
   tmux-policy inventory probe runs one `list-panes -a`.
-- **`du` slots**: each worktree owns one minute of the 15-minute cycle
-  (`nextWorktreeSlot`), so a tick measures about a fifteenth of them.
+- **`du` slots**: each worktree owns one minute of the 30-minute cycle
+  (`nextWorktreeSlot`), so a tick measures about a thirtieth of them; `du`
+  runs one at a time, and only while `/api/resources` had a viewer in the
+  last 5 minutes (PAN-6438). An idle tick reads only the filesystem totals,
+  and the first viewer after idle starts a full tick at once. Never-measured
+  or overdue worktrees (a cold boot, or the first tick after an idle spell)
+  are measured at most 4 per tick (`DISK_WORKTREE_MAX_PER_TICK`), while
+  on-slot and resampled worktrees always run (PAN-6483).
 - **Spawn callers**: the counter attributes each spawn to
   `<command> <subcommand> <caller>` from its argv and its stack
   (Effect-wrapped helpers show only `try` above the wrapper, so their
@@ -3921,6 +4428,149 @@ ships the change (verify `buildCommit` first), never in CI:
    `glab …`) go to PAN-5972; any `tmux …` caller above 60 a minute gets a new
    issue naming that caller; a workspace reader above 60 a minute means a
    cache is not being hit, which reopens this issue.
+
+### Live check: Conversation Changes (PAN-6185)
+
+The Conversation Changes git budget depends on how many conversations are
+open and where, so it is measured after `pan reload`, never in CI. The unit
+proxy, `tests/unit/lib/overdeck/conversation-changes-spawn-budget.test.ts`,
+gates the PR.
+
+1. After `pan reload` (verify `buildCommit`), with 10 conversations open, run
+   `curl -s --max-time 30 localhost:3011/api/metrics/summary | jq .eventLoop.childSpawnCallers`
+   three times, 60 s apart.
+2. Sum the Changes-path callers: `readState`, `listAttributedCommits`,
+   `listConversationCommits`, `listCommitFiles*`,
+   `resolveConversationGitInfo`/`readGitInfoFresh`, `listTurnSnapshots`,
+   `repoRootForDir`, `listLocalShas`/`readLocalShas`,
+   `listUncommittedFiles`. Target: under 30 a minute.
+3. Post the numbers on PAN-6185.
+4. A Changes-path caller still above 10 a minute gets a follow-up issue that
+   names it.
+
+## Main-thread load, part 4 (PAN-6440)
+
+The dashboard server still blocked its event loop with synchronous file reads
+and child processes on hot paths: `projects.yaml` stat calls inside per-issue
+loops, a sync scan of every agent `state.json` every 10 s, 512 KB transcript
+tail parses every 5 s, sync backlog reads per request, a full sequencer
+transcript re-read per poll, duplicate 2 s pollers per open tab, and
+`execFileSync` at conversation stop. `GET /api/agents` also ran one SQL query
+per agent. PRD: `.pan/drafts/pan-6440.md`.
+
+- **Projects lookups** (`src/lib/projects-lookup-cache.ts`):
+  `loadProjectsConfigSync()` skips its `existsSync` + `statSync` for 2 s after
+  a check (`PROJECTS_STAT_TTL_MS`; 0 under Vitest unless a test opts in with
+  `_setProjectsStatTtlForTests`), and `invalidateProjectsConfigCache()` resets
+  the window. `resolveProjectFromIssueSync()` does one lookup in a prefix index
+  built once per parsed `projects` object (old precedence kept: first project
+  in file order wins), and takes an optional config snapshot, which
+  `GET /api/issues` passes so the whole issue loop reads one config.
+- **Agent states**: `listAgentStatesAsync()` re-lists `~/.overdeck/agents/`
+  only when the directory's mtime changes, reuses each parsed `state.json`
+  while its `(mtimeMs, size)` holds, reads at most 16 files at a time and
+  returns shallow copies (nested objects are shared; never mutate them).
+  `listRunningAgents()` now reads through it instead of the sync scan.
+- **`GET /api/agents`**: reads states through `listAgentStatesAsync()`, builds
+  rows at most 8 at a time, then reads run costs with one `readAgentRunCosts()`
+  call over the visible rows only. Concurrent cold-cache requests share one
+  build (`agentsCache.inFlight`); a build that `invalidateAgentsCache()`
+  superseded never writes the cache. PAN-6480: before any per-agent read, the
+  route drops historical agents: an agent stopped over an hour ago whose issue
+  the tracker cache reports closed, or one stopped over 7 days ago whose issue
+  the cache does not know. An agent whose `remote-state.json` says
+  `location: 'remote'` is never dropped, because a remote relaunch can leave
+  an old local stop in `state.json`. Every stopped agent is aged by one
+  timestamp (`agentStopTimestampMs`: pane state change, runtime activity,
+  stamped `lastActivity`, then `stoppedAt`). Only agents stopped over an hour
+  ago reach `loadIssueStatesForIssues`, `health.json` is read only for
+  returned rows, and the 5 s cache runs from when the build finished.
+- **Pending-input scans**: `scanPendingInputs()` stats the transcript
+  asynchronously and returns a cached result while its `(size, mtimeMs)` holds
+  (`src/lib/pending-inputs-cache.ts`, 512-entry LRU, structured clones). A
+  failed read is never cached.
+- **Needs-You**: `buildNeedsYou()` and the push service share one
+  pending-input conversation read (`readConversationsPendingInputShared()` in
+  `services/needs-you-feed.ts`): one read in flight, a success reused 5 s, a
+  failure never reused and passed on with its status. `wakeNeedsYouPush()`
+  drops the shared read before it scans. The feed also had a bug: it kept a
+  read only when `status === 200`, but a successful `ConversationReadResult`
+  has no status, so `conversations` was always empty. The Needs-You counts
+  (`GET /api/needs-you`, `GET /api/machines/needs-you`, the link heartbeat
+  hash and the live-activity count) now include waiting conversations.
+- **Backlog**: `buildClassifyLookups()` is async and reads disk up front (the
+  main specs dir, `workspaces/`, then workspace spec dirs 8 at a time for the
+  `candidateIssues`, or every `feature-*` workspace when none are given; the
+  issue-state route passes its one issue). The routes read `sequence.md`
+  through a cache keyed by `(mtimeMs, size)` that keeps absent and invalid
+  apart; the POST routes parse their own copy and drop the cache entry after
+  writing. `GET /api/backlog/sequencer-status` caches the manifest total and
+  tails the sequencer transcript: each poll reads only appended bytes, and a
+  new path, replaced file (dev/ino) or truncation starts the count over.
+- **Conversation pollers**: every stream for one parent transcript shares one
+  subagent poller and one background-task poller, keyed by `sessionFile`
+  (see `docs/CONVERSATION-SUBAGENTS.md` and
+  `docs/CONVERSATION-BACKGROUND-TASKS.md`).
+- **Conversation stop**: `stopConversationRuntime()` finds the managed tmux
+  server PID with `findManagedServerPidAsync()` (`src/lib/tmux-server-pid.ts`):
+  an async `systemctl` MainPID on Linux, else the lowest PID in the process
+  table whose args contain `tmux -L <socket>`. The sync
+  `findManagedServerPid()` stays for CLI callers.
+
+## Main-thread load, part 5 (PAN-6439)
+
+The server rebuilt a full read-model snapshot on hot internal paths, resent
+the whole issue list when one issue moved, validated each event once per
+WebSocket subscriber, and wrote derived activity to SQLite twice. PRD:
+`.pan/drafts/pan-6439.md`.
+
+- **Read-model accessors** (`read-model.ts`): internal callers read
+  `getAgentSnapshots`, `getAgentById`, `getAgentIssueLookup` (the same `Map`
+  until `agentsById` changes), `getBriefingSnapshot` and
+  `getDetailedActivity`. They read the in-memory state only. Only the
+  `getSnapshot` RPC (initial connect, reconnect) builds a full snapshot.
+  `readAgentSnapshots()` (Needs-you, Live Activity), the checkpoint handler
+  and `subscribeIssueEvents` use the accessors. Pane trust no longer needs a
+  snapshot: the inventory listener, the first finished inventory read and
+  every accessor read mark it, and while the inventory is degraded an
+  accessor read starts a non-awaited, TTL-gated `getBackendPanes()` so a
+  dashboard with no browser attached still recovers.
+- **Live briefing**: the session-context writer refreshes only on
+  `agent.created`, `agent.started`, `agent.stopped`, `agent.status_changed`,
+  `agent.heartbeat_dead`, `planning.started`, `backend_pane.changed`,
+  `backend_pane.removed` and `memory.status_updated`. It debounces 2 s and
+  writes at most 10 s after the first trigger of a burst (`maxWaitMs`).
+- **WebSocket validation**: `ws-rpc-event-filter.ts` broadcast-filters and
+  schema-validates each emitted `StoredEvent` once for all subscribers (a
+  `WeakMap` per event object); a rejected event logs once. `replayEvents`
+  applies the same filter. `pipeline.journal` is a `DomainEvent` union member
+  but server-only: the dashboard streams never broadcast or replay it.
+- **Event store**: `withWorkspaceId` caches `issueId → workspaceId` per store
+  (a found id 30 s, "no workspace" 1 s, at most 2,048 entries; `workspace.*`
+  lifecycle events drop the entry). `emitOnly` copies payloads with
+  `toJsonSafe` (`json-safe.ts`, JSON semantics without a string round trip).
+  `appendAsync` batches writes over 25 ms (`ASYNC_FLUSH_WINDOW_MS`); a queue
+  of 100 flushes on the next microtask. Inside the window a synchronous
+  `append()` is written before an earlier `appendAsync()`.
+- **Detailed activity**: `activity.detailed` is in memory only
+  (`emitActivityDetailed` uses `emitOnly`, deferred one microtask). The
+  Detailed tab is empty after a restart and fills as events arrive; SSE
+  replay does not return it, though live SSE subscribers still get it.
+  `GET /api/activity/detailed` reads the read model, oldest-first. Boot
+  purges older persisted rows (and rows the deacon child, which cannot
+  `emitOnly`, wrote).
+- **Backend panes**: `BackendPaneCache.apply()` returns the panes it changed,
+  and the Herdr stream publishes exactly those, with no map copies and no
+  JSON diff. TTL refreshes compare panes with `panesEqual`.
+- **Terminal backpressure** (`pty-hub.ts`): a client more than
+  `PTY_WS_HIGH_WATER_BYTES` (8 MiB) behind — socket buffer plus the next
+  frame, output queued while it loads its snapshot, or both at the ready
+  handoff — is closed, and `XTerminal` reconnects with a fresh snapshot. The
+  queued output merges at its chunk cap instead of dropping chunks.
+  `OVERDECK_PTY_DIAG=1` turns on per-PTY throughput logging.
+- **Stale tabs**: a tab running the previous bundle cannot decode the new
+  `issues.delta` shape; its live updates stall until the operator clicks
+  Reload on the new-build banner.
 
 ## Work dock (PAN-5289)
 
@@ -3999,6 +4649,287 @@ the text after the last `/`:
 
 `searchFiles` sorts by tier, then path length (tiers 0–3) or fuzzy score
 (tier 4). The client stable-sorts by tier, then files changed here first.
+
+## Work destination routes (PAN-6510)
+
+Board, List, Loop and Analytics are the four tabs of one **Work** page. They keep their `Tab` ids (`kanban`, `pipeline`, `loop`, `metrics`), so last-tab storage, `applyIssueRoute`, the desktop bridge and the `dashboard_tab` telemetry enum need no change. `AppRoutes` renders `WorkView` (`App/factory-work.tsx`) for any of the four.
+
+| File (under `src/dashboard/frontend/src/`) | Role |
+| --- | --- |
+| `lib/work/workRoute.ts` | The route model: view ↔ tab maps, legacy path mapping, the shared parameters, the last-Work URL, `setWorkFilter`, `useWorkRoute` and `matchesWorkQuery`. It must not import `App/routes.ts`, which imports it. |
+| `App/factory-work.tsx` | `WorkView`: the header (tab list, **Project** select, **Find work**), the filter indicator and the four lazy panels. |
+| `App/routes.ts` | `TAB_PATHS` sends the four tabs to `/work/board`, `/work/list`, `/work/loop` and `/work/analytics`; `getTabFromPath()` still resolves the legacy paths, and `normalizeCurrentRoute()` rewrites them in place. |
+
+**Shared parameters.** `project` (one registered project key), `q` (search text) and the issue drawer's `issue`, `tab` and `agent` (`lib/store.ts` `replaceDrawerUrl`) are `SHARED_WORK_PARAMS`. Every other query key belongs to one view, for example List's `phase`, `blocked` and `noPr`. The URL is the only store: `useWorkRoute()` is a `useSyncExternalStore` over `pathname + search`, re-read on `popstate` and on `WORK_ROUTE_EVENT` (`overdeck:work-route`). `setWorkFilter()` changes `project` or `q` with `history.replaceState` (no history entry per keystroke), remembers the URL and dispatches `WORK_ROUTE_EVENT`. Each view filters with `useProjectResolver().issue(identifier) === project` (Needs-you items by `projectKey`) and `matchesWorkQuery([identifier, title], q)`, a trimmed, case-insensitive substring match that never parses or renders the text.
+
+**Legacy paths.** `LEGACY_WORK_PATHS` maps `/work` and `/board` to Board, `/pipeline` to List, `/loop` to Loop and `/metrics` to Analytics. `normalizeLegacyWorkUrl()` keeps the query and hash; a legacy `?projects=` with one value becomes `project=`, and with several it is dropped (All projects), so a redirect never hides work behind a filter.
+
+**Carry rule.** `App.tsx` `setActiveTab()` pushes `workUrlForTab(tab)` when the tab is a work tab and its path differs from the current one. On a Work URL that carries the current shared parameters; from elsewhere it restores only `project` and `q` of the last Work URL, kept in `sessionStorage` under `overdeck:last-work-url` (written by `WorkView` and `setWorkFilter`), never `issue`, `tab` or `agent`. The left nav's Work entry and `G W` open `lastWorkTab()`; `G B`, `G P` and `G L` open their view with the same carry.
+
+**Analytics unavailable panel.** Analytics stays experimental, but `bouncesWhenExperimentalOff()` exempts work tabs from App's bounce to Home. With Experimental features off, or when the setting cannot be read, the Analytics tab is hidden and `/work/analytics` renders `work-analytics-unavailable` with **Open Settings**; while the setting loads it renders `work-analytics-loading`.
+
+**Keys and focus.** The tab list uses a roving tab index; its `onKeyDown` handles `←`, `→`, `Home`, `End`, `Enter` and Space and calls `preventDefault()`, which the shortcut registry and the Board and List handlers skip. The header stops `keydown` propagation from the project `<select>`, because Board and List read `j`, `k` and `Enter` on any non-input target. When the issue drawer closes, `WorkView` focuses `[data-issue-id]` or `[data-issue]` for the closed issue inside `#work-panel`.
+
+Tests: `lib/work/workRoute.test.ts`, `App/__tests__/factory-work.test.tsx` (both in the CI frontend subset) and the browser check `src/dashboard/frontend/tests/pan-6510-work.spec.ts`.
+
+## Board decisions (PAN-6511)
+
+A Needs-you card for a question, a plan approval or a single permission request answers itself on
+the Board instead of opening the app-wide modal.
+
+| File (under `src/dashboard/frontend/src/`) | Role |
+| --- | --- |
+| `components/needsYou/DecisionAnswer.tsx` | The per-kind answer body (`queueItemKind`, `PlanAnswer`, `PermissionAnswer`, the `DecisionAnswer` component) moved out of `components/loop/LoopQueueColumn.tsx` so both the Loop's Queue and the Board can render the same controls; `keyHints` (default `true`) drops the Loop's keyboard hints for a caller with no shortcuts. |
+| `components/KanbanBoard/factory-answers.tsx` | `BoardDecision`: a standalone 340 px card wrapping `DecisionAnswer` with `keyHints={false}`, the kind word, the issue id as a button to `onOpenIssue`, and the title without its `<ID> — ` prefix. Returns `null` for an 'open' item — nothing to answer there. |
+| `lib/needsYou/answerDrafts.ts` | `useAnswerDrafts`: an in-memory, never-persisted store of a question's chosen options and typed text, and a plan's feedback text, keyed by `toolUseId`. A refused send un-marks the subject, which remounts its answer form; without this store the remount would lose what the operator had typed. Cleared only once the send resolves. |
+| `lib/loop/loopPopupHold.ts` | `useLoopPopupHold`: `active` (the Loop page) and `board` (the Board strip) — both booleans, both UI state only. |
+| `components/KanbanBoard/NeedsYouStrip.tsx` | Routes a card to `BoardDecision` when `queueItemKind(item) !== 'open'`; otherwise the existing `NeedsYouRow`/`NeedsYouItemRow` path. Owns the board hold (see below) and the Work project/search filter. |
+| `components/loop/LoopQueueColumn.tsx` | Re-exports `queueItemKind` and `LoopQueueItemKind` from `DecisionAnswer.tsx`, so `LoopPage.tsx` and existing tests need no import change. |
+
+**The board hold.** While `NeedsYouStrip` is mounted and the issue drawer is closed
+(`useDashboardStore((s) => s.drawer.issueId) == null`), it sets `useLoopPopupHold.getState().board = true`;
+opening the drawer, or unmounting the strip, sets it back to `false`. `usePendingInputDialogs.ts`
+(`App/hooks/`) reads `useLoopPopupHold.getState().board` inside its three `visible*` filters —
+`visibleChannelPermissionRequests`, `visiblePlanApprovalSubjects`, `visibleAskUserQuestionSubjects`:
+while the hold is on, a channel permission request drops only when its agent has exactly one
+outstanding request (an agent with several still needs the modal queue), and every plan approval and
+every AskUserQuestion drops. The Loop's own hold, `.active`, is not read in these filters — it gates
+`isOpen` at the dialog render site instead (`App/AppLiveStoreHost.tsx`). A reopen request (a toast or
+notification click) still routes to the subject first when either hold is on — the issue drawer for an
+agent, the conversation for a conversation — which closes the hold so the dialog can open there instead.
+
+**Review changes, and why it needs no client head pin.** A ready-to-merge card's `IssueActionMenu` pins a
+`review-changes` button next to the registry's existing `merge` and `viewPr` actions
+(`components/KanbanBoard/cards/KanbanCards.tsx`); it only calls `useDashboardStore.getState().openIssue(id,
+'files')`, the same destination Advanced Home's Diff button uses. It does not itself check the PR's head
+commit, because `merge`'s own endpoint (`POST /api/issues/:id/merge`) already enforces that for a normal
+PR: it refuses a stale or unapproved head server-side ("Cannot merge: PR is not approved at PR HEAD …").
+A Deft issue is the one exception (`evaluateIssueMergeGate`, `src/lib/cloister/merge-gate.ts`) — a normal
+manual merge there sets `requireApprovalAtHead = !deft` and drops `requireApproval` with it, so the
+approval check is skipped by design, not missed. Either way, Review changes is a navigation affordance
+for looking at the diff before merging, not a second gate to keep in sync with the server's.
+
+Tests: `src/lib/loop/__tests__/loopPopupHold.test.ts`, `src/App/hooks/usePendingInputDialogs.board-hold.test.tsx`,
+`src/components/needsYou/__tests__/answerDrafts.test.tsx`, `src/components/needsYou/__tests__/PendingQuestionForm.test.tsx`,
+`src/components/loop/__tests__/LoopQueueColumn.test.tsx`, `src/components/KanbanBoard/__tests__/factory-answers.test.tsx`,
+`src/components/KanbanBoard/__tests__/board-review.test.tsx`, `src/components/KanbanBoard/NeedsYouStrip.test.tsx`,
+`src/components/KanbanBoard.test.tsx`, `src/__tests__/fr7-conversation-pending-input.test.tsx` and the browser check
+`src/dashboard/frontend/tests/pan-6511-board-answers.spec.ts`.
+
+## Acceptance results in Work (PAN-6515)
+
+The Work UI shows the PAN-6513 acceptance receipts of an opted-in project
+(`verification.acceptance.enabled: true`) beside the issue and its pull request. One server read
+model names each criterion's status; the frontend renders the word and never computes it.
+
+| File | Role |
+| --- | --- |
+| `src/lib/cloister/factory-results.ts` | The read model: `assessCriterion` (the join rule below), `resolveAcceptanceHead`, `buildIssueAcceptanceView`, `buildProjectAcceptanceView` (at most 25 issues per read, 4 at a time; a disabled project is answered without reading the plan, git or the receipt store). Every dependency is injectable. It does not import PAN-6514's `factory-proof.ts`. |
+| `src/dashboard/server/routes/factory-results.ts` | The three routes, the in-memory replay job registry and the evidence file reader. |
+| `src/dashboard/frontend/src/components/factory-results.tsx` | `fetchAcceptance`, `useAcceptanceProject`, `useAcceptanceIssues`, `useLoopAcceptance`, `AcceptanceSummary` (`details`, `full`, `row`) and `AcceptancePanel`. |
+| `components/issue-detail/IssueDrawerDetails.tsx`, `IssueDetailTabBodies.tsx`, `issueTabs.ts` | Overview → Acceptance (`details`) and Changes → Acceptance (`full`, tab value `acceptance`). |
+| `components/loop/LoopPrsColumn.tsx` | The `row` summary on non-merged PR rows; one read per project per 25 rows. |
+| `components/CommandDeck/ProjectOverview.tsx`, `components/chat/header/ConversationHeaderMenu.tsx`, `lib/work/workRoute.ts` | **Acceptance in Work** (opens Loop), **Acceptance results** (opens `/work/board?project=<key>&issue=<ID>&tab=acceptance`), and `workLink`'s `tab` parameter. |
+
+**Routes.** Each handler also runs the per-route dashboard guard before any read, because the remote
+request gate lets loopback peers through without a credential.
+
+| Route | Scope | Answers |
+| --- | --- | --- |
+| `GET /api/projects/:projectKey/acceptance?issues=A,B` | `read:state` | `{ projectKey, enabled, issues }`; every `ready` issue view carries `replays`. At most 25 IDs. |
+| `POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay` | `approve` | `202 { status: 'started', job }`, or `409` refused (`disabled`, `not-replayable`, `in-flight`). Agent tokens never hold `approve`, so an agent cannot replay its own failing result here. |
+| `GET /api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence?name=<name>` | `read:conversations` | One evidence file the receipt lists, as `text/plain` with `nosniff` and `no-store`; the path must stay inside the evidence directory after `realpath`; 1 MiB cap. |
+
+**Join rule (D-2).** For each scenario-referencing criterion, with its permitted receipts newest
+first: none → `absent`; head unknown → `unavailable` (`head-unknown`), showing the newest receipt;
+otherwise the newest receipt whose `commit` is the head and whose `scenarioDigest` equals the plan's
+pin decides: `pass` → `passed`, `fail` → `failed`, `unknown` → `unavailable` with the receipt's
+reason. No such receipt → `stale` (`scenario-changed` when a head receipt has another digest, else
+`older-commit`). The head is matched before the newest receipt is taken, because a replay of an old
+commit writes a newer receipt at that old commit.
+
+**Head (D-3).** `git rev-parse HEAD` in `workspaces/feature-<id>` when it exists, else
+`refs/heads/feature/<id>`, else `refs/remotes/origin/feature/<id>`, else `null`. Git runs through
+promisified `execFile` with a 10 s timeout; the forge is never asked.
+
+**Replay registry (D-6).** The POST starts `replayEvaluation` in the background and answers at once. A
+second replay of the same `receiptKey` while one runs is refused with zero `replayEvaluation` calls.
+Finished jobs stay visible for 15 minutes and are pruned on each access; at most 200 jobs, oldest
+finished first. A dashboard restart forgets the jobs, not the receipts.
+
+**Polling (D-13).** The acceptance queries use `staleTime: 30_000` and refetch every 5 s only while
+one of their issues has a running replay job.
+
+Tests: `src/lib/cloister/__tests__/factory-results.test.ts`,
+`src/dashboard/server/__tests__/factory-results-route.test.ts`,
+`src/dashboard/frontend/src/components/__tests__/factory-results.test.tsx`,
+`components/issue-detail/IssueDrawerDetails.test.tsx`, `IssueDetailTabBodies.test.tsx`, `issueTabs.test.ts`,
+`components/loop/__tests__/LoopPrsColumn.test.tsx`, `components/CommandDeck/__tests__/ProjectOverview.test.tsx`,
+`components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx`, `lib/work/workRoute.test.ts`
+and the browser check `src/dashboard/frontend/tests/pan-6515-acceptance.spec.ts` (stubbed routes; it
+proves rendering, not a live evaluation).
+
+## Delivery metrics in Work (PAN-6519)
+
+Work → Analytics shows delivery metrics per project: request-to-verification time, active human
+review minutes, first-pass and intervention-free rates, seven-day regressions, reopens and rollbacks,
+and the cost of every attempt with cash, plan and unknown spend apart. Most measures come from
+durable stores; three come from facts recorded at the moment they happen, because no other store
+keeps them (the `events` table keeps 7 days and the pipeline journal dies with the workspace).
+
+| Measure | Source |
+| --- | --- |
+| Project | `resolveProjectFromIssueSync` post-filters every issue id from every source. |
+| Workflow | The issue's canonical spec under `.pan/specs/` → `readWorkflowPin`: pin id, `unpinned`, else `unknown`. One directory listing per request, then only matched specs are parsed. |
+| Environment, regressions, rollbacks | PAN-6518 release records (`listReleaseRecords`), only with `verification.release.enabled`; otherwise null. |
+| Request time, cohort | Tracker `createdAt` from the shared issue cache; cohort is its ISO week (UTC). |
+| Merge time | `mergeCommitsSince` (`factory-release-git.ts`): first-parent commits on `origin/<base>` and on `refs/heads/<base>` whose subject starts with the issue id, unioned by sha, from 90 days before the window. Never fetches. |
+| Verdicts, first pass | `review-approved` and `review-changes-requested` delivery facts, which the dashboard records for every layout, plus `review_run_records` verdict rows (`listReviewRunRecordsForIssues`, one query per 200 ids), which exist only for polyrepo and legacy-import approvals. Single-repository reviews write no verdict row, so for every supported project the facts are the record. Legacy-import approvals count for `verified` but not for first pass. |
+| Cost | `cost_events` grouped by issue and `account_key`, bounded by `ts` and the project's prefixes, run on the database worker's `read` lane (`listDeliveryCostRows`, `services/delivery-cost-rows-job.ts`): a 90-day scan takes hundreds of milliseconds warm and seconds cold. `api` → cash, `isPlanAccountKey` → plan, anything else → unknown. |
+| Reopens, interventions, review minutes | `delivery_facts` (below). |
+
+**`delivery_facts`** (`overdeck.db`, `src/lib/cloister/delivery-facts.ts`) is append-only
+measurement history, created by the schema top-up `ensureDeliveryFactsTableSync` in
+`src/lib/overdeck/infra.ts`. Columns: `id` (autoincrement), `issue_id` (upper-case), `kind`,
+`actor`, `at` (epoch ms), `dedupe_key` (unique), index `(issue_id, at)`. Writes are
+`INSERT OR IGNORE`, so a retried write adds nothing, and `recordDeliveryFact` never throws. The
+top-up inserts one `capture-started` row (`issue_id = '*'`); its `at` is the capture start, and
+fact measures of attempts whose first in-window activity precedes it are null (unknown), never 0.
+
+| Kind | Writer | Dedupe key |
+| --- | --- | --- |
+| `reopened` | `reopenWorkspaceState` (`src/lib/reopen.ts`) | `reopened:<ISSUE>:<at>` |
+| `intervention` | `recordInterventionFact` (`delivery-facts.ts`): `initEventStore` subscribes it, so every `operator.intervention` any process persists counts (restart, deep wipe, stop, pause, context save); `appendOperatorInterventionEvent` also calls it. `actor` is the kind | `intervention:<ISSUE>:<kind>:<at>` |
+| `decision-answered` | `answerOperatorDecision` (`src/lib/cloister/operator-decision.ts`) | `decision-answered:<ISSUE>:<questionId>` |
+| `review-minute` | `POST …/review-activity` | `review-minute:<ISSUE>:<actor>:<minute>` |
+| `review-approved`, `review-changes-requested` | `recordReviewVerdictFact`, called by `refreshOnPipelineJournalEntry` (`services/issue-pr-refresh.ts`) for each `review.verdict` journal entry the dashboard receives, from its own appends or the reviewer CLI's forward | `<kind>:<ISSUE>:<runId or at>` |
+
+No pipeline, merge or review code reads `delivery_facts`; it is never pipeline state.
+
+**Routes** (`src/dashboard/server/routes/delivery-metrics.ts`). Both run the per-route dashboard
+guard before any read.
+
+| Route | Scope | Answers |
+| --- | --- | --- |
+| `GET /api/projects/:projectKey/delivery-metrics?days=7\|30\|90` | `read:costs` | `DeliveryMetricsResponse` (`@overdeck/contracts` `delivery-metrics.ts`): `ready` with up to 500 attempts (newest activity first, `truncated` beyond) and `unavailableSources` (`merges`, `tracker`, `release`: sources that could not be read, named on the panel's coverage line), or `unavailable` / `unsupported-layout` for a polyrepo project. `400 invalid-days`, `404 unknown-project`, `500 delivery-metrics-unavailable` (logs only the project key). |
+| `POST /api/projects/:projectKey/delivery-metrics/review-activity` | `approve` | Body `{ issueId }`; records one `review-minute` fact with actor `operator`; `{ recorded }` (`false`: this minute is already recorded). `400 invalid-issue`, `404 not-in-project`, `403 phone-not-captured` (a phone credential holds `approve` but phones never record review minutes). Agent tokens never hold `approve`. |
+
+**Builder** (`src/dashboard/server/services/delivery-attempts.ts`, `buildDeliveryAttempts`, an
+Effect with every source injectable). Membership: an issue is an attempt when it has a cost event,
+a non-legacy review row, a merge or a fact inside the window. Outcome order: `verified` (merged and
+an `APPROVED` verdict at or before the merge, or a legacy-import approval), `merged-unverified`
+(merged without one, when verdicts could have been recorded), `merged-review-unknown` (merged, no
+verdict on record, issue started before capture start), `cancelled`, `closed-merge-not-found`, `abandoned` (no activity for 14 days), `in-flight`. Seven-day
+counts are set only for a verified merge whose seven days have passed. A git failure leaves
+`mergedAt` null; a release store failure leaves the release fields null; each is listed in
+`unavailableSources`. Tracker rows come from the issue cache with `cycle: 'all'`, so cancelled
+issues are read. Facts for the kept issues are read over their whole history (review minutes and
+interventions older than the merge lookback count), and fact measures are known only when the
+issue's oldest activity in any source is after capture start. The cost query matches each prefix
+in both `PREFIX-123` and the Rally form `PREFIX123`.
+
+**Frontend.** `components/factory-metrics.tsx` holds `deriveDeliveryMetrics` (the pure fold: dedupe
+by project and issue, failed = cancelled + abandoned, nearest-rank median and p90, null rates on a
+zero denominator, groups by project, workflow, environment and cohort) and `ReviewActivityTracker`,
+mounted by `IssueChangesBody`: with Experimental features on, it posts one minute per 60 s tick while
+the page is visible and focused and had input in the last minute; a 401/403 stops it for the mount.
+`components/DeliveryMetricsPanel.tsx` reads one query per project (`['delivery-metrics', key, days]`),
+filters by the Work search and renders the totals, the cost block, the coverage line, the groups with
+**Show issues** links (`workLink('analytics', { project, issue })`) and **Export aggregates**
+(`anonymizeDeliveryAggregates`). `MetricsPage` takes the Work `project` and `query`. Entry links:
+**Delivery metrics** in `ProjectOverview` and in `ConversationHeaderMenu`.
+
+Tests: `src/lib/cloister/__tests__/delivery-facts.test.ts`, `factory-release-git.test.ts`,
+`src/dashboard/server/services/__tests__/delivery-attempts.test.ts`,
+`delivery-cost-rows-job.test.ts`, `src/dashboard/server/__tests__/delivery-metrics-route.test.ts`,
+`src/dashboard/frontend/src/components/__tests__/factory-metrics.test.tsx`,
+`DeliveryMetricsPanel.test.tsx` and the browser check
+`src/dashboard/frontend/tests/pan-6519-delivery-metrics.spec.ts` (stubbed route; it proves
+rendering, never a live measurement).
+
+## Customer feedback proposals (PAN-6522)
+
+An opted-in project (`feedback.enabled: true`) collects operator-selected customer feedback, groups
+it into proposals by text similarity, and converts a proposal into one tracker issue on request. Only
+a redacted excerpt and its provenance are stored; the original text stays in memory during a preview
+or import and is never written, logged or returned (NFR-4). Nothing here starts, plans or spawns
+work.
+
+| File | Role |
+| --- | --- |
+| `src/lib/cloister/factory-signals-model.ts` | Pure: `resolveFeedbackConfig` (D-1), `redactFeedbackExcerpt` (D-3), `manualExternalId` (D-4), `similarityTokens`/`jaccard` (D-5), `assignToProposals` (D-6), `deriveProposalTitle` (D-7), `fenceFor`/`markerLine`/`buildProposalIssueBody` (D-14), and the stored shapes. Imports nothing from `projects.ts` (`ProjectConfig.feedback` names its type through an inline `import()`). |
+| `src/lib/cloister/factory-signals-store.ts` | `<OVERDECK_HOME>/customer-feedback/<projectKey>/`: `state.json` (temp file + rename, mode `0o600`, directory `0o700`) and append-only `audit.jsonl`; `withFeedbackLock` chains promises per project key (D-16, D-17). |
+| `src/dashboard/server/services/factory-signals-sources.ts` | `readSourceEntries`: a `file` source (JSON Lines, 2 MiB, first 200 valid entries) or a `tracker` source (`listIssues({ labels: [label], limit: 200 })`, 30 s). Failures are reason codes (D-2). |
+| `src/dashboard/server/services/factory-signals-tracker.ts` | `resolveFeedbackTracker` and `feedbackTrackerType` from `resolveTrackerType(<prefix>-1)`, the prefix being `issue_prefix`, else the first `issue_prefixes` entry, else the derived key (D-11), `classifyTrackerError`, `createTrackerIssue`, `findIssueByMarker` (30 s; errors classified inside the Effect pipeline, D-24a). |
+| `src/dashboard/server/services/factory-signals.ts` | The service: `readFeedbackView`, `previewSource`, `importFeedback`, `submitManualFeedback`, `purgeSource`, `splitProposal`, `dismissProposal`, `proposeIssue`. |
+| `src/dashboard/server/routes/factory-signals.ts` | The nine routes and the response table (`factorySignalsRouteLayer`). |
+| `src/dashboard/frontend/src/components/feedback/` | `feedbackApi.ts` (fetchers, POST helpers, `useFeedbackEnabledProjects`, `useFeedbackProject`), `FeedbackView.tsx`, `ProposalCard.tsx`, `AddFeedbackPanel.tsx`. |
+| `App/factory-work.tsx`, `lib/work/workRoute.ts`, `components/CommandDeck/ProjectOverview.tsx`, `components/chat/header/ConversationHeaderMenu.tsx` | The Work tab `feedback` (shown only while a project is enabled), **Feedback in Work** and **Customer feedback** (D-19, D-23). |
+
+**Routes (D-18).** GETs run `rejectUnauthorizedDashboardRequest`, POSTs
+`rejectUnsafeDashboardMutationRequest`, before any read; the principal is
+`principalOf(resolveRequestCredential(request))`.
+
+| Route | Scope |
+| --- | --- |
+| `GET /api/projects/feedback-enabled` | `read:state` (keys and names only) |
+| `GET /api/projects/:projectKey/feedback` | `approve` |
+| `GET /api/projects/:projectKey/feedback/sources/:sourceId/preview` | `approve` |
+| `POST /api/projects/:projectKey/feedback/import` | `approve` |
+| `POST /api/projects/:projectKey/feedback/manual` | `approve` |
+| `POST /api/projects/:projectKey/feedback/sources/:sourceId/purge` | `approve` |
+| `POST /api/projects/:projectKey/feedback/proposals/:proposalId/split` | `approve` |
+| `POST /api/projects/:projectKey/feedback/proposals/:proposalId/dismiss` | `approve` |
+| `POST /api/projects/:projectKey/feedback/proposals/:proposalId/approve` | `approve` |
+
+The reads need `approve` too: excerpts are private customer text and every pipeline agent token holds
+`read:conversations`. No agent token holds `approve`, so no agent can read, import or convert
+feedback; the link fence table classes the six POSTs `refused`.
+
+**Redaction (D-3).** Cut to 20,000 characters, `redactSensitiveText`, e-mail addresses → `[email]`,
+digit runs with at least 9 digits → `[phone]`, URL query and fragment dropped, whitespace collapsed,
+cut to 1,000 characters ending in `…`.
+
+**Grouping (D-5, D-6).** Tokens: NFKC, lower case, placeholders removed, split on non-letters and
+non-digits, length ≥ 3, the `STOPWORDS` list dropped, one trailing `s` dropped from tokens of 5+
+letters not ending in `ss`. Similarity is the Jaccard index. `assignToProposals` takes new items
+oldest first and joins each to the open proposal whose best member scores highest at or above the
+threshold (tie: earlier `createdAt`, then smaller ID), else opens a proposal. A proposal whose
+conversion is uncertain (`isConversionUncertain`) takes no new items and cannot be split, so the
+issue a recovery scan finds holds exactly its items. Grouping is persisted, never recomputed on
+read, so a split is never undone.
+
+**Conversion (D-12, D-13).** `proposeIssue` runs inside the project lock: authorize (`own`),
+disabled, read, `not-found`/`dismissed`, already `created` → return it with zero tracker calls,
+`empty`, resolve the tracker. An uncertain record (`creating`, or `failed` and not definitive) scans
+the first 50 issues `listIssues({ includeClosed: true, limit: 50 })` returns for the marker line
+`Overdeck-Feedback-Proposal: <id>` as each body's last non-empty line: found → `created` with `recovered: true`; not found →
+`conversion-uncertain` unless `confirmRetry`. Then `creating` (attempt + 1) is written **before**
+`createIssue`, and the outcome becomes `created` or `failed { definitive }` (`TrackerAuthError`,
+`NotImplementedError` or a 4xx other than 408/429 is definitive). Every outcome appends an audit line.
+
+**Authorization (D-15).** Every service function calls `authorizeWorkspace(actor, project, 'own')`
+first; the operator passes, a member needs role `owner`. Members cannot reach the routes yet: the
+team member fence admits none of them.
+
+**Store.** `state.json` is `{ v: 1, projectKey, items, proposals }`; a file that does not parse or has
+another `v` is unreadable and never overwritten. At most 2,000 non-purged items in open proposals
+(`store-full`). An audit append that fails after the state was written is logged
+(`audit-append-failed`) and the committed result is still returned. Purge (D-10) nulls the excerpts of one source, removes them from open proposals and
+dismisses an emptied one with `source-removed`; converted proposals keep their items and issue link.
+
+Tests: `src/lib/cloister/__tests__/factory-signals-model.test.ts`,
+`src/lib/cloister/__tests__/factory-signals-store.test.ts`,
+`src/dashboard/server/services/__tests__/factory-signals-sources.test.ts`,
+`src/dashboard/server/services/__tests__/factory-signals-tracker.test.ts`,
+`src/dashboard/server/services/__tests__/factory-signals.test.ts` (with "signals applies the configured
+behavior" and "signals preserves state on refusal or retry"),
+`src/dashboard/server/__tests__/factory-signals-route.test.ts`, `link-fence.test.ts`,
+`src/dashboard/frontend/src/components/feedback/__tests__/FeedbackView.test.tsx`,
+`AddFeedbackPanel.test.tsx`, `App/__tests__/factory-work.test.tsx`, `lib/work/workRoute.test.ts`,
+`ProjectOverview.test.tsx`, `ConversationHeaderMenu.openInWork.test.tsx` and the browser check
+`src/dashboard/frontend/tests/pan-6522-feedback.spec.ts` (stubbed routes; it proves rendering, not a
+tracker call).
 
 ## Project home (PAN-5294)
 

@@ -91,7 +91,8 @@ describe('CostWriter.reconcile — antigravity (PAN-5587 D12)', () => {
     expect(rows[1]).toMatchObject({ request_id: 'antigravity:agy-session-1:prompt-2' });
 
     const second = await Effect.runPromise(CostWriter.use((w) => w.reconcile({ source: 'antigravity' })).pipe(Effect.provide(layer)));
-    expect(second).toMatchObject({ imported: 0, eventsImported: 0, duplicatesSkipped: 2 });
+    // PAN-6442: both unchanged transcripts are cache-skipped, so nothing is re-read.
+    expect(second).toMatchObject({ imported: 0, eventsImported: 0, duplicatesSkipped: 0, cacheSkipped: 2 });
     expect(odb.raw().prepare('SELECT COUNT(*) AS n FROM cost_events').get()).toEqual({ n: 2 });
   });
 });

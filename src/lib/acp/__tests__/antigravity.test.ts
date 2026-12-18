@@ -8,12 +8,16 @@ import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import { ChildProcessSpawner } from 'effect/unstable/process';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type * as EffectAcpSchema from 'effect-acp/schema';
 
-import { ANTIGRAVITY_AUTH_REQUIRED, type AntigravityCredential } from '../../antigravity-auth.js';
+import { ANTIGRAVITY_AUTH_REQUIRED, antigravityGeminiDir, type AntigravityCredential } from '../../antigravity-auth.js';
 import {
   ANTIGRAVITY_EFFORT_CONFIG_ID,
+  AntigravityModelNotServedError,
+  antigravityCheckedSetModel,
+  antigravityModelNotServedMessage,
+  antigravityOfferedModels,
   buildAntigravityAcpSpawnInput,
   clampAntigravityThoughtLevel,
   extractAntigravityTurnUsage,
@@ -34,6 +38,8 @@ const API_KEY_CREDENTIAL: AntigravityCredential = {
   source: 'settings',
 };
 
+const SIGN_IN_CREDENTIAL: AntigravityCredential = { method: 'google-sign-in', env: {}, source: 'google-sign-in' };
+
 const AGENT_PLATFORM_CREDENTIAL: AntigravityCredential = {
   method: 'agent-platform',
   env: { GOOGLE_CLOUD_PROJECT: 'test-project', GOOGLE_CLOUD_LOCATION: 'us-central1' },
@@ -51,6 +57,18 @@ describe('Antigravity ACP spawn input (PAN-5587 D7)', () => {
     expect(spawn.command).toBe('/tools/agy');
     expect(spawn.args).toEqual(['acp', '--gemini-dir', '/tmp-free/abs/dir']);
     expect(spawn.cwd).toBe('/workspace');
+  });
+
+  it('keeps the isolated gemini dir and passes no API key for a Google sign-in credential (PAN-6434)', () => {
+    const spawn = buildAntigravityAcpSpawnInput(
+      null,
+      '/workspace',
+      { PATH: '/usr/bin', GOOGLE_API_KEY: 'inherited-google', GEMINI_API_KEY: 'inherited-gemini' },
+      SIGN_IN_CREDENTIAL,
+    );
+    expect(spawn.args).toEqual(['acp', '--gemini-dir', antigravityGeminiDir()]);
+    expect(spawn.env).not.toHaveProperty('GEMINI_API_KEY');
+    expect(spawn.env).not.toHaveProperty('GOOGLE_API_KEY');
   });
 
   it('falls back to agy on PATH when no binary path is configured', () => {
@@ -125,14 +143,23 @@ describe('Antigravity ACP auth method (PAN-5587 D3)', () => {
     expect(resolveAntigravityAuthMethodId(initializeWith(AGY_AUTH_METHODS), 'agent-platform')).toBe('agent-platform');
   });
 
-  it('refuses to fall back to an OAuth method', () => {
+  it('maps google-sign-in to the advertised oauth-personal method (PAN-6434 D1)', () => {
+    expect(resolveAntigravityAuthMethodId(initializeWith(AGY_AUTH_METHODS), 'google-sign-in')).toBe('oauth-personal');
+  });
+
+  it('throws with ANTIGRAVITY_AUTH_REQUIRED when oauth-personal is not advertised', () => {
+    expect(() => resolveAntigravityAuthMethodId(initializeWith(['gemini-api-key', 'agent-platform']), 'google-sign-in'))
+      .toThrow(`Antigravity CLI does not offer google-sign-in auth. ${ANTIGRAVITY_AUTH_REQUIRED}`);
+  });
+
+  it('does not substitute another method for the API key', () => {
     expect(() => resolveAntigravityAuthMethodId(initializeWith(['oauth-personal', 'oauth-business']), 'gemini-api-key'))
       .toThrow('Antigravity CLI does not offer gemini-api-key auth.');
   });
 
-  it('never selects an OAuth method even when asked', () => {
-    expect(() => resolveAntigravityAuthMethodId(initializeWith(AGY_AUTH_METHODS), 'oauth-personal' as never))
-      .toThrow('clause 6');
+  it('never returns an id outside the three methods', () => {
+    expect(() => resolveAntigravityAuthMethodId(initializeWith(AGY_AUTH_METHODS), 'oauth-business' as never))
+      .toThrow('Antigravity CLI does not offer oauth-business auth.');
   });
 });
 
@@ -174,6 +201,118 @@ describe('extractAntigravityTurnUsage (PAN-5587 D12)', () => {
 
   it('returns undefined for a turn without usage', () => {
     expect(extractAntigravityTurnUsage({ stopReason: 'end_turn' } as EffectAcpSchema.PromptResponse, 'gemini-4-argon')).toBeUndefined();
+  });
+});
+
+/** PRD finding 1: the ACP `model` config option values agy's own Google sign-in offers. */
+const FINDING_1_MODEL_VALUES = [
+  'gemini-4-neon',
+  'gemini-4-carbon',
+  'gemini-4-hydrogen',
+  'gemini-pro-orchestrator-neon',
+  'gemini-pro-orchestrator',
+  'gemini-pro-orchestrator-argon',
+  'claude-opus-5-5',
+  'claude-sonnet-5-5',
+];
+
+function modelConfigOption(values: readonly string[]): EffectAcpSchema.SessionConfigOption {
+  return {
+    type: 'select',
+    id: 'model',
+    name: 'Model',
+    currentValue: values[0] ?? '',
+    options: values.map((value) => ({ name: value, value })),
+  } as unknown as EffectAcpSchema.SessionConfigOption;
+}
+
+function groupedModelConfigOption(groups: ReadonlyArray<{ group: string; values: readonly string[] }>): EffectAcpSchema.SessionConfigOption {
+  return {
+    type: 'select',
+    id: 'model',
+    name: 'Model',
+    currentValue: groups[0]?.values[0] ?? '',
+    options: groups.map(({ group, values }) => ({ group, name: group, options: values.map((value) => ({ name: value, value })) })),
+  } as unknown as EffectAcpSchema.SessionConfigOption;
+}
+
+describe('antigravityOfferedModels (PAN-6468 D6)', () => {
+  it('returns the flat option values for an ungrouped model option', () => {
+    expect(antigravityOfferedModels([modelConfigOption(FINDING_1_MODEL_VALUES)])).toEqual(FINDING_1_MODEL_VALUES);
+  });
+
+  it('flattens a grouped model option', () => {
+    const grouped = groupedModelConfigOption([
+      { group: 'Gemini', values: ['gemini-4-neon', 'gemini-4-carbon'] },
+      { group: 'Claude', values: ['claude-opus-5-5'] },
+    ]);
+    expect(antigravityOfferedModels([grouped])).toEqual(['gemini-4-neon', 'gemini-4-carbon', 'claude-opus-5-5']);
+  });
+
+  it('is null when there is no model option', () => {
+    expect(antigravityOfferedModels([])).toBeNull();
+    expect(antigravityOfferedModels([{ type: 'boolean', id: 'other', name: 'Other', currentValue: true } as unknown as EffectAcpSchema.SessionConfigOption])).toBeNull();
+  });
+});
+
+describe('antigravityModelNotServedMessage (PAN-6468 D6)', () => {
+  it('names the model, the method label and the served list', () => {
+    const message = antigravityModelNotServedMessage('gemini-4-argon', 'google-sign-in', FINDING_1_MODEL_VALUES);
+    expect(message).toContain('"gemini-4-argon"');
+    expect(message).toContain('Google sign-in');
+    expect(message).toContain('claude-opus-5-5');
+  });
+
+  it('uses the Gemini API key and Agent Platform labels', () => {
+    expect(antigravityModelNotServedMessage('x', 'gemini-api-key', [])).toContain('the Gemini API key');
+    expect(antigravityModelNotServedMessage('x', 'agent-platform', [])).toContain('Agent Platform');
+  });
+
+  it('omits the orchestrator ids, which have no Overdeck id the operator can pick', () => {
+    const message = antigravityModelNotServedMessage('gemini-4-argon', 'google-sign-in', FINDING_1_MODEL_VALUES);
+    expect(message).not.toContain('orchestrator');
+    expect(message).toContain('gemini-4-neon');
+    expect(message).toContain('claude-sonnet-5-5');
+  });
+});
+
+describe('antigravityCheckedSetModel (PAN-6468 D6)', () => {
+  function fakeRuntime(options: readonly EffectAcpSchema.SessionConfigOption[]) {
+    const setModel = vi.fn((_model: string) => Effect.void);
+    return { runtime: { getConfigOptions: Effect.succeed(options), setModel }, setModel };
+  }
+
+  it('rejects a model agy does not offer and never calls the inner setModel (ac1)', async () => {
+    const { runtime, setModel } = fakeRuntime([modelConfigOption(FINDING_1_MODEL_VALUES)]);
+    const checked = antigravityCheckedSetModel(runtime, 'google-sign-in');
+    const exit = await Effect.runPromiseExit(checked('gemini-4-argon'));
+    expect(Exit.isFailure(exit)).toBe(true);
+    const message = Exit.isFailure(exit) ? Cause.pretty(exit.cause) : '';
+    expect(message).toContain('gemini-4-argon');
+    expect(message).toContain('Google sign-in');
+    expect(message).toContain('claude-opus-5-5');
+    expect(setModel).not.toHaveBeenCalled();
+    // A dedicated class (PAN-6468 D6), not a plain Error: the host's isAuthenticationFailure
+    // check (which the D6 text's "credential" word would otherwise match) tests for it by
+    // class, not message, so it never masks this error as a generic sign-in failure.
+    const defect = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined;
+    expect(defect).toBeInstanceOf(AntigravityModelNotServedError);
+  });
+
+  it('calls the inner setModel once for an offered model (ac2)', async () => {
+    const { runtime, setModel } = fakeRuntime([modelConfigOption(FINDING_1_MODEL_VALUES)]);
+    const checked = antigravityCheckedSetModel(runtime, 'google-sign-in');
+    await Effect.runPromise(checked('gemini-4-neon'));
+    expect(setModel).toHaveBeenCalledTimes(1);
+    expect(setModel).toHaveBeenCalledWith('gemini-4-neon');
+  });
+
+  it('runs the inner setModel without a check when there is no model option (ac3)', async () => {
+    const { runtime, setModel } = fakeRuntime([]);
+    const checked = antigravityCheckedSetModel(runtime, 'google-sign-in');
+    await Effect.runPromise(checked('anything'));
+    expect(setModel).toHaveBeenCalledTimes(1);
+    expect(setModel).toHaveBeenCalledWith('anything');
   });
 });
 

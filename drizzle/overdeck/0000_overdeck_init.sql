@@ -164,6 +164,8 @@ CREATE TABLE `conversations` (
 	`skill_overrides` text,
 	`held_kickoff` text,
 	`parent_conversation_id` text,
+	`original_parent_conversation_id` text,
+	`original_parent_label` text,
 	`gauntlet_run` text,
 	`lane_key` text,
 	`lane_role` text,
@@ -193,6 +195,7 @@ CREATE INDEX `conversations_issue_idx` ON `conversations` (`issue_id`);--> state
 CREATE INDEX `conversations_parent_idx` ON `conversations` (`parent_conversation_id`);--> statement-breakpoint
 CREATE INDEX `conversations_gauntlet_run_idx` ON `conversations` (`gauntlet_run`);--> statement-breakpoint
 CREATE INDEX `conversations_critic_of_idx` ON `conversations` (`critic_of_conversation_id`);--> statement-breakpoint
+CREATE INDEX `conversations_tmux_session_idx` ON `conversations` (`tmux_session`) WHERE `tmux_session` IS NOT NULL;--> statement-breakpoint
 CREATE TABLE `cost_events` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`ts` integer NOT NULL,
@@ -227,6 +230,8 @@ CREATE TABLE `events` (
 );
 --> statement-breakpoint
 CREATE INDEX `events_type_ts_idx` ON `events` (`type`,`timestamp`);--> statement-breakpoint
+CREATE INDEX `events_timestamp_idx` ON `events` (`timestamp`);--> statement-breakpoint
+CREATE INDEX `events_type_seq_idx` ON `events` (`type`,`sequence`);--> statement-breakpoint
 CREATE TABLE `favorites` (
 	`type` text NOT NULL,
 	`item_id` text NOT NULL,
@@ -673,6 +678,7 @@ CREATE TABLE `event_idempotency` (
 	`sequence` integer NOT NULL,
 	`created_at` integer NOT NULL
 );--> statement-breakpoint
+CREATE INDEX `event_idempotency_created_at_idx` ON `event_idempotency` (`created_at`);--> statement-breakpoint
 CREATE TABLE `projects` (
 	`id` text PRIMARY KEY NOT NULL,
 	`name` text NOT NULL,
@@ -707,6 +713,7 @@ CREATE TABLE `workspaces` (
 CREATE INDEX `idx_workspace_project` ON `workspaces` (`project_id`);--> statement-breakpoint
 CREATE INDEX `idx_workspace_kind` ON `workspaces` (`kind`);--> statement-breakpoint
 CREATE INDEX `idx_workspace_last_accessed` ON `workspaces` (`last_accessed_at`);--> statement-breakpoint
+CREATE INDEX `idx_workspace_issue_active` ON `workspaces` (`issue_id`) WHERE `kind` = 'issue' AND `is_archived` = 0;--> statement-breakpoint
 CREATE TABLE `project_targets` (
 	`project_id` text NOT NULL,
 	`path` text NOT NULL,
@@ -727,3 +734,5 @@ CREATE TABLE `pinned_docs` (
 	UNIQUE(`scope`, `scope_id`, `doc_path`)
 );--> statement-breakpoint
 CREATE INDEX `idx_pinned_docs_scope` ON `pinned_docs` (`scope`, `scope_id`);--> statement-breakpoint
+
+CREATE INDEX IF NOT EXISTS `conversations_original_parent_idx` ON `conversations` (`original_parent_conversation_id`);

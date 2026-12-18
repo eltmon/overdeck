@@ -79,7 +79,7 @@ runs these steps in order. Each step that fails returns early with the named
    `deferred`; the merge door (`merge-verify`) still gets `failed`, because the
    auto-merge executor requeues a `deferred` merge every minute with no budget.
    deacon-lite's `recoverStalledReviews` re-requests a review-door deferral
-   (see [Deacon-lite](#deacon-lite-twelve-routines)). The third consecutive
+   (see [Deacon-lite](#deacon-lite-fourteen-routines)). The third consecutive
    review-door deferral at the same PR head stops the retries. The count is
    keyed on the PR head on origin (`readPrHeadIdentity`, every member repo in
    a polyrepo), never on the workspace head: a deferred run's own merge of
@@ -302,12 +302,37 @@ budget. The merge gate still requires that check to go green before the PR
 can merge, so nothing merges broken; it only changes when in the pipeline the
 failure surfaces.
 
+### Which lint runs where (PAN-6447)
+
+| When | Command | What it covers |
+| --- | --- | --- |
+| Per item (work agent) | `npm run lint:changed` | ESLint on changed `src/` files (the whole tree if an ESLint config changed) plus every `lint:*` step except the three excluded ones below. |
+| Before `pan done` (optional) | `npm run lint` | Every step. |
+| `pan done` | the contract gates whose paths match | This includes `slash-command-manifest` and `hook-bundles`. |
+| Verification gate | the project's `quality_gates` | The Overdeck maintainers' configuration has no lint gate; `DEFAULT_GATES` does. |
+| CI | `lint-group` (`core`, `effect`, `skills`, `state`) | Runs every step of `scripts.lint` on the PR head; the required `lint` check needs all four groups. |
+
+`lint:changed` excludes exactly three steps — `lint:effect-diagnostics`, `lint:skills`
+and `lint:slash-commands` — because each one dominates a per-item wall clock on its
+own: a full tsc pass, and per-file grep spawns over every skill and every
+slash-command. A failure in one of them still reaches the agent, but through the CI-failure
+relay (`ci-failure-feedback.ts`, PAN-1801) as a red CI check, not as a
+verification failure; unlike a red test job, it is not counted against the
+verification attempt budget. `npm run lint:changed -- --list` prints the plan (which steps
+run, which it skips and why) without running anything.
+
+The verification pass status (the `overdeck/test` commit status) names the quality
+gates that actually ran, instead of always naming the same two fixed gates — see
+[verification-status-text.ts](../src/lib/cloister/verification-status-text.ts) and
+the passages below.
+
 ### One full-suite run per push, on CI (PAN-3965)
 
-For a project with CI, the verification gate runs **typecheck and lint only**
-on the host (plus any other non-`test` gate the project declares, and the
-local test-skip diff check below). The quality gate named `test` is not run;
-the **CI test job on the PR head is the test gate**:
+For a project with CI, the verification gate runs **the project's non-test
+quality gates only** (`DEFAULT_GATES`: typecheck and lint) on the host (plus
+any other non-`test` gate the project declares, and the local test-skip diff
+check below). The quality gate named `test` is not run; the **CI test job on
+the PR head is the test gate**:
 
 - Merge readiness requires the CI test job to have **passed on the PR head**,
   not just every present check to be green (#4021, see
@@ -447,7 +472,7 @@ the **CI test job on the PR head is the test gate**:
   needs-you. CI results are per-run
   records only; `verification-latest.json` stays the local gate run's record.
   Re-requesting review on a head whose CI test job is already red fails the
-  `test` gate again instead of passing on typecheck+lint alone. The runner
+  `test` gate again instead of passing on the non-test gates alone. The runner
   looks the CI verdict up under the eight-character PR head the relay
   recorded it for. In a polyrepo workspace that is the primary member repo's
   head (the first required repo in `workspace.repos`), never the wrapper
@@ -457,8 +482,8 @@ the **CI test job on the PR head is the test gate**:
   verdict for its own HEAD, as before.
 - The verification artifact lists only the gates that ran on the host and
   names the handed-off gate in `deferredToCi: ["test"]`. The `overdeck/test`
-  status still posts (branch protection requires the context) with the
-  description "typecheck+lint; tests run on CI".
+  status still posts (branch protection requires the context) with a
+  description that lists the gates that ran, followed by "; tests run on CI".
 
 `projects.yaml` chooses per project:
 
@@ -479,16 +504,37 @@ code commit still runs CI once, at the pushed tip. The `no-planning-on-main`
 guard workflow has no path filter and always runs, so every push to `main`
 still gets at least one check.
 
-`ci.yml` also carries a workflow-level `concurrency` group
+`ci.yml` also carries a workflow-level `concurrency` group. PR and `uat/**`
+batch pushes share one group per ref/PR
 (`ci-${{ github.event.pull_request.number || github.ref }}`,
-`cancel-in-progress: true`): a newer push's run cancels whatever run was still
-in flight for the same ref or PR, so a burst of merges leaves only the last
-push's run to finish.
+`cancel-in-progress: true`): a newer push's run cancels whatever run was
+still in flight for the same ref, so a burst of PR updates leaves only the
+last push's run to finish. A `main` push instead gets its own group per
+commit (PAN-6630): the group expression falls through to `github.sha` when
+`github.ref` is `refs/heads/main`, so a main run never shares a concurrency
+slot with another main run and can neither cancel one nor be queued behind
+one (`cancel-in-progress` stays `false` for `main`, though it no longer
+matters there — the group is unique per run).
+
+The per-commit group exists because the shared-group fix is not enough.
+GitHub's concurrency queue replaces more than the currently *running* run:
+by default ("Control the concurrency of workflows and jobs", docs.github.com)
+a newer run also replaces whatever is *pending* in the same group. Auto-merge
+can land a PR on `main` every 10-15 minutes while a full `CI` run takes about
+35 minutes, so three pushes landing within one run's duration would leave
+the middle one `cancelled` even with `cancel-in-progress: false` and a
+shared group for `main` — only the oldest (already running) and the newest
+(now pending) would survive. Giving `main` a per-commit group removes the
+shared slot entirely, so every `main` push that starts a `CI` run gets its
+own run to completion, whatever the merge cadence.
 
 Both changes mean a commit — including the newest one — commonly has no CI
-run, or a `cancelled` one, and that is expected, not a signal the forge is
-unreachable. Readers of main's CI now treat the newest commit without a
-decisive run as "keep looking," not "unknown":
+run at all (the bookkeeping path-filter skip), and that is expected, not a
+signal the forge is unreachable. Because a `main` run no longer shares a
+concurrency slot, a `cancelled` run on `main` now does mean something broke
+it (a runner failure, a manual cancel), not routine churn. Readers of main's
+CI still treat the newest commit without a decisive run as "keep looking,"
+not "unknown," since a push can still produce no run at all:
 
 - **The default-branch test verdict**
   (`cloister/ci-default-branch-tests.ts`) scans up to 100 commits, skipping a
@@ -499,9 +545,15 @@ decisive run as "keep looking," not "unknown":
   empty set (the branch runs no test checks).
 - **DoD row 6's later-green fallback**
   (`lifecycle/dod-later-green.ts`, `findLaterGreenDefaultBranchRun`) scans up
-  to 50 default-branch commits containing the merge, skipping a candidate
-  missing any required check (no CI run at all) for free, and spends its
-  5-candidate probe budget only on commits that actually carry a CI run.
+  to 50 commits on `main`'s history that descend from the merge
+  (`--ancestry-path`, second parents included), skipping a candidate for
+  free that carries no CI run this run's `MainVerifyRule` can judge, and
+  spends its 5-candidate probe budget only on commits that actually carry
+  one. In named mode a candidate missing any required check is skipped; with
+  no list (all-checks mode) a candidate on which no check ran at all, or
+  which lacks any check that ran on the merge commit, is skipped. A green
+  candidate off `main`'s first-parent line counts only when GitHub Actions
+  ran a `push` build of it on `main`.
 - **The Command Deck CI chip** reads `resolveCiHead`
   (`ci/project-ci-github.ts`): the `head_sha` of the newest `push` run of
   `.github/workflows/ci.yml` from the Actions workflow-runs endpoint, not the
@@ -573,7 +625,7 @@ Work agents run only the tests they touched (the work prompt names
 CI" only in a CI-mode project); reviewers never run the suite — they read the
 CI result on the head (`gh pr checks <pr>`) where tests run on CI.
 
-### CPU and memory admission (PAN-4311, PAN-4546, PAN-5248, PAN-5285, PAN-5520, PAN-5621, PAN-5623)
+### CPU and memory admission (PAN-4311, PAN-4546, PAN-5248, PAN-5285, PAN-5520, PAN-5621, PAN-5623, PAN-6448)
 
 Before each local gate starts, it waits in a machine-wide FIFO queue under
 `~/.overdeck/verification-workers/admission/`. Direct local Vitest runs and
@@ -603,21 +655,29 @@ already queued, without killing them:
   host can hold still starts once memory recovers. Peaks live one file per key
   in `~/.overdeck/verification-workers/admission/footprints/`.
 - **Keys.** `tsc:<tsconfig path>` for a typecheck lane,
-  `vitest:<cwd relative to the repo root, or .>:<suite|files>` for a local
-  Vitest run, `gate:<name>:<raw gate command>` for a verification gate, and
-  `chain:<npm script>` for an admitted chain (`chain:typecheck`,
+  `vitest:<cwd relative to the repo root, or .>:<suite|named|heavy>` for a
+  local Vitest run, `gate:<name>:<raw gate command>` for a verification gate,
+  and `chain:<npm script>` for an admitted chain (`chain:typecheck`,
   `chain:lint:effect-diagnostics`, PAN-5617). A chain's peak is its process
   tree's peak, which is its largest lane's, because its lanes run in series;
   lanes inside a chain record no peaks of their own.
-  Placeholders such as `{{CHANGED_BASE}}` stay literal in the key. A Vitest run
-  is `files` only when it names at most 10 filters and every one is an
-  existing file (Vitest's `<file>:<line>` location form counts). Vitest matches filters as path substrings, so anything else
-  counts as `suite`: no filters, a directory (`vitest run tests/unit`), a
-  pattern such as `.test.ts` or `admission`, or the frontend subset's long
-  list. The two shapes never share peaks, so a full-suite peak
-  from `npm test` no longer becomes the estimate for `vitest run <file>`
-  (PAN-5285). Peaks stored under the old shapeless `vitest:.` key are no
-  longer read.
+  Placeholders such as `{{CHANGED_BASE}}` stay literal in the key. A Vitest
+  run is `named` when every filter is an existing file (Vitest's
+  `<file>:<line>` location form counts), however many there are, because
+  `maxWorkers` bounds how many files run at once (PAN-6448). Vitest matches
+  filters as path substrings, so anything else counts as `suite`: no filters,
+  a directory (`vitest run tests/unit`), or a pattern such as `.test.ts` or
+  `admission`. The frontend subset (about 960 named files) is therefore a
+  `named` run. A `named` run is `heavy` when any named file lies under
+  `tests/e2e/` or `tests/playwright/` (relative to the repo root) or ends in
+  `.slow.test.ts`, because those start a browser or a Vite harness, so a
+  multi-GB e2e peak never becomes the estimate for a two-file unit run
+  (PAN-6541). The shapes never share peaks, so a full-suite peak from
+  `npm test` no longer becomes the estimate for `vitest run <file>`
+  (PAN-5285), nor does a heavy run's peak become the estimate for a light
+  `named` run (PAN-6541). Peaks stored under the old shapeless `vitest:.` key,
+  or under the PAN-6448 `files` shape, are no longer read; the first `named`
+  or `heavy` run per cwd uses the 2.5 GiB default.
 - **Peaks.** A peak is the largest sum of `VmRSS` over the gate's process tree,
   sampled every 2 s. It is recorded only when the gate exited on its own; a
   timeout or a signal records nothing. macOS records no peaks and keeps the
@@ -653,16 +713,30 @@ already queued, without killing them:
   memory; each waiter judges the ones ahead from their tickets with the same
   memory reading, so the first waiter that fits starts and the rest keep their
   places. A waiter ahead that fits, or that waits on a slot or on CPU, keeps
-  everyone behind it in place.
+  everyone behind it in place. A waiter ahead that is hopeless (memory-blocked
+  and unable to start alone even once the running gates finish, see below)
+  never keeps anyone in place, and the first waiter behind only hopeless
+  waiters takes the head's role: memory clock, run-alone admission and the CPU
+  clock (PAN-6448). A waiter that loses the role drops both clocks; the
+  queue's CPU marker keeps the pressure episode.
 - **Admitted alone (PAN-5285).** Later gates may pass the head for 5 minutes,
   counted from the first poll where the head failed the memory rule as head.
   Time the head spent waiting on a slot or on CPU before that poll does not
   count. Once started, the clock keeps running through later slot or CPU
   waits, and it clears only when the head fits. The head writes that moment into its ticket
   (`memoryBlockedSince`) so the waiters behind it see it. After that the head
-  is due to run alone: nobody passes it while any slot is held, the slots drain, and
-  once none is held the head starts even though it fails the soft-reserve
-  rule. The safety floor is the governor's hard reserve: the head starts alone
+  is due to run alone only if it would leave the hard reserve free once the
+  running gates finish (PAN-6448). For that check, each running gate's
+  observed process-tree RSS is added back to MemAvailable; container gates and
+  unreadable trees count nothing, so such a head may be passed while a
+  container gate runs and becomes due once the check fits. While it is due,
+  nobody passes it, the slots drain, and once none is held the head starts
+  even though it fails the soft-reserve rule. A head that would not fit even
+  then is passed like any memory-blocked waiter, keeps waiting, and times out
+  after its 30 minutes; it is not refused early, because stack reclaim
+  (PAN-5623) may still free memory for it. Its timeout counts as a memory
+  timeout, so its caller refuses to start it, even when the gates passing it
+  hold every slot at that moment. The safety floor is the governor's hard reserve: the head starts alone
   only while `MemAvailable − footprint ≥ resources.governor_hard_reserve_gb`,
   where the footprint is clamped to `memTotal − hard reserve` (not the soft
   reserve, which would under-count a large estimate). After the settle it
@@ -1063,7 +1137,7 @@ dashboard's read path, and reports the same result as a GitHub check run
 where the App is installed. Failure feedback references the per-run file,
 so the evidence a later run cannot overwrite is what the agent reads.
 Per-run files older than 30 days are pruned by host-hygiene's scheduled
-sweep. No `verificationStatus` field is written anywhere — the artifact and
+sweep (the idle-stack reaper, at most once an hour since PAN-6441). No `verificationStatus` field is written anywhere — the artifact and
 the check run are the whole answer.
 
 ## Test-skip gate (PAN-3847, PAN-3906)
@@ -1109,8 +1183,8 @@ Two escapes exist for a genuine net removal:
 
 The test-skip gate stays local in both modes: it is a diff check, not a test
 run. CI runs vitest on every push; the `overdeck/test` commit status records
-only that the verification gate passed for the tested sha (changed-file scope
-in `local` mode, typecheck+lint in `ci` mode).
+only that the verification gate passed for the tested sha (the description
+lists the quality gates that ran; in `ci` mode it adds "tests run on CI").
 
 ## Plan-integrity gate (PAN-1728)
 
@@ -1183,6 +1257,637 @@ git restore --source=<reference sha> --staged --worktree -- <spec path(s)>
 Then commit, and record completion with `pan task done`. The same command also
 removes an added spec file. If the plan itself is wrong, stop and ask for
 re-planning (`pan plan <ISSUE>`). Never use `git checkout` in a workspace.
+
+## Protected scenario references at finalize (PAN-6512)
+
+An acceptance criterion may name a protected user scenario with
+`metadata.scenario: "<id>"`. The scenarios live in `.pan/scenarios.json` in
+the plan home, and Overdeck reads that file only at the base revision: the
+commit `origin/<base branch>` names, or the local `<base branch>` when that
+ref is missing. The base branch is the plan-home repo's own `default_branch`
+(its `workspace.repos[]` entry in a polyrepo project), then
+`workspace.default_branch` from `projects.yaml`, then `main`. The working tree and the candidate branch's own
+copy are never read, so a candidate cannot change the expected result, owner,
+criticality, environment or runner path its criteria are judged by.
+
+**Where it runs.** `pan plan finalize` runs `checkPlanScenarios`
+(`src/lib/xbrief/factory-cases-load.ts`) after the quality lint and before the
+plan critic, and exits `3` with `xBRIEF scenario check failed`. The
+complete-planning route runs it after its quality lint and answers 422 with
+the same body shape (`qualityIssues`). `completePlanningArtifacts` runs it
+again, throws `PlanQualityLintError` on issues and otherwise writes the pinned
+document to `.pan/specs/` and back to the workspace draft, so a later
+completion compares against the pin instead of pinning again. Finalize also
+refuses (exit `3`) if the plan's scenario references changed between the check
+and the stamp. `--no-quality-lint` does not skip it.
+
+**Disabled behavior.** A plan with no scenario references returns before any
+work: no plan-home lookup, no git command, no file write. Finalize and
+promotion behave exactly as they did before PAN-6512.
+
+**What it reads.** At most four read-only git commands: `rev-parse` (origin,
+then local), `ls-tree` of `.pan/scenarios.json`, `cat-file -s` and `cat-file
+blob`. It never runs `git fetch`. A symlink or submodule entry, a blob over
+1 MiB, invalid JSON, `version` other than `1`, a duplicate or malformed ID, a
+missing required field, a bad criticality or an untrusted runner path makes
+the manifest invalid.
+
+**Rules** (all errors; manifest-level ones are reported once with no item):
+
+| Rule | Cause |
+| --- | --- |
+| `scenario-ref-invalid` | `metadata.scenario` is not a scenario ID (for example a path) |
+| `scenario-ref-duplicate` | two acceptance criteria under one item share the ID of a referencing criterion, so its pin would be ambiguous |
+| `scenario-manifest-missing` | the base revision has no `.pan/scenarios.json` |
+| `scenario-manifest-unavailable` | no base ref, a bad base-branch name, an unresolvable plan home, or a git failure |
+| `scenario-manifest-invalid` | the manifest failed validation; the message lists every error |
+| `scenario-unknown` | the ID is not in the manifest |
+| `scenario-owner-missing` | the scenario's owner is missing or blank |
+| `scenario-changed` | the pinned `scenarioDigest` differs from the current digest |
+
+Resolution has no pass state: a reference resolves `pinned` or `unknown`, and
+`unknown` is never a pass. Finalize stamps `metadata.scenarioDigest`
+(`sha256:` over the entry's canonical JSON) on every resolved reference that
+has no pin, and never overwrites a pin. Pins are written before the spec's
+`Plan-Finalized` commit, so they are part of the reference the plan-integrity
+gate compares against. `planDigest` ignores them, as it ignores the other
+finalize stamps, so a recorded plan critique still matches after pinning.
+
+**Recovery.** Fix the manifest on the base branch through a normal PR, or
+remove the reference, or delete a stale `scenarioDigest` so finalize re-pins
+it, then run `pan plan finalize` again.
+
+**Limitations.** No fetch, so the base is only as fresh as the local
+`origin/<base>` ref. The check protects against candidate-branch edits, not
+against rewriting refs; PAN-6513 and PAN-6514 anchor evidence on the recorded
+base commit SHA. A plan-home repo without its base branch reports
+`no-base-ref`. Finalize runs no scenario; the
+[independent acceptance checks](#independent-acceptance-checks-pan-6513) run
+them after verification.
+
+## Independent acceptance checks (PAN-6513)
+
+A project can opt in to running every protected scenario its plan references
+against the candidate revision, with a separate evaluator, and keeping the
+result as an immutable receipt with redacted evidence. The merge gate reads
+the receipts as described in
+[Acceptance evidence at merge](#acceptance-evidence-at-merge-pan-6514), and the
+Work UI shows them as described in
+[Acceptance results in Work](DASHBOARD-ARCHITECTURE.md#acceptance-results-in-work-pan-6515)
+(PAN-6515); this section only records them.
+
+**Opt in.** Off by default, per project in `projects.yaml`:
+
+```yaml
+verification:
+  acceptance:
+    enabled: true          # default false
+    timeout_seconds: 300   # per evaluation; default 300, clamped to 10-1800
+```
+
+**Disabled behavior.** With `enabled` unset or `false`, nothing runs: the hook
+returns before it reads the plan, runs git or touches the receipt store, and
+`pan acceptance run` prints the opt-in hint and exits `1`. A plan with
+scenario references in a disabled project gets no receipts. Verification,
+review and merge behave exactly as before.
+
+**When it runs.** In the verification worker
+(`src/lib/cloister/verification-worker.ts`), after it writes a `passed`
+result, merge-verify runs included. It never runs after `failed`,
+`deferred`, `skipped` or `error`. Because the result file already exists, the
+supervisor treats the worker as finished: review dispatch is not delayed, and
+the 65-minute worker deadline cannot turn the pass into an error. For
+verification and review, results are **observe-only**: a `fail` or `unknown`
+receipt never changes the verification outcome, never blocks review and never
+throws into the worker. Only the merge gate can enforce them, and only when the
+project sets `verification.acceptance.merge: enforce`. Each result is
+logged as `[<logPrefix>] acceptance <item>/<criterion> <outcome> (<reason>) <evaluationId>`.
+`runAcceptanceEvaluations` (`src/lib/cloister/factory-verification.ts`) reads
+the plan, collects the scenario references in document order, resolves each
+against the trusted manifest at the base commit (a reference without
+`scenarioDigest` becomes `unknown`/`not-pinned`) and evaluates them one at a
+time at the primary repo's `HEAD`.
+
+**The evaluator.** A deterministic child process, never a model or an agent
+session (`evaluateScenario`, `src/lib/cloister/factory-runner.ts`). The
+interpreter comes from the runner file's extension, never from the plan or
+the candidate:
+
+| Extension | Command |
+| --- | --- |
+| `.mjs`, `.js`, `.cjs` | the Node that runs Overdeck, with the runner file |
+| `.sh` | `bash` with the runner file |
+| anything else | no process; `unknown`, reason `unsupported-runner` |
+
+The process runs in its own process group, holds one quality-gate admission
+slot (`gateName: 'acceptance'`), is killed with its group at the timeout, and
+its output is capped at 64 MiB. The process never runs longer than 24 minutes
+(`ACCEPTANCE_MAX_PROCESS_MS`), whatever `timeout_seconds` says, because the
+admission queue reclaims a slot after 25 minutes even from a live owner. Its environment is exactly this allowlist;
+nothing else from the parent environment reaches it (no provider keys, no
+tokens, no `OVERDECK_HOME`):
+
+| Variable | Value |
+| --- | --- |
+| `PATH` | the parent's `PATH` |
+| `LANG`, `TZ`, `NODE_ENV`, `CI` | `C.UTF-8`, `UTC`, `test`, `1` |
+| `HOME`, `TMPDIR` | empty directories inside the work directory |
+| `OVERDECK_ACCEPTANCE_EVALUATION_ID` | the evaluation ID |
+| `OVERDECK_ACCEPTANCE_CANDIDATE_DIR` | the disposable candidate (also the working directory) |
+| `OVERDECK_ACCEPTANCE_BUNDLE_DIR` | the read-only trusted bundle |
+| `OVERDECK_ACCEPTANCE_FIXTURES_DIR` | `success.json`, `retry.json`, `offline-reconnect.json`, `wrong-actor.json` |
+| `OVERDECK_ACCEPTANCE_OUTPUT_DIR` | writable; the runner writes `result.json` here |
+| `OVERDECK_ACCEPTANCE_SCENARIO_ID`, `OVERDECK_ACCEPTANCE_EXPECTED`, `OVERDECK_ACCEPTANCE_ENVIRONMENT` | from the trusted scenario |
+| `OVERDECK_PROVIDER_MODE` | `synthetic` |
+
+The runner writes `result.json`:
+`{ "outcome": "pass" | "fail", "observations": [{ "name", "expected", "actual", "passed" }] }`.
+`classifyEvaluation` maps the run to an outcome; the first matching row wins:
+
+| # | Condition | Outcome | Reason |
+| --- | --- | --- | --- |
+| 1 | process could not start, or its output overflowed | `unknown` | `evaluator-unavailable` |
+| 2 | timed out | `unknown` | `timeout` |
+| 3 | no `result.json` | `unknown` | `no-result` |
+| 4 | `result.json` over 1 MiB or not a regular file (not read), invalid JSON, `outcome` not `pass`/`fail`, malformed observations, or more than 50 | `unknown` | `invalid-result` |
+| 5 | `outcome: "fail"` or any observation with `passed: false` | `fail` | `assertion-failed` |
+| 6 | said pass but exited non-zero | `unknown` | `inconsistent-result` |
+| 7 | pass with zero observations | `unknown` | `invalid-result` |
+| 8 | otherwise | `pass` | — |
+
+Other `unknown` reasons are recorded without running anything: the scenario
+resolution's own reason (`changed`, `not-found`, `missing-owner`,
+`no-manifest`, ...), `not-pinned`, `runner-missing` (the runner path is not a
+regular file at the base commit), `unsupported-runner`, and
+`budget-exhausted`. `unknown` is never a pass.
+
+**Trusted bundle and disposable candidate.** The runner file must be a regular
+blob (mode `100644` or `100755`) at the manifest's base commit; its blob ID is
+recorded as `evaluator.runnerBlob`. The bundle is the runner's directory
+exported from the base commit with `git archive`, so a candidate branch
+cannot change the runner. The bundle is then made read-only (files `0o444`,
+directories `0o555`). The modes stop accidental writes only: the evaluator
+runs as the same OS user without a filesystem sandbox, so a runner, or
+candidate code it imports, could `chmod` the files and write them. The trust
+comes from where the runner was exported from, not from the modes. The candidate is a bare `git archive`
+export of the exact candidate commit: no `node_modules`, no build output, and
+uncommitted changes are never evaluated. Both live in
+`<OVERDECK_HOME>/acceptance/work/<evaluationId>/`, never under
+`<OVERDECK_HOME>/tmp` (agent-writable under isolation), and are removed on
+every path. A work directory left by a killed process is swept once it is
+older than 2 hours.
+
+**Synthetic fixtures.** Built only from the scenario ID
+(`src/lib/cloister/factory-fixtures.ts`); no real provider is contacted. They
+are serialized once: those bytes are written read-only for the runner and the
+same bytes are stored as evidence, so the receipt's fixture digest always
+matches its stored fixtures. If a fixture file differs after the run, the
+receipt is `unknown`/`invalid-result`.
+
+| Kind | Deliveries | Expect |
+| --- | --- | --- |
+| `success` | one authorized delivery of one event | 1 run, 0 rejected |
+| `retry` | the same event twice, with different delivery IDs | 1 run, 0 rejected |
+| `offline-reconnect` | event 0, event 0 again after a reconnect, then event 1 | 2 runs, 0 rejected |
+| `wrong-actor` | one event from an unauthorized actor with an invalid signature | 0 runs, 1 rejected |
+
+**Receipt store.** `<OVERDECK_HOME>/acceptance/receipts/<projectKey>/<ISSUE-ID>/<evaluationId>/`
+holds `receipt.json` and `evidence/` (`src/lib/cloister/factory-receipts.ts`).
+The issue directory is the upper-cased tracker ID, any form project
+resolution accepts (`PAN-12`, Rally's `F29698`, a custom `issue_pattern`) as
+long as it is one safe path segment.
+It is outside every workspace, so close-out and the closed-issue reaper never
+delete it. A receipt is keyed by project, issue, criterion, commit, scenario
+digest and environment, and is **write-once**: the evaluation directory is
+created without `recursive`, evidence files are made read-only, and
+`receipt.json` is hard-linked into place, which fails if it exists. Receipts
+store only an evidence URI, `overdeck-evidence://<projectKey>/<ISSUE-ID>/<evaluationId>`,
+never an absolute path. Readers use `listReceipts`, `latestReceipts`,
+`readReceipt` and `resolveEvidenceUri`.
+
+**Redaction.** Every stored text goes through `redactSensitiveText`.
+`evaluator.log` keeps the last 64 KiB of stdout and stderr. Observation
+strings are cut to 2,000 characters and details to 500. From the output
+directory only `.json`, `.log`, `.txt` and `.md` files of at most 1 MiB each
+and 5 MiB together are copied, under `evidence/artifacts/`; every other file
+is named in `evidence.dropped` and not stored. Fixtures are stored unchanged.
+
+**Single-flight and retry.** Before any process starts, the evaluation takes a
+lock file for its receipt key. While a lock younger than the timeout plus one
+minute exists, a second evaluation of the same key returns `in-flight` and
+runs nothing. The holder refreshes the lock's mtime every third of that
+window for the whole evaluation (preparation, admission wait, run and
+publication), so only a lock whose holder died goes stale and is taken over.
+Takeover and release both run under a `<lock>.takeover` guard file, so two
+contenders cannot take one stale lock and a holder never deletes its
+successor's lock. A retry after completion
+writes a new receipt with a new evaluation ID; earlier receipts never change.
+
+**Bounds.** Each evaluation has its timeout. One verification run spends at
+most 20 minutes (`ACCEPTANCE_RUN_BUDGET_MS`) on evaluations: the run's
+deadline bounds each evaluation's admission wait and process timeout, and a
+criterion reached after it, or whose admission wait outlasts it, gets an
+`unknown`/`budget-exhausted` receipt.
+
+**CLI.**
+
+- `pan acceptance run <id>` — evaluate the issue's references at the
+  workspace `HEAD` now.
+- `pan acceptance list <id> [--json]` — receipts, newest first.
+- `pan acceptance replay <id> <evaluationId>` — run a stored evaluation again
+  from its receipt: the same scenario snapshot, base commit, candidate commit
+  and stored fixture files. It gets a new evaluation ID and records
+  `replayOf`. It uses the project's main checkout, so it works after the
+  workspace is reaped, and refuses (`not-replayable`, nothing written) when a
+  commit is gone, the receipt never ran the evaluator, or a stored fixture no
+  longer matches its digest.
+
+**Recovery.** A missing receipt after a passed run: run
+`pan acceptance run <id>`. To check whether a result is stable, run
+`pan acceptance replay <id> <evaluationId>`. `in-flight` clears when the
+running evaluation finishes, or once its lock is stale.
+
+**Limitations.**
+
+- Only a single-repo layout whose plan home is the primary repo is supported;
+  polyrepo projects and a separate plan-home repo are skipped
+  (`unsupported-layout`), and remote workspaces are skipped
+  (`remote-unsupported`).
+- The candidate is a bare export with no dependencies: a runner that needs
+  them installs them itself in `OVERDECK_ACCEPTANCE_CANDIDATE_DIR`, within its
+  timeout.
+- The bundle holds only the runner's directory, so runner helpers must sit
+  beside the runner.
+- Overdeck cannot block the evaluator's outbound network without agent
+  isolation; the no-real-provider rule holds by construction (synthetic
+  fixtures, no credentials in the environment, an empty `HOME`).
+- Receipts are tamper-resistant against a work agent only when agent
+  isolation is on. With isolation off (the default) the agent runs as the
+  same OS user and could write the store.
+- No pruning: receipts accumulate.
+- Replay needs both commits to still exist in the project's main checkout.
+
+## Acceptance evidence at merge (PAN-6514)
+
+A project can require fresh passing acceptance receipts before an issue's PR
+merges. The decision reads receipts only: it never runs an evaluation, never
+waits for one in flight, and never writes a receipt, journal entry or status.
+The pure judgement is `src/lib/cloister/factory-proof.ts`; the loader and the
+door helper are `src/lib/cloister/factory-proof-load.ts`.
+
+**Opt in.** `verification.acceptance.merge` in `projects.yaml`:
+
+```yaml
+verification:
+  acceptance:
+    enabled: true     # records receipts (PAN-6513)
+    merge: enforce    # or observe; unset = observe when enabled, otherwise disabled
+```
+
+| Mode | When | What the merge gate does |
+| --- | --- | --- |
+| `disabled` | `merge` unset and `enabled` not `true` | Nothing. No file read, no git command, no receipt-store access. The gate answers exactly as before. |
+| `observe` | `merge: observe`, or `merge` unset with `enabled: true` | Assesses and reports (the `acceptance` field and a log line); never refuses. |
+| `enforce` | `merge: enforce`, or any other present value | Refuses unless every required criterion passed at the reviewed head. An invalid value adds `verification.acceptance.merge has the invalid value "<v>"; treated as enforce`; `enforce` with `enabled` not `true` adds `acceptance checks are off (verification.acceptance.enabled is not true), so no receipt is being recorded`. |
+
+**Policy source.** The required criteria are the scenario references of the
+issue's finalized spec at the plan-integrity reference commit
+(`resolvePlanReference(planHome, issueId, 'origin/<targetBranch>')`, then
+`git show <reference>:<specPath>`), never the workspace copy, which the work
+agent can edit. No spec on the branch means nothing is required. Each
+reference is resolved against the trusted manifest at the base branch now
+(`loadTrustedScenarioManifest`); a receipt counts only when its
+`scenarioDigest` and `environment` equal that resolution. The threat model is
+the plan-integrity gate's: a work agent cannot remove a requirement by editing
+its plan.
+
+**Head rule.** Evidence must be at the reviewed head: the automatic merge's
+approved head (`expectedHeadSha`), else the PR head the merge gate approved;
+for a polyrepo merge set, the reviewed head of each repo. It is never the
+server's post-rebase commit, because merge-verify's acceptance hook runs after
+the rebase and is not awaited, so no receipt for that commit can exist yet. The
+server's own rebase of a reviewed head is accepted under the same rule the
+approval uses (#3983). A head the agent pushed after approval has no approval
+and its older receipts are `stale`.
+
+**Per-criterion status** (first rule wins; only receipts of the issue's own
+project and issue count, and the newest matching receipt by `finishedAt`
+decides, so a retry's newer receipt always wins):
+
+| Status | Meaning | Reason |
+| --- | --- | --- |
+| `passed` | The newest receipt at the reviewed head for the trusted scenario version passed. | - |
+| `missing` | No receipt exists for the criterion. | `no-receipt` |
+| `stale` | Receipts exist, but none at the reviewed head for the trusted scenario version. | `other-head` or `other-scenario-version` |
+| `unknown` | The reference did not resolve, or the newest matching receipt is `unknown`. | `scenario-<reason>` (for example `scenario-changed`, `scenario-not-pinned`), else the receipt's reason (for example `evaluator-unavailable`) |
+| `failed` | The newest matching receipt failed. | The receipt's reason, else `assertion-failed` |
+
+The assessment is `satisfied` when nothing is required or every criterion
+`passed`, `unsatisfied` otherwise, and `unavailable` when the policy cannot be
+read or no reviewed head is known:
+
+| Unavailable reason | Cause |
+| --- | --- |
+| `no-workspace` | The merge's workspace (`workspaces/feature-<id>`, or `feature-<id>-strike` for a strike) does not exist here, for example a remote or reaped workspace. |
+| `unsupported-layout` | A polyrepo project or a separate plan-home repo with required scenarios: PAN-6513 records no receipts there. |
+| `plan-unreadable` | A git read, the spec parse or the receipt read failed. |
+| `manifest-unavailable` | The trusted manifest loader threw. |
+| `no-head` | Every reviewed head is unknown. |
+
+`enforce` refuses `unsatisfied` and `unavailable`; `observe` reports both.
+
+**Doors.** The common merge gate `evaluateIssueMergeGate` asks the decision
+last, only for an otherwise-ready PR (so polling callers pay nothing for PRs
+that are not ready). That covers the merge-ready set, the Merge button and the
+auto-merge executor, the per-project merge queue, the merge train, approval
+refresh, stack reclaim and the UAT batch promote, which reads the gate for
+every member right before it promotes. `evaluateMergeSetGate` asks it with
+every reviewed repo head for automatic polyrepo merges. `triggerMerge`
+re-checks right before the forge merge, after verification: on the
+single-repo path after the head-moved check, on the polyrepo path before any
+member is armed. The operator `forge-merge` route, which skips the merge gate,
+checks after its repo guards. The door refusals carry `refused: true`, so a
+refused automatic merge is `blocked` and re-arms once newer receipts satisfy
+the gate.
+
+**Reporting.** The gate result carries `acceptance` (the decision) whenever the
+mode is not `disabled`. The door re-checks log one line when the assessment is
+not satisfied: `[merge] <ISSUE> acceptance evidence (<mode>): <summary>`.
+
+**Refusal text.** `Cannot merge: acceptance evidence is <unsatisfied|unavailable> at <head12>: `
+then up to five `<item>/<criterion> <status> (<reason>)` joined with `; `,
+then `; and N more`, then the mode suffixes. An unavailable assessment prints
+`<reason> (<detail>)` instead of the criteria. For example:
+
+```
+Cannot merge: acceptance evidence is unsatisfied at e4b7c19a3f20: intake/intake.ac1 stale (other-head)
+```
+
+**Recovery.**
+- A `missing` or `stale` criterion: run `pan acceptance run <id>` while the
+  workspace `HEAD` is the reviewed head, then merge again. The gate re-reads
+  receipts on every call.
+- `unknown (scenario-changed)` or `scenario-not-pinned`: re-pin the plan with
+  `pan plan finalize`, which needs a new review.
+- A project that cannot produce receipts (remote workspaces, polyrepo, a
+  separate plan home): set `merge: observe`.
+
+**Limitations.** Polyrepo projects and separate plan-home repos stay
+`unavailable` while they have required scenarios (no multi-repo evaluator
+yet). The PAN-5995 resume of a partially promoted UAT batch and the explorer
+PR editor do not check evidence. Strikes are covered: a planless strike
+requires nothing. Receipts are tamper-resistant against a work agent only with
+agent isolation on (see above).
+
+## Workflow templates at finalize and work start (PAN-6516)
+
+A plan can pin a workflow in `plan.metadata.workflow` (`{ id, version }`, plus
+`owner` when required). Five built-ins ship in code (`fix`, `feature`,
+`upgrade`, `migration`, `incident`, each at version 1) and a project can add
+its own workflows and a policy in `.pan/workflows.json`, read only at the base
+revision through `readBaseRevisionBlob` (shared with `.pan/scenarios.json`).
+The pure module is `src/lib/xbrief/factory-recipes.ts` (resolution, pin
+read, lint, stamp, the start decision); the loader and planning-time checks
+are `src/lib/xbrief/factory-recipes-load.ts`. A plan without a pin calls no
+dependency anywhere: no manifest read, no git command, no change.
+
+**Finalize (three sites).** `checkPlanWorkflow` runs before the PAN-6512
+scenario check in `planFinalizeCommand` (`pan plan finalize`, exit 3,
+`xBRIEF workflow check failed`), and `checkPlanFactoryPolicy` (the workflow
+check, then `checkPlanScenarios` on the stamped document) runs in
+`completePlanningArtifacts` and the complete-planning route (HTTP 422 with
+`error` naming the failed check). `--no-quality-lint` never skips it. A clean
+check stamps `digest` (sha256 over the raw `extends` chain) and `resolved`
+(the effective workflow, no commit or time) onto the pin. A pin that already
+carries both is compared, and any difference is `workflow-changed`.
+`planDigest` strips both stamps, so a critic's recorded digest still matches.
+
+**Snapshot rule.** After finalize nothing re-resolves a pinned plan: the start
+gate, the cancel guard and PAN-6517's budgets read `plan.metadata.workflow.resolved`.
+A new version, an edited project workflow or a tightened policy never changes
+a finalized plan. The plan-integrity gate protects the snapshot after work
+starts, because it strips only lifecycle fields.
+
+**Work start.** `workflowStartRefusal(doc, { issueId, startedBy, priorStartedBy })`
+allows a start when the plan has no pin, the snapshot says
+`operatorStartRequired: false`, `startedBy` satisfies `isOperatorStartedBy`, or
+`priorStartedBy` (the existing `agent-<issue>` state) does. Only an operator
+start satisfies an approval; the `released` label is never read. A pin with a
+missing or malformed snapshot fails closed. Two call sites:
+
+- `spawnIssueAgentForRoute` (`routes/agents/spawn-issue.ts`), right after the
+  empty-plan check and before any side effect, answers HTTP 403 with
+  `code: 'workflow-approval-required'`, `workflow`, `approvals`, `error` and
+  `hint`.
+- `spawnClaimedAgent` (`lib/agents/spawn.ts`), reached by `pan start` and the
+  reactive lifecycle dispatch, calls `assertWorkStartAllowed`
+  (`lib/agents/workflow-start-gate.ts`). It keeps the existing missing-plan
+  check and message and throws `WorkflowApprovalRequiredError`. Slot spawns
+  and the `strike` and `knowledge` roles are not gated.
+
+The post-planning auto-start maps that 403 to skip reason
+`approval-required`: the hand-off stands down (`handoff.abandoned`, outcome
+`stood-down`, reason `operator approval required: …`), with no retry and no
+`planning.failed`, and the issue stays Planned.
+
+**Cancel guard.** `pan task cancel` refuses (exit 1, nothing written) an item
+whose `metadata.stage` is a plan-item stage of the snapshot, or any non-empty
+`metadata.stage` when the pin has no readable snapshot
+(`workflowStageOfItem`). Other verbs are unchanged.
+
+**Limitations.** Budgets are enforced at launch only when `[budgets] enforce` is on (see
+[Budget holds at launch and retry](#budget-holds-at-launch-and-retry-pan-6517)).
+Finalize never fetches. No setting forces every plan to pin a workflow. Hand
+edits of the continue file are not prevented. A process that runs `pan start`
+with operator provenance counts as an operator.
+
+## Budget holds at launch and retry (PAN-6517)
+
+Opt-in hard limits on spend (`max_usd`), elapsed minutes (`max_minutes`) and
+retries (`max_retries`) for three scopes: the run (`run:<ISSUE>`, limits from
+the pinned workflow budget `plan.metadata.workflow.resolved.budget`), the
+project (`project:<key>:<periodStart>`, the `budget:` block in
+`projects.yaml`, period `day`, `week` or `month` in UTC, no minutes) and the
+running order book that lists the issue (`book:<key>:<bookId>`,
+`settings.budget`). With `[budgets] enforce` unset or false in
+`cloister.toml`, every check returns `allowed` before any other read, and the
+warning-only `[cost_limits]` alerts (`checkCostLimits`) are unchanged. The pure
+contract is `lib/cloister/factory-limits.ts`; the ledger is
+`factory-limits-store.ts`; the gate is `factory-limits-gate.ts`.
+
+**Launch sites.** Every work-agent launch that is not a swarm slot is an
+attempt and is checked before the site stops an agent or writes a launcher, a
+pane or agent state:
+
+- `spawnClaimedAgent` (`lib/agents/spawn.ts`) calls `admitWorkLaunch` right
+  after the model is selected; a refusal rejects the spawn.
+- `resumeAgent` (`lib/agents/resume.ts`) returns `{ success: false, error }`
+  before the launcher write and `beginAgentLaunch`.
+- `restartAgent` (`lib/agents/recovery.ts`) checks after the model resolves
+  and before the restart warning and the stop, so a refused restart leaves the
+  running agent untouched.
+- `recoverAgent` throws `BudgetPausedError` before closing the dead pane.
+- `performHandoff` (`lib/cloister/handoff.ts`) calls `preflightWorkLaunch`
+  before it waits, stops or respawns; the replacement spawn reserves.
+- The start route (`POST /api/agents`, `spawn-issue.ts`) runs
+  `budgetPreflightResponse` after the workflow approval check. It may record a
+  hold but never an attempt, because its detached `pan start` reserves in
+  `spawnClaimedAgent`. A pause answers HTTP **409**
+  `{ success: false, code: 'budget-paused', budgetPaused: true, holdIds, reasons, error, hint }`
+  (never 403, which unattended callers read as unauthorized); an unavailable
+  ledger answers 503 `code: 'budget-ledger-unavailable'`.
+
+A refusal never calls `recordAgentFailure`, so it never raises
+`consecutiveFailures` or marks an agent troubled. The `messageAgent` relaunch
+fallback is not gated: it is unreachable while
+`ALLOW_SESSION_ROTATION_ON_RESUME` is false.
+
+**Reservation.** `reserveRun` runs in one `BEGIN IMMEDIATE` transaction, so
+the dashboard and a detached `pan start` serialize:
+
+1. An unresolved hold on any of the launch's scope keys pauses it (the issue
+   gets its own hold row with the same reason).
+2. Settlements are computed: the run's own earlier open attempt always (the
+   new launch supersedes it), another run's open attempt only when its agent is
+   neither running nor starting and it is older than `LAUNCH_GRACE_MS` (5
+   minutes). A settled attempt records the cost its issue recorded since it was
+   reserved.
+3. Each scope is evaluated against its effective limits: per field the smaller
+   of the stored limits (set at the first reservation, only ever lowered by later
+   reservations) and the file's current
+   value, plus the scope's grants. An unparsable input yields
+   `limits-unreadable`. A retry beyond `max_retries` yields
+   `retries-exhausted`; `now − anchor ≥ max_minutes` yields `time-exhausted`;
+   settled plus in-flight spend at or over `max_usd`, or a positive estimate
+   that would take it over, yields `spend-exhausted`. A model with no price
+   under any `max_usd`, without an `unpriced` grant, yields `pricing-unknown`.
+4. Any reason inserts one hold per failing scope (deduplicated on scope, issue
+   and reason) and returns `paused`: no attempt, no estimate, no settlement.
+   Otherwise the settlements are written and the attempt
+   (`run:<ISSUE>#<n>`, estimate `budgets.reserve_usd`) is inserted.
+
+Settled spend is always the sum of `cost_events` in the scope's window; in
+flight is, per open attempt, its estimate less the cost its issue recorded since
+it was reserved.
+
+**Tables** (`overdeck.db`, created lazily): `budget_scopes` (anchor and stored
+limits of runs and books), `budget_attempts`, `budget_holds` and
+`budget_grants`. Rows are never deleted; a hold is updated once, to resolve it.
+
+**Stand-down.** `classifySpawnSkip` maps the 409 to skip reason
+`budget-paused`, which is in deacon-lite's `STAND_DOWN_SKIP_REASONS`: the
+deferred hand-off retry journals `handoff.abandoned` (outcome `stood-down`)
+instead of retrying for two hours. The post-planning auto-start maps it to
+`approval-required` and stands down without `planning.failed`.
+
+**Resume door.** `GET /api/budgets/holds` lists open holds (project holds of
+an ended period are left out). `POST /api/budgets/holds/:id/resume` with
+`{ add?: { usd?, minutes?, retries? }, allowUnpriced?, reason }` answers 404
+for an unknown hold, 409 for a resolved one, 400 for a malformed body or a
+missing matching field (`add-required`). It appends one `budget.resumed` line
+to `<OVERDECK_HOME>/logs/budget-audit.jsonl` first (500 and no change if that
+fails), then inserts the grants and resolves every open hold of the scope in
+one transaction. Both routes admit only the internal token or the root
+session; their route-scope rows are `admin`. Resuming never starts an agent.
+The CLI forms are `pan cost holds` and `pan cost resume`, which refuses inside
+an agent session; the dashboard form is the Needs you budget hold card.
+
+## Deployed revision verification (PAN-6518)
+
+Opt-in per project with `verification.release` in `projects.yaml` (see
+[CONFIGURATION.md](CONFIGURATION.md#release-verification-verificationrelease)).
+Off, nothing runs and nothing is stored. It is separate from the
+`release.components` engine (`runRelease`, `pan rollout status|retry`):
+neither reads the other, a `runRelease` result never counts as `verified`, and
+this capability never runs a rollback.
+
+**Event source (D-1, D-2).** A `deployment_status` delivery on the signed
+`POST /api/webhooks/github` route is only a wake-up: `handleDeploymentStatus`
+([`factory-release.ts`](../src/dashboard/server/services/factory-release.ts))
+takes `repository.full_name` and `deployment.id`, then `verifyRelease` reads
+the deployment and all its statuses from GitHub with `runGh`. No webhook value
+is stored. The freshness window reads `deployment_status.updated_at` and
+`created_at`. `check_suite`, `check_run`, `status` and merges never create or
+change a release record. `pan rollout sync <project>` reads the newest 10
+deployments of each configured environment when no webhook arrives: it records
+them oldest first without side effects, then verifies only the newest finished
+one, so an old failure followed by a newer success places no hold.
+
+**Correlation (D-5).** In the project's main checkout:
+`git fetch origin <base>`, then `git merge-base --is-ancestor <sha> origin/<base>`
+decides whether the deployed commit is on the base branch. A failed fetch
+leaves it unresolved (never "no"), so the next call recomputes it. The changes
+are the first-parent commits since the previous current deployment, at most 50.
+Git runs through async `execFile` with the repo-exec guard, so repository hooks
+never run.
+
+**Deployment state (D-9), first match wins:**
+
+| State | Reason | When |
+|---|---|---|
+| `unknown` | `revision-unresolved` | Ancestry could not be decided. |
+| `unknown` | `not-on-base-branch` | The deployed commit is not on `origin/<base>`. |
+| `failed` | `deployment-failed` | The newest status is `failure` or `error`. |
+| `pending` | `not-deployed` | No `success` status yet. |
+| newest check run | its reason | `verified`, `failed` or `unknown` from the last check run. |
+| `deployed` | `no-checks` / `checks-pending` | No check run (yet). |
+
+**Release status of an issue (D-10):** `failed` when the newest finished
+deployment failed and contains the PR's merge commit; else the current
+deployment's state when it contains it; else `merged`. `unknown` with
+`disabled`, `no-merge-commit` or `revision-unresolved` otherwise.
+
+**Checks (D-6, D-7)** ([`factory-release-checks.ts`](../src/lib/cloister/factory-release-checks.ts)).
+Checks run one at a time for the current deployment only, after
+`settle_seconds`. Each is a `GET` or `HEAD` to the configured URL with
+`redirect: 'manual'`, no credentials and a 64 KiB body cap; the deadline is an
+`AbortController` plus the injected timer, raced against the request. One check
+run spends at most 5 minutes; the rest are `unknown`/`budget-exhausted`.
+Classification, first match wins: deadline → `unknown`/`timeout`; other error
+→ `unknown`/`unreachable`; `revision_header` missing → `unknown`/`revision-missing`;
+a header naming another commit → `unknown`/`revision-mismatch`; another status
+(a 3xx included) → `fail`/`status-mismatch`; missing `expect_body` →
+`fail`/`body-mismatch`; otherwise `pass`. A response from another revision is
+never green and never a regression of this one. Body excerpts and URLs are
+redacted.
+
+**Side effects (D-11 to D-14).** Only for the newest finished deployment of the
+environment, and only when the derived state differs from the snapshot's
+`effects.state`, so a duplicate event or a recheck that fails again notifies
+nobody twice. `failed`: place the project hold (when `hold` is true), write the
+regression draft once, and emit one `release-failed:<project>:<id>` activity
+(error, desktop). `unknown` and `verified`: one `release-unknown` /
+`release-verified` entry each. A deployment lock (`wx`, stale after 20 minutes
+or a dead pid) makes verification single-flight; a status that arrives while
+the lock is held is applied by one re-read before the lock is released.
+
+**Store (D-8)** ([`factory-release-store.ts`](../src/lib/cloister/factory-release-store.ts)),
+under `<OVERDECK_HOME>/release/`: `deployments/<project>/<id>/deployment.json`
+(statuses merged by ID, rewritten by temp file and rename),
+`checks/<checkRunId>.json` and `regression-draft.json` (written once),
+`holds/<project>.json`, the append-only `hold-log/<project>.jsonl`, and
+`locks/`. It is outside every workspace and outside the paths an isolated agent
+can write. PAN-6519 reads it through `listReleaseRecords`, `readReleaseRecord`,
+`listReleaseHolds` and `readReleaseHold`.
+
+**Hold doors (D-15, D-16).** The auto-merge executor checks the hold after the
+Deft hold; a held row stays `pending` and merges on the first tick after the
+hold is cleared. Batch auto-promote reports `action: 'held'`,
+`detail: 'release-hold'`. Manual merges and the merge gate are unchanged, so a
+fix can land. Only `pan rollout clear-hold <project> --reason "…"` clears a
+hold; it logs the reason and the OS user. Overdeck never clears a hold by
+itself, and never rolls back.
+
+**Deploy chip (D-18).** `withReleaseHolds` in
+[`deploy-progress.ts`](../src/dashboard/server/services/deploy-progress.ts)
+shows each held project as a `failed` deploy with trigger
+`release verification · <environment>` and the hold summary as its error; a
+reload of the same project wins.
+
+**Limitations.** GitHub deployments only; single-repository projects with
+`github_repo` only. No authenticated probes, no polling loop (run
+`pan rollout sync` from a schedule), and no resume of a check run a dashboard
+restart interrupted (`pan rollout sync` runs it).
 
 ## Semgrep sast gate (PAN-4590)
 
@@ -1402,41 +2107,62 @@ the operator once (PAN-3580). The key does not hash the UAT notes: they are
 free text that varies run to run, and a notes-keyed delivery would re-tell
 the agent on every re-run of an unchanged head.
 
-**CodeRabbit findings reach the work agent (PAN-4773).** CodeRabbit is
-advisory: it reviews only sometimes, nothing waits for it, and no merge gate
-reads it (`lint:no-coderabbit-merge-gate`). When it does post a review, the
-`pull_request_review` webhook (`handlePullRequestReview` in
-`lib/webhook-handlers.ts`) hands it to `relayCodeRabbitReview`
-(`cloister/coderabbit-feedback.ts`):
+**CodeRabbit findings reach the work agent (PAN-4773, PAN-6464).** CodeRabbit
+is advisory. No merge gate reads its status (`lint:no-coderabbit-merge-gate`).
+The reviewer works in parallel with CodeRabbit. Only the review agent's
+approval command can wait for CodeRabbit to finish reviewing the current
+commit on a GitHub feature PR.
 
-- Only a submitted, not dismissed, review by `coderabbitai[bot]` on a
-  `feature/<issue>` head with a pipeline workspace is routed.
-- The review's top-level inline threads are read
-  (`fetchCodeRabbitReviewThreads` in `cloister/coderabbit-ingestion.ts`); replies
-  are left out. A review with no inline thread (a summary, or "no actionable
-  comments") routes nothing.
-- A feedback file (specialist `coderabbit`) lists each thread: id, path and
-  line, severity, title and link. It tells the agent to fix the findings it
-  agrees with, and to reply on the thread with its reason for each one it
-  rejects (`gh api repos/<repo>/pulls/<n>/comments/<id>/replies`). After a
-  code change the agent pushes and runs `pan review request`; after replies
-  only, it is done.
-- Delivery is keyed on the review id through the resurrection ladder's target,
-  like conflict repair. A delivery is journaled as `feedback.delivered` with
-  kind `coderabbit`, and the same review is never delivered twice, also when
-  GitHub sends its event twice at once.
-- An adopted PR has no work agent. When the issue has no work-agent state at
-  all and no slot is live, the target is a live conversation whose row carries
-  the issue (the `pan handoff` conversation that pushed the PR; PAN-5271). This
-  applies to every feedback the resolver routes, not only CodeRabbit. An issue
-  with a stopped work agent still resurrects it, and a conversation is never
-  resumed or started to receive feedback. With no reachable target, or a delivery that
-  is not accepted, the relay raises Needs-you with the feedback file and
-  journals `feedback.undelivered`.
-- Both entries carry what a follow-up needs: `repo`, `prNumber`, `reviewId`,
-  `reviewUrl` and every relayed thread (`threads`: id, path, line, severity,
-  title, link). The feedback file asks the agent to name the thread ids it
-  changed in `pan review request <id> -m "CodeRabbit <thread ids>: …"`.
+While the status is `pending`, `holdApprovalForCodeRabbit` checks it
+at intervals of at least 15 seconds. Each command budgets 60 seconds,
+including GitHub reads. Exit 75 with
+`Verdict not recorded yet` tells the reviewer to follow the message and
+retry. The total wait is at most 10 minutes per review attempt. A recovered
+attempt keeps its start time. A new dispatch on the same commit gets a new
+clock. When CodeRabbit finishes, the command gives the reviewer any threads
+missing from the review context and previous retries in `coderabbit-findings.txt`.
+It exits 75 so the reviewer can check the evidence, update the report and
+retry with the appropriate verdict. Each thread appears once per attempt.
+
+An absent, skipped, rate-limited or unreadable status never delays approval.
+A failed read or write also lets the verdict proceed. Blocked or failed
+verdicts, operator decisions, strikes, polyrepo and GitLab issues, missing
+run IDs and deferred verdict replays bypass the wait.
+
+The `pull_request_review` webhook passes submitted, non-dismissed reviews
+from `coderabbitai[bot]` on `feature/<issue>` branches to
+`relayCodeRabbitReview` (`cloister/coderabbit-feedback.ts`). It needs a
+pipeline workspace and at least one top-level inline thread. The relay
+checks these stages in order.
+
+1. **Approved.** An approval on the current commit takes precedence over
+   an active run. If GitHub cannot confirm the status, the newest journal
+   verdict must be an approval whose commit matches the webhook head
+   (at least seven characters). The relay tells a live agent to reply to
+   rejected or trivial findings and leave worthwhile threads unanswered for
+   follow-up. Do not push unless merging would break users, lose data or
+   open a security hole. Delivery never restarts a stopped agent, clears an
+   operator stop or raises Needs-you.
+2. **Held.** During verification or review the relay records `feedback.held`
+   once per review and confirms that it can read the saved threads. If the
+   write fails, Needs-you shows the review link and warns against pushing.
+   The relay also holds findings if approval is unknown or the journal
+   changes during the lookup. A blocked or failed verdict tries to release
+   the findings as rework after sending the rejection. Otherwise
+   [deacon-lite](#deacon-lite-fourteen-routines) releases them after the run.
+3. **Rework.** Once GitHub confirms the commit is unapproved and no run
+   is active, the agent fixes accepted findings and replies on the threads
+   it rejects. It finishes before
+   requesting another review and avoids pushes during verification or review.
+   After a change, it names the thread IDs in
+   `pan review request <id> -m "CodeRabbit <thread ids>: …"`.
+
+Delivery uses the review ID to prevent duplicates. The feedback file lists
+each thread's ID, path, line, severity, title and link. Rework can revive a
+stopped work agent. For an adopted PR with no work-agent state and no live
+slot, a live handoff conversation linked to the issue can receive feedback
+(PAN-5271). The relay never starts a conversation. If delivery fails, it
+records `feedback.undelivered` and raises Needs-you only for rework.
 
 The relay runs on the webhook only, so a review posted while the dashboard is
 down is not routed later. The reviewer context still lists CodeRabbit findings
@@ -1445,9 +2171,9 @@ as advisory (`cloister/review-context.ts`).
 **Unsettled findings become a follow-up issue after merge (PAN-5218).** A merge
 can land minutes after CodeRabbit posts, before the work agent answers. So after
 the merge, `fileAdvisoryFollowups` (`cloister/advisory-followup.ts`) reads the
-journal's CodeRabbit deliveries and files one follow-up issue per delivery that
-still has unsettled threads. Nothing here waits for CodeRabbit or gates a merge:
-it runs only after the forge said "merged".
+latest journal entry for each CodeRabbit review, including `feedback.held`
+when the PR merged before release. It files one follow-up issue per review
+with unsettled threads. This happens only after the forge confirms the merge.
 
 - Two triggers run the same filer. The post-merge kick starts it right after
   `merge.completed` and never awaits it (`cloister/merge-agent.ts`). The
@@ -1458,12 +2184,11 @@ it runs only after the forge said "merged".
   restart mid-filing and a relay that journals after the merge. Close-out and
   the closed-issue reaper file any pending delivery before they delete the
   workspace, because the journal goes with it.
-- Settlement is per thread. A thread is settled by a reply on it from anyone
-  but CodeRabbit, by a single-parent PR commit authored after the delivery that changed its
-  file (author date, which a rebase keeps), or
-  by a later `review.requested` note naming its id in a `CodeRabbit <ids>:`
-  segment (ids match exactly). A failed forge read counts as no evidence, so
-  the thread is filed. A commit to a file settles every thread on that file.
+- A reply by anyone other than CodeRabbit settles its thread. For held
+  findings and undelivered findings on an approved head, only a reply counts.
+  For other findings, a later single-parent PR commit to the file (by author
+  date) or a later `review.requested` note naming the exact thread ID in a
+  `CodeRabbit <ids>:` segment also counts. A failed read provides no evidence.
 - One issue per delivery key, created through the GitHub App, so its bot is the
   author, with `eltmon` as assignee. Before creating, the filer searches the tracker repo for a
   `CodeRabbit follow-up for` issue whose body holds the delivery key. A hit
@@ -1622,6 +2347,14 @@ so the issue no longer shows "Checks running" for a finished pipeline. A
 polyrepo issue takes the worst checks across its open member MRs and is
 mergeable only when every one is. Its `reviewState` stays the listing's,
 because GitLab keeps an approval across a push unless the project resets it.
+PAN-6442: the MR view, its approvals and the MR listings are read over GitLab
+REST v4 (`src/lib/overdeck/gitlab-http-client.ts`) with the glab login's token.
+The request sends `Authorization: Bearer` only over https to the host the token belongs to, and falls back to `glab` when there is no token or host, when the API is not https (a non-https `api_protocol`, a different `api_host`, a proxy or custom TLS settings), and on a 401, where `glab` refreshes the token.
+It mirrors glab's own choices and otherwise leaves the call to `glab`: the
+config file glab reads, the env tokens glab reads (`GITLAB_TOKEN`,
+`GITLAB_ACCESS_TOKEN`, `OAUTH_TOKEN`), the checkout's only remote (a checkout
+with several remotes, or a `GITLAB_API_HOST` override, goes to `glab`), and for
+the MR view and approvals the host of the MR's own web URL.
 The Merge endpoint
 itself always asks the gate. Conditions 3 and
 4 still surface as the refusal when the button is clicked. The UAT train's
@@ -1844,6 +2577,12 @@ therefore short-circuits an approved PR as `already-passed` or
 does not stand at the current head, the request starts the review pipeline.
 An approval that stands, or one that cannot be read, keeps the old behavior.
 
+**A request right after a push (PAN-6527).** GitHub can briefly report the old PR head after a push. When `readApprovalStandsAtHead` reads an open PR, it checks the workspace with `cloister/work-beyond-pr-head.ts`. If `refs/remotes/origin/<source>` has commits the reported head lacks, the approval is stale. The normal circuit breaker and workspace checks still apply. If the PR lookup fails, the workspace check does not run. A workspace behind the PR or missing its head provides no evidence of a newer push.
+
+For `pan review request` and `pan done`, `includeUnpushed` also counts unpushed non-merge commits with changes that `pathsNeedingReview` flags. The scan excludes commits reachable from the target tracking ref when available. If the clone lacks that ref, it scans all non-merge commits between the PR head and the local tip without fetching. Other sources ignore unpushed commits when checking approval. If verification starts for another reason and passes, the pipeline can still push the local branch tip, including those commits.
+
+If the two GitHub reads report different heads, the first head's approval is stale, whether it came from a review or a verdict marker. A push from another clone or remote VM can go undetected while both reads report the old head.
+
 **The review backstop.** After a repair, the agent's own
 `pan review request` normally starts re-review. If a repair entry exists for
 head H1, the PR is now at a different head that the forge calls mergeable, no
@@ -2051,7 +2790,7 @@ The check runs on the tree as committed, before `pan done` rebases onto the
 target branch and pushes; a contract that only breaks after the rebase is
 left to CI.
 
-The overdeck repo's six current rows:
+The overdeck repo's seven current rows:
 
 | id | trigger paths | command | fix |
 | --- | --- | --- | --- |
@@ -2061,6 +2800,7 @@ The overdeck repo's six current rows:
 | `http-route-lists` | `src/dashboard/server/routes/*.ts` (top level only, as the no-loss scanner reads), `src/dashboard/server/route-scopes.ts`, `packages/contracts/src/rpc.ts`, `packages/contracts/src/telemetry.ts`, `tests/unit/lib/overdeck/no-loss-matrix.ts`, and the three test files | `npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts` | A new route or `pan.*` RPC method needs a `NO_LOSS_MATRIX` row in `tests/unit/lib/overdeck/no-loss-matrix.ts`. A new `ROUTE_SCOPES` row also needs its path in `TELEMETRY_CLIENT_ROUTES`, and a new `/api/<area>` its area in `TELEMETRY_CLIENT_ROUTE_AREAS` (both in `packages/contracts/src/telemetry.ts`), plus the matching `client_route` / `client_route_area` row of `docs/TELEMETRY.md`. (PAN-6343) |
 | `delivery-no-loss-audit` | `src/lib/cloister/**`, `src/cli/**`, `src/dashboard/server/**`, `tests/unit/lib/agents/delivery-no-loss-audit.test.ts` | `npx vitest run tests/unit/lib/agents/delivery-no-loss-audit.test.ts` | A new or changed `messageAgent(` / `deliverAgentMessage(` / `resumeAgent(` call site needs its own line in `KNOWN_CALL_SITES` in `tests/unit/lib/agents/delivery-no-loss-audit.test.ts`, with a comment explaining the delivery or resume path. (PAN-3846 W7) |
 | `hook-bundles` | `packages/contracts/src/**`, `src/lib/**`, `sync-sources/hooks/*.ts`, `sync-sources/hooks/*.js`, `scripts/check-hook-bundles.mjs`, `package.json`, `bun.lock` | `bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs` (with `$HOME/.bun/bin` prepended to `PATH`) | Run `npm run build:scripts` and commit `sync-sources/hooks/*`. After a rebase or `pan sync-main`, rebuild again; never resolve a bundle conflict by hand. If the install fails, `package.json` and `bun.lock` disagree: run `bun install` and commit `bun.lock`. (PAN-6419) |
+| `cli-help-stubs` | `src/cli/**`, `scripts/generate-cli-help-stubs.ts` | `npx tsx scripts/generate-cli-help-stubs.ts --check` | Run `npx tsx scripts/generate-cli-help-stubs.ts` and commit `src/cli/command-group-help-stubs.generated.ts`. Root help (`pan --help`, `pan -h`, `pan help`) renders from that file without importing any command group. (PAN-6443) |
 
 `hook-bundles` matches broadly on purpose (PAN-6419). `record-cost-event.js`
 inlines about 70 `src/lib` files, 42 `packages/contracts/src` files and the
@@ -2108,7 +2848,7 @@ Auto-resume is intentionally suppressible:
 - **Boot no-resume:** `OVERDECK_NO_RESUME=1`, `pan dev --no-resume`, or
   `pan up --no-resume` marks a human-driven boot. For that dashboard boot
   only, the deacon-lite routine `resumeCrashedWorkAgents` (PAN-5354, see
-  "Deacon-lite: thirteen routines") resumes no crashed work agent,
+  "Deacon-lite: fourteen routines") resumes no crashed work agent,
   `watchFlywheelLoop` (PAN-5667) does not resume the Flywheel after a host
   reboot, and no autonomous backlog sequencer pass runs. Nothing else
   auto-resumes a stopped agent: the orphan recovery and stopped-agent auto-resume this flag used to
@@ -2261,16 +3001,17 @@ Auto-resume is intentionally suppressible:
   `assessCpuPressure()` (`cloister/cpu-pressure.ts`: PSI against the hold
   threshold, no stored state), because the governor's verdict lives in the
   deacon child and the doors run in the dashboard main process or a `pan`
-  CLI process. Three doors read it: (1) the lane door (`launchLane`, `POST
-  /api/lanes`, `pan lane start`) refuses with HTTP 429 `cpu-saturated`
-  unless `--force` / `force: true`; (2) `POST /api/agents` adds an
+  CLI process. Three operations read it: (1) the lane doors (`launchLane`
+  here, `launchOwnedLane` on a linked machine) add a `CPU is saturated (…)`
+  warning to the launch result and never refuse (PAN-6599); (2) `POST /api/agents` adds an
   acknowledgeable `cpu_saturated` guardrail warning (code `cpu_pressure`),
   which the operator's confirm covers but the planning auto-handoff does
   not, so a deferred handoff waits and retries; (3) `spawnAgent` holds
   Flywheel-started (`flywheel:*`) work agents with a `CpuPressureHoldError`
   only when `resources.governor_cpu_hold_dispatch` is true (default false,
-  until calibration data exists). Conversations, operator `pan start`, and
-  dashboard Start are never gated on CPU. The memory-pressure patrol logs a
+  until calibration data exists). Lane launches, trigger deliveries,
+  conversations, operator `pan start`, and dashboard Start are never refused
+  for CPU. The memory-pressure patrol logs a
   `cpu-pressure sample` calibration line (PSI some avg10/avg60, load per core)
   to `~/.overdeck/logs/deacon.log` every 5 minutes. Quality-gate admission
   (`quality-gate-admission.ts`) treats the host as contended at PSI `some
@@ -2353,7 +3094,7 @@ Auto-resume is intentionally suppressible:
   retried, until the freeze thaws — the warn activity line, `pan plan
   finalize`/`pan plan done`'s output, and `pan show` all say so (PAN-4210).
   See "Deacon-lite" below for the schedule and stop conditions.
-- **Health snapshot after a restart (PAN-6151):** the health sampler takes
+- **Health snapshot after a restart (PAN-6151, PAN-6177):** the health sampler takes
   three collections 1 s apart before the spawn gate reads `fresh`; until then
   every agent start is refused as "System health is still measuring". A
   collection never waits for issue-state, git or forge reads: specialist
@@ -2362,6 +3103,26 @@ Auto-resume is intentionally suppressible:
   `[system-health] collection still running after 5000ms: …` with each phase's
   duration or `pending`, and one that finished slowly logs
   `[system-health] slow collection …`.
+  Each collection phase (`host`, `agents`, `census`, `docker`, `deploy`) waits
+  at most 10 s. A phase that does not finish reports what it could not
+  measure, and the sampler still accepts the sample: the host signals read as
+  unavailable, the agent inventory falls back to the last one that completed
+  in the last 2 minutes, and without one the work-agent count is unknown. So
+  the gate reads `fresh` within about 35 s of a restart even when one phase
+  hangs. While available memory or the work-agent count is unknown, every
+  start is refused with 503 "System health could not measure … in the last
+  sample.". The refusal starts with the first collection that could not
+  measure the signal; it does not wait for three samples. A Herdr inventory
+  that is down or degraded counts as unmeasured, never as zero agents. A whole
+  collection is cut off at 20 s and reads stale, and a background specialist
+  leak read still running after 60 s is replaced by a new one. The health
+  pill and `/resources` show an unknown work-agent count as unknown. A phase
+  that falls back logs `[system-health] <phase> phase did not finish within
+  10000ms; reporting it as unknown`, and an abandoned specialist read logs
+  `[system-health] specialist lifecycle read did not finish within 60000ms; …`.
+  The tmux and `ps` leaf reads get their own timeouts in
+  [#6476](https://github.com/eltmon/overdeck/issues/6476); the inotify scan
+  is bounded at 5 s and single-flight since PAN-6482.
 - **Stack-unhealthy deferral (PAN-4399):** a 422 answer that carries a
   `stackHealth` verdict is deferred exactly like a guardrail refusal, with
   `reason: 'stack-unhealthy'` on the `handoff.deferred`/`.retried` journal
@@ -2547,7 +3308,10 @@ except `ship`, the shim also refuses `gh pr merge`, `gh release`,
 "Agent git and gh refusals" in WORKSPACES-AND-PROJECTS.md).
 `src/lib/github-quota/` owns it: `runGh` (metered `gh` exec),
 `withGitHubCaller` (the caller context), the App/PAT metering in
-`rest-meter.ts`, and the pause gate.
+`rest-meter.ts`, and the pause gate. PAN-6442: the `gh` reads in
+`pull-requests.ts`, `github-pr-lookup.ts` and the `pr-facts.ts` reviews read go
+through `runGh`, and `getPrFacts` shares one in-flight read per issue and caller tier.
+The merged-issue Docker reconcile reads PR facts as `close-out`, with at most 4 reads at a time.
 
 **Pause rules.** A rate-limit or secondary-limit refusal observed by any
 process writes `~/.overdeck/github-quota/pause.json` for that pool and bucket
@@ -2629,7 +3393,9 @@ One piece of stored pipeline state came back, and it is not a status.
 - **Event-based, never polled.** Appending fires `pipeline.entry` on the
   existing pipeline-notifier. The dashboard projects it as a `pipeline.journal`
   domain event; a CLI-process append forwards over
-  `POST /api/internal/pipeline/notify`.
+  `POST /api/internal/pipeline/notify`. The event is server-only: the
+  dashboard WebSocket streams never broadcast or replay it (PAN-6439); the
+  Needs-you push service reads it from the event store directly.
 - **Disposable.** It lives at `<workspace>/.overdeck/pipeline.jsonl`, beside
   `verification-latest.json`, and dies with the workspace. It is never written
   into a workspace that no longer exists.
@@ -2639,6 +3405,15 @@ One piece of stored pipeline state came back, and it is not a status.
   issue's containers, not a pipeline step: `lastPipelineEntry` without a
   prefix, `lastPipelineStep`, and the Flywheel board's journal tail skip them,
   so a reclaim never hides the pipeline step before it.
+- **Cached reads (PAN-6441).** `tryReadPipelineJournal` keeps each parsed
+  journal in memory (at most 512 paths) and serves it while the file's mtime,
+  size and inode are unchanged, so an append by any process is read fresh;
+  `appendPipelineEntry` also drops its own path. Every read returns a fresh
+  array. `lastPipelineEntry` answers a large (over 16 KB) uncached journal
+  from its last 8 KB when the match is there, and otherwise reads the whole
+  file. A missing journal (`ENOENT`) reads as `[]`; any other `stat` error
+  (`EACCES`, `EIO`, `ENOTDIR`) reads as `null`, so fail-closed callers refuse
+  to act (PAN-6482).
 
 **Entry types and who writes them**
 
@@ -2665,8 +3440,9 @@ One piece of stored pipeline state came back, and it is not a status.
 | `merge.failed` | merge-ops' own `setStatus`, the single funnel every failing exit of `triggerMerge` passes through |
 | `merge.completed` | `cloister/merge-agent.ts` `postMergeLifecycle`, right after the forge answers "merged" |
 | `review.stale-approval-rerequested` | `dashboard/server/services/stale-approval-rereview.ts`, when the auto-merge scheduler asked the guarded review door for a head whose approval is stale, once per head, written only when the door answered `started` or `already-running` (`data.head`, `data.outcome`, PAN-4772) |
-| `feedback.delivered` / `feedback.skipped` | `cloister/feedback-delivery-record.ts`, from the review and UAT relays (kind `review`, `uat`) and the CodeRabbit relay `cloister/coderabbit-feedback.ts` (kind `coderabbit`, keyed per CodeRabbit review; it writes `feedback.delivered`, carrying `repo`, `prNumber`, `reviewId`, `reviewUrl` and `threads`, and `feedback.undelivered` on each Needs-you branch) (`data.kind`, `dedupKey`, `agentId`) |
-| `feedback.undelivered` | `cloister/feedback-delivery-record.ts` `recordFeedbackUndelivered`, from the review relay `cloister/review-verdict-feedback.ts` and `pan admin specialists done` (kind `review`, PAN-6190) on every branch that leaves the work agent untold, and from the CodeRabbit relay (`data.kind`, `dedupKey` when the relay had one, `reason`) |
+| `feedback.held` | `cloister/coderabbit-feedback.ts` holds a review during verification or review (`data.kind` = `coderabbit`, `dedupKey`, `reason`, `repo`, `prNumber`, `reviewId`, `reviewUrl`, `threads`). This is not a pipeline step. `lastPipelineStep` and `lastPipelineEntry` skip it. |
+| `feedback.delivered` / `feedback.skipped` | `cloister/feedback-delivery-record.ts`, from the review and UAT relays (kind `review`, `uat`) and the CodeRabbit relay `cloister/coderabbit-feedback.ts` (kind `coderabbit`, keyed per CodeRabbit review; it writes `feedback.delivered`, carrying `stage`, `repo`, `prNumber`, `reviewId`, `reviewUrl` and `threads`) (`data.kind`, `dedupKey`, `agentId`) |
+| `feedback.undelivered` | `cloister/feedback-delivery-record.ts` `recordFeedbackUndelivered`, from the review relay `cloister/review-verdict-feedback.ts` and `pan admin specialists done` (kind `review`, PAN-6190) on every branch that leaves the work agent untold, and from the CodeRabbit relay with the same review details and `stage` as delivery (`data.kind`, `dedupKey` when the relay had one, `reason`) |
 | `feedback.followup_filed` | `cloister/advisory-followup.ts` `fileAdvisoryFollowups`, from the post-merge kick or the deacon-lite patrol, once per delivery key with unsettled threads (`data.kind`, `dedupKey`, `issueNumber`, `issueUrl`, `repo`, `prNumber`, `threads`, `recovered`) |
 | `feedback.followup_failed` | the same function, when filing failed and Needs-you was raised (`data.kind`, `dedupKey`, `reason`) |
 | `conflict.repair-requested` | `cloister/conflict-repair.ts` `tickConflictRepair`, once the sync-main repair for a merge-ready but conflicting head (`data.head`) was delivered, with `data.staleApproval: true` when the approval stood at an older head (PAN-4467) |
@@ -2945,7 +3721,7 @@ Every surface reads that one rule:
 The journal dies with the workspace, so an issue whose workspace is gone has no
 open decision.
 
-## Deacon-lite: thirteen routines
+## Deacon-lite: fourteen routines
 
 `runDeaconLite()` runs on a 60s tick and holds the routines below. Most only
 observe and nudge; the recovery routines re-dispatch or resume, each behind
@@ -2954,7 +3730,23 @@ status: it settles an issue agent's `state.json` once the liveness oracle
 confirms its harness gone. Every
 action line a routine returns is written to `~/.overdeck/logs/deacon.log`
 with a `[deacon-lite]` prefix (PAN-5354), so a confirmed death or a recovery
-leaves a trace:
+leaves a trace.
+
+**Shared reads per tick (PAN-6441).** Each tick builds one
+`DeaconTickContext` (`src/lib/cloister/deacon-tick-context.ts`) and hands it,
+or seams built from it, to the routines. The workspace list is read once per
+tick. The agent states and the live inventory are read once, then again after
+each routine that may write agent state or start agents
+(`resumeCrashedWorkAgents`, `settleDeadAgentStates`, `recoverStalledReviews`,
+`recoverUndispatchedReviews`), so no routine acts on a view older than an
+action the patrol itself took. An in-process spawn or kill also drops the
+shared inventory. Every routine called without a tick (tests, `pan` verbs)
+reads as before.
+
+The host-hygiene timers (`startHygieneScheduler` in
+`src/lib/cloister/hygiene-scheduler.ts`, outside the patrol) each run under
+`singleFlight`: a tick that fires while that routine's previous pass is still
+running is skipped and logged, never stacked.
 
 1. `checkStuckWorkAgents` — one nudge per hour to an idle work agent with
    unpushed commits.
@@ -3200,6 +3992,17 @@ leaves a trace:
     the crash-resume routine's door, and a fresh launch there would be a
     second, unpaced restart path.
 
+14. `releaseHeldCodeRabbitFeedback` (`cloister/coderabbit-held-release.ts`,
+    PAN-6464) runs before `recoverAdvisoryFollowups`. It skips merged PRs
+    and runs in progress. It waits two minutes after a verdict or feedback
+    step so the verdict command can finish its own delivery. It checks the
+    current commit for approval and releases held reviews as approved or
+    rework. If GitHub cannot answer, it retries on the next tick. A quick
+    review may start long after verification passes. The watcher checks the
+    review dispatch time and waits for a verdict or other terminal outcome,
+    even after 45 minutes. If the PR merges first, the follow-up filer
+    handles the held threads.
+
 While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all
 until it thaws (PAN-4210).
@@ -3443,3 +4246,153 @@ operator to run `pan start`. The give-up message names the deferral's own
 reason — "spawn guardrails still refused the work agent" for `'guardrails'`,
 "the workspace docker stack is still unhealthy" for `'stack-unhealthy'` —
 preferring the last retry's own recorded error when one is present (PAN-4399).
+
+## Software factory pilot (PAN-6523)
+
+A test-only harness under `tests/integration/factory-pilot/` exercises the
+software factory campaign's real entry points end to end with synthetic
+fixtures, and sets up an opt-in controlled trial on comparable changes. It
+ships no route, CLI verb, dashboard view or config key: `runFactoryPilot`
+is called only from `tests/integration/__tests__/factory-pilot.test.ts`.
+
+**The nine slices.** Each slice drives one real entry point with fake
+process/network boundaries and real local stores (a per-test
+`IntegrationLedgerStore` and, where the entry point has one, its own
+delegation or session store on a `fs/promises.mkdtemp` path), then returns a
+`SliceOutcome`: `enabled` checks (the capability on), `disabled` checks (the
+features-disabled control, proving the old single-user pipeline is
+unaffected), and `sideEffects` (counts such as `launches`).
+
+| Slice | Real entry point | Checks |
+| --- | --- | --- |
+| `github` | `delegateGitHub` | `mention-starts-once`, `redelivery-is-duplicate`, `unsigned-ignored`; disabled: `no-repositories-ignored` |
+| `jira` | `deliverJira`, `delegateJira` | `label-starts-once`, `redelivery-is-duplicate`, `wrong-prefix-unproven`, `actor-not-allowed-dashboard`; disabled: `not-jira-target-gone` |
+| `rally` | `receiveRallyPost` | `post-starts-once`, `claimed-post-ignored`, `stale-post-ignored`, `dashless-ids` (pending); disabled: `before-floor-ignored` |
+| `linear` | `decodeDelegation` + `delegateLinear` | `delegated-session-starts-once`, `redelivery-is-duplicate`, `stop-signal-stops`; disabled: `no-start-capability-dashboard` |
+| `channels` | `decodeDelegation` + `IntegrationLedgerStore` (Slack contract path) | `slack-start-decodes`, `redelivery-is-duplicate`, `same-event-id-other-provider-is-distinct`, `spoofed-actor-rejected`, `cross-install-rejected`, `release-keeps-audit`, `slack-machine-handler` (pending); disabled: `no-capabilities-dashboard` |
+| `evidence` | `evaluateIssueMergeGate` | `enforce-ready-at-evidence-head`, `enforce-refuses-new-head`, `observe-never-refuses`; disabled: `disabled-mode-no-acceptance` |
+| `budgets` | `parseRunBudget`, `hasLimits`, `evaluateScope` | `spend-exhausted-holds`, `retries-exhausted-holds`, `unknown-key-unreadable`, `under-limit-admits`; disabled: `empty-limits-no-findings` |
+| `ownership` | `transferOwnership` | `transfer-bumps-revision`, `stale-revision-conflict`, `refusal-is-audited`; disabled: `not-shared-refused` |
+| `release` | `classifyReleaseCheck`, `buildRegressionDraft` | `matching-revision-passes`, `status-mismatch-fails`, `revision-mismatch-unknown`, `failed-release-drafts-regression`; disabled: `no-release-verification-disabled` |
+
+Every synthetic body, comment and token a slice builds embeds a sentinel
+(`redactionSentinel()`, built at runtime from `['PILOT', 'PRIVATE', '6523'].join('-')`),
+and each slice asserts its own checks never leak it into a `SliceCheck.detail`.
+A slice that throws is recorded as one `fail` check named `slice-threw` whose
+`detail` is the error's constructor name only.
+
+**The trial manifest (D-10).** `createTrialManifest({ candidates, projects,
+costCapUsd }, seed)` takes exactly 20 candidates, each
+`{ issueId, projectKey, complexity: 'trivial' | 'simple' | 'medium' }`, with
+unique ids, every `projectKey` in the opt-in `projects` list, and every
+complexity block an even size. It groups candidates by complexity, shuffles
+each block with an inline seeded `mulberry32` PRNG (never `Math.random`) and
+alternates `factory`/`control` within the shuffled block, so every block
+splits evenly and the two arms land 10 and 10. Any other input returns
+`{ ok: false, reason }` with `wrong-count`, `duplicate-issue`, `not-opted-in`,
+`not-low-risk` or `odd-block`, checked in that order; nothing throws.
+`validateTrialManifest(raw)` re-checks shape and the 10/10 split on untrusted
+(for example persisted) input, returning `{ ok: false, reason: 'malformed' }`
+for any mismatch.
+
+**The decision rule (D-8).** `scoreTrial(manifest, attempts, observations,
+now)` decides, in order:
+
+1. Any observed assignment with `criticalEscape: true` → `stopped`.
+2. Any protocol violation, any pending assignment, any arm with an observed
+   assignment whose review effort or cost is unknown, or any observed
+   assignment with no explicit true/false `criticalEscape` → `insufficient-data`.
+   A missing escape flag is unknown, never treated as "did not happen"
+   (D-9): expansion requires every observed assignment to carry an explicit
+   observation of its escape state.
+3. The factory arm's median `reviewMinutes` at most 80% of the control arm's,
+   factory's total cost within the manifest's `costCapUsd`, and zero critical
+   escapes → `expand`.
+4. Otherwise → `hold`.
+
+With zero observed assignments the decision is always `insufficient-data`,
+and `formatScorecard` prints the exact line
+`No effectiveness claim: no observed trial data.` whenever nothing has been
+observed.
+
+**Protocol checks (D-9).** For a `control` assignment, its observation's
+`reviewRecordedAt` must exist and be at or before `evidenceRevealedAt`
+(independent review before evidence is revealed), else a
+`review-before-reveal` violation. For an assignment of either arm whose
+observation has `releasedAt`, `safetyReviewAt` must exist and be strictly
+before `releasedAt`, else a `safety-before-release` violation. Each violation
+names the issue and the rule; any violation forces `insufficient-data`,
+unless a critical escape stops the trial first (D-8 rule 1 takes precedence).
+
+**The seven-day observation window (D-11).** An assignment is observed once
+its `DeliveryAttempt` is settled (`outcome !== 'in-flight'`) and, if it
+merged, `now - mergedAt >= 7 * 86_400_000`. An attempt that never merged
+(`cancelled` or `abandoned`) is observed immediately and keeps its measured
+effort and cost in its arm; it is never dropped. Everything else is `pending`,
+reported separately from `observed.pass`/`observed.fail` and never counted as
+pass or fail.
+
+**Worked example.** The published scorecard is built from a fixed synthetic
+seed (6523) and a fixed candidate set (8 trivial, 6 simple, 6 medium — 20
+total, 10/10 after assignment), so it never changes with the candidate head.
+14 of the 20 assignments have a synthetic `DeliveryAttempt` (one of them
+`cancelled`); the other 6 are left pending on purpose. Running
+`tests/integration/__tests__/factory-pilot.test.ts` with
+`FACTORY_PILOT_HEAD=<candidate sha> FACTORY_PILOT_REPORT=<absolute scratch path>`
+writes this report (slice lines omitted here; see the test for the full 44
+checks, every one `pass` except `rally dashless-ids` and
+`channels slack-machine-handler`, both `pending`):
+
+```
+Head: <candidate sha>
+...
+Observed: 42 pass, 0 fail
+Pending:
+rally dashless-ids
+channels slack-machine-handler
+Decision: insufficient-data
+factory: observed 7, medianReviewMinutes 45, totalCostUsd 13, criticalEscapes 0
+control: observed 7, medianReviewMinutes 45, totalCostUsd 14, criticalEscapes 0
+Pending: MED-4, MED-5, MED-3, MED-2, MED-0, MED-1
+Trial data: synthetic
+No effectiveness claim: no observed trial data.
+```
+
+Because the trial source is `synthetic`, the report always prints
+`Trial data: synthetic` and the no-claim line, whatever the decision would
+otherwise be (D-14): synthetic data never supports an effectiveness claim.
+
+**Limitations.** The pilot runs on synthetic fixtures only; it draws no
+conclusion from real trial data and starts no real 20-issue trial (that is
+future work, outside this harness). Slack has only the connect Worker intake
+and the shared `decodeDelegation`/`readSlackEvent` contract on this head — no
+machine-side handler exists yet, so the `channels` slice's
+`slack-machine-handler` check is reported `pending`, never claimed passed.
+Rally's shared delegation contract accepts only a dashless `FormattedID`
+(for example `US100`); the real `rallyPipelineReady` does not yet accept one
+([PAN-6605](https://github.com/eltmon/overdeck/issues/6605)), so the `rally`
+slice fakes `pipelineReady` and reports the gap as its own `dashless-ids`
+check, `pending` with detail `PAN-6605`, rather than hiding it.
+
+**Disabled behavior.** Each slice's `disabled` checks run the same entry
+point with the capability off (no repositories configured, no Jira tracker,
+a post before the delegation floor, no start capability, no team link, empty
+budget limits, no release verification) and assert the old, single-user
+behavior: nothing is claimed, nothing is launched, and (where applicable)
+nothing is written to the ledger.
+
+**Recovery.** To reproduce the report at a specific candidate head, run:
+
+```bash
+FACTORY_PILOT_HEAD=$(git rev-parse HEAD) \
+FACTORY_PILOT_REPORT=<absolute scratch path> \
+npx vitest run tests/integration/__tests__/factory-pilot.test.ts
+```
+
+and read the file `FACTORY_PILOT_REPORT` names. The path must be outside the
+real `~/.overdeck` (for example a workspace-local path, not a managed
+session's scratchpad under `~/.overdeck/tmp/`): `tests/setup/no-real-home-writes.ts`
+fails the test with `[test-guard] write to REAL home blocked` otherwise.
+Without those two environment variables the test still runs and still
+asserts every check, the 10/10 assignment and the published decision; it
+just never writes a report file.

@@ -1,0 +1,601 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T21:25:26Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6162: Sandboxed agents: bubblewrap mount-point placeholders (.bashrc, .gitconfig, .vscode, ...) appear as untracked files and block pan done",
+    "updated": "2026-12-12T21:39:35.933Z"
+  },
+  "plan": {
+    "id": "pan-6162",
+    "title": "Sandboxed agents: bubblewrap mount-point placeholders (.bashrc, .gitconfig, .vscode, ...) appear as untracked files and block pan done",
+    "status": "running",
+    "uid": "364ab9ea-e05e-4cab-8477-a7b77758b2d0",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-12T21:25:26Z",
+    "updated": "2026-12-12T21:39:35.933Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6162",
+        "label": "PAN-6162",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6162.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "agent-isolation",
+      "sandbox",
+      "git-exclude",
+      "pan-done"
+    ],
+    "narratives": {
+      "Problem": "For each write-denied path that does not exist, Claude Code's sandbox (bubblewrap) creates a 0-byte 0444 mount-point file at the workspace root. The file lasts as long as the sandbox command runs. The mandatory deny names are .bashrc, .gitconfig, .vscode, .mcp.json and others. pan done and pan sync-main are forwarded verbs: they run git on the host while the agent's sandboxed Bash call is still open. So pan done's uncommitted-changes check reports the placeholders and refuses, and pan sync-main's pre-sync `git add -A` (merge-agent.ts line 145) can commit them. Verified on Claude Code 2.1.346: with Overdeck's policy, 11 root names appear (.bash_profile .bashrc .gitconfig .gitmodules .idea .mcp.json .profile .ripgreprc .vscode .zprofile .zshrc).",
+      "Proposal": "At each isolated Claude Code launch on Linux, finishIsolatedLaunch writes an `isolation` exclude block for the workspace (new mount-point-exclude.ts). The block holds root-anchored patterns for the first missing component of each candidate: CLAUDE_SANDBOX_MANDATORY_DENY_NAMES plus the policy.denyWrite entries inside the workspace. It is written through a generalized ensureOwnedExcludeBlock helper (from sync-exclude.ts), in a linked worktree's overdeck-exclude or an unshared repo's info/exclude. Any later managed launch that is not an isolated Claude Code launch removes the block, unless a live isolation root (readLiveRoots plus /proc/<pid>/cwd) still runs in that workspace. A narrow shape filter (mount-point-shape.ts) covers names a newer Claude Code adds. It matches untracked dot-paths that are 0-byte files with no write bit, only in repos that have an isolation block. pan done ignores those entries, and the pan sync-main pre-sync commit unstages them. Failures warn and never refuse a launch. The docs, the known-limitations row and the changelog describe the fix.",
+      "NonGoals": "- Turning agent isolation back on, or the real bubblewrap end-to-end run (PAN-6132)\n- The missing-upstream problem in the sandbox (PAN-6133)\n- Removing the isolation block at the moment an agent exits (no exit hook; removal happens at the next launch that is not an isolated Claude Code launch)\n- Mount-point files from non-Claude-Code sandboxes (Codex workspace-write and others)\n- Changing isOverdeckOwnedOnlyStatus or the request-review/approve gates (the exclude protects them for the verified names)\n- Deriving the mandatory deny list from the installed Claude Code at runtime\n- Deleting mount-point files on the host (Claude Code removes them after each command)\n- Negated exclude patterns (!/name/): they re-include directories the user's global gitignore hides\n- Raising scripts/file-size-allowlist.txt, or refactoring removeStaleLockPlaceholders or the deft/sageox/sync exclude owners"
+    },
+    "metadata": {
+      "sizeJustification": "Seven small items over about 19 files. The two host-side gates that see the sandbox files (pan done in src/lib/work, the pan sync-main pre-sync commit in src/lib/cloister) and the launch entry point in src/lib/mcp must each make one small call to the shared agent-isolation helpers. Splitting into sibling issues would leave one gate able to commit or refuse on the files, which is the bug itself.",
+      "canonicalFilename": "2026-12-12-PAN-6162-sandboxed-agents-bubblewrap-mount-point-placeholders-bashrc-gitconfig-vscode-appear-as-untracked-files-and-block-pan-done.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Primary fix is a launch-time `isolation` git exclude block, not only a pan done filter",
+        "rationale": "pan sync-main is forwarded and runs `git add -A` on the host while the sandbox command is open (merge-agent.ts line 145), so a gate-only filter would still let placeholders be committed. The issue lists the exclude first."
+      },
+      {
+        "summary": "Add a narrow shape filter (untracked, dot-path, 0 bytes, no write bit, repo has an isolation block) to pan done and the pan sync-main pre-sync commit",
+        "rationale": "Claude Code changes its mandatory deny list between versions (2.1.346 adds .claude/* names that sandbox-runtime 0.0.83 lacks). The narrowing answers plan critique round 1: a real NOTICE-style file is never dropped, and nothing is dropped outside isolated workspaces."
+      },
+      {
+        "summary": "Exclude only paths missing at launch (first missing component), with plain root-anchored patterns and no negation",
+        "rationale": "A placeholder exists only for a missing path, so existing files stay visible. A scratch-repo test showed a !/.vscode/ negation re-includes a .vscode/ the user's global gitignore hides."
+      },
+      {
+        "summary": "Name list = 11 root names verified on Claude Code 2.1.346 with Overdeck's .claude deny; .claude/commands and .claude/agents omitted",
+        "rationale": "Probe: with a whole-directory deny on .claude, no placeholder is made inside it. A missing .claude itself is still covered through the policy.denyWrite entries inside the workspace."
+      },
+      {
+        "summary": "Write in finishIsolatedLaunch, Claude Code only; a failure warns and never refuses the launch",
+        "rationale": "Both launch entry points (prepareAgentLaunchAccess, runtimeLaunchIsolation) pass through it, and checkIsolatedLaunch stays free of side effects. The exclude is git hygiene, not a security boundary."
+      },
+      {
+        "summary": "Support the unshared common scope (polyrepo scaffold repo) but never a common dir shared with other worktrees",
+        "rationale": "The sandbox cwd of a polyrepo workspace is the scaffold repo root, which pan done and pan sync-main also read. Writing a shared info/exclude would hide paths in every worktree of the project."
+      },
+      {
+        "summary": "Remove the block at the next managed launch that is not an isolated Claude Code launch, unless a live isolation root runs in the workspace",
+        "rationale": "Plan critique round 1: a block that stayed forever would hide later real files. Overdeck has no exit hook, and the readLiveRoots registry with /proc/<pid>/cwd prevents a removal while an isolated agent is live."
+      },
+      {
+        "summary": "Write the block on Linux only",
+        "rationale": "Only bubblewrap (Linux) creates mount-point files; macOS Seatbelt does not, so a block there would only hide paths for no reason."
+      }
+    ],
+    "items": [
+      {
+        "id": "owned-exclude-helper",
+        "title": "Generalize ensureWorkspaceSyncExclude into ensureOwnedExcludeBlock with an `isolation` owner and an unsharedCommon option",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:25:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6162",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/git/worktree-exclude.ts",
+            "src/lib/workspace-manager/sync-exclude.ts",
+            "src/lib/workspace-manager/__tests__/sync-exclude.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspace-manager/__tests__/sync-exclude.test.ts src/lib/git/__tests__/worktree-exclude.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "sync-exclude.test.ts passes, including the new ensureOwnedExcludeBlock cases",
+            "worktree-exclude.test.ts passes unchanged",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/git/worktree-exclude.ts line 34, add 'isolation' to `ExcludeOwner` and to the header's owner list. In src/lib/workspace-manager/sync-exclude.ts, move the body of ensureWorkspaceSyncExclude into `export async function ensureOwnedExcludeBlock(workspacePath, owner: ExcludeOwner, wanted: readonly string[], options: { unsharedCommon?: boolean } = {}): Promise<WorkspaceSyncExcludeResult>`. Worktree scope keeps the current logic with 'sync' replaced by `owner`: the foreign core.excludesFile guard, the block-equality check, and the configuredPath === target.file check. Common scope: without unsharedCommon, return { status: 'skipped' } as today. With it, run `git worktree list --porcelain` via promisified execFile and count the lines that start with 'worktree '. If the count is not 1, return { status: 'skipped', warning: 'shared git dir: <n> worktrees; left unchanged' }. Otherwise readExcludeBlock equal to wanted returns 'unchanged', else setExcludeBlock and return 'written'. Keep the never-throws try/catch. ensureWorkspaceSyncExclude becomes a one-line delegation with OVERDECK_WORKSPACE_SYNC_EXCLUDE_PATTERNS. Add the four tests listed in PRD WI-1 step 3 to sync-exclude.test.ts. Async only, no execSync."
+        },
+        "items": [
+          {
+            "id": "owned-exclude-helper.ac1",
+            "title": "Given a linked worktree with a sync block, when ensureOwnedExcludeBlock(wt, 'isolation', ['/.bashrc']) runs, then overdeck-exclude contains both the `# overdeck:sync begin` and `# overdeck:isolation begin` blocks and git status --porcelain -uall omits a 0444 empty .bashrc",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owned-exclude-helper.ac2",
+            "title": "Given a plain repo with no linked worktree, when ensureOwnedExcludeBlock runs with unsharedCommon: true, then it returns status 'written' and .git/info/exclude contains the isolation block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owned-exclude-helper.ac3",
+            "title": "Given the primary checkout of a repo that has a linked worktree, when ensureOwnedExcludeBlock runs with unsharedCommon: true, then it returns status 'skipped' with a warning naming the worktree count and info/exclude has no isolation block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owned-exclude-helper.ac4",
+            "title": "Given the block already matches, when ensureOwnedExcludeBlock runs again with the same patterns, then it returns status 'unchanged'; and the pre-existing ensureWorkspaceSyncExclude tests pass without modification",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mount-point-patterns",
+        "title": "Add mount-point-exclude.ts: CLAUDE_SANDBOX_MANDATORY_DENY_NAMES, sandboxMountPointPatterns and ensureSandboxMountPointExclude",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:25:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6162",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "launch-wiring",
+            "clear-on-plain-launch"
+          ],
+          "files_scope": [
+            "src/lib/agent-isolation/mount-point-exclude.ts",
+            "src/lib/agent-isolation/__tests__/mount-point-exclude.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agent-isolation/__tests__/mount-point-exclude.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "mount-point-exclude.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create src/lib/agent-isolation/mount-point-exclude.ts with a PAN-6162 header that explains the mechanism. Export CLAUDE_SANDBOX_MANDATORY_DENY_NAMES = ['.gitconfig', '.gitmodules', '.bashrc', '.bash_profile', '.zshrc', '.zprofile', '.profile', '.ripgreprc', '.mcp.json', '.vscode', '.idea'], with a doc comment saying it was verified on Claude Code 2.1.346 on 2026-12-12 with Overdeck's policy. Export `sandboxMountPointPatterns(workspace, denyWrite): Promise<string[]>`. Candidates are the names first, then each denyWrite entry whose relative(workspace, p) is non-empty, not '..'-prefixed and not absolute. For each candidate, walk its components with fs/promises lstat. At the first missing component, emit '/<components so far>'. If an existing component is not a directory and more components follow, emit nothing. If all components exist, emit nothing. Remove duplicates in first-seen order. Never emit negated (!) patterns. Export `ensureSandboxMountPointExclude(workspace, denyWrite, platform = process.platform)`: when platform !== 'linux', return { status: 'skipped' }; when <workspace>/.git does not exist, return { status: 'skipped' } with no warning; otherwise return ensureOwnedExcludeBlock(workspace, 'isolation', patterns, { unsharedCommon: true }). It never throws. Write the tests from PRD WI-2 with real temp dirs and git (set GIT_CONFIG_NOSYSTEM=1 and GIT_CONFIG_GLOBAL=/dev/null for the spawned git)."
+        },
+        "items": [
+          {
+            "id": "mount-point-patterns.ac1",
+            "title": "Given a workspace that has .vscode/ and .gitmodules, when sandboxMountPointPatterns runs with an empty denyWrite, then it returns '/'-prefixed patterns for the other 9 names and none for .vscode or .gitmodules",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mount-point-patterns.ac2",
+            "title": "Given denyWrite contains <ws>/.claude, <ws>/a/b (no a/) and a path outside the workspace, when sandboxMountPointPatterns runs, then it returns '/.claude' when .claude is missing (and omits it when .claude exists), returns '/a', and adds nothing for the outside path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mount-point-patterns.ac3",
+            "title": "Given a directory that is not a git repository, or a linked worktree with platform 'darwin', when ensureSandboxMountPointExclude runs, then it returns { status: 'skipped' } with no warning property and writes no isolation block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mount-point-patterns.ac4",
+            "title": "Given a linked worktree, when ensureSandboxMountPointExclude returns 'written' and 0-byte 0444 files are then created at all 11 names, then git status --porcelain -uall lists none of them but still lists a modified tracked file and a new untracked src/new.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "launch-wiring",
+        "title": "Call ensureSandboxMountPointExclude from finishIsolatedLaunch for Claude Code launches",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:25:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6162",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agent-isolation/launch.ts",
+            "src/lib/agent-isolation/__tests__/launch-isolation.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agent-isolation/__tests__/launch-isolation.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "launch-isolation.test.ts passes, including the new mount-point tests",
+            "lint:changed exits 0",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In src/lib/agent-isolation/launch.ts finishIsolatedLaunch (line 87), after the `const written = isClaudeCode ? await writeIsolationFiles(...) : undefined;` statement (line 94), add: `if (isClaudeCode) { const excluded = await ensureSandboxMountPointExclude(owner.cwd, policy.denyWrite); if (excluded.warning) console.warn(`[agent-isolation] sandbox mount points not hidden from git for ${id}: ${excluded.warning}`); }`. Add a comment citing PAN-6162 and the forwarded-verb reason. Add a PAN-6162 line to the module header. Leave checkIsolatedLaunch unchanged. In launch-isolation.test.ts, inside describe('prepareAgentIsolation (PAN-5754 WI-6)'), add the tests. (1) Create a repo under `home` with a linked worktree (reuse the spawnSync git helper style from the commondir test) and call prepareAgentIsolation(owner({ cwd: worktree }), present()). Then create 0-byte 0444 files at CLAUDE_SANDBOX_MANDATORY_DENY_NAMES. Assert that filterUncommittedPorcelainLines(git status --porcelain -uall) from src/lib/work/done-preflight.ts equals [] and that readExcludeBlock(worktree, 'isolation') contains '/.bashrc'. (2) The same with harness 'codex': readExcludeBlock returns null. (3) A console.warn spy during the existing non-repo work-agent launch sees no 'sandbox mount points' message."
+        },
+        "items": [
+          {
+            "id": "launch-wiring.ac1",
+            "title": "Given an isolated claude-code work agent whose cwd is a linked worktree, when prepareAgentIsolation runs and 0-byte 0444 files are created at the 11 names, then filterUncommittedPorcelainLines of the worktree's git status --porcelain -uall returns []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-wiring.ac2",
+            "title": "Given the same worktree and harness 'codex', when prepareAgentIsolation runs, then readExcludeBlock(worktree, 'isolation') returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-wiring.ac3",
+            "title": "Given a workspace that is not a git repository, when prepareAgentIsolation runs for a claude-code work agent, then it resolves with the isolation fields and console.warn is never called with a 'sandbox mount points' message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "done-shape-backstop",
+        "title": "Add the shared mount-point shape filter (mount-point-shape.ts) and use it in pan done's uncommitted-changes check",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:25:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6162",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agent-isolation/mount-point-shape.ts",
+            "src/lib/agent-isolation/__tests__/mount-point-shape.test.ts",
+            "src/lib/work/done-preflight.ts",
+            "src/lib/work/__tests__/done-preflight-mount-points.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agent-isolation/__tests__/mount-point-shape.test.ts src/lib/work/__tests__/done-preflight-mount-points.test.ts src/lib/work/__tests__/done-preflight.test.ts src/lib/work/__tests__/done-preflight-checklist.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "mount-point-shape.test.ts and done-preflight-mount-points.test.ts pass",
+            "done-preflight.test.ts and done-preflight-checklist.test.ts pass unchanged",
+            "lint:changed exits 0",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Create the leaf module src/lib/agent-isolation/mount-point-shape.ts. It imports only node:fs/promises, node:path, ../git/worktree-exclude.js and ../state-plane.js. Export `async function sandboxMountPointPaths(porcelain: string, repoRoot: string): Promise<string[]>`, with the PAN-6162 D-2 doc comment. (1) Take the lines starting with '?? ', get the path with parsePorcelainStatusPaths(line)[0], and keep the paths whose first '/'-segment starts with '.' and that do not end with '/'. (2) If none remain, return [] without running git. (3) If readExcludeBlock(repoRoot, 'isolation') is null, return []. (4) lstat each path and keep it when isFile() && size === 0 && (mode & 0o222) === 0. (5) Never throw: errors drop that path, and the outer catch returns []. In src/lib/work/done-preflight.ts, add and export `dropSandboxMountPointLines(lines, repoRoot)`: compute a Set from sandboxMountPointPaths(lines.join('\\n'), repoRoot), then drop the '??' lines whose path is in it. In checkUncommittedChanges, wrap both filterUncommittedPorcelainLines(...) results (line 71 with workspacePath, line 82 with path). Tests use real temp git repos and give a repo an isolation block with setExcludeBlock(root, 'isolation', []). Do not modify done-preflight.test.ts, which mocks child_process."
+        },
+        "items": [
+          {
+            "id": "done-shape-backstop.ac1",
+            "title": "Given a linked worktree with an isolation block and an untracked 0-byte 0444 file .newname, when sandboxMountPointPaths runs on its git status --porcelain -uall text, then it returns ['.newname']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-shape-backstop.ac2",
+            "title": "Given a repo without an isolation block, when sandboxMountPointPaths runs on the same 0-byte 0444 .newname, then it returns []; and given a repo with the block, a 0-byte 0444 NOTICE (no leading dot) is not returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-shape-backstop.ac3",
+            "title": "Given a repo with an isolation block, when sandboxMountPointPaths runs, then it rejects a 0-byte 0644 .x, a non-empty 0444 .y, a ' M .z' tracked line and a missing path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-shape-backstop.ac4",
+            "title": "Given a repo with an isolation block, a 0-byte 0444 .newname and a new src/new.ts, when dropSandboxMountPointLines runs on ['?? .newname', '?? src/new.ts'], then it returns ['?? src/new.ts']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sync-commit-unstage",
+        "title": "Unstage mount-point-shaped files in the pan sync-main pre-sync commit",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:25:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6162",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/merge-agent.ts",
+            "src/lib/cloister/__tests__/merge-agent-auto-commit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/merge-agent-auto-commit.test.ts src/lib/cloister/__tests__/sync-main-polyrepo.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "merge-agent-auto-commit.test.ts passes, including the new PAN-6162 case",
+            "sync-main-polyrepo.test.ts passes unchanged",
+            "lint:changed exits 0 (merge-agent.ts at or under its 932-line cap)",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In src/lib/cloister/merge-agent.ts autoCommitWorkspaceChangesBeforeSync: after `const { stdout: statusOut } = await run('git status --porcelain');` and its empty check, and before `await run('git add -A');` (line 145), add `const mountPoints = await sandboxMountPointPaths(statusOut, projectPath);` with a one-line PAN-6162 comment. After the existing `git reset HEAD -- ${resetPaths} ...` line (line 148), add `if (mountPoints.length > 0) await run(`git reset -q HEAD -- ${mountPoints.map(shellQuote).join(' ')}`);`. Import sandboxMountPointPaths from ../agent-isolation/mount-point-shape.js, and shellQuote from ../shell-quote.js if it is not imported yet. Add at most 12 lines in total: the file is 920 lines and its allowlist cap is 932; never raise the cap. In merge-agent-auto-commit.test.ts, add a case: give the temp repo an isolation block with setExcludeBlock(root, 'isolation', []), create a 0-byte chmod 0444 `.newname`, modify tracked.txt, run autoCommitWorkspaceChangesBeforeSync(root), and assert the result and the git state per the ACs."
+        },
+        "items": [
+          {
+            "id": "sync-commit-unstage.ac1",
+            "title": "Given a repo with an isolation block, a modified tracked.txt and an untracked 0-byte 0444 .newname, when autoCommitWorkspaceChangesBeforeSync runs, then it returns committed: true and git show --name-only HEAD lists tracked.txt but not .newname",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sync-commit-unstage.ac2",
+            "title": "Given the same run, when it completes, then git status --porcelain still shows '?? .newname' (left untracked, not deleted)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sync-commit-unstage.ac3",
+            "title": "Given the change is applied, when wc -l src/lib/cloister/merge-agent.ts runs, then it reports at most 932 lines and scripts/file-size-allowlist.txt is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "clear-on-plain-launch",
+        "title": "Remove the isolation block on launches that are not isolated Claude Code launches, unless a live isolation root runs in the workspace",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:25:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6162",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agent-isolation/mount-point-exclude.ts",
+            "src/lib/agent-isolation/__tests__/mount-point-exclude.test.ts",
+            "src/lib/agent-isolation/launch.ts",
+            "src/lib/mcp/agent-injection.ts",
+            "src/lib/agent-isolation/__tests__/launch-isolation.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agent-isolation/__tests__/mount-point-exclude.test.ts src/lib/agent-isolation/__tests__/launch-isolation.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "mount-point-exclude.test.ts and launch-isolation.test.ts pass, including the clearSandboxMountPointExclude cases",
+            "lint:changed exits 0",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. In src/lib/agent-isolation/mount-point-exclude.ts, add `clearSandboxMountPointExclude(workspace, deps: { liveRoots?: () => Promise<IsolationRoot[]>; procCwd?: (pid: number) => Promise<string | null> } = {})`. It returns { status: 'removed' | 'kept-live' | 'absent' | 'skipped'; warning? } and never throws. The defaults are readLiveRoots from ./roots.js, and readlink(`/proc/${pid}/cwd`) returning null on error. Steps: no <workspace>/.git returns 'skipped'; readExcludeBlock(workspace, 'isolation') === null returns 'absent'; a live root whose procCwd equals workspace or starts with workspace + '/' returns 'kept-live'; otherwise removeExcludeBlock(workspace, 'isolation') returns 'removed'; the outer catch returns 'skipped' with a warning. Call it, logging console.warn only when warning is set: (a) in launch.ts prepareAgentIsolation when checkIsolatedLaunch returns null, before returning {}; (b) in launch.ts finishIsolatedLaunch, as the else branch of the WI-3 `if (isClaudeCode)`; (c) in src/lib/mcp/agent-injection.ts prepareAgentLaunchAccess when `checked` is null. Add the tests from PRD WI-7 step 3; deps are injected in the mount-point-exclude tests."
+        },
+        "items": [
+          {
+            "id": "clear-on-plain-launch.ac1",
+            "title": "Given a worktree with an isolation block and no live roots, when clearSandboxMountPointExclude runs, then it returns 'removed' and readExcludeBlock(worktree, 'isolation') returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clear-on-plain-launch.ac2",
+            "title": "Given a worktree with an isolation block and an injected live root whose procCwd equals the worktree, when clearSandboxMountPointExclude runs, then it returns 'kept-live' and the block remains",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clear-on-plain-launch.ac3",
+            "title": "Given a worktree whose isolated claude-code launch wrote the block, when prepareAgentIsolation runs for owner({ cwd: worktree, role: 'flywheel' }), then it returns {} and readExcludeBlock(worktree, 'isolation') returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clear-on-plain-launch.ac4",
+            "title": "Given a worktree with no isolation block or a non-repo directory, when clearSandboxMountPointExclude runs, then it returns 'absent' or 'skipped' respectively and writes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the sandbox placeholder fix in AGENT-ISOLATION.md, agent-isolation.mdx and changelog.d/pan-6162.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:25:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6162",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/AGENT-ISOLATION.md",
+            "configuration/agent-isolation.mdx",
+            "changelog.d/pan-6162.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0 with changelog.d/pan-6162.md present"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. (1) In docs/AGENT-ISOLATION.md, section 'The pieces', add a bullet '**Sandbox mount points (PAN-6162).**' covering everything PRD WI-5 step 1 lists: the bubblewrap mechanism (Linux only); the forwarded-verb exposure (pan done, pan sync-main); CLAUDE_SANDBOX_MANDATORY_DENY_NAMES verified on Claude Code 2.1.346; the isolation exclude block written by finishIsolatedLaunch (ensureSandboxMountPointExclude) only for paths missing at launch; its removal by clearSandboxMountPointExclude at the next launch that is not an isolated Claude Code launch, unless a live isolation root runs there; the shape filter sandboxMountPointPaths used by pan done and the pre-sync commit; why there are no negated patterns; and the H-2 window and H-6 residual. (2) Add Probes row P34 (text in PRD WI-5 step 2). (3) In configuration/agent-isolation.mdx (line 37, the #6162 row), change the status from 'open' to 'fixed: a launch hides the placeholders from git in the agent's worktree, and pan done and pan sync-main skip any empty read-only dotfile the sandbox leaves'. (4) Create changelog.d/pan-6162.md with the '#### Fixed' bullet from PRD WI-5 step 4. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/AGENT-ISOLATION.md contains a 'Sandbox mount points (PAN-6162)' bullet that names CLAUDE_SANDBOX_MANDATORY_DENY_NAMES, ensureSandboxMountPointExclude, clearSandboxMountPointExclude, sandboxMountPointPaths and the H-2 window, and its Probes table includes a P34 row for Claude Code 2.1.346",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "In configuration/agent-isolation.mdx, the known-limitations row linking #6162 shows a status that starts with 'fixed:' instead of 'open'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-6162.md exists with a '#### Fixed' heading and a bullet linking https://github.com/eltmon/overdeck/issues/6162, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "owned-exclude-helper",
+        "to": "mount-point-patterns",
+        "type": "blocks"
+      },
+      {
+        "from": "mount-point-patterns",
+        "to": "launch-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "owned-exclude-helper",
+        "to": "done-shape-backstop",
+        "type": "blocks"
+      },
+      {
+        "from": "done-shape-backstop",
+        "to": "sync-commit-unstage",
+        "type": "blocks"
+      },
+      {
+        "from": "mount-point-patterns",
+        "to": "clear-on-plain-launch",
+        "type": "blocks"
+      },
+      {
+        "from": "launch-wiring",
+        "to": "clear-on-plain-launch",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

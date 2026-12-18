@@ -15,6 +15,10 @@
 //                  servers run on a hard link to this Node at .tmp/anywhere-node/bin/node:
 //                  the dashboard puts its Node's directory first on PATH (path-env.ts),
 //                  and an nvm or npm-global bin directory also holds the real CLIs.
+//                  Each home also gets a fake `opencode` at <home>/npm/staged/opencode (PAN-4918):
+//                  `opencode models --verbose` prints opencode/claude-sonnet-5 and
+//                  opencode-go/kimi-k3 with their JSON lines; anything else exits 0 silently.
+//                  It is not on PATH yet, so versions and update-all see only claude and codex.
 //   2. start       two servers, OVERDECK_HOME=.tmp/anywhere-a (port 3041) and
 //                  .tmp/anywhere-b (port 3042), Deacon disabled, the link supervisor
 //                  opted in (OVERDECK_ANYWHERE_SUPERVISOR=1).
@@ -32,6 +36,10 @@
 //   7. update-all  `pan machines update --json` on A; within 60 s both rows are `done` with
 //                  claude 2.1.0 → 2.1.5 and codex 0.150.0 → 0.159.0. Overdeck is skipped
 //                  (a development install), so no dashboard restarts.
+//      opencode    (PAN-4918) the staged fake `opencode` is linked into each <home>/npm/bin;
+//                  A's GET /api/settings/available-models then lists an opencode group with
+//                  opencode/claude-sonnet-5 and an opencode-go group with opencode-go/kimi-k3
+//                  (the browser check of the OpenCode rows uses them). Skipped with --live-claude.
 //   PAN-4650 (conversations across machines), all through the proxied pairing route:
 //      seed        B gets one local conversation (row, >2 MiB Claude JSONL, an image
 //                  attachment, a vault index entry); A gets a vault-style saved copy of it.
@@ -81,6 +89,10 @@
 //                  (parentConversationId) with gauntletRun smoke.
 //      lane-reap   `pan lane stop <name>`, then `pan lane reap <name>` on A exit 0; B's row
 //                  is archived. The fake harness may or may not start on B; no step needs it.
+//   PAN-4918, after the PAN-4650 steps (and the PAN-4651 and PAN-4638 ones, when they run):
+//      archive-linked B gets a second seeded conversation `smoke-archive`; once A lists
+//                  `@<B>/smoke-archive`, A posts its archive through the proxy; A's GET
+//                  /api/conversations no longer lists it at once, and B's archived list has it.
 //   8. kill B      A shows the link offline within 30 s.
 //   9. restart B   A shows it online again within 60 s. B restarts with
 //                  OVERDECK_TEST_FORCE_CPU_SATURATED=1 (the smoke hook machine-load.ts reads).
@@ -180,6 +192,14 @@ const FAKE_PACKAGES = [
   { pkg: '@openai/codex', bin: 'codex', entry: 'bin/codex.js', banner: 'codex-cli $(cat "$dir/../VERSION")', from: '0.150.0', to: '0.159.0' },
 ];
 
+/** PAN-4918: what the fake `opencode models --verbose` prints (the format parseOpenCodeModels reads). */
+const FAKE_OPENCODE_MODELS = [
+  'opencode/claude-sonnet-5',
+  '{"name":"Claude Sonnet 5","cost":{"input":3,"output":15},"limit":{"context":1000000}}',
+  'opencode-go/kimi-k3',
+  '{"name":"Kimi K3","cost":{"input":1,"output":3}}',
+];
+
 function fakeClis(home) {
   const prefix = resolve(home, 'npm');
   mkdirSync(resolve(home, 'fakehome'), { recursive: true });
@@ -213,6 +233,18 @@ function fakeClis(home) {
     'fi',
     'echo "fake npm: unsupported $*" >&2',
     'exit 1',
+    '',
+  ].join('\n'), { mode: 0o755 });
+  // PAN-4918: staged off PATH until the opencode step, so versions and update-all list only claude and codex.
+  mkdirSync(resolve(prefix, 'staged'), { recursive: true });
+  writeFileSync(resolve(prefix, 'staged', 'opencode'), [
+    '#!/bin/sh',
+    'if [ "$1" = models ] && [ "$2" = --verbose ]; then',
+    "  cat <<'MODELS'",
+    ...FAKE_OPENCODE_MODELS,
+    'MODELS',
+    'fi',
+    'exit 0',
     '',
   ].join('\n'), { mode: 0o755 });
   // PAN-4774 WI-6: B's `docker info` fails, so B carries no docker tag and needs-docker must pick A.
@@ -884,6 +916,29 @@ async function laneSteps(selfB) {
   });
 }
 
+// ─── PAN-4918: archive a linked conversation from the viewer ──────────────
+
+const ARCHIVE_SEED = 'smoke-archive';
+
+async function archiveLinkedStep(selfB) {
+  await step('archive-linked', async () => {
+    const linkedName = `@${selfB.environmentId}/${ARCHIVE_SEED}`;
+    const b = openDb('b');
+    insertConversation(b, { name: ARCHIVE_SEED, cwd: SEED_CWD, title: 'Smoke: archive me', status: 'active', origin: 'local', environmentId: selfB.environmentId });
+    b.close();
+    const listsIt = async () => JSON.parse((await getA('/api/conversations')).body.toString()).some((row) => row.name === linkedName);
+    await pollUntil(`A lists ${linkedName}`, 45_000, async () => (await listsIt() ? { ok: true, value: true } : { ok: false, detail: 'not listed yet' }));
+    const archived = await apiA('POST', `/api/conversations/${encodeURIComponent(linkedName)}/archive`);
+    if (archived.status !== 200) throw new Error(`archive through A answered ${archived.status}: ${JSON.stringify(archived.json)}`);
+    if (await listsIt()) throw new Error(`A still lists ${linkedName} right after the archive`);
+    const onB = await fetch(`http://127.0.0.1:${PORT_B}/api/conversations/archived`, { headers: { 'x-overdeck-internal-token': internalToken('b') } });
+    const archivedRows = await onB.json().catch(() => null);
+    const names = (Array.isArray(archivedRows) ? archivedRows : []).map((row) => row.conversationName);
+    if (!names.includes(ARCHIVE_SEED)) throw new Error(`B's archived list (${onB.status}) lacks ${ARCHIVE_SEED}: ${names.join(', ') || 'empty'}`);
+    log(`${linkedName} archived on B through A's proxy and gone from A's list at once`);
+  });
+}
+
 async function autoStep(selfA, selfB) {
   await step('auto', async () => {
     await pollUntil('A sees B saturated', 40_000, async () => {
@@ -1017,9 +1072,23 @@ async function main() {
     });
   });
 
+  if (!LIVE_CLAUDE) await step('opencode', async () => {
+    for (const home of Object.values(HOMES)) symlinkSync(resolve(home, 'npm', 'staged', 'opencode'), resolve(home, 'npm', 'bin', 'opencode'));
+    await pollUntil('A lists the OpenCode groups', 30_000, async () => {
+      const { status, json } = await apiA('GET', '/api/settings/available-models');
+      const zen = (json?.opencode ?? []).map((model) => model.id);
+      const go = (json?.['opencode-go'] ?? []).map((model) => model.id);
+      const detail = `${status}: opencode [${zen.join(', ')}], opencode-go [${go.join(', ')}]`;
+      if (!zen.includes('opencode/claude-sonnet-5') || !go.includes('opencode-go/kimi-k3')) return { ok: false, detail };
+      log(detail);
+      return { ok: true, value: detail };
+    });
+  });
+
   await conversationSteps(selfB);
   if (!LIVE_CLAUDE) await fleetWorkSteps(selfA, selfB);
   if (!LIVE_CLAUDE) await laneSteps(selfB);
+  await archiveLinkedStep(selfB);
 
   await step('kill B', async () => {
     const child = running.servers.get('b');

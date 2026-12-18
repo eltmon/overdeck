@@ -1,0 +1,200 @@
+{
+  "version": "1",
+  "issueId": "PAN-6162",
+  "created": "2026-12-12T21:39:59.949Z",
+  "updated": "2026-12-12T23:35:36.016Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T23:04Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-12T23:04:59.152Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T23:07Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-12T23:07:20.526Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-12T23:26:50.865Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T23:35Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-12T23:35:36.015Z"
+    }
+  ],
+  "items": {
+    "owned-exclude-helper": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6162",
+      "claimedAt": "2026-12-12T21:39:59.949Z",
+      "doneAt": "2026-12-12T21:48:07.584Z"
+    },
+    "owned-exclude-helper.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:48:07.584Z"
+    },
+    "owned-exclude-helper.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:48:07.584Z"
+    },
+    "owned-exclude-helper.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:48:07.584Z"
+    },
+    "owned-exclude-helper.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:48:07.584Z"
+    },
+    "mount-point-patterns": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6162",
+      "claimedAt": "2026-12-12T21:48:36.779Z",
+      "doneAt": "2026-12-12T21:54:16.465Z"
+    },
+    "mount-point-patterns.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:54:16.465Z"
+    },
+    "mount-point-patterns.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:54:16.465Z"
+    },
+    "mount-point-patterns.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:54:16.465Z"
+    },
+    "mount-point-patterns.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:54:16.465Z"
+    },
+    "launch-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6162",
+      "claimedAt": "2026-12-12T21:54:24.568Z",
+      "doneAt": "2026-12-12T21:59:33.392Z"
+    },
+    "launch-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:59:33.392Z"
+    },
+    "launch-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:59:33.392Z"
+    },
+    "launch-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:59:33.392Z"
+    },
+    "done-shape-backstop": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6162",
+      "claimedAt": "2026-12-12T21:59:51.481Z",
+      "doneAt": "2026-12-12T22:11:07.614Z"
+    },
+    "done-shape-backstop.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:11:07.614Z"
+    },
+    "done-shape-backstop.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:11:07.614Z"
+    },
+    "done-shape-backstop.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:11:07.614Z"
+    },
+    "done-shape-backstop.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:11:07.614Z"
+    },
+    "sync-commit-unstage": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6162",
+      "claimedAt": "2026-12-12T22:11:25.885Z",
+      "doneAt": "2026-12-12T22:25:49.285Z"
+    },
+    "sync-commit-unstage.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:25:49.285Z"
+    },
+    "sync-commit-unstage.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:25:49.285Z"
+    },
+    "sync-commit-unstage.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:25:49.285Z"
+    },
+    "clear-on-plain-launch": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6162",
+      "claimedAt": "2026-12-12T22:26:00.281Z",
+      "doneAt": "2026-12-12T22:35:18.468Z"
+    },
+    "clear-on-plain-launch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:35:18.468Z"
+    },
+    "clear-on-plain-launch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:35:18.468Z"
+    },
+    "clear-on-plain-launch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:35:18.468Z"
+    },
+    "clear-on-plain-launch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:35:18.468Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6162",
+      "claimedAt": "2026-12-12T22:35:24.151Z",
+      "doneAt": "2026-12-12T22:40:30.382Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:40:30.382Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:40:30.382Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:40:30.382Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-12T23:04:59Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6162\n\n# Review — PAN-6162\n## Verdict: CHANGES REQUESTED — `pan sync-main` still aborts on the mount-point file the pre-sync commit unstages (FR-9 \"the sync proceeds\" is not met)\n\n## Context\n- Run ID: agent-pan-6162-review-3dc2e206\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6162/.pan/review/agent-pan-6162-review-3dc2e206/context.json\n- Branch / workspace: feature/pan-6162 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6162\n- PR: https://github.com/eltmon/overdeck/pull/6488\n- HEAD reviewed: 3dc2e20627e9857273bdf56912ed75290c21925c\n- Base: fe2567a94c4b (merge-base with origin/main); prior cycle SHA: none (first review)\n\n## Blocking Findings\n\n### [requirements/correctness] `pan sync-main` aborts on the mount point it just unstaged — `src/lib/cloister/merge-agent.ts:152` (with the unchanged check at lines 824–833)\n- Severity: ! (failure of the explicit in-scope requirement FR-9)\n- Classification / requirement scope: implementation defect against FR-9 (also a gap in WI-6 of the spec); in_pr_scope. The planner listed it under \"Unresolved after two critic rounds: sync-main still aborts after unstaging\" (`.pan/drafts/PAN-6162.md`, end of the critique section; `.pan/drafts/PAN-6162-critique-2.md`, first finding), and it was not fixed in the implementation.\n- Trigger and changed-code connection: FR-9 says the pre-sync commit \"unstages entries of mount-point shape after `git add -A`, so they are never committed. They stay untracked, **and the sync proceeds**.\" The new line 152 unstages the paths from `sandboxMountPointPaths`. Then `syncMainIntoRepo` (line 824) runs `git status --porcelain` again, keeps every line that `isAutoCommitExcludedPath` does not match, and returns `Uncommitted changes remain after the pre-sync commit — aborting sync` (line 829). `AUTO_COMMIT_EXCLUDED_PATHS` (lines 48–61) has no dotfile or mount-point entry, so `?? .newname` stays in `remainingNonExcluded`.\n- Expected / observed / impact: Expected: the sync merges main while the placeholder stays untracked. Observed (static trace): the sync refuses every time a mount-point file is visible to git. The shape filter for sync-main exists only for files the exclude block does not hide: names a newer Claude Code adds (H-1), and the narrowed-block case below. For those files, this change turns \"commits the placeholder\" into \"aborts the sync\", which still needs an operator. That is the failure this issue is meant to remove (\"If a gate refused on such an unknown name, the operator would have to act, which is the failure this issue removes\", PRD critique response).\n- Evidence: static trace of lines 141–152 and 815–833. AC 17's own test (`commits a tracked change but leaves a sandbox mount-point placeholder untracked`) asserts that `git status --porcelain` still shows `?? .newname` after `autoCommitWorkspaceChangesBeforeSync`. That is exactly the input that makes line 827 keep the line. I did not run `syncMainIntoWorkspace` end to end, because `reviewedRepoDirs` reads the live `overdeck.db`. Limitation: agent isolation is off on this machine at the moment (resolved `~/.overdeck/config.yaml`: `agents.isolation.enabled: false`; the operator memory fact isolation-off-until-zero-operator-prompts says the same), so no operator hits this today. It applies as soon as isolation is on.\n- Fix: in the post-commit check at line 824, also drop the lines whose paths `sandboxMountPointPaths(postCommitStatus, repoDir)` returns (about 2–3 lines; `merge-agent.ts` is at 924 of its 932-line cap). Add a `syncMainIntoWorkspace` test, built like `sync-main-polyrepo.test.ts`, that proves the merge succeeds while a 0-byte 0444 `.newname` stays untracked in a repo with an `isolation` block.\n\n## Non-blocking Findings\n\n### [correctness] A launch while placeholders exist on disk narrows the `isolation` block — `src/lib/agent-isolation/mount-point-exclude.ts:23-37` (`firstMissingComponent`) and `:62-73`\n- Severity: ~ (the helper behavior is proven; that a real launch happens while placeholders are on disk is inferred, not shown)\n- Classification / requirement scope: specification defect; in_pr_scope. The code does what the spec says. D-4 says \"A path that exists at launch gets no mount-point file. Excluding only missing paths keeps real files and directories visible.\" D-8 says \"Each isolated Claude Code launch rewrites the block from the current state.\" Spec correction: a 0-byte regular file with no write bit at a candidate path counts as missing, because it is a placeholder, not a real file.\n- Trigger and changed-code connection: `firstMissingComponent` treats any path that `lstat` finds as existing. A 0-byte 0444 bubblewrap placeholder that is on disk at launch time therefore gets no pattern. `ensureOwnedExcludeBlock` then sees that the block differs and rewrites it without those names. This happens when:\n  1. an isolated Claude Code agent is relaunched (`recovery.ts` → `prepareAgentLaunchAccess`, or `runtime-launch.ts` → `prepareAgentIsolation`) after its harness was killed during a sandboxed command, so Claude Code never deleted the placeholders; or\n  2. a second isolated Claude Code agent (for example a review or test specialist) launches in the same workspace while another agent has a sandbox command open.\n  In case 1 the placeholders already exist. I infer, but did not observe, that bubblewrap then binds over them and Claude Code neither recreates nor deletes them, so they would stay on disk with no exclude pattern. For case 2, I did not trace any path where a second isolated launch starts while another agent's sandbox command is open: `pan done` signals review asynchronously, through the verification gate.\n- Expected / observed / impact: Expected: the 11 placeholders stay hidden. Observed (runtime probe): the first `ensureSandboxMountPointExclude` wrote 12 patterns. After the 11 files were created as 0-byte 0444, the second call returned `written` with the block `[\"/.claude\"]`, and `git status --porcelain -uall` listed all 11 files (`?? .bash_profile`, `?? .bashrc`, `?? .gitconfig`, …). Impact: `pan done` still passes (the shape filter catches them). But `pan sync-main` aborts (blocking finding), and the approve and merge gates refuse: `shouldBlockApproveForDirtyStatus` (`src/dashboard/server/routes/workspaces/merge-ops.ts:84-85`) and the uncommitted-changes check in `merge-target.ts:146-151` count any line that `isOverdeckOwnedOnlyStatus` does not match. The spec relies on the exclude block to protect those gates (non-goal: \"the exclude protects them for the verified names\"). In case 1 the files stay until someone deletes them by hand.\n- Evidence: scratch probe in `/home/eltmon/.overdeck/tmp/claude-1000/s/057897409590/scratchpad/probe/probe.mts` (linked worktree, `node --import tsx`). Output: `first written 12` / `second written [\"/.claude\"]` / status listing all 11 names. Limitation: no real bubblewrap run (a non-goal, PAN-6132). The placeholders were simulated as 0-byte 0444 files, as in the PR's own tests (H-4). Whether this is reachable depends on the inferred behavior above.\n- Fix: in `firstMissingComponent` (or in `sandboxMountPointPatterns`), treat a final component that is a 0-byte regular file with no write bit as missing, so the pattern is still written. Alternatively, keep the patterns of the current block whose paths are still absent or still have mount-point shape. Add a test that creates the 11 placeholders, calls `ensureSandboxMountPointExclude` again, and expects the block to keep all of them and `git status --porcelain -uall` to stay clean.\n\n- `?` **The live-root check compares a real path with a configured path** (`mount-point-exclude.ts:94-95`). `/proc/<pid>/cwd` is resolved through symlinks, and `owner.cwd` is the configured workspace path. If the workspace path contains a symlink, `clearSandboxMountPointExclude` removes the block while an isolated agent still runs there. Compare `realpath(workspace)` instead. The shape filter still covers `pan done`, so the effect is bounded. The AC 20 test injects `procCwd`, so it does not exercise this.\n- `?` **Spec concern (H-6), already documented:** the shape filter hides a deliberate empty, read-only dotfile from `pan done` and the pre-sync commit while an `isolation` block exists. The second critique raised this and it stays unresolved. It is a recorded residual, not a defect of this diff.\n- `?` **Polyrepo workspaces get no hide.** The workspace root of a polyrepo workspace is not a git repository, so `ensureSandboxMountPointExclude` returns `skipped`. Member repos have no `isolation` block, so the shape filter matches nothing there. Mount points are created at the agent's cwd (the wrapper, which is not a repo), so the member repos probably see none. This is not verified.\n- `≉` **Inconsistent path parsing:** `dropSandboxMountPointLines` matches with `line.slice(3).trim()`, while `sandboxMountPointPaths` uses `parsePorcelainStatusPaths`. A quoted path would not match and its line would stay. That is the safe direction (the line still blocks), so this is advisory only.\n- `?` AC 1's test creates `.bashrc` with default permissions, not 0444. The exclude does not depend on the mode, so the AC is still met in substance.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| src/lib/mcp/agent-injection.ts | reviewed: clear runs only when `checkIsolatedLaunch` returns null; the MCP token order is unchanged |\n| src/lib/agent-isolation/launch.ts | reviewed: ensure for Claude Code, clear for other harnesses and for non-isolated `prepareAgentIsolation`; warn-only, never refuses a launch |\n| src/lib/agent-isolation/mount-point-exclude.ts | reviewed: non-blocking spec defect (relaunch narrowing), advisory on realpath |\n| src/lib/agent-isolation/mount-point-shape.ts | reviewed: four-condition shape match, never throws |\n| src/lib/cloister/merge-agent.ts | reviewed: the blocking finding; 924 lines, within the 932 cap |\n| src/lib/git/worktree-exclude.ts | reviewed: new owner `isolation` only |\n| src/lib/work/done-preflight.ts | reviewed: `filterUncommittedPorcelainLines` keeps raw `?? ` lines (trimEnd only), so `dropSandboxMountPointLines` receives them correctly; both single-repo and sub-repo paths wired |\n| src/lib/workspace-manager/sync-exclude.ts | reviewed: generalized owner; common scope only when exactly one worktree; existing sync behavior unchanged |\n| test files (6) | reviewed: named tests map to every code AC; no `skipIf`, `.only` or source-reading assertions; co-located `__tests__` run in the normal vitest suite |\n| docs/AGENT-ISOLATION.md, configuration/agent-isolation.mdx, changelog.d/pan-6162.md | reviewed: present. The mdx row says \"pan sync-main skip[s] any empty read-only dotfile\", and the changelog says \"`pan sync-main` does not commit them\". Both are true about committing, but the sync aborts (blocking finding) |\n| .pan/ planning artifacts (drafts, critiques, specs, continues) | not applicable to code review; read for requirement and decision context |\n\n### Dimensions\n- **Correctness:** one blocking finding (sync-main abort) and one `~` spec defect (relaunch narrowing). Launch wiring, the non-repo skip, the platform skip and the warn-only failure handling are correct.\n- **Security:** no new trust boundary. Paths go to git through `execFile` or `shellQuote` (`merge-agent.ts:241`). The exclude file is written on the host before launch. The changed code adds no exposure under the trusted local agent model.\n- **Performance:** each non-isolated launch now runs one `access` call, one or two `git rev-parse` calls and one file read. Each launch does this once, without blocking the event loop. That cost is bounded.\n- **Requirements/UX:** FR-9 is not met (blocking finding). The relaunch narrowing is a spec gap in D-4/D-8 (non-blocking). The other FRs are met.\n\n### Acceptance criteria\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1 | met | `sync-exclude.test.ts` \"writes an isolation block beside an existing sync block\" (file not 0444; see advisory) |\n| 2 | met | \"writes a common info/exclude when unsharedCommon …\" |\n| 3 | met | \"skips a shared primary checkout … naming the worktree count\" |\n| 4 | met | \"returns unchanged on a second call\"; existing sync tests unmodified (diff shows only the added import and describe) |\n| 5–6 | met | `mount-point-exclude.test.ts` `sandboxMountPointPatterns` tests |\n| 7 | met | \"skips a non-repository workspace\" / \"skips on a non-linux platform\" |\n| 8 | met | \"hides every mount-point placeholder, and still reports real changes\" |\n| 9–11 | met | `launch-isolation.test.ts` PAN-6162 tests |\n| 12–14 | met | `mount-point-shape.test.ts` |\n| 15 | met | `done-preflight-mount-points.test.ts` |\n| 16–17 | met as written | `merge-agent-auto-commit.test.ts`. But the state AC 17 asserts is what makes `syncMainIntoRepo` abort (blocking finding) |\n| 18 | met | `wc -l` = 924; `scripts/file-size-allowlist.txt` unchanged |\n| 19–22 | met | `clearSandboxMountPointExclude` tests and the launch-isolation clear test (AC 20 uses an injected `procCwd`) |\n| 23 | met | the AGENT-ISOLATION.md bullet names all the required symbols and H-2; the P34 row is present |\n| 24 | met | the mdx row starts with `fixed:` |\n| 25 | met | changelog entry present; `npm run lint:docs` exit 0 |\n| FR-9 (not an AC, an in-scope requirement) | **unmet** | the blocking finding |\n\n## Verification\n- Focused tests on this HEAD: `npx vitest run` with the 6 changed test files → 6 files, 71 tests passed.\n- `npm run lint:docs` → passed (96 docs files, 106 pages, 23 changelog entries).\n- Runtime probe of the relaunch narrowing: the helper narrowing reproduced (see the first non-blocking finding).\n- `npm run lint:effect-diagnostics` → passed (\"227 known findings; none new\"), exit 0.\n- CI on the PR head (`gh pr checks 6488`), at the time of review: build, lint-group (core, skills, state), clean install smoke test, integrations, mobile-android and test-shard 3/4 passed. test-shard 1, 2 and 4, test-e2e, lint-group (effect) and bare-host were still pending, so they are unverified. No full suite was run locally.\n- Not run: a real bubblewrap end-to-end run (non-goal, PAN-6132); `syncMainIntoWorkspace` end to end (it reads the live `overdeck.db`; the blocking finding rests on a static trace plus AC 17's asserted state).\n\n## Scope Note\nFinding 1 was flagged by the planning critic and recorded as \"Unresolved after two critic rounds\" in the PRD. Implementation then went ahead without resolving it. Agent isolation is off on this machine right now (`agents.isolation.enabled: false`), so neither finding affects operators today. Both apply as soon as isolation is turned back on, which is the purpose of this fix.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6162/.pan/review/agent-pan-6162-review-3dc2e206/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6162 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-12T23:07:20Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6162 (PR #6488)\n\nCodeRabbit posted 7 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4901134784 · src/lib/agent-isolation/__tests__/launch-isolation.test.ts:347 [Major]: Make the new exclusion assertions platform-aware.\n  https://github.com/eltmon/overdeck/pull/6488#discussion_r4901134784\n- Thread 4901134790 · src/lib/agent-isolation/launch.ts:106 [Major]: End name-based exclusions when the isolated agent exits.\n  https://github.com/eltmon/overdeck/pull/6488#discussion_r4901134790\n- Thread 4901134794 · src/lib/agent-isolation/mount-point-shape.ts:31 [Minor]: Do not treat file shape as proof of sandbox ownership.\n  https://github.com/eltmon/overdeck/pull/6488#discussion_r4901134794\n- Thread 4901134800 · src/lib/cloister/merge-agent.ts:145 [Minor]: List individual untracked files before classifying placeholders.\n  https://github.com/eltmon/overdeck/pull/6488#discussion_r4901134800\n- Thread 4901134806 · src/lib/cloister/merge-agent.ts:152 [Major]: Apply the placeholder filter to the post-commit sync check.\n  https://github.com/eltmon/overdeck/pull/6488#discussion_r4901134806\n- Thread 4901134812 · src/lib/work/done-preflight.ts:69 [Minor]: Decode porcelain paths before testing membership.\n  https://github.com/eltmon/overdeck/pull/6488#discussion_r4901134812\n- Thread 4901134816 · src/lib/workspace-manager/sync-exclude.ts:68 [Minor]: Keep isolation exclusions local after another worktree is added.\n  https://github.com/eltmon/overdeck/pull/6488#discussion_r4901134816\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6488/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6162 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6488 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-12T23:35:35Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6162\n\nPull request: https://github.com/eltmon/overdeck/pull/6488 (head `c0b47aed`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/150844488777/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/49040158307/job/150844488777  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/cloister/sync-main-timeouts.test.ts\u001b[2m > \u001b[22msync-main git timeouts\u001b[2m > \u001b[22mstops sync with a named failure when the auto-commit hook times out\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/cloister/sync-main-timeouts.test.ts\u001b[2m > \u001b[22msync-main git timeouts\u001b[2m > \u001b[22mstops sync with a named failure when the auto-commit hook times out\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { success: false, …(2) } to deeply equal { success: false, …(2) }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -1,10 +1,10 @@\u001b[39m\n\u001b[2m  {\u001b[22m\n\u001b[32m-   \"reason\": \"Auto-commit git commit timed out after 60s\",\u001b[39m\n\u001b[31m+   \"reason\": \"Uncommitted changes remain after the pre-sync commit — aborting sync\",\u001b[39m\n\u001b[2m    \"repos\": [\u001b[22m\n\u001b[2m      {\u001b[22m\n\u001b[32m-       \"reason\": \"Auto-commit git commit timed out after 60s\",\u001b[39m\n\u001b[31m+       \"reason\": \"Uncommitted changes remain after the pre-sync commit — aborting sync\",\u001b[39m\n\u001b[2m        \"repoKey\": \"pan-1897\",\u001b[22m\n\u001b[2m        \"success\": false,\u001b[22m\n\u001b[2m      },\u001b[22m\n\u001b[2m    ],\u001b[22m\n\u001b[2m    \"success\": false,\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/lib/cloister/sync-main-timeouts.test.ts:\u001b[2m177:20\u001b[22m\u001b[39m\n    \u001b[90m175|\u001b[39m     \u001b[35mconst\u001b[39m result \u001b[33m=\u001b[39m \u001b[35mawait\u001b[39m \u001b[34msyncMainIntoWorkspace\u001b[39m(\u001b[33mPROJECT_PATH\u001b[39m\u001b[33m,\u001b[39m \u001b[33mISSUE_ID\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m176|\u001b[39m\n    \u001b[90m177|\u001b[39m     \u001b[34mexpect\u001b[39m(result)\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m({\n    \u001b[90m   |\u001b[39m                    \u001b[31m^\u001b[39m\n    \u001b[90m178|\u001b[39m       success\u001b[33m:\u001b[39m \u001b[35mfalse\u001b[39m\u001b[33m,\u001b[39m\n    \u001b[90m179|\u001b[39m       reason\u001b[33m:\u001b[39m \u001b[32m'Auto-commit git commit timed out after 60s'\u001b[39m\u001b[33m,\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m934 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (936)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}

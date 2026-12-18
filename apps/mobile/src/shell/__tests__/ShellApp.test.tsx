@@ -79,11 +79,16 @@ vi.mock('../MachineView', async () => {
   const { useEffect } = await import('react');
   const { currentMachine } = await import('../session');
   return {
-    MachineView: () => {
+    MachineView: ({ notice }: { notice?: import('react').ReactNode }) => {
       useEffect(() => {
         void currentMachine()?.dial().catch(() => undefined);
       }, []);
-      return <p>machine view</p>;
+      return (
+        <>
+          {notice}
+          <p>machine view</p>
+        </>
+      );
     },
   };
 });
@@ -92,6 +97,7 @@ import { SIGNED_OUT_NOTICE_KEY } from '../accountDeletion';
 import ShellApp from '../ShellApp';
 import { CURRENT_MACHINE_KEY, readMachines, removeAccount, useShellStore, writeAccount, writeMachines } from '../store';
 import type { PairedMachine } from '../types';
+import { useConnectionState } from '../../../../../src/dashboard/frontend/src/lib/connectionState';
 
 const PAIR_LINK = buildPhonePairLink({
   environmentId: '0b5c6c1e-3f2a-4d8e-9a7b-1c2d3e4f5a6b',
@@ -128,6 +134,9 @@ beforeEach(async () => {
   await writeMachines([MACHINE]);
   localStorage.setItem(CURRENT_MACHINE_KEY, MACHINE.environmentId);
   history.replaceState(null, '', '/m');
+  // PAN-6644: the store defaults to streamLive false (phase 'delayed'), which
+  // matches the pre-existing dial-failure tests' expectation of a visible banner.
+  useConnectionState.setState({ serverReachable: true, streamLive: false, restarting: false, sessionAuthFailed: false });
 });
 
 afterEach(() => {
@@ -167,11 +176,21 @@ describe('ShellApp machine view', () => {
     expect(localStorage.getItem(CURRENT_MACHINE_KEY)).toBeNull();
   });
 
-  it('shows any other dial failure as a banner over the machine view', async () => {
+  it('shows any other dial failure as an in-flow banner over the machine view while disconnected (PAN-6644 AC1)', async () => {
     harness.dialKind = 'no-path';
     render(<ShellApp navigate={() => undefined} />);
-    expect((await screen.findByRole('alert')).textContent).toBe('No direct path to desk. Install Tailscale on it or use the relay plan.');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('No direct path to desk. Install Tailscale on it or use the relay plan.Messages you sent may still arrive. They update when the connection is back.');
+    expect(alert.className).not.toContain('fixed');
     expect(screen.getByText('machine view')).toBeTruthy();
+  });
+
+  it('shows no banner for the same dial failure once the connection is live (PAN-6644 AC2)', async () => {
+    harness.dialKind = 'no-path';
+    act(() => { useConnectionState.setState({ serverReachable: true, streamLive: true, restarting: false, sessionAuthFailed: false }); });
+    render(<ShellApp navigate={() => undefined} />);
+    await screen.findByText('machine view');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('opens the pair screen when a pair link arrives during the machine view', async () => {

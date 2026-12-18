@@ -284,12 +284,17 @@ function getIssueDataService(): import('../../services/issue-data-service.js').I
 // ─── Cache ────────────────────────────────────────────────────────────────────
 
 const AGENTS_CACHE_TTL_MS = 5000;
-export const agentsCache: { data: unknown[] | null; timestamp: number } = { data: null, timestamp: 0 };
+export const agentsCache: { data: unknown[] | null; timestamp: number; inFlight: Promise<unknown[]> | null } = {
+  data: null,
+  timestamp: 0,
+  inFlight: null,
+};
 
 /** Invalidate the agents cache so the next request re-reads all agent state. */
 export function invalidateAgentsCache(): void {
   agentsCache.data = null;
   agentsCache.timestamp = 0;
+  agentsCache.inFlight = null;
 }
 
 // ─── Local helpers ────────────────────────────────────────────────────────────
@@ -446,7 +451,7 @@ function buildStoppedAgentLifecycle(
 
 async function readRemoteAgentState(agentId: string): Promise<Record<string, unknown>> {
   const remoteStateFile = join(homedir(), '.overdeck', 'agents', agentId, 'remote-state.json');
-  if (!existsSync(remoteStateFile)) return {};
+  // PAN-6480: a missing file rejects the read; no sync stat on the event loop.
   try {
     return JSON.parse(await readFile(remoteStateFile, 'utf-8')) as Record<string, unknown>;
   } catch {
@@ -669,10 +674,7 @@ export function evaluateSpawnGuardrails(
   cpu: CpuPressureVerdict | null = null,
 ): SpawnGuardrailDecision {
   const warnings: SpawnGuardrailAdvisory[] = [];
-  if (health.freshness.status !== 'fresh') {
-    const message = health.freshness.status === 'stale'
-      ? `System health evidence is stale: ${health.freshness.reason.message}`
-      : 'System health is still measuring; fresh admission evidence is not available yet.';
+  const unavailableDecision = (message: string): SpawnGuardrailDecision => {
     warnings.push({
       severity: 'critical',
       code: 'health_snapshot_unavailable',
@@ -693,10 +695,24 @@ export function evaluateSpawnGuardrails(
         freshness: health.freshness,
       },
     };
+  };
+  if (health.freshness.status !== 'fresh') {
+    return unavailableDecision(health.freshness.status === 'stale'
+      ? `System health evidence is stale: ${health.freshness.reason.message}`
+      : 'System health is still measuring; fresh admission evidence is not available yet.');
+  }
+
+  // PAN-6177: a signal the last sample could not measure refuses like a stale snapshot.
+  const workAgentCount = health.admission.admittedWorkAgentCount;
+  if (health.admission.availableMemoryBytes === null || workAgentCount === null) {
+    const unmeasured = [
+      ...(health.admission.availableMemoryBytes === null ? ['available memory'] : []),
+      ...(workAgentCount === null ? ['the work-agent count'] : []),
+    ];
+    return unavailableDecision(`System health could not measure ${unmeasured.join(' or ')} in the last sample.`);
   }
 
   const availableGb = Math.round((health.summary.availableMemoryBytes / (1024 ** 3)) * 10) / 10;
-  const workAgentCount = health.admission.admittedWorkAgentCount;
   const leakedSpecialists = health.leakedSpecialists;
   const resourceConfig = getResourceConfig();
   const hardWorkAgentLimit = resolveAgentCountEnv('PAN_AGENT_BLOCK_COUNT', resourceConfig.agentBlockCount);

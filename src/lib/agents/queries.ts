@@ -22,7 +22,7 @@ import { AGENTS_DIR } from '../paths.js';
 // PAN-3917/lint:circular: agent-state.ts's write side chains back to
 // agents.ts (via registry/feature-registry-population.ts); import the
 // read-only leaf so this pure query module doesn't close that cycle.
-import { getAgentStateFilePath, listAgentStatesSync } from './agent-state-read.js';
+import { getAgentStateFilePath, listAgentStatesAsync, listAgentStatesSync } from './agent-state-read.js';
 import { removeAgentStateDir } from './state-dir-removal.js';
 
 export function listRunningAgentsSync(): (AgentState & { tmuxActive: boolean })[] {
@@ -64,7 +64,7 @@ export function listAgentStates(options?: { status?: AgentStatus; role?: Role })
 export const listRunningAgents = (): Effect.Effect<(AgentState & { tmuxActive: boolean })[], FsError | TmuxError> =>
   Effect.gen(function* () {
     // PAN-3917: authoritative registry is the per-agent state.json file, scanned
-    // via listAgentStatesSync (no SQLite mirror any more).
+    // via listAgentStatesAsync (no SQLite mirror any more; PAN-6440 made it async).
     //
     // TRAP — `tmuxActive` reflects whether THIS process can see the agent's tmux
     // session on the `overdeck` socket. A one-off `tsx -e`/CLI process may not;
@@ -76,10 +76,12 @@ export const listRunningAgents = (): Effect.Effect<(AgentState & { tmuxActive: b
     // only): agent state dirs carry role prefixes (planning-/agent-/conv-/strike-),
     // and planning/conv/strike sessions must read tmuxActive:true so the
     // enrichment poller scans them for AskUserQuestion / pending input (PAN-1395).
-    const runtimeCensus = yield* Effect.promise(() => getRuntimeCensus());
+    const [runtimeCensus, states] = yield* Effect.promise(() =>
+      Promise.all([getRuntimeCensus(), listAgentStatesAsync()]),
+    );
     const tmuxNames = runtimeCensus.sessionNames;
 
-    return listAgentStatesSync().map((state) => {
+    return states.map((state) => {
       const normalizedId = normalizeAgentId(state.id);
       return {
         ...state,

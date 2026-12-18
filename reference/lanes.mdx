@@ -76,6 +76,16 @@ The HTTP API behind the CLI is `POST /api/lanes` (with `machine` and `needs`),
 `GET /api/lanes?run=&parent=&key=&role=`, `GET /api/lanes/:name`,
 `POST /api/lanes/:name/stop` and `POST /api/lanes/:name/reap` with `{ park, keep }`.
 
+`GET /api/lanes` answers from a per-filter cache. A result stays
+fresh for 20 seconds after its build finishes. A launch, stop, reap or report that goes
+through the dashboard makes the next request wait for a new build. A result up
+to 2 minutes old is answered at once while one rebuild runs in the background.
+A report written by `pan lane report` from a lane's own shell appears within
+about 20 seconds. A working lane's git facts come from at most one `git status`
+a minute, or sooner when its `HEAD`, branch, index or directory changes. A
+stopped or reported lane's git facts are re-read at most every 5 minutes, or
+sooner on such a change.
+
 A managed conversation can use the `overdeck` MCP server's `lane_start`,
 `lane_status`, `lane_wait`, `lane_report` and `lane_stop` tools instead; see
 [MCP](/configuration/mcp#agent-only-tools).
@@ -121,8 +131,8 @@ The work is split between the two machines:
   `stop` and `reap` work from here.
 - **The other machine (the owner)** creates the lane's directory under its own lanes
   root, in its own project for the same repository, writes the brief, and starts the
-  conversation. It runs its own CPU check (`--force` overrides it) and checks the
-  harness. `pan lane report` inside the lane works as it does here.
+  conversation. It checks the harness and adds a warning to the launch when its CPU
+  is saturated. `pan lane report` inside the lane works as it does here.
 
 What to know:
 
@@ -175,8 +185,12 @@ lane or a root. So a handed-off orchestrator keeps its standing.
   (not ended, created under 3 minutes ago) counts as live.
 - `--effort` accepts `low`, `medium` or `high` (an `opencode` lane also takes
   opencode's own effort names).
-- While the host is CPU-saturated a launch is refused with 429 `cpu-saturated`;
-  `--force` launches anyway.
+- A busy machine never refuses a lane: while the CPU of the machine that runs it
+  is saturated, the launch prints a `CPU is saturated (…)` warning and continues.
+  `--machine auto` still skips saturated machines and answers `No machine fits: …`
+  when it skips every machine; name a machine, or leave `--machine` out, to launch
+  anyway. `--force` matters only for a linked machine on an older Overdeck version,
+  which still refuses with 429 `cpu-saturated` without it.
 - With no `--model`, the door uses the role's model from the project's
   `gauntlet` config; with none there, the launch is refused. There is no
   hardcoded model fallback.
@@ -283,7 +297,7 @@ A lane launch is admitted against the same 10 GiB safety floor as a workspace
 start (PAN-4961), at the project's lanes root: below the floor, `start`
 refuses with HTTP 507, `code: disk-low`, and refusal text that starts with
 `Disk low` and names free, reserved and needed GiB. `--force` does
-not bypass it; it still bypasses only the CPU check. A lane that creates a
+not bypass it. A lane that creates a
 new worktree (a builder, critic, verifier or orchestrator without `--reuse`)
 reserves the project's workspace-start estimate with a 2 GiB minimum; `--reuse`
 and `play` lanes reserve 0 bytes but are still checked. A launched lane's

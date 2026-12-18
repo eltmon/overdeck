@@ -1,0 +1,406 @@
+{
+  "version": "1",
+  "issueId": "PAN-6439",
+  "created": "2026-12-12T13:13:25.695Z",
+  "updated": "2026-12-12T15:00:41.337Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-12T14:37:14.542Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T14:54Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-12T14:54:50.742Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T15:00Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-12T15:00:41.336Z"
+    }
+  ],
+  "items": {
+    "read-model-accessors": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:13:25.695Z",
+      "doneAt": "2026-12-12T13:18:06.474Z"
+    },
+    "read-model-accessors.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:18:06.474Z"
+    },
+    "read-model-accessors.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:18:06.474Z"
+    },
+    "read-model-accessors.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:18:06.474Z"
+    },
+    "read-model-accessors.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:18:06.474Z"
+    },
+    "read-model-accessors.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:18:06.474Z"
+    },
+    "session-writer-max-wait": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:18:11.769Z",
+      "doneAt": "2026-12-12T13:20:35.238Z"
+    },
+    "session-writer-max-wait.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:20:35.238Z"
+    },
+    "session-writer-max-wait.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:20:35.238Z"
+    },
+    "briefing-snapshot-accessor": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:20:40.705Z",
+      "doneAt": "2026-12-12T13:26:07.752Z"
+    },
+    "briefing-snapshot-accessor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:26:07.752Z"
+    },
+    "briefing-snapshot-accessor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:26:07.752Z"
+    },
+    "briefing-snapshot-accessor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:26:07.752Z"
+    },
+    "session-context-refresh-filter": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:26:08.939Z",
+      "doneAt": "2026-12-12T13:28:14.426Z"
+    },
+    "session-context-refresh-filter.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:28:14.426Z"
+    },
+    "session-context-refresh-filter.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:28:14.426Z"
+    },
+    "checkpoint-agent-lookup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:28:16.264Z",
+      "doneAt": "2026-12-12T13:30:33.050Z"
+    },
+    "checkpoint-agent-lookup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:30:33.050Z"
+    },
+    "checkpoint-agent-lookup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:30:33.050Z"
+    },
+    "identifier-keyed-issue-delta": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:30:34.658Z",
+      "doneAt": "2026-12-12T13:34:17.286Z"
+    },
+    "identifier-keyed-issue-delta.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:34:17.286Z"
+    },
+    "identifier-keyed-issue-delta.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:34:17.286Z"
+    },
+    "identifier-keyed-issue-delta.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:34:17.286Z"
+    },
+    "identifier-keyed-issue-delta.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:34:17.286Z"
+    },
+    "identifier-keyed-issue-delta.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:34:17.286Z"
+    },
+    "identifier-keyed-issue-delta.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:34:17.286Z"
+    },
+    "ws-issue-lookup-accessor": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:34:18.586Z",
+      "doneAt": "2026-12-12T13:36:24.623Z"
+    },
+    "ws-issue-lookup-accessor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:36:24.623Z"
+    },
+    "ws-issue-lookup-accessor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:36:24.623Z"
+    },
+    "ws-issue-lookup-accessor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:36:24.623Z"
+    },
+    "ws-event-validation-once": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:36:29.990Z",
+      "doneAt": "2026-12-12T13:39:25.502Z"
+    },
+    "ws-event-validation-once.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:39:25.502Z"
+    },
+    "ws-event-validation-once.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:39:25.502Z"
+    },
+    "ws-event-validation-once.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:39:25.502Z"
+    },
+    "ws-event-validation-once.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:39:25.502Z"
+    },
+    "pipeline-journal-server-only": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:39:26.497Z",
+      "doneAt": "2026-12-12T13:41:44.647Z"
+    },
+    "pipeline-journal-server-only.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:41:44.647Z"
+    },
+    "pipeline-journal-server-only.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:41:44.647Z"
+    },
+    "pipeline-journal-server-only.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:41:44.647Z"
+    },
+    "workspace-id-cache": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:41:48.683Z",
+      "doneAt": "2026-12-12T13:44:08.504Z"
+    },
+    "workspace-id-cache.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:44:08.504Z"
+    },
+    "workspace-id-cache.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:44:08.504Z"
+    },
+    "workspace-id-cache.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:44:08.504Z"
+    },
+    "emit-only-json-safe": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:44:10.653Z",
+      "doneAt": "2026-12-12T13:46:41.481Z"
+    },
+    "emit-only-json-safe.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:46:41.481Z"
+    },
+    "emit-only-json-safe.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:46:41.481Z"
+    },
+    "emit-only-json-safe.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:46:41.481Z"
+    },
+    "append-async-batch-window": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:46:42.603Z",
+      "doneAt": "2026-12-12T13:49:25.388Z"
+    },
+    "append-async-batch-window.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:49:25.388Z"
+    },
+    "append-async-batch-window.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:49:25.388Z"
+    },
+    "append-async-batch-window.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:49:25.388Z"
+    },
+    "activity-detailed-emit-only": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:49:26.786Z",
+      "doneAt": "2026-12-12T13:51:42.375Z"
+    },
+    "activity-detailed-emit-only.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:51:42.375Z"
+    },
+    "activity-detailed-emit-only.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:51:42.375Z"
+    },
+    "activity-detailed-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:51:43.685Z",
+      "doneAt": "2026-12-12T13:54:10.717Z"
+    },
+    "activity-detailed-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:54:10.717Z"
+    },
+    "activity-detailed-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:54:10.717Z"
+    },
+    "activity-detailed-purge": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:54:11.964Z",
+      "doneAt": "2026-12-12T13:56:59.786Z"
+    },
+    "activity-detailed-purge.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:56:59.786Z"
+    },
+    "activity-detailed-purge.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T13:56:59.786Z"
+    },
+    "backend-pane-apply-returns-changed": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T13:57:01.767Z",
+      "doneAt": "2026-12-12T14:02:52.800Z"
+    },
+    "backend-pane-apply-returns-changed.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:02:52.800Z"
+    },
+    "backend-pane-apply-returns-changed.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:02:52.800Z"
+    },
+    "backend-pane-apply-returns-changed.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:02:52.800Z"
+    },
+    "backend-pane-shallow-delta": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T14:02:54.279Z",
+      "doneAt": "2026-12-12T14:05:01.442Z"
+    },
+    "backend-pane-shallow-delta.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:05:01.442Z"
+    },
+    "backend-pane-shallow-delta.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:05:01.442Z"
+    },
+    "pty-hub-backpressure": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T14:05:02.682Z",
+      "doneAt": "2026-12-12T14:07:21.298Z"
+    },
+    "pty-hub-backpressure.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:07:21.298Z"
+    },
+    "pty-hub-backpressure.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:07:21.298Z"
+    },
+    "pty-hub-backpressure.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:07:21.298Z"
+    },
+    "pty-hub-backpressure.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:07:21.298Z"
+    },
+    "pty-diag-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T14:07:22.170Z",
+      "doneAt": "2026-12-12T14:39:00.661Z"
+    },
+    "pty-diag-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:39:00.661Z"
+    },
+    "pty-diag-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:39:00.661Z"
+    },
+    "pty-diag-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:39:00.661Z"
+    },
+    "docs-and-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6439",
+      "claimedAt": "2026-12-12T14:39:08.501Z",
+      "doneAt": "2026-12-12T14:41:18.202Z"
+    },
+    "docs-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:41:18.202Z"
+    },
+    "docs-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:41:18.202Z"
+    },
+    "docs-and-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T14:41:18.202Z"
+    }
+  },
+  "agentModel": "claude-opus-5-5",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-12T14:54:50Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6439 (PR #6466)\n\nCodeRabbit posted 7 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4898995151 · src/dashboard/server/event-store.ts:437 [Minor]: Use the inserted row IDs for batch sequences.\n  https://github.com/eltmon/overdeck/pull/6466#discussion_r4898995151\n- Thread 4898995154 · src/dashboard/server/pty-hub.ts:103 [Minor]: Count UTF-8 bytes in the backlog budget.\n  https://github.com/eltmon/overdeck/pull/6466#discussion_r4898995154\n- Thread 4898995158 · src/dashboard/server/pty-hub.ts:104 [Minor]: Include socket buffering while the client is loading.\n  https://github.com/eltmon/overdeck/pull/6466#discussion_r4898995158\n- Thread 4898995161 · src/dashboard/server/pty-hub.ts:105 [Minor]: Install hub cleanup before backlog termination can occur.\n  https://github.com/eltmon/overdeck/pull/6466#discussion_r4898995161\n- Thread 4898995166 · src/dashboard/server/read-model.ts:370 [Minor]: Notify briefing consumers after empty inventory recovery.\n  https://github.com/eltmon/overdeck/pull/6466#discussion_r4898995166\n- Thread 4898995168 · src/dashboard/server/services/domain-services.ts:56 [Minor]: Refresh the briefing after workspace removal.\n  https://github.com/eltmon/overdeck/pull/6466#discussion_r4898995168\n- Thread 4898995171 · src/dashboard/server/services/session-context-writer.ts:92 [Minor]: Keep the burst deadline while a write is active.\n  https://github.com/eltmon/overdeck/pull/6466#discussion_r4898995171\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6466/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6439 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6466 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-12T15:00:41Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6439\n\n# Review — PAN-6439\n## Verdict: CHANGES REQUESTED — the in-memory agent accessors can permanently miss panes read before the read model's pane listener is registered, so live agents are served as `stopped` while no browser is connected\n\n## Context\n- Run ID: agent-pan-6439-review-9aaffbec\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6439/.pan/review/agent-pan-6439-review-9aaffbec/context.json\n- Branch / workspace: feature/pan-6439 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6439\n- PR: https://github.com/eltmon/overdeck/pull/6466\n- HEAD reviewed: 9aaffbecea527b4ded0793893d0389b356ab716b\n- Base / prior cycle SHA: merge base 026e910823a1909d7ee3b9c3602f951a3453293e; no prior review cycle (only this run's directory under `.pan/review/`)\n\n## Blocking Findings\n\n### [correctness] Accessors trust a pane map that is never seeded with the panes an earlier read cached — `src/dashboard/server/read-model.ts:780`\n- Severity: ! MUST\n- Classification / requirement scope: implementation defect, in_pr_scope (FR-1, FR-2, Decision 2: readers with no browser attached must see correct served statuses).\n- Trigger and changed-code connection:\n  1. `src/dashboard/server/main.ts` starts `startUsageLimitHold()` (line 224) before `runServer` builds the read-model layer (line 230). Its first `tick()` runs at once: `scanUsageLimitHolds` → `listLiveHoldAgents` (`usage-limit-hold-sources.ts:116-118`) → `listRunningAgents()` → `getBackendPanes()`.\n  2. `getBackendPanes()` fills the process-wide inventory cache. `publishDelta` returns early because `paneListener` is still unset (`backend-inventory.ts:402-403`).\n  3. The read model then registers `onBackendPanesChanged` and calls `startBackendInventory()`. Within the 5 s TTL, `getBackendPanes()` returns `cache.list()` without publishing. After the TTL, `publishDelta(cache, next)` publishes only panes that differ, so a pane in a steady state is never delivered. The Herdr stream publishes only panes that change state.\n  4. `refreshInventoryTrust()` marks the inventory `trusted` right after `startBackendInventory()` resolves. `deriveServedAgentStatuses` then serves every claimed-live agent whose pane is missing from `state.backendPanesById` as `stopped`, with `hasLivePane: false`.\n  5. Before this PR, the same internal readers went through `getSnapshot`, which overwrote `state.backendPanesById` from `getBackendPanes()` on every call, so the gap was repaired continuously. The new accessors (`getAgentSnapshots`, `getAgentById`, `getBriefingSnapshot`) only read the listener-fed map. Only a browser's `getSnapshot` RPC now re-seeds it.\n- Expected / observed / impact: Expected: after a restart with no browser connected, an agent with a live, steady pane (idle or blocked on a question) is served as `running`. Observed: it is served as `stopped` until a browser connects or the pane changes state. Affected readers:\n  - `live-activity-service.ts:37` (running count);\n  - `issue-activity.ts` (fleet \"which machine is working on PAN-n\", read by linked machines);\n  - the live session-context briefing injected into new agent sessions (\"Running agents\");\n  - `checkpointCaptureTarget` (skips the agent when `status` is terminal).\n- Evidence:\n  - Isolated probe in the scratchpad against the real `backend-inventory.ts` (unchanged from HEAD). It ran `getBackendPanes()` (1 steady tmux-probe pane), then `onBackendPanesChanged(listener)`, `startBackendInventory()` within the TTL, and a TTL refresh with the same pane. Result: **0 listener calls**, while the cache holds the pane.\n  - Boot timing from the host's `~/.overdeck/logs/dashboard.log` (14:36 boot): the module graph loaded at +1.3 s; the read-model bootstrap finished about 3.2 s later (scanning 3,154 agents), before it registers the listener. The usage-limit tick's own agent scan and pane read start in that window.\n  - Limitation: not reproduced end-to-end in a running dashboard. Whether the race fires on a given boot depends on which read finishes first. No current test seeds the inventory before the listener registers; the accessor tests use zero panes.\n- Fix: seed the map at registration instead of relying on deltas. Two options:\n  - after `await inventory.startBackendInventory()`, set `state.backendPanesById` from the result of `await inventory.getBackendPanes()` (a full replace, as `getSnapshot` does) before `refreshInventoryTrust()`;\n  - or have `onBackendPanesChanged` replay the current cache to a newly registered listener as `{ changed: cache.list(), removed: [] }`.\n\n  Add a test that calls `getBackendPanes()` before the read model registers, then asserts that `getAgentSnapshots` serves the agent with a steady pane as `running`.\n\n## Non-blocking Findings\n\n### [requirements] The live-briefing refresh set omits `workspace.deleted` and `workspace.aborted` — `src/dashboard/server/services/domain-services.ts:56`\n- Severity: ~ SHOULD\n- Classification / requirement scope: specification defect, in_pr_scope. The code matches FR-4 and Decision 4 exactly, but the PRD's claim that it derived the set \"from the reducers\" missed two cases.\n- Trigger and changed-code connection: `packages/contracts/src/event-reducers.ts` `case 'workspace.deleted'` (about line 955) and `case 'workspace.aborted'` (about line 1009) remove agent rows from `agentsById`. The briefing renders \"Running agents\" and \"Active issues with agents\" from those rows. Before this change, the `workspace.` prefix matched both events; the new nine-event set does not.\n- Expected / observed / impact: after a workspace cleanup or a planning abort, the briefing file keeps the removed agents until the next listed event. Teardown usually also produces `backend_pane.changed`/`backend_pane.removed` or `agent.stopped`, so the staleness is bounded and usually short. This is a cosmetic briefing lag with no data loss.\n- Evidence: static trace of the reducer cases that write `agentsById` (`agent.created/started/stopped/status_changed/heartbeat_dead/enrichment_changed/live_figures_changed`, `planning.started`, `workspace.deleted`, `workspace.aborted`) compared against `SESSION_CONTEXT_REFRESH_EVENTS`.\n- Fix: add `workspace.deleted` and `workspace.aborted` to `SESSION_CONTEXT_REFRESH_EVENTS` and to the FR-4 list. Both are low-frequency events, so the change keeps the performance goal.\n\n### [correctness] A workspace lifecycle event re-caches the workspace id it was meant to drop — `src/dashboard/server/event-store.ts:301`\n- Severity: ? MAY\n- Classification: unconfirmed hypothesis, in_pr_scope.\n- Trigger: `stampWorkspaceId` deletes the cache entry for a `workspace.deleted`/`workspace.destroyed` event, then stamps that same event through `cachedResolveWorkspaceId`. When the payload carries no `workspaceId` and the DB row is archived after the event is emitted, the old id is cached for 30 s again.\n- Impact: later events for that issue may carry a stale `workspaceId` for up to 30 s. A recreated workspace emits `workspace.created`, which invalidates the entry again, so the window is closed in the common re-create path.\n- Fix (optional): skip caching when stamping an invalidating event, or invalidate after stamping.\n\n### [correctness] The 25 ms `appendAsync` window widens two pre-existing hazards — `src/dashboard/server/event-store.ts:412`\n- Severity: ? MAY\n- Classification: pre-existing behavior widened by this PR; acknowledged in PRD Decision 12 and in `docs/DASHBOARD-ARCHITECTURE.md`.\n- (a) A synchronous `append()` made within 25 ms after an `appendAsync()` gets the lower sequence number. Before this change the window was one tick. The PRD records that no caller depends on cross-path ordering. I found no counter-example: the agent-state runtime events (`appendAsync`) and status events touch different read-model maps.\n- (b) An explicit `process.exit` within 25 ms of an un-awaited `appendAsync` drops the queued events. No shutdown flush exists. The 0 ms timer had the same risk, in a smaller window.\n\n### [spec] Non-goal 6 conflicts with Decision 13 for deacon-child entries\n- Severity: ≉ / note\n- Classification: specification inconsistency, not an implementation defect.\n- Non-goal 6 says \"Do not persist or replay activity.detailed after this change.\" Decision 13 accepts that the deacon child, whose client has no `emitOnly`, still persists `activity.detailed` until the next boot purge. The code follows Decision 13 (`src/lib/activity-logger.ts` fallback to `appendActivityEventAsync`). The non-goal should be reworded to name that exception.\n\n### Nits (no action required)\n- `pty-hub.ts`: `PTY_WS_HIGH_WATER_BYTES` is compared against string `length` (UTF-16 code units) plus `bufferedAmount` (bytes). With multi-byte output, a client can be up to about 3× the limit in bytes before it is closed. The limit is still bounded, and the PTY-hub docs comment already says \"UTF-16 code units\".\n- `json-safe.ts`: a `bigint` property is dropped, where `JSON.stringify` would throw. `toJSON` is called without its key argument. Neither affects current payloads.\n- `read-model.ts` `getAgentIssueLookup` admits empty-string ids, which the old `buildAgentIssueLookup` skipped. This is harmless because an empty agent id never matches a lookup.\n\n## Coverage\n\n### Changed-file ledger (42 files)\n| File | Status |\n| --- | --- |\n| .pan/continues/PAN-6439.xbrief.json | not applicable — plan artifact |\n| .pan/drafts/pan-6439-critique-2.md | not applicable — plan artifact (read for context) |\n| .pan/drafts/pan-6439-critique.md | not applicable — plan artifact |\n| .pan/drafts/pan-6439.md | read as the PRD (Facts, FR-1..14, Decisions 2, 4, 7, 12, 13, hazards) |\n| .pan/specs/2026-12-12-PAN-6439-…xbrief.json | not applicable — plan artifact |\n| changelog.d/pan-6439.md | reviewed — one `#### Improved`, `lint:docs` passes |\n| docs/DASHBOARD-ARCHITECTURE.md | reviewed — part-5 section accurate to the code |\n| docs/PIPELINE-GATES.md | reviewed — server-only sentence present |\n| packages/contracts/src/__tests__/issue-delta.test.ts | reviewed, run |\n| packages/contracts/src/events.ts | reviewed — `PipelineJournalEvent`, new `IssuesDeltaEvent` payload |\n| packages/contracts/src/issue-delta.ts | reviewed in depth, fuzzed (200,000 cases, 0 round-trip failures) |\n| src/dashboard/frontend/src/App/AppLiveStoreHost.render-count.test.tsx | reviewed, run |\n| src/dashboard/frontend/src/components/CommandDeck/__tests__/CommandDeck.render-count.test.tsx | reviewed, run |\n| src/dashboard/frontend/src/components/IssueActionMenu/__tests__/useIssueActions.render-count.test.tsx | reviewed, run |\n| src/dashboard/frontend/src/components/drawer/useDrawerData.absent-issue.test.tsx | reviewed, run |\n| src/dashboard/server/__tests__/json-safe.test.ts | reviewed, run |\n| src/dashboard/server/__tests__/pty-hub.test.ts | reviewed, run |\n| src/dashboard/server/__tests__/read-model-lightweight-accessors.test.ts | reviewed, run |\n| src/dashboard/server/__tests__/ws-rpc-event-filter.test.ts | reviewed, run |\n| src/dashboard/server/__tests__/ws-rpc.test.ts | reviewed, run |\n| src/dashboard/server/event-store.ts | reviewed — workspace cache, batch window, `toJsonSafe` in `emitOnly`, boot purge |\n| src/dashboard/server/json-safe.ts | reviewed |\n| src/dashboard/server/pty-hub.ts | reviewed — backlog close paths, chunk-cap merge; traced XTerminal reconnect on close |\n| src/dashboard/server/read-model.ts | reviewed — accessors, `refreshInventoryTrust`, delta producer |\n| src/dashboard/server/routes/__tests__/activity-detailed-route.test.ts | reviewed, run |\n| src/dashboard/server/routes/metrics.ts | reviewed — ordering matches old `queryByType(...).reverse()` (oldest-first) |\n| src/dashboard/server/services/__tests__/backend-inventory-events.test.ts | reviewed, run |\n| src/dashboard/server/services/__tests__/backend-inventory.test.ts | reviewed, run |\n| src/dashboard/server/services/__tests__/session-context-writer.test.ts | reviewed, run |\n| src/dashboard/server/services/agent-output-stream.ts | reviewed |\n| src/dashboard/server/services/backend-inventory.ts | reviewed — `BackendPane` fields all primitive, so `panesEqual` is exact |\n| src/dashboard/server/services/domain-services.ts | reviewed — refresh set, writer options, checkpoint extraction |\n| src/dashboard/server/services/session-context-writer.ts | reviewed — `maxWaitMs` logic |\n| src/dashboard/server/ws-rpc-event-filter.ts | reviewed — `streamEvents` delivers the same `StoredEvent` object to all subscribers, so the `WeakMap` cache is effective |\n| src/dashboard/server/ws-rpc.ts | reviewed — 1077 lines (≤ 1138); `filterDomainEventForIssue` does not read the delta payload and does not mutate the event |\n| src/dashboard/server/ws-terminal.ts | reviewed |\n| src/lib/__tests__/activity-logger.test.ts | reviewed, run |\n| src/lib/activity-logger.ts | reviewed |\n| src/lib/briefing-assembler.ts | reviewed — type narrowing only |\n| sync-sources/hooks/record-cost-event.js | reviewed — regenerated bundle; `check-hook-bundles` passes |\n| tests/dashboard/event-store.test.ts | reviewed, run |\n| tests/unit/dashboard/domain-services.test.ts | reviewed, run |\n\n### Dimensions\n- **Correctness:** One blocker: the accessors' pane map is fed only by inventory deltas, and a pane read before the listener registers is never delivered (see Blocking Findings). Beyond that: the delta create/apply pair round-trips for keyed rows, numeric ids, duplicate keys, keyless rows, reorders, inserts and removals. It also round-trips through a JSON copy (fuzz). `toJsonish` turns `Date` values into strings before diffing, so `deepEqual`'s object comparison is sound. The client and server apply the same reducers, so the `previous` lists agree. Pane trust and degraded recovery match Decision 2. `activity.detailed` reaches the read model, because the `store.subscribe` → `applyEvent` path runs for `emitOnly` events too. The detailed route's ordering and fields match the old response. `mapDomainEventToDetailed` must not re-emit `activity.detailed`; this path is unchanged.\n- **Security:** No new trust boundary. `pipeline.journal` becoming schema-valid does not let agents inject it: `runtime-events.ts` builds events from a fixed `kind` mapping through `bodyToEvent`. SSE `PUBLIC_CATALOG` does not include it. `toJsonSafe` preserves an own `__proto__` key with `defineProperty`, so a payload cannot change an object's prototype.\n- **Performance:** The change removes `getSnapshot` from the internal hot paths: the Needs-you source, the checkpoint handler, the issue-stream lookup and the briefing. It removes JSON stringify from the delta, pane diff and `emitOnly` paths. Schema validation runs once per event instead of once per subscriber. SQLite lookups for the workspace id are cached. Every new cache is bounded: the workspace cache holds at most 2,048 entries, and the agent lookup Map is keyed by identity. The PTY backlog is now bounded at 8 MiB per client instead of growing without limit.\n- **Requirements/UX:** The stale-tab behavior follows Decision 7 (the NewBuildBanner path; no shim, as non-goal 4 requires). The empty Detailed tab after a restart is documented. Closing a backlogged terminal client relies on XTerminal's existing reconnect-with-backoff (`XTerminal.tsx` `ws.onclose`).\n\n### Acceptance criteria\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1–5 | met as written | `read-model-lightweight-accessors.test.ts` (6 tests) pass. The tests use zero panes, so they do not cover the seeding gap in the blocking finding; FR-1/FR-2's no-browser goal is not fully met |\n| 6–7, 11 | met | `session-context-writer.test.ts` passes |\n| 8–9 | met | `domain-services.test.ts` `shouldRefreshSessionContext` tests pass (see advisory on omitted workspace events) |\n| 10 | met | static: `domain-services.ts` passes `getBriefingSnapshot`, 2_000, 10_000 |\n| 12 | met | `overdeck/test` verification gate (install + typecheck) passed on this HEAD; CI `build (22)` passed |\n| 13–14 | met | `startCheckpointCaptureOnActivity` test passes |\n| 15–19 | met | `issue-delta.test.ts` passes; fuzz with 200,000 cases had 0 failures |\n| 20, 30 | met | `node scripts/check-hook-bundles.mjs` exit 0; CI test shards 1–3 pass |\n| 21 | met | `git grep` for the two symbols prints nothing |\n| 22 | met | static diff plus `ws-rpc.test.ts` passes |\n| 23, 27 | met | `wc -l ws-rpc.ts` = 1077; replay uses `validateBroadcastDomainEvent` |\n| 24–26, 28–29 | met | `ws-rpc-event-filter.test.ts` and `ws-rpc.test.ts` pass |\n| 31–39 | met | `tests/dashboard/event-store.test.ts` (workspace cache, `toJsonSafe` `emitOnly`, batch window) passes |\n| 34–35 | met | `json-safe.test.ts` passes |\n| 40–41 | met | `activity-logger.test.ts` passes |\n| 42–43 | met | `activity-detailed-route.test.ts` passes; route reads `readModel.getDetailedActivity` |\n| 44–45 | met | event-store purge tests pass |\n| 46–50 | met | backend-inventory tests pass |\n| 51–56 | met | `pty-hub.test.ts` passes |\n| 57 | met | static: `ws-terminal.ts` gates the interval on `ptyDiagEnabled()` |\n| 58–60 | met | docs sections present; `npm run lint:docs` exit 0 |\n\n## Verification\n- `npx vitest run` on 10 changed server and contract test files: 10 files, 112 tests passed.\n- `npx vitest run` on `activity-logger.test.ts`, `tests/dashboard/event-store.test.ts` and `tests/unit/dashboard/domain-services.test.ts`: 3 files, 89 tests passed.\n- Frontend `npx vitest run` (from `src/dashboard/frontend`) on the 4 changed frontend tests: 4 files, 11 tests passed.\n- `npm run lint:effect-diagnostics`: passed (\"227 known findings; none new\"), exit 0.\n- `node scripts/check-hook-bundles.mjs`: exit 0.\n- `npm run lint:docs`: exit 0.\n- Isolated fuzz probe in the scratchpad (not tracked) of `createIssueDelta`/`applyIssueDelta` through a JSON copy: 200,000 cases, 0 failures.\n- CI on PR #6466 at this HEAD, from an unfiltered `gh pr checks 6466` read just before signaling: every check passed, including build (22), lint, lint-group (core/effect/skills/state), test, test-shard 1/4 to 4/4, test-e2e, bare-host-linux/macos/changes, the clean-install smoke test, integrations, mobile-android, CodeRabbit and `overdeck/test`. Mintlify and two canary lanes were skipped.\n- Pane-seeding probe (scratchpad, isolated, real `backend-inventory.ts`): 0 listener deliveries for a steady pane read before the listener was registered.\n- I did not run the full test suite, by policy.\n\n## Scope Note\n- While this review ran (09:54–09:56), someone edited the worktree, most likely the work agent responding to CodeRabbit. Uncommitted changes touch `event-store.ts`, `pty-hub.ts`, `read-model.ts`, `domain-services.ts`, `session-context-writer.ts`, `ws-terminal.ts` and the xBRIEF. This review covers committed HEAD `9aaffbec` only. All my test and lint runs finished before those edits (09:48–09:52).\n- The uncommitted `domain-services.ts` edit adds `workspace.deleted/destroyed/aborted` to the refresh set, which would resolve the first advisory. The uncommitted `read-model.ts` edit adds pane-trust listeners but does **not** seed the pane map, so it does not resolve the blocker.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6439/.pan/review/agent-pan-6439-review-9aaffbec/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6439 -m \"Fixed review issues\"`"
+    }
+  ]
+}

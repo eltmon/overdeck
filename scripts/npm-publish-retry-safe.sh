@@ -1,28 +1,46 @@
 #!/usr/bin/env bash
-# Retry-safe npm publish for the release workflow (PAN-5595). npm can hold a
-# freshly accepted version as "staged": npm view cannot see it, the tarball
-# 404s, and a second publish fails with E409 "Cannot publish over previously
-# staged version". This script checks visibility before publishing (skips if
-# already visible), treats that E409 as "already staged" rather than a
-# failure, and then polls npm view until the version becomes visible or the
-# poll times out (exit 3, with maintainer approval instructions).
+# Retry-safe npm publish for the release workflow (PAN-5595, PAN-6425). npm
+# can hold a freshly accepted version: either in its own automated review
+# ("Validating" on the package's Versions tab, which ends on its own, about
+# 55 minutes observed (v0.96.4)) or as a staged version a maintainer must
+# approve. While held, npm view cannot see it and the tarball 404s. The
+# script skips a publish when the version is already on npm, treats an E409
+# as "already held" rather than a failure, and then polls until the version
+# is installable or the poll times out (exit 3, with recovery instructions).
 #
 # --skip-unpublished (PAN-6403): for a package that may not exist on npm yet.
 # Trusted Publishing works only for a package that already exists, so while
 # npm view answers E404 for the package name the script prints a ::warning::
 # and exits 0 instead of publishing; any other npm view error fails the step.
 #
+# --mode publish|wait (PAN-6593): the release job publishes every package
+# with --mode publish (no polling; it records what it did in --state-dir),
+# then one --mode wait call polls all packages in shared rounds, so npm's
+# reviews overlap. Without --mode the script publishes one package and
+# waits for it.
+#
+# NPM_VISIBILITY_DEADLINE_SECONDS (PAN-6593) caps the wait in wall-clock
+# seconds; the default is attempts x interval, and 0 turns the cap off.
+#
 # Usage:
 #   scripts/npm-publish-retry-safe.sh --tag <dist-tag> [--skip-unpublished] <package.tgz|package-dir>
+#   scripts/npm-publish-retry-safe.sh --mode publish --state-dir <dir> --tag <dist-tag> [--skip-unpublished] <package.tgz|package-dir>
+#   scripts/npm-publish-retry-safe.sh --mode wait --state-dir <dir> <package.tgz|package-dir>...
 set -euo pipefail
 
 usage() {
-  echo "usage: scripts/npm-publish-retry-safe.sh --tag <dist-tag> [--skip-unpublished] <package.tgz|package-dir>" >&2
+  cat <<'USAGE' >&2
+usage: scripts/npm-publish-retry-safe.sh --tag <dist-tag> [--skip-unpublished] <package.tgz|package-dir>
+       scripts/npm-publish-retry-safe.sh --mode publish --state-dir <dir> --tag <dist-tag> [--skip-unpublished] <package.tgz|package-dir>
+       scripts/npm-publish-retry-safe.sh --mode wait --state-dir <dir> <package.tgz|package-dir>...
+USAGE
 }
 
 tag=""
-pkg=""
 skip_unpublished=0
+run_mode=""
+state_dir=""
+pkgs=()
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -38,131 +56,364 @@ while [ $# -gt 0 ]; do
       skip_unpublished=1
       shift
       ;;
+    --mode)
+      if [ $# -lt 2 ]; then
+        usage
+        exit 2
+      fi
+      run_mode="$2"
+      shift 2
+      ;;
+    --state-dir)
+      if [ $# -lt 2 ]; then
+        usage
+        exit 2
+      fi
+      state_dir="$2"
+      shift 2
+      ;;
     -*)
       usage
       exit 2
       ;;
     *)
-      if [ -n "$pkg" ]; then
-        usage
-        exit 2
-      fi
-      pkg="$1"
+      pkgs+=("$1")
       shift
       ;;
   esac
 done
 
-if [ -z "$tag" ] || [ -z "$pkg" ]; then
+case "$run_mode" in
+  ""|publish|wait) ;;
+  *)
+    usage
+    exit 2
+    ;;
+esac
+
+if [ "$run_mode" = publish ] || [ "$run_mode" = wait ]; then
+  if [ -z "$state_dir" ]; then
+    usage
+    exit 2
+  fi
+elif [ -n "$state_dir" ]; then
   usage
   exit 2
 fi
 
-if [ -f "$pkg" ] && [[ "$pkg" == *.tgz ]]; then
-  mode=tarball
-elif [ -d "$pkg" ] && [ -f "$pkg/package.json" ]; then
-  mode=dir
-else
-  usage
-  exit 2
-fi
-
-if [ "$mode" = tarball ]; then
-  if ! identity=$(tar -xOzf "$pkg" package/package.json | node -e 'const p=JSON.parse(require("fs").readFileSync(0));console.log(p.name+" "+p.version)'); then
-    echo "could not read a package name and version from $pkg" >&2
-    exit 1
+if [ "$run_mode" = wait ]; then
+  if [ -n "$tag" ] || [ "$skip_unpublished" -eq 1 ] || [ "${#pkgs[@]}" -lt 1 ]; then
+    usage
+    exit 2
   fi
 else
-  if ! identity=$(node -e 'const p=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log(p.name+" "+p.version)' "$pkg/package.json"); then
-    echo "could not read a package name and version from $pkg/package.json" >&2
-    exit 1
+  if [ -z "$tag" ] || [ "${#pkgs[@]}" -ne 1 ]; then
+    usage
+    exit 2
   fi
 fi
-read -r name version <<< "$identity"
-if [ -z "$name" ] || [ -z "$version" ]; then
-  echo "could not read a package name and version from $pkg" >&2
-  exit 1
+
+if [ "$run_mode" != wait ]; then
+  pkg="${pkgs[0]}"
 fi
 
-attempts="${NPM_VISIBILITY_POLL_ATTEMPTS:-40}"
-interval="${NPM_VISIBILITY_POLL_INTERVAL_SECONDS:-30}"
+read_identity() {
+  local p="$1"
+  if [ -f "$p" ] && [[ "$p" == *.tgz ]]; then
+    mode=tarball
+  elif [ -d "$p" ] && [ -f "$p/package.json" ]; then
+    mode=dir
+  else
+    usage
+    exit 2
+  fi
 
-is_visible() {
-  local out
-  out=$(npm view "${name}@${version}" version --prefer-online 2>/dev/null || true)
-  [ "$(printf '%s' "$out" | tr -d '[:space:]')" = "$version" ]
+  if [ "$mode" = tarball ]; then
+    if ! identity=$(tar -xOzf "$p" package/package.json | node -e 'const p=JSON.parse(require("fs").readFileSync(0));console.log(p.name+" "+p.version)'); then
+      echo "could not read a package name and version from $p" >&2
+      return 1
+    fi
+  else
+    if ! identity=$(node -e 'const p=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log(p.name+" "+p.version)' "$p/package.json"); then
+      echo "could not read a package name and version from $p/package.json" >&2
+      return 1
+    fi
+  fi
+  read -r name version <<< "$identity"
+  if [ -z "$name" ] || [ -z "$version" ]; then
+    echo "could not read a package name and version from $p" >&2
+    return 1
+  fi
 }
 
-print_timeout_message() {
-  local staged_now="$1"
-  if [ "$staged_now" -eq 1 ]; then
-    echo "::error::${name}@${version} is not visible on npm after ${attempts} checks. npm holds it as a staged version that a maintainer must approve."
-  else
-    echo "::error::${name}@${version} is not visible on npm after ${attempts} checks. npm most likely holds it as a staged version that a maintainer must approve."
+if [ "$run_mode" != wait ]; then
+  read_identity "$pkg"
+fi
+
+attempts="${NPM_VISIBILITY_POLL_ATTEMPTS:-150}"
+interval="${NPM_VISIBILITY_POLL_INTERVAL_SECONDS:-30}"
+deadline="${NPM_VISIBILITY_DEADLINE_SECONDS:-$(( attempts * interval ))}"
+checks_done=0
+
+listed=0
+tarball_url=""
+
+# One registry read per check (PAN-6425): sets listed=1 and tarball_url when npm
+# lists ${name}@${version}. Empty or unparsable output means not listed.
+# --fetch-timeout/--fetch-retries 0 (PAN-6593 review): npm's own defaults
+# (5-minute timeout, 2 retries) can turn one slow or flaky read into ~16
+# minutes, which can push a round past the shared deadline. A short,
+# single-attempt read instead leaves the package pending for the next
+# round — wait_for_packages already retries it there.
+check_registry() {
+  listed=0
+  tarball_url=""
+  local out fields listed_version url
+  out=$(npm view "${name}@${version}" version dist.tarball --json --prefer-online --fetch-timeout 10000 --fetch-retries 0 2>/dev/null || true)
+  [ -n "$out" ] || return 0
+  fields=$(printf '%s' "$out" | node -e 'try{const j=JSON.parse(require("fs").readFileSync(0,"utf8"));process.stdout.write(String(j.version??"")+" "+String(j["dist.tarball"]??j.dist?.tarball??""))}catch{}' 2>/dev/null || true)
+  read -r listed_version url <<< "$fields" || true
+  if [ "$listed_version" = "$version" ]; then
+    listed=1
+    tarball_url="$url"
   fi
+}
+
+# HEAD only: never download the tarball (@overdeck/core is ~286 MB unpacked).
+tarball_downloads() {
+  [ -n "$tarball_url" ] || return 1
+  curl --fail --silent --show-error --head --location --max-time 30 --output /dev/null "$tarball_url" >/dev/null 2>&1
+}
+
+print_hold_body() {
   cat <<EOF
-On a machine logged in to npm as an @overdeck maintainer (npm 11.15 or later), confirm the staged version and find its stage id:
+First open the package's Versions tab: https://www.npmjs.com/package/${name}?activeTab=versions
+If ${version} shows the status "Validating" ("Automated review hasn't finished"), npm is still reviewing it and no maintainer action is needed. Wait until npm view ${name}@${version} version prints ${version}, then re-run this failed job. The script finds the version and skips the publish.
+If the Versions tab does not show ${version} as Validating, check for a staged version on a machine logged in to npm as an @overdeck maintainer (npm 11.15 or later):
   npx --yes npm@11 stage list ${name}
   npx --yes npm@11 stage view <stage-id>
 A package can have several staged versions. Approve only a stage id whose stage view output shows ${name} and version ${version}:
   npx --yes npm@11 stage approve <stage-id>    (prompts for 2FA)
 Or approve it under Staged Packages in your npmjs.com account settings.
-If stage list shows no staged ${version}, it is not staged: check registry visibility with npm view ${name}@${version} version and npm's status page instead of approving anything.
-After the approval, re-run this failed job. The script finds the version and skips the publish.
-Do not publish ${name}@${version} again: npm refuses a second publish of a staged version (E409).
+If stage list shows no staged ${version}, approve nothing: check npm's status page and re-run this failed job once npm view ${name}@${version} version prints ${version}.
+Do not publish ${name}@${version} again: npm refuses a second publish of a version it is holding.
 EOF
 }
 
-if [ "$skip_unpublished" -eq 1 ]; then
-  if ! exists_out=$(npm view "$name" name 2>&1); then
-    if printf '%s' "$exists_out" | grep -q 'E404'; then
-      echo "::warning::${name} is not on npm yet. Do the one-time bootstrap in docs/RELEASING.md, then publish ${version} by hand."
-      exit 0
+print_timeout_message() {
+  local staged_now="$1"
+  if [ "$staged_now" -eq 1 ]; then
+    echo "::error::${name}@${version} is not visible on npm after ${checks_done} checks. npm refused a second publish (E409 previously staged version), so it is holding this version back: either its automated review has not finished or it is staged for a maintainer's approval."
+  else
+    echo "::error::${name}@${version} is not visible on npm after ${checks_done} checks. npm most likely still holds it in automated review, which ends on its own without a maintainer."
+  fi
+  print_hold_body
+}
+
+print_tarball_timeout_message() {
+  local url="$1"
+  cat <<EOF
+::error::${name}@${version} is listed on npm, but its tarball did not download after ${checks_done} checks: ${url}
+npm can list a version a few minutes before it serves the tarball. Wait until curl --head --fail ${url} succeeds, then re-run this failed job. The script finds the version, skips the publish and checks the tarball again.
+Do not publish ${name}@${version} again: npm already has it.
+EOF
+}
+
+w_name=()
+w_version=()
+w_staged=()
+w_seen=()
+w_url=()
+w_done=()
+
+# Polls every pending package in w_name/w_version once per round (one shared
+# window, PAN-6593), sleeping only the remainder of $interval between
+# rounds, until every package is installable, $attempts rounds have run, or
+# $deadline wall-clock seconds have passed (D-15: a round in progress always
+# finishes; only starting the next one is capped).
+wait_for_packages() {
+  local n=${#w_name[@]} i p pending wait_started round_end left
+  wait_started="$(date +%s)"
+  for ((i = 1; i <= attempts; i++)); do
+    if [ "$i" -gt 1 ] && [ "$deadline" -gt 0 ]; then
+      if [ $(( $(date +%s) - wait_started )) -ge "$deadline" ]; then
+        break
+      fi
     fi
-    printf '%s\n' "$exists_out" >&2
-    exit 1
-  fi
-fi
+    checks_done="$i"
+    check_started="$(date +%s)"
+    pending=0
+    for ((p = 0; p < n; p++)); do
+      if [ "${w_done[p]}" -eq 1 ]; then
+        continue
+      fi
+      name="${w_name[p]}"
+      version="${w_version[p]}"
+      check_registry
+      if [ "$listed" -eq 1 ]; then
+        w_seen[p]=1
+        w_url[p]="$tarball_url"
+        if tarball_downloads; then
+          echo "${name}@${version} is visible on npm and its tarball downloads."
+          w_done[p]=1
+          continue
+        fi
+      fi
+      pending=$((pending + 1))
+    done
+    if [ "$pending" -eq 0 ]; then
+      return 0
+    fi
+    if [ "$i" -lt "$attempts" ]; then
+      # Bound each round to about $interval seconds total (PAN-6425 review):
+      # without this, a tarball HEAD that takes close to --max-time 30 on
+      # every check plus a full sleep after it can nearly double the
+      # documented poll budget.
+      round_end="$(date +%s)"
+      elapsed=$(( round_end - check_started ))
+      remaining=$(( interval - elapsed ))
+      if [ "$deadline" -gt 0 ]; then
+        left=$(( deadline - (round_end - wait_started) ))
+        if [ "$left" -lt "$remaining" ]; then
+          remaining="$left"
+        fi
+      fi
+      if [ "$remaining" -gt 0 ]; then
+        sleep "$remaining"
+      fi
+    fi
+  done
+  for ((p = 0; p < n; p++)); do
+    if [ "${w_done[p]}" -eq 1 ]; then
+      continue
+    fi
+    name="${w_name[p]}"
+    version="${w_version[p]}"
+    if [ "${w_seen[p]}" -eq 1 ]; then
+      print_tarball_timeout_message "${w_url[p]}"
+    else
+      print_timeout_message "${w_staged[p]}"
+    fi
+  done
+  return 3
+}
 
-if is_visible; then
-  echo "${name}@${version} is already visible on npm. Skipping the publish (retry-safe)."
-  exit 0
-fi
-
-staged=0
-if [ "$mode" = tarball ]; then
-  if output=$(npm publish "$pkg" --ignore-scripts --provenance --access public --tag "$tag" 2>&1); then
-    status=0
-  else
-    status=$?
+write_record() {
+  local word="$1"
+  local url="${2:-}"
+  if [ "$run_mode" = publish ]; then
+    mkdir -p "$state_dir"
+    if [ -n "$url" ]; then
+      printf '%s %s\n' "$word" "$url" > "$state_dir/${name//\//+}@${version}"
+    else
+      printf '%s\n' "$word" > "$state_dir/${name//\//+}@${version}"
+    fi
   fi
-else
-  if output=$(cd "$pkg" && npm publish --ignore-scripts --provenance --access public --tag "$tag" 2>&1); then
-    status=0
-  else
-    status=$?
-  fi
-fi
-printf '%s\n' "$output"
+}
 
-if [ "$status" -ne 0 ]; then
-  if printf '%s' "$output" | grep -qi 'previously staged version'; then
-    staged=1
-    echo "${name}@${version} is already staged on npm. Skipping the publish and waiting for it to become visible."
-  else
-    exit "$status"
+if [ "$run_mode" != wait ]; then
+  if [ "$skip_unpublished" -eq 1 ]; then
+    if ! exists_out=$(npm view "$name" name 2>&1); then
+      if printf '%s' "$exists_out" | grep -q 'E404'; then
+        echo "::warning::${name} is not on npm yet. Do the one-time bootstrap in docs/RELEASING.md, then publish ${version} by hand."
+        write_record unpublished
+        exit 0
+      fi
+      printf '%s\n' "$exists_out" >&2
+      exit 1
+    fi
   fi
-fi
 
-for ((i = 1; i <= attempts; i++)); do
-  if is_visible; then
-    echo "${name}@${version} is visible on npm."
+  check_registry
+  if [ "$listed" -eq 1 ]; then
+    echo "${name}@${version} is already visible on npm. Skipping the publish (retry-safe)."
+  fi
+
+  staged=0
+  if [ "$listed" -eq 0 ]; then
+    if [ "$mode" = tarball ]; then
+      if output=$(npm publish "$pkg" --ignore-scripts --provenance --access public --tag "$tag" 2>&1); then
+        status=0
+      else
+        status=$?
+      fi
+    else
+      if output=$(cd "$pkg" && npm publish --ignore-scripts --provenance --access public --tag "$tag" 2>&1); then
+        status=0
+      else
+        status=$?
+      fi
+    fi
+    printf '%s\n' "$output"
+
+    if [ "$status" -ne 0 ]; then
+      if printf '%s' "$output" | grep -qi 'previously staged version'; then
+        staged=1
+        echo "${name}@${version} is already staged on npm. Skipping the publish and waiting for it to become visible."
+      else
+        exit "$status"
+      fi
+    fi
+  fi
+
+  if [ "$run_mode" = publish ]; then
+    if [ "$listed" -eq 1 ]; then
+      write_record listed "$tarball_url"
+    elif [ "$staged" -eq 1 ]; then
+      write_record staged
+    else
+      write_record published
+      echo "Published ${name}@${version}. The wait step (--mode wait) checks that npm makes it installable."
+    fi
     exit 0
   fi
-  if [ "$i" -lt "$attempts" ]; then
-    sleep "$interval"
-  fi
-done
+fi
 
-print_timeout_message "$staged"
-exit 3
+if [ "$run_mode" = wait ]; then
+  # D-3: each package's record (written by the --mode publish step) tells
+  # the wait step what the publish step already knows and this step never
+  # re-checks: an unpublished package is skipped entirely, a staged one
+  # keeps the E409 wording on timeout, and a listed one starts already
+  # seen (PAN-6425's "never forget a pre-publish listing").
+  for p in "${pkgs[@]}"; do
+    read_identity "$p"
+    rec_status=""
+    rec_url=""
+    record_file="$state_dir/${name//\//+}@${version}"
+    if [ -f "$record_file" ]; then
+      read -r rec_status rec_url < "$record_file" || true
+    fi
+    if [ "$rec_status" = unpublished ]; then
+      echo "Skipping the wait for ${name}@${version}: the publish step skipped it because ${name} is not on npm yet."
+      continue
+    fi
+    w_name+=("$name")
+    w_version+=("$version")
+    if [ "$rec_status" = staged ]; then
+      w_staged+=(1)
+    else
+      w_staged+=(0)
+    fi
+    if [ "$rec_status" = listed ]; then
+      w_seen+=(1)
+      w_url+=("$rec_url")
+    else
+      w_seen+=(0)
+      w_url+=("")
+    fi
+    w_done+=(0)
+  done
+else
+  # Carry over the pre-publish check_registry result (PAN-6425 review): a
+  # version already seen listed before the publish step must not be
+  # forgotten if a later poll check transiently reports it as not listed.
+  w_name=("$name")
+  w_version=("$version")
+  w_staged=("$staged")
+  w_seen=("$listed")
+  w_url=("$tarball_url")
+  w_done=(0)
+fi
+
+wait_for_packages
+exit $?

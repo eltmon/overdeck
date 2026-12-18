@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // PAN-5805: the scheduler hands the scan to the dashboard db worker; mock the
-// job runner so no worker, DB or filesystem is touched. Reset modules between
-// tests so the module-level singleton state (timers, running flag) starts clean.
-vi.mock('../dashboard-db-task.js', () => ({
-  runDashboardDbJob: vi.fn().mockResolvedValue({ inserted: 0, updated: 0, skipped: 0, errors: 0, durationMs: 12 }),
+// chunked scan runner (PAN-6484) so no worker, DB or filesystem is touched.
+// Reset modules between tests so the module-level singleton state (timers,
+// running flag) starts clean.
+vi.mock('../conversation-scan-chunks.js', () => ({
+  runChunkedConversationScan: vi.fn().mockResolvedValue({ inserted: 0, updated: 0, skipped: 0, errors: 0, durationMs: 12 }),
 }));
 
 // PAN-5974: the boot pass reads host CPU pressure; never read the real host.
@@ -32,8 +33,8 @@ describe('conversation rescan scheduler', () => {
   });
 
   const getScan = async () => {
-    const dbTask = await import('../dashboard-db-task.js');
-    return vi.mocked(dbTask.runDashboardDbJob);
+    const scanChunks = await import('../conversation-scan-chunks.js');
+    return vi.mocked(scanChunks.runChunkedConversationScan);
   };
 
   const getPressure = async () => {
@@ -53,7 +54,7 @@ describe('conversation rescan scheduler', () => {
 
     await vi.advanceTimersByTimeAsync(45_000);
     expect(scan).toHaveBeenCalledTimes(1);
-    expect(scan).toHaveBeenCalledWith('scanConversations', { mode: 'system' });
+    expect(scan).toHaveBeenCalledWith({ mode: 'system' }, expect.any(Object));
 
     // 6h interval: first tick at +6h after start.
     await vi.advanceTimersByTimeAsync(6 * 60 * 60 * 1000);
@@ -110,7 +111,7 @@ describe('conversation rescan scheduler', () => {
 
     await vi.advanceTimersByTimeAsync(60_000);
     expect(scan).toHaveBeenCalledTimes(1);
-    expect(scan).toHaveBeenCalledWith('scanConversations', { mode: 'system' });
+    expect(scan).toHaveBeenCalledWith({ mode: 'system' }, expect.any(Object));
   });
 
   it('runs the boot pass anyway after 15 minutes of saturation', async () => {

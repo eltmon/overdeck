@@ -23,7 +23,12 @@ services:
 
   # Docker creates named-volume roots as root. Repair ownership on every init so
   # this also heals volumes created before PAN-2777.
+  # PAN-6449: init-perms, init, frontend and server run only when something
+  # needs the workspace UI (`docker compose --profile ui up -d`, the wake door,
+  # `pan workspace up <issue> --ui`). Workspace creation starts only `dev`.
+  # Never profile `dev`: a stack with zero containers fails the spawn gate.
   init-perms:
+    profiles: [ui]
     build:
       context: .
       dockerfile: Dockerfile
@@ -39,6 +44,7 @@ services:
   # Init service: runs bun install + server build once for all workspaces
   # Frontend and server depend on this completing successfully
   init:
+    profiles: [ui]
     build:
       context: .
       dockerfile: Dockerfile
@@ -97,6 +103,7 @@ services:
   # NOTE: Vite config uses port 3010, not default 5173
   # Mounts entire project because npm workspaces hoists binaries to root node_modules
   frontend:
+    profiles: [ui]
     build:
       context: .
       dockerfile: Dockerfile
@@ -139,6 +146,7 @@ services:
   # and circular ESM deps in the source cause tsx mode to fail.
   # The init service builds dist/dashboard/server.js before this starts.
   server:
+    profiles: [ui]
     build:
       context: .
       dockerfile: Dockerfile

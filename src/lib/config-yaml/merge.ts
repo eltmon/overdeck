@@ -17,6 +17,7 @@ import { defaultPushConfig, mergePushConfig } from './push-config.js';
 import { defaultMcpConfig, mergeMcpConfig } from './mcp-config.js';
 import { normalizeSecurityConfig } from './semgrep.js';
 import { normalizeComputerUseConfig } from './computer-use.js';
+import { cloneIntegrationsConfig, normalizeIntegrationsConfig } from './integrations.js';
 import { normalizeGovernorReserves } from './governor-reserves.js';
 import { cloneRoles, DEFAULT_ROLES, DEFAULT_WORKHORSES, mergeRoleConfig, validateRoleModelRefs } from './roles.js';
 import {
@@ -180,6 +181,7 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
     jev: { ...DEFAULT_CONFIG.jev },
     security: { semgrep: { ...DEFAULT_CONFIG.security.semgrep } },
     computerUse: { ...DEFAULT_CONFIG.computerUse },
+    integrations: cloneIntegrationsConfig(DEFAULT_CONFIG.integrations), // fresh github.repositories and rally.allowedUsers arrays
     harnesses: { ...DEFAULT_CONFIG.harnesses },
     enabledProviders: new Set(DEFAULT_CONFIG.enabledProviders),
     providerHarnesses: { ...DEFAULT_CONFIG.providerHarnesses },
@@ -382,6 +384,15 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
       } else if (providers.google !== undefined) {
         explicitlyDisabled.add('google');
       }
+      // PAN-6434 D2: the antigravity credential configures the harness, so it is read even when Google is disabled.
+      const rawGoogle = providers.google;
+      const antigravityAuth = typeof rawGoogle === 'object' && rawGoogle !== null ? rawGoogle.antigravity_auth : undefined;
+      if (antigravityAuth !== undefined) {
+        if (antigravityAuth !== 'google-sign-in' && antigravityAuth !== 'api-key' && antigravityAuth !== 'agent-platform') {
+          throw new Error('config.yaml: models.providers.google.antigravity_auth must be google-sign-in, api-key or agent-platform');
+        }
+        result.antigravityAuth = antigravityAuth;
+      }
 
       // Key-only providers (PAN-6367): enabled, harness and api_key, nothing else.
       for (const provider of KEY_ONLY_PROVIDERS) {
@@ -430,6 +441,7 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
     result.jev = normalizeJevConfig(config.jev, result.jev);
     result.security = normalizeSecurityConfig(config.security, result.security); // PAN-4585
     result.computerUse = normalizeComputerUseConfig(config.computer_use, result.computerUse); // PAN-5452
+    result.integrations = normalizeIntegrationsConfig(config.integrations, result.integrations); // PAN-6147, PAN-6509
 
     // Merge conversation configuration
     if (config.conversations?.compaction_model) {

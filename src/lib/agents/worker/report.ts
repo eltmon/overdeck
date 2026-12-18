@@ -162,8 +162,16 @@ export async function listWorkerReports(id: string): Promise<WorkerReport[]> {
   return reports;
 }
 
+/** The newest complete report: reads from the highest sequence down, so usually one file (PAN-6481). */
 export async function latestWorkerReport(id: string): Promise<WorkerReport | null> {
-  return (await listWorkerReports(id)).at(-1) ?? null;
+  const seqs = await reportSeqs(id);
+  for (let index = seqs.length - 1; index >= 0; index -= 1) {
+    const raw = await readFile(join(reportsDir(id), reportFileName(seqs[index]!)), 'utf8').catch(() => '');
+    // An empty file is a claimed sequence number whose content is still being written.
+    const report = raw ? parseReport(raw) : null;
+    if (report) return report;
+  }
+  return null;
 }
 
 /** Mtime (epoch ms) of the newest report file, or null when there is none. */

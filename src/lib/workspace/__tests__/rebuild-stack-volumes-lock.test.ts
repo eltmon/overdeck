@@ -109,7 +109,7 @@ describe('rebuildWorkspaceStack volumes and stack lock (PAN-5950)', () => {
 
     expect(result).toMatchObject({ success: true, composeProjectName: PROJECT });
     const down = composeCall('down');
-    expect(down?.args).toEqual(['compose', '-f', expect.stringContaining('docker-compose.devcontainer.yml'), '-p', PROJECT, 'down', '--remove-orphans']);
+    expect(down?.args).toEqual(['compose', '-f', expect.stringContaining('docker-compose.devcontainer.yml'), '-p', PROJECT, '--profile', 'ui', 'down', '--remove-orphans']);
     expect(mocks.calls.some((call) => call.args.includes('-v'))).toBe(false);
   });
 
@@ -117,7 +117,14 @@ describe('rebuildWorkspaceStack volumes and stack lock (PAN-5950)', () => {
     const result = await Effect.runPromise(rebuildWorkspaceStack(ISSUE, { wipeVolumes: true }));
 
     expect(result.success).toBe(true);
-    expect(composeCall('down')?.args).toEqual(['compose', '-f', expect.any(String), '-p', PROJECT, 'down', '-v', '--remove-orphans']);
+    expect(composeCall('down')?.args).toEqual(['compose', '-f', expect.any(String), '-p', PROJECT, '--profile', 'ui', 'down', '-v', '--remove-orphans']);
+  });
+
+  it('brings the stack back up without the ui profile (PAN-6449 D4)', async () => {
+    await Effect.runPromise(rebuildWorkspaceStack(ISSUE));
+
+    const up = composeCall('up');
+    expect(up?.args).not.toContain('--profile');
   });
 
   it('holds the workspace stack lock through teardown and up, and releases it after', async () => {

@@ -1,0 +1,891 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T09:07:17Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6520: Share a project queue and route decisions to the current human owner",
+    "updated": "2026-12-14T09:16:02.536Z"
+  },
+  "plan": {
+    "id": "pan-6520",
+    "title": "Share a project queue and route decisions to the current human owner",
+    "status": "running",
+    "uid": "7302b6bc-6a3c-4b15-8215-5be4407067c6",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-14T09:07:17Z",
+    "updated": "2026-12-14T09:16:02.536Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6520",
+        "label": "PAN-6520",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6520/.pan/drafts/pan-6520.md",
+        "label": "PRD draft (.pan/drafts/pan-6520.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "teams",
+      "shared-queue",
+      "ownership",
+      "dashboard-auth",
+      "needs-you",
+      "pan-6505"
+    ],
+    "narratives": {
+      "Problem": "PAN-630 lets teammates reach a host's shared projects, but every agent question still goes to the host operator alone, the teammate's /team page is read-only, and nothing records who is responsible for a task. Two people answering the same question can both deliver, and nothing routes a question to the person who took the task.",
+      "Proposal": "Add a per-issue ownership store (team-ownership.json, owner + revision) and one claim door (services/factory-queue.ts) that every answer on a shared project passes through: authorize, refuse duplicates, recheck the decision and ownership, write an awaited intent audit line, claim with compare-and-set on first answer, deliver with an exact tool id, record the outcome. Serve a shared queue projection and answer/owner routes to teammates through the PAN-630 member fence, gate the host operator's answer route on shared projects, drop teammate-owned questions from the host's push notifications, and render the queue on /team (answer, claim, release, offline state) and in the Team dialog (take, release, assign).",
+      "NonGoals": "- Routing or claiming plan approvals, permission prompts, pane choices, conversation questions or Deft escalations\n- An owner filter or owner badges in the operator's Board, List and Loop views or on its Needs-you cards\n- Notifications to teammates (push, email, Slack DM) and wiring Slack (PAN-6141) or Linear replies (PAN-6149) into the door\n- Start, message, stop or terminal controls on the /team page\n- A new event type or live push of ownership changes (the queue refreshes every 5 s)\n- Deleting or expiring ownership records when an issue closes\n- Any account-service (Worker) change, migration or deploy; any change to /ws/rpc, /events/stream or the PAN-630 /work route\n- Cross-process locking between two dashboard processes sharing one OVERDECK_HOME\n- Changing behavior for projects that are not shared with a team\n- Gating plain messages (composer, POST /api/agents/:id/message, PAN-630's member message route); only the answer door is gated"
+    },
+    "autoDecisions": [
+      {
+        "summary": "FR-1's 'shared Work filter' is one server projection (GET /api/team/projects/:projectKey/queue) rendered on the teammate's /team page and in the Team dialog's Shared queue panel; the operator's Board, List and Loop are unchanged.",
+        "rationale": "PAN-630 D-11 named this issue as the replacement for the read-only /team page; teammates cannot reach /ws/rpc or /api/agents/*, so the Work views cannot serve them; PAN-6521 brings team facts into Work views."
+      },
+      {
+        "summary": "Only agent questions (AskUserQuestion and pan ask decisions) are claimable and routed; plan approvals, permission prompts, pane choices, conversation questions and Deft escalations stay host-only.",
+        "rationale": "Those have no stable id (perm:pending) or inject raw keystrokes, and conversations do not resolve to a project in authorizeWorkspace; pan ask covers the approvals pipeline agents raise."
+      },
+      {
+        "summary": "Ownership is per issue in a new file ${OVERDECK_HOME}/team-ownership.json, not overdeck.db.",
+        "rationale": "Ownership is not derivable from git, the tracker or the PR; overdeck.db is a rebuildable cache (PAN-630 D-12 reasoning)."
+      },
+      {
+        "summary": "Operator-started and Flywheel-started work is unowned until claimed; member-started work is owned by that member at revision 0.",
+        "rationale": "Makes first-responder claiming meaningful on a host where the operator starts most work, while keeping PAN-630's startedBy ownership for teammates."
+      },
+      {
+        "summary": "The host operator's answers on shared projects go through the same claim door (claim when unowned, 409 when an active teammate owns it); projects that are not shared keep main's path exactly.",
+        "rationale": "FR-4 needs one choke point for 'exactly one answer' across Board, Loop, modal, phone and MCP; NFR-1 keeps unshared projects unchanged."
+      },
+      {
+        "summary": "The stub's 'stale DM' is an answer with an old ownerRevision or for a closed decision; 'offline host' is a 503 stale snapshot or a failed refetch on /team.",
+        "rationale": "Slack DM approvals (PAN-6141) are not on main; these are the observable equivalents on main and the same door serves Slack later."
+      },
+      {
+        "summary": "Teammate owners stay active only with a live member credential and editor/owner access; an inactive owner's task is claimable and routes to the host.",
+        "rationale": "Fails toward the host operator so no decision is stranded with someone who lost access."
+      },
+      {
+        "summary": "The claim is kept when delivery fails.",
+        "rationale": "The owner took responsibility; they retry or release, and the audit trail records the failed delivery."
+      },
+      {
+        "summary": "Ship as one issue with plan.metadata.sizeJustification rather than sibling issues.",
+        "rationale": "The claim door, routes, operator gate, push routing and two clients share one contract; the order book lists PAN-6520 as one unit and PAN-6521 depends on it."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "PRD D-16: the ownership store, the claim door, the member routes, the operator answer gate, push routing and the two clients share one contract (the queue shape and the 409 reasons) and one invariant (exactly one answer per decision across every surface). Splitting would ship a contract with no client or a client with no contract; the campaign order book lists PAN-6520 as one unit and PAN-6521 depends on it. Most of the counted subsystems are the four doc files the docs gate requires.",
+      "canonicalFilename": "2026-12-14-PAN-6520-share-a-project-queue-and-route-decisions-to-the-current-human-owner.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "ownership-store",
+        "title": "Add the team-ownership.json store with a serialized compare-and-set update",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:07:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6520",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/teams/work-ownership.ts",
+            "tests/unit/lib/teams/work-ownership.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/teams/work-ownership.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "work-ownership.test.ts passes",
+            "typecheck completes with no errors (WorkOwner and WorkOwnershipRecord are consumed by claim-door)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "claim-door",
+            "push-routing"
+          ],
+          "acJustification": "Five ACs cover the empty state, revision arithmetic, the compare-and-set race, write failure preservation and corrupt-file refusal; each is a separate durability outcome the claim door relies on."
+        },
+        "narrative": {
+          "Action": "PRD work item 1 and D-3. Create src/lib/teams/work-ownership.ts exactly per the PRD 'Target contracts' block: file `${OVERDECK_HOME}/team-ownership.json` (`WORK_OWNERSHIP_FILENAME`), shape `{ v: 1, tasks: Record<'<projectKey>/<ISSUE-ID upper>', { owner: {kind:'member',userId}|{kind:'operator'}|null, revision: number, updatedAt: ISO } > }`. Copy the structure of src/lib/teams/team-links.ts: `readFile`/`writeFile` temp + `rename` with mode 0o600, `unlink` the temp on failure, one module-level `serialized()` promise chain for every read-modify-write, `fs/promises` and `node:path`/`node:crypto` plus `../paths.js` only (no Effect, no dashboard imports). Export `workOwnershipPath`, `readWorkOwnership(projectKey, issueId)` (null when absent; throws an Error whose message contains the path when the file is corrupt or has the wrong shape), `primeWorkOwnership()` (loads the file into a module cache), `peekWorkOwnership(projectKey, issueId)` (sync cache read: `undefined` before prime resolved, else record or null), `updateWorkOwnership(projectKey, issueId, decide)` (inside the chain: re-read the file, call `decide(current)`; `{ next: { owner } }` writes `{ owner, revision: (current?.revision ?? 0) + 1, updatedAt: new Date().toISOString() }` and then replaces the cache; `{ next: null }` writes nothing; an I/O error rejects and leaves file and cache unchanged; resolve with `decide`'s `result`) and `_resetWorkOwnershipForTests()`. Write the module header (purpose, why a file and not overdeck.db, primary-process-only rule NFR-4). Tests use a temp OVERDECK_HOME created with mkdtemp(join(tmpdir(), ...)) and restore env in afterEach; the rename-failure case mocks `node:fs/promises` rename for one call."
+        },
+        "items": [
+          {
+            "id": "ownership-store.ac1",
+            "title": "Given no ownership file, when readWorkOwnership('alpha','PAN-1') runs, it returns null; peekWorkOwnership returns undefined before primeWorkOwnership() and null after it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ownership-store.ac2",
+            "title": "Given two sequential updates that each return { next: { owner: { kind: 'operator' } } }, the stored record reaches revision 1 then revision 2, and the file mode is 0600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ownership-store.ac3",
+            "title": "Given two concurrent updateWorkOwnership calls whose decide writes only when current?.revision === 0, exactly one write happens and the stored revision is 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ownership-store.ac4",
+            "title": "Given decide returns { next: null }, the file bytes and the cache stay unchanged; given rename rejects once, the update rejects and the previous file and cache are preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ownership-store.ac5",
+            "title": "Given a corrupt team-ownership.json, readWorkOwnership rejects with an Error whose message contains the file path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "audit-fields",
+        "title": "Add decisionId, ownerRevision and newOwner fields to team audit lines",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:07:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6520",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/teams/team-audit.ts",
+            "tests/unit/lib/teams/team-audit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/teams/team-audit.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "team-audit.test.ts passes, including every existing PAN-630 assertion",
+            "typecheck completes with no errors (TeamAuditEntry gains optional fields claim-door writes)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2 and D-10. In src/lib/teams/team-audit.ts add three optional fields to `TeamAuditLine` (and therefore `TeamAuditEntry`): `decisionId?: string`, `ownerRevision?: number`, `newOwner?: string`. In `storedLine` keep `decisionId` through `optionalString` (scrubbed like every other string); keep `ownerRevision` only when `Number.isInteger(x) && x >= 0`; keep `newOwner` only when it equals `operator` or `none`, or matches `/^member:[0-9a-f-]{36}$/`. Update the module header to name the PAN-6520 actions `queue.answer` and `queue.owner`. Do not change seq handling, the chain or any existing field."
+        },
+        "items": [
+          {
+            "id": "audit-fields.ac1",
+            "title": "Given an entry with decisionId 'toolu_1', ownerRevision 3 and newOwner 'member:<uuid>', appendTeamAudit stores all three values on the line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "audit-fields.ac2",
+            "title": "Given ownerRevision -1 or 1.5, or newOwner 'admin', the stored line omits that field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "audit-fields.ac3",
+            "title": "Given a decisionId that contains 'odk_' followed by 64 hex characters, the stored decisionId contains '[redacted]' and no 'odk_' secret",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "audit-fields.ac4",
+            "title": "Given an entry without the three new fields, the stored line has exactly the PAN-630 key set (existing assertions keep passing)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claim-door",
+        "title": "Add factory-queue.ts with claimDecision, submitDecisionAnswer, transferOwnership and buildQueue",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T09:07:17Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6520",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/factory-queue.ts",
+            "src/dashboard/server/services/__tests__/factory-queue.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-queue.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-queue.test.ts passes with both describe blocks 'queue applies the configured behavior' and 'queue preserves state on refusal or retry'",
+            "typecheck completes with no errors (exported contracts consumed by operator-gate, push-routing and member-routes)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "operator-gate",
+            "push-routing",
+            "member-routes",
+            "member-queue-ui",
+            "operator-queue-panel"
+          ],
+          "acJustification": "Five ACs: the stub's AC-1 race and its refusal matrix are split across two ACs, plus AC-2 (retry side effects), the queue projection (AC-6) and ownership transfer (AC-7); each proves a distinct server-side outcome of the one contract.",
+          "parallelSafeReason": "Touches only its own new service file and test; its blockers (ownership-store, audit-fields) are its only inputs, so it runs in its own slot once they land."
+        },
+        "narrative": {
+          "Action": "PRD work item 3, D-1..D-10, D-15 and the 'Target contracts' block (implement every exported signature exactly). Module src/dashboard/server/services/factory-queue.ts imports no route module (D-15); agent state comes from src/lib/agents/agent-state-read.js; `liveFactoryQueueDeps()` binds liveTeamAccessDeps(), teamMembership(), listActiveRecordsOfKind('member'), readTeamLinks, readAccount()?.githubLogin, getSharedIssueService().getIssues({ includeCompleted: false }), resolveProjectFromIssueSync, listAgentStatesSync, getAgentState (try/catch → null), getAgentPendingQuestions, the work-ownership functions, appendTeamAudit and Date.now. Effective ownership: stored record, else the work agent `agent-<issue lowercase>` with memberOfStartedBy(startedBy) → that member at revision 0, else null at revision 0. Owner status (D-18): operator 'active'; member 'inactive' when no live member record has that memberUserId or a fresh snapshot shows unlinked/role null/viewer, 'unknown' when a live record exists but membership.isFresh(orgId) is false, else 'active'. Only 'inactive' is taken over implicitly; push routes away only on 'active'. submitDecisionAnswer follows the seven steps of D-5 in order (sync authorize; sync answered/inFlight check where inFlight is a Map<decisionId, QueueOwner> and decision-busy carries answeringBy, deleted in finally; exact pending check; ownership pre-check; awaited intent line `queue.answer` outcome 'pending' with a fresh randomUUID requestId, 503 { error: 'audit-unavailable' } on failure; claimDecision CAS through updateWorkOwnership re-applying the rules, appending a `queue.owner` line with reason 'claimed' or 'took-over-inactive', newOwner and ownerRevision when it wrote; deliver(); answered.set on status < 400; outcome line allowed/failed). Steps 1–4 refusals append exactly one 'denied' line. Prune `answered` entries older than ANSWERED_DECISION_TTL_MS (15 min) at the start of each submission using deps.now(). transferOwnership follows D-8/D-9 (403 not-owner, 409 stale-revision, 409 owner-not-eligible, 200 { changed: false } with no write and no line). buildQueue follows the Queue body block (principal = the caller: { kind: 'member', userId, login } or { kind: 'operator', login: hostLogin }; tasks with a starting/running agent or a non-null owner record; decisions only from running agents, Deft tool ids and answered ids removed; kind 'operator-decision' via isOperatorDecisionToolId; order by oldest askedAt then issueId; canAnswer for operator/editor/owner; assignees = live member records of the project's org with editor/owner; 404 project-not-shared for the operator on a project absent from team links). teamDecisionRef and isQuestionRoutedToTeammate per the contract block (false/null on any missing fact or thrown read). Conflict bodies use the exact sentences from the PRD. Every audit line for a member carries actor {kind:'member',userId,login} and tokenId; for the operator actor {kind:'operator'}. Tests inject every dep (in-memory ownership store with a serialized fake, stub pendingQuestions, stub deliver counting calls, stub appendTeamAudit collecting lines with seq) and use vi.useFakeTimers() for the TTL. Peer rule (D-19): deps.isPeer() true and a shared project ⇒ 503 { code: 'team-primary-only' } from submitDecisionAnswer, transferOwnership and buildQueue, writing nothing. Store/audit failure rule (D-20): a rejected readOwnership/updateOwnership ⇒ 503 ownership-unavailable with the PRD sentence; a rejected intent line ⇒ 503 audit-unavailable; neither delivers. QueueOwnership carries ownerStatus (not a boolean)."
+        },
+        "items": [
+          {
+            "id": "claim-door.ac1",
+            "title": "queue applies the configured behavior: given two editor members answering the same decision of an unowned task with ownerRevision 0 without awaiting in between, exactly one returns 200 and deliver is called once; the other returns 409 decision-busy with answeringBy.login equal to the winner's login; a later answer by the loser returns 409 decision-closed; the stored record is { owner: winner, revision: 1 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claim-door.ac2",
+            "title": "queue applies the configured behavior: a stale ownerRevision returns 409 stale-revision; a member whose live record was removed returns 403; a stale snapshot returns 503 team-unavailable; a viewer's answer returns 403 role-too-low; reassigning to a viewer candidate returns 409 owner-not-eligible; the operator's answer on an active member's task returns 409 owned-by-other, still 409 with nothing written when that member is 'unknown' (live credential, stale snapshot), and claims with reason took-over-inactive once the member's record is revoked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claim-door.ac3",
+            "title": "queue preserves state on refusal or retry: repeating a stale-revision answer twice writes no record, calls deliver zero times and appends exactly two denied lines with consecutive seq; repeating an accepted answer returns 409 decision-closed with deliver called once in total and the first request's three lines unchanged; for a project absent from team links teamDecisionRef resolves null and nothing is written or appended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claim-door.ac4",
+            "title": "Given buildQueue for a viewer of project A, it returns only A's tasks with canAnswer false and each task's ownerStatus; a member-started task shows that member as owner at revision 0; Deft and already-answered decision ids are absent; tasks with decisions come first; no task contains a plan, transcript, messages or toolOutput field; with isPeer() true it returns 503 team-primary-only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claim-door.ac5",
+            "title": "Given transferOwnership, an editor owner's release writes owner null at revision+1 with newOwner 'none'; a non-owner editor gets 403 not-owner; a project-owner member may reassign another member's task; a target without a live credential gets 409 owner-not-eligible; a target equal to the current owner returns 200 changed false and appends nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "operator-gate",
+        "title": "Route the host operator's answer-question through the claim door on shared projects, with exact tool ids",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:07:17Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6520",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/agents/permissions.ts",
+            "src/dashboard/server/routes/__tests__/agent-answer-team-gate.test.ts",
+            "src/dashboard/server/routes/__tests__/agent-answer-operator-decision.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/agent-answer-team-gate.test.ts src/dashboard/server/routes/__tests__/agent-answer-operator-decision.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "agent-answer-team-gate.test.ts passes",
+            "agent-answer-operator-decision.test.ts passes with no edits to its existing cases",
+            "typecheck completes with no errors (handlePostAgentAnswerQuestion gains an optional third parameter member-routes calls)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Only permissions.ts and its tests change; no other item edits them, and its input is the claim-door contract."
+        },
+        "narrative": {
+          "Action": "PRD work item 4, D-7(b) and D-11, with the before/after block in 'Target contracts'. In src/dashboard/server/routes/agents/permissions.ts: (1) give `handlePostAgentAnswerQuestion` an optional third parameter `opts: { exactToolUseId?: boolean } = {}`; when true, a toolUseId that matches no pending question answers `{ status: 409, body: { error: 'This decision was already answered or withdrawn', code: 'decision-closed' } }` before any delivery, and in the AskUserQuestion branch a failed `deliverAgentMessage` (`!delivery.ok`) answers `{ status: 502, body: { error: delivery.failure ?? 'delivery failed', code: 'delivery-failed' } }`; without the option the function behaves exactly as on main. (2) Add and export `answerQuestionForOperator(id, body, deps = liveFactoryQueueDeps())` exactly as the PRD block shows, and make `postAgentAnswerQuestionRoute` call it instead of `handlePostAgentAnswerQuestion`. Do not touch plan-action, pane-choice or permission routes. Keep the file under its current size plus at most 40 lines. New test file stubs the factory-queue deps and mocks the delivery (follow the mocking style of agent-answer-operator-decision.test.ts). On a peer dashboard (deps.isPeer()) with a shared project, answerQuestionForOperator returns the 503 team-primary-only body from D-19 and delivers nothing; a corrupt ownership file returns 503 ownership-unavailable (D-20)."
+        },
+        "items": [
+          {
+            "id": "operator-gate.ac1",
+            "title": "Given exactToolUseId true and a toolUseId matching no pending question, handlePostAgentAnswerQuestion returns 409 decision-closed and delivers nothing; given a failed AskUserQuestion delivery it returns 502 delivery-failed; without the option both cases behave as on main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-gate.ac2",
+            "title": "Given an agent whose project is not in team links, answerQuestionForOperator calls handlePostAgentAnswerQuestion once with the original body and appends no audit line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-gate.ac3",
+            "title": "Given a shared project with an unowned task, answerQuestionForOperator claims for the operator and appends exactly one intent line, one queue.owner line and one outcome line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-gate.ac4",
+            "title": "Given a task owned by an active teammate, answerQuestionForOperator returns 409 with an error beginning 'Owned by' and code owned-by-other and delivers nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-gate.ac5",
+            "title": "Given isPeer() true on a shared project, answerQuestionForOperator returns 503 team-primary-only and writes nothing; given a corrupt ownership file, it returns 503 ownership-unavailable and delivers nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "push-routing",
+        "title": "Drop teammate-routed questions from the host's Needs-you pushes and prime the ownership cache",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:07:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6520",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/needs-you-push-service.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/services/__tests__/needs-you-push-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/needs-you-push-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "needs-you-push-service.test.ts passes, including every existing case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 5 and D-7(a), with the before/after block for needs-you-push-service.ts in 'Target contracts'. Add the optional dep `routedToTeammate?: (issueId: string) => boolean` to `startNeedsYouPushService`'s deps, defaulting to `(id) => isQuestionRoutedToTeammate(id)` from ../services/factory-queue.js; in the `agent.enrichment_changed` branch filter out items whose `category === 'question'` when the payload's issueId is routed; plan and permission items are always observed. Update the module header's source list with one PAN-6520 sentence. In src/dashboard/server/main.ts, beside `if (!isPeerDashboardProcess()) startTeamMembershipService();`, add `if (!isPeerDashboardProcess()) void primeWorkOwnership().catch((error) => console.warn('[team-queue] ownership cache not loaded:', error instanceof Error ? error.message : error));`."
+        },
+        "items": [
+          {
+            "id": "push-routing.ac1",
+            "title": "Given routedToTeammate returns true for PAN-1, an agent.enrichment_changed event with a pending AskUserQuestion and a pending plan for PAN-1 makes the dispatcher observe the plan item and not the question item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-routing.ac2",
+            "title": "Given routedToTeammate returns false for PAN-2, both items are observed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-routing.ac3",
+            "title": "Given no shared project and the default routedToTeammate, isQuestionRoutedToTeammate returns false and the observed items equal main's; given an owner whose status is unknown or inactive, it returns false so the question still pushes to the host",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "member-routes",
+        "title": "Serve the shared queue, answer and owner routes to teammates through the member fence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:07:17Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6520",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/team-queue.ts",
+            "src/dashboard/server/team-member-fence.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/routes/__tests__/team-queue-route.test.ts",
+            "src/dashboard/server/__tests__/team-member-fence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/team-queue-route.test.ts src/dashboard/server/__tests__/team-member-fence.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/server/__tests__/route-scopes.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "team-queue-route.test.ts, team-member-fence.test.ts, no-loss-matrix.test.ts and route-scopes.test.ts pass",
+            "typecheck completes with no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Owns team-queue.ts, the fence, server.ts, route-scopes.ts and the no-loss matrix; no other item edits those files."
+        },
+        "narrative": {
+          "Action": "PRD work item 6 and D-14. New src/dashboard/server/routes/team-queue.ts (module header like team-member.ts) exporting `teamQueueRouteLayer` and `_setTeamQueueRouteDepsForTests`. Routes: GET /api/team/projects/:projectKey/queue → `authorizeRequest(request, { kind: 'project', projectKey }, 'read')` from ./team-member.js (refusal: auditMemberRefusal + refusalResponse), then `buildQueue(principal, projectKey, deps)`; POST …/issues/:issueId/answer → `rejectUnsafeDashboardMutationRequest` first, parse `{ agentId, decisionId, ownerRevision, answers }` (400 { error } when agentId/decisionId are not non-empty strings, ownerRevision is not a non-negative integer, or answers is not a non-empty array of non-empty strings; no audit line), a member answer whose trimmed text starts with '/' → 403 { error: 'team-forbidden', reason: 'composer-command' } with one denied line, else `submitDecisionAnswer(principal, { projectKey, issueId, agentId, decisionId }, { ownerRevision, requestPath, deliver: () => handlePostAgentAnswerQuestion(agentId, { answers, toolUseId: decisionId }, { exactToolUseId: true }) })`; POST …/issues/:issueId/owner → mutation guard, parse `{ expectedRevision, owner }` (400 on any other shape), `transferOwnership(...)`. Every response uses jsonResponse with `Cache-Control: no-store`. Append three rows to `MEMBER_ROUTES` in team-member-fence.ts (`GET /api/team/projects/:projectKey/queue read`, `POST /api/team/projects/:projectKey/issues/:issueId/answer act`, `POST /api/team/projects/:projectKey/issues/:issueId/owner act`) and update its header comment from six to nine; update the exact-list test in team-member-fence.test.ts to the nine rows and rename it 'lists exactly the nine member routes'. Register `teamQueueRouteLayer` in src/dashboard/server/server.ts beside `teamMemberRouteLayer`. Add one comment line in route-scopes.ts after the PAN-630 D-6 comment naming the three PAN-6520 routes (no ROUTE_SCOPES row). Add three rows to tests/unit/lib/overdeck/no-loss-matrix.ts after the PAN-630 team rows (GET queue READ door 'factory-queue.buildQueue …', POST answer WRITE door 'factory-queue.submitDecisionAnswer -> work-ownership + permissions.handlePostAgentAnswerQuestion(exact) …', POST owner WRITE door 'factory-queue.transferOwnership -> work-ownership …'). With deps.isPeer() true, each of the three routes answers 503 team-primary-only before any other work (D-19)."
+        },
+        "items": [
+          {
+            "id": "member-routes.ac1",
+            "title": "Given a member credential, the gate passes the three new routes and still returns 403 team-route-not-shared on GET /api/agents/x/pending-questions; MEMBER_ROUTES lists exactly nine rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-routes.ac2",
+            "title": "Given a viewer, GET …/queue returns 200 with canAnswer false and Cache-Control no-store, and POST …/answer returns 403 role-too-low with one denied audit line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-routes.ac3",
+            "title": "Given an editor, an answer of ['/clear'] returns 403 composer-command; a body without decisionId or with an empty answers array returns 400 and appends nothing; a valid answer calls the injected door once with { exactToolUseId: true }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-routes.ac4",
+            "title": "Given an operator credential (internal token), POST …/owner with owner { kind: 'operator' } reaches transferOwnership with actor { kind: 'operator' }; given isPeer() true, each of the three routes returns 503 team-primary-only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "member-queue-ui",
+        "title": "Replace the teammate's read-only /team work list with the shared queue: answer, claim, release, offline state",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:07:17Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6520",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/team-member/MemberQueue.tsx",
+            "src/dashboard/frontend/src/components/team-member/MemberQueue.test.tsx",
+            "src/dashboard/frontend/src/components/team-member/MemberApp.tsx",
+            "src/dashboard/frontend/src/components/team-member/MemberApp.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/team-member/MemberQueue.test.tsx src/components/team-member/MemberApp.test.tsx",
+            "npm run lint:changed",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "MemberQueue.test.tsx and MemberApp.test.tsx pass",
+            "lint:manual-memo reports no new manual memoization"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5"
+          ],
+          "parallelSafeReason": "Only the team-member components and one subset line change; it tests against mocked fetch using the PRD queue body."
+        },
+        "narrative": {
+          "Action": "PRD work item 7 and D-12. New src/dashboard/frontend/src/components/team-member/MemberQueue.tsx rendering one project's queue from `GET /api/team/projects/:projectKey/queue` (react-query, `refetchInterval: 5000`, `retry: false`, `credentials: 'include'`), typed by the PRD 'Queue body' block. Each task row: issue id, title, state, `OwnerBadge` (login) or the text 'Unowned'. Each decision: header, question, context (muted), options as a radio group (checkboxes when multiSelect, labels joined with ', '), an 'Other' text input that replaces the choice when non-empty, and a Send button enabled when every question has an answer; Send POSTs `{ agentId, decisionId, ownerRevision: task.ownerRevision, answers }` to `…/issues/:issueId/answer` with `await dashboardMutationJsonHeaders()` and `credentials: 'include'`. Claim (shown when owner is null or ownerStatus is 'inactive') POSTs `…/issues/:issueId/owner` with `{ expectedRevision: task.ownerRevision, owner: { kind: 'member', userId: queue.principal.userId } }`; Release (shown when `owner.kind === 'member' && owner.userId === queue.principal.userId`) POSTs the same with `owner: null`. A viewer (`canAnswer` false) sees no Send/Claim/Release and the note 'Viewers can read the queue but not answer.'. Another principal's task with ownerStatus 'active' or 'unknown' shows 'Owned by <login>' and disables its controls. Any non-2xx mutation shows the server's `error` in a `role=\"alert\"` element and refetches the queue. Offline (D-12): after one successful load, a failed refetch (network error, 503 or other non-2xx except 401/403) keeps the last data, shows 'The host is unreachable. Showing the queue from <time>. Answers are off until it reconnects.' and disables every button; 401/403 shows 'This access was revoked. Ask the host for a new link.'. States: 'Loading the queue…', empty 'No open work in this project.'. In MemberApp.tsx render `<MemberQueue projectKey={project.projectKey} />` in place of `ProjectWork` (delete ProjectWork and its WorkBody type) and update the header comment (no longer read-only; PAN-6520). Update MemberApp.test.tsx for the queue request; add MemberQueue.test.tsx (mocked fetch, vi.useFakeTimers for the 5 s refetch); insert `src/components/team-member/MemberQueue.test.tsx` into scripts/frontend-test-subset.txt in sorted position. React Compiler: no manual useMemo/useCallback/memo; style guide: muted text, no pills, no decorative color."
+        },
+        "items": [
+          {
+            "id": "member-queue-ui.ac1",
+            "title": "Given mocked fetch, the page renders 'Loading the queue…', then 'No open work in this project.' for an empty tasks list, then a task with its decision once one exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-queue-ui.ac2",
+            "title": "Given an editor picks an option and presses Send, exactly one POST is sent with body { agentId, decisionId, ownerRevision, answers }; a 409 response renders its error text in a role=alert element and triggers one queue refetch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-queue-ui.ac3",
+            "title": "Given a viewer (canAnswer false), no Send, Claim or Release button renders and the note 'Viewers can read the queue but not answer.' renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-queue-ui.ac4",
+            "title": "Given one successful load followed by a failed refetch, the task stays visible, 'The host is unreachable.' renders and every button is disabled; given a 401, 'This access was revoked. Ask the host for a new link.' renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "operator-queue-panel",
+        "title": "Add the Shared queue panel to the Team dialog with Take, Release and Assign, keeping the opened issue first",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:07:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6520",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/project/team/SharedQueuePanel.tsx",
+            "src/dashboard/frontend/src/components/project/team/SharedQueuePanel.test.tsx",
+            "src/dashboard/frontend/src/components/project/team/ProjectTeamSection.tsx",
+            "src/dashboard/frontend/src/components/project/team/projectTeamDialog.tsx",
+            "src/dashboard/frontend/src/components/project/team/projectTeamDialog.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/project/team/SharedQueuePanel.test.tsx src/components/project/team/projectTeamDialog.test.tsx src/components/project/team/ProjectTeamSection.test.tsx",
+            "npm run lint:changed",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "SharedQueuePanel.test.tsx, projectTeamDialog.test.tsx and ProjectTeamSection.test.tsx pass",
+            "lint:manual-memo reports no new manual memoization"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 8 and D-13. New src/dashboard/frontend/src/components/project/team/SharedQueuePanel.tsx `({ projectKey, issueId }: { projectKey: string; issueId?: string | null })`: reads `GET /api/team/projects/:projectKey/queue` (react-query, operator session through the existing fetch helpers used by useDashboardAccess.ts); a `<details open>` titled 'Shared queue' with a row per task: issue id, title, owner login or 'Unowned', `#<ownerRevision>`, '<n> open questions'; controls Take (owner → { kind: 'operator' }), Release (owner → null, shown when owned) and an 'Assign to' <select> of `assignees` (logins), each POSTing `…/issues/:issueId/owner` with `{ expectedRevision: row.ownerRevision, owner }` and `dashboardMutationJsonHeaders()`; a non-2xx shows the server's `error` in role=alert and refetches. States: 'Loading the shared queue…', 'No open work in this project.', error text with a 'Try again' button. The row whose issueId equals the `issueId` prop renders first with aria-current=\"true\". In ProjectTeamSection.tsx add an optional `issueId?: string | null` prop to `ProjectTeamSection`, thread it to `SharedState`, and mount `<SharedQueuePanel projectKey={projectKey} issueId={issueId} />` for every 'shared' view (outside the `canManage` block). In projectTeamDialog.tsx pass `issueId={target.issueId}`. Do not change HomeHeader.tsx or ConversationHeaderMenu.tsx. Add SharedQueuePanel.test.tsx (mocked fetch) and extend projectTeamDialog.test.tsx; insert `src/components/project/team/SharedQueuePanel.test.tsx` into scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "operator-queue-panel.ac1",
+            "title": "Given mocked fetch, the panel renders 'Loading the shared queue…', then 'No open work in this project.' for an empty queue, then one row per task with owner login or 'Unowned' and '#<ownerRevision>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-queue-panel.ac2",
+            "title": "Given a row with ownerRevision 2, pressing Take posts exactly { expectedRevision: 2, owner: { kind: 'operator' } } once; choosing a login in 'Assign to' posts owner { kind: 'member', userId } of that assignee",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-queue-panel.ac3",
+            "title": "Given the POST returns 409, the server's error sentence renders in a role=alert element and the queue is fetched again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-queue-panel.ac4",
+            "title": "Given the dialog opened with issueId 'PAN-7', the PAN-7 row renders first with aria-current=\"true\"; given a 'local' team view, no Shared queue panel renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-check",
+        "title": "Add the PAN-6520 Playwright check for /team and the Shared queue panel across widths, themes and states",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:07:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6520",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6520-shared-queue.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6520-shared-queue.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-6520-shared-queue.spec.ts passes in an isolated browser context"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 9. New Playwright spec src/dashboard/frontend/tests/pan-6520-shared-queue.spec.ts modeled on tests/pan-6511-board-answers.spec.ts (same fixtures, route interception and theme switching). Intercept `/api/team/*`, `/api/projects/*/team*` and `/api/dashboard/session` with fixture bodies so no account service or second machine is needed; use a fresh isolated browser context per test. Cover `/team` (MemberQueue) and the Team dialog's Shared queue panel at 390 px and 1440 px widths, light and dark themes, in loading, empty, populated, denied (401) and host-unreachable states; tab through Send, Claim, Release, Take and Assign to with the keyboard only; assert `document.documentElement.scrollWidth <= window.innerWidth` in every combination."
+        },
+        "items": [
+          {
+            "id": "browser-check.ac1",
+            "title": "Given intercepted team routes, the spec renders /team and the Shared queue panel at 390 px and 1440 px in light and dark themes in loading, empty, populated, denied and host-unreachable states",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac2",
+            "title": "Given keyboard-only navigation, Tab reaches Send, Claim, Release, Take and Assign to, and in every width/theme combination scrollWidth is at most innerWidth (no horizontal overflow)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the shared queue, ownership rules and recovery in DASHBOARD-AUTH, shared-sessions and the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:07:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6520",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-AUTH.md",
+            "configuration/shared-sessions.mdx",
+            "changelog.d/pan-6520.md",
+            "features/dashboard-views.mdx",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "git diff --check prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 10 (campaign item 3). docs/DASHBOARD-AUTH.md: in 'Member credentials (PAN-630)' extend the D-6 route table with the three PAN-6520 routes and their actions; add subsection 'Shared queue and decision ownership (PAN-6520)' covering team-ownership.json and why it is a file, effective and active ownership, the seven submission steps of D-5, the operator gate on POST /api/agents/:id/answer-question, push routing, the audit actions queue.answer/queue.owner and the fields decisionId/ownerRevision/newOwner, and the fail-toward-operator rules. configuration/shared-sessions.mdx: subsection 'Shared queue' under 'Teammates on your dashboard' with the PRD's worked example verbatim in substance (octo-teammate claims PAN-12 by answering 'Apply the migration now?' → owner #1; octo-second sees 'octo-teammate owns this task now.'; no host push; the host's Board answer shows 'Owned by octo-teammate. Reassign it to yourself in Project team → Shared queue first.'; the host presses Take and answers; the access log shows claim, refusal and transfer), limitations (questions and pan ask decisions only; plan approvals and permission prompts stay with the host; no teammate notifications; 5 s refresh), behavior for projects that are not shared, and recovery (stuck owner: Release or Take; corrupt team-ownership.json: routes answer 503 and questions route to the host until the file is fixed or moved aside). changelog.d/pan-6520.md with a '#### New' entry per changelog.d/README.md. .overdeck/context/codebase/architecture.md 'Dashboard auth' paragraph: one sentence naming the nine member routes, services/factory-queue.ts and team-ownership.json (keep the single trailing last-verified line unchanged). features/dashboard-views.mdx: in the Board decisions section add one paragraph saying that on a project shared with a team an answer can return 'Owned by <login>. Reassign it to yourself in Project team → Shared queue first.' and that Take in the Team dialog's Shared queue takes the task over. In DASHBOARD-AUTH.md also document owner status (active, inactive, unknown), the peer-dashboard 503 team-primary-only rule and the 503 ownership-unavailable / audit-unavailable rules."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/DASHBOARD-AUTH.md, it contains the heading 'Shared queue and decision ownership (PAN-6520)', the member route table lists GET …/queue, POST …/answer and POST …/owner, and the section names the owner statuses active, inactive and unknown and the code team-primary-only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given configuration/shared-sessions.mdx, its 'Shared queue' subsection's worked example uses the codes owned-by-other, stale-revision and decision-closed and the exact sentences from the PRD Target contracts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given changelog.d/pan-6520.md, it exists with a '#### New' entry, and npm run lint:docs and git diff --check both exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ownership-store",
+        "to": "claim-door",
+        "type": "blocks"
+      },
+      {
+        "from": "audit-fields",
+        "to": "claim-door",
+        "type": "blocks"
+      },
+      {
+        "from": "claim-door",
+        "to": "operator-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "claim-door",
+        "to": "push-routing",
+        "type": "blocks"
+      },
+      {
+        "from": "claim-door",
+        "to": "member-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "operator-gate",
+        "to": "member-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "member-routes",
+        "to": "member-queue-ui",
+        "type": "informs"
+      },
+      {
+        "from": "member-routes",
+        "to": "operator-queue-panel",
+        "type": "informs"
+      },
+      {
+        "from": "member-queue-ui",
+        "to": "operator-queue-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "member-queue-ui",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "operator-queue-panel",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "member-routes",
+        "to": "docs",
+        "type": "informs"
+      },
+      {
+        "from": "operator-gate",
+        "to": "docs",
+        "type": "informs"
+      }
+    ]
+  },
+  "status": "active"
+}

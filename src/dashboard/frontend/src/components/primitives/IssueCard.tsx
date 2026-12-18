@@ -1,4 +1,4 @@
-import { forwardRef, type MouseEvent, type ReactNode } from 'react';
+import { forwardRef, type FocusEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 
 import { cn } from '../../lib/utils';
 
@@ -20,6 +20,8 @@ export type IssueCardProps = {
   sessionLostCard?: boolean;
   onClick?: () => void;
   onContextMenu?: (event: MouseEvent<HTMLDivElement>) => void;
+  onPointerEnter?: (event: PointerEvent<HTMLDivElement>) => void;
+  onFocusCapture?: (event: FocusEvent<HTMLDivElement>) => void;
   children: ReactNode;
   className?: string;
   testId?: string;
@@ -47,6 +49,8 @@ const IssueCard = forwardRef<HTMLDivElement, IssueCardProps>(function IssueCard(
   sessionLostCard = false,
   onClick,
   onContextMenu,
+  onPointerEnter,
+  onFocusCapture,
   children,
   className,
   testId,
@@ -73,6 +77,8 @@ const IssueCard = forwardRef<HTMLDivElement, IssueCardProps>(function IssueCard(
       data-testid={testId}
       onClick={onClick}
       onContextMenu={onContextMenu}
+      onPointerEnter={onPointerEnter}
+      onFocusCapture={onFocusCapture}
       className={cn(
         'group relative overflow-hidden rounded-2xl border cursor-pointer issue-card-surface shadow-sm transition-all',
         sessionLostCard && 'border-warning/50',

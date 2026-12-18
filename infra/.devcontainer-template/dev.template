@@ -102,9 +102,9 @@ case "${1:-help}" in
     ;;
   down)
     if [ "${2:-}" = "--volumes" ]; then
-      docker compose -f .devcontainer/docker-compose.devcontainer.yml down -v
+      docker compose -f .devcontainer/docker-compose.devcontainer.yml --profile ui down -v
     else
-      docker compose -f .devcontainer/docker-compose.devcontainer.yml down
+      docker compose -f .devcontainer/docker-compose.devcontainer.yml --profile ui down
     fi
     ;;
   frontend|fe)

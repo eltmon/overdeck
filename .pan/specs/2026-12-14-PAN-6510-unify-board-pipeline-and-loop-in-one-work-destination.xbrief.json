@@ -1,0 +1,1061 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T00:23:59Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6510: Unify Board, Pipeline and Loop in one Work destination",
+    "updated": "2026-12-14T00:24:27.971Z"
+  },
+  "plan": {
+    "id": "pan-6510",
+    "title": "Unify Board, Pipeline and Loop in one Work destination",
+    "status": "running",
+    "uid": "a0d6f7ab-d28e-4bc8-b7af-0b55e05c763c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-14T00:23:59Z",
+    "updated": "2026-12-14T00:24:27.971Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6510",
+        "label": "PAN-6510",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6510/.pan/drafts/pan-6510.md",
+        "label": "PRD draft (.pan/drafts/pan-6510.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6505",
+        "label": "PAN-6505 parent",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "navigation",
+      "work",
+      "routing"
+    ],
+    "metadata": {
+      "sizeJustification": "One navigation unification: the shared route model, the Work frame, the three view adoptions and the nav changes must land together or the dashboard ships duplicate top-level entries and three conflicting project filters. About half of the 37 files are tests, docs and one Playwright spec; the source surface is one frontend subsystem (src/dashboard/frontend). PAN-6511, PAN-6515, PAN-6519, PAN-6521 and PAN-6522 build on the finished destination.",
+      "canonicalFilename": "2026-12-14-PAN-6510-unify-board-pipeline-and-loop-in-one-work-destination.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Board (/board), Pipeline (/pipeline), Loop (/loop) and Metrics (/metrics) are separate pages with three different project filters (a Set of tracker ids, a ?projects= list, a registered key), no text search, and tab switches that drop every URL parameter. The Left nav and More menu list them separately, so the AI software factory campaign (PAN-6505) has no single Work destination to extend.",
+      "Proposal": "Add a shared Work route model (lib/work/workRoute.ts: project, q and the drawer's issue/tab/agent in the URL), move the four views to /work/board|list|loop|analytics with redirects from the old paths, mount them under one WorkView frame (App/factory-work.tsx) with a tab list, project select, Find work search and filter indicator, make each view read the shared project and query, carry shared parameters across tab switches in App.setActiveTab, replace the Loop nav entry with one Work entry, map G keys and palette entries, link ProjectHome and the conversation menu into Work, verify routes/keyboard/widths/themes in Playwright, and document it.",
+      "NonGoals": "- No new server route, HTTP handler, setting or stored state.\n- No change to the phone app at /m or /m/pipeline.\n- No Board decision strip answers or PR review action (PAN-6511).\n- No acceptance results in Work (PAN-6515).\n- No multi-project selection in Work.\n- No new Tab id and no telemetry contract change.\n- No change to what Board, List, Loop or Metrics compute beyond the shared project and query filters.\n- No copying docs/design/factory/work.html into this branch.\n- No raise of any scripts/file-size-allowlist.txt row.\n- No committed screenshots.\n- No change to the List TopBar beyond title, breadcrumb and removing its segmented control (List keeps two header rows).\n- No project matching for issue ids without a -<number> suffix (they appear only under All projects).\n- No special handling of unknown /work/<x> paths (they fall back to Home like any unknown path)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep the Tab ids kanban, pipeline, loop and metrics as the four Work views; add no 'work' Tab.",
+        "rationale": "About twenty callers, last-tab storage, applyIssueRoute, the desktop bridge and the telemetry dashboard_tab domain read these ids; a new id would need a telemetry contract change for no user benefit."
+      },
+      {
+        "summary": "Work paths are /work/board, /work/list, /work/loop and /work/analytics; /work, /board, /pipeline, /loop and /metrics redirect with query and hash kept.",
+        "rationale": "The design names the tabs Board, List, Loop, Analytics; keeping old paths as aliases preserves bookmarks, e2e specs and the hard-coded HomeSheetHeader and AdvancedReadySection links."
+      },
+      {
+        "summary": "The shared project parameter is one registered project key; Board's multi-select, List's chips and Loop's select are replaced by one select.",
+        "rationale": "The design shows a single project select; ProjectHome and conversations carry registered keys; Loop already used that identity. A legacy ?projects= with several values maps to All projects so a redirect never hides work."
+      },
+      {
+        "summary": "Search q is a case-insensitive substring match on issue identifier and title (Needs-you items: title and issueId).",
+        "rationale": "Simplest predictable rule; no view had text search before, and issue text is third-party so it is compared, never parsed."
+      },
+      {
+        "summary": "NFR-1 'disabled' maps to Experimental features off; no new setting is added.",
+        "rationale": "Neither the campaign PRD nor the sibling PRDs name an opt-in; the only existing switch on these views is the experimental one gating Metrics."
+      },
+      {
+        "summary": "With Experimental features off, the Analytics tab is hidden and /work/analytics shows an explicit unavailable panel with Open Settings instead of bouncing Home.",
+        "rationale": "NFR-1 asks for explicit unavailable or denied results; FR-3 asks for linking the relevant settings."
+      },
+      {
+        "summary": "Work replaces Loop as the primary Left nav entry and keeps the Needs-you count; Board, Pipeline and Metrics leave the More menu.",
+        "rationale": "The design's left navigation lists Work, not Loop; AC-1 requires no duplicate top-level work entries."
+      },
+      {
+        "summary": "G B, G P and G L keep working as Work views; G W opens the last Work URL; the tab list uses arrow keys with a roving tab index.",
+        "rationale": "FR-1 maps former keyboard commands to their views; WAI-ARIA tabs use arrow keys."
+      },
+      {
+        "summary": "Switching Work views carries project, q, issue, tab and agent and pushes history; filter edits replace history; entering Work from outside restores only the last view, project and q from sessionStorage, never a remembered issue.",
+        "rationale": "FR-2 requires history and direct links to stay usable and state to restore on return without a history entry per keystroke."
+      },
+      {
+        "summary": "The ConversationPanel link is an 'Open in Work' item in the conversation menu, hidden in the phone app and popout windows; the ProjectHome link is ProjectOverview's button renamed 'Open in Work'.",
+        "rationale": "Those are the existing link surfaces of the two named components; the phone app and popouts cannot show the desktop Work page."
+      },
+      {
+        "summary": "Widths and themes are verified in a Playwright spec on the isolated-dashboard fixture; Vitest covers routing, state and focus.",
+        "rationale": "happy-dom has no layout or theme rendering; the repo's browser-check pattern is the isolated dashboard."
+      },
+      {
+        "summary": "Keep the PRD's file names App/factory-work.tsx and App/__tests__/factory-work.test.tsx; do not copy docs/design/factory/work.html into this branch.",
+        "rationale": "Sibling PRDs reference these names; the design file lives on the PAN-6505 planning commit and is read with git show."
+      },
+      {
+        "summary": "CommandPalette.tsx is edited in place with no added lines; the changelog file is changelog.d/pan-6510.md.",
+        "rationale": "The palette file is at its 1124-line allowlist cap; changelog.d/README.md requires the lowercase pan- prefix."
+      }
+    ],
+    "items": [
+      {
+        "id": "work-route-model",
+        "title": "Add the shared Work route model in lib/work/workRoute.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:23:59Z",
+        "metadata": {
+          "issueLabel": "pan-6510",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": true,
+          "difficulty": "medium",
+          "kind": "frontend",
+          "foundationFor": [
+            "work-paths",
+            "list-shared-filter",
+            "board-shared-filter",
+            "loop-shared-filter",
+            "work-view-shell",
+            "tab-carry",
+            "nav-work-entry",
+            "keys-and-palette",
+            "link-project-home",
+            "link-conversation"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/work/workRoute.ts",
+            "src/dashboard/frontend/src/lib/work/workRoute.test.ts"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/work/workRoute.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "workRoute.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/dashboard/frontend/src/lib/work/workRoute.ts exactly to the contract in the PRD (WorkView/WorkTab types, WORK_TAB_BY_VIEW, WORK_VIEW_BY_TAB, WORK_VIEW_LABELS, LEGACY_WORK_PATHS, SHARED_WORK_PARAMS = project,q,issue,tab,agent, WORK_ROUTE_EVENT, LAST_WORK_URL_KEY in sessionStorage, isWorkTab, workPath, normalizeLegacyWorkUrl, workUrlFor, workUrlForTab, lastWorkTab, rememberWorkUrl, lastWorkUrl, bouncesWhenExperimentalOff, workLink, setWorkFilter, useWorkRoute via useSyncExternalStore over pathname+search, matchesWorkQuery). Module header names PAN-6510. No useMemo/useCallback. Must not import App/routes.ts. Add src/dashboard/frontend/src/lib/work/workRoute.test.ts with the PRD's named cases."
+        },
+        "items": [
+          {
+            "id": "work-route-model.ac1",
+            "title": "Given the path /pipeline and search ?phase=ship&issue=PAN-1, normalizeLegacyWorkUrl returns /work/list?phase=ship&issue=PAN-1; given /board with ?projects=a,b it returns /work/board; given /usage it returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-route-model.ac2",
+            "title": "Given a current URL /work/board?project=a&phase=x&issue=PAN-3, workUrlForTab('pipeline') returns /work/list?project=a&issue=PAN-3; from /settings with a remembered /work/loop?q=x&issue=PAN-4 it returns /work/list?q=x (no issue); with nothing remembered it returns /work/list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-route-model.ac3",
+            "title": "bouncesWhenExperimentalOff returns false for 'metrics' and 'kanban' and true for 'agents'; matchesWorkQuery(['PAN-12','Fix the Board'],' board ') returns true and an empty query matches everything.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-route-model.ac4",
+            "title": "setWorkFilter({ query: 'x' }) calls history.replaceState exactly once, emits one WORK_ROUTE_EVENT, and setWorkFilter({ project: null }) removes the project key from the URL.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-paths",
+        "title": "Move Board, List, Loop and Analytics to /work paths and redirect the old ones",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:23:59Z",
+        "metadata": {
+          "issueLabel": "pan-6510",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/routes.ts",
+            "src/dashboard/frontend/src/App/routes.legacy-redirect.test.ts",
+            "src/dashboard/frontend/src/App/routes.loop.test.tsx",
+            "src/dashboard/frontend/src/components/knowledge/KnowledgePage.test.tsx",
+            "tests/e2e/styleguide-conformance.spec.ts"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/App/routes.legacy-redirect.test.ts src/App/routes.loop.test.tsx src/components/knowledge/KnowledgePage.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "routes.legacy-redirect.test.ts, routes.loop.test.tsx and KnowledgePage.test.tsx pass"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/dashboard/frontend/src/App/routes.ts set TAB_PATHS kanban '/work/board', pipeline '/work/list', loop '/work/loop', metrics '/work/analytics'. getTabFromPath resolves LEGACY_WORK_PATHS before the 'home' fallback. normalizeCurrentRoute keeps LEGACY_REDIRECTS and otherwise replaceStates to normalizeLegacyWorkUrl(pathname, search, hash). Update routes.legacy-redirect.test.ts ('leaves other paths alone' now uses /settings?x=1; add /board, /pipeline?issue=PAN-1148&tab=overview, /metrics, /work cases) and the path case in routes.loop.test.tsx. Update KnowledgePage.test.tsx's expected TAB_PATHS values and the Agents 'Start agent' URL expectation in tests/e2e/styleguide-conformance.spec.ts to ${baseUrl}/work/board."
+        },
+        "items": [
+          {
+            "id": "work-paths.ac1",
+            "title": "Given the URL /board?x=1, normalizeCurrentRoute rewrites it to /work/board?x=1 and getTabFromPath returns 'kanban'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-paths.ac2",
+            "title": "Given /pipeline?issue=PAN-1148&tab=overview, normalizeCurrentRoute rewrites it to /work/list?issue=PAN-1148&tab=overview, keeping the drawer parameters.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-paths.ac3",
+            "title": "TAB_PATHS.loop equals /work/loop, and both /loop and /work/loop resolve to the 'loop' tab; /work resolves to 'kanban' and rewrites to /work/board.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-paths.ac4",
+            "title": "Given the new paths, KnowledgePage.test.tsx passes expecting kanban /work/board, pipeline /work/list, loop /work/loop and metrics /work/analytics, and styleguide-conformance.spec.ts passes expecting the Agents Start agent button to land on ${baseUrl}/work/board.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-shared-filter",
+        "title": "List (PipelineView) filters by the shared project and query props",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:23:59Z",
+        "metadata": {
+          "issueLabel": "pan-6510",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "medium",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.test.tsx",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Pipeline/PipelineView.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "PipelineView.test.tsx passes"
+          ],
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx add props project?: string|null and query?: string; remove onTabChange, the List|Board|Analytics segmented control, and the projects field from PipelineFilterState/readFilterState/replaceFilterUrl plus projectOptions, toggleProject and the 'Pipeline project filter' chip row. Filter with useProjectResolver().issue(issue.identifier) === project and matchesWorkQuery([identifier,title], query). TopBar title 'List', breadcrumb 'Work'. In App/AppRoutes.tsx drop the onTabChange prop from the PipelineView call only. Update PipelineView.test.tsx per the PRD."
+        },
+        "items": [
+          {
+            "id": "list-shared-filter.ac1",
+            "title": "Given project='overdeck', PipelineView renders only issues whose resolver project key is overdeck and writes no 'projects' key to the URL.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-shared-filter.ac2",
+            "title": "Given query='board', PipelineView renders only issues whose identifier or title contains 'board' (case-insensitive).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-shared-filter.ac3",
+            "title": "PipelineView renders no element with aria-label 'Pipeline project filter' and no data-component 'pipeline-segmented-control', while phase chips still write ?phase= to the URL.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "board-shared-filter",
+        "title": "Board (KanbanBoard) filters by the shared project and query props",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:23:59Z",
+        "metadata": {
+          "issueLabel": "pan-6510",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "medium",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/KanbanBoard.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/views/KanbanFilterBar.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard.test.tsx"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/KanbanBoard.test.tsx",
+            "npm run lint:changed",
+            "wc -l src/dashboard/frontend/src/components/KanbanBoard.tsx"
+          ],
+          "expected_outputs": [
+            "KanbanBoard.test.tsx passes",
+            "KanbanBoard.tsx is 958 lines or fewer"
+          ],
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4a. In src/dashboard/frontend/src/components/KanbanBoard.tsx add props project?: string|null and query?: string; remove selectedProjects, toggleProject and the chip project list (and its registered-projects fetch if nothing else reads it). filteredIssuesBase filters by resolver key and matchesWorkQuery. Bulk-selection key uses project and query. Remove the four project props and the 'Row 2: Project filter' block from components/KanbanBoard/views/KanbanFilterBar.tsx. KanbanBoard.tsx must stay at or below 958 lines. Update KanbanBoard.test.tsx."
+        },
+        "items": [
+          {
+            "id": "board-shared-filter.ac1",
+            "title": "Given project='overdeck', KanbanBoard renders only cards whose resolver project key is overdeck.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-shared-filter.ac2",
+            "title": "Given query='board', KanbanBoard renders only cards whose identifier or title contains 'board'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-shared-filter.ac3",
+            "title": "KanbanFilterBar renders no 'Projects:' row, and `wc -l components/KanbanBoard.tsx` prints 958 or fewer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "loop-shared-filter",
+        "title": "Loop filters its three columns by the shared project and query props",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:23:59Z",
+        "metadata": {
+          "issueLabel": "pan-6510",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/loop/LoopPage.tsx",
+            "src/dashboard/frontend/src/components/loop/__tests__/LoopPage.test.tsx"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/loop/__tests__/LoopPage.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "LoopPage.test.tsx passes"
+          ],
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4b. In src/dashboard/frontend/src/components/loop/LoopPage.tsx accept project?: string|null and query?: string; remove the useState project, the projects list and the loop-project-chip select. Filter issue and PR rows on derivation.issue identifier/title and queue items on title/issueId with matchesWorkQuery; column counts use filtered rows. Update components/loop/__tests__/LoopPage.test.tsx."
+        },
+        "items": [
+          {
+            "id": "loop-shared-filter.ac1",
+            "title": "Given project='overdeck', the Issues, Queue and PRs columns show only rows of that project and their counts match the shown rows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-shared-filter.ac2",
+            "title": "Given query='board', each column shows only rows whose issue id or title (queue: title or issueId) contains 'board'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-shared-filter.ac3",
+            "title": "LoopPage renders no element with data-testid 'loop-project-chip'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-view-shell",
+        "title": "Add WorkView in App/factory-work.tsx and mount it for all four work tabs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:23:59Z",
+        "metadata": {
+          "issueLabel": "pan-6510",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": true,
+          "difficulty": "complex",
+          "kind": "frontend",
+          "foundationFor": [
+            "browser-check",
+            "docs"
+          ],
+          "parallelSafeReason": "It runs only after its five blockers land; it owns factory-work.tsx, its test and the subset list alone, and its AppRoutes and routes.loop.test.tsx edits follow the blockers that touched them by DAG order.",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/factory-work.tsx",
+            "src/dashboard/frontend/src/App/__tests__/factory-work.test.tsx",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx",
+            "src/dashboard/frontend/src/App/routes.loop.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/App/__tests__/factory-work.test.tsx src/App/routes.loop.test.tsx",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-work.test.tsx passes including 'work applies the configured behavior' and 'work preserves state on refusal or retry'",
+            "routes.loop.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Create src/dashboard/frontend/src/App/factory-work.tsx exporting WorkView/WorkViewProps per the PRD: header (h1 Work, role=tablist with roving tabindex and ArrowLeft/ArrowRight/Home/End, project select from fetchRegisteredProjects with 'Unknown project:' for an unregistered key, Find work search), filter indicator with hidden Needs-you count and Clear filters, tabpanel mounting board (MetricsSummaryRow + KanbanBoard), list (PipelineView), loop (LoopPage) or analytics (loading / work-analytics-unavailable with Open Settings / MetricsPage), each behind BootstrapGate with the existing skeletons. Analytics tab only when experimental features is true. Focus restore on drawer close. Tab-list and select key ownership per PRD D-16 (preventDefault on tab keys; stopPropagation on the project select). rememberWorkUrl on URL change. In App/AppRoutes.tsx replace the loop/pipeline/kanban/metrics blocks with one isWorkTab(activeTab) WorkView block and drop unused lazies. Add App/__tests__/factory-work.test.tsx with tests 'work applies the configured behavior' (AC-1) and 'work preserves state on refusal or retry' (AC-2); adjust App/routes.loop.test.tsx rendering cases for WorkView; add both new Vitest files to scripts/frontend-test-subset.txt in sorted order."
+        },
+        "items": [
+          {
+            "id": "work-view-shell.ac1",
+            "title": "AC-1: 'work applies the configured behavior' opens /board, /pipeline, /loop and /metrics, sets project and query, switches tabs by click and ArrowRight, goes back with history.back(), and asserts the shared project, query and ?issue= survive, the filter indicator shows the hidden Needs-you count, and closing the drawer focuses the issue's row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-view-shell.ac2",
+            "title": "AC-2: 'work preserves state on refusal or retry' shows work-analytics-unavailable on /work/analytics with Experimental features off, renders no Analytics tab, keeps project and q in the URL, calls onOpenSettings once from Open Settings, adds zero history entries when the selected tab is clicked twice, and renders Board, List and Loop normally as the control.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-view-shell.ac3",
+            "title": "When an ArrowRight keydown fires on a focused Work tab, a document listener receives it with defaultPrevented true; when a j keydown fires on the project select, no document listener receives it (PRD D-16).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-view-shell.ac4",
+            "title": "Given ?project=ghost that is not registered, the project select shows 'Unknown project: ghost' and the filter indicator says 'Project ghost is not registered.'; with no project or query no work-filter-indicator renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-view-shell.ac5",
+            "title": "AppRoutes renders WorkView for each of kanban, pipeline, loop and metrics, and scripts/frontend-test-subset.txt lists src/App/__tests__/factory-work.test.tsx and src/lib/work/workRoute.test.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tab-carry",
+        "title": "setActiveTab carries shared Work parameters and keeps Analytics out of the experimental bounce",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:23:59Z",
+        "metadata": {
+          "issueLabel": "pan-6510",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/App.tsx"
+          ],
+          "verify_commands": [
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "lint:changed reports no errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "acJustification": "App.tsx has no unit harness; the behaviors are proven by workUrlForTab tests (work-route-model) and end to end in browser-check."
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In src/dashboard/frontend/src/App.tsx setActiveTab: use bouncesWhenExperimentalOff(tab) instead of isExperimentalTab(tab); for a work tab push workUrlForTab(nextTab) (compare against pathname+search) instead of TAB_PATHS[nextTab]. In the experimental effect use bouncesWhenExperimentalOff(activeTab). No other App.tsx change."
+        },
+        "items": [
+          {
+            "id": "tab-carry.ac1",
+            "title": "setActiveTab('kanban') from /work/list?project=a&q=x&issue=PAN-1 pushes /work/board?project=a&q=x&issue=PAN-1 (verified end to end in browser-check).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-carry.ac2",
+            "title": "With Experimental features off, setActiveTab('metrics') keeps the metrics tab and pushes /work/analytics instead of bouncing to home, while setActiveTab('agents') still bounces to home.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "nav-work-entry",
+        "title": "Replace the Loop nav entry with one Work entry and drop Board, Pipeline and Metrics from More",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:23:59Z",
+        "metadata": {
+          "issueLabel": "pan-6510",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/LeftNav.tsx",
+            "src/dashboard/frontend/src/components/frame/navGroups.ts",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftNav.test.tsx",
+            "src/dashboard/frontend/tests/pan-5293-left-column.spec.ts"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/frame/__tests__/LeftNav.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "LeftNav.test.tsx passes"
+          ],
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. In src/dashboard/frontend/src/components/frame/LeftNav.tsx turn sidebar-loop into sidebar-work (label Work, icon LayoutGrid, active for any work tab, onClick onTabChange(lastWorkTab()), count testid sidebar-work-count); update its header comment. In components/frame/navGroups.ts remove kanban and pipeline (Operations) and metrics (Observability) and unused icon imports. Update components/frame/__tests__/LeftNav.test.tsx and the More step of src/dashboard/frontend/tests/pan-5293-left-column.spec.ts."
+        },
+        "items": [
+          {
+            "id": "nav-work-entry.ac1",
+            "title": "LeftNav renders exactly one sidebar-work entry showing the Needs-you count, active when activeTab is kanban, pipeline, loop or metrics.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "nav-work-entry.ac2",
+            "title": "With More open and Experimental features on, no element with testid sidebar-kanban, sidebar-pipeline, sidebar-loop or sidebar-metrics renders (no duplicate top-level work entries).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "nav-work-entry.ac3",
+            "title": "Clicking sidebar-work calls onTabChange with 'kanban' when no Work URL is remembered and with 'loop' after rememberWorkUrl('/work/loop').",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "keys-and-palette",
+        "title": "Map G keys and palette entries to Work views and add G W",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:23:59Z",
+        "metadata": {
+          "issueLabel": "pan-6510",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/hooks/useAppShortcuts.ts",
+            "src/dashboard/frontend/src/App/hooks/__tests__/useAppShortcuts.test.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.test.tsx"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/App/hooks/__tests__/useAppShortcuts.test.tsx src/components/CommandPalette.test.tsx",
+            "npm run lint:changed",
+            "wc -l src/dashboard/frontend/src/components/CommandPalette.tsx"
+          ],
+          "expected_outputs": [
+            "useAppShortcuts.test.tsx passes",
+            "CommandPalette.tsx is 1124 lines or fewer"
+          ],
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. In src/dashboard/frontend/src/App/hooks/useAppShortcuts.ts relabel LENSES to 'Go to Work: Loop', 'Go to Work: List', 'Go to Work: Board' and add app.lens-work (G W, not-editing, disabled while the palette is open) running setActiveTab(lastWorkTab()). In components/CommandPalette.tsx relabel open-loop to 'Open Work: Loop' and open-kanban to 'Open Work: Board' and add 'work' to their keyword arrays without adding lines (file is at its 1124 cap). Extend App/hooks/__tests__/useAppShortcuts.test.tsx and update the 'Open Loop' expectation in components/CommandPalette.test.tsx to 'Open Work: Loop'."
+        },
+        "items": [
+          {
+            "id": "keys-and-palette.ac1",
+            "title": "Pressing G then W calls setActiveTab('kanban') with no remembered Work URL and setActiveTab('loop') after rememberWorkUrl('/work/loop').",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keys-and-palette.ac2",
+            "title": "When G then B, P or L is pressed, setActiveTab receives kanban, pipeline or loop, and the shortcuts sheet shows the labels 'Go to Work: Board', 'Go to Work: List' and 'Go to Work: Loop'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keys-and-palette.ac3",
+            "title": "The palette offers 'Open Work: Loop' and 'Open Work: Board', and `wc -l components/CommandPalette.tsx` prints 1124 or fewer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "link-project-home",
+        "title": "ProjectHome's Pipeline panel opens Work with the project preserved",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:23:59Z",
+        "metadata": {
+          "issueLabel": "pan-6510",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.test.tsx"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/CommandDeck/__tests__/ProjectOverview.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ProjectOverview.test.tsx passes"
+          ],
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9a. In src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx replace openBoard() with openInWork(projectKey) pushing workLink('board', { project: projectKey }) and dispatching popstate; button text 'Open in Work'. Add a case to components/CommandDeck/__tests__/ProjectOverview.test.tsx."
+        },
+        "items": [
+          {
+            "id": "link-project-home.ac1",
+            "title": "Clicking 'Open in Work' on project overdeck pushes /work/board?project=overdeck and dispatches exactly one popstate event.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-project-home.ac2",
+            "title": "ProjectOverview renders no button with the text 'Open the board'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "link-conversation",
+        "title": "Conversation menu offers Open in Work with project and issue preserved",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:23:59Z",
+        "metadata": {
+          "issueLabel": "pan-6510",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ConversationHeaderMenu.openInWork.test.tsx passes"
+          ],
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9b. In src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx add MenuItemButton data-testid conversation-menu-open-in-work ('Open in Work'), with project = conversation.projectKey ?? useProjectResolver().conversation(conversation.name), shown when not native, not under /popout/, and the conversation has issueId or project; click closes the menu, pushes workLink('board', { project, issue }) and dispatches popstate. Add components/chat/header/__tests__/ConversationHeaderMenu.openInWork.test.tsx."
+        },
+        "items": [
+          {
+            "id": "link-conversation.ac1",
+            "title": "Given a conversation with issueId PAN-7 and projectKey overdeck, clicking conversation-menu-open-in-work pushes /work/board?project=overdeck&issue=PAN-7 and closes the menu.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-conversation.ac2",
+            "title": "Given native=true, or a conversation with neither issueId nor projectKey, the menu renders no conversation-menu-open-in-work item.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-check",
+        "title": "Playwright check of Work routes, keyboard, widths and themes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:23:59Z",
+        "metadata": {
+          "issueLabel": "pan-6510",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "complex",
+          "kind": "test",
+          "parallelSafeReason": "It adds a new spec file and one package.json script entry that no other item touches; it runs after the items it exercises.",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6510-work.spec.ts",
+            "src/dashboard/frontend/package.json"
+          ],
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6510-work.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-6510-work.spec.ts passes all four tests"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Add src/dashboard/frontend/tests/pan-6510-work.spec.ts on the startIsolatedDashboard fixture (own temp OVERDECK_HOME and browser context, never :3011), seeding issues via localStorage['pan-snapshot-cache-v1'] with addInitScript and setting localStorage['overdeck.ui.theme'] for light/dark. Four tests, at most three page loads each: legacy redirects; keyboard tabs + search + project + G B + goBack; 390x844 and 1440x900 in light and dark with no horizontal overflow; empty Board and denied Analytics. Add the spec to test:playwright in src/dashboard/frontend/package.json. Run after npm run build. Commit no screenshots."
+        },
+        "items": [
+          {
+            "id": "browser-check.ac1",
+            "title": "Opening /board, /pipeline?phase=ship and /loop redirects to /work/board, /work/list?phase=ship and /work/loop and renders the matching work-tab-* element with aria-selected=true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac2",
+            "title": "ArrowRight on the selected tab activates List; after setting a project and typing in Find work, G then B lands on /work/board keeping project and q, and page.goBack() returns to /work/list with both.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac3",
+            "title": "At 390x844 and 1440x900, in light and dark, /work/board shows work-header and work-tabs and document.documentElement.scrollWidth is at most the viewport width.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac4",
+            "title": "With no seeded issues Board renders its empty columns, and with Experimental features off /work/analytics renders work-analytics-unavailable.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the Work destination, its keys and its routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:23:59Z",
+        "metadata": {
+          "issueLabel": "pan-6510",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "difficulty": "simple",
+          "kind": "docs",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "features/keyboard-shortcuts.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6510.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check",
+            "grep -c 'work/board?project=overdeck&q=board' features/dashboard-views.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "git diff --check prints nothing",
+            "the worked-example URL is found in dashboard-views.mdx"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. Update features/dashboard-views.mdx (one Work row replacing Loop/Board/Pipeline/Metrics rows; new '## Work' section with tabs, project select, Find work, filter indicator, shared URL, legacy redirects, worked example /work/board?project=overdeck&q=board then G P to /work/list?project=overdeck&q=board, Analytics experimental-off behavior, limitations, recovery; Board/Pipeline/Loop sections retitled as Work tabs; remove the Pipeline List/Board/Analytics switch paragraph). Update features/keyboard-shortcuts.mdx (Go to Work rows, G W, J/K 'Work Board and List', 'Open Work: Board', tab-list arrow keys). Add '## Work destination routes (PAN-6510)' to docs/DASHBOARD-ARCHITECTURE.md. Add changelog.d/pan-6510.md with one '#### New' bullet linking #6510."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "AC-3: features/dashboard-views.mdx contains a '## Work' section with the worked example URL /work/board?project=overdeck&q=board, its views table has a Work row with path /work/board and no Board, Pipeline, Loop or Metrics rows, and links resolve under npm run lint:docs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/keyboard-shortcuts.mdx lists 'Go to Work' with keys G then W and the relabelled Go to Work: Board, List and Loop rows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains '## Work destination routes (PAN-6510)' naming lib/work/workRoute.ts and the shared parameters project, q, issue, tab and agent; changelog.d/pan-6510.md exists with a '#### New' heading; git diff --check prints nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "work-route-model",
+        "to": "work-paths",
+        "type": "blocks"
+      },
+      {
+        "from": "work-route-model",
+        "to": "list-shared-filter",
+        "type": "blocks"
+      },
+      {
+        "from": "work-route-model",
+        "to": "board-shared-filter",
+        "type": "blocks"
+      },
+      {
+        "from": "work-route-model",
+        "to": "loop-shared-filter",
+        "type": "blocks"
+      },
+      {
+        "from": "work-route-model",
+        "to": "tab-carry",
+        "type": "blocks"
+      },
+      {
+        "from": "work-route-model",
+        "to": "nav-work-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "work-route-model",
+        "to": "keys-and-palette",
+        "type": "blocks"
+      },
+      {
+        "from": "work-route-model",
+        "to": "link-project-home",
+        "type": "blocks"
+      },
+      {
+        "from": "work-route-model",
+        "to": "link-conversation",
+        "type": "blocks"
+      },
+      {
+        "from": "work-paths",
+        "to": "work-view-shell",
+        "type": "blocks"
+      },
+      {
+        "from": "list-shared-filter",
+        "to": "work-view-shell",
+        "type": "blocks"
+      },
+      {
+        "from": "board-shared-filter",
+        "to": "work-view-shell",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-shared-filter",
+        "to": "work-view-shell",
+        "type": "blocks"
+      },
+      {
+        "from": "work-route-model",
+        "to": "work-view-shell",
+        "type": "blocks"
+      },
+      {
+        "from": "work-paths",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "work-view-shell",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "tab-carry",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "nav-work-entry",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "keys-and-palette",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "work-view-shell",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "nav-work-entry",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "keys-and-palette",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -6,6 +6,7 @@ import { Agent, type BackendPane, type DerivedIssueStateName, type StartAgentRes
 import { isCodexBlockedResponse, setPendingCodexSpawn } from '../lib/pending-codex-spawn';
 import { recoveryFromBody, useResumeRecovery } from '../lib/resumeRecovery';
 import { AgentPillPopoverRow, describeAgentStop, relativeTime } from './AgentPillPopoverRow';
+import { useSharedTick } from '../lib/useSharedTick';
 
 interface RestartResult {
   issueId: string;
@@ -42,6 +43,8 @@ function StoppedAgentsList({
 }) {
   const succeededCount = results?.filter((r) => r.success).length ?? 0;
   const failedCount = results?.filter((r) => !r.success).length ?? 0;
+  // PAN-6445: the stop times advance on the shared 5 s tick.
+  const now = useSharedTick().getTime();
   return (
     <>
       <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-warning-foreground">
@@ -58,7 +61,7 @@ function StoppedAgentsList({
               key={agent.id}
               agent={agent}
               title={agent.issueId ? issueTitleById.get(agent.issueId.toUpperCase()) : undefined}
-              contextLine={`${describeAgentStop(agent)} · ${relativeTime(activityAt, Date.now())}`}
+              contextLine={`${describeAgentStop(agent)} · ${relativeTime(activityAt, now)}`}
               onNavigate={onNavigate}
             />
           );
@@ -90,6 +93,8 @@ function StoppedAgentsList({
  * owns the api-error toast; the section never fires it.
  */
 export function StoppedAgentsBanner({ variant = 'banner' }: { variant?: 'banner' | 'pill' | 'section' } = {}) {
+  // PAN-6445: the banner's "Nm ago" advances on the shared 5 s tick.
+  const tick = useSharedTick();
   const agents = useDashboardStore(selectAgents) as unknown as Agent[];
   const issues = useDashboardStore(selectIssues) as Array<Record<string, unknown>>;
   const panesById = useDashboardStore((s) => s.backendPanesById);
@@ -320,7 +325,7 @@ export function StoppedAgentsBanner({ variant = 'banner' }: { variant?: 'banner'
         {stoppedAgents.some((a) => a.lastActivity) && (
           <span className="ml-1">
             ({Math.max(...stoppedAgents.map((a) =>
-              a.lastActivity ? Date.now() - new Date(a.lastActivity).getTime() : 0
+              a.lastActivity ? tick.getTime() - new Date(a.lastActivity).getTime() : 0
             )) / 60000 | 0}m ago)
           </span>
         )}

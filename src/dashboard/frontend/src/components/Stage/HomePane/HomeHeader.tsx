@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
-import { Pencil, Settings } from 'lucide-react'
+import { Pencil, Settings, Users } from 'lucide-react'
 import { Modal } from '../../shared/Modal'
 import { ProjectSettingsSection } from '../../CommandDeck/ProjectSettingsDisclosure'
+import { useProjectTeamDialog } from '../../project/team/projectTeamDialog'
 import type { ProjectRenameControls } from './useProjectRename'
 import styles from './home.module.css'
 
@@ -66,6 +67,15 @@ export function HomeHeader({ title, subtitle, rename, projectKey, meta }: HomeHe
         {projectKey && (
           <button type="button" className={styles.settingsButton} onClick={() => setSettingsOpen(true)}>
             <Settings size={14} /> Settings
+          </button>
+        )}
+        {projectKey && (
+          <button
+            type="button"
+            className={styles.settingsButton}
+            onClick={() => useProjectTeamDialog.getState().show({ projectKey, projectName: title, issueId: null })}
+          >
+            <Users size={14} /> Team
           </button>
         )}
       </div>

@@ -101,12 +101,20 @@ function startWorker(): void {
     });
 }
 
-export function reconcileMergedDockerCleanupQueue(eligibleIssueIds: string[]): string[] {
-  const eligible = new Set(
-    eligibleIssueIds.map((issueId) => issueId.trim().toUpperCase()).filter(Boolean),
-  );
+/**
+ * Keep the queue to the merged issues. PAN-6442: `preserveIssueIds` (issues
+ * whose forge read failed this pass) also keep a queued entry, because a failed
+ * read is not evidence the issue is unmerged.
+ */
+export function reconcileMergedDockerCleanupQueue(
+  eligibleIssueIds: string[],
+  preserveIssueIds: readonly string[] = [],
+): string[] {
+  const normalize = (ids: readonly string[]) => ids.map((issueId) => issueId.trim().toUpperCase()).filter(Boolean);
+  const eligible = new Set(normalize(eligibleIssueIds));
+  const preserved = new Set(normalize(preserveIssueIds));
   for (const [issueId, entry] of queue) {
-    if (!entry.running && !eligible.has(issueId)) queue.delete(issueId);
+    if (!entry.running && !eligible.has(issueId) && !preserved.has(issueId)) queue.delete(issueId);
   }
   return [...eligible].flatMap((issueId) => {
     const action = enqueueMergedDockerCleanup(issueId);

@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { getBookAsync } from '../../../../src/lib/orders/resolver.js';
-import { addItems, assertRestorable, createBook, moveItem, setItemRequirements, setStatus } from '../../../../src/lib/orders/writer.js';
+import { parseOrderBookJson } from '../../../../src/lib/orders/types.js';
+import { addItems, assertRestorable, createBook, moveItem, setItemRequirements, setSettings, setStatus } from '../../../../src/lib/orders/writer.js';
 
 const roots: string[] = [];
 const at = '2026-07-17T12:00:00.000Z';
@@ -73,6 +74,30 @@ describe('orders writer', () => {
       { issue: 'PAN-1', lane: 'A', order: 1, reVerify: true },
       { issue: 'PAN-2', lane: 'B', order: 1 },
     ]);
+  });
+
+  it('keeps a budget through a write and a parseOrderBookJson round trip (PAN-6517)', async () => {
+    const root = panFixture();
+    await createBook(root, { id: '2026-07-17-budget', name: 'Budget', createdAt: at });
+    await setSettings(root, '2026-07-17-budget', { budget: { max_usd: 150 } }, at);
+    const raw: unknown = JSON.parse(readFileSync(join(root, 'orders', '2026-07-17-budget.json'), 'utf8'));
+    const parsed = parseOrderBookJson(raw);
+    expect(parsed.ok && parsed.book.settings.budget).toEqual({ max_usd: 150 });
+    await setSettings(root, '2026-07-17-budget', { laneAConcurrency: 2 }, at);
+    expect((await getBookAsync(root, '2026-07-17-budget'))?.settings.budget).toEqual({ max_usd: 150 });
+  });
+
+  it('refuses an invalid budget and removes an undefined or empty one (PAN-6517)', async () => {
+    const root = panFixture();
+    await createBook(root, { id: '2026-07-17-budget', name: 'Budget', createdAt: at });
+    await expect(setSettings(root, '2026-07-17-budget', { budget: { max_usd: 0 } }, at)).rejects.toThrow('Invalid order book budget: max_usd');
+    await expect(setSettings(root, '2026-07-17-budget', { budget: { max_cost: 5 } as never }, at)).rejects.toThrow('Invalid order book budget: max_cost');
+    await setSettings(root, '2026-07-17-budget', { budget: { max_retries: 2 } }, at);
+    const cleared = await setSettings(root, '2026-07-17-budget', { budget: undefined }, at);
+    expect('budget' in cleared.settings).toBe(false);
+    const empty = await setSettings(root, '2026-07-17-budget', { budget: {} }, at);
+    expect('budget' in empty.settings).toBe(false);
+    expect(readFileSync(join(root, 'orders', '2026-07-17-budget.json'), 'utf8')).not.toContain('"budget"');
   });
 
   it('lets only one of two concurrent same-id creates through', async () => {

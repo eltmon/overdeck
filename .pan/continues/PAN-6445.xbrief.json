@@ -1,0 +1,312 @@
+{
+  "version": "1",
+  "issueId": "PAN-6445",
+  "created": "2026-12-12T15:01:33.707Z",
+  "updated": "2026-12-12T15:55:49.452Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-12T15:55Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-12T15:55:49.451Z"
+    }
+  ],
+  "items": {
+    "app-route-split": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:01:33.707Z",
+      "doneAt": "2026-12-12T15:04:03.576Z"
+    },
+    "app-route-split.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:04:03.576Z"
+    },
+    "app-route-split.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:04:03.576Z"
+    },
+    "app-route-split.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:04:03.576Z"
+    },
+    "app-route-split.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:04:03.576Z"
+    },
+    "app-health-hosts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:04:15.955Z",
+      "doneAt": "2026-12-12T15:10:51.412Z"
+    },
+    "app-health-hosts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:10:51.412Z"
+    },
+    "app-health-hosts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:10:51.412Z"
+    },
+    "app-health-hosts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:10:51.412Z"
+    },
+    "app-health-hosts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:10:51.412Z"
+    },
+    "app-health-hosts.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:10:51.412Z"
+    },
+    "relative-time-labels-clock": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:10:59.618Z",
+      "doneAt": "2026-12-12T15:14:51.788Z"
+    },
+    "relative-time-labels-clock.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:14:51.788Z"
+    },
+    "relative-time-labels-clock.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:14:51.788Z"
+    },
+    "relative-time-labels-clock.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:14:51.788Z"
+    },
+    "relative-time-labels-clock.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:14:51.788Z"
+    },
+    "relative-time-labels-clock.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:14:51.788Z"
+    },
+    "timeline-row-identity": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:14:53.162Z",
+      "doneAt": "2026-12-12T15:15:22.486Z"
+    },
+    "timeline-row-identity.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:15:22.486Z"
+    },
+    "timeline-row-identity.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:15:22.486Z"
+    },
+    "timeline-row-identity.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:15:22.486Z"
+    },
+    "timeline-scoped-streaming": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:15:23.915Z",
+      "doneAt": "2026-12-12T15:21:55.275Z"
+    },
+    "timeline-scoped-streaming.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:21:55.275Z"
+    },
+    "timeline-scoped-streaming.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:21:55.275Z"
+    },
+    "timeline-scoped-streaming.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:21:55.275Z"
+    },
+    "timeline-scoped-streaming.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:21:55.275Z"
+    },
+    "chat-markdown-highlight-cache": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:21:56.164Z",
+      "doneAt": "2026-12-12T15:24:19.633Z"
+    },
+    "chat-markdown-highlight-cache.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:24:19.633Z"
+    },
+    "chat-markdown-highlight-cache.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:24:19.633Z"
+    },
+    "chat-markdown-highlight-cache.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:24:19.633Z"
+    },
+    "chat-markdown-highlight-cache.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:24:19.633Z"
+    },
+    "chat-markdown-compiler-skip": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:24:20.699Z",
+      "doneAt": "2026-12-12T15:26:37.543Z"
+    },
+    "chat-markdown-compiler-skip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:26:37.543Z"
+    },
+    "chat-markdown-compiler-skip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:26:37.543Z"
+    },
+    "chat-markdown-compiler-skip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:26:37.543Z"
+    },
+    "transcript-pr-name-context": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:26:43.011Z",
+      "doneAt": "2026-12-12T15:28:59.279Z"
+    },
+    "transcript-pr-name-context.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:28:59.279Z"
+    },
+    "transcript-pr-name-context.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:28:59.279Z"
+    },
+    "transcript-pr-name-context.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:28:59.279Z"
+    },
+    "stage-deck-actions-context": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:29:00.346Z",
+      "doneAt": "2026-12-12T15:32:07.505Z"
+    },
+    "stage-deck-actions-context.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:32:07.505Z"
+    },
+    "stage-deck-actions-context.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:32:07.505Z"
+    },
+    "stage-deck-actions-context.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:32:07.505Z"
+    },
+    "stage-deck-actions-context.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:32:07.505Z"
+    },
+    "dialog-provider-render-guard": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:32:08.318Z",
+      "doneAt": "2026-12-12T15:32:32.875Z"
+    },
+    "dialog-provider-render-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:32:32.875Z"
+    },
+    "dialog-provider-render-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:32:32.875Z"
+    },
+    "xterminal-streaming-decoder": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:32:33.703Z",
+      "doneAt": "2026-12-12T15:34:52.049Z"
+    },
+    "xterminal-streaming-decoder.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:34:52.049Z"
+    },
+    "xterminal-streaming-decoder.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:34:52.049Z"
+    },
+    "patch-files-per-file-items": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:34:57.956Z",
+      "doneAt": "2026-12-12T15:38:16.111Z"
+    },
+    "patch-files-per-file-items.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:38:16.111Z"
+    },
+    "patch-files-per-file-items.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:38:16.111Z"
+    },
+    "patch-files-per-file-items.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:38:16.111Z"
+    },
+    "xterminal-status-and-autocopy-refs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:38:16.936Z",
+      "doneAt": "2026-12-12T15:38:41.443Z"
+    },
+    "xterminal-status-and-autocopy-refs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:38:41.443Z"
+    },
+    "xterminal-status-and-autocopy-refs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:38:41.443Z"
+    },
+    "xterminal-status-and-autocopy-refs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:38:41.443Z"
+    },
+    "ratchets-docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6445",
+      "claimedAt": "2026-12-12T15:38:42.258Z",
+      "doneAt": "2026-12-12T15:43:38.276Z"
+    },
+    "ratchets-docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:43:38.276Z"
+    },
+    "ratchets-docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:43:38.276Z"
+    },
+    "ratchets-docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:43:38.276Z"
+    },
+    "ratchets-docs-changelog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:43:38.276Z"
+    },
+    "ratchets-docs-changelog.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-12T15:43:38.276Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-12T15:55:49Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6445 (PR #6472)\n\nCodeRabbit posted 2 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4899301551 · src/dashboard/frontend/src/components/chat/MessagesTimeline.logic.ts:200 [Minor]: Do not treat an unsent scheduled message as a new turn.\n  https://github.com/eltmon/overdeck/pull/6472#discussion_r4899301551\n- Thread 4899301559 · src/dashboard/frontend/src/components/XTerminal.tsx:506 [Minor]: Check auto-copy again when the delayed copy runs.\n  https://github.com/eltmon/overdeck/pull/6472#discussion_r4899301559\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6472/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6445 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6472 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

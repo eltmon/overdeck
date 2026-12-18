@@ -1062,6 +1062,32 @@ on that head (the failed job was re-run green), the row passes and says the re-r
 the failure. When that run had skipped local gates (`notRun`), the green re-run makes the
 artifact no verdict instead, settled like a `skipped` one.
 
+Close-out's DoD row 6 (main-verify) resolves its required check-run list in precedence order:
+GitHub branch protection on `main`, then the project's `main_verify_required_checks` in
+`~/.overdeck/projects.yaml`, then — only for the GitHub repo `eltmon/overdeck` — the built-in
+list `test`, `lint`, `build (22)`, `reject-planning-paths`
+([`src/lib/lifecycle/dod-main-verify-checks.ts`](../src/lib/lifecycle/dod-main-verify-checks.ts)).
+Any other project with no list and no branch protection resolves to an empty list, which puts
+the row in all-checks mode: the merge commit passes when at least one check run concluded
+success, none failed, and none is still running (skipped and neutral runs are ignored either
+way). The later-green fallback
+([`src/lib/lifecycle/dod-later-green.ts`](../src/lib/lifecycle/dod-later-green.ts)) works the
+same way in both modes — it reads the 50 newest commits on `main`'s history that descend from
+the merge (`git rev-list --ancestry-path <merge>..origin/main`), so a merge commit at `main`'s
+tip (for example from `git pull --no-rebase`) does not hide a green commit on its second
+parent, and a first-parent commit that predates the merge is never counted. It probes at most
+5 of those commits that carry a CI run, accepting one only when that commit carries at least
+one check run and, in all-checks mode, carries every check that ran on the merge commit. A
+candidate on `main`'s first-parent line counts as before, while one reached only through a
+second parent counts only when GitHub Actions ran a `push` build of it on `main` (a PR or
+`uat/**` run never tested `main`). A merge commit with zero check runs of its own (for example one
+pushed together with a later commit, so GitHub ran CI only on the tip) passes through that
+later commit once it carries any check run and is green. A project whose main CI is
+path-filtered, with a small workflow running on every commit, should set
+`main_verify_required_checks` explicitly rather than rely on all-checks mode. Every row-6 miss
+built from check evidence, in either mode, names `main_verify_required_checks` as the setting
+to adjust.
+
 Close-out's DoD row 8 (deploy) probes the dashboard's `/api/health` up to 3 times, with a
 5 s timeout per attempt and a 2 s pause between attempts, because the dashboard event loop
 can stall for several seconds right after a close-out. The row reports `dashboard not
@@ -1221,6 +1247,13 @@ owning project's Command Deck row shows a deploy chip next to the CI chip
 once it waits on the restart gate, `Deploy: restarting` after approval, and
 `Deploy ✗` for 15 minutes after a failure. The chip's tooltip carries the
 error, the reload's log path and its last lines.
+
+A release hold (PAN-6518) renders as a failed deploy too: the chip shows
+`Deploy ✗` with the trigger `release verification · <environment>` and the
+hold summary as its error until the operator clears the hold with
+`pan rollout clear-hold <projectKey> --reason "…"`. A `pan reload` of the same
+project takes the chip while it runs. See
+[Deployed revision verification](PIPELINE-GATES.md#deployed-revision-verification-pan-6518).
 
 `pan reload` builds `origin/main` HEAD whatever its CI state. When HEAD is a
 bookkeeping commit it has no CI run (PAN-4618); it holds the same code as the

@@ -83,7 +83,7 @@ describe('external-app links against real Chromium (PAN-6038, CP-C)', () => {
         return yield* ServerBrowser;
       }).pipe(Effect.provide(Layer.effect(ServerBrowser, make(deps())).pipe(Layer.provide(tabManagerLayer)))),
     );
-    const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6038' }, url: `${base}/`, force: true }));
+    const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6038' }, url: `${base}/` }));
     const status = async () => (await Effect.runPromise(host.getTab(tab.tabId))).navStatus;
     await vi.waitFor(async () => expect(await status()).toMatchObject({ _tag: 'Success', title: 'Apps' }), { timeout: 20_000, interval: 100 });
 

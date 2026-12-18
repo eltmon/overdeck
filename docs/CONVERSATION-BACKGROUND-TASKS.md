@@ -97,6 +97,12 @@ newest 50 tasks, and clears them on a `messages` event with `reset: true` or a w
 naming a different transcript — a fork's history copies the parent's Bash `toolUseId`s, so
 keeping the parent's tasks would show the parent's output on the fork's cards.
 
+Streams for one transcript share one poller and one output-tail cache (PAN-6440), keyed by the
+transcript path: the transcript is scanned and each task's output built once per tick for all of
+them. Each stream keeps its own last-emitted state, so the rules above hold per stream. The first
+stream's options create the poller; a later stream's options are ignored. A stream that joins
+receives every tracked task on the next run, and `forceReplay()` resends to its own stream only.
+
 ## Frontend join
 
 A task's `toolUseId` equals the Bash work-log entry's `id` — the same join subagents use.

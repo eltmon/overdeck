@@ -9,8 +9,9 @@
  * rendered by the frontend SetupChecklistBanner.
  *
  * Detection resolves an absolute executable path before running its version
- * probe. Install hints are copyable commands, not actions — installing system
- * packages needs sudo/user consent, so Overdeck never runs them itself.
+ * probe. Install hints are copyable commands, not actions. The installs Overdeck
+ * runs itself, for tools that need no elevated rights, are in
+ * `setup-installer.ts` (PAN-6557).
  */
 
 import { execFile } from 'node:child_process';

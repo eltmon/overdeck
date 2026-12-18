@@ -43,7 +43,7 @@ const report = (seq: number): WorkerReport => ({
 let lanes: Map<string, RemoteLane>;
 let mirrored: Map<string, WorkerReport>;
 
-interface Owner { online: boolean; reports: WorkerReport[]; fail: boolean; gone: boolean; calls: string[]; callTimes: number[] }
+interface Owner { online: boolean; reports: WorkerReport[]; fail: boolean; gone: boolean; calls: string[]; callTimes: number[]; activity?: string }
 
 function harness(owner: Owner) {
   const deps: RemoteLaneFollowerDeps = {
@@ -67,7 +67,7 @@ function harness(owner: Owner) {
       return {
         status: 200,
         json: {
-          activity: 'working', lastActivityAt: '2026-11-01T12:00:05.000Z', archived: false,
+          activity: owner.activity ?? 'working', lastActivityAt: '2026-11-01T12:00:05.000Z', archived: false,
           git: { branch: null, head: 'abc1234', ahead: 0, dirty: false }, costUsd: 0.25, cwd: '/workspace/lanes/x', spawnError: null,
           reports: owner.reports.filter((entry) => entry.seq > after), lastAssistantMessage: null,
         },
@@ -76,6 +76,7 @@ function harness(owner: Owner) {
     now: () => new Date(),
     random: () => 0.5,
     log: () => undefined,
+    invalidateViews: vi.fn(),
   };
   return { follower: new RemoteLaneFollower(deps), deps };
 }
@@ -112,6 +113,40 @@ describe('RemoteLaneFollower (PAN-4638 WI-7)', () => {
     await vi.advanceTimersByTimeAsync(FOLLOW_POLL_MS);
     expect(own.calls.at(-1)).toBe(`/api/machines/work/lanes/${NAME}/status?after=2`);
     follower.stop();
+  });
+
+  it('invalidates lane views once when a poll mirrors a new report (PAN-6481 ac1)', async () => {
+    const own = owner({ reports: [report(1)] });
+    const { follower, deps } = harness(own);
+    follower.track(NAME);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mirrorOf()).toMatchObject({ lastSeq: 1 });
+    expect(deps.invalidateViews).toHaveBeenCalledTimes(1);
+    follower.stop();
+  });
+
+  it('does not invalidate lane views for a poll with no new report, even when the activity changes (PAN-6481 ac2)', async () => {
+    const own = owner();
+    const { follower, deps } = harness(own);
+    follower.track(NAME);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mirrorOf()).toMatchObject({ activity: 'working', lastSeq: 0 });
+
+    own.activity = 'idle';
+    await vi.advanceTimersByTimeAsync(FOLLOW_POLL_MS);
+    expect(own.calls).toHaveLength(2);
+    expect(mirrorOf()).toMatchObject({ activity: 'idle', lastSeq: 0 });
+    expect(deps.invalidateViews).not.toHaveBeenCalled();
+    follower.stop();
+  });
+
+  it('invalidates lane views once when the owner answers 404 unknown-lane (PAN-6481 ac3)', async () => {
+    const own = owner({ gone: true });
+    const { follower, deps } = harness(own);
+    follower.track(NAME);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mirrorOf()).toMatchObject({ state: 'gone' });
+    expect(deps.invalidateViews).toHaveBeenCalledTimes(1);
   });
 
   it('ac2: 404 unknown-lane marks the lane gone and stops polling', async () => {

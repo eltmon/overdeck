@@ -57,6 +57,53 @@ describe('remarkHeadingSlugs', () => {
     expect(slugOf(codeHeading)).toBe('run-pan-done');
     expect(paragraph.data).toBeUndefined();
   });
+
+  function idOf(node: TestNode): unknown {
+    return node.data?.hProperties?.['data-heading-id'];
+  }
+
+  it('takes an explicit {#id}, strips it from the text, and sets data-heading-id', () => {
+    const headingNode = heading(text('Two layers {#two-layers}'));
+    const tree: TestNode = { type: 'root', children: [headingNode] };
+    remarkHeadingSlugs()(tree);
+    expect(slugOf(headingNode)).toBe('two-layers');
+    expect(idOf(headingNode)).toBe('two-layers');
+    expect(headingNode.children?.[0]?.value).toBe('Two layers');
+  });
+
+  it('removes the text node when stripping {#id} leaves it empty', () => {
+    const headingNode = heading({ type: 'inlineCode', value: 'pan done' }, text(' {#foo}'));
+    const tree: TestNode = { type: 'root', children: [headingNode] };
+    remarkHeadingSlugs()(tree);
+    expect(slugOf(headingNode)).toBe('foo');
+    expect(headingNode.children).toHaveLength(1);
+  });
+
+  it('an explicit id wins over an equal earlier auto slug', () => {
+    const setup = heading(text('Setup'));
+    const install = heading(text('Install {#setup}'));
+    const tree: TestNode = { type: 'root', children: [setup, install] };
+    remarkHeadingSlugs()(tree);
+    expect(slugOf(setup)).toBe('setup-1');
+    expect(slugOf(install)).toBe('setup');
+    expect(idOf(install)).toBe('setup');
+    expect(idOf(setup)).toBeUndefined();
+  });
+
+  it('a heading with no {#id} gets no data-heading-id', () => {
+    const headingNode = heading(text('Plain'));
+    const tree: TestNode = { type: 'root', children: [headingNode] };
+    remarkHeadingSlugs()(tree);
+    expect(idOf(headingNode)).toBeUndefined();
+  });
+
+  it('{#x} inside inline code is not taken as an explicit id', () => {
+    const headingNode = heading({ type: 'inlineCode', value: '{#x}' });
+    const tree: TestNode = { type: 'root', children: [headingNode] };
+    remarkHeadingSlugs()(tree);
+    expect(idOf(headingNode)).toBeUndefined();
+    expect(slugOf(headingNode)).toBe('x');
+  });
 });
 
 describe('findHeadingBySlug', () => {

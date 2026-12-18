@@ -25,6 +25,10 @@ vi.mock('../../../../lib/tmux.js', () => ({
   listSessionsSync: () => [],
   listPaneValuesSync: () => [],
   listSessions: () => Effect.succeed(mockListSessions()),
+  // PAN-6441: the tmux adapter's list() reads every pane in one list-panes -a.
+  listAllPaneRecords: () => Effect.sync(() => (mockListSessions() ?? []).map((session: { name: string }, index: number) => (
+    { sessionName: session.name, panePid: 1000 + index, paneDead: false, paneDeadStatus: null }
+  ))),
   listPaneValues: async (...args: unknown[]) => mockListPaneValues(...args),
 }));
 

@@ -61,6 +61,21 @@ describe('createOverdeckDatabase', () => {
     }
   });
 
+  it('a fresh overdeck.db has auto_vacuum = 2 (PAN-6436)', () => {
+    const dir = makeTempDir();
+    const dbPath = join(dir, 'overdeck.db');
+
+    expect(createOverdeckDatabase({ dbPath })).toEqual({ dbPath, tableCount: OVERDECK_TABLE_COUNT });
+
+    const db = openDatabase(dbPath);
+    try {
+      expect(db.pragma('auto_vacuum', { simple: true })).toBe(2);
+      expect(tableNames(db)).toHaveLength(OVERDECK_TABLE_COUNT);
+    } finally {
+      db.close();
+    }
+  });
+
   it('enforces foreign keys when PRAGMA foreign_keys=ON', () => {
     const dir = makeTempDir();
     const dbPath = join(dir, 'overdeck.db');

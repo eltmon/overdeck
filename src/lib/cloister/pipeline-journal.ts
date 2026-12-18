@@ -28,7 +28,7 @@
  * An unwritable journal must never break the action that produced it, so every
  * write failure is logged and swallowed.
  */
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, type Stats } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { notifyPipeline } from '../pipeline-notifier.js';
@@ -41,7 +41,7 @@ export type PipelineJournalEntryType =
   | 'review.verdict-deferred' | 'review.verdict-replay-gave-up'
   | 'review.stalled' | 'review.stall-escalated' | 'review.dispatch-failed' | 'review.resume-declined'
   | 'review.approval-carried' | 'review.stale-approval-rerequested' | 'review.skipped-merged'
-  | 'uat.verdict' | 'feedback.delivered' | 'feedback.skipped'
+  | 'uat.verdict' | 'feedback.delivered' | 'feedback.skipped' | 'feedback.held'
   | 'feedback.undelivered' | 'feedback.followup_filed' | 'feedback.followup_failed'
   | 'merge.attempted' | 'merge.completed' | 'merge.failed'
   | 'strike.landed'
@@ -92,6 +92,7 @@ export function appendPipelineEntry(
     // skipped as malformed, so start a fresh line first.
     const separator = endsWithoutNewline(path) ? '\n' : '';
     appendFileSync(path, `${separator}${JSON.stringify(stamped)}\n`, 'utf-8');
+    journalCache.delete(path);
   } catch (err) {
     console.warn(
       `[pipeline-journal] Could not append ${stamped.type} for ${stamped.issueId} to ${path}: `
@@ -126,37 +127,92 @@ function endsWithoutNewline(path: string): boolean {
 }
 
 /**
+ * Parsed journals keyed by path (PAN-6441 FR-2). An entry is served only while
+ * the file's mtime, size and inode are unchanged, so an append by any process
+ * (or a recreated workspace) is read fresh; `appendPipelineEntry` also drops
+ * its own path. Bounded: the oldest path is evicted past 512.
+ */
+interface JournalCacheEntry {
+  readonly mtimeMs: number;
+  readonly size: number;
+  readonly ino: number;
+  readonly entries: readonly PipelineJournalEntry[];
+}
+const JOURNAL_CACHE_MAX = 512;
+const journalCache = new Map<string, JournalCacheEntry>();
+
+/** Forget one workspace's parsed journal, or every one. */
+export function clearPipelineJournalCache(workspacePath?: string): void {
+  if (workspacePath) journalCache.delete(pipelineJournalPath(workspacePath));
+  else journalCache.clear();
+}
+
+function cachedJournal(path: string, stat: Stats): JournalCacheEntry | null {
+  const cached = journalCache.get(path);
+  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size && cached.ino === stat.ino) return cached;
+  return null;
+}
+
+/** One journal line, or null when it is blank, torn or not an entry. */
+function parseJournalLine(line: string): PipelineJournalEntry | null {
+  if (!line.trim()) return null;
+  try {
+    const parsed = JSON.parse(line) as PipelineJournalEntry;
+    if (parsed && typeof parsed.type === 'string' && typeof parsed.at === 'string') return parsed;
+  } catch {
+    // A truncated or garbled line is evidence of nothing; skip it.
+  }
+  return null;
+}
+
+/**
  * Read the journal, oldest entry first. A malformed line is skipped rather
  * than throwing — a half-written line must not blind every reader. Returns
- * `null` when the journal exists but cannot be read (e.g. it is a directory,
- * or a permissions error), so a caller that must fail closed can tell that
+ * `null` when the journal cannot be read or stat'd for any reason other than
+ * not existing (it is a directory, a permissions error, an I/O error), so a caller that must fail closed can tell that
  * apart from a workspace that simply has no journal yet. Use
  * `readPipelineJournal` when an empty result is an acceptable stand-in for
- * "unreadable".
+ * "unreadable". Each call returns a fresh array.
  */
 export function tryReadPipelineJournal(
   workspacePath: string,
   opts: { limit?: number } = {},
 ): PipelineJournalEntry[] | null {
   const path = pipelineJournalPath(workspacePath);
-  if (!existsSync(path)) return [];
+  const slice = (entries: readonly PipelineJournalEntry[]): PipelineJournalEntry[] =>
+    opts.limit !== undefined && opts.limit >= 0 ? entries.slice(-opts.limit) : [...entries];
+  let stat: Stats;
+  try {
+    stat = statSync(path);
+  } catch (err) {
+    journalCache.delete(path);
+    // PAN-6482: only ENOENT means "no journal yet". Any other stat error
+    // (EACCES, EIO, ENOTDIR, ...) means the journal cannot be verified: fail closed.
+    return (err as NodeJS.ErrnoException | null)?.code === 'ENOENT' ? [] : null;
+  }
+  const cached = cachedJournal(path, stat);
+  if (cached) return slice(cached.entries);
   let raw: string;
   try {
     raw = readFileSync(path, 'utf-8');
   } catch {
+    journalCache.delete(path);
     return null;
   }
   const entries: PipelineJournalEntry[] = [];
   for (const line of raw.split('\n')) {
-    if (!line.trim()) continue;
-    try {
-      const parsed = JSON.parse(line) as PipelineJournalEntry;
-      if (parsed && typeof parsed.type === 'string' && typeof parsed.at === 'string') entries.push(parsed);
-    } catch {
-      // A truncated or garbled line is evidence of nothing; skip it.
-    }
+    const entry = parseJournalLine(line);
+    if (entry) entries.push(entry);
   }
-  return opts.limit !== undefined && opts.limit >= 0 ? entries.slice(-opts.limit) : entries;
+  // The stat taken before the read keys the cache: an append that landed in
+  // between changes the next stat, so it can never be served stale.
+  journalCache.delete(path);
+  if (journalCache.size >= JOURNAL_CACHE_MAX) {
+    const oldest = journalCache.keys().next().value;
+    if (oldest !== undefined) journalCache.delete(oldest);
+  }
+  journalCache.set(path, { mtimeMs: stat.mtimeMs, size: stat.size, ino: stat.ino, entries });
+  return slice(entries);
 }
 
 /** `tryReadPipelineJournal`, with an unreadable journal treated as empty. */
@@ -183,11 +239,13 @@ export function isHousekeepingEntry(entry: Pick<PipelineJournalEntry, 'type'>): 
 
 /**
  * PAN-6144: a pipeline step, as the last-step readers mean it. `stack.*`
- * housekeeping and `planning.finalized` (a planner fact written at finalize)
- * are journaled beside the pipeline and never end or replace a step.
+ * housekeeping, `planning.finalized` (a planner fact written at finalize) and
+ * `feedback.held` (PAN-6464: CodeRabbit feedback queued while a run is in
+ * flight, not a step the run took) are journaled beside the pipeline and
+ * never end or replace a step.
  */
 export function isPipelineStepEntry(entry: Pick<PipelineJournalEntry, 'type'>): boolean {
-  return !isHousekeepingEntry(entry) && entry.type !== 'planning.finalized';
+  return !isHousekeepingEntry(entry) && entry.type !== 'planning.finalized' && entry.type !== 'feedback.held';
 }
 
 /** The last entry that is a pipeline step (non-step entries skipped), or null. */
@@ -196,6 +254,27 @@ export function lastPipelineStep(entries: readonly PipelineJournalEntry[]): Pipe
     if (isPipelineStepEntry(entries[index])) return entries[index];
   }
   return null;
+}
+
+// A quick review may start well after verification.passed and has no dispatch
+// row. Only a terminal run event closes it. Feedback and CI reports are independent.
+const RUN_IN_FLIGHT_TYPES = new Set<PipelineJournalEntryType>([
+  'review.requested', 'verification.started', 'verification.passed',
+  'review.dispatched', 'review.redispatched', 'review.verdict-deferred', 'review.stalled',
+]);
+const RUN_ENDED_TYPES = new Set<PipelineJournalEntryType>([
+  'verification.failed', 'verification.refused', 'verification.deferred', 'review.verdict',
+  'review.halted', 'review.aborted', 'review.dispatch-failed', 'review.resume-declined',
+  'review.synthesis-gave-up', 'review.verdict-replay-gave-up', 'review.approval-carried',
+  'review.skipped-merged', 'merge.completed',
+]);
+
+export function pipelineRunInFlight(entries: readonly PipelineJournalEntry[], reviewDispatchedAt?: string): boolean {
+  const last = entries.findLast(entry => entry.data?.via !== 'ci'
+    && (RUN_IN_FLIGHT_TYPES.has(entry.type) || RUN_ENDED_TYPES.has(entry.type)));
+  if (last && RUN_IN_FLIGHT_TYPES.has(last.type)) return true;
+  // The quick reviewer can have a newer dispatch than the last recorded outcome.
+  return !!reviewDispatchedAt && (!last || !(Date.parse(last.at) >= Date.parse(reviewDispatchedAt)));
 }
 
 /** Why a reclaim stopped containers. An entry without `reason` predates PAN-5250 and is a memory reclaim. */
@@ -268,15 +347,59 @@ export function reclaimedInEpisode(entries: readonly PipelineJournalEntry[], epi
   return entries.some((entry) => entry.type === 'stack.reclaimed' && entry.data?.episodeSince === episodeSince);
 }
 
-/** The last pipeline step (non-step entries skipped), or the last entry whose type starts with `prefix`. */
+const TAIL_READ_MIN_SIZE = 16_384;
+const TAIL_READ_BYTES = 8_192;
+
+function matchesLast(entry: PipelineJournalEntry, prefix?: string): boolean {
+  return prefix ? entry.type.startsWith(prefix) : isPipelineStepEntry(entry);
+}
+
+/**
+ * The last matching entry in the journal's final 8 KB, or null when none is
+ * there (the caller then reads the whole file). The chunk's first line may be
+ * cut, so it is dropped; a dropped line is older than any line kept.
+ */
+function lastEntryInTail(path: string, size: number, prefix?: string): PipelineJournalEntry | null {
+  const buffer = Buffer.alloc(TAIL_READ_BYTES);
+  const fd = openSync(path, 'r');
+  let read: number;
+  try {
+    read = readSync(fd, buffer, 0, TAIL_READ_BYTES, size - TAIL_READ_BYTES);
+  } finally {
+    closeSync(fd);
+  }
+  const lines = buffer.toString('utf-8', 0, read).split('\n').slice(1);
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const entry = parseJournalLine(lines[index]!);
+    if (entry && matchesLast(entry, prefix)) return entry;
+  }
+  return null;
+}
+
+/**
+ * The last pipeline step (non-step entries skipped), or the last entry whose
+ * type starts with `prefix`. A cached journal answers from memory; a large
+ * uncached one is answered from its last 8 KB when the match is there
+ * (PAN-6441 FR-2), else from a full read.
+ */
 export function lastPipelineEntry(
   workspacePath: string,
   prefix?: string,
 ): PipelineJournalEntry | null {
+  const path = pipelineJournalPath(workspacePath);
+  try {
+    const stat = statSync(path);
+    if (!cachedJournal(path, stat) && stat.size > TAIL_READ_MIN_SIZE) {
+      const fromTail = lastEntryInTail(path, stat.size, prefix);
+      if (fromTail) return fromTail;
+    }
+  } catch {
+    // Unreadable here: the full read below decides, exactly as before.
+  }
   const entries = readPipelineJournal(workspacePath);
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index];
-    if (prefix ? entry.type.startsWith(prefix) : isPipelineStepEntry(entry)) return entry;
+    if (matchesLast(entry, prefix)) return entry;
   }
   return null;
 }

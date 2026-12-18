@@ -1,0 +1,13 @@
+plan-digest: bcd1232c4cc083ea412e58422093a47ea0944af319dcbd5c59c2d9d2ac2c3cbf
+
+## blocks-the-design: Empty tail misclassifies a completed turn
+
+The PRD's reader widens only once, then returns a snapshot even if the 4 MiB scan found no activity record ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6479/.pan/drafts/pan-6479.md), lines 266–273). Its routing treats `messageCount === 0` as an open turn and sets `turnEnded: false` ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6479/.pan/drafts/pan-6479.md), lines 501–520). A concrete counterexample is `agent_message`, `task_complete`, then more than 4 MiB of `token_count` records: both scans recognize zero records, so a freshly appended completed rollout reports `isWorking: true` for up to 180 seconds and `turnEnded: false`. The existing full parser records `task_complete` as completion ([codex-conversation-parser.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6479/src/dashboard/server/services/codex-conversation-parser.ts), lines 270–272), and `turnEnded` is used for successor close-out ([handoff-successors.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6479/src/lib/lifecycle/handoff-successors.ts), line 102). Add a no-recognized-record fallback, such as the existing full parser for that exceptional case, and a test that covers this sequence. Amend the strict “never calls” wording in FR-5 if that fallback is chosen.
+
+## blocks-the-design: Widened scan exceeds the read cap
+
+NFR-2 requires at most 4 MiB read for a rollout larger than 4 MiB ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6479/.pan/drafts/pan-6479.md), line 77). The supplied implementation scans 512 KiB and then scans the entire 4 MiB tail again ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6479/.pan/drafts/pan-6479.md), lines 142–155 and 266–273): total reads are 4.5 MiB, including 512 KiB read twice. Reuse the first window and read only the preceding 3.5 MiB on widening. Add a test that counts actual bytes read; the proposed snapshot tests cannot detect this regression.
+
+## sharpens-framing: Window start can discard a complete record
+
+The reader discards the first line whenever `start > 0` ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-6479/.pan/drafts/pan-6479.md), lines 148–162). If the window begins exactly at a newline boundary, that line is complete. For example, an `agent_message` beginning exactly 512 KiB from EOF followed by `task_complete` gets discarded while `task_complete` prevents widening; `lastMessageId` becomes null despite the complete message being in the window. Check the byte before `start` and retain the first line when it is a newline. Add an exact-boundary fixture to the reader tests.

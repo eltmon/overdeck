@@ -1,99 +1,46 @@
 #!/usr/bin/env python3
-"""Deterministic OKF conformance and lint gate."""
+"""Deprecated shim for `okf.py validate` and `okf.py lint`. Kept for one release; removed in v0.3.
+
+validate_bundle returns the OKF v0.2 conformance findings (ERROR tier) plus
+the lint findings the old single-file validator reported (LEGACY_LINT_CODES,
+under their new names). It never adds L_ORPHAN or L_OVERSIZED, so existing
+`--strict` callers do not start failing. Exit codes are unchanged: 2 on any
+error (or any lint finding with --strict), 1 on lint findings only, 0 clean.
+"""
 
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
+import json
 from pathlib import Path
 import sys
 
-from okf_common import OkfError, markdown_links, parse_concept, resolve_concept_link, split_frontmatter
-from reindex import BEGIN, END, listing_for_directory
+from okf.findings import ERROR, LINT, Finding, command_error, sort_findings
+from okf.lint import lint_bundle, load_lint_settings
+from okf.trust import NOW_VARIABLE, NowError
+from okf.validate import validate_bundle as validate_conformance
 
+__all__ = ["ERROR", "LINT", "LEGACY_LINT_CODES", "Finding", "exit_code", "main", "validate_bundle"]
 
-ERROR = "ERROR"
-LINT = "LINT"
-
-
-@dataclass(frozen=True)
-class Finding:
-    tier: str
-    code: str
-    path: str
-    message: str
-
-    def key(self) -> str:
-        return f"{self.tier}:{self.code}:{self.path}:{self.message}"
-
-    def line(self) -> str:
-        return f"{self.tier} {self.code} {self.path}: {self.message}"
-
-
-def has_frontmatter(text: str) -> bool:
-    try:
-        split_frontmatter(text)
-        return True
-    except OkfError:
-        return False
-
-
-def validate_reserved(path: Path, bundle_root: Path) -> list[Finding]:
-    findings: list[Finding] = []
-    relative = path.relative_to(bundle_root).as_posix()
-    text = path.read_text(encoding="utf-8")
-    if path.name == "log.md" and has_frontmatter(text):
-        findings.append(Finding(ERROR, "E_RESERVED_FRONTMATTER", relative, "log.md must not have frontmatter"))
-    if path.name == "index.md" and has_frontmatter(text):
-        frontmatter, _body = split_frontmatter(text)
-        if path.parent != bundle_root or set(frontmatter) != {"okf_version"}:
-            findings.append(Finding(ERROR, "E_RESERVED_FRONTMATTER", relative, "index.md frontmatter is only allowed at bundle root for okf_version"))
-    if path.name == "index.md" and BEGIN in text and END in text:
-        before, rest = text.split(BEGIN, 1)
-        current, _after = rest.split(END, 1)
-        expected = "\n" + listing_for_directory(bundle_root, path.parent)
-        if current != expected:
-            findings.append(Finding(LINT, "L_INDEX_STALE", relative, "marker-delimited index section is stale"))
-    return findings
-
-
-def validate_concept(path: Path, bundle_root: Path) -> list[Finding]:
-    findings: list[Finding] = []
-    relative = path.relative_to(bundle_root).as_posix()
-    try:
-        concept = parse_concept(path, bundle_root)
-    except OkfError as error:
-        return [Finding(ERROR, "E_FRONTMATTER_PARSE", relative, str(error))]
-
-    concept_type = concept.frontmatter.get("type")
-    if "type" not in concept.frontmatter:
-        findings.append(Finding(ERROR, "E_TYPE_MISSING", relative, "missing required type frontmatter field"))
-    elif concept_type in ("", None):
-        findings.append(Finding(ERROR, "E_TYPE_EMPTY", relative, "type frontmatter field is empty"))
-
-    if not concept.frontmatter.get("description"):
-        findings.append(Finding(LINT, "L_DESCRIPTION_MISSING", relative, "missing recommended description"))
-
-    for link in markdown_links(concept.body):
-        target = resolve_concept_link(path, link, bundle_root)
-        if target is None:
-            continue
-        if not (bundle_root / f"{target}.md").exists():
-            findings.append(Finding(LINT, "L_BROKEN_LINK", relative, f"broken link to {target}"))
-
-    return findings
+LEGACY_LINT_CODES = frozenset(
+    {
+        "L_DESCRIPTION_MISSING",
+        "L_LINK_TARGET_MISSING",
+        "L_INDEX_STALE",
+        "L_SECTION_ID_DUPLICATE",
+        "L_SECTION_ID_INVALID",
+        "L_INBOUND_INVALID",
+        "L_INBOUND_UNRESOLVED",
+    }
+)
+DEPRECATION_NOTE = "note - validate.py is deprecated; use okf.py validate and okf.py lint (removed in v0.3)"
 
 
 def validate_bundle(bundle_root: Path) -> list[Finding]:
-    findings: list[Finding] = []
-    for path in sorted(bundle_root.rglob("*.md")):
-        if {".okf-index", ".okf", ".git"} & set(path.parts):
-            continue
-        if path.name in {"index.md", "log.md"}:
-            findings.extend(validate_reserved(path, bundle_root))
-        else:
-            findings.extend(validate_concept(path, bundle_root))
-    return findings
+    """Conformance findings plus legacy lint findings, sorted by (path, code, message)."""
+    settings, _errors = load_lint_settings(bundle_root)  # invalid config: default settings, config ignore globs
+    lints = [finding for finding in lint_bundle(bundle_root, settings).findings if finding.code in LEGACY_LINT_CODES]
+    return sort_findings(validate_conformance(bundle_root, ignore_globs=settings.ignore) + lints)
 
 
 def exit_code(findings: list[Finding], strict: bool) -> int:
@@ -113,10 +60,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="emit JSON findings")
     args = parser.parse_args(argv)
 
-    findings = validate_bundle(Path(args.bundle).resolve())
+    print(DEPRECATION_NOTE, file=sys.stderr)
+    try:
+        findings = validate_bundle(Path(args.bundle).resolve())
+    except NowError as error:
+        print(command_error("E_NOW_INVALID", NOW_VARIABLE, str(error)), file=sys.stderr)
+        return 2
     if args.json:
-        import json
-
         print(json.dumps([finding.__dict__ for finding in findings], sort_keys=True))
     else:
         for finding in findings:

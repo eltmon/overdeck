@@ -16,6 +16,7 @@ import { exec } from 'child_process';
 import { promisify } from 'util';
 import { Effect } from 'effect';
 import { runQualityGates, DEFAULT_GATES } from './validation.js';
+import { verificationPassDescription } from './verification-status-text.js';
 import { resolveVerificationTestsModeDecision, selectLocalVerificationGates } from './verification-tests-mode.js';
 import {
   markRunningVerificationArtifactSkipped,
@@ -899,9 +900,9 @@ export async function runVerificationForIssueInProcess(
 
     // Post overdeck/test=success for branch protection's required context
     // (Decision 7). PAN-3847: the stamp binds to the anchor snapshotted at pass
-    // time (the primary repo's sha for a composite polyrepo anchor), and the
-    // description says changed-file scope so nobody reads it as a full-suite
-    // proof. Non-fatal on failure.
+    // time (the primary repo's sha for a composite polyrepo anchor). PAN-6447:
+    // the description names the gates that actually ran, so nobody reads it as
+    // a full-suite proof. Non-fatal on failure.
     void (async () => {
       try {
         const project = findProjectByPath(workspacePath);
@@ -909,9 +910,10 @@ export async function runVerificationForIssueInProcess(
         if (!repo || !repo.includes('/')) return;
         const [owner, name] = repo.split('/');
         const { postOverdeckTestsStatus } = await import('../github-app.js');
-        const description = testsOnCi
-          ? 'Verification gate passed (typecheck+lint; tests run on CI)'
-          : 'Verification gate passed (changed-file scope)';
+        const description = verificationPassDescription(
+          rawGateResults.filter((r) => r.passed && !r.skipped).map((r) => r.name),
+          testsOnCi,
+        );
         await postOverdeckTestsStatus(workspacePath, owner!, name!, 'success', description, verifiedSha);
       } catch (err: any) {
         console.warn(`[${logPrefix}] Failed to post overdeck/tests status: ${err.message}`);

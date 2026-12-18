@@ -5,7 +5,9 @@
  * join is live. A lobby viewer never mounts the timeline and never renders host content (FR-9).
  * Once admitted and a history arrived, the host conversation renders through `MessagesTimeline`
  * with an empty work log (D-13); the header shows the stream label, the host and the watcher
- * count (D-19). `SharedConversationRoute` binds it to `useSharedJoin`.
+ * count (D-19), and once admitted (lobby excluded) the participant roster disclosure
+ * (`factory-roster.tsx`, PAN-4971): every admitted participant with host and controller marked.
+ * `SharedConversationRoute` binds it to `useSharedJoin`.
  *
  * Under the timeline, `SharedComposer` (PAN-4476 WI-13) shows the queue line, the other
  * participants' drafts and the viewer's own draft box. A contributor also gets **Send prompt**
@@ -31,6 +33,7 @@ import { useState, type ReactNode } from 'react';
 
 import type { ChatMessage } from '../chat-types';
 import { MessagesTimeline } from '../MessagesTimeline';
+import { ParticipantRoster } from './factory-roster';
 import { SharedTerminalView } from './SharedTerminalView';
 import { LobbyRoster } from './SharingLobbyPanel';
 import { queueStatusText, SuggestionList, type SuggestionItem } from './SuggestionList';
@@ -237,7 +240,7 @@ function BackLink() {
   return <a href="/" className="text-sm text-primary underline-offset-2 hover:underline">Back to the dashboard</a>;
 }
 
-function Header({ code, presence, live, onLeave }: { code: string; presence: PresencePayload | null; live: boolean; onLeave: () => void }) {
+function Header({ code, presence, live, showRoster, onLeave }: { code: string; presence: PresencePayload | null; live: boolean; showRoster: boolean; onLeave: () => void }) {
   const host = presence?.participants.find((p) => p.isHost) ?? null;
   const streamLabel = presence?.streams[0]?.label ?? null;
   const watching = presence ? presence.participants.filter((p) => !p.isHost && p.state === 'admitted').length : 0;
@@ -245,16 +248,17 @@ function Header({ code, presence, live, onLeave }: { code: string; presence: Pre
     ? presence.participants.find((p) => p.githubId === presence.controllerGithubId) ?? null
     : null;
   return (
-    <header className="flex items-center gap-3 border-b border-border px-4 py-2">
-      <span className="min-w-0 truncate text-sm font-medium text-foreground">{streamLabel ?? 'Shared conversation'}</span>
+    <header className="relative flex flex-wrap items-center gap-3 gap-y-1 border-b border-border px-4 py-2">
+      <span className="min-w-0 flex-1 basis-32 truncate text-sm font-medium text-foreground">{streamLabel ?? 'Shared conversation'}</span>
       {host ? (
         <span className="flex shrink-0 items-center gap-1.5">
           <img src={host.avatarUrl} alt="" width={20} height={20} className="h-5 w-5 rounded-md" />
-          <span className="font-mono text-xs text-muted-foreground">@{host.login}</span>
+          <span className="max-w-[12rem] truncate font-mono text-xs text-muted-foreground">@{host.login}</span>
         </span>
       ) : null}
       {presence ? <span className="shrink-0 text-xs text-muted-foreground">{watching} watching</span> : null}
-      {controller ? <span className="shrink-0 text-xs text-muted-foreground">@{controller.login} has control</span> : null}
+      {presence && showRoster ? <ParticipantRoster presence={presence} /> : null}
+      {controller ? <span className="min-w-0 max-w-full truncate text-xs text-muted-foreground">@{controller.login} has control</span> : null}
       <span className="ml-auto flex shrink-0 items-center gap-2">
         <span className="font-mono text-xs text-muted-foreground">{formatShareCode(code)}</span>
         {live ? <button type="button" className={NEUTRAL_BUTTON} onClick={onLeave}>Leave</button> : null}
@@ -442,7 +446,7 @@ export function SharedConversationView(props: SharedJoin & { code: string }) {
   const dataState = props.phase === 'live' ? state ?? 'connecting' : props.phase;
   return (
     <div data-component="shared-conversation" data-state={dataState} className="flex h-screen flex-col bg-background">
-      <Header code={props.code} presence={live ? props.presence : null} live={live} onLeave={props.leave} />
+      <Header code={props.code} presence={live ? props.presence : null} live={live} showRoster={live && state !== 'lobby'} onLeave={props.leave} />
       {body(props)}
     </div>
   );

@@ -1,3 +1,4 @@
+import { LEGACY_CONVERSATION_SELECT, type LegacyConversationRow } from './conversation-select.js';
 /**
  * Conversations domain — ConversationsResolver (read door) + ConversationWriter (write door)
  * + TranscriptsResolver (shared read door over JSONL index) + TranscriptsWriter (cache-maint).
@@ -283,10 +284,14 @@ export interface LegacyConversation {
   /** PAN-4486: per-conversation skill on/off map, applied as the narrowest layer at every launch. */
   skillOverrides: Record<string, boolean> | null;
   /** PAN-4223: legacy rowid of the launching conversation (lane door) or the
-   * handoff/fork source (successor). Write-once launch-time fact; null = root. */
+   * handoff/fork source (successor). Current list nesting; null = top level. */
   parentConversationId: number | null;
   /** PAN-4223: the parent's name, joined at read time. */
   parentConversationName: string | null;
+  originalParentConversationUuid?: string | null;
+  originalParentConversationId?: number | null;
+  originalParentLabel?: string | null;
+  directSuccessorCount?: number;
   /** PAN-4223: run key; a run is the set of rows sharing it. Null unless the row is a lane. */
   gauntletRun: string | null;
   /** PAN-4223: the lane's short name inside its run. Null = not a lane (root or successor). */
@@ -307,116 +312,6 @@ export interface LegacyConversation {
 }
 
 export type LegacyFavoriteType = 'conversation';
-
-interface LegacyConversationRow {
-  legacy_id: number;
-  id: string;
-  name: string;
-  cwd: string;
-  issue_id: string | null;
-  harness: string | null;
-  model: string | null;
-  effort: string | null;
-  title: string | null;
-  title_source: string | null;
-  created_at: number | Date;
-  archived_at: number | Date | null;
-  handoff_doc_path: string | null;
-  handoff_target_conv_id: string | null;
-  cleared_to_conv_id: string | null;
-  claude_session_id: string | null;
-  tmux_session: string | null;
-  status: string | null;
-  ended_at: number | null;
-  last_attached_at: number | null;
-  session_file: string | null;
-  total_cost: number | null;
-  total_tokens: number | null;
-  fork_status: string | null;
-  fork_error: string | null;
-  fork_retry_count: number | null;
-  fork_request: string | null;
-  fork_fallback_reason: string | null;
-  delivery_method: string | null;
-  spawn_error: string | null;
-  workspace_id: string | null;
-  project_key: string | null;
-  bare_context: number | null;
-  skip_claude_md: number | null;
-  skill_overrides: string | null;
-  parent_conversation_id: string | null;
-  parent_legacy_id: number | null;
-  parent_name: string | null;
-  gauntlet_run: string | null;
-  lane_key: string | null;
-  lane_role: string | null;
-  critic_of_legacy_id: number | null;
-  critic_of_name: string | null;
-  origin: string | null;
-  vault_owner_label: string | null;
-  environment_id: string | null;
-  released_to: string | null;
-}
-
-const LEGACY_CONVERSATION_SELECT = `
-  SELECT
-    c.rowid AS legacy_id,
-    c.id,
-    c.name,
-    c.cwd,
-    c.issue_id,
-    c.harness,
-    c.model,
-    c.effort,
-    c.title,
-    c.title_source,
-    c.created_at,
-    c.archived_at,
-    c.handoff_doc_path,
-    c.handoff_target_conv_id,
-    c.cleared_to_conv_id,
-    c.tmux_session,
-    c.status,
-    c.ended_at,
-    c.last_attached_at,
-    c.session_file,
-    c.total_cost,
-    c.total_tokens,
-    c.fork_status,
-    c.fork_error,
-    c.fork_retry_count,
-    c.fork_request,
-    c.fork_fallback_reason,
-    c.delivery_method,
-    c.spawn_error,
-    c.workspace_id,
-    c.project_key,
-    c.bare_context,
-    c.skip_claude_md,
-    c.skill_overrides,
-    c.parent_conversation_id,
-    p.rowid AS parent_legacy_id,
-    p.name AS parent_name,
-    c.gauntlet_run,
-    c.lane_key,
-    c.lane_role,
-    b.rowid AS critic_of_legacy_id,
-    b.name AS critic_of_name,
-    c.origin,
-    c.vault_owner_label,
-    c.environment_id,
-    c.released_to,
-    (
-      SELECT cf.locator
-      FROM conversation_files cf
-      WHERE cf.conversation_id = c.id
-      ORDER BY (cf.harness = 'claude-code') DESC, cf.created_at DESC, cf.id DESC
-      LIMIT 1
-    ) AS claude_session_id
-  FROM conversations c
-  LEFT JOIN conversations p ON p.id = c.parent_conversation_id
-  LEFT JOIN conversations b ON b.id = c.critic_of_conversation_id
-`;
 
 const AGENT_CONVERSATION_PREFIXES = ['agent-', 'planning-', 'specialist-'];
 
@@ -525,6 +420,10 @@ function rowToLegacyConversation(row: LegacyConversationRow): LegacyConversation
     skillOverrides: parseSkillOverridesColumn(row.skill_overrides),
     parentConversationId: row.parent_legacy_id ?? null,
     parentConversationName: row.parent_name ?? null,
+    originalParentConversationUuid: row.original_parent_conversation_id ?? null,
+    originalParentConversationId: row.original_parent_legacy_id ?? null,
+    originalParentLabel: row.original_parent_label ?? null,
+    directSuccessorCount: row.direct_successor_count,
     gauntletRun: row.gauntlet_run ?? null,
     laneKey: row.lane_key ?? null,
     laneRole: (row.lane_role as LaneRole | null) ?? null,
@@ -628,14 +527,24 @@ export function getConversationByClaudeSessionId(claudeSessionId: string): Legac
   return row ? rowToLegacyConversation(row) : null;
 }
 export { findConversationForCostSession } from './conversation-cost-session.js';
+/**
+ * The unarchived conversation on a session name (PAN-6426). Tries the input as
+ * a name (rows that keep the prefix, like `conv-flywheel`), then the stripped
+ * name (`conv-foo` → `foo`), then `tmux_session` on a miss. Name tiers come
+ * first so a post-/clear parent still beats its sibling; the sibling-first
+ * variant is getSupervisedConversationByTmuxSession (PAN-3962).
+ */
 export function getConversationByTmuxSession(tmuxSession: string): LegacyConversation | null {
   const name = tmuxSession.startsWith('conv-') ? tmuxSession.slice(5) : tmuxSession;
-  const row = overdeckDb()
-    .prepare(`${LEGACY_CONVERSATION_SELECT}
-      WHERE c.name = ? AND c.archived_at IS NULL
-      ORDER BY c.created_at DESC
-      LIMIT 1`)
-    .get(name) as LegacyConversationRow | undefined;
+  const db = overdeckDb();
+  const row = (db.prepare(`${LEGACY_CONVERSATION_SELECT}
+      WHERE c.name IN (?, ?) AND c.archived_at IS NULL
+      ORDER BY (c.name = ?) DESC
+      LIMIT 1`).get(tmuxSession, name, tmuxSession)
+    ?? db.prepare(`${LEGACY_CONVERSATION_SELECT}
+      WHERE c.tmux_session = ? AND c.archived_at IS NULL
+      ORDER BY c.created_at DESC, c.rowid DESC
+      LIMIT 1`).get(tmuxSession)) as LegacyConversationRow | undefined;
   return row ? rowToLegacyConversation(row) : null;
 }
 
@@ -683,20 +592,18 @@ export function listLaneConversations(filter: {
   return rows.map(rowToLegacyConversation);
 }
 
-/**
- * PAN-4223 D21: the row whose standing the lane door judges. Follows parent
- * links while the current row is a successor (no lane_key, parent set) and
- * stops at a lane, at a root, or at an already-visited id. Null for an
- * unknown name.
- */
+/** Lane standing follows current nesting, then preserved ancestry. Missing history fails closed. */
 export function resolveEffectiveLauncher(name: string): LegacyConversation | null {
-  let current = getConversationByName(name);
-  if (!current) return null;
+  const initial = getConversationByName(name);
+  if (!initial) return null;
+  let current: LegacyConversation = initial;
   const visited = new Set<number>([current.id]);
-  while (current.laneKey === null && current.parentConversationId !== null) {
-    if (visited.has(current.parentConversationId)) break;
-    const parent = getConversationById(current.parentConversationId);
-    if (!parent) break;
+  while (current.laneKey === null) {
+    const parent: LegacyConversation | null = current.parentConversationId !== null
+      ? getConversationById(current.parentConversationId)
+      : current.originalParentConversationUuid ? getConversationByUuid(current.originalParentConversationUuid) : null;
+    if (!parent && current.parentConversationId === null && !current.originalParentConversationUuid) return current;
+    if (!parent || visited.has(parent.id)) throw new Error('Conversation ancestry unavailable: source missing or cyclic');
     visited.add(parent.id);
     current = parent;
   }
@@ -950,6 +857,8 @@ export function setConversationClaudeSessionId(name: string, claudeSessionId: st
   const id = getConversationUuidByName(name);
   if (!id) return;
   const harness = getConversationByName(name)?.harness ?? 'claude-code';
+  // Reserve the writer before reading the locator. A concurrent dashboard commit
+  // would otherwise leave a stale WAL snapshot that SQLite cannot upgrade.
   const changed = db.transaction(() => {
     const current = db.prepare(`
       SELECT locator, created_at FROM conversation_files WHERE conversation_id = ?
@@ -965,7 +874,7 @@ export function setConversationClaudeSessionId(name: string, claudeSessionId: st
         .run(id, harness, claudeSessionId, now);
     }
     return true;
-  })();
+  }, 'immediate')();
   if (changed) notifyConversationSessionChanged(name, claudeSessionId);
 }
 

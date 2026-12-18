@@ -18,8 +18,8 @@ When you have finished implementing a feature or fixing a bug, follow this check
 ## 1. Verify Implementation
 - [ ] All acceptance criteria from the issue are met
 - [ ] Code compiles/builds without errors
-- [ ] Tests pass (run the full test suite)
-- [ ] No linting errors
+- [ ] Tests you touched pass (run them scoped to those files; run the full suite only if the project's instructions ask for it)
+- [ ] Lint passes (the project's changed-file lint per change; its full lint at most once, before signaling completion)
 
 ## 2. Self-Review Your Changes
 ```bash

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_NORMALIZED_BROWSER, type NormalizedBrowserConfig } from '../../config-yaml/browser.js';
 import {
-  assertLaunchHeadroom,
   BrowserEngineError,
   chromePlatform,
   classifyLaunchFailure,
@@ -43,8 +42,6 @@ function deps(
     arch: 'x64',
     libc: () => 'gnu',
     uid: 1000,
-    cpuPressure: async () => ({ saturated: false }),
-    memoryPressure: async () => ({ band: 'ok' }),
     readBrowsersJson: async () => BROWSERS_JSON,
     execVersion: async () => 'Chromium 149.0.7832.0 snap\n',
     diagnose: async () => undefined,
@@ -207,28 +204,6 @@ describe('chromePlatform', () => {
     ['aix', 'ppc64', null],
   ] as const)('%s/%s → %s', (platform, arch, expected) => {
     expect(chromePlatform(platform, arch)).toBe(expected);
-  });
-});
-
-describe('assertLaunchHeadroom (D-13)', () => {
-  it.each([
-    [{ saturated: true }, { band: 'ok' }],
-    [{ saturated: false }, { band: 'hard' }],
-  ])('refuses a cold launch under pressure (%j, %j)', async (cpu, memory) => {
-    const pressure = { cpuPressure: async () => cpu, memoryPressure: async () => memory };
-    const refusal = await assertLaunchHeadroom({}, pressure).catch((error: unknown) => error);
-    expect(refusal).toBeInstanceOf(BrowserEngineError);
-    expect((refusal as BrowserEngineError).failure.reason).toBe('resource_pressure');
-    await expect(assertLaunchHeadroom({ force: true }, pressure)).resolves.toBeUndefined();
-  });
-
-  it('allows a launch at soft memory pressure, and never reads pressure when forced', async () => {
-    await expect(
-      assertLaunchHeadroom({}, { cpuPressure: async () => ({ saturated: false }), memoryPressure: async () => ({ band: 'soft' }) }),
-    ).resolves.toBeUndefined();
-    const cpuPressure = vi.fn(async () => ({ saturated: true }));
-    await assertLaunchHeadroom({ force: true }, { cpuPressure, memoryPressure: async () => ({ band: 'hard' }) });
-    expect(cpuPressure).not.toHaveBeenCalled();
   });
 });
 

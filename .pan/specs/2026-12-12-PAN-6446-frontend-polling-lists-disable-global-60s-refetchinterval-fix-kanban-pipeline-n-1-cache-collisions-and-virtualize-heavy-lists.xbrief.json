@@ -1,0 +1,1486 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T17:13:57Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6446: Frontend polling & lists: disable global 60s refetchInterval, fix Kanban/Pipeline N+1 & cache collisions, and virtualize heavy lists",
+    "updated": "2026-12-12T17:20:37.950Z"
+  },
+  "plan": {
+    "id": "pan-6446",
+    "title": "Frontend polling & lists: disable global 60s refetchInterval, fix Kanban/Pipeline N+1 & cache collisions, and virtualize heavy lists",
+    "status": "running",
+    "uid": "6d07e2d6-5411-421f-aa99-8684b229006e",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-12T17:13:57Z",
+    "updated": "2026-12-12T17:20:37.950Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6446",
+        "label": "PAN-6446",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6446/.pan/drafts/pan-6446.md",
+        "label": "PRD draft (.pan/drafts/pan-6446.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "performance",
+      "dashboard",
+      "tanstack-query",
+      "virtualization",
+      "react-compiler"
+    ],
+    "narratives": {
+      "Problem": "Every dashboard query without its own interval polls HTTP every 60 s, idle tabs run 20+ pollers, and two queries overwrite each other under the ['conversations'] key. useCostStream leaks a cache entry per poll and its total flaps. Every Kanban card and Pipeline row mounts useIssueActions (O(N) store scans per row, one /has-session request per stopped agent; Kanban cards mount it twice). Kanban lists and columns, Pipeline, ActivityPanel and ConversationList render every row. AgentsMenu derives three Maps and re-renders every 5 s while closed; useSharedTick lets the first subscriber's cadence win; God View cards run per-card 1 s timers and re-render on any agent change; and the snapshot cache JSON-stringifies the whole snapshot on the WebSocket connect path.",
+      "Proposal": "Make polling opt-in with seven explicit intervals; split the ?linked=0 cache key; give the cost stream one stable key with a cache-held cursor and bounded window; add O(1) store index selectors; load action menus lazily (button-only shell for Pipeline rows, hover/focus/right-click mounting for Kanban cards on hover devices); add a 0-skip useVirtualList hook (corrected for React Compiler memoization and happy-dom measuring) and virtualize the five lists with flat rows (sticky Pipeline headers via rangeExtractor); gate ActivityPanel streams; lazy AgentsMenu popover; per-interval shared ticks; narrow God View selectors; strip and idle-schedule the snapshot cache. One closing item lowers the ratchet baselines, lists new tests in the CI subset and documents the patterns.",
+      "NonGoals": "- No route bundle splitting or Vite chunking changes (PAN-6444)\n- No App shell, chat timeline, ChatMarkdown or XTerminal changes (PAN-6445)\n- No server API changes to /api/conversations, /api/costs/stream or /api/agents/:id/has-session\n- No change to apps/mobile QueryClient defaults\n- No fetchLifecycle option on useIssueActions and no lazy mounting of primary-strip menus outside Kanban cards\n- No virtualization of hierarchy or rollup Kanban columns, FeatureItem sidebar rows, or lists not named in FR-4\n- No use of useVirtualizer or \"use no memo\" for new virtualization\n- No edits to changelog.mdx and no file-size allowlist or ratchet baseline raises"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Kept the existing PRD as the base and corrected it in place rather than rewriting from scratch",
+        "rationale": "The 2026-12-11 draft was mostly accurate; re-verification at ed6e8572541 found specific defects, which are listed in its revision notes."
+      },
+      {
+        "summary": "Seven explicit opt-in intervals instead of the PRD's five (added drawer-workspace and project-changes at 60 s)",
+        "rationale": "Both show live server state on long-lived surfaces with no other poller and no invalidation; 60 s preserves today's behavior, the safe default for ambiguous cases."
+      },
+      {
+        "summary": "Corrected useVirtualList: read items through module-level functions taking tick and options, and fall back to the estimate for 0 px measurements",
+        "rationale": "Planning probes showed the draft hook compiles with 0 skips but the compiler caches getVirtualItems() on the stable instance (rows freeze on scroll), and happy-dom 0 px measurements grow the window to every row."
+      },
+      {
+        "summary": "Cost stream cursor taken from byIssue and stored in the cached value; window bounded per issue",
+        "rationale": "The server caps events at 50 regardless of limit and since is inclusive; ref-held cursors diverge between hook instances sharing a key."
+      },
+      {
+        "summary": "Dropped the PRD's fetchLifecycle gate on useIssueActions",
+        "rationale": "Gating /has-session on menu-open for all primary-strip menus would disable Resume/Reset session in IssueDetail, IssueStatusBand and DirectoryIssueContext strips (MIN-865 regression); lazy mounting already removes the storm."
+      },
+      {
+        "summary": "Pipeline keeps sticky phase headers via a rangeExtractor sticky-index pattern; grouped lists flatten to header and item rows",
+        "rationale": "One virtualizer per scroll element keeps scrollToIndex simple for keyboard selection and phase jumps; the existing test expects 5 sticky headers."
+      },
+      {
+        "summary": "Kanban cards mount actions immediately on devices that cannot hover, and right-click always opens the card menu",
+        "rationale": "The action row is always visible without hover today; the card can no longer know whether any action is enabled before the menu mounts."
+      },
+      {
+        "summary": "Snapshot cache strips recentActivity and truncates descriptions over 512 chars with a descriptionTruncated marker, without a live measurement",
+        "rationale": "Measuring a live snapshot would mean driving the operator's browser tab; the WebSocket snapshot replaces the cached one within milliseconds, and the work agent logs before/after sizes from a 500-issue fixture."
+      },
+      {
+        "summary": "Kept one issue with sizeJustification instead of filing sibling issues",
+        "rationale": "PAN-6444/6445/6446 are already the sibling split of one audit, and every slice writes the same shrink-only baselines and CI subset file, which the closing item writes once (same shape as PAN-6445)."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One issue of a three-way sibling split (PAN-6444/6445/6446) of a single frontend performance audit. 55 files, all in src/dashboard/frontend except three ratchet files, one doc and one changelog fragment (4 path-prefix subsystems). Every slice lowers counts in the same shrink-only baselines and adds tests to the same CI subset file, which the closing item writes once; sibling issues would serialize on those files.",
+      "canonicalFilename": "2026-12-12-PAN-6446-frontend-polling-lists-disable-global-60s-refetchinterval-fix-kanban-pipeline-n-1-cache-collisions-and-virtualize-heavy-lists.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "query-default-opt-in",
+        "title": "Make query polling opt-in: default refetchInterval false plus seven explicit intervals",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T17:13:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6446",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/src/lib/queryClientOptions.ts",
+            "src/dashboard/frontend/src/lib/__tests__/queryClientOptions.test.ts",
+            "src/dashboard/frontend/src/pages/HomePage.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard.tsx",
+            "src/dashboard/frontend/src/components/frame/deck/useDeckProjects.ts",
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/AgentActivityCards.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailSections.tsx",
+            "src/dashboard/frontend/src/components/dock/changes/ProjectMainChangesList.tsx",
+            "scripts/react-compiler-skip-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/queryClientOptions.test.ts src/pages/HomePage.test.tsx",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "queryClientOptions.test.ts passes",
+            "lint:changed exits 0",
+            "coverage --check exits 0; a stale row for this item's own files is lowered with --update in the same commit"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6446.md work item 1. Create lib/queryClientOptions.ts exporting DEFAULT_QUERY_CLIENT_OPTIONS (queries.refetchInterval false, staleTime 30_000, refetchIntervalInBackground false, the existing retry rules) and isNetworkError moved from main.tsx; main.tsx uses it. Add refetchInterval to the seven live queries: metrics-summary 60_000 (pages/HomePage.tsx), issueCosts 60_000 (components/KanbanBoard.tsx line 419), session trees 30_000 (frame/deck/useDeckProjects.ts), mobile-conversations 15_000 (mobile/MobileConversations.tsx), planning-state 30_000 (Stage/cockpit/AgentActivityCards.tsx), drawer-workspace 60_000 (issue-detail/IssueDetailSections.tsx), project-changes 60_000 (dock/changes/ProjectMainChangesList.tsx). Add lib/__tests__/queryClientOptions.test.ts. Baseline rule (PRD Decision 12): if reactCompilerCoverage --check reports stale rows only for files this item touched, run --update and commit the lowered rows in this item's commit; never edit the baseline for a new or raised row."
+        },
+        "items": [
+          {
+            "id": "query-default-opt-in.ac1",
+            "title": "Given DEFAULT_QUERY_CLIENT_OPTIONS, then queries.refetchInterval is false, refetchIntervalInBackground is false and staleTime is 30_000, and main.tsx passes it to new QueryClient",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "query-default-opt-in.ac2",
+            "title": "The retry rule returns true for TypeError(\"Failed to fetch\") at failureCount 0 and false at failureCount 3 or for a non-network Error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "query-default-opt-in.ac3",
+            "title": "Given the seven queries named in PRD Decision 1, then each passes refetchInterval with its stated value (60_000, 60_000, 30_000, 15_000, 30_000, 60_000, 60_000) to useQuery",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversations-local-key",
+        "title": "Cache /api/conversations?linked=0 under its own key and fetch it only while the restart popover is open",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T17:13:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6446",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CloisterStatusBar.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/useConfluenceData.ts",
+            "src/dashboard/frontend/src/components/CloisterStatusBar.test.tsx",
+            "scripts/react-compiler-skip-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CloisterStatusBar.test.tsx",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "CloisterStatusBar.test.tsx passes",
+            "lint:changed exits 0",
+            "coverage --check exits 0; a stale row for this item's own files is lowered with --update in the same commit"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6446.md work item 2. CloisterStatusBar.tsx line 148: queryKey ['conversations','local'], enabled: showRestartPopover. useConfluenceData.ts line 820: queryKey ['conversations','local']. Keep the prefix invalidation at CloisterStatusBar.tsx line 221. Add tests to CloisterStatusBar.test.tsx. Baseline rule (PRD Decision 12): if reactCompilerCoverage --check reports stale rows only for files this item touched, run --update and commit the lowered rows in this item's commit; never edit the baseline for a new or raised row."
+        },
+        "items": [
+          {
+            "id": "conversations-local-key.ac1",
+            "title": "Given ['conversations'] holds a linked conversation, when CloisterStatusBar renders and 10 s pass with the popover closed, then ['conversations'] still holds it and no request to /api/conversations?linked=0 is made",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversations-local-key.ac2",
+            "title": "When the restart popover opens, then one request to /api/conversations?linked=0 is made and its rows are stored under ['conversations','local']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversations-local-key.ac3",
+            "title": "No useQuery in src/dashboard/frontend/src caches /api/conversations?linked=0 under the bare ['conversations'] key (grep of linked=0 call sites shows only ['conversations','local'])",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cost-stream-stable-key",
+        "title": "Give useCostStream one stable cache key with a cache-held cursor and a bounded rolling window",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T17:13:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6446",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/hooks/useCostStream.ts",
+            "src/dashboard/frontend/src/hooks/__tests__/useCostStream.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/hooks/__tests__/useCostStream.test.tsx src/components/CommandDeck/__tests__/IssueHeader.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "useCostStream.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6446.md work item 3. Rewrite hooks/useCostStream.ts: queryKey ['cost-stream', limit]; queryFn reads the previous window via queryClient.getQueryData, fetches since=previous.cursor, and returns mergeCostStream(previous, incoming, limit) (exported). Cursor = largest ts across incoming.byIssue (the server caps events at 50). De-duplicate by issueId|ts|provider|model|cost; keep the newest limit entries in events and per issue in byIssue. refetchIntervalInBackground false. Remove useState/useEffect. Public exports and result shape unchanged. Add hooks/__tests__/useCostStream.test.tsx with fake timers."
+        },
+        "items": [
+          {
+            "id": "cost-stream-stable-key.ac1",
+            "title": "Given three polls returning new events, then the query cache contains exactly one cost-stream entry for that limit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-stream-stable-key.ac2",
+            "title": "When the second poll runs, then its request URL contains since=<largest ts in the first response's byIssue>, not the ts of the 50th event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-stream-stable-key.ac3",
+            "title": "When a poll returns only the cursor event again, then totalCost and eventsByIssue are unchanged, and totalCost never drops to 0 between polls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-stream-stable-key.ac4",
+            "title": "Given more than limit events, mergeCostStream returns at most limit entries in events and in every byIssue list, keeping the newest",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "store-index-selectors",
+        "title": "Add O(1) issue and active-agent selectors, fix selectIssuesByCycle, and use them in useIssueActions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T17:13:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6446",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/store.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/useIssueActions.ts",
+            "src/dashboard/frontend/src/__tests__/store.test.ts",
+            "scripts/react-compiler-skip-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/__tests__/store.test.ts src/components/IssueActionMenu/__tests__/useIssueActions.render-count.test.tsx src/components/IssueActionMenu/IssueActionMenu.test.tsx",
+            "npm run lint:changed",
+            "npm run typecheck",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "store.test.ts, useIssueActions.render-count.test.tsx and IssueActionMenu.test.tsx pass",
+            "typecheck exits 0",
+            "coverage --check exits 0; a stale row for this item's own files is lowered with --update in the same commit"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6446.md work item 4. In lib/store.ts add memoized index maps (selectIssuesByIdentifierMap, selectAgentsByIssueIdMap via memoizeArraySelector) and export selectIssueByIdentifier(id) and selectActiveAgentForIssue(id) with the old activeAgentForIssue priority (live agent, then agent-<issue>, then first). Replace selectIssuesByCycle with module-level selectors. useIssueActions.ts lines 220-222 use the new selectors; delete activeAgentForIssue. Add tests to src/__tests__/store.test.ts. Baseline rule (PRD Decision 12): if reactCompilerCoverage --check reports stale rows only for files this item touched, run --update and commit the lowered rows in this item's commit; never edit the baseline for a new or raised row."
+        },
+        "items": [
+          {
+            "id": "store-index-selectors.ac1",
+            "title": "selectIssueByIdentifier(\"pan-1\") returns the issue with identifier \"PAN-1\", and two states sharing one issuesRaw reference reuse the same index map",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "store-index-selectors.ac2",
+            "title": "selectActiveAgentForIssue returns a live agent over a stopped one, and with all agents stopped returns agent-<issue> over a planning agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "store-index-selectors.ac3",
+            "title": "selectIssuesByCycle('current', false) returns the same function as selectIssuesByCycle('all', false), and calling it twice on one state returns the same array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "store-index-selectors.ac4",
+            "title": "useIssueActions.ts contains no issuesRaw .find() scan and no activeAgentForIssue helper",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-action-menu-lazy-overflow",
+        "title": "Render overflow-only IssueActionMenu as a button-only shell until first opened",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T17:13:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6446",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/issue-actions-surface-parity.test.tsx",
+            "scripts/react-compiler-skip-baseline.txt"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/IssueActionMenu/IssueActionMenu.test.tsx src/lib/__tests__/issue-actions-surface-parity.test.tsx src/components/Pipeline/PipelineView.test.tsx",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "IssueActionMenu.test.tsx, issue-actions-surface-parity.test.tsx and PipelineView.test.tsx pass",
+            "coverage --check exits 0",
+            "coverage --check exits 0; a stale row for this item's own files is lowered with --update in the same commit"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6446.md work item 5 and Decision 8. Split IssueActionMenu.tsx: IssueActionMenuLoaded (old body) and an exported shell that, for mode overflow-only with no pins, renders only the overflow button (MoreHorizontal, aria-label \"Issue actions\", data-testid issue-action-overflow-button) until clicked or openSignal > 0; activated is derived (clickedOpen || isOpen || openSignal > 0), never set inside an effect. Add iconOnly to OverflowButton so the loaded button keeps the same name and look. Add tests to IssueActionMenu.test.tsx; touch issue-actions-surface-parity.test.tsx only if it depends on \"N more\". Baseline rule (PRD Decision 12): if reactCompilerCoverage --check reports stale rows only for files this item touched, run --update and commit the lowered rows in this item's commit; never edit the baseline for a new or raised row."
+        },
+        "items": [
+          {
+            "id": "issue-action-menu-lazy-overflow.ac1",
+            "title": "Given a closed overflow-only menu with no pins, then no request to /has-session or /api/orders is made",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-action-menu-lazy-overflow.ac2",
+            "title": "When the overflow button is clicked, then the menu opens and lists the issue's actions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-action-menu-lazy-overflow.ac3",
+            "title": "The overflow button renders with accessible name \"Issue actions\" both before and after the menu loads",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-action-menu-lazy-overflow.ac4",
+            "title": "When openSignal={1} is passed, then the menu opens without a click",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kanban-card-lazy-actions",
+        "title": "Mount Kanban card action menus on first hover, focus or right-click on hover devices",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T17:13:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6446",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/__tests__/KanbanCards.lazy-actions.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/KanbanBoard/cards/__tests__/KanbanCards.lazy-actions.test.tsx src/components/KanbanBoard/cards/KanbanCards.jira.test.tsx src/components/KanbanBoard.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "KanbanCards.lazy-actions.test.tsx, KanbanCards.jira.test.tsx and KanbanBoard.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6446.md work item 6 and Decision 10. In KanbanCards.tsx IssueCard: delete the useIssueActions call and hasEnabledIssueAction (lines 560-561); add canHover (matchMedia(\"(hover: hover)\").matches === true) and actionRowMounted state; mount the menu when pinActionRow || !canHover || actionRowMounted || actionOpenSignal > 0; set actionRowMounted on pointerenter, focus capture and contextmenu (contextmenu always preventDefault and bumps actionOpenSignal); add min-h-7 to the action row. New test components/KanbanBoard/cards/__tests__/KanbanCards.lazy-actions.test.tsx."
+        },
+        "items": [
+          {
+            "id": "kanban-card-lazy-actions.ac1",
+            "title": "Given matchMedia(\"(hover: hover)\") matches, when a non-pinned card renders, then it contains no issue-action-menu and no /has-session request is made",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kanban-card-lazy-actions.ac2",
+            "title": "When the pointer enters that card, then its issue-action-menu renders; when it is right-clicked, then the overflow menu opens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kanban-card-lazy-actions.ac3",
+            "title": "A running (pinned) card renders its issue-action-menu at once, and with matchMedia returning false a non-pinned card also renders it at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kanban-card-lazy-actions.ac4",
+            "title": "Given 10 non-pinned cards on a hover device, then useIssueActions runs 0 times (no /has-session or /api/orders request is sent) until a card is hovered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "use-virtual-list-hook",
+        "title": "Add the 0-skip useVirtualList hook with happy-dom-safe measuring",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T17:13:57Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6446",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/useVirtualList.ts",
+            "src/dashboard/frontend/src/lib/__tests__/useVirtualList.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/useVirtualList.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "useVirtualList.test.tsx passes",
+            "coverage --check exits 0 with no row for lib/useVirtualList.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "kanban-list-views-virtualized",
+            "kanban-column-virtualized",
+            "pipeline-view-virtualized",
+            "activity-panel-virtualized",
+            "conversation-list-virtualized"
+          ],
+          "parallelSafeReason": "New files only (lib/useVirtualList.ts and its test); no other item edits them."
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6446.md work item 7 and Decision 5. Create lib/useVirtualList.ts exactly as the PRD snippet: Virtualizer from @tanstack/react-virtual in useState, setOptions each render, _didMount/_willUpdate layout effects, 0x0 rect guard, measureElement fallback to estimateSize for 0 px elements, rangeExtractor option, and module-level readItems/readTotal taking (instance, options, tick) so the React Compiler recomputes after every change. Never use useVirtualizer or \"use no memo\". Add lib/__tests__/useVirtualList.test.tsx with a harness component and no package mocks."
+        },
+        "items": [
+          {
+            "id": "use-virtual-list-hook.ac1",
+            "title": "Given 200 rows of estimate 50, then fewer than 40 rows mount and totalSize is 10000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "use-virtual-list-hook.ac2",
+            "title": "When the scroll element's scrollTop is set to 5000 and a scroll event fires, then a row with data-index between 90 and 110 renders and row 0 is removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "use-virtual-list-hook.ac3",
+            "title": "When every mounted row is passed to measureElement in happy-dom, then the hook still renders fewer than 40 rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "use-virtual-list-hook.ac4",
+            "title": "When count changes from 200 to 5, then exactly 5 rows render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "use-virtual-list-hook.ac5",
+            "title": "reactCompilerCoverage --check exits 0 and lib/useVirtualList.ts has no compiler skip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kanban-list-views-virtualized",
+        "title": "Virtualize the Kanban all, backlog and canceled list views through VirtualizedIssueList",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T17:13:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6446",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/KanbanBoard/views/VirtualizedIssueList.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/views/index.ts",
+            "src/dashboard/frontend/src/components/KanbanBoard.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/CanceledListView.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/views/__tests__/VirtualizedIssueList.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard.test.tsx",
+            "scripts/react-compiler-skip-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/KanbanBoard/views/__tests__/VirtualizedIssueList.test.tsx src/components/KanbanBoard.test.tsx",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "VirtualizedIssueList.test.tsx and KanbanBoard.test.tsx pass",
+            "lint-file-size exits 0",
+            "coverage --check exits 0; a stale row for this item's own files is lowered with --update in the same commit"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6446.md work item 8 and Decision 6. New components/KanbanBoard/views/VirtualizedIssueList.tsx flattens groups into header rows (data-group, classes bg-card px-4 py-3 border-b border-border) and ListIssueRow rows, rendered with useVirtualList in a max-h-[calc(100vh-220px)] overflow-y-auto pb-4 container; export from views/index.ts. KanbanBoard.tsx all/backlog blocks and CanceledListView.tsx use it. KanbanBoard.tsx must stay at or under 1,000 lines. New test views/__tests__/VirtualizedIssueList.test.tsx; fix KanbanBoard.test.tsx assertions that relied on group wrappers. Baseline rule (PRD Decision 12): if reactCompilerCoverage --check reports stale rows only for files this item touched, run --update and commit the lowered rows in this item's commit; never edit the baseline for a new or raised row. Implementation checkpoint (PRD item 8 step 4): in a real browser confirm getScrollElement returns the element whose scrollTop changes; fallback min-h-0 flex-1 (or min-height: 0 on .conversationList) so the list container scrolls itself."
+        },
+        "items": [
+          {
+            "id": "kanban-list-views-virtualized.ac1",
+            "title": "Given 3 groups of 100 issues, then fewer than 40 ListIssueRow rows render and each header row carries its group key in data-group",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kanban-list-views-virtualized.ac2",
+            "title": "Given no groups and emptyMessage \"No backlog items\", then that text renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kanban-list-views-virtualized.ac3",
+            "title": "KanbanBoard.tsx renders the all and backlog views through VirtualizedIssueList and stays at or under 1,000 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kanban-list-views-virtualized.ac4",
+            "title": "reactCompilerCoverage --check exits 0 (no new skip in the new or touched files)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kanban-column-virtualized",
+        "title": "Virtualize Kanban flat columns above 25 cards, keeping the dragged and focused cards mounted",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T17:13:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6446",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/KanbanBoard/columns/ColumnContent.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/columns/__tests__/ColumnContent.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/KanbanBoard/columns/__tests__/ColumnContent.test.tsx src/components/KanbanBoard.test.tsx",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "ColumnContent.test.tsx and KanbanBoard.test.tsx pass",
+            "coverage --check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6446.md work item 9 and Decision 7. In ColumnContent.tsx add COLUMN_VIRTUALIZE_THRESHOLD = 25 and a non-exported VirtualizedColumnList used in the flat branch above the threshold (after the rollup check): estimate 176, overscan 4, getItemKey issue.id, rangeExtractor adding the index of useDndContext().active?.id, and an effect that scrollToIndex(index, {align: \"auto\"}) for the focused or selected card. New test columns/__tests__/ColumnContent.test.tsx rendered inside a DndContext."
+        },
+        "items": [
+          {
+            "id": "kanban-column-virtualized.ac1",
+            "title": "Given 25 cards, then all 25 render without virtualization",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kanban-column-virtualized.ac2",
+            "title": "Given 100 cards, then fewer than 40 cards render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kanban-column-virtualized.ac3",
+            "title": "Given 100 cards and focusedIssueId naming the card at index 80, then that card is in the DOM after render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kanban-column-virtualized.ac4",
+            "title": "When a card is the active drag item and scrolled out of view, then it stays rendered because rangeExtractor includes its index",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pipeline-view-virtualized",
+        "title": "Virtualize PipelineView as flat phase-header and issue rows with sticky active header",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T17:13:57Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6446",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.test.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/pipelineRows.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Pipeline/PipelineView.test.tsx src/lib/__tests__/issue-actions-surface-parity.test.tsx",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "PipelineView.test.tsx and issue-actions-surface-parity.test.tsx pass",
+            "coverage --check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ],
+          "parallelSafeReason": "Only this item edits PipelineView.tsx and PipelineView.test.tsx; it depends only on the hook item via a blocks edge."
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6446.md work item 10 and Decision 6. Build flatRows, headerIndexes, phaseStart and issueIndex in render (no useMemo); render through useVirtualList with a rangeExtractor that always includes the active phase header, which renders position sticky top 0; header rows wrap PhaseHeader in data-component=\"pipeline-phase\" data-phase; issue rows carry data-phase. Keyboard selection uses scrollToIndex(issueIndex) and phase pills scrollToIndex(phaseStart, {align: \"start\"}); drop phaseRefs. Update PipelineView.test.tsx away from within(section)."
+        },
+        "items": [
+          {
+            "id": "pipeline-view-virtualized.ac1",
+            "title": "Given 300 pipeline issues, then fewer than 40 issue rows render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-view-virtualized.ac2",
+            "title": "The view still renders 5 [data-component=\"phase-header\"] elements with classes sticky and top-0, and each issue row wrapper carries its data-phase",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-view-virtualized.ac3",
+            "title": "When j/k selects an issue outside the rendered window, then that issue's row renders (scrollToIndex brings it in)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-view-virtualized.ac4",
+            "title": "When a phase pill is clicked, then scrollToIndex is called with that phase's header index and align start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "activity-panel-gate-streams",
+        "title": "Run only the active ActivityPanel stream's REST queries",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T17:13:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6446",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/ActivityPanel.tsx",
+            "src/dashboard/frontend/src/components/ActivityPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/ActivityPanel.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ActivityPanel.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6446.md work item 11. ActivityPanel.tsx lines 343-369: enabled activeStream === \"normal\" for ['activity'] and ['git-activity'], \"detailed\" for ['activity-detailed'], \"tts\" for ['activity-tts']. Add tests to ActivityPanel.test.tsx."
+        },
+        "items": [
+          {
+            "id": "activity-panel-gate-streams.ac1",
+            "title": "Given the feed stream is active, then none of /api/activity, /api/activity/detailed, /api/activity/tts or /api/git-activity is requested",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-panel-gate-streams.ac2",
+            "title": "Given the normal stream is active, then only /api/activity and /api/git-activity are requested",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-panel-gate-streams.ac3",
+            "title": "When the user switches to the tts stream, then /api/activity/tts is requested",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "activity-panel-virtualized",
+        "title": "Virtualize the ActivityPanel normal, detailed and tts lists",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T17:13:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6446",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/ActivityPanel.tsx",
+            "src/dashboard/frontend/src/components/ActivityPanel.test.tsx",
+            "src/dashboard/frontend/src/components/activity/VirtualActivityList.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/ActivityPanel.test.tsx",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "ActivityPanel.test.tsx passes",
+            "coverage --check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6446.md work item 12. Add a ref on the content scroll div (line 552) and render ttsActivities (estimate 72) and filtered (estimate 108) through a non-exported VirtualActivityList using useVirtualList; keep row borders with border-b border-border. Move VirtualActivityList to components/activity/VirtualActivityList.tsx only if ActivityPanel.tsx would pass 1,000 lines. Implementation checkpoint (PRD item 8 step 4): in a real browser confirm getScrollElement returns the element whose scrollTop changes; fallback min-h-0 flex-1 (or min-height: 0 on .conversationList) so the list container scrolls itself."
+        },
+        "items": [
+          {
+            "id": "activity-panel-virtualized.ac1",
+            "title": "Given 200 activity items on the normal stream, then fewer than 40 ActivityItem rows render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-panel-virtualized.ac2",
+            "title": "Given 200 tts entries on the tts stream, then fewer than 40 TtsItem rows render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-panel-virtualized.ac3",
+            "title": "Given an empty stream or a loading stream, then the panel still displays its existing empty or loading message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversation-list-virtualized",
+        "title": "Virtualize ConversationList rows and remove per-row framer-motion layout animation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T17:13:57Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6446",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/conversationListRows.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx",
+            "scripts/react-compiler-skip-baseline.txt",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/ConversationList.test.tsx src/components/CommandDeck/__tests__/ConversationList.render-count.test.tsx src/components/CommandDeck/__tests__/ConversationList.sort.test.ts",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "ConversationList.test.tsx, ConversationList.render-count.test.tsx and ConversationList.sort.test.ts pass",
+            "coverage --check and lint:manual-memo exit 0",
+            "coverage --check exits 0; a stale row for this item's own files is lowered with --update in the same commit"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Only this item edits ConversationList.tsx; it depends only on the hook item via a blocks edge."
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6446.md work item 13. Remove AnimatePresence/motion from ConversationList.tsx; ConversationListItemImpl renders a plain div data-section. Build flatRows (section header 28, inbox clear 28, project-group header 28, conversation row 56) from the existing loop and render through useVirtualList inside the .conversationList div. Move flattening to components/CommandDeck/conversationListRows.tsx if the file would pass 1,000 lines. Keep at most 6 compiler skips and 14 manual memos in ConversationList.tsx. Add a test to ConversationList.test.tsx. Baseline rule (PRD Decision 12): if reactCompilerCoverage --check reports stale rows only for files this item touched, run --update and commit the lowered rows in this item's commit; never edit the baseline for a new or raised row. Implementation checkpoint (PRD item 8 step 4): in a real browser confirm getScrollElement returns the element whose scrollTop changes; fallback min-h-0 flex-1 (or min-height: 0 on .conversationList) so the list container scrolls itself."
+        },
+        "items": [
+          {
+            "id": "conversation-list-virtualized.ac1",
+            "title": "Given 300 conversations, then fewer than 40 ConversationRow elements render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-list-virtualized.ac2",
+            "title": "When a collapsible section header is clicked, then its rows are removed from the DOM",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-list-virtualized.ac3",
+            "title": "reactCompilerCoverage --check exits 0 with at most 6 skips for ConversationList.tsx, and the file contains no framer-motion import",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agents-menu-lazy-popover",
+        "title": "Move AgentsMenu row derivation, subscriptions and the shared tick into a popover mounted only while open",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T17:13:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6446",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.tsx",
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App/topbar/AgentsMenu.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "AgentsMenu.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6446.md work item 14. AgentsMenu keeps useAgentsWorking, open state, refs, outside-click/Escape and the trigger. AgentsMenuPopover (same file) owns useSharedTick, agentsById/selectIssues subscriptions, the conversations and registered-projects queries, the menuRows computation (drop its useMemo) and the MenuSurface body; render {open && <AgentsMenuPopover .../>}. Tests in AgentsMenu.test.tsx with fake timers and a render counter."
+        },
+        "items": [
+          {
+            "id": "agents-menu-lazy-popover.ac1",
+            "title": "Given the menu is closed, when an issue title in issuesRaw changes and 15 s of fake time pass, then AgentsMenu renders 0 more times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-menu-lazy-popover.ac2",
+            "title": "When the menu opens, then it renders the same rows, titles, sub-lines and relative times as before the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-menu-lazy-popover.ac3",
+            "title": "AgentsMenu.tsx contains no useMemo call; the React Compiler memoizes menuRows instead",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shared-tick-buckets",
+        "title": "Give useSharedTick one interval per cadence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T17:13:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6446",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/useSharedTick.ts",
+            "src/dashboard/frontend/src/lib/__tests__/useSharedTick.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/useSharedTick.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "useSharedTick.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6446.md work item 15. Replace the single listeners set and timerId in lib/useSharedTick.ts with a Map from intervalMs to { listeners, timerId }; create on first subscriber, clear and delete on last. Update doc comments. New test lib/__tests__/useSharedTick.test.tsx with fake timers and a setInterval spy."
+        },
+        "items": [
+          {
+            "id": "shared-tick-buckets.ac1",
+            "title": "Given 10 subscribers at 1000 ms and 5 at 5000 ms, then exactly 2 intervals are created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-tick-buckets.ac2",
+            "title": "When 5 s of fake time pass, then the 1000 ms subscribers have re-rendered 5 times and the 5000 ms subscribers once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-tick-buckets.ac3",
+            "title": "When all subscribers unmount, then both intervals are cleared",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "god-view-agent-card-narrow",
+        "title": "Use the 1 s shared tick and per-agent selectors in God View AgentCard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T17:13:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6446",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/GodView/AgentCard.tsx",
+            "src/dashboard/frontend/src/hooks/useGodViewSocket.ts",
+            "src/dashboard/frontend/src/components/GodView/__tests__/AgentCard.render-count.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/GodView/__tests__/AgentCard.render-count.test.tsx src/components/GodView/AgentCard.output-interest.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "AgentCard.render-count.test.tsx and AgentCard.output-interest.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6446.md work item 16. UptimeCounter uses useSharedTick(1000). AgentCard selects s.agentsById[agent.id]?.status and selectPendingPermissionAgentIds(s).has(agent.id); remove the card-level useSharedTick and lastHeardTooltip; LastHeardCounter adds title \"Last heard: <label>\". Remove selectGodViewAgentStatuses from hooks/useGodViewSocket.ts only if nothing else (tests included) references it. New test components/GodView/__tests__/AgentCard.render-count.test.tsx."
+        },
+        "items": [
+          {
+            "id": "god-view-agent-card-narrow.ac1",
+            "title": "Given 5 AgentCards with uptime counters, then exactly one 1000 ms interval exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "god-view-agent-card-narrow.ac2",
+            "title": "When agent B's status changes or a permission request for B arrives, then agent A's card renders 0 more times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "god-view-agent-card-narrow.ac3",
+            "title": "The last-heard span renders a title \"Last heard: <relative time>\", and the card tooltip still contains the issue id and role",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "snapshot-cache-idle-save",
+        "title": "Strip the cached snapshot and write it in browser idle time",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T17:13:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6446",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/snapshotCache.ts",
+            "src/dashboard/frontend/src/lib/store.ts",
+            "src/dashboard/frontend/src/lib/__tests__/snapshotCache.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/snapshotCache.test.ts src/__tests__/store.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "snapshotCache.test.ts and store.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6446.md work item 17 and Decision 11. snapshotCache.ts: export stripSnapshotForCache (omit recentActivity; descriptions over 512 chars truncated with descriptionTruncated: true); saveSnapshotToCache serializes the stripped copy and keeps the QuotaExceededError retry; add scheduleSnapshotCacheSave (coalescing, requestIdleCallback timeout 2000, setTimeout 50 fallback) and cancelScheduledSnapshotCacheSave. store.ts syncSnapshot calls scheduleSnapshotCacheSave. Tests in lib/__tests__/snapshotCache.test.ts with fake timers."
+        },
+        "items": [
+          {
+            "id": "snapshot-cache-idle-save.ac1",
+            "title": "When scheduleSnapshotCacheSave is called, then localStorage.setItem is not called synchronously",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-cache-idle-save.ac2",
+            "title": "Given three calls before the flush, then exactly one write happens and it holds the third snapshot; without requestIdleCallback it happens after 50 ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-cache-idle-save.ac3",
+            "title": "Given a 2000-character issue description, the cached entry stores 512 characters with descriptionTruncated true, preserves identifier, title and status, and contains no recentActivity",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-cache-idle-save.ac4",
+            "title": "syncSnapshot in store.ts calls scheduleSnapshotCacheSave, not saveSnapshotToCache",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ratchets-docs-changelog",
+        "title": "Lower ratchet baselines, list new tests in the CI subset, and document polling, indexes and virtualization",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T17:13:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6446",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/react-compiler-skip-baseline.txt",
+            "scripts/manual-memo-baseline.txt",
+            "scripts/frontend-test-subset.txt",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6446.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:manual-memo",
+            "bash scripts/lint-file-size.sh",
+            "npm run lint:docs",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "coverage --check, lint:manual-memo, lint-file-size and lint:docs exit 0",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "See PRD .pan/drafts/pan-6446.md work item 18. Run bash scripts/lint-manual-memo.sh --update (items 13 and 14 remove useMemo calls) and, as a safety net, reactCompilerCoverage --update; commit only lowered counts. Add the new test files plus snapshotCache.test.ts and AgentCard.output-interest.test.tsx to scripts/frontend-test-subset.txt in sorted position. Add \"## Polling, store indexes and list virtualization (PAN-6446)\" to docs/DASHBOARD-ARCHITECTURE.md after \"## Main-thread load, part 2 (PAN-6151)\" with the content listed in the PRD. Create changelog.d/pan-6446.md with the PRD text."
+        },
+        "items": [
+          {
+            "id": "ratchets-docs-changelog.ac1",
+            "title": "scripts/frontend-test-subset.txt contains every new test file from items 1-17 plus src/lib/__tests__/snapshotCache.test.ts and src/components/GodView/AgentCard.output-interest.test.tsx, in sorted position",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ratchets-docs-changelog.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a \"Polling, store indexes and list virtualization (PAN-6446)\" section that names lib/queryClientOptions.ts, the seven opt-in queries, ['conversations','local'], selectIssueByIdentifier, useVirtualList (and that useVirtualizer adds a compiler skip), useSharedTick buckets and scheduleSnapshotCacheSave",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ratchets-docs-changelog.ac3",
+            "title": "changelog.d/pan-6446.md exists and contains one #### Improved bullet that links issue #6446",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ratchets-docs-changelog.ac4",
+            "title": "reactCompilerCoverage --check, npm run lint:manual-memo and bash scripts/lint-file-size.sh each exit 0, and the baseline diff contains no raised count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "query-default-opt-in",
+        "to": "kanban-list-views-virtualized",
+        "type": "blocks"
+      },
+      {
+        "from": "store-index-selectors",
+        "to": "snapshot-cache-idle-save",
+        "type": "blocks"
+      },
+      {
+        "from": "activity-panel-gate-streams",
+        "to": "activity-panel-virtualized",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-tick-buckets",
+        "to": "god-view-agent-card-narrow",
+        "type": "blocks"
+      },
+      {
+        "from": "use-virtual-list-hook",
+        "to": "kanban-list-views-virtualized",
+        "type": "blocks"
+      },
+      {
+        "from": "use-virtual-list-hook",
+        "to": "kanban-column-virtualized",
+        "type": "blocks"
+      },
+      {
+        "from": "use-virtual-list-hook",
+        "to": "pipeline-view-virtualized",
+        "type": "blocks"
+      },
+      {
+        "from": "use-virtual-list-hook",
+        "to": "activity-panel-virtualized",
+        "type": "blocks"
+      },
+      {
+        "from": "use-virtual-list-hook",
+        "to": "conversation-list-virtualized",
+        "type": "blocks"
+      },
+      {
+        "from": "query-default-opt-in",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "conversations-local-key",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "cost-stream-stable-key",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "store-index-selectors",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-action-menu-lazy-overflow",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "kanban-card-lazy-actions",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "use-virtual-list-hook",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "kanban-list-views-virtualized",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "kanban-column-virtualized",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "pipeline-view-virtualized",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "activity-panel-gate-streams",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "activity-panel-virtualized",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "conversation-list-virtualized",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "agents-menu-lazy-popover",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-tick-buckets",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "god-view-agent-card-narrow",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "snapshot-cache-idle-save",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "query-default-opt-in",
+        "to": "conversations-local-key",
+        "type": "blocks"
+      },
+      {
+        "from": "conversations-local-key",
+        "to": "store-index-selectors",
+        "type": "blocks"
+      },
+      {
+        "from": "store-index-selectors",
+        "to": "issue-action-menu-lazy-overflow",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-action-menu-lazy-overflow",
+        "to": "kanban-list-views-virtualized",
+        "type": "blocks"
+      },
+      {
+        "from": "kanban-list-views-virtualized",
+        "to": "conversation-list-virtualized",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

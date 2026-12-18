@@ -19,11 +19,12 @@ vi.mock('../../overdeck/cost.js', () => ({
   },
 }));
 
-import { reconcilePiCostEventsForRunningAgents } from '../pi-cost-reconciler.js';
+import { _resetCostTickScopeForTests, reconcilePiCostEventsForRunningAgents } from '../pi-cost-reconciler.js';
 
 describe('reconcilePiCostEventsForRunningAgents', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    _resetCostTickScopeForTests();
     mocks.reconcile.mockReturnValue(Effect.succeed({ imported: 0 }));
   });
 
@@ -88,5 +89,146 @@ describe('reconcilePiCostEventsForRunningAgents', () => {
     ]);
 
     expect(mocks.reconcile).not.toHaveBeenCalled();
+  });
+});
+
+describe('cost reconcile tick scoping (PAN-6442)', () => {
+  const tick = (ids: string[]) => reconcilePiCostEventsForRunningAgents(
+    ids.map((id) => ({ id, tmuxActive: true }) as never),
+  );
+  const calls = () => mocks.reconcile.mock.calls.map(([opts]) => opts as { source: string; agentIds?: string[] });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    _resetCostTickScopeForTests();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mocks.getAgentState.mockReturnValue({ harness: 'ohmypi' });
+    mocks.reconcile.mockReturnValue(Effect.succeed({ imported: 0 }));
+  });
+
+  it('the first tick reconciles unscoped', async () => {
+    await tick(['agent-a']);
+
+    expect(calls()).toEqual([{ source: 'ohmypi' }]);
+  });
+
+  it('an empty first tick followed by a running agent reconciles unscoped', async () => {
+    await tick([]);
+    await tick(['agent-a']);
+
+    expect(calls()).toEqual([{ source: 'ohmypi' }]);
+  });
+
+  it('a failed unscoped sweep is retried unscoped next tick', async () => {
+    mocks.reconcile.mockReturnValueOnce(Effect.fail(new Error('boom')));
+
+    await tick(['agent-a']);
+    await tick(['agent-a']);
+
+    expect(calls()).toEqual([{ source: 'ohmypi' }, { source: 'ohmypi' }]);
+  });
+
+  it('a later tick passes the running agent ids', async () => {
+    await tick(['agent-a']);
+    await tick(['agent-a']);
+
+    expect(calls()[1]).toEqual({ source: 'ohmypi', agentIds: ['agent-a'] });
+  });
+
+  it('an agent that stopped is included for exactly one more tick', async () => {
+    await tick(['agent-a']);
+    await tick(['agent-a']);
+    await tick([]);
+    await tick([]);
+
+    expect(calls()).toEqual([
+      { source: 'ohmypi' },
+      { source: 'ohmypi', agentIds: ['agent-a'] },
+      { source: 'ohmypi', agentIds: ['agent-a'] },
+    ]);
+  });
+
+  it('a failed trailing tick retries the stopped agent on the next tick', async () => {
+    await tick(['agent-a']);
+    await tick(['agent-a']);
+    mocks.reconcile.mockReturnValueOnce(Effect.fail(new Error('boom')));
+    await tick([]);
+    await tick([]);
+    await tick([]);
+
+    expect(calls()).toEqual([
+      { source: 'ohmypi' },
+      { source: 'ohmypi', agentIds: ['agent-a'] },
+      { source: 'ohmypi', agentIds: ['agent-a'] },
+      { source: 'ohmypi', agentIds: ['agent-a'] },
+    ]);
+  });
+
+  it('no running and no previous ids skips the source', async () => {
+    await tick(['agent-a']);
+    await tick([]);
+    mocks.reconcile.mockClear();
+
+    await tick([]);
+
+    expect(mocks.reconcile).not.toHaveBeenCalled();
+  });
+
+  it('a failed first sweep is retried unscoped even after the last agent stopped', async () => {
+    mocks.reconcile.mockReturnValueOnce(Effect.fail(new Error('boom')));
+
+    await tick(['agent-a']);
+    await tick([]);
+
+    expect(calls()).toEqual([{ source: 'ohmypi' }, { source: 'ohmypi' }]);
+  });
+
+  it('a scoped sweep that returned collection errors keeps the stopped agent in scope', async () => {
+    await tick(['agent-a']);
+    mocks.reconcile.mockReturnValueOnce(Effect.succeed({ imported: 0, errors: ['transcript.jsonl: EIO'] }));
+    await tick([]);
+    await tick([]);
+
+    expect(calls()).toEqual([
+      { source: 'ohmypi' },
+      { source: 'ohmypi', agentIds: ['agent-a'] },
+      { source: 'ohmypi', agentIds: ['agent-a'] },
+    ]);
+  });
+
+  it('repeats an unscoped sweep every 10 minutes while an agent runs', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await tick(['agent-b']);
+      vi.advanceTimersByTime(9 * 60_000);
+      await tick(['agent-b']);
+      vi.advanceTimersByTime(60_000);
+      await tick(['agent-b']);
+
+      // The last sweep is unscoped again, so an agent that started and stopped between ticks is swept.
+      expect(calls()).toEqual([
+        { source: 'ohmypi' },
+        { source: 'ohmypi', agentIds: ['agent-b'] },
+        { source: 'ohmypi' },
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('overlapping ticks for one source commit their scope in order', async () => {
+    await tick(['agent-a']);
+    let release!: () => void;
+    mocks.reconcile.mockReturnValueOnce(Effect.promise(() => new Promise((resolve) => { release = () => resolve({ imported: 0 }); })));
+
+    const older = tick(['agent-a']);
+    const newer = tick(['agent-a', 'agent-b']);
+    await Promise.resolve();
+    expect(mocks.reconcile).toHaveBeenCalledTimes(2); // the newer tick waits for the older one
+    release();
+    await Promise.all([older, newer]);
+    await tick([]);
+
+    expect(calls().at(-1)).toEqual({ source: 'ohmypi', agentIds: ['agent-a', 'agent-b'] });
   });
 });

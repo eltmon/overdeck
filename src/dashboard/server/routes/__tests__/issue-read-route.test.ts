@@ -58,6 +58,18 @@ describe('GET /api/issues/:id (PAN-5171)', () => {
     expect(mocks.getIssues).toHaveBeenCalledWith({ cycle: 'all', includeCompleted: true });
   });
 
+  it('GET /api/issues/:id returns full descriptions over 512 chars without descriptionTruncated', async () => {
+    const description = 'd'.repeat(2000);
+    mocks.getIssues.mockReturnValue([{ identifier: 'PAN-8', title: 'Long body', description }]);
+
+    const res = await call('/api/issues/PAN-8');
+
+    expect(res.status).toBe(200);
+    expect(res.json.description).toBe(description);
+    expect(res.json.description).toHaveLength(2000);
+    expect('descriptionTruncated' in res.json).toBe(false);
+  });
+
   it('matches the id case-insensitively', async () => {
     mocks.getIssues.mockReturnValue([{ identifier: 'PAN-7', title: 'Canceled row' }]);
 

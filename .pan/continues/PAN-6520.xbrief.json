@@ -1,0 +1,256 @@
+{
+  "version": "1",
+  "issueId": "PAN-6520",
+  "created": "2026-12-14T09:16:20.330Z",
+  "updated": "2026-12-14T10:47:43.050Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T10:47Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-14T10:47:19.226Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-14T10:47Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-14T10:47:43.050Z"
+    }
+  ],
+  "items": {
+    "ownership-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6520",
+      "claimedAt": "2026-12-14T09:16:20.330Z",
+      "doneAt": "2026-12-14T09:21:01.749Z"
+    },
+    "ownership-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:21:01.749Z"
+    },
+    "ownership-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:21:01.749Z"
+    },
+    "ownership-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:21:01.749Z"
+    },
+    "ownership-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:21:01.749Z"
+    },
+    "ownership-store.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:21:01.749Z"
+    },
+    "audit-fields": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6520",
+      "claimedAt": "2026-12-14T09:21:10.943Z",
+      "doneAt": "2026-12-14T09:24:18.997Z"
+    },
+    "audit-fields.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:24:18.997Z"
+    },
+    "audit-fields.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:24:18.997Z"
+    },
+    "audit-fields.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:24:18.997Z"
+    },
+    "audit-fields.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:24:18.997Z"
+    },
+    "claim-door": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6520",
+      "claimedAt": "2026-12-14T09:24:25.839Z",
+      "doneAt": "2026-12-14T09:35:35.920Z"
+    },
+    "claim-door.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:35:35.920Z"
+    },
+    "claim-door.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:35:35.920Z"
+    },
+    "claim-door.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:35:35.920Z"
+    },
+    "claim-door.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:35:35.920Z"
+    },
+    "claim-door.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:35:35.920Z"
+    },
+    "operator-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6520",
+      "claimedAt": "2026-12-14T09:35:41.539Z",
+      "doneAt": "2026-12-14T09:42:41.603Z"
+    },
+    "operator-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:42:41.603Z"
+    },
+    "operator-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:42:41.603Z"
+    },
+    "operator-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:42:41.603Z"
+    },
+    "operator-gate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:42:41.603Z"
+    },
+    "operator-gate.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:42:41.603Z"
+    },
+    "push-routing": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6520",
+      "claimedAt": "2026-12-14T09:42:47.012Z",
+      "doneAt": "2026-12-14T09:47:25.730Z"
+    },
+    "push-routing.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:47:25.730Z"
+    },
+    "push-routing.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:47:25.730Z"
+    },
+    "push-routing.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:47:25.730Z"
+    },
+    "member-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6520",
+      "claimedAt": "2026-12-14T09:47:27.036Z",
+      "doneAt": "2026-12-14T09:55:08.516Z"
+    },
+    "member-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:55:08.516Z"
+    },
+    "member-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:55:08.516Z"
+    },
+    "member-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:55:08.516Z"
+    },
+    "member-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T09:55:08.516Z"
+    },
+    "member-queue-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6520",
+      "claimedAt": "2026-12-14T09:55:14.819Z",
+      "doneAt": "2026-12-14T10:00:51.064Z"
+    },
+    "member-queue-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:00:51.064Z"
+    },
+    "member-queue-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:00:51.064Z"
+    },
+    "member-queue-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:00:51.064Z"
+    },
+    "member-queue-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:00:51.064Z"
+    },
+    "operator-queue-panel": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6520",
+      "claimedAt": "2026-12-14T10:00:56.907Z",
+      "doneAt": "2026-12-14T10:08:27.452Z"
+    },
+    "operator-queue-panel.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:08:27.452Z"
+    },
+    "operator-queue-panel.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:08:27.452Z"
+    },
+    "operator-queue-panel.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:08:27.452Z"
+    },
+    "operator-queue-panel.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:08:27.452Z"
+    },
+    "browser-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6520",
+      "claimedAt": "2026-12-14T10:08:34.919Z",
+      "doneAt": "2026-12-14T10:15:42.537Z"
+    },
+    "browser-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:15:42.537Z"
+    },
+    "browser-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:15:42.537Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6520",
+      "claimedAt": "2026-12-14T10:15:43.672Z",
+      "doneAt": "2026-12-14T10:18:59.770Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:18:59.770Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:18:59.770Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T10:18:59.770Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-14T10:47:19Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6520\n\n# Review — PAN-6520\n## Verdict: CHANGES REQUESTED — a teammate can claim and answer a Deft escalation through the member answer door, which NonGoal 1 and D-1 forbid\n\n## Context\n- Run ID: agent-pan-6520-review-65c55907\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6520/.pan/review/agent-pan-6520-review-65c55907/context.json\n- Branch / workspace: feature/pan-6520 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6520\n- PR: https://github.com/eltmon/overdeck/pull/6549\n- HEAD reviewed: 65c55907c41577702f6fff02f021cbe5cb1d96b6\n- Base: 4d65b257f61a7945f62c600694022bd9db1e889d (merge-base with origin/main); prior cycle: none\n\n## Blocking Findings\n\n### [security/requirements] The member answer door claims and delivers Deft escalations — `src/dashboard/server/services/factory-queue.ts:434-448`\n- Severity: ⊗\n- Classification / scope: implementation defect against an explicit must-not constraint; in_pr_scope.\n- Requirement: NonGoal 1 says the change must not route or claim \"plan approvals, permission prompts, pane choices, conversation questions or Deft escalations\". D-1 says Deft escalations \"stay host-operator-only and are never routed\". D-4 says Deft tool ids \"are dropped from the queue and never gated\".\n- Trigger and changed-code connection: `submitDecisionAnswer` (steps 1-3) checks only that `decisionId` is pending for the agent. `getAgentPendingQuestions` includes Deft escalations (`src/lib/agent-enrichment.ts:812-814`) and the Deft menu (line 725). So an editor's `POST /api/team/projects/:projectKey/issues/:issueId/answer` with `decisionId: \"deft-escalation:<id>\"` passes every check. It claims the task (step 6) and then calls `handlePostAgentAnswerQuestion`. That function sends a Deft id to `answerDeftEscalation` / `answerDeftMenu` (`src/dashboard/server/routes/agents/permissions.ts:176-181`), which rewrites the escalation file (approve, deny or dismiss, including `cmd_approval` escalations). `buildQueue` and `teamDecisionRef` both exclude Deft ids; the member door is the one path that does not.\n- Expected / observed / impact: expected a refusal with nothing written. Observed: 200, the task is claimed for the teammate at revision 1, and the answer is delivered. Impact: a teammate resolves a host-only Deft gate, and the task changes owner as a side effect.\n- How a teammate gets the id: the queue never shows Deft ids, but an editor may attach to the agent's `/ws/terminal` (`docs/DASHBOARD-AUTH.md`, lines 1070 and 1080). A `deft-menu:` id is the first 12 hex characters of a sha1 of the menu text (`src/lib/deft/pending.ts:204`). `src/lib/deft/escalations.ts:11` says Deft accepts any custom escalation id. The door also confirms a guess: a pending id answers 200, any other id answers `409 decision-closed`.\n- Evidence: scratch probe `/home/eltmon/.overdeck/tmp/claude-1000/s/727655945868/scratchpad/probe/deft-probe.mts` (tsx, every door injected). It called `submitDecisionAnswer` with an editor member actor and a pending `deft-escalation:esc-1`, and printed `{\"status\":200,\"delivered\":1,\"ownership\":[[\"alpha/PAN-1\",{\"owner\":{\"kind\":\"member\",...},\"revision\":1}]],\"auditOutcomes\":[\"queue.answer:pending\",\"queue.owner:allowed\",\"queue.answer:allowed\"],\"queueDecisionIds\":[]}`. The same world's `buildQueue` hides the id, as designed.\n- Limits: the probe stubbed `deliver`; the step from the live door into `answerDeftEscalation` is a static trace. I did not confirm that a Deft escalation id appears in an attached member's terminal. An editor already has interactive terminal `act` on the same agent. That reduces the authority this adds, but it does not remove the must-not violation or the unintended ownership change.\n- Fix: in `submitDecisionAnswer`, before the in-flight mark, refuse a `decisionId` that starts with `DEFT_ESCALATION_TOOL_ID_PREFIX` or `DEFT_MENU_TOOL_ID_PREFIX`. Use `409 decision-closed`, to match `teamDecisionRef` treating it as no decision, or a 403. Append the usual denied line. Add a test beside `factory-queue.test.ts` line 305 that asserts no delivery and no ownership write. Fix the push-filter advisory below in the same change, because it has the same root cause.\n\n## Non-blocking Findings\n\n### [correctness] The push filter also hides Deft escalations on a teammate-owned task — `src/dashboard/server/services/needs-you-push-service.ts:216-219`\n- Severity: ~\n- Classification / scope: implementation defect; in_pr_scope. It has the same root cause as the blocking finding: Deft ids are not excluded.\n- Trigger: the filter drops every item with `category === 'question'` when `routedToTeammate(issueId)` is true. `pendingItemsFromEnrichment` (`src/lib/push/classify.ts:139-141`) builds that item from `pendingAskUserQuestion`, which is `pendingQuestions[0]` (`src/lib/agent-enrichment.ts:909,920`). That entry can be a Deft escalation or the Deft menu.\n- Impact: on a task that an active teammate owns, a Deft escalation produces no push on the host's devices. The teammate does not see it either, because `buildQueue` hides Deft ids. The host still sees it on the dashboard's Needs-you list. D-1 and D-4 say Deft is never routed.\n- Evidence: static trace.\n- Fix: filter only question items whose `auq:<toolId>` is not a Deft id, and add a test next to AC 20.\n\n### [validation] The new Playwright spec does not run on CI — `src/dashboard/frontend/package.json:16`\n- Severity: ~\n- Classification: validation gap. `tests/pan-6520-shared-queue.spec.ts` is missing from the frontend `test:playwright` list, which is what CI's `test-e2e` job runs. The sibling specs `pan-6510-work` and `pan-6511-board-answers` are on that list. AC-13 in the PRD asks only for a manual pass, so the criterion is met. Without the entry, nothing catches a regression. I ran the spec here: 10/10 passed.\n- Fix: append the spec to `test:playwright`.\n\n### [correctness] A Linear reply on a teammate-owned task is sent to the agent anyway — `src/dashboard/server/services/factory-linearReply.ts:363-368`\n- Severity: ~\n- Classification: design interaction; in_pr_scope (commit 65c55907c41 routes Linear answers through the door).\n- On a shared project, a Linear reply to a question on a task an active teammate owns gets `409 owned-by-other` (or `decision-busy`). The Linear module's existing 404/409 \"stale\" branch then sends the reply text to the agent as a plain message, and tells the Linear user the question closed. NonGoal 10 leaves plain messages ungated, so this is not a gate bypass. Still, the Linear user's text reaches the agent on a task they do not own, and the Linear user gets no ownership explanation.\n- Suggestion: treat `owned-by-other` as its own outcome (post the owner sentence to Linear, do not steer), or record the behavior in the docs.\n\n### [performance] Each teammate's queue poll does a full synchronous agent-state scan — `src/dashboard/server/services/factory-queue.ts:646,658`\n- Severity: ≉\n- `buildQueue` calls `listAgentStatesSync()`, a `readdirSync` plus one `readFileSync` per agent. On this host that is 3,301 state files, about 40 ms with a warm cache (measured with a standalone Node 22 probe of the same scan). Each open `/team` page triggers this every 5 s. It also reads and parses the ownership file once per open issue instead of once per call. The PAN-630 `/work` route used the same scan, but nothing polled it. The cost is bounded.\n- Suggestion: read the ownership file once per call, and consider a short-lived cache of the agent list.\n\n### [performance] The push routing check reads agent state for every project — `src/dashboard/server/services/factory-queue.ts:744-751`\n- Severity: ≉\n- After `primeWorkOwnership()`, `peekOwnership` returns `null` for every project that has no record, shared or not. `effectiveOf` then does an `existsSync` + `readFileSync` of the agent's `state.json` on every `agent.enrichment_changed` event, including events with no question item. Behavior for unshared projects does not change (NFR-1 holds), but they now pay for a small synchronous read.\n- Suggestion: return early when the items contain no question, or when the project is not linked.\n\n### [docs] The changelog overstates what a repeat answer shows — `changelog.d/pan-6520.md`\n- Severity: ?\n- The changelog says \"A second answer to the same question is refused and names the owner.\" After delivery, a repeat answer gets `decision-closed`, which names nobody; only a simultaneous `decision-busy` names the answerer. Commit 1cefc9eb3ed already corrected `shared-sessions.mdx` for this, and the changelog should match.\n\n### Notes (no action required)\n- **Linear replies through the door.** NonGoal 3 lists wiring Linear replies (PAN-6149). The PRD's own NonGoal line, however, says that such paths \"must call `submitDecisionAnswer` when they land\". PAN-6149 landed in the main merge, so routing `defaultAnswerQuestion` through `answerQuestionForOperator` matches the PRD's intent. The 409 interaction is the Linear advisory above.\n- **Operator calls on the team answer route.** For an operator caller, `submitDecisionAnswer` checks neither that the project is linked nor that the agent's issue matches the URL issue. Only the trusted host operator can reach this path. The member path checks both (route `authorizeRequest` plus step 1).\n- **Hypothesis: ownership file growth.** An editor can POST `…/owner` for any issue id that resolves to the project, including issues that are not open, and records are never deleted. This could grow `team-ownership.json`. The actors are trusted teammates and no abuse case is shown.\n- **Hypothesis: stale push cache after a manual reset.** The 503 message tells the operator to \"move the file aside\". After that, the in-memory cache (`peekWorkOwnership`) keeps the old records until the next write or a restart, so push routing can use old owners for a while.\n- **Removed agent rows on `/team`.** The old `ProjectWork` view listed each agent's role, status and owner. `MemberQueue` renders tasks and decisions but no agent rows. PRD item 7 specifies this row content, so it is a spec choice, not an implementation miss.\n- **Stub-UI findings in the manifest** (`SharedQueuePanel.tsx:109`, `MemberQueue.tsx:216`): both are `busy` flags that `change()` / `mutate()` set and clear. They are not stubs.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| src/dashboard/server/routes/agents/permissions.ts | reviewed: `exactToolUseId` option, operator gate `answerQuestionForOperator`; traced every caller (route, MCP `tools-approve`, frontend `pendingInputAnswer` / `useSimpleActions`, Linear) |\n| src/dashboard/server/routes/team-queue.ts | reviewed: peer 503, mutation guard, body parsing, `authorizeRequest`, composer-command guard, door calls |\n| src/dashboard/server/services/factory-queue.ts | reviewed in full: effective owner, owner status, claim CAS, seven-step answer door, transfer, queue projection, routing helpers |\n| src/lib/teams/work-ownership.ts | reviewed in full: serialized RMW, atomic 0600 write, corrupt-file errors, cache |\n| src/lib/teams/team-audit.ts | reviewed: new fields, validation, scrub |\n| src/dashboard/server/services/needs-you-push-service.ts | reviewed (push-filter advisory) |\n| src/dashboard/server/team-member-fence.ts | reviewed: nine `MEMBER_ROUTES` rows |\n| src/dashboard/server/route-scopes.ts | reviewed: comment only; no scope row (admin), so MCP tokens cannot reach the routes |\n| src/dashboard/server/main.ts, server.ts | reviewed: primary-only prime; route layer registered |\n| src/dashboard/server/services/factory-linearReply.ts, factory-linearStart.ts | reviewed: explicit-200 handling and door wiring |\n| src/dashboard/frontend/src/components/team-member/MemberQueue.tsx, MemberApp.tsx | reviewed: states, controls, offline and denied handling |\n| src/dashboard/frontend/src/components/project/team/SharedQueuePanel.tsx, ProjectTeamSection.tsx, projectTeamDialog.tsx | reviewed: ordering, `aria-current`, Take, Release and Assign to |\n| src/dashboard/frontend/src/main.tsx | reviewed: comment only |\n| Tests (test titles read; AC 10 and AC 12 bodies read): factory-queue.test.ts, agent-answer-team-gate.test.ts, team-queue-route.test.ts, needs-you-push-service.test.ts, team-member-fence.test.ts, factory-linearReply.test.ts, work-ownership.test.ts, team-audit.test.ts, SharedQueuePanel / MemberQueue / MemberApp / projectTeamDialog tests, pan-6520-shared-queue.spec.ts | reviewed and run (see Verification) |\n| tests/unit/lib/overdeck/no-loss-matrix.ts | reviewed: three new route rows |\n| scripts/frontend-test-subset.txt | reviewed: both new component tests added |\n| docs/DASHBOARD-AUTH.md, configuration/shared-sessions.mdx, features/dashboard-views.mdx, .overdeck/context/codebase/architecture.md, changelog.d/pan-6520.md | reviewed against AC 37-39 and the implementation |\n| .pan/drafts/pan-6520.md, .pan/continues/…, .pan/specs xbrief | not applicable (planning artifacts); read for the requirements |\n\n### Dimensions\n- **Correctness:** I traced concurrency for two editors, the stale revision, the closed and busy decision states, the inactive takeover, the unknown status, the peer process, a corrupt file and a failed audit write. The answer door is synchronous through the in-flight mark, so two simultaneous answers resolve to one `decision-busy`. The defects are the missing Deft exclusions (blocking finding, push advisory) and the Linear 409 interaction.\n- **Security:** Member paths authorize twice: the route `authorizeRequest` and door step 1, which also checks that the agent's issue matches the URL issue. Mutations pass the CSRF/JSON guard. The principal never comes from the request body. The audit lines never contain answer text. The blocking finding: the member door accepts Deft ids, and the probe showed it delivers them. No new scope row means agent MCP tokens cannot reach the team routes.\n- **Performance:** The synchronous scans are bounded and measured (the two performance advisories). Neither blocks.\n- **Requirements/UX:** I checked every acceptance criterion (below). The UI was checked through screenshots at 390 px and 1440 px in light and dark. Error text reaches the operator's Board/Needs-you answer surfaces through `postPendingAnswer`, which shows the `error` field.\n\n### Acceptance criteria\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1-5 ownership store | met | work-ownership.test.ts passed; code `work-ownership.ts:85-175` |\n| 6-9 audit fields | met | team-audit.test.ts passed; `team-audit.ts:129-132` |\n| 10-14 claim door, queue, transfer | met | factory-queue.test.ts passed; code traced |\n| 15-19 operator gate | met | agent-answer-team-gate.test.ts passed; `permissions.ts:169,216,235-245` |\n| 20-22 push routing | met | needs-you-push-service.test.ts passed (the Deft gap is the push advisory) |\n| 23-26 member routes | met | team-queue-route.test.ts and team-member-fence.test.ts passed |\n| 27-30 MemberQueue | met | MemberQueue.test.tsx and MemberApp.test.tsx passed |\n| 31-34 SharedQueuePanel | met | SharedQueuePanel.test.tsx and projectTeamDialog.test.tsx passed |\n| 35-36 browser check | met (manual run; not wired to CI, validation advisory) | Playwright spec: 10/10 passed; screenshots inspected |\n| 37 DASHBOARD-AUTH.md | met | heading at line 1125, route table lines 1067-1069, statuses and `team-primary-only` present |\n| 38 shared-sessions.mdx | met | Shared queue subsection, lines 321-352: `owned-by-other`, `stale-revision`, `decision-closed` |\n| 39 changelog + lint:docs + diff --check | met | file present with `#### New`; `npm run lint:docs` passed; `git diff --check` clean |\n| Live two-account check | unverified | Needs a deployed account service and a second teammate machine (operator-only, per the PRD) |\n\n## Verification\n- `npx vitest run` on 8 backend test files (work-ownership, team-audit, factory-queue, agent-answer-team-gate, team-queue-route, needs-you-push-service, team-member-fence, factory-linearReply): 101/101 passed.\n- Frontend `npx vitest run` on 5 files (SharedQueuePanel, MemberQueue, MemberApp, projectTeamDialog, ProjectTeamSection): 38/38 passed.\n- `npx playwright test tests/pan-6520-shared-queue.spec.ts` against an isolated dashboard with a temporary `OVERDECK_HOME`, using the `dist` build from 05:10. The last PAN-6520 component change was at 05:07, so the build includes it. Result: 10/10 passed. I inspected the screenshots (`/team` at 390 px light, Team dialog at 1440 px dark): the layout is correct and nothing overflows.\n- `npm run lint:docs`: passed. `git diff --check base..HEAD`: clean.\n- `lint:effect-diagnostics`: CI `lint-group (effect)` passed on this exact HEAD; that group runs it (`scripts/run-lint-group.mjs:16`).\n- CI on 65c55907c41 (final check): build, every lint group, all four test shards, smoke, integrations and the `overdeck/test` verification gate passed. `test-e2e`, `bare-host-linux` and CodeRabbit were still pending.\n- Deft probe: see the blocking finding (scratch tsx script, every door injected, no live state touched).\n- I did not run the full test suite (per policy).\n\n## Scope Note\n`test-e2e` and `bare-host-linux` were still running at sign-off. The fix for the blocking finding is small: a Deft-prefix guard in `submitDecisionAnswer` and the matching push filter, each with a test.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6520/.pan/review/agent-pan-6520-review-65c55907/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6520 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-14T10:47:43Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6520 (PR #6549)\n\nCodeRabbit posted 17 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4911758870 · changelog.d/pan-6520.md:3 [Minor]: Describe repeat answers as `decision-closed`.\n  https://github.com/eltmon/overdeck/pull/6549#discussion_r4911758870\n- Thread 4911758882 · configuration/shared-sessions.mdx:369 [Minor]: Qualify the notification behavior during ownership-file corruption.\n  https://github.com/eltmon/overdeck/pull/6549#discussion_r4911758882\n- Thread 4911758895 · docs/DASHBOARD-AUTH.md:1223 [Minor]: Include the cache reload in ownership recovery.\n  https://github.com/eltmon/overdeck/pull/6549#discussion_r4911758895\n- Thread 4911758899 · src/dashboard/frontend/src/components/project/team/SharedQueuePanel.tsx:107 [Minor]: Refresh the queue while the dialog stays open.\n  https://github.com/eltmon/overdeck/pull/6549#discussion_r4911758899\n- Thread 4911758910 · src/dashboard/frontend/src/components/project/team/SharedQueuePanel.tsx:117 [Minor]: Refresh the Access log after ownership attempts.\n  https://github.com/eltmon/overdeck/pull/6549#discussion_r4911758910\n- Thread 4911758919 · src/dashboard/frontend/src/components/team-member/MemberQueue.tsx:75 [Minor]: Preserve actionable queue-read errors.\n  https://github.com/eltmon/overdeck/pull/6549#discussion_r4911758919\n- Thread 4911758930 · src/dashboard/server/routes/team-queue.ts:176 [Minor]: Operator answers can claim one issue and answer another.\n  https://github.com/eltmon/overdeck/pull/6549#discussion_r4911758930\n- Thread 4911758940 · src/dashboard/server/services/factory-linearStart.ts:488 [Major]: Linear replies send refused teammate answers as messages.\n  https://github.com/eltmon/overdeck/pull/6549#discussion_r4911758940\n- Thread 4911758955 · src/dashboard/server/services/factory-queue.ts:179 [Major]: Delivered decisions can be answered again after 15 minutes.\n  https://github.com/eltmon/overdeck/pull/6549#discussion_r4911758955\n- Thread 4911758966 · src/dashboard/server/services/factory-queue.ts:219 [Major]: Deft escalations do not reach the host when a teammate owns the issue.\n  https://github.com/eltmon/overdeck/pull/6549#discussion_r4911758966\n- Thread 4911758976 · src/dashboard/server/services/factory-queue.ts:448 [Major]: Validate the answer count before claiming or closing a decision.\n  https://github.com/eltmon/overdeck/pull/6549#discussion_r4911758976\n- Thread 4911759025 · src/dashboard/server/services/factory-queue.ts:501 [Major]: Do not record `pan ask` as closed when the journal append fails.\n  https://github.com/eltmon/overdeck/pull/6549#discussion_r4911759025\n- Thread 4911759037 · src/dashboard/server/services/factory-queue.ts:582 [Minor]: A self-claim can replace an owner that a concurrent start just derived.\n  https://github.com/eltmon/overdeck/pull/6549#discussion_r4911759037\n- Thread 4911759056 · src/dashboard/server/services/factory-queue.ts:583 [Minor]: Recheck assignee eligibility in the ownership transaction.\n  https://github.com/eltmon/overdeck/pull/6549#discussion_r4911759056\n- Thread 4911759071 · src/dashboard/server/services/factory-queue.ts:658 [Minor]: Read the ownership file once per queue request.\n  https://github.com/eltmon/overdeck/pull/6549#discussion_r4911759071\n- Thread 4911759087 · src/dashboard/server/services/factory-queue.ts:731 [Minor]: Unreadable team links let shared-project answers skip the claim door.\n  https://github.com/eltmon/overdeck/pull/6549#discussion_r4911759087\n- Thread 4911759103 · src/dashboard/server/services/needs-you-push-service.ts:219 [Minor]: Reevaluate suppressed questions when ownership changes.\n  https://github.com/eltmon/overdeck/pull/6549#discussion_r4911759103\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6549/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6520 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6549 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

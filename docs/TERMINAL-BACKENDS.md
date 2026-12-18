@@ -153,9 +153,17 @@ the default session name.
 
 ### Host setup (PAN-3956)
 
-`pan install` and `pan sync` own the Herdr host setup (`src/lib/herdr-setup/`); `pan up` makes sure
-the session server runs. All three skip under an explicit tmux policy, `CI`, Vitest, or
-`pan install --skip-herdr`.
+`pan install` and `pan sync` run Herdr host setup (`src/lib/herdr-setup/`). With Herdr installed,
+`pan up` makes sure the session server runs. All three skip Herdr under an explicit tmux policy,
+`CI` or Vitest. The `--skip-herdr` flag applies to `pan install`.
+
+On macOS and Linux, the dashboard installs a missing Herdr binary at startup when Herdr is
+selected and a non-root user runs the default home outside CI, Vitest and peer dashboards.
+`startTerminalBackendBoot` starts one background job per process through the same installer as
+Home's **Set up** button. Both use `ensureHerdr({ mode: 'sync' })`. If the binary exists
+but its server is stopped, the button can start it. Only the default home can update an existing
+binary, and only if Herdr confirms the server is stopped. A stale click while the server is
+running or its status is unknown leaves the binary unchanged.
 
 `pan up` requires tmux only under the tmux backend. Under Herdr a missing tmux prints a warning
 and `pan up` keeps starting; it does not try to install tmux. On macOS, no installer runs
@@ -243,16 +251,23 @@ restart of Overdeck itself (step 5):
    running Resume all before its next item and keeps the offer (200, or 409 `not-running`). `POST
    /api/backend-restart-recovery/dismiss` drops the offer and stops a running Resume all before its
    next item; the one in flight finishes.
-5. **Unclean restart (PAN-5803).** The primary dashboard keeps a run marker,
+5. **Unclean restart (PAN-5803, PAN-6465).** The primary dashboard keeps a run marker,
    `<OVERDECK_HOME>/dashboard-run.json` (`services/restart-recovery/run-marker.ts`): its pid, start
-   time, the host boot time, `aliveAt` (refreshed by a 60 s heartbeat) and `cleanExitAt`, stamped as
+   time, the host boot time, `aliveAt` (refreshed by a 60 s heartbeat), `cleanExitAt`, stamped as
    the first step of the SIGTERM/SIGINT/SIGHUP handler, before anything that could outlast the 5 s
-   grace `pan down` allows. At the next boot the marker the last run left gives one of four verdicts:
+   grace `pan down` allows, and `cleanExitCause` (`operator` when a stop door — `pan down`, `pan
+   shutdown`, `pan reload`, `pan restart`, the supervisor's restart route — wrote
+   `<OVERDECK_HOME>/dashboard-stop-intent.json` for this run in the 60 s before the stamp; `signal`
+   otherwise, such as an OS shutdown). At the next boot the marker the last run left gives one of
+   four verdicts:
    - `no-marker`: no file (also the first boot after upgrading). No offer.
    - `clean-exit`: the same host boot and a clean stamp (`pan reload`, `pan restart`, `pan down`), or
-     a host reboot more than 10 minutes after a clean stamp. No offer.
-   - `host-rebooted`: the host booted again since the marker, with no clean stamp or a clean stamp at
-     most 10 minutes before the new boot (an OS shutdown stops the dashboard moments before it reboots).
+     a host reboot more than 10 minutes after a clean stamp whose cause is `operator` or missing (a
+     marker from before PAN-6465). No offer.
+   - `host-rebooted`: the host booted again since the marker, with no clean stamp, or a clean stamp
+     at most 10 minutes before the new boot (an OS shutdown stops the dashboard moments before it
+     reboots), or a clean stamp with cause `signal` at any gap: an OS shutdown, then a machine that
+     stayed frozen or off. Its activity window ends 90 s after the stamp.
    - `no-clean-exit`: the same host boot and no clean stamp (the dashboard was SIGKILLed, OOM-killed or
      crashed).
 
@@ -702,8 +717,22 @@ whether it acts:
   `running` row, through `stopAgent` (which closes Herdr panes), and reports a stop whose pane is
   not confirmed gone as `unconfirmedAgents`, apart from `killedAgents`.
 
-The tmux adapter's inventory reports a failed ps/pgrep probe (`runtime-indeterminate`) as
+The tmux adapter's inventory reports a failed ps probe (`runtime-indeterminate`) as
 `unknown`, never `exited`, so a live agent does not drop out of a readable inventory.
+
+**Inventory cost (PAN-6441).** The tmux adapter's `list()` runs two subprocesses whatever the
+session count: one `tmux -u list-panes -a` for every pane, then one
+`ps -eo pid=,ppid=,comm=,args=` (`readProcessTreeSnapshot`, no shell) for every process. It walks
+each pane's subtree in memory with `evaluateTmuxSessionPanes`, which applies `isAliveOnTmux`'s
+rules. Panes are read before the process table, so a pane created mid-sweep never reads as dead.
+No tmux server (or no tmux binary) is an empty list; any other `list-panes` failure fails `list()`,
+so the inventory is unreadable (`null`), never empty. `liveAgentInventory()` shares one read across
+concurrent callers and keeps a readable result for 2.5 s (`OVERDECK_INVENTORY_CACHE_MS`; `0` turns
+it off). An unreadable result is never kept. The cache lives in the import-free
+`src/lib/terminal-backends/inventory-cache.ts`: `createSession`, `killSession`,
+`launchAgentPane`, the backend `close` path, and `TmuxBackend.startAgent` and `TmuxBackend.close`
+themselves (PAN-6482, for direct backend callers) invalidate it, which also discards a read already
+in flight. The cache is per process, so a spawn in another process shows within 2.5 s.
 - **Displays and read-only feeds fall back to the `running` rows** (`isListedOrRunning`): the
   Cloister agent-health lists, the memory transcript sources and the boot telemetry count. The
   all-output feed discovers nothing and still captures explicit subscriptions; it reads panes
@@ -740,7 +769,12 @@ tmux census only for a conversation Herdr does not hold. When Herdr does not ans
 nothing. This loop sees conversation rows only; agent rows (`agent-`, `planning-`, `specialist-`)
 are ended and revived by the agent pass, described in the next section. Readiness reads the pane through `readAgentPaneText` (Herdr `pane.read` with
 `source: visible`, or tmux `capture-pane`): `recent` is empty while a full-screen TUI (omp, kimi,
-muse, the codex TUI) draws on the alternate screen, so the agent TUI waiters read `visible` too. Numbered choice menus (PAN-3113) are parsed from the screen the polled permission read already took, on either backend, and answered through `resolveAgentPaneIo` (Herdr `pane.send_keys`, or tmux `send-keys`) after the signature check (PAN-5681). Agent pane detection (`detectAwaitingInputForAgent`) still reads tmux only (PAN-5685).
+muse, the codex TUI) draws on the alternate screen, so the agent TUI waiters read `visible` too. Numbered choice menus (PAN-3113) are parsed from the screen the polled permission read already took, on either backend, and answered through `resolveAgentPaneIo` (Herdr `pane.send_keys`, or tmux `send-keys`) after the signature check (PAN-5681). Agent pane detection (`detectAwaitingInputForAgent`) is backend-aware (PAN-5685): a polled call on a
+Herdr host reads `pane.read` (`source: visible`) of an agent the live inventory lists, and never falls
+back to tmux, so a legacy tmux agent on a Herdr host is not polled for menus. Uncached reads — the
+destructive-recovery guard, the Codex approval answer — go through `resolveAgentPaneIo`, which keeps
+the tmux fallback. The command-deck and projects issue trees call detection when the row's backend
+pane is live, not only when tmux lists the session.
 
 The polled conversation pane reads — the input target, the needs-terminal check and the pane
 permission prompt — call `resolveAgentPaneIo` with `legacyTmuxFallback: false` (PAN-5169). On a

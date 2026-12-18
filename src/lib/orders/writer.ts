@@ -7,6 +7,7 @@ import type {
   OrderBookSettings,
   OrderBookStatus,
 } from '@overdeck/contracts';
+import { hasLimits, parseBookBudget } from '../cloister/factory-limits.js';
 import { firstReadyBookInQueue, getBookAsync, listBooks, membership, normalizeOrderIssueId } from './resolver.js';
 import { writeOrderBookState } from './io.js';
 
@@ -220,6 +221,13 @@ export async function setSettings(
     if (!Number.isInteger(next.laneAConcurrency) || next.laneAConcurrency < 1) {
       throw new Error('laneAConcurrency must be a positive integer');
     }
+    // PAN-6517: a budget is validated; `budget: undefined` or an empty budget removes the key.
+    if (next.budget !== undefined) {
+      const parsed = parseBookBudget(next.budget);
+      if (!parsed.ok) throw new Error(`Invalid order book budget: ${parsed.field}`);
+      next.budget = hasLimits(parsed.limits) ? parsed.limits : undefined;
+    }
+    if (next.budget === undefined) delete next.budget;
     return writeOrderBookState(panDir, updated(book, { settings: next }, at));
   });
 }

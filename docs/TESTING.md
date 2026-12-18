@@ -11,6 +11,7 @@ How to run tests and write new ones for Overdeck.
 | `npm run test:integration` | Integration tests | Vitest (`tests/integration/`) |
 | `npm run test:e2e` | End-to-end tests | Vitest (`tests/e2e/`) |
 | `npm run test:coverage` | All tests with coverage report | Vitest |
+| `cd src/dashboard/frontend && npm run test:playwright` | Frontend Playwright CI specs | Playwright (`scripts/run-playwright-ci.mjs`) |
 
 Frontend tests run separately: `cd src/dashboard/frontend && npm test`.
 
@@ -187,6 +188,53 @@ the error code, record it in the listener and settle only after `child.stdin` em
 because the child's own `'close'` event does not wait for stdin. See `runShim` in
 `src/lib/semgrep/__tests__/edit-hook.test.ts`.
 
+### Real-time waits
+
+A **real-time wait** is a place in a root-suite test where the verdict depends on how much
+wall-clock time passed, not on the condition it is testing. Two shapes:
+
+- **Wall-clock budget verdict:** the test fails when a real deadline passes that is shorter
+  than the test's own effective timeout (`while (!done && Date.now() < deadline)` followed by
+  an assertion; a `waitFor`-style helper with a millisecond budget run on real timers).
+- **Sleep-then-assert:** the test sleeps a fixed real duration so the code under test can make
+  progress, then asserts (`await new Promise((r) => setTimeout(r, 100)); expect(...)`), passing
+  only if the sleep happened to be long enough.
+
+A **real yield** — a real sleep or `setImmediate` inside a loop with no deadline, that exits
+only once its condition holds — is not a real-time wait: its length can change how long the
+test takes, never its verdict.
+
+`vi.waitFor`, `vi.waitUntil` and `expect.poll` are wall-clock budget verdicts **even under
+fake timers**: Vitest times them against its own saved real timers (1,000 ms default), shorter
+than this repo's 5,000 ms default test timeout. A CI runner slow enough to miss that 1 s
+window turns a healthy test red while the test itself still has most of its own timeout left.
+
+PAN-6580 found two of these on 2026-12-14: a FIFO race in `acquireQualityGateAdmission` that a
+4,000 ms wall-clock budget turned into a timeout instead of a deterministic failure (fixed in
+the production code, not the test), and an oauth eviction test whose 51 real file writes took
+over 5 s on a loaded shard (fixed by seeding the fixture in one write instead of performing it
+live).
+
+Replace a real-time wait, in order of preference:
+
+1. **Await the real promise or event** the code under test already exposes.
+2. **Fake timers**, advanced with `vi.advanceTimersByTimeAsync()` — see "Fake timers over real
+   I/O" below for the real-I/O-behind-a-fake-timer case.
+3. **`eventually()`** from `tests/helpers/eventually.ts` — polls an assertion until it stops
+   throwing, with no deadline of its own; the test's own timeout is the only bound. It advances
+   fake timers per attempt when they are installed, and stops once its own test ends (a wait
+   left running past test end rethrows the last assertion error, for the next test or an
+   unhandled-rejection listener to observe).
+4. **A `*.slow.test.ts` file**, when the result genuinely depends on wall-clock time (see
+   "Wall-clock tests" below).
+
+`npm run lint:test-wall-clock` (`scripts/lint-test-wall-clock.mjs`, baseline
+`scripts/test-wall-clock-baseline.txt`) counts these patterns per root-suite test file and
+fails on a new or grown offender. Run it with `--update` after removing waits from a file,
+which only ever lowers or drops its row, never raises or adds one. For a sleep that genuinely
+cannot change a verdict (a real yield, or a Playwright-native wait with its own explicit
+timeout), mark the line `// wall-clock-ok: <reason>` so the ratchet skips it.
+
 ### Wall-clock tests (*.slow.test.ts)
 
 A case whose result depends on real wall-clock time (a real child-process
@@ -224,7 +272,9 @@ A case that runs many real subprocesses (git, a bare remote, several clones) can
 in 2 s and still exceed the 5 s default on a loaded CI runner. Keep it in a normal `*.test.ts`
 file so the CI shards still run it, and give it an explicit per-test timeout
 (`it(name, { timeout: 30_000 }, fn)`). Use a slow file only when the result depends on
-wall-clock time.
+wall-clock time. Prefer cutting the real I/O itself first — seed a fixture in one write
+instead of performing it live, as PAN-6580 did for the oauth eviction test (51 serialized
+writes down to one) — before reaching for a longer timeout.
 
 Vitest does not stop a test body at its timeout: it fails the test and the body keeps running.
 In CI and verification runs (`retry: 1`) the retry then re-runs `beforeEach`. So a timed-out
@@ -320,6 +370,35 @@ retry's environment or module-level state (see "Real-I/O tests over the 5 s defa
 Both shims are scratch-only: keep them in the session scratchpad, never commit them to the
 repo or leave them in `/tmp`.
 
+### Test timing headroom on CI
+
+Every `test-shard (N/4)` job's GitHub step summary and job log carry a Markdown block between
+the lines `[timeout-headroom:begin]` and `[timeout-headroom:end]` (`tests/reporters/timeout-headroom.ts`,
+PAN-6580): the shard's 20 slowest tests with their duration, effective timeout and headroom
+ratio (duration ÷ effective timeout); every test at a ratio of 0.40 or more ("at-risk"); the
+10 slowest files; and PSI (`/proc/pressure/{cpu,io,memory}`) peaks sampled every 5 s while the
+shard ran. The ratio includes the test's `beforeEach`/`afterEach` hook time, so a passing test
+can still show a ratio above 1.0 — read it as a warning signal, not an exact verdict. A test
+at 0.80 or more also gets a `::warning` GitHub annotation (at most 5 per shard, highest ratio
+first).
+
+Fetch a shard's block from its job log:
+
+```sh
+gh api repos/eltmon/overdeck/actions/jobs/<job-id>/logs \
+  | sed -n '/\[timeout-headroom:begin\]/,/\[timeout-headroom:end\]/p'
+```
+
+Run the reporter locally against any files, sharded or not:
+
+```sh
+OVERDECK_TEST_HEADROOM=1 npx vitest run <files>
+```
+
+2026-12-14 finding: the slowest of the four shards rotates between runs — all four shards'
+phase times scale together run to run — so it is runner speed, not which files land on which
+shard, that drives shard time.
+
 ### Signals and fixture PIDs
 
 Code under test that calls `process.kill` with a PID it read from a fixture
@@ -370,8 +449,9 @@ All interactive dashboard elements should have `data-testid` attributes for reli
 - `getByRole(role, { name })` in Playwright is a case-insensitive **substring** match. Pass `exact: true` for short names that can appear inside other labels: `{ name: 'Yes' }` also matches a button whose text ends in "yesterday" (PAN-4757).
 - E2E fixture timestamps that the UI renders as relative time (`5m ago`, `yesterday`) are computed from `Date.now()`, never hard-coded dates; a fixed date changes the rendered text as the calendar moves.
 - Browser specs under `tests/e2e/*.spec.ts` run inside the default unit shards. Each `openRoute()`/`page.goto` in a fresh browser context is a full load of the unbundled Vite dev app, about 5–7 s on a loaded CI runner, so give each route its own `it` and keep an `it` to at most three page loads within its 45 s budget (PAN-4767). Moving these specs to a serial lane is PAN-4733.
-- Every browser spec that starts its own Vite dev server takes three things from `tests/e2e/fixtures/vite-harness.ts`. `createViteCacheDir` gives it a private `cacheDir` under `.cache/vite-e2e/`, which `afterAll` deletes with `removeViteCacheDir`. `pdfjsAssetsAlias` gives it `vite.config.ts`'s `pdfjs-dist-assets` alias. Without its own cache, every harness shares `src/dashboard/frontend/node_modules/.vite`, and each optimizer commit replaces that `deps/` folder while specs in the same shard are serving from it. Without the alias, the dependency scan fails and Vite re-optimizes during page loads (`504 Outdated Optimize Dep`, then a reload). `issue-tree.spec.ts` records the Vite log, failed requests and page errors, and prints them when its issue view does not render (PAN-5298).
+- Every browser spec that starts its own Vite dev server takes three things (four with Tailwind) from `tests/e2e/fixtures/vite-harness.ts`. `createViteCacheDir` gives it a private `cacheDir` under `.cache/vite-e2e/`, which `afterAll` deletes with `removeViteCacheDir`. `pdfjsAssetsAlias` gives it `vite.config.ts`'s `pdfjs-dist-assets` alias. Without its own cache, every harness shares `src/dashboard/frontend/node_modules/.vite`, and each optimizer commit replaces that `deps/` folder while specs in the same shard are serving from it. Without the alias, the dependency scan fails and Vite re-optimizes during page loads (`504 Outdated Optimize Dep`, then a reload). A harness that runs Tailwind passes `harnessTailwindConfig` to `tailwindcss({ config })`. That config (`tests/e2e/fixtures/tailwind.config.js`) has absolute content globs. The frontend's own globs are relative to the cwd, so from the repo root they scan all of `src/` and the frontend's `node_modules`, and the first page load took 100 s locally and up to 300 s on CI (PAN-6532). `issue-tree.spec.ts` records the Vite log, failed requests and page errors, and prints them when its issue view does not render (PAN-5298).
 - The isolated-dashboard fixture (`src/dashboard/frontend/tests/fixtures/isolated-dashboard.ts`) binds an OS-assigned free port, never 3011, and accepts health only from its own child's PID, so specs can run under any Playwright worker count. If its child server still loses the port (`EADDRINUSE`), the fixture retries once on a fresh port with the same home. Passing `port` to `startIsolatedDashboard` (a restart on the same port) turns that retry off (PAN-4805).
+- A route handler that proxies the real server never calls `route.fetch()` itself: it calls `fetchForRoute(route, read)` from `src/dashboard/frontend/tests/fixtures/route-teardown.ts` and returns without fulfilling when that gives `null`. A context made with `browser.newContext()` closes with `closeContextQuietly(context)`, and a `{ page }`-fixture spec calls `page.unrouteAll({ behavior: 'ignoreErrors' })` in `afterEach`. Otherwise a close while a handler is in flight throws `Request context disposed` or `Response has been disposed` and fails the test. ESLint rejects any `.fetch(` method call in `tests/**/*.spec.ts` except `route-teardown.spec.ts` (PAN-6626).
 - A spec that compares `/api/` request sets must leave the exact `/api/health` path out of every set: `buildDrift.ts` (`fetchServerBuildCommit`) and `connectionState.ts`'s `probeServerHealth` both GET it on stream events, not page loads, so it can land in either set nondeterministically; `/api/health/agents` is a real page data load and stays in (PAN-6137).
 - A spec whose isolated dashboard runs Resume all (restart recovery) passes `OVERDECK_RESTART_RECOVERY_IN_PEER: '1'` in `env` to start the service in a peer dashboard (`OVERDECK_DISABLE_DEACON=1`, which the fixture sets) at all, and `OVERDECK_RESTART_RECOVERY_ADMIT_ALL: '1'` so the resume does not wait for the resource governor on a loaded runner; without the `_IN_PEER` switch, the service never starts and `_ADMIT_ALL` has nothing to override. The governor wait itself is covered by the fake-timer unit test in `backend-restart-recovery.test.ts` (PAN-5836).
 
@@ -389,6 +469,23 @@ await sidebar.evaluate(el => el.scrollTop = el.scrollHeight);
 page.once('dialog', dialog => dialog.accept());
 await page.getByTestId('sync-with-main-btn').click();
 ```
+
+### Frontend Playwright specs in CI (PAN-6567)
+
+The `test-e2e` job installs Chromium and checks that it launches headless.
+It installs system dependencies only if that check fails, then checks again.
+This keeps slow Ubuntu mirrors out of the usual browser setup.
+
+CI runs `npm run test:playwright` in `src/dashboard/frontend`, which now runs
+`scripts/run-playwright-ci.mjs`. The runner selects every `tests/**/*.spec.ts`
+file under the frontend's `tests/` directory — a spec is a CI spec by
+default. A spec that needs a local setup CI does not provide (a seeded git
+repository, a `dist` server, a one-time UAT capture) opts out by making
+`// playwright-ci: exclude <reason>` its first line. A malformed marker, or
+one that is not on line 1, fails the run loudly instead of silently dropping
+a spec. Run a single spec by hand with `npx playwright test tests/<file>.spec.ts`
+(works for opted-out specs too). `node scripts/run-playwright-ci.mjs --dry-run`
+prints the current selection as JSON without starting Playwright.
 
 ### Smoke Tests (PAN-249)
 

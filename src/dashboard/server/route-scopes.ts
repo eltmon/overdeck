@@ -38,6 +38,28 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-5219: the phone issue sheet's cost and checks sections.
   { method: 'GET', path: '/api/issues/:id/check-runs', scope: 'read:state' },
   { method: 'GET', path: '/api/issues/:id/costs', scope: 'read:costs' },
+  // PAN-6515 D-7: the Work UI's acceptance results (structured, already-redacted receipts).
+  { method: 'GET', path: '/api/projects/:projectKey/acceptance', scope: 'read:state' },
+  // PAN-6515 D-7: a replay writes a newer receipt, so agent tokens (never `approve`) cannot replay their own result.
+  { method: 'POST', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay', scope: 'approve' },
+  // PAN-6515 D-7: raw evaluator output reads like a transcript.
+  { method: 'GET', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence', scope: 'read:conversations' },
+  // PAN-6519 D-12: delivery metrics carry cost totals.
+  { method: 'GET', path: '/api/projects/:projectKey/delivery-metrics', scope: 'read:costs' },
+  // PAN-6519 D-12: only a person adds human review minutes; agent tokens never carry `approve`.
+  { method: 'POST', path: '/api/projects/:projectKey/delivery-metrics/review-activity', scope: 'approve' },
+  // PAN-6522 D-18: which projects have customer feedback on (keys and names only, from projects.yaml).
+  { method: 'GET', path: '/api/projects/feedback-enabled', scope: 'read:state' },
+  // PAN-6522 D-18: excerpts are private customer text and every pipeline agent token holds read:conversations, so reads need approve.
+  { method: 'GET', path: '/api/projects/:projectKey/feedback', scope: 'approve' },
+  { method: 'GET', path: '/api/projects/:projectKey/feedback/sources/:sourceId/preview', scope: 'approve' },
+  // PAN-6522 D-18: agent tokens never hold approve, so an agent cannot import feedback or create an issue from it.
+  { method: 'POST', path: '/api/projects/:projectKey/feedback/import', scope: 'approve' },
+  { method: 'POST', path: '/api/projects/:projectKey/feedback/manual', scope: 'approve' },
+  { method: 'POST', path: '/api/projects/:projectKey/feedback/sources/:sourceId/purge', scope: 'approve' },
+  { method: 'POST', path: '/api/projects/:projectKey/feedback/proposals/:proposalId/split', scope: 'approve' },
+  { method: 'POST', path: '/api/projects/:projectKey/feedback/proposals/:proposalId/dismiss', scope: 'approve' },
+  { method: 'POST', path: '/api/projects/:projectKey/feedback/proposals/:proposalId/approve', scope: 'approve' },
   { method: 'GET', path: '/api/agents', scope: 'read:state' },
   { method: 'GET', path: '/api/agent-directory', scope: 'read:state' },
   { method: 'GET', path: '/api/flywheel/status', scope: 'read:state' },
@@ -233,6 +255,14 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/bot-tasks/:id/claim', scope: 'tell' },
   { method: 'POST', path: '/api/bot-tasks/:id/report', scope: 'tell' },
   // POST /api/agent-requests/:id/secret, /decline and /linked have no row: root credentials only (D-4).
+  // PAN-2608 D-10: the eleven /api/projects/:projectKey/team* routes have no row (admin); their mutations also need a root session.
+  // PAN-630: GET /api/projects/:projectKey/team/audit and GET|POST /api/projects/:projectKey/team/dashboard-access and
+  // DELETE …/team/dashboard-access/:tokenId have no row (admin), like the PAN-2608 team routes; the POST and DELETE also need a root session.
+  // PAN-630 D-6: GET /api/team/me, GET /api/team/projects/:projectKey/work and …/events, and POST …/issues/:issueId/start,
+  // …/agents/:agentId/message and …/agents/:agentId/stop have no row (admin); a member credential
+  // carries no scopes and reaches them only through the team member fence, judged by authorizeWorkspace in the route.
+  // PAN-6520 D-14: GET /api/team/projects/:projectKey/queue and POST …/issues/:issueId/answer and …/issues/:issueId/owner have no row (admin); members reach them through the same fence.
+  // PAN-6521: GET /api/team/inbox, POST /api/team/inbox/read and /api/team/preferences, GET|POST …/issues/:issueId/notes, POST …/issues/:issueId/subscription and POST /api/team/projects/:projectKey/presence have no row (admin); members reach them through the same fence.
   // PAN-4960: GET /api/account has no row (admin); POST /api/account/sign-in has no row (root credentials from this machine only); GET /oauth/account/callback is outside /api/.
   // PAN-4943 W-PR1: PR-link routes (PAN-3822), for the MCP link/watch tools.
   { method: 'GET', path: '/api/conversations/:name/pull-requests', scope: 'read:conversations' },
@@ -296,6 +326,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/usage-limit-hold/:id/auto-continue', scope: 'operate' }, // PAN-6057
   { method: 'POST', path: '/api/usage-limit-hold/:id/resume', scope: 'operate' }, // PAN-6057
   { method: 'POST', path: '/api/conversations/:name/compact-and-send', scope: 'operate' }, // PAN-6057
+  // PAN-6517: budget holds. Explicit admin rows; the handlers also refuse every non-root credential.
+  { method: 'GET', path: '/api/budgets/holds', scope: 'admin' },
+  { method: 'POST', path: '/api/budgets/holds/:id/resume', scope: 'admin' },
   // PAN-5342: safe shutdown
   { method: 'GET', path: '/api/shutdown', scope: 'read:state' },
   { method: 'GET', path: '/api/shutdown/preview', scope: 'read:state' },

@@ -25,12 +25,7 @@ export function IssueDrawer() {
   const drawer = useDashboardStore((state) => state.drawer);
   const closeIssue = useDashboardStore((state) => state.closeIssue);
   const setDrawerTab = useDashboardStore((state) => state.setDrawerTab);
-  const syncDrawerFromUrl = useDashboardStore((state) => state.syncDrawerFromUrl);
   const { issue, issueStatus, agents, derived, tasks } = useDrawerData();
-
-  useEffect(() => {
-    syncDrawerFromUrl();
-  }, [syncDrawerFromUrl]);
 
   const bootstrapped = useDashboardStore(selectIsBootstrapped);
   const resolvePendingDrawerTab = useDashboardStore((state) => state.resolvePendingDrawerTab);

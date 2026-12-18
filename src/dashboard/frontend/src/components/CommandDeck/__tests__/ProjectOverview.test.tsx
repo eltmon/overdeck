@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { bucketFeaturePhase, ProjectOverview } from '../ProjectOverview';
 import type { PipelineIssuePhase } from '../../../lib/pipeline-state';
@@ -98,9 +98,22 @@ describe('bucketFeaturePhase', () => {
   });
 });
 
+// PAN-6515: the acceptance read decides whether "Acceptance in Work" shows; off unless a test turns it on.
+let acceptanceEnabled = false;
+// PAN-6522: the enabled-projects read decides whether "Feedback in Work" shows; empty unless a test fills it.
+let feedbackProjects: Array<{ projectKey: string; name: string }> = [];
+
 describe('ProjectOverview', () => {
   beforeEach(() => {
+    acceptanceEnabled = false;
+    feedbackProjects = [];
     fetchControl = installStrictFetchMock(({ method, url }) => {
+      if (method === 'GET' && url === '/api/projects/feedback-enabled') {
+        return Response.json({ projects: feedbackProjects });
+      }
+      if (method === 'GET' && url === '/api/projects/overdeck/acceptance') {
+        return Response.json({ projectKey: 'overdeck', enabled: acceptanceEnabled, issues: {} });
+      }
       if (method === 'GET' && url === '/api/costs/summary?project=PAN') {
         return Response.json({ totalCost: 0 });
       }
@@ -499,22 +512,95 @@ describe('ProjectOverview', () => {
     expect(screen.queryByRole('region', { name: 'Current CI health' })).not.toBeInTheDocument();
   });
 
-  it('Open the board navigates to /board', () => {
+  it('Open in Work opens Work\'s Board filtered to the project (PAN-6510)', () => {
     window.history.replaceState(null, '', '/command-deck/overdeck');
     const onPopState = vi.fn();
     window.addEventListener('popstate', onPopState);
     try {
       render(
-        <ProjectOverview projectName="overdeck" features={[]} issueCosts={{}} onSelectFeature={() => {}} />,
+        <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onSelectFeature={() => {}} />,
       );
 
-      fireEvent.click(screen.getByRole('button', { name: 'Open the board' }));
+      expect(screen.queryByRole('button', { name: 'Open the board' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Open in Work' }));
 
-      expect(window.location.pathname).toBe('/board');
+      expect(`${window.location.pathname}${window.location.search}`).toBe('/work/board?project=overdeck');
       expect(window.history.state).toEqual({ tab: 'kanban' });
       expect(onPopState).toHaveBeenCalledTimes(1);
     } finally {
       window.removeEventListener('popstate', onPopState);
     }
+  });
+
+  it('PAN-6519: Delivery metrics opens Work Analytics filtered to the project', () => {
+    window.history.replaceState(null, '', '/command-deck/overdeck');
+    const onPopState = vi.fn();
+    window.addEventListener('popstate', onPopState);
+    try {
+      render(
+        <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onSelectFeature={() => {}} />,
+      );
+      fireEvent.click(screen.getByTestId('project-overview-delivery-metrics'));
+      expect(`${window.location.pathname}${window.location.search}`).toBe('/work/analytics?project=overdeck');
+      expect(window.history.state).toEqual({ tab: 'metrics' });
+      expect(onPopState).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('popstate', onPopState);
+    }
+  });
+
+  it('PAN-6515: Acceptance in Work opens Loop for an opted-in project', async () => {
+    acceptanceEnabled = true;
+    window.history.replaceState(null, '', '/command-deck/overdeck');
+    const onPopState = vi.fn();
+    window.addEventListener('popstate', onPopState);
+    try {
+      render(
+        <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onSelectFeature={() => {}} />,
+      );
+      fireEvent.click(await screen.findByTestId('project-overview-acceptance'));
+      expect(`${window.location.pathname}${window.location.search}`).toBe('/work/loop?project=overdeck');
+      expect(window.history.state).toEqual({ tab: 'loop' });
+      expect(onPopState).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('popstate', onPopState);
+    }
+  });
+
+  it('PAN-6515: no Acceptance in Work button for a project without opt-in', async () => {
+    render(
+      <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onSelectFeature={() => {}} />,
+    );
+    await waitFor(() => expect(fetchControl.fetchMock.mock.calls.some(([input]) => String(input) === '/api/projects/overdeck/acceptance')).toBe(true));
+    await fetchControl.assertNoUnexpectedRequests();
+    expect(screen.queryByTestId('project-overview-acceptance')).toBeNull();
+  });
+
+  it('PAN-6522: Feedback in Work opens Work Feedback for an enabled project', async () => {
+    feedbackProjects = [{ projectKey: 'overdeck', name: 'Overdeck' }];
+    window.history.replaceState(null, '', '/command-deck/overdeck');
+    const onPopState = vi.fn();
+    window.addEventListener('popstate', onPopState);
+    try {
+      render(
+        <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onSelectFeature={() => {}} />,
+      );
+      fireEvent.click(await screen.findByTestId('project-overview-feedback'));
+      expect(`${window.location.pathname}${window.location.search}`).toBe('/work/feedback?project=overdeck');
+      expect(window.history.state).toEqual({ tab: 'feedback' });
+      expect(onPopState).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('popstate', onPopState);
+    }
+  });
+
+  it('PAN-6522: no Feedback in Work button for a project not in the enabled list', async () => {
+    feedbackProjects = [{ projectKey: 'other', name: 'Other' }];
+    render(
+      <ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onSelectFeature={() => {}} />,
+    );
+    await waitFor(() => expect(fetchControl.fetchMock.mock.calls.some(([input]) => String(input) === '/api/projects/feedback-enabled')).toBe(true));
+    await fetchControl.assertNoUnexpectedRequests();
+    expect(screen.queryByTestId('project-overview-feedback')).toBeNull();
   });
 });

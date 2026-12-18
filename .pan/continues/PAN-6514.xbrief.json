@@ -1,0 +1,169 @@
+{
+  "version": "1",
+  "issueId": "PAN-6514",
+  "created": "2026-12-14T06:00:14.027Z",
+  "updated": "2026-12-14T06:50:10.715Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "proof-contract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6514",
+      "claimedAt": "2026-12-14T06:00:14.027Z",
+      "doneAt": "2026-12-14T06:09:57.392Z"
+    },
+    "proof-contract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:09:57.392Z"
+    },
+    "proof-contract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:09:57.392Z"
+    },
+    "proof-contract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:09:57.392Z"
+    },
+    "proof-contract.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:09:57.392Z"
+    },
+    "proof-contract.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:09:57.392Z"
+    },
+    "proof-loader": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6514",
+      "claimedAt": "2026-12-14T06:10:03.108Z",
+      "doneAt": "2026-12-14T06:27:17.597Z"
+    },
+    "proof-loader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:27:17.597Z"
+    },
+    "proof-loader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:27:17.597Z"
+    },
+    "proof-loader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:27:17.597Z"
+    },
+    "proof-loader.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:27:17.597Z"
+    },
+    "proof-loader.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:27:17.597Z"
+    },
+    "gate-single": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6514",
+      "claimedAt": "2026-12-14T06:27:22.854Z",
+      "doneAt": "2026-12-14T06:42:28.361Z"
+    },
+    "gate-single.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:42:28.361Z"
+    },
+    "gate-single.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:42:28.361Z"
+    },
+    "gate-single.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:42:28.361Z"
+    },
+    "gate-single.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:42:28.361Z"
+    },
+    "gate-merge-set": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6514",
+      "claimedAt": "2026-12-14T06:42:29.692Z",
+      "doneAt": "2026-12-14T06:43:29.056Z"
+    },
+    "gate-merge-set.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:43:29.056Z"
+    },
+    "gate-merge-set.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:43:29.056Z"
+    },
+    "door-single-recheck": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6514",
+      "claimedAt": "2026-12-14T06:43:30.433Z",
+      "doneAt": "2026-12-14T06:46:43.174Z"
+    },
+    "door-single-recheck.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:46:43.174Z"
+    },
+    "door-single-recheck.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:46:43.174Z"
+    },
+    "door-single-recheck.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:46:43.174Z"
+    },
+    "door-polyrepo-recheck": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6514",
+      "claimedAt": "2026-12-14T06:46:49.978Z",
+      "doneAt": "2026-12-14T06:48:02.313Z"
+    },
+    "door-polyrepo-recheck.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:48:02.313Z"
+    },
+    "door-polyrepo-recheck.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:48:02.313Z"
+    },
+    "door-forge-merge": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6514",
+      "claimedAt": "2026-12-14T06:48:03.812Z",
+      "doneAt": "2026-12-14T06:49:24.920Z"
+    },
+    "door-forge-merge.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:49:24.920Z"
+    },
+    "door-forge-merge.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:49:24.920Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6514",
+      "claimedAt": "2026-12-14T06:49:26.528Z",
+      "doneAt": "2026-12-14T06:50:10.715Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:50:10.715Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:50:10.715Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:50:10.715Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-14T06:50:10.715Z"
+    }
+  }
+}

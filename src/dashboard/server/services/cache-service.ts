@@ -10,7 +10,12 @@
 
 import { join } from 'path';
 import { homedir } from 'os';
-import { openDatabase, type SqliteDatabase } from '../../../lib/database/driver.js';
+import {
+  applyConnectionPragmas,
+  openDatabase,
+  type SqliteDatabase,
+  type SqliteStatement,
+} from '../../../lib/database/driver.js';
 
 const OVERDECK_HOME = process.env.OVERDECK_HOME || join(homedir(), '.overdeck');
 const CACHE_DB_PATH = join(OVERDECK_HOME, 'cache.db');
@@ -64,6 +69,8 @@ export interface CacheEntry {
 
 export class CacheService {
   private db: SqliteDatabase;
+  /** Hot statements, prepared once after the schema exists (PAN-6436). */
+  private readonly stmts: Record<'selectEntry' | 'upsertEntry' | 'selectEtag' | 'upsertRateLimit' | 'selectRateLimit', SqliteStatement>;
   private l1: Map<string, L1Entry> = new Map();
   private readonly l1MaxEntries = 50;
   private readonly l1TtlMs = 10_000; // 10 seconds
@@ -71,9 +78,43 @@ export class CacheService {
   constructor() {
     const t0 = performance.now();
     this.db = openDatabase(CACHE_DB_PATH);
-    this.db.pragma('journal_mode = WAL');
+    // PAN-6436: WAL, synchronous = NORMAL, 64 MiB journal cap, 16,000 KiB page cache, no mmap.
+    applyConnectionPragmas(this.db, { foreignKeys: false, cacheSizeKiB: 16_000, mmapSizeBytes: 0 });
     console.log(`[boot-timing] cache.db opened (WAL replay) at +${Math.round(performance.now() - t0)}ms`);
     this.createSchema();
+    this.stmts = {
+      selectEntry: this.db.prepare(`
+        SELECT data, etag, last_modified, last_fetched_at, last_updated_at, ttl_seconds
+        FROM api_cache
+        WHERE tracker = ? AND cache_key = ?
+      `),
+      upsertEntry: this.db.prepare(`
+        INSERT INTO api_cache (tracker, cache_key, data, etag, last_modified, last_fetched_at, last_updated_at, ttl_seconds)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(tracker, cache_key) DO UPDATE SET
+          data = excluded.data,
+          etag = excluded.etag,
+          last_modified = excluded.last_modified,
+          last_fetched_at = excluded.last_fetched_at,
+          last_updated_at = excluded.last_updated_at,
+          ttl_seconds = excluded.ttl_seconds
+      `),
+      selectEtag: this.db.prepare(`
+        SELECT etag FROM api_cache WHERE tracker = ? AND cache_key = ?
+      `),
+      upsertRateLimit: this.db.prepare(`
+        INSERT INTO rate_limits (tracker, remaining, total, reset_at, updated_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(tracker) DO UPDATE SET
+          remaining = excluded.remaining,
+          total = excluded.total,
+          reset_at = excluded.reset_at,
+          updated_at = excluded.updated_at
+      `),
+      selectRateLimit: this.db.prepare(`
+        SELECT remaining, total, reset_at FROM rate_limits WHERE tracker = ?
+      `),
+    };
   }
 
   private createSchema(): void {
@@ -121,11 +162,7 @@ export class CacheService {
     }
 
     // L1 miss or expired — check L2
-    const stmt = this.db.prepare(`
-      SELECT data, etag, last_modified, last_fetched_at, last_updated_at, ttl_seconds
-      FROM api_cache
-      WHERE tracker = ? AND cache_key = ?
-    `);
+    const stmt = this.stmts.selectEntry;
 
     const row = stmt.get(tracker, cacheKey) as any;
     if (!row) return null;
@@ -168,11 +205,7 @@ export class CacheService {
     }
 
     // L2
-    const stmt = this.db.prepare(`
-      SELECT data, etag, last_modified, last_fetched_at, last_updated_at, ttl_seconds
-      FROM api_cache
-      WHERE tracker = ? AND cache_key = ?
-    `);
+    const stmt = this.stmts.selectEntry;
 
     const row = stmt.get(tracker, cacheKey) as any;
     if (!row) return null;
@@ -207,17 +240,7 @@ export class CacheService {
     const compositeKey = `${tracker}:${cacheKey}`;
 
     // L2 (SQLite) — upsert
-    const stmt = this.db.prepare(`
-      INSERT INTO api_cache (tracker, cache_key, data, etag, last_modified, last_fetched_at, last_updated_at, ttl_seconds)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(tracker, cache_key) DO UPDATE SET
-        data = excluded.data,
-        etag = excluded.etag,
-        last_modified = excluded.last_modified,
-        last_fetched_at = excluded.last_fetched_at,
-        last_updated_at = excluded.last_updated_at,
-        ttl_seconds = excluded.ttl_seconds
-    `);
+    const stmt = this.stmts.upsertEntry;
 
     stmt.run(
       tracker,
@@ -264,9 +287,7 @@ export class CacheService {
     if (l1Entry?.etag) return l1Entry.etag;
 
     // Check L2
-    const stmt = this.db.prepare(`
-      SELECT etag FROM api_cache WHERE tracker = ? AND cache_key = ?
-    `);
+    const stmt = this.stmts.selectEtag;
     const row = stmt.get(tracker, cacheKey) as any;
     return row?.etag || undefined;
   }
@@ -300,15 +321,7 @@ export class CacheService {
    * Update rate limit info for a tracker.
    */
   updateRateLimit(tracker: string, info: RateLimitInfo): void {
-    const stmt = this.db.prepare(`
-      INSERT INTO rate_limits (tracker, remaining, total, reset_at, updated_at)
-      VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(tracker) DO UPDATE SET
-        remaining = excluded.remaining,
-        total = excluded.total,
-        reset_at = excluded.reset_at,
-        updated_at = excluded.updated_at
-    `);
+    const stmt = this.stmts.upsertRateLimit;
     stmt.run(tracker, info.remaining, info.total, info.resetAt, new Date().toISOString());
   }
 
@@ -316,9 +329,7 @@ export class CacheService {
    * Get rate limit info for a tracker.
    */
   getRateLimit(tracker: string): RateLimitInfo | null {
-    const stmt = this.db.prepare(`
-      SELECT remaining, total, reset_at FROM rate_limits WHERE tracker = ?
-    `);
+    const stmt = this.stmts.selectRateLimit;
     const row = stmt.get(tracker) as any;
     if (!row) return null;
 

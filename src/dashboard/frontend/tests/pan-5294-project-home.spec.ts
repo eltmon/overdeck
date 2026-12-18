@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * The rebuilt project Home (PAN-5294, WI-11; NFR-4, parent AC-G), in a real
  * browser against a real server, plus the four PR screenshots.
@@ -23,6 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { expect, test, type Page } from '@playwright/test';
+import { fetchForRoute } from './fixtures/route-teardown.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 
 const execFileAsync = promisify(execFile);
@@ -97,11 +99,13 @@ async function routeFixedAnswers(page: Page): Promise<void> {
       return route.fulfill({ json: { id: 9001, name: 'pw-created', title: 'Agent' } });
     }
     if (route.request().method() !== 'GET') return route.fallback();
-    const response = await route.fetch();
-    const conversations = (await response.json()) as Array<{ name: string; isWorking?: boolean }>;
+    const fetched = await fetchForRoute(route, (response) => response.json());
+    if (!fetched) return;
     return route.fulfill({
-      response,
-      json: conversations.map((c) => (c.name === 'fixture-1' ? { ...c, isWorking: true } : c)),
+      response: fetched.response,
+      json: (fetched.body as Array<{ name: string; isWorking?: boolean }>).map((c) =>
+        c.name === 'fixture-1' ? { ...c, isWorking: true } : c,
+      ),
     });
   });
   await page.route('**/api/agents', (route) => {

@@ -16,6 +16,11 @@ vi.mock('../../../dashboard/server/event-store.js', () => ({
   getEventStore: vi.fn(() => ({ emitOnly: vi.fn() })),
 }));
 
+vi.mock('../../cloister/cpu-pressure.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../cloister/cpu-pressure.js')>()),
+  assessCpuPressure: vi.fn(async () => ({ saturated: false, signal: 'psi-some-avg60' as const, reading: 10, threshold: 50, psiSomeAvg10: 8 })),
+}));
+
 const { closeOverdeckDatabase } = await import('../../overdeck/infra.js');
 const { createConversation, getConversationByName, markConversationEnded } = await import('../../overdeck/conversations.js');
 const { writeWorkerReport } = await import('../../agents/worker/report.js');
@@ -52,7 +57,6 @@ function harness() {
     stop: vi.fn(async () => undefined),
     start: vi.fn(async () => undefined),
     emitCreated: vi.fn(),
-    cpuPressure: vi.fn(async () => ({ saturated: false, signal: 'psi-some-avg60' as const, reading: 10, threshold: 50, psiSomeAvg10: 8 })),
     sleep: vi.fn(async () => undefined),
     homeDir: () => TEST_HOME,
     tmpRoot: join(TEST_HOME, 'tmp'),

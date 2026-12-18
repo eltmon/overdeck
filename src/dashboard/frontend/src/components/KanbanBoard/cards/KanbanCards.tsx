@@ -13,7 +13,7 @@ import { useConvoDock } from '../../../lib/convoDock';
 import { hasActualPendingQuestion } from '../../../lib/pipeline-state';
 import { cn } from '../../../lib/utils';
 import { getIssueWorkAgentMap, isAgentSessionAttachable } from '../../../lib/workAgents';
-import { IssueActionMenu, useIssueActions } from '../../IssueActionMenu';
+import { IssueActionMenu, type IssueActionPinnedComponent } from '../../IssueActionMenu';
 import IssueCardPrimitive from '../../primitives/IssueCard';
 import VerbBadge from '../../primitives/VerbBadge';
 import { CostBreakdownModal } from '../../CostBreakdownModal';
@@ -557,8 +557,10 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
   const cardRef = useRef<HTMLDivElement>(null);
   const stackHealth = workspaceProp?.stackHealth;
   const isStackUnhealthy = stackHealth?.healthy === false;
-  const issueActions = useIssueActions(issue.identifier);
-  const hasEnabledIssueAction = issueActions.all.some((view) => view.enabled);
+  // PAN-6446: on a device that can hover, a non-pinned card mounts its action
+  // menu (and its useIssueActions) on first hover, focus or right-click.
+  const [actionRowMounted, setActionRowMounted] = useState(false);
+  const canHover = typeof window !== 'undefined' && window.matchMedia?.('(hover: hover)').matches === true;
 
   useEffect(() => {
     if ((isSelected || isFocused) && cardRef.current) {
@@ -570,6 +572,23 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
   const panes = useDashboardStore(selectBackendPanes(issue.identifier || ''));
   const isMerged = derived?.state === 'merged' || issue.labels?.some(l => l.toLowerCase() === 'merged');
   const isReadyToMerge = derived?.state === 'ready';
+  // PAN-6511 (WI-7, D-7) — a ready card offers a direct look at the changes
+  // before Merge to main, alongside the existing merge/viewPr actions.
+  const reviewChangesPin: IssueActionPinnedComponent[] = isReadyToMerge
+    ? [{
+        key: 'review-changes',
+        render: (
+          <button
+            type="button"
+            data-testid={`board-review-changes-${issue.identifier}`}
+            onClick={() => useDashboardStore.getState().openIssue(issue.identifier, 'files')}
+            className="h-7 rounded-md border border-input px-2.5 text-[11px] font-medium"
+          >
+            Review changes
+          </button>
+        ),
+      }]
+    : [];
   const issueWorkAgents = workAgents.length > 0 ? workAgents : (workAgent ? [workAgent] : []);
   const activeAgent = issueWorkAgents.find(isAgentSessionAttachable) ?? issueWorkAgents[0] ?? planningAgent;
   const isRunning = issueWorkAgents.some(isAgentSessionAttachable);
@@ -596,6 +615,7 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
   }));
   const isPipelineStuck = issueActionPhase === 'STUCK';
   const pinActionRow = isRunning || issueActionPhase === 'STUCK' || issueActionPhase === 'INPUT' || issueActionPhase === 'READY_TO_MERGE';
+  const showActions = pinActionRow || !canHover || actionRowMounted || actionOpenSignal > 0;
   const cardVerb = CARD_VERB_BY_PHASE[issueActionPhase];
   const cardVerbBadge =
     cardVerb ? <VerbBadge variant={cardVerb} /> :
@@ -656,10 +676,12 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
       unhealthyCard={isStackUnhealthy}
       sessionLostCard={false}
       onClick={onSelect}
+      onPointerEnter={() => setActionRowMounted(true)}
+      onFocusCapture={() => setActionRowMounted(true)}
       onContextMenu={(event) => {
-        if (!hasEnabledIssueAction) return;
         event.preventDefault();
         event.stopPropagation();
+        setActionRowMounted(true);
         setActionOpenSignal((value) => value + 1);
       }}
     >
@@ -821,12 +843,21 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
           data-component="board-card-action-row"
           data-visible-mode={pinActionRow ? 'pinned' : 'hover'}
           className={cn(
-            'mt-2 flex items-center gap-1 border-t border-border pt-2 transition-opacity',
+            'mt-2 flex min-h-7 items-center gap-1 border-t border-border pt-2 transition-opacity',
             !pinActionRow && '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100',
           )}
           onClick={(event) => event.stopPropagation()}
+          // PAN-6511 (CodeRabbit): the Board's document-level j/k/Enter
+          // listener accepts a button target, so a focused action-row
+          // button's own Enter (Review changes, Merge to main, …) must not
+          // also reach it — that would preventDefault the button's click
+          // and select whatever card the listener's own focusedIssueId
+          // names, which can be a different card than this one.
+          onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
         >
-          <IssueActionMenu issueId={issue.identifier} mode="primary-strip" className="flex w-full items-center gap-1" openSignal={actionOpenSignal} />
+          {showActions ? (
+            <IssueActionMenu issueId={issue.identifier} mode="primary-strip" className="flex w-full items-center gap-1" openSignal={actionOpenSignal} pinned={reviewChangesPin} />
+          ) : null}
         </div>
 
         <CostBreakdownModal

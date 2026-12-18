@@ -1,0 +1,9 @@
+plan-digest: 5fde77210fee010c8fca03d1fae16269bf49fe60ed7b44226118370465dbed48
+
+## sharpens-framing: Live tree panes can still skip detection
+
+The proposed `treeRowAwaitingInput` returns the projection before checking the live pane. In `src/dashboard/server/routes/session-tree-specialists.ts:18-29`, `awaitingInputFromProjection` returns `null` whenever a snapshot exists with `hasPendingQuestion !== true`; both HTTP routes normally supply a map of all snapshot agents (`src/dashboard/server/routes/command-deck.ts:203-208`, `src/dashboard/server/routes/projects.ts:489-497`). Thus a live Herdr pane with a snapshot still marked false never reaches the proposed detector. The six helper tests cover a missing projection but not this ordinary stale-snapshot case. Smallest change: specify whether the live pane must override a negative projection, and add a test for a live Herdr pane plus a snapshot with `hasPendingQuestion: false`. If projection remains authoritative, describe WI-2–4 as a fallback for missing snapshots rather than saying the live-pane gate makes the trees detect current menus.
+
+## sharpens-framing: Legacy tmux menus remain checked in command deck
+
+The PRD's non-goal and docs say a legacy tmux agent on a Herdr host is not checked for menus. The command-deck route defaults `includeTranscripts` to true (`src/dashboard/server/routes/command-deck.ts:203`), calls `capturePane(checkId, 500)` (`:316-322`), and parses a nonempty capture as awaiting input before reaching the detector (`:342-349`). WI-3 explicitly preserves this path. That means a legacy tmux menu can still appear in the command-deck tree even after the strict polled detector change. Smallest change: either narrow the non-goal and both documentation claims to the shared polled detector, or gate this command-deck parser on the host backend if the product requirement is that legacy tmux menus are never checked there.

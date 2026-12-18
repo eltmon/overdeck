@@ -145,9 +145,13 @@ export function CloisterStatusBar({ onOpenSettings }: { onOpenSettings?: () => v
     refetchInterval: 30000,
   });
 
+  // PAN-6446: local-only conversations get their own key (so they never
+  // overwrite the all-machines ['conversations'] list) and load only while
+  // the restart popover, their one reader, is open.
   const { data: conversations = [] } = useQuery({
-    queryKey: ['conversations'],
+    queryKey: ['conversations', 'local'],
     queryFn: fetchConversations,
+    enabled: showRestartPopover,
     refetchInterval: 10000,
   });
 

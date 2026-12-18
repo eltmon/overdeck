@@ -1,4 +1,8 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { defaultRangeExtractor } from '@tanstack/react-virtual';
+import { useDndContext } from '@dnd-kit/core';
 import { Issue, Agent } from '../../../types';
+import { useVirtualList } from '../../../lib/useVirtualList';
 import type { WorkspaceData } from '../../CommandDeck/ZoneCOverviewTabs/queries';
 import { buildHierarchy } from '../kanban-utils';
 import type { IssueCost, PlanningState } from '../types';
@@ -6,6 +10,61 @@ import { CompactChildCard, DraggableCardWrapper, FeatureCard, IssueCard } from '
 import { BacklogRollup } from '../BacklogRollup';
 
 const ROLLUP_THRESHOLD = 30;
+/** PAN-6446: flat columns above this many cards render only the cards in view. */
+const COLUMN_VIRTUALIZE_THRESHOLD = 25;
+const CARD_ESTIMATE = 176;
+
+/**
+ * A flat column's cards through useVirtualList. The card being dragged stays
+ * mounted (dnd-kit needs its node), and a focused or selected card is brought
+ * into the window before its own scrollIntoView runs.
+ */
+function VirtualizedColumnList({ issues, renderIssueCard, focusedIssueId, selectedIssue }: {
+  issues: Issue[];
+  renderIssueCard: (issue: Issue) => ReactNode;
+  focusedIssueId?: string | null;
+  selectedIssue: string | null | undefined;
+}) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const activeId = useDndContext().active?.id;
+  const activeIndex = activeId === undefined ? -1 : issues.findIndex((issue) => issue.id === activeId);
+  const list = useVirtualList({
+    count: issues.length,
+    getScrollElement: () => scrollRef.current,
+    getItemKey: (index) => issues[index]!.id,
+    estimateSize: () => CARD_ESTIMATE,
+    overscan: 4,
+    rangeExtractor: (range) => {
+      const indexes = defaultRangeExtractor(range);
+      if (activeIndex < 0 || indexes.includes(activeIndex)) return indexes;
+      return [...indexes, activeIndex].sort((a, b) => a - b);
+    },
+  });
+  const targetId = focusedIssueId ?? selectedIssue;
+  const targetIndex = targetId ? issues.findIndex((issue) => issue.identifier === targetId) : -1;
+  const { scrollToIndex } = list;
+  useEffect(() => {
+    if (targetIndex >= 0) scrollToIndex(targetIndex, { align: 'auto' });
+  }, [targetIndex, scrollToIndex]);
+
+  return (
+    <div ref={scrollRef} data-component="virtualized-column" className="p-2 max-h-[calc(100vh-220px)] overflow-y-auto">
+      <div className="relative w-full" style={{ height: list.totalSize }}>
+        {list.virtualItems.map((item) => (
+          <div
+            key={item.key}
+            ref={list.measureElement}
+            data-index={item.index}
+            className="pb-2"
+            style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${item.start}px)` }}
+          >
+            {renderIssueCard(issues[item.index]!)}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 // ColumnContent — renders issues with Rally hierarchy grouping
 export function ColumnContent({
@@ -113,6 +172,16 @@ export function ColumnContent({
         <div className="p-2 max-h-[calc(100vh-220px)] overflow-y-auto">
           <BacklogRollup issues={issues} renderCard={renderIssueCard} onOpenIssue={onOpenIssue} />
         </div>
+      );
+    }
+    if (issues.length > COLUMN_VIRTUALIZE_THRESHOLD) {
+      return (
+        <VirtualizedColumnList
+          issues={issues}
+          renderIssueCard={renderIssueCard}
+          focusedIssueId={focusedIssueId}
+          selectedIssue={selectedIssue}
+        />
       );
     }
     return (

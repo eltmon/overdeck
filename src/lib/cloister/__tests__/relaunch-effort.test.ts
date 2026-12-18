@@ -67,7 +67,12 @@ vi.mock('child_process', () => {
         reject(err);
       }
     });
-  return { exec };
+  // PAN-6441: the runtime pid probe reads the process table through execFile at load.
+  function execFile(_file: string, _args: unknown, optionsOrCb: any, maybeCallback?: any) {
+    const callback = typeof optionsOrCb === 'function' ? optionsOrCb : maybeCallback;
+    callback?.(null, '', '');
+  }
+  return { exec, execFile };
 });
 
 import { getRuntimeForAgent } from '../../runtimes/index.js';

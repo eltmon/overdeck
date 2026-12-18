@@ -9,6 +9,7 @@
  */
 import type { DashboardApi } from './dashboard-api.js';
 import {
+  errorResult,
   isOk,
   jsonResult,
   optionalInteger,
@@ -133,18 +134,21 @@ function projectSearchHit(hit: unknown): unknown {
   };
 }
 
+/** PAN-6469: the conversation spellings the messages route resolves. */
+const READ_CONVERSATION_FORMS = 'read_conversation accepts a conversation name (as list_conversations returns it), the numeric id from a /conv/<id> dashboard link, or @<machine>/<name> for a conversation on a linked machine.';
+
 const readConversation: OverdeckTool = {
   name: 'read_conversation',
   title: 'Read conversation',
-  description: 'Read the messages of one conversation. Pass the cursor from a previous page as `before` to read older messages.',
+  description: 'Read the messages of one conversation, in chronological order. Pass `limit` for only the newest N rows on the first read (a row is one message or one run of tool calls); pass the returned `window.cursor` as `before` to read older rows.',
   scope: 'read:conversations',
   audience: 'any',
   inputSchema: {
     type: 'object',
     properties: {
-      conversation: { type: 'string', description: 'The conversation name or id; @<machine>/<name> for one on a linked machine.' },
+      conversation: { type: 'string', description: 'The conversation name, the numeric id from a /conv/<id> dashboard link, or @<machine>/<name> for one on a linked machine.' },
       before: { type: 'string', description: 'A page cursor from a previous read, for older messages.' },
-      limit: { type: 'integer', minimum: 1, maximum: 500, description: 'How many timeline rows to return with `before`.' },
+      limit: { type: 'integer', minimum: 1, maximum: 200, description: 'How many timeline rows to return (1–200). Works on the first read and with `before`; without it the first read returns the newest window (up to 75 rows).' },
     },
     required: ['conversation'],
   },
@@ -153,14 +157,20 @@ const readConversation: OverdeckTool = {
     if (!conversation.ok) return conversation.error;
     const before = optionalString(args, 'before');
     if (!before.ok) return before.error;
-    const limit = optionalInteger(args, 'limit', 1, 500, undefined);
+    const limit = optionalInteger(args, 'limit', 1, 200, undefined);
     if (!limit.ok) return limit.error;
     const params = new URLSearchParams();
     if (before.value !== undefined) params.set('before', before.value);
     if (limit.value !== undefined) params.set('limit', String(limit.value));
     const query = params.toString();
     const path = `/api/conversations/${encodeURIComponent(conversation.value)}/messages${query ? `?${query}` : ''}`;
-    return routeResult(await ctx.api.request('GET', path));
+    const response = await ctx.api.request('GET', path);
+    if (response.status === 404) {
+      const body = response.json && typeof response.json === 'object' ? (response.json as Record<string, unknown>) : {};
+      const error = typeof body['error'] === 'string' ? body['error'] : 'Conversation not found';
+      return errorResult(`HTTP 404: ${error} (looked up "${conversation.value}"). ${READ_CONVERSATION_FORMS}`);
+    }
+    return routeResult(response);
   },
 };
 

@@ -10,6 +10,9 @@
  * mergeable), and `polyrepoMergeStart`, which pins each member to its
  * reviewed head. Forge approval is required for every member and is never
  * waived (D9), even for a head the door advanced with a target merge.
+ * PAN-6514: once every member and the repo guards pass, the acceptance
+ * evidence decision (`readAcceptanceMergeDecision`) judges the reviewed head
+ * of each repo; under `enforce` a missing, stale or failed receipt refuses.
  *
  * The merge-set head is `sha1(reviewed anchor)`: it changes only when a new
  * review approval is recorded, so a failed automatic merge stays failed until
@@ -33,6 +36,8 @@ import { promisify } from 'node:util';
 import { isAutoMergeEligible, type AutoMergeEligibility } from '../../../lib/cloister/auto-merge-eligibility.js';
 import { issuePolyrepoAutoMergeOptedIn } from '../../../lib/cloister/auto-merge-policy.js';
 import { readGitHubMemberReadyFacts } from '../../../lib/cloister/github-member-pr-facts.js';
+import type { AcceptanceMergeDecision, EvidenceHead } from '../../../lib/cloister/factory-proof.js';
+import { readAcceptanceMergeDecision } from '../../../lib/cloister/factory-proof-load.js';
 import { withMemberCi } from '../../../lib/cloister/member-ci.js';
 import { defaultUatRequired, evaluateIssueMergeGate, type MergeGateResult } from '../../../lib/cloister/merge-gate.js';
 import { evaluateMergeReadiness, readGitLabMrFacts, type MergeReadiness, type PrFacts } from '../../../lib/cloister/pr-facts.js';
@@ -95,6 +100,8 @@ export interface MergeSetGateDeps {
    * after fetching the target.
    */
   reviewedHeadLanded?: (repo: MergeSetRepoState, reviewedHead: string) => Promise<boolean>;
+  /** PAN-6514: the acceptance evidence decision at the reviewed heads; by default `readAcceptanceMergeDecision`. */
+  acceptanceEvidence?: (issueId: string, heads: readonly EvidenceHead[]) => Promise<AcceptanceMergeDecision>;
 }
 
 type SinglePrGate = (issueId: string, deps?: object, options?: { preferBranch?: string }) => Promise<MergeGateResult>;
@@ -303,6 +310,12 @@ export async function evaluateMergeSetGate(issueId: string, deps: MergeSetGateDe
 
     const guard = await (deps.guards ?? evaluateRepoMergeGuards)(issueId, { headSha: members[0]?.headSha ?? null, headBranch, otherwiseReady: true });
     if (!guard.ok) return notReady(guard.reason, { facts, members, ...(guard.deftDrift ? { deftDrift: guard.deftDrift } : {}) });
+
+    const acceptance = await (deps.acceptanceEvidence ?? readAcceptanceMergeDecision)(
+      issueId,
+      Object.entries(reviewed.heads).map(([repoKey, sha]) => ({ repoKey, sha })),
+    );
+    if (!acceptance.ok) return notReady(acceptance.reason ?? 'acceptance evidence is not satisfied', { facts, members });
 
     return { ready: true, facts, members };
   } catch (cause) {

@@ -1,0 +1,208 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T21:11:32Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6197: Isolated agents: forwarded pan verbs reject --help, so lint:skills fails inside the sandbox",
+    "updated": "2026-12-12T21:13:04.252Z"
+  },
+  "plan": {
+    "id": "pan-6197",
+    "title": "Isolated agents: forwarded pan verbs reject --help, so lint:skills fails inside the sandbox",
+    "status": "running",
+    "uid": "3049a094-ec3c-4063-a0ec-938be039c12c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-12T21:11:32Z",
+    "updated": "2026-12-12T21:13:04.252Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6197",
+        "label": "PAN-6197",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6197.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "agent-isolation",
+      "cli",
+      "forwarded-verbs",
+      "lint-skills"
+    ],
+    "narratives": {
+      "Problem": "In an isolated agent (OVERDECK_AGENT_TOKEN_FILE set), the CLI forwards verbs such as `pan done` and `pan task done` to POST /api/self/cli. The dashboard's argv policy (src/dashboard/server/services/self-cli-argv.ts lines 117 and 134) rejects `--help`/`-h` with 400 disallowed-flag, so `pan done --help` exits 1 and `npm run lint:skills`, which probes `pan <verb> --help`, fails. Reproduced in planning with a stub dashboard.",
+      "Proposal": "The CLI never forwards a help request. Add exported `isHelpRequest(argv)` to src/cli/isolated-forward.ts (true when `--help` or `-h` appears before the first `--`) and add it to the early-return guard of `maybeForwardIsolatedVerb`, so Commander prints help locally and exits 0. The dashboard's argv policy and verb rows stay unchanged. Update the user and developer isolation docs, the changelog, and the codebase map line for cli-preflight. Full detail, before/after snippets and planning evidence are in .pan/drafts/PAN-6197.md.",
+      "NonGoals": "- No change to src/dashboard/server/services/self-cli-argv.ts or any file under src/dashboard/server/services/self-cli-verbs/ (no verb row gains a help flag).\n- No change to src/cli/cli-preflight.ts; its guard stays as it is.\n- No change to scripts/lint-skills.sh.\n- No special case for `pan help <verb>` argv; no verb row matches it, so it already runs locally via verb-not-forwarded.\n- Combined short flags such as `-hx` are not treated as help requests.\n- A help token used as a flag value (e.g. `pan review request PAN-1 -m -h`) runs locally instead of forwarding; this is accepted, not handled.\n- The other open sandbox limitations (#6133, #6162, #6131) stay out of scope."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Skip forwarding in the CLI instead of accepting --help in the dashboard's argv policy.",
+        "rationale": "The issue names this as the smaller option that keeps the dashboard's argv policy unchanged; a non-forwarded verb runs with the agent's own smaller rights, so the change can only narrow what reaches the dashboard."
+      },
+      {
+        "summary": "Put the check in maybeForwardIsolatedVerb (src/cli/isolated-forward.ts), not in the preflight.",
+        "rationale": "That function owns every run-locally decision and already has a unit test file; the preflight guard stays untouched."
+      },
+      {
+        "summary": "A --help/-h token after `--` is an operand and still forwards.",
+        "rationale": "Matches Commander, which treats everything after `--` as operands; keeps `pan tell w1 -- --help` sending literal text."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-12-PAN-6197-isolated-agents-forwarded-pan-verbs-reject-help-so-lint-skills-fails-inside-the-sandbox.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "forward-skip-help",
+        "title": "Run --help/-h requests locally in maybeForwardIsolatedVerb",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-12T21:11:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6197",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/isolated-forward.ts",
+            "src/cli/__tests__/isolated-forward.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/__tests__/isolated-forward.test.ts tests/unit/cli/cli-preflight.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "isolated-forward.test.ts and cli-preflight.test.ts pass, including the new help-request tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 (.pan/drafts/PAN-6197.md) exactly. (1) In src/cli/isolated-forward.ts add exported `isHelpRequest(argv: readonly string[]): boolean` that walks argv, returns false at the first `--` token, returns true for a token equal to `--help` or `-h`, and false otherwise. (2) Change the guard `if (!isIsolatedAgentContext(env) || argv.length === 0 || argv[0]!.startsWith('-')) return null;` to also return null when `isHelpRequest(argv)` is true, with the comment `// Help needs no operator rights, and the dashboard's argv policy refuses \\`--help\\` (PAN-6197).` The guard is before requestBody(), so stdin and --file are never read for help. (3) Add one sentence to the module header comment saying a help request returns null at once so Commander prints help locally (PAN-6197). (4) Add the five tests listed in PRD WI-1 step 4 to src/cli/__tests__/isolated-forward.test.ts (no fake timers needed, no skipIf/.only, no source-reading). (5) Implementation checkpoint: run `npm run build`, then the stub-dashboard reproduction in PRD WI-1 step 5 from the session scratchpad (token file `odk_`+64 hex, stub HTTP server answering every request 400 code disallowed-flag, `env -u OVERDECK_DASHBOARD_SOCKET -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy OVERDECK_AGENT_TOKEN_FILE=<file> OVERDECK_DASHBOARD_URL=http://127.0.0.1:<port>`). Confirm the stub is reached before the change (done --help exits 1 with disallowed-flag), then after the change confirm `node dist/cli/index.js done --help` and `task done --help` print `Usage: overdeck ...` and exit 0 and `PAN_SKILL_LINT_RETRY_SECONDS=5 npm run lint:skills` exits 0. Record commands and exit codes in the commit message body. Do not touch self-cli-argv.ts, self-cli-verbs/, cli-preflight.ts or lint-skills.sh."
+        },
+        "items": [
+          {
+            "id": "forward-skip-help.ac1",
+            "title": "Given an isolated env and a fetch mock, maybeForwardIsolatedVerb returns null for ['done','--help'], ['task','done','--help'] and ['task','done','PAN-1','-h'], and the fetch mock records zero calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forward-skip-help.ac2",
+            "title": "Given argv ['worker','report','w1','--file','report.md','--help'], maybeForwardIsolatedVerb returns null and neither the readFile nor the readStdin mock is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forward-skip-help.ac3",
+            "title": "Given argv ['tell','w1','--','--help'], maybeForwardIsolatedVerb posts body {argv:['tell','w1','--','--help']} to /api/self/cli and returns the job's exitCode; isHelpRequest returns false for ['tell','w1','--','-h'] and for []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forward-skip-help.ac4",
+            "title": "`git diff origin/main...HEAD -- src/dashboard/server/services/self-cli-argv.ts src/dashboard/server/services/self-cli-verbs/ src/cli/cli-preflight.ts scripts/lint-skills.sh` produces empty output, and the pre-existing tests in isolated-forward.test.ts and cli-preflight.test.ts pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forward-skip-help.ac5",
+            "title": "With OVERDECK_AGENT_TOKEN_FILE set and OVERDECK_DASHBOARD_URL pointing at a stub that answers 400 disallowed-flag, `node dist/cli/index.js done --help` prints a `Usage: overdeck done` line and exits 0 and `npm run lint:skills` exits 0; the item's commit message body records both commands and their exit codes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-help-rule",
+        "title": "Document the local-help rule and mark the #6197 limitation fixed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T21:11:32Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6197",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/agent-isolation.mdx",
+            "docs/AGENT-ISOLATION.md",
+            "changelog.d/pan-6197.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0 with changelog.d/pan-6197.md present",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 (.pan/drafts/PAN-6197.md) exactly. (1) configuration/agent-isolation.mdx line 41: replace the #6197 known-limitations row with the 'failed ... rejected' wording and status `fixed: \\`--help\\` and \\`-h\\` never forward, so help prints inside the agent`. (2) Same file, 'Forwarded commands' bullet (~line 97): after 'Commands that only read, such as `pan status`, run inside the agent.' add 'A help request (`--help` or `-h`) for any command also runs inside the agent, because help needs no rights.' (3) docs/AGENT-ISOLATION.md 'Forwarded verbs' bullet (~line 127): after the maybeForwardIsolatedVerb sentence add that it never forwards a help request (`--help` or `-h` before any `--`, `isHelpRequest`), so no verb row lists `help` (PAN-6197). (4) Same file, 'Adding a forwarded verb' step 3: append 'Never add `help` to a row's flags: the CLI runs help locally.' (5) Create changelog.d/pan-6197.md with the exact `#### Fixed` entry from the PRD. (6) .overdeck/context/codebase/architecture.md line 11: change 'forwards isolated-agent verbs before the program is built' to 'forwards isolated-agent verbs (never a `--help`/`-h` request) before the program is built'; leave the last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-help-rule.ac1",
+            "title": "configuration/agent-isolation.mdx renders the #6197 known-limitations row with status starting `fixed:` and its Forwarded commands bullet states that a `--help`/`-h` request runs inside the agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-help-rule.ac2",
+            "title": "Given docs/AGENT-ISOLATION.md, its Forwarded verbs bullet renders a sentence naming `isHelpRequest` that says help requests are never forwarded, and its Adding a forwarded verb step 3 renders the sentence telling authors never to add `help` to a row's flags",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-help-rule.ac3",
+            "title": "changelog.d/pan-6197.md exists with a single `#### Fixed` heading and one bullet linking #6197, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

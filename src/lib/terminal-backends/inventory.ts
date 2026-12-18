@@ -14,6 +14,7 @@
 
 import { Effect } from 'effect';
 
+import { readThroughInventoryCache } from './inventory-cache.js';
 import { resolveLaunchBackend } from './launch.js';
 import { isUnsupported, type AgentState, type TerminalBackendName } from './types.js';
 
@@ -35,9 +36,16 @@ export interface LiveAgentInventory {
 /**
  * Every agent pane the selected backend currently hosts, or `null` when the
  * inventory could not be read. Exited panes are left out — they are residue,
- * not agents.
+ * not agents. Concurrent callers share one read, and a readable inventory is
+ * kept for 2.5 s; session create/kill invalidates it (PAN-6441 FR-1).
  */
-export async function liveAgentInventory(): Promise<LiveAgentInventory | null> {
+export function liveAgentInventory(): Promise<LiveAgentInventory | null> {
+  return readThroughInventoryCache(readLiveAgentInventory);
+}
+
+export { invalidateLiveAgentInventoryCache } from './inventory-cache.js';
+
+async function readLiveAgentInventory(): Promise<LiveAgentInventory | null> {
   let backend;
   try {
     backend = await resolveLaunchBackend();

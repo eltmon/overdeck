@@ -340,7 +340,7 @@ pan done {{ISSUE_ID}} -c "Brief summary"      # Signal completion — creates Gi
 
 **After `pan done`, you remain on standby.** Your tmux session stays alive and the human can send you UAT tweaks via `pan tell {{ISSUE_ID}} "message"` at any time before merge. You do NOT need to be "resumed" — `pan tell` auto-wakes you. If review fails, feedback is delivered the same way.
 
-**If you make commits AFTER review already passed:** the review is automatically invalidated — the pipeline detects new commits and resets review to pending. Re-run `pan done` ONLY if you made NEW commits after receiving APPROVED feedback.
+**If you push commits AFTER review already passed:** the approval covers only the commit it was given for, so the new head needs a new review. Commit everything, push, then run `pan review request {{ISSUE_ID}} -m "<what changed>"`. Do not wait for the pipeline to notice the push. If you made no new commits, do not request another review.
 
 **If you push commits while review is BLOCKED:** the pipeline detects the new HEAD within a couple of patrol cycles and re-dispatches review automatically. Never wait for a "new run ID" — if your rework is complete and pushed and no review starts, invoke `/rebase-and-submit` (`pan review request {{ISSUE_ID}} -m "Addressed feedback: <summary>"`).
 

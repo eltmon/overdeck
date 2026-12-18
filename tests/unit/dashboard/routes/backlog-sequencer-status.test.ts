@@ -1,0 +1,141 @@
+/**
+ * PAN-6440: GET /api/backlog/sequencer-status reads the sequencer transcript incrementally.
+ * Each poll parses only the bytes appended since the last one, and a truncated or replaced
+ * transcript starts the count over.
+ */
+import { Effect } from 'effect';
+import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { appendFileSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  transcript: '',
+  readPositions: [] as number[],
+}));
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return {
+    ...actual,
+    open: (async (...args: Parameters<typeof actual.open>) => {
+      const handle = await actual.open(...args);
+      const read = handle.read.bind(handle) as (...a: unknown[]) => Promise<{ bytesRead: number; buffer: Buffer }>;
+      (handle as unknown as { read: unknown }).read = (...a: unknown[]) => {
+        mocks.readPositions.push(a[3] as number);
+        return read(...a);
+      };
+      return handle;
+    }) as typeof actual.open,
+  };
+});
+
+vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
+  getSharedIssueService: () => ({ getIssues: () => [] }),
+}));
+vi.mock('../../../../src/lib/backlog/sequencer-agent.js', () => ({
+  SEQUENCER_AGENT_ID: 'sequencer-runner',
+  getSequencerRunStatus: vi.fn(async () => ({ running: true, startedAt: '2026-12-12T00:00:00.000Z' })),
+  spawnSequencerAgent: vi.fn(),
+}));
+vi.mock('../../../../src/dashboard/server/routes/jsonl-resolver.js', () => ({
+  resolvePiSessionPath: vi.fn(async () => mocks.transcript),
+}));
+vi.mock('../../../../src/lib/backlog/label-ops.js', () => ({
+  applyIssueVetoedLabel: vi.fn(), removeIssueVetoedLabel: vi.fn(),
+  applyIssueReadyLabel: vi.fn(), removeIssueReadyLabel: vi.fn(),
+  applyIssueParkedLabel: vi.fn(), removeIssueParkedLabel: vi.fn(),
+  applyIssueBlocksMainLabel: vi.fn(), removeIssueBlocksMainLabel: vi.fn(),
+  applyIssueReleasedLabel: vi.fn(), removeIssueReleasedLabel: vi.fn(),
+  applyIssueObjectionLabel: vi.fn(), removeIssueObjectionLabel: vi.fn(),
+}));
+vi.mock('../../../../src/lib/overdeck/control-settings.js', () => ({
+  isFlywheelAutoPickupBacklog: () => false,
+}));
+
+import { _resetSequencerStatusForTests, backlogRouteLayer } from '../../../../src/dashboard/server/routes/backlog.js';
+
+const assistant = (text: string) => JSON.stringify({ message: { role: 'assistant', content: text } });
+
+async function poll(): Promise<{ processed: number; total: number }> {
+  const request = HttpServerRequest.fromWeb(new Request('http://localhost/api/backlog/sequencer-status'));
+  const response = await Effect.runPromise(
+    Effect.scoped(
+      Effect.flatMap(HttpRouter.toHttpEffect(backlogRouteLayer), (app) =>
+        Effect.provideService(app, HttpServerRequest.HttpServerRequest, request)),
+    ),
+  );
+  const body = (response.body as { body?: Uint8Array }).body;
+  return JSON.parse(new TextDecoder().decode(body)) as { processed: number; total: number };
+}
+
+describe('GET /api/backlog/sequencer-status (PAN-6440)', () => {
+  let root: string;
+  let cwdSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'sequencer-status-'));
+    cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(root);
+    mocks.transcript = join(root, 'sequencer.jsonl');
+    mocks.readPositions = [];
+    _resetSequencerStatusForTests();
+  });
+
+  afterEach(() => {
+    cwdSpy.mockRestore();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('counts existing ids, then reads only the appended bytes', async () => {
+    const first = assistant('PAN-1 then PAN-2') + '\n' + JSON.stringify({ message: { role: 'user', content: 'PAN-9' } }) + '\n';
+    writeFileSync(mocks.transcript, first);
+    expect((await poll()).processed).toBe(2);
+
+    appendFileSync(mocks.transcript, assistant('PAN-3') + '\n');
+    expect((await poll()).processed).toBe(3);
+    expect(mocks.readPositions).toEqual([0, Buffer.byteLength(first)]);
+  });
+
+  it('starts over when the transcript is truncated', async () => {
+    writeFileSync(mocks.transcript, assistant('PAN-1 PAN-2 PAN-3') + '\n');
+    expect((await poll()).processed).toBe(3);
+    writeFileSync(mocks.transcript, assistant('PAN-4') + '\n');
+    expect((await poll()).processed).toBe(1);
+  });
+
+  it('counts a line split across two appends once', async () => {
+    const line = assistant('PAN-1 PAN-2');
+    writeFileSync(mocks.transcript, line.slice(0, 10));
+    expect((await poll()).processed).toBe(0);
+    appendFileSync(mocks.transcript, line.slice(10) + '\n');
+    expect((await poll()).processed).toBe(2);
+    expect((await poll()).processed).toBe(2);
+  });
+
+  it('counts a final record with no trailing newline', async () => {
+    writeFileSync(mocks.transcript, assistant('PAN-1') + '\n' + assistant('PAN-2'));
+    expect((await poll()).processed).toBe(2);
+  });
+
+  it('starts over when another file of equal size replaces the transcript', async () => {
+    writeFileSync(mocks.transcript, assistant('PAN-1 PAN-2') + '\n');
+    expect((await poll()).processed).toBe(2);
+    const other = join(root, 'other.jsonl');
+    writeFileSync(other, assistant('PAN-7 PAN-8') + '\n');
+    renameSync(other, mocks.transcript);
+    const result = await poll();
+    expect(result.processed).toBe(2);
+    appendFileSync(mocks.transcript, assistant('PAN-1') + '\n');
+    expect((await poll()).processed).toBe(3);
+  });
+
+  it('shares one read between concurrent polls', async () => {
+    writeFileSync(mocks.transcript, assistant('PAN-1 PAN-2') + '\n');
+    const [a, b] = await Promise.all([poll(), poll()]);
+    expect(a.processed).toBe(2);
+    expect(b.processed).toBe(2);
+    expect(mocks.readPositions).toEqual([0]);
+    expect((await poll()).processed).toBe(2);
+  });
+});

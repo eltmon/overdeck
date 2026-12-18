@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const availability = vi.hoisted(() => ({
   resolveHarnessBinary: vi.fn(async (): Promise<string | null> => null),
   readGrokSignIn: vi.fn(async () => ({ signedIn: false, reason: 'missing' as const })),
-  readAntigravityAuthStatus: vi.fn(async (): Promise<{ ready: boolean; method: 'gemini-api-key' | 'agent-platform' | null }> => ({ ready: false, method: null })),
+  readAntigravityAuthStatus: vi.fn(async (): Promise<{ ready: boolean; method: 'google-sign-in' | 'gemini-api-key' | 'agent-platform' | null }> => ({ ready: false, method: null })),
+  readAntigravityServedModels: vi.fn(async (): Promise<ReadonlyMap<string, readonly string[]> | null> => null),
 }));
 vi.mock('../harness-binary.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../harness-binary.js')>()),
@@ -14,6 +15,10 @@ vi.mock('../grok-sign-in.js', () => ({ readGrokSignIn: availability.readGrokSign
 vi.mock('../antigravity-auth.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../antigravity-auth.js')>()),
   readAntigravityAuthStatus: availability.readAntigravityAuthStatus,
+}));
+vi.mock('../antigravity-served-models.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../antigravity-served-models.js')>()),
+  readAntigravityServedModels: availability.readAntigravityServedModels,
 }));
 vi.mock('../opencode-models.js', () => ({ discoverOpenCodeModels: vi.fn(async () => []) }));
 
@@ -52,8 +57,9 @@ const haiku55 = {
 };
 
 // GPT-6 Sol/Luna (2026-09-22), GPT-6.1 Sol (2026-09-29), GPT-6.1 Terra (2026-10-26), and
-// GPT-6 Rosalind / GPT-6 Astra for Law (2026-11-02), and GPT-6.2 Astra / Sol (2026-11-18) are additions after the fixture was captured.
+// GPT-6 Rosalind / GPT-6 Astra for Law (2026-11-02), and GPT-6.2 Astra / Sol (2026-11-18) are additions after the fixture was captured, and GPT-6.3 Astra (2026-12-11).
 const gpt6Additions = [
+  { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 24 },
   { id: 'gpt-6.2-astra', name: 'GPT-6.2 Astra (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 24 },
   { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 6 },
   { id: 'gpt-6.1-sol', name: 'GPT-6.1 Sol (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 6 },
@@ -172,7 +178,7 @@ describe('model catalog no-loss audit', () => {
     expect(existing.anthropic.findIndex((model) => model.id === sonnet55.id)).toBeLessThan(existing.anthropic.findIndex((model) => model.id === 'claude-sonnet-5'));
     expect(existing.anthropic.find((model) => model.id === haiku55.id)).toEqual(haiku55);
     expect(existing.anthropic.findIndex((model) => model.id === haiku55.id)).toBeLessThan(existing.anthropic.findIndex((model) => model.id === 'claude-haiku-4-5'));
-    expect(existing.openai.slice(0, 7).map((model) => model.id)).toEqual(['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna']);
+    expect(existing.openai.slice(0, 8).map((model) => model.id)).toEqual(['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna']);
     expect(existing.openai.filter((model) => gpt6AdditionIds.has(model.id))).toEqual(gpt6Additions);
     expect(existing.google.slice(0, 4)).toEqual([geminiArgon, geminiNeon, geminiCarbon, geminiHydrogen]);
     expect(withoutOpus55(existing)).toEqual(expectedPreviousCatalog);
@@ -290,5 +296,80 @@ describe('Antigravity picker rows (PAN-5587 D13)', () => {
     const { google } = await getAvailableModelsWithOpenCodeApi();
     expect(antigravityRowsOf(google)).toEqual([]);
     expect(google.some((row) => row.id === 'gemini-4-argon')).toBe(true);
+  });
+});
+
+describe('Antigravity picker rows, Google sign-in (PAN-6468 D1, D2, D4, D5, D7)', () => {
+  const AGY = '/home/test/.local/bin/agy';
+
+  /** PRD finding 1/2: the served map for the eight base ids in agy's own Google sign-in. */
+  const FINDING_1_SERVED = new Map([
+    ['gemini-4-neon', ['low', 'medium', 'high', 'xhigh']],
+    ['gemini-4-carbon', ['low', 'medium', 'high']],
+    ['gemini-4-hydrogen', ['low', 'medium', 'high', 'xhigh']],
+    ['gemini-pro-orchestrator-neon', []],
+    ['gemini-pro-orchestrator', []],
+    ['gemini-pro-orchestrator-argon', []],
+    ['claude-opus-5-5', ['low', 'medium', 'high']],
+    ['claude-sonnet-5-5', ['low', 'medium', 'high']],
+  ]);
+
+  beforeEach(() => {
+    availability.resolveHarnessBinary.mockReset();
+    availability.readGrokSignIn.mockReset();
+    availability.readAntigravityAuthStatus.mockReset();
+    availability.readAntigravityServedModels.mockReset();
+    availability.readGrokSignIn.mockResolvedValue({ signedIn: false, reason: 'missing' });
+    availability.resolveHarnessBinary.mockImplementation(async (harness?: unknown) => (harness === 'antigravity' ? AGY : null));
+  });
+
+  const antigravityOf = (rows: ReadonlyArray<{ harness?: string }>) => rows.filter((row) => row.harness === 'antigravity');
+
+  it('offers exactly neon, carbon and hydrogen in google, and the two Claude ids in anthropic (ac1)', async () => {
+    availability.readAntigravityAuthStatus.mockResolvedValue({ ready: true, method: 'google-sign-in' });
+    availability.readAntigravityServedModels.mockResolvedValue(FINDING_1_SERVED);
+    const { google, anthropic } = await getAvailableModelsWithOpenCodeApi();
+
+    expect(antigravityOf(google).map((row) => row.id).sort()).toEqual(['gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon']);
+    expect(antigravityOf(anthropic).map((row) => row.id).sort()).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5']);
+    expect(antigravityOf(google).every((row) => row.name.endsWith(' — Antigravity'))).toBe(true);
+    expect(antigravityOf(anthropic).every((row) => row.name.endsWith(' — Antigravity'))).toBe(true);
+
+    // Not served in sign-in mode: no Antigravity row for argon or the flash/pro models.
+    expect(antigravityOf(google).some((row) => row.id === 'gemini-4-argon')).toBe(false);
+    expect(antigravityOf(google).some((row) => row.id === 'gemini-3.1-pro-preview')).toBe(false);
+    // The plain rows stay.
+    expect(google.some((row) => row.id === 'gemini-4-argon' && row.harness === undefined)).toBe(true);
+    expect(anthropic.some((row) => row.id === 'claude-opus-5-5' && row.harness === undefined)).toBe(true);
+  });
+
+  it('narrows effort levels to what agy serves (ac2)', async () => {
+    availability.readAntigravityAuthStatus.mockResolvedValue({ ready: true, method: 'google-sign-in' });
+    availability.readAntigravityServedModels.mockResolvedValue(FINDING_1_SERVED);
+    const { google, anthropic } = await getAvailableModelsWithOpenCodeApi();
+
+    expect(antigravityOf(google).find((row) => row.id === 'gemini-4-carbon')).toMatchObject({ effortLevels: ['low', 'medium', 'high'] });
+    expect(antigravityOf(anthropic).find((row) => row.id === 'claude-opus-5-5')).toMatchObject({ effortLevels: ['low', 'medium', 'high'] });
+    expect(antigravityOf(google).find((row) => row.id === 'gemini-4-neon')).toMatchObject({ effortLevels: ['low', 'medium', 'high', 'xhigh'] });
+  });
+
+  it('keeps the seven Google rows and never calls readAntigravityServedModels for the API-key method (ac3)', async () => {
+    availability.readAntigravityAuthStatus.mockResolvedValue({ ready: true, method: 'gemini-api-key' });
+    const { google, anthropic } = await getAvailableModelsWithOpenCodeApi();
+
+    expect(antigravityOf(google).map((row) => row.id).sort()).toEqual(['gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon']);
+    expect(antigravityOf(anthropic)).toEqual([]);
+    expect(availability.readAntigravityServedModels).not.toHaveBeenCalled();
+  });
+
+  it('adds no Antigravity rows anywhere when discovery returns null (ac4)', async () => {
+    availability.readAntigravityAuthStatus.mockResolvedValue({ ready: true, method: 'google-sign-in' });
+    availability.readAntigravityServedModels.mockResolvedValue(null);
+    const { google, anthropic } = await getAvailableModelsWithOpenCodeApi();
+
+    expect(antigravityOf(google)).toEqual([]);
+    expect(antigravityOf(anthropic)).toEqual([]);
+    expect(google.some((row) => row.id === 'gemini-4-argon')).toBe(true);
+    expect(anthropic.some((row) => row.id === 'claude-opus-5-5')).toBe(true);
   });
 });

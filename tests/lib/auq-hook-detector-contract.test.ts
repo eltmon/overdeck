@@ -129,8 +129,8 @@ describe('AUQ deny hook → detector contract', () => {
     expect(reason).toBeTruthy()
 
     const path = writeJsonlSession(testDir, [
-      { timestamp: '2026-05-26T01:00:00Z', message: { content: [askToolUse('t1')] } },
-      { timestamp: '2026-05-26T01:00:01Z', message: { content: [toolResult('t1', reason!, true)] } },
+      { timestamp: '2026-05-26T01:00:00Z', type: 'assistant', message: { content: [askToolUse('t1')] } },
+      { timestamp: '2026-05-26T01:00:01Z', type: 'user', message: { content: [toolResult('t1', reason!, true)] } },
     ])
 
     const result = await getPendingQuestions(path)
@@ -152,8 +152,8 @@ describe('AUQ deny hook → detector contract', () => {
     expect(reason).not.toContain('surfaced to the operator')
 
     const path = writeJsonlSession(testDir, [
-      { timestamp: '2026-05-26T01:00:00Z', message: { content: [askToolUse('t2')] } },
-      { timestamp: '2026-05-26T01:00:01Z', message: { content: [toolResult('t2', reason!, true)] } },
+      { timestamp: '2026-05-26T01:00:00Z', type: 'assistant', message: { content: [askToolUse('t2')] } },
+      { timestamp: '2026-05-26T01:00:01Z', type: 'user', message: { content: [toolResult('t2', reason!, true)] } },
     ])
 
     const result = await getPendingQuestions(path)

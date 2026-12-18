@@ -45,9 +45,9 @@ interface ReverseMapCache {
  */
 export class HashResolver {
   private reverseMap: ReverseMapCache | null = null;
-  private readonly watchDirs: string[];
+  private readonly watchDirs: readonly string[];
 
-  constructor(watchDirs: string[]) {
+  constructor(watchDirs: readonly string[]) {
     this.watchDirs = watchDirs;
   }
 
@@ -136,7 +136,7 @@ export function extractHashFromJsonlPath(jsonlPath: string): string {
  * Collect candidate workspace paths by walking watchDirs one level deep.
  * Each immediate subdirectory of a watchDir is a potential workspace.
  */
-async function collectCandidatePaths(watchDirs: string[]): Promise<string[]> {
+async function collectCandidatePaths(watchDirs: readonly string[]): Promise<string[]> {
   const candidates = new Set<string>();
 
   for (const dir of [...watchDirs, ...projectCandidateRoots()]) {

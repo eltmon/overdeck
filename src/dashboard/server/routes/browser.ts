@@ -8,13 +8,13 @@
  *
  *   GET    /api/browser/status                  BrowserHostStatus
  *   GET    /api/browser/tabs                    ?conversation=<name> | ?issue=<id> | ?floating=1 | ?floatingGroup=<id>, &hidden=1
- *   POST   /api/browser/tabs                    { owner, url?, hidden?, force?, profileId?, render?: 'server' } → 201 snapshot
+ *   POST   /api/browser/tabs                    { owner, url?, hidden?, profileId?, render?: 'server' } → 201 snapshot
  *   GET    /api/browser/tabs/:tabId             snapshot (counts as a view)
  *   DELETE /api/browser/tabs/:tabId             204
- *   POST   /api/browser/tabs/:tabId/navigate    { url, force? }
- *   POST   /api/browser/tabs/:tabId/reload      { ignoreCache?, force? }
+ *   POST   /api/browser/tabs/:tabId/navigate    { url }
+ *   POST   /api/browser/tabs/:tabId/reload      { ignoreCache? }
  *   POST   /api/browser/tabs/:tabId/history     { delta: -1 | 1 }
- *   POST   /api/browser/tabs/:tabId/load        { force? }
+ *   POST   /api/browser/tabs/:tabId/load        {}
  *   POST   /api/browser/tabs/:tabId/render      { render: 'server' | 'desktop' } → 201 snapshot (PAN-6050 FR-6;
  *                                                 400 same_render, 409 desktop_unavailable)
  *   POST   /api/browser/engine/install          {} → 202 { engineReady: false, install } (job started or
@@ -261,8 +261,7 @@ const openTabRoute = HttpRouter.add(
     const resolved = yield* Effect.promise(() => resolveDocumentInput(body));
     if ('response' in resolved) return resolved.response;
     const hidden = optionalBoolean(body, 'hidden');
-    const force = optionalBoolean(body, 'force');
-    if (hidden === null || force === null) return badRequest('hidden and force must be true or false.');
+    if (hidden === null) return badRequest('hidden must be true or false.');
     if (body.profileId !== undefined && (typeof body.profileId !== 'string' || body.profileId === '')) {
       return badRequest('profileId must be a profile id.');
     }
@@ -280,7 +279,6 @@ const openTabRoute = HttpRouter.add(
         ...(executionHost === undefined ? {} : { executionHost }),
         ...(resolved.url === undefined ? {} : { url: resolved.url }),
         ...(hidden === undefined ? {} : { hidden }),
-        ...(force === undefined ? {} : { force }),
       }),
       201,
     );
@@ -319,14 +317,12 @@ const navigateRoute = HttpRouter.add(
     const { rejection, body } = yield* guardedBody;
     if (rejection) return rejection;
     if (typeof body.url !== 'string' && body.document === undefined) return badRequest('url or document is required.');
-    const force = optionalBoolean(body, 'force');
-    if (force === null) return badRequest('force must be true or false.');
     const resolved = yield* Effect.promise(() => resolveDocumentInput(body));
     if ('response' in resolved) return resolved.response;
     if (resolved.url === undefined) return badRequest('url or document is required.');
     const tabId = yield* tabIdParam;
     const browser = yield* ServerBrowser;
-    return yield* answer(browser.navigate(tabId, resolved.url, { force: force === true }));
+    return yield* answer(browser.navigate(tabId, resolved.url));
   })),
 );
 
@@ -337,11 +333,10 @@ const reloadRoute = HttpRouter.add(
     const { rejection, body } = yield* guardedBody;
     if (rejection) return rejection;
     const ignoreCache = optionalBoolean(body, 'ignoreCache');
-    const force = optionalBoolean(body, 'force');
-    if (ignoreCache === null || force === null) return badRequest('ignoreCache and force must be true or false.');
+    if (ignoreCache === null) return badRequest('ignoreCache must be true or false.');
     const tabId = yield* tabIdParam;
     const browser = yield* ServerBrowser;
-    return yield* answer(browser.reload(tabId, { ignoreCache: ignoreCache === true, force: force === true }));
+    return yield* answer(browser.reload(tabId, { ignoreCache: ignoreCache === true }));
   })),
 );
 
@@ -362,13 +357,11 @@ const loadRoute = HttpRouter.add(
   'POST',
   '/api/browser/tabs/:tabId/load',
   httpHandler(Effect.gen(function* () {
-    const { rejection, body } = yield* guardedBody;
+    const { rejection } = yield* guardedBody;
     if (rejection) return rejection;
-    const force = optionalBoolean(body, 'force');
-    if (force === null) return badRequest('force must be true or false.');
     const tabId = yield* tabIdParam;
     const browser = yield* ServerBrowser;
-    return yield* answer(browser.loadTab(tabId, { force: force === true }));
+    return yield* answer(browser.loadTab(tabId));
   })),
 );
 

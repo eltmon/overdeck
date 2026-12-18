@@ -193,6 +193,17 @@ describe('browser routes (PAN-6037)', () => {
     expect((await callRoute(harness, 'GET', `/api/browser/tabs/${tabId}`)).body.error).toBe('tab_not_found');
   });
 
+  it('ignores a stale force field from an older client', async () => {
+    const harness = hostHarness();
+    const opened = await callRoute(harness, 'POST', '/api/browser/tabs', { owner: { kind: 'floating' } });
+    const tabId = opened.body.tabId as string;
+    expect((await callRoute(harness, 'POST', `/api/browser/tabs/${tabId}/load`, { force: 'yes' })).status).toBe(200);
+    expect((await callRoute(harness, 'POST', '/api/browser/tabs', { owner: { kind: 'floating' }, hidden: 'yes' }))).toMatchObject({
+      status: 400,
+      body: { message: 'hidden must be true or false.' },
+    });
+  });
+
   it('lists one floating group with ?floatingGroup= and every floating tab with ?floating=1 (PAN-6039 D-18)', async () => {
     const harness = hostHarness();
     const open = async (owner: unknown) => (await callRoute(harness, 'POST', '/api/browser/tabs', { owner })).body.tabId as string;

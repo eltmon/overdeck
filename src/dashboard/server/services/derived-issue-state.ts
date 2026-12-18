@@ -31,6 +31,7 @@ import {
   getDerivedIssueState as libGetDerivedIssueState,
   listRepoPullRequestsStaleOk,
   loadIssueStatesForProject as libLoadIssueStatesForProject,
+  readRepoMergeRequestsStaleOk,
   type IssueStateLoaderDeps,
   type TrackerIssueFacts,
 } from '../../../lib/overdeck/derived-issue-state.js';
@@ -122,7 +123,8 @@ export async function loadIssueStatesForProject(
     }),
   );
   const listPullRequests = deps.listPullRequests ?? listRepoPullRequestsStaleOk;
-  return libLoadIssueStatesForProject(projectPath, issueIds, { ...deps, panes, issues, listPullRequests });
+  const readMergeRequests = deps.readMergeRequests ?? readRepoMergeRequestsStaleOk;
+  return libLoadIssueStatesForProject(projectPath, issueIds, { ...deps, panes, issues, listPullRequests, readMergeRequests });
 }
 
 /**

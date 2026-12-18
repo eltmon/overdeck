@@ -3,12 +3,17 @@
  * row per issue with a pull request, grouped by stage. A row opens the
  * existing issue view. Ready-to-merge rows show Merge, which always asks
  * first and then goes through the merge door; no key merges.
+ *
+ * PAN-6515 (D-1, D-10, NFR-3): a non-merged row of an opted-in project shows
+ * its acceptance summary at the end of its body. The column reads acceptance
+ * once per project per 25 rows, never once per row.
  */
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import type { LoopPrRow, LoopPrStage } from '../../lib/loop/groups';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { useConfirm } from '../DialogProvider';
+import { AcceptanceSummary, useLoopAcceptance } from '../factory-results';
 import type { RowTone } from '../home/sheet/HomeRow';
 import { RowButton } from '../home/sheet/RowButton';
 import { LoopColumn, LoopEmpty, LoopGroupBar, LoopRow, LoopShowMore } from './LoopColumn';
@@ -58,6 +63,11 @@ export function LoopPrsColumn({ groups, focused, selectedKey, onSelect, onOpen }
   const { merge } = useSimpleActions();
   const [mergedLimit, setMergedLimit] = useState(MERGED_LIMIT);
   const total = STAGES.reduce((sum, { stage }) => sum + groups[stage].length, 0);
+  const acceptance = useLoopAcceptance(
+    STAGES.filter(({ stage }) => stage !== 'merged')
+      .flatMap(({ stage }) => groups[stage])
+      .map((row) => ({ issueId: row.derivation.issue.identifier, projectKey: row.projectKey ?? null })),
+  );
 
   const askMerge = async (row: LoopPrRow) => {
     const issueId = row.derivation.issue.identifier;
@@ -74,6 +84,7 @@ export function LoopPrsColumn({ groups, focused, selectedKey, onSelect, onOpen }
     const id = row.derivation.issue.identifier;
     const merging = merge.isPending && merge.variables?.issueId === id;
     const checks = row.checks ? CHECKS[row.checks] : null;
+    const acceptanceView = row.stage !== 'merged' && row.projectKey ? acceptance.get(id.toUpperCase()) : undefined;
     return (
       <LoopRow
         key={id}
@@ -94,14 +105,21 @@ export function LoopPrsColumn({ groups, focused, selectedKey, onSelect, onOpen }
         title={row.derivation.issue.title}
         onOpen={() => onOpen(id)}
         body={(
-          <div className="mt-0.5 flex flex-wrap gap-2.5 text-[11.5px] text-muted-foreground">
-            {row.stage === 'merged' ? (
-              <span className="text-state-done">merged</span>
-            ) : checks ? (
-              <span className={checks.className}>{checks.word}</span>
+          <>
+            <div className="mt-0.5 flex flex-wrap gap-2.5 text-[11.5px] text-muted-foreground">
+              {row.stage === 'merged' ? (
+                <span className="text-state-done">merged</span>
+              ) : checks ? (
+                <span className={checks.className}>{checks.word}</span>
+              ) : null}
+              {row.review ? <span>{row.review}</span> : null}
+            </div>
+            {acceptanceView?.status === 'ready' && row.projectKey ? (
+              <div className="mt-1">
+                <AcceptanceSummary view={acceptanceView} projectKey={row.projectKey} variant="row" />
+              </div>
             ) : null}
-            {row.review ? <span>{row.review}</span> : null}
-          </div>
+          </>
         )}
         pinnedActions={row.stage === 'ready' ? (
           <RowButton variant="primary" testId="loop-merge" onClick={() => void askMerge(row)} disabled={merging}>

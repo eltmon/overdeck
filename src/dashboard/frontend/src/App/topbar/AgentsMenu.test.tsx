@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { Profiler } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../lib/selectors/agentsWorking', () => ({
+  CONVERSATIONS_SHARED_STALE_MS: 10_000,
   useAgentsWorking: () => mocks.working,
 }));
 
@@ -253,5 +255,104 @@ describe('AgentsMenu', () => {
     expect(countSpan).toHaveTextContent('2');
     expect(countSpan).toHaveAttribute('aria-hidden', 'true');
     expect(within(trigger).getByText('2 agents working')).toHaveClass('max-sm:hidden');
+  });
+
+  it('does no work while closed: an issue title change and 15 s of ticks cause no render (PAN-6446)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-18T11:49:00.000Z'));
+    setWorking([agentRow('agent-pan-1', 'PAN-1')]);
+    let commits = 0;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    queryClient.setQueryData(['conversations'], CONVERSATIONS);
+    queryClient.setQueryData(['registered-projects'], PROJECTS);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Profiler id="agents-menu" onRender={() => { commits += 1; }}>
+          <AgentsMenu />
+        </Profiler>
+      </QueryClientProvider>,
+    );
+    const afterMount = commits;
+
+    act(() => {
+      useDashboardStore.setState({
+        issuesRaw: [issue('PAN-1', 'Renamed first issue'), issue('PAN-2', 'Second issue')],
+      } as Parameters<typeof useDashboardStore.setState>[0]);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(commits).toBe(afterMount);
+
+    fireEvent.click(screen.getByTestId('agents-menu-trigger'));
+    const row = screen.getByTestId('agents-menu-row');
+    expect(row).toHaveTextContent('PAN-1');
+    expect(row).toHaveTextContent('Renamed first issue');
+    expect(row).toHaveTextContent('overdeck · building · claude-opus-5-5');
+    expect(row).toHaveTextContent('1m ago');
+  });
+
+  it('advances the row ages on the shared tick with no store event (PAN-6445)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-18T11:49:00.000Z'));
+    setWorking([agentRow('agent-pan-1', 'PAN-1')]);
+    renderMenu();
+    fireEvent.click(screen.getByTestId('agents-menu-trigger'));
+    expect(screen.getByTestId('agents-menu-row')).toHaveTextContent('1m ago');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_000);
+    });
+
+    expect(screen.getByTestId('agents-menu-row')).toHaveTextContent('3m ago');
+  });
+
+  describe('passive conversations read (PAN-6485)', () => {
+    // The default staleTime (0) here, so only the popover's own staleTime keeps it from refetching.
+    function renderMenuWithFreshCache() {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      queryClient.setQueryData(['conversations'], CONVERSATIONS);
+      queryClient.setQueryData(['registered-projects'], PROJECTS);
+      return render(
+        <QueryClientProvider client={queryClient}>
+          <AgentsMenu />
+        </QueryClientProvider>,
+      );
+    }
+
+    function conversationFetches(): number {
+      const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+      return fetchMock.mock.calls.filter(([input]) => String(input).includes('/api/conversations')).length;
+    }
+
+    it('opening the popover issues no extra /api/conversations fetch while the cache is fresh', async () => {
+      setWorking([CONVERSATION_ROW]);
+      renderMenuWithFreshCache();
+      await act(async () => { await Promise.resolve(); });
+      const before = conversationFetches();
+
+      fireEvent.click(screen.getByTestId('agents-menu-trigger'));
+      await act(async () => { await Promise.resolve(); });
+
+      expect(screen.getByTestId('agents-menu')).toBeInTheDocument();
+      expect(conversationFetches()).toBe(before);
+    });
+
+    it('reopening the popover within 10 s of the last fetch issues no /api/conversations request', async () => {
+      setWorking([CONVERSATION_ROW]);
+      renderMenuWithFreshCache();
+      await act(async () => { await Promise.resolve(); });
+      const before = conversationFetches();
+
+      fireEvent.click(screen.getByTestId('agents-menu-trigger'));
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('agents-menu')).toBeNull();
+      vi.setSystemTime(new Date('2026-07-18T12:00:09.000Z'));
+      fireEvent.click(screen.getByTestId('agents-menu-trigger'));
+      await act(async () => { await Promise.resolve(); });
+
+      expect(screen.getByTestId('agents-menu')).toBeInTheDocument();
+      expect(conversationFetches()).toBe(before);
+    });
   });
 });

@@ -33,6 +33,11 @@
 # sync-sources/skills/pan-admin-migrate-plan-home/SKILL.md (the doc for the
 # migration bridge that reads it), matching the migrate-plan-home.ts exemption.
 #
+# Each pass first narrows its file list with one `grep -l` pass against a
+# single combined alternation of all of that pass's patterns, then re-greps
+# only those candidate files per-pattern to recover the matched label and line
+# number — this is what keeps the guard fast across the full repository.
+#
 # Usage: bash scripts/guard-no-state-layer.sh [scan-root]
 #
 # Expected to fail on this branch until every worker's re-point lands
@@ -101,6 +106,20 @@ md_patterns=(
   '/api/review/[^/\s]+/status'
 )
 
+# Wraps each pattern in a non-capturing group and joins them with `|` into one
+# PCRE alternation, for the single `grep -l` prefilter pass.
+join_alternation() {
+  local joined="" sep=""
+  for p in "$@"; do
+    joined+="${sep}(?:${p})"
+    sep='|'
+  done
+  printf '%s' "$joined"
+}
+
+combined=$(join_alternation "${patterns[@]}")
+md_combined=$(join_alternation "${md_patterns[@]}")
+
 hit_count=0
 
 report_md_hits() {
@@ -131,7 +150,7 @@ done < <(find "$scan_root" -type f \
   \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' -o -name '*.mjs' -o -name '*.cjs' \) \
   -not -path '*/__fixtures__/*' \
   -not -name 'migrate-plan-home.ts' \
-  -print0)
+  -print0 | xargs -0 -r grep -l --null -P -- "$combined" 2>/dev/null || true)
 
 # Markdown that ships to agents. Only scanned when the caller did not narrow the
 # code scan root, so `guard-no-state-layer.sh <some-dir>` stays a code-only scan.
@@ -144,7 +163,7 @@ if [[ $# -eq 0 ]]; then
       -not -path '*/__fixtures__/*' \
       -not -path '*/protect-overdeck-state-branch.md' \
       -not -path '*/pan-admin-migrate-plan-home/*' \
-      -print0)
+      -print0 | xargs -0 -r grep -l --null -P -- "$md_combined" 2>/dev/null || true)
   done
 fi
 

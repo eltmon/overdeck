@@ -54,6 +54,16 @@ vi.mock('../deft/DeftBadges', () => ({ DeftDeliveryChip: () => null }));
 vi.mock('../Stage/cockpit/LinkedConversations', () => ({
   LinkedConversations: ({ prUrl }: { prUrl: string }) => <div data-testid="mock-linked-conversations">{prUrl}</div>,
 }));
+// PAN-6515: the acceptance panel decides on its own whether to render; here only its mount and wiring matter.
+const acceptanceEnabled = vi.hoisted(() => ({ value: false }));
+vi.mock('../factory-results', () => ({
+  AcceptancePanel: ({ variant, onOpenAcceptance }: { variant: string; onOpenAcceptance?: () => void }) =>
+    acceptanceEnabled.value && variant === 'details' ? (
+      <section data-testid="drawer-details-acceptance">
+        <button type="button" onClick={onOpenAcceptance}>Open acceptance</button>
+      </section>
+    ) : null,
+}));
 vi.mock('../issue-view/StackDrawer', () => ({
   StackDrawer: ({ branch }: { branch: string }) => <div data-testid="mock-stack-drawer">{branch}</div>,
 }));
@@ -123,6 +133,26 @@ afterEach(() => {
 });
 
 describe('IssueDrawerDetails', () => {
+  it('PAN-6515: an enabled project shows Acceptance after Verification and opens the acceptance tab', () => {
+    acceptanceEnabled.value = true;
+    try {
+      const { onOpenTab } = renderDetails();
+      const verification = screen.getByTestId('drawer-details-verification');
+      const acceptance = screen.getByTestId('drawer-details-acceptance');
+      expect(verification.compareDocumentPosition(acceptance) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      fireEvent.click(within(acceptance).getByRole('button', { name: 'Open acceptance' }));
+      expect(onOpenTab).toHaveBeenCalledWith('acceptance');
+    } finally {
+      acceptanceEnabled.value = false;
+    }
+  });
+
+  it('PAN-6515: a disabled project renders no Acceptance section', () => {
+    renderDetails();
+    expect(screen.getByTestId('drawer-details-verification')).toBeTruthy();
+    expect(screen.queryByTestId('drawer-details-acceptance')).toBeNull();
+  });
+
   it('the Status section shows only what comes next; the headline is in the header (PAN-6327)', () => {
     useDashboardStore.setState({
       derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'changes-requested' } },

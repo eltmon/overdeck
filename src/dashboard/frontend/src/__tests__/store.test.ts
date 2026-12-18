@@ -17,6 +17,8 @@ import {
   selectResources,
   selectIssues,
   selectIssuesByCycle,
+  selectIssueByIdentifier,
+  selectActiveAgentForIssue,
   selectMemoryObservations,
   selectMemoryStatus,
   selectPendingInputSubjects,
@@ -834,5 +836,54 @@ describe('selectIssuesByCycle', () => {
 
   it('returns empty array when no issues', () => {
     expect(selectIssuesByCycle('current', false)(emptyState)).toEqual([])
+  })
+
+  it('returns one module-level selector and a stable array (PAN-6446)', () => {
+    expect(selectIssuesByCycle('current', false)).toBe(selectIssuesByCycle('all', false))
+    const selector = selectIssuesByCycle('current', false)
+    expect(selector(state)).toBe(selector(state))
+    expect(selectIssuesByCycle('current', true)(state)).toBe(issues)
+  })
+})
+
+describe('index selectors (PAN-6446)', () => {
+  function agent(id: string, status: AgentSnapshot['status'], issueId = 'PAN-7'): AgentSnapshot {
+    return { ...baseAgent, id, issueId, status }
+  }
+
+  it('selectIssueByIdentifier looks up case-insensitively and reuses the index map', () => {
+    const issues = [{ identifier: 'PAN-1', title: 'one' }, { identifier: 'PAN-2', title: 'two' }]
+    const first: DashboardState = { ...emptyState, issuesRaw: issues }
+    const second: DashboardState = { ...first, agentsById: { a: baseAgent } }
+    expect(selectIssueByIdentifier('pan-1')(first)).toBe(issues[0])
+    expect(selectIssueByIdentifier('PAN-2')(second)).toBe(issues[1])
+    expect(selectIssueByIdentifier('PAN-3')(second)).toBeUndefined()
+    // Both states share one issuesRaw reference, so the lookup reuses one map:
+    // the same issue object comes back without a rescan.
+    expect(selectIssueByIdentifier('PAN-1')(second)).toBe(selectIssueByIdentifier('pan-1')(first))
+  })
+
+  it('selectActiveAgentForIssue prefers a live agent over a stopped one', () => {
+    const state: DashboardState = {
+      ...emptyState,
+      agentsById: {
+        'agent-pan-7': agent('agent-pan-7', 'stopped'),
+        'review-pan-7': agent('review-pan-7', 'running'),
+      },
+    }
+    expect(selectActiveAgentForIssue('pan-7')(state)?.id).toBe('review-pan-7')
+  })
+
+  it('selectActiveAgentForIssue prefers agent-<issue> when every agent is stopped (MIN-865)', () => {
+    const state: DashboardState = {
+      ...emptyState,
+      agentsById: {
+        'planning-pan-7': agent('planning-pan-7', 'stopped'),
+        'agent-pan-7': agent('agent-pan-7', 'error'),
+        'agent-pan-8': agent('agent-pan-8', 'running', 'PAN-8'),
+      },
+    }
+    expect(selectActiveAgentForIssue('PAN-7')(state)?.id).toBe('agent-pan-7')
+    expect(selectActiveAgentForIssue('PAN-9')(state)).toBeUndefined()
   })
 })

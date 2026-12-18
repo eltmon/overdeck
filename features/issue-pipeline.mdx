@@ -61,6 +61,154 @@ A failed gate sends the work agent a message naming the failed check and asking 
 
 A test-skip gate runs alongside the others: an added `.skip`, `.only` or `xit` always fails it, and removing tests fails it too unless the whole diff balances or the tested subject was deleted. An operator can let one net test removal through with `pan review waive-test-removal`.
 
+## Independent acceptance checks
+
+A project can opt in to having Overdeck exercise each [protected scenario](/features/planning) that a plan's acceptance criteria name, after a verification run passes. A separate evaluator process runs the scenario's runner file from the base branch against a disposable copy of the candidate commit, feeds it synthetic provider events, and stores the outcome as an immutable receipt with redacted evidence. A failing check never blocks review. A project can also make the merge require fresh passing receipts; see [Acceptance evidence at merge](#acceptance-evidence-at-merge).
+
+Turn it on per project in `projects.yaml`:
+
+```yaml
+projects:
+  shop:
+    verification:
+      acceptance:
+        enabled: true          # default false
+        timeout_seconds: 300   # per evaluation; 10-1800
+```
+
+A worked example. The base branch's `.pan/scenarios.json` names a runner:
+
+```json
+{
+  "version": 1,
+  "scenarios": [
+    {
+      "id": "intake.dedupe",
+      "title": "A redelivered event starts one run",
+      "version": "1",
+      "expected": "Each event starts one run; an unauthorized actor is rejected",
+      "owner": "@integrations",
+      "criticality": "critical",
+      "environment": "synthetic",
+      "runner": { "path": "acceptance/dedupe.mjs" }
+    }
+  ]
+}
+```
+
+The runner reads the four synthetic fixtures from `OVERDECK_ACCEPTANCE_FIXTURES_DIR` (`success`, `retry`, `offline-reconnect`, `wrong-actor`), delivers each one to the candidate's code in `OVERDECK_ACCEPTANCE_CANDIDATE_DIR`, and writes `result.json` to `OVERDECK_ACCEPTANCE_OUTPUT_DIR` with one observation per fixture. When a change removes the candidate's dedupe step, the `retry` fixture's second delivery starts a second run and the check fails:
+
+```bash
+pan acceptance list PAN-123
+```
+
+```
+7c1e2b9a-4d0f-4a51-9e3c-1f6b8d2a7c40  intake/intake.ac1  fail  assertion-failed  9d2f41c0  2026-12-14T10:02:11.004Z  -
+3a90d6e1-8b2c-4f7a-a1d5-6c0e9b3f2a18  intake/intake.ac1  pass  -  51be07aa  2026-12-14T09:40:57.311Z  -
+```
+
+The failing receipt's `retry` observation reads `expected 1 run(s), 0 rejected`, `actual 2 run(s), 0 rejected`. Run the same evaluation again, with the same commits and the same stored fixtures, to see whether it is stable:
+
+```bash
+pan acceptance replay PAN-123 7c1e2b9a-4d0f-4a51-9e3c-1f6b8d2a7c40
+```
+
+```
+Evaluation 5b77f0c3-2e19-4b8d-8f6a-0d4c7e1b9a25 (replay of 7c1e2b9a-4d0f-4a51-9e3c-1f6b8d2a7c40)
+Outcome: fail (assertion-failed)
+Evidence: overdeck-evidence://shop/PAN-123/5b77f0c3-2e19-4b8d-8f6a-0d4c7e1b9a25
+```
+
+`pan acceptance run PAN-123` evaluates the current head on demand. Without the opt-in it exits `1` with a hint, and nothing else changes.
+
+The dashboard shows the results in Work, beside the issue and its pull request, and can replay a result from there. See [Acceptance results](/features/dashboard-views#acceptance-results).
+
+### Acceptance evidence at merge
+
+Set `merge: enforce` to make every merge path require a passing receipt for each required scenario at the commit the review approved:
+
+```yaml
+projects:
+  shop:
+    verification:
+      acceptance:
+        enabled: true
+        merge: enforce   # or observe; unset = observe when enabled
+```
+
+Continuing the example above, the agent pushes a fix at `e4b7c19a3f20`, the review approves it, and the merge runs before the new head has a receipt. The receipts at `9d2f41c0` and `51be07aa` are for older commits, so they cannot authorize the new head:
+
+```
+Cannot merge: acceptance evidence is unsatisfied at e4b7c19a3f20: intake/intake.ac1 stale (other-head)
+```
+
+Run `pan acceptance run PAN-123` while the workspace is at the approved head, then merge again; the gate re-reads the receipts every time. A scenario whose manifest entry changed after the plan pinned it reads `unknown (scenario-changed)` until `pan plan finalize` re-pins it and the change is reviewed again. With `merge: observe` the same text is reported but the merge goes ahead, and a project with neither setting behaves exactly as before. Projects that merge from remote workspaces, polyrepo projects and projects with a separate plan-home repo cannot record receipts, so keep them on `observe`. The full reference is in [PIPELINE-GATES.md](https://github.com/eltmon/overdeck/blob/main/docs/PIPELINE-GATES.md#acceptance-evidence-at-merge-pan-6514).
+
+Limitations: only a single-repo project whose plans live in that repo is supported, and remote workspaces are skipped. The candidate is a bare copy with no installed dependencies, so a runner installs what it needs within its timeout, and runner helpers must sit in the runner's directory. Overdeck cannot block the evaluator's network without agent isolation, and receipts are tamper-resistant against a work agent only when isolation is on. If a receipt is missing after a passed run, run `pan acceptance run <id>`. The full reference, including the outcome table and the receipt store layout, is in [PIPELINE-GATES.md](https://github.com/eltmon/overdeck/blob/main/docs/PIPELINE-GATES.md#independent-acceptance-checks-pan-6513).
+
+## Deployed revisions
+
+A merged change is not the same as a working release. A project can opt in to having Overdeck record each GitHub deployment, tie it to the exact commit and the merged changes it carries, and run read-only checks against the deployed environment. Overdeck never creates a deployment and never infers one from green CI: only a deployment status `success` that Overdeck reads back from GitHub makes a deployment `deployed`. Your own CI/CD system creates the deployments.
+
+For each issue and environment, `pan rollout issue <id>` reports one of five release statuses:
+
+- **merged**: the change is on the base branch, but no successful deployment of the environment contains it yet.
+- **deployed**: a successful deployment contains the change, and its checks have not finished (or the environment has no checks).
+- **verified**: the current deployment contains the change and every configured check passed against that exact revision.
+- **failed**: the deployment that contains the change failed, either in GitHub or in a check.
+- **unknown**: Overdeck could not tell, for example a check timed out, the app answered with another revision, or the deployed commit is not on the base branch.
+
+Turn it on per project in `projects.yaml`:
+
+```yaml
+projects:
+  web:
+    github_repo: acme/web
+    verification:
+      release:
+        enabled: true            # default false
+        hold: true               # default true: a failed release holds automatic merges
+        environments:
+          production:
+            recovery_url: https://wiki.example.com/runbooks/rollback   # https only
+            settle_seconds: 30   # wait after the success status before checking
+            checks:
+              - id: health
+                url: https://app.example.com/healthz
+                method: GET
+                expect_status: 200
+                expect_body: '"ok"'
+                revision_header: x-app-revision
+                timeout_seconds: 10
+```
+
+Subscribe the GitHub App or the repository webhook to **Deployment statuses**, or run `pan rollout sync web` from a schedule. Overdeck uses the webhook only as a wake-up: it reads the deployment and its statuses from GitHub itself, so redeliveries in any order give the same result. Checks probe only the URLs in `projects.yaml`, with `GET` or `HEAD`, no credentials and no redirects, and each check has a deadline.
+
+A worked example: deployment 4211 of `web` reaches production at `1a2b3c4`, and the `health` check gets `500`. Overdeck places a hold on automatic merges for `web`, writes a regression draft, and sends one notification:
+
+```
+Release failed in production for web at 1a2b3c4: health status-mismatch. Automatic merges for web are held.
+```
+
+Its details list the changes in the release, the recovery instructions link and the next commands. Inspect the deployment and the proposed regression scenario:
+
+```bash
+pan rollout show web 4211
+pan rollout regression web 4211
+```
+
+The draft is a proposed protected scenario plus the redacted trace of the failure. Overdeck never writes it to `.pan/scenarios.json`: add it through a reviewed pull request. Overdeck never rolls back. Roll back with your own deploy access, following the recovery instructions, then resume automatic merges with a reason:
+
+```bash
+pan rollout clear-hold web --reason "rolled back to 9f8e7d6; fix in PAN-123"
+```
+
+While the hold exists, the auto-merge executor leaves the project's rows pending and batch auto-promote reports the batch as held; the Merge button, `pan merge` and the UAT board's Promote stay open so a fix can land. The project's Command Deck row shows `Deploy ✗` with the trigger `release verification · production` until the hold is cleared. Overdeck never clears a hold by itself, also not after a passing `pan rollout recheck`.
+
+Limitations: only GitHub deployments, and only single-repository projects with `github_repo` (polyrepo projects report `unsupported-layout`). Probes are unauthenticated. Overdeck runs no rollback. With [agent isolation](/configuration/agent-isolation) off (the default), agents run as the same OS user as you and could clear a hold, so the hold is a guard against mistakes, not a security boundary.
+
+A project without `verification.release.enabled: true` behaves exactly as before: nothing runs and nothing is stored. If a webhook was missed or a dashboard restart interrupted a check run, run `pan rollout sync <project>`. The full reference is in [PIPELINE-GATES.md](https://github.com/eltmon/overdeck/blob/main/docs/PIPELINE-GATES.md#deployed-revision-verification-pan-6518).
+
 ## Review
 
 The `roles.review.mode` setting picks how an issue is reviewed: `quick` (the default) sends it to one reviewer covering correctness, security, performance and requirements; `full` runs the review convoy, four parallel reviewers and a parent that writes one verdict, covered in depth at [Convoys](/features/convoys); `none` skips AI review while the verification gate still applies.
@@ -83,7 +231,7 @@ As of this writing, the test role does not start automatically the moment review
 
 **CI failures.** A failed PR check reported by a GitHub webhook is relayed to the work agent with excerpts from the failing log. A failure that also fails on `main` is tagged as inherited from main, so the agent knows it is not its own regression. In CI mode a red test job counts against the same 3-attempt verification budget as any other gate.
 
-**CodeRabbit.** CodeRabbit review is advisory: it never blocks a merge, and nothing waits for it. Its findings are relayed to the work agent, which fixes each one or replies on the thread. Findings still open after merge become a follow-up issue titled "CodeRabbit follow-up for ...". See [CI integrations](/integrations/ci) for setup.
+**CodeRabbit.** An approval waits up to 10 minutes per review attempt while CodeRabbit is reviewing the current commit. CodeRabbit never blocks a merge. Overdeck holds findings during verification and review so the work agent can address them with any requested changes. After approval, the agent replies to rejected or trivial findings and leaves worthwhile ones for a follow-up issue after merge. It pushes only if merging would break users, lose data or open a security hole. See [CI integrations](/integrations/ci) for setup.
 
 **Merge conflicts.** Three different paths handle a conflict depending on when it appears:
 
@@ -103,7 +251,7 @@ Two related commands cover other kinds of pending input: `pan answer` shows a pe
 
 ## Merge
 
-Every merge path, whether it is Awaiting Merge, the Merge button, auto-merge, the merge train or a per-project queue, asks the same one merge gate. A PR passes it only when it is open and not a draft, approved at the head commit with no changes requested, every check is green, the CI test job passed on the head in CI mode, there is no failed UAT verdict at the head while the issue is held for UAT, and GitHub itself reports the PR mergeable. Nothing about the answer is stored: it is computed from the PR every time you ask.
+Every merge path, whether it is Awaiting Merge, the Merge button, auto-merge, the merge train or a per-project queue, asks the same one merge gate. A PR passes it only when it is open and not a draft, approved at the head commit with no changes requested, every check is green, the CI test job passed on the head in CI mode, there is no failed UAT verdict at the head while the issue is held for UAT, GitHub itself reports the PR mergeable, and, when the project sets `verification.acceptance.merge: enforce`, every required scenario has a passing acceptance receipt at the approved head. Nothing about the answer is stored: it is computed from the PR every time you ask.
 
 Clicking Merge asks the gate first. A PR that is already clean merges directly; otherwise the server rebases onto main for you, and if that rebase itself fails, it falls back to asking the work agent to rebase and push. Either way the merge itself is a squash merge. [Awaiting Merge](/features/dashboard-views#awaiting-merge) is where ready issues wait for this click.
 
@@ -163,6 +311,14 @@ Default output also prints the last few entries from the pipeline journal, an ap
 `pan kill <id>` stops agents but keeps the workspace; it is the safe way to pause work without losing anything. Avoid `pan wipe`, which is destructive and not a restart tool.
 
 `pan reopen` is for an issue that is closed, completed or cancelled, not one already in progress. For an open issue, use whichever row above matches what actually stopped: `pan recover` or `pan resume` for a stopped work agent, `pan review restart` only when reviewers are missing. Reopening re-enters the pipeline, adds the `in-progress` label and posts a comment, and refuses an already-open issue unless you pass `--force`. The pipeline simply picks the issue back up from its branch and PR; no specialist state needs restoring, because none was ever stored.
+
+## Software factory pilot
+
+The software factory campaign lets the pipeline take work from GitHub, Jira, Rally and Linear, enforce acceptance evidence at merge, hold on run budgets, share ownership across a team and verify a deployed release. Before trusting any of that, a test-only harness runs each of those real entry points end to end against synthetic data: a fake comment, a fake label, a fake trial assignment, never a real repository, Jira site or Rally workspace. Slack is checked at its shared decode-and-dedupe contract only — its machine-side handler is not on this head yet, so that path is reported pending, not claimed working. It adds no command, route or dashboard view — there is nothing to turn on, and nothing it does reaches your projects.
+
+The same harness also proves a quieter point: each of those features behaves exactly as it did before, for a project that has not opted in. For every feature, the harness checks one representative disabled configuration and confirms it still shows the old, single-user behavior.
+
+The harness also carries the rules for an eventual controlled trial — assigning comparable low-risk fixes evenly between the factory and the existing pipeline, and deciding whether to expand from the measured results — but no real trial has run yet; what ships today is the fixture harness and the decision rule, proven against synthetic data only. The full developer reference, including the worked example, is in [PIPELINE-GATES.md](https://github.com/eltmon/overdeck/blob/main/docs/PIPELINE-GATES.md#software-factory-pilot-pan-6523).
 
 ## Get help
 

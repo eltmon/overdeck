@@ -48,6 +48,20 @@ export function resolveProxy(
 
 const { behindTraefik, apiTarget, wsTarget, uiHost } = resolveProxy();
 
+/**
+ * PAN-6444 Decision 2: named chunks for pre-bundled, always-eager vendor
+ * libraries, so a page needing only one group doesn't also fetch the others
+ * as one undifferentiated "vendor" blob. A group's `test` matches a module
+ * id, which Rolldown resolves for a dynamically imported module too — a
+ * lazily loaded library must never be listed here, or it would ship eager
+ * again despite the lazy-loading work elsewhere in this PR.
+ */
+export const VENDOR_CODE_SPLITTING_GROUPS = [
+  { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 30 },
+  { name: 'vendor-query', test: /node_modules[\\/](@tanstack[\\/](react-query|query-core)|zustand)[\\/]/, priority: 20 },
+  { name: 'vendor-motion', test: /node_modules[\\/](framer-motion|motion-dom|motion-utils)[\\/]/, priority: 10 },
+];
+
 const execFileAsync = promisify(execFile);
 
 /**
@@ -163,6 +177,7 @@ export default defineConfig(async ({ command, mode }) => ({
           asset.originalFileNames.some((p) => /[/\\]pdfjs-dist[/\\]wasm[/\\]/.test(p))
             ? `assets/pdfjs-${pdfjsPkg.version}/[name][extname]`
             : 'assets/[name]-[hash][extname]',
+        codeSplitting: { groups: [...VENDOR_CODE_SPLITTING_GROUPS] },
       },
     },
   },

@@ -1,0 +1,245 @@
+{
+  "version": "1",
+  "issueId": "PAN-6483",
+  "created": "2026-12-13T05:11:54.976Z",
+  "updated": "2026-12-13T05:48:36.097Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "git-dir-fs-helpers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6483",
+      "claimedAt": "2026-12-13T05:11:54.976Z",
+      "doneAt": "2026-12-13T05:16:00.094Z"
+    },
+    "git-dir-fs-helpers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:16:00.094Z"
+    },
+    "git-dir-fs-helpers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:16:00.094Z"
+    },
+    "git-dir-fs-helpers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:16:00.094Z"
+    },
+    "git-dir-fs-helpers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:16:00.094Z"
+    },
+    "repo-root-spawn-free": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6483",
+      "claimedAt": "2026-12-13T05:16:07.075Z",
+      "doneAt": "2026-12-13T05:19:20.028Z"
+    },
+    "repo-root-spawn-free.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:19:20.028Z"
+    },
+    "repo-root-spawn-free.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:19:20.028Z"
+    },
+    "repo-root-spawn-free.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:19:20.028Z"
+    },
+    "snapshots-skip-broken-git": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6483",
+      "claimedAt": "2026-12-13T05:19:24.023Z",
+      "doneAt": "2026-12-13T05:21:54.655Z"
+    },
+    "snapshots-skip-broken-git.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:21:54.655Z"
+    },
+    "snapshots-skip-broken-git.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:21:54.655Z"
+    },
+    "snapshots-skip-broken-git.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:21:54.655Z"
+    },
+    "local-shas-remote-state": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6483",
+      "claimedAt": "2026-12-13T05:21:57.855Z",
+      "doneAt": "2026-12-13T05:24:58.897Z"
+    },
+    "local-shas-remote-state.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:24:58.897Z"
+    },
+    "local-shas-remote-state.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:24:58.897Z"
+    },
+    "local-shas-remote-state.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:24:58.897Z"
+    },
+    "local-shas-remote-state.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:24:58.897Z"
+    },
+    "changes-idle-throttle": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6483",
+      "claimedAt": "2026-12-13T05:25:02.635Z",
+      "doneAt": "2026-12-13T05:27:45.363Z"
+    },
+    "changes-idle-throttle.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:27:45.363Z"
+    },
+    "changes-idle-throttle.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:27:45.363Z"
+    },
+    "changes-idle-throttle.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:27:45.363Z"
+    },
+    "snapshot-list-ttl": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6483",
+      "claimedAt": "2026-12-13T05:27:49.136Z",
+      "doneAt": "2026-12-13T05:30:03.211Z"
+    },
+    "snapshot-list-ttl.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:30:03.211Z"
+    },
+    "snapshot-list-ttl.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:30:03.211Z"
+    },
+    "turn-diff-files-cap": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6483",
+      "claimedAt": "2026-12-13T05:30:10.924Z",
+      "doneAt": "2026-12-13T05:33:17.201Z"
+    },
+    "turn-diff-files-cap.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:33:17.201Z"
+    },
+    "turn-diff-files-cap.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:33:17.201Z"
+    },
+    "turn-diff-files-cap.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:33:17.201Z"
+    },
+    "checkpoint-capture-guards": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6483",
+      "claimedAt": "2026-12-13T05:33:24.925Z",
+      "doneAt": "2026-12-13T05:35:38.640Z"
+    },
+    "checkpoint-capture-guards.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:35:38.640Z"
+    },
+    "checkpoint-capture-guards.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:35:38.640Z"
+    },
+    "checkpoint-capture-guards.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:35:38.640Z"
+    },
+    "turn-diff-files-on-demand": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6483",
+      "claimedAt": "2026-12-13T05:35:41.888Z",
+      "doneAt": "2026-12-13T05:39:09.615Z"
+    },
+    "turn-diff-files-on-demand.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:39:09.615Z"
+    },
+    "turn-diff-files-on-demand.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:39:09.615Z"
+    },
+    "turn-diff-files-on-demand.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:39:09.615Z"
+    },
+    "turn-diff-files-on-demand.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:39:09.615Z"
+    },
+    "activity-entry-object-details": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6483",
+      "claimedAt": "2026-12-13T05:39:12.626Z",
+      "doneAt": "2026-12-13T05:42:35.228Z"
+    },
+    "activity-entry-object-details.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:42:35.228Z"
+    },
+    "activity-entry-object-details.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:42:35.228Z"
+    },
+    "activity-entry-object-details.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:42:35.228Z"
+    },
+    "disk-du-backlog-pacing": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6483",
+      "claimedAt": "2026-12-13T05:42:38.920Z",
+      "doneAt": "2026-12-13T05:45:49.318Z"
+    },
+    "disk-du-backlog-pacing.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:45:49.318Z"
+    },
+    "disk-du-backlog-pacing.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:45:49.318Z"
+    },
+    "disk-du-backlog-pacing.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:45:49.318Z"
+    },
+    "disk-du-backlog-pacing.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:45:49.318Z"
+    },
+    "docs-changelog-bundles": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6483",
+      "claimedAt": "2026-12-13T05:45:53.586Z",
+      "doneAt": "2026-12-13T05:48:36.096Z"
+    },
+    "docs-changelog-bundles.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:48:36.096Z"
+    },
+    "docs-changelog-bundles.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:48:36.096Z"
+    },
+    "docs-changelog-bundles.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:48:36.096Z"
+    },
+    "docs-changelog-bundles.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:48:36.096Z"
+    }
+  }
+}

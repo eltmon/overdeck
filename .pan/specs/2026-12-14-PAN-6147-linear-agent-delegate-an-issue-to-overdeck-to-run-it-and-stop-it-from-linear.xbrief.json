@@ -1,0 +1,842 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T03:37:59Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6147: Linear agent: delegate an issue to Overdeck to run it, and stop it from Linear",
+    "updated": "2026-12-14T03:51:11.528Z"
+  },
+  "plan": {
+    "id": "pan-6147",
+    "title": "Linear agent: delegate an issue to Overdeck to run it, and stop it from Linear",
+    "status": "running",
+    "uid": "9bae95a5-f9e5-4da4-abfb-fde1c4947f70",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-14T03:37:59Z",
+    "updated": "2026-12-14T03:51:11.528Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6147",
+        "label": "PAN-6147",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6147/.pan/drafts/pan-6147.md",
+        "label": "PRD draft (.pan/drafts/pan-6147.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6146",
+        "label": "PAN-6146 machine-side intake (merged)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6140",
+        "label": "PAN-6140 wire design (.pan/drafts/PAN-6140.md)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "linear",
+      "integrations",
+      "delegation",
+      "anywhere",
+      "dashboard-server"
+    ],
+    "metadata": {
+      "sizeJustification": "The code spans only two subsystems (src/lib/config-yaml for the global opt-in, src/dashboard/server/services for the handler); the projected-surface lint counts each top-level documentation file as its own subsystem, and the remaining five (configuration/linear-agent.mdx, configuration/issue-trackers.mdx, docs/CONNECT-SERVICE.md, docs.json, changelog.d/pan-6147.md) are the documentation the prd-authoring rule requires for this change. 23 files total, under the 25-file limit.",
+      "canonicalFilename": "2026-12-14-PAN-6147-linear-agent-delegate-an-issue-to-overdeck-to-run-it-and-stop-it-from-linear.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "PAN-6146 delivers each Linear delegation event to the target machine once and records it, but nothing runs it: there is no Linear handler. A Linear user who delegates an issue to Overdeck sees only the Worker's 'Sent to <machine>.' and the request sits in a recorded list. There is no way to stop a run from Linear, no answer for a team whose key maps to no Overdeck project, and no session map for the mirroring (PAN-6148) and reply (PAN-6149) siblings to find a session by issue.",
+      "Proposal": "Register a Linear handler in PAN-6146's integrationHandlers registry. Behind a global-only opt-in (integrations.linear.delegation), it grants start, stop and steer. A delegated created session (checked against Issue.delegate == the app user) whose team key resolves to a Linear-tracked project runs `pan start <ID> --plan auto` detached and posts a thought; an unmapped team gets a select elicitation over Linear-capable projects ranked by issueRepositorySuggestions, and the answer binds the team key into that project's issue_prefixes and starts it. A stop runs `pan kill <ID>` detached only for the issue's current session and confirms with a response. A persisted session map (${OVERDECK_HOME}/integrations/linear-sessions.json) records installation, issue, project and state per session. Docs: new configuration/linear-agent.mdx plus issue-trackers, CONNECT-SERVICE and changelog updates.",
+      "NonGoals": "- No handling of mentions or of prompted replies to a running agent beyond the two fixed responses (PAN-6149).\n- No progress, plan, PR or result mirroring into Linear (PAN-6148).\n- No Settings panel, no `pan integrations` verb, no per-install capability toggles, no member listing (PAN-6528).\n- No change to packages/contracts or services/connect.\n- No new HTTP route and no React code.\n- No new startedBy provenance token, no rate limit on Linear starts beyond the existing start gates, no per-issue project override.\n- No removal of a team binding from Linear.\n- No live Linear verification (PAN-6150).\n- Never log, store or echo a token, a Linear body, a name, an issue title or reply text."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Start and stop by running `pan start <ID> --plan auto` and `pan kill <ID>` as detached children through launchPanCommandDetached (D-1, D-2).",
+        "rationale": "The issue says 'the way pan start does' and 'as pan kill does'; both commands hold CLI-only logic the server cannot import, and the composer's /pan start already uses this launcher. A Linear delegation has nobody at a terminal, so planning runs in auto mode."
+      },
+      {
+        "summary": "Treat a created session as a delegation only when Linear's Issue.delegate is Overdeck's app user; otherwise post a fixed response and start nothing (D-5).",
+        "rationale": "The contract maps every created to start, Linear documents no mention/delegation discriminator in the payload, and the issue scopes starting to 'created from a delegation'. Issue.delegate is documented; the token answer carries appUserId. Fail closed."
+      },
+      {
+        "summary": "An answer to the unmapped-team question adds the team key to the chosen project's issue_prefixes in projects.yaml (D-6, D-10).",
+        "rationale": "Overdeck resolves project, workspace, tracker and merge path only by issue prefix and has no per-issue override, so a one-off start in another project cannot work. PAN-6140 left 'whether an unregistered team can be bound from Linear' to this PRD."
+      },
+      {
+        "summary": "Offer only projects whose tracker resolves to Linear and that have no github_repo, and refuse any start whose identifier resolves to a non-Linear tracker (D-9, D-11).",
+        "rationale": "A bound prefix on a tracker: github project would resolve to GitHub, a Linear team keyed PAN would otherwise start GitHub issue PAN-42, and resolveGitHubPullRequestRepo returns null for a Linear issue, so the pipeline could not find the PR of a run in a github_repo project."
+      },
+      {
+        "summary": "A run lasts from a start until a stop from Linear; a session that starts a running issue joins its run; a stop from any session of the active run stops it and marks the run and all its sessions stopped (D-8).",
+        "rationale": "Carried AC: a late stop cannot stop a later run; a mention or re-delegation on a running issue must not make the original session's stop a no-op."
+      },
+      {
+        "summary": "Opt-in is the global-only config key integrations.linear.delegation, default false, granting start, stop and steer (D-15).",
+        "rationale": "PAN-6146 D-8 assigned the Linear opt-in to this issue; capabilities default to unavailable (PAN-6506); it lets outside people start agents, so a project config file must not be able to turn it on. Per-install toggles belong with the PAN-6528 Settings panel."
+      },
+      {
+        "summary": "IntegrationHandler.install may return a Promise; the intake awaits it (D-16).",
+        "rationale": "The opt-in is read with the async config loader; server code avoids sync config reads."
+      },
+      {
+        "summary": "Never await pan completion inside handle; retry only before any non-idempotent side effect (D-3, D-4).",
+        "rationale": "The intake queue is serial, and a retry after a spawn, kill or binding could act twice."
+      },
+      {
+        "summary": "This issue creates configuration/linear-agent.mdx and its docs.json entry; if PAN-6528 lands the page first, add sections to it instead (D-18).",
+        "rationale": "The issue names the page's 'Delegate an issue' and 'Stop' sections; the page does not exist on main and PAN-6528 has no branch yet."
+      },
+      {
+        "summary": "At most 10 select options, value = project key, label = '<name> (<key>)'; ranking failures fall back to key order (D-12).",
+        "rationale": "Linear documents no option limit; free-text project keys cover the rest; a failed ranking must never block the question."
+      },
+      {
+        "summary": "Choose the launch from the work-agent lifecycle: running → join, resume → `pan resume <ID>`, none → refuse with an error, otherwise `pan start <ID> --plan auto` (D-19).",
+        "rationale": "A plain `pan start` refuses an agent stopped by `pan kill` that has a saved session (assertCanStartFresh), so delegate → stop → delegate would otherwise fail."
+      }
+    ],
+    "items": [
+      {
+        "id": "config-optin",
+        "title": "Add the global-only integrations.linear.delegation config key",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T03:37:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6147",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/integrations.ts",
+            "src/lib/config-yaml/schema.ts",
+            "src/lib/config-yaml/defaults.ts",
+            "src/lib/config-yaml/merge.ts",
+            "src/lib/config-yaml/load.ts",
+            "src/lib/config-yaml/__tests__/integrations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/integrations.test.ts src/lib/config-yaml/__tests__/computer-use.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "integrations.test.ts and computer-use.test.ts pass",
+            "lint:changed and typecheck complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/lib/config-yaml/integrations.ts with YamlIntegrationsConfig, NormalizedIntegrationsConfig, DEFAULT_NORMALIZED_INTEGRATIONS ({ linear: { delegation: false } }) and normalizeIntegrationsConfig, copying src/lib/config-yaml/computer-use.ts. Add `integrations?` after schema.ts line 572 and `integrations:` after line 824; the default after defaults.ts line 59; the merge seed after merge.ts line 182 and the fold after line 441; add `integrations: _integrations` to the stripProjectSecurity destructure in load.ts line 90 with a PAN-6147 doc-comment line. Write the test by copying __tests__/computer-use.test.ts."
+        },
+        "items": [
+          {
+            "id": "config-optin.ac1",
+            "title": "Given no integrations block, when mergeConfigs runs, then config.integrations.linear.delegation defaults to false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-optin.ac2",
+            "title": "Given integrations.linear.delegation: true, when mergeConfigs runs, then it returns delegation true; given 'yes', then loading throws an error naming integrations.linear.delegation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-optin.ac3",
+            "title": "When stripProjectSecurity receives a project config containing integrations, then the returned config omits the integrations key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "async-install",
+        "title": "Let IntegrationHandler.install return a Promise and await it in the intake",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T03:37:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6147",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/integration-handlers.ts",
+            "src/dashboard/server/services/factory-intake.ts",
+            "src/dashboard/server/services/__tests__/factory-intake.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-intake.test.ts src/dashboard/server/services/__tests__/integration-handlers.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-intake.test.ts and integration-handlers.test.ts pass, including the new async install case",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2, D-16. In integration-handlers.ts export `type IntegrationInstallOptions = { readonly capabilities?: DelegationCapabilities; readonly project?: string | null }` and change line 32 to `install?(view: IntegrationInstallView): IntegrationInstallOptions | Promise<IntegrationInstallOptions>;`. In factory-intake.ts line 118 change to `const options = (await handler?.install?.(view)) ?? {};`. Add the test case 'an async install() supplies the capabilities' to factory-intake.test.ts."
+        },
+        "items": [
+          {
+            "id": "async-install.ac1",
+            "title": "Given a handler whose install() resolves { capabilities: { start: true } } asynchronously, when a sealed created event arrives, then handle() is called exactly once with a run effect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "async-install.ac2",
+            "title": "Given the existing PAN-6146 intake tests with synchronous install(), when the test file runs, then all of them still pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linear-api",
+        "title": "Add the machine-side Linear agent GraphQL client",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T03:37:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6147",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/linear-agent-api.ts",
+            "src/dashboard/server/services/__tests__/linear-agent-api.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/linear-agent-api.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "linear-agent-api.test.ts passes",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Create linear-agent-api.ts exporting LINEAR_GRAPHQL_URL, LINEAR_CALL_TIMEOUT_MS (10_000), LinearApiError ('unavailable' | 'graphql', fixed messages), LinearActivity, RepositoryCandidate, RepositorySuggestion, LinearAgentApi { postActivity, issueDelegation, suggestRepositories } and createLinearAgentApi({ tokens, fetch? }). Every call runs inside tokens.withToken('linear', installationId, ...). Timeout via AbortController + setTimeout cleared in finally (never AbortSignal.timeout). 401 throws ProviderUnauthorizedError; non-200/network/abort/no data → unavailable; errors[] → graphql. Exact query and mutation strings are in the PRD."
+        },
+        "items": [
+          {
+            "id": "linear-api.ac1",
+            "title": "When postActivity sends an elicitation with options, then the request body carries input.signal 'select' and input.signalMetadata.options with each label and value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-api.ac2",
+            "title": "Given Linear answers 401, then the inner call throws ProviderUnauthorizedError; given errors[], then it rejects LinearApiError 'graphql'; given no answer for 10 s under fake timers, then it rejects 'unavailable'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-api.ac3",
+            "title": "Given issue.delegate.id equal to the token's appUserId, then issueDelegation returns delegatedToApp true; another id or a null delegate returns false; issue null returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-api.ac4",
+            "title": "Given a known token value, then no thrown message and no captured console line contains the token substring",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "session-map",
+        "title": "Add the persisted Linear session map",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T03:37:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6147",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "handler-start",
+            "handler-choice",
+            "handler-stop",
+            "boot-register"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/linear-sessions.ts",
+            "src/dashboard/server/services/__tests__/linear-sessions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/linear-sessions.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "linear-sessions.test.ts passes",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4, D-7, D-8. Create linear-sessions.ts with LinearSessionRecord { sessionId, installationId, issueId, teamKey, projectKey, runId, state, createdAt, updatedAt, startedAt }, LinearRun { runId, state: 'active'|'stopped', startedAt }, LinearSessionStore { get, upsert, startInRun, runOf, stopRun, activeForIssue } and setLinearSessions/currentLinearSessions. File ${OVERDECK_HOME}/integrations/linear-sessions.json, { v: 1, sessions, runs }. startInRun joins the issue's active run or opens a new run whose runId is the session id, writing the session `started` in the same write; stopRun marks the run and every session with that runId `stopped` in one write. Copy integration-ledger.ts persistence: dir 0700, temp file 0600, rename, one promise queue, memory replaced only after rename, corrupt file moved to .corrupt-<ms>. On write drop finished records and stopped runs older than 30 days, then keep the newest 1000 records. Issue ids compared uppercase."
+        },
+        "items": [
+          {
+            "id": "session-map.ac1",
+            "title": "Given a record upserted by one store, when a new LinearSessionStore opens the same path, then get(sessionId) returns the same record",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-map.ac2",
+            "title": "Given an active run on ENG-42, when a second session calls startInRun, then it returns the first run's runId; after stopRun, both sessions read stopped and the next startInRun opens a new run with the new session's id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-map.ac3",
+            "title": "Given an unparseable file, then the store renames it to linear-sessions.json.corrupt-<ms> and starts empty; a written file has mode 0600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-map.ac4",
+            "title": "Given a write that fails, then upsert rejects and get returns the previous record; given more than 1000 records, then the oldest by updatedAt are dropped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-choice",
+        "title": "Add project eligibility, ranking, answer matching and the prefix binding mutation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T03:37:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6147",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/linear-project-choice.ts",
+            "src/dashboard/server/services/__tests__/linear-project-choice.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/linear-project-choice.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "linear-project-choice.test.ts passes",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5, D-6, D-9, D-10, D-12, D-13. Create linear-project-choice.ts exporting PROJECT_CHOICE_MAX_OPTIONS (10), hostsLinearIssues (tracker resolves to linear AND no github_repo, D-9), eligibleProjects (sorted by key), repositoryCandidates (gitlab_repo → gitlab.com), rankProjects (confidence desc, rest by key), projectOptions (value = key, label = '<name> (<key>)', first 10), matchProjectAnswer (trimmed, case-insensitive key/name/label), bindIssuePrefixMutation (claimed via projectsPrefixIndex(config.projects, getIssuePrefix); no-op when the same project holds it; not_linear; append to issue_prefixes and write the derived issue_prefix when the project had neither field) and bindIssuePrefix via updateProjectsConfigAsync. Type RepositoryCandidate/RepositorySuggestion locally or import them as types from linear-agent-api.ts only if that item has landed; prefer a local structural type to avoid an ordering dependency. Do not edit src/lib/projects.ts."
+        },
+        "items": [
+          {
+            "id": "project-choice.ac1",
+            "title": "Given projects with tracker github, rally_project, github_repo, tracker linear and no tracker, then eligibleProjects returns only the linear and unset ones without github_repo, sorted by key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-choice.ac2",
+            "title": "Given suggestions with confidences, then rankProjects puts the highest-confidence repository's project first and the rest by key, and projectOptions returns at most 10 options with value = key and label = '<name> (<key>)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-choice.ac3",
+            "title": "When matchProjectAnswer receives the key, the name or the label in any case, then it returns that project; for other text it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-choice.ac4",
+            "title": "When binding ENG into a project with only issue_prefix MIN, then issue_prefixes becomes ['ENG'] and issue_prefix stays; into a project with neither field, then the derived issue_prefix is also written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-choice.ac5",
+            "title": "When binding a prefix another project holds, then the mutation returns claimed; the same prefix twice returns ok with changed false; a tracker github project returns not_linear",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "handler-start",
+        "title": "Add the Linear handler and its start path (delegate check, mapped start, unmapped question)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T03:37:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6147",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "handler-choice",
+            "handler-stop",
+            "boot-register"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/factory-linearStart.ts",
+            "src/dashboard/server/services/__tests__/factory-linearStart.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-linearStart.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-linearStart.test.ts passes, including 'linearStart applies the configured behavior'",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Create factory-linearStart.ts exporting LaunchedCommand, LinearStartDeps, delegateLinear(effect, context, deps), createLinearHandler(deps?) for provider 'linear', the fixed-text constants of WI-6, and the outcome codes of PRD section 7. install(view) returns { capabilities: { start, stop, steer: true }, project: null } when delegationEnabled() is true, else { capabilities: {}, project: null }. handle(start) follows WI-6 steps 1-7 in order: tokens null → failed no_token_client; no subject → error + no_issue; parseIssueId non-standard → error + unparseable_identifier; issueDelegation transient → retry 60, permanent → failed linear_refused, not delegated → refused + mention response + not_delegated; unmapped → eligible projects (none → no_eligible_project), best-effort ranking, upsert awaiting-project, post select elicitation (transient → retry 60); mapped → tracker check (≠ linear → tracker_mismatch), then workAgentAction(id) from getWorkAgentLifecycleState (D-19): blocked → agent_blocked error; else sessions.startInRun; running → already-running thought, no launch; resume → resuming thought + launch ['resume', id]; start → starting thought + launch ['start', id, '--plan', 'auto']; cwd = project path; attach a completion follower that posts the start-failed error and upserts failed on rejection, return done. The default launch wraps launchPanCommandDetached (agentSessionName agent-<id lower>, role 'work'). Logs: '[linear-agent] <deliveryId> <outcome>' only. Never await completion in handle (D-3); never retry after a binding, spawn or kill (D-4)."
+        },
+        "items": [
+          {
+            "id": "handler-start.ac1",
+            "title": "Given a delegated ENG-42 whose prefix maps to a Linear-tracked project with no agent, when handle runs, then launch receives ['start', 'ENG-42', '--plan', 'auto'] once with the project path as cwd, the thought 'Starting ENG-42 in <name>.' posts once, and the session map records state started with the installation id and a run id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handler-start.ac2",
+            "title": "Given workAgentAction answers resume, then launch receives ['resume', 'ENG-42'] and the resuming thought posts; given running, then launch is not called and the already-running thought posts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handler-start.ac3",
+            "title": "Given an unmapped team ENG, when handle runs, then exactly one select elicitation posts whose option values are project keys and the session records awaiting-project; launch is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handler-start.ac4",
+            "title": "Given identifier EN2-42, a non-delegated created, or a prefix resolving to a GitHub project, then handle posts the unparseable error, the mention response or the tracker-mismatch error respectively, returns failed with that reason code, and launch is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handler-start.ac5",
+            "title": "Given a launched start whose completion rejects, then the follower posts the start-failed error once and the session records failed; and given delegationEnabled false, install() returns no capabilities while true returns start, stop and steer true with project null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "handler-choice",
+        "title": "Handle the project answer and other replies in the Linear handler",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T03:37:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6147",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-linearStart.ts",
+            "src/dashboard/server/services/__tests__/factory-linearStart.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-linearStart.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-linearStart.test.ts passes, including describe('project choice')",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7, D-13, D-14. handle(steer): no record or state ≠ awaiting-project → post the reply-unhandled response (best effort), done, reply_unhandled. Else match command.text with matchProjectAnswer over eligibleProjects(await listProjects()); no match → re-post the elicitation with the not-recognized body and key-ordered options (transient → retry 60), done, choice_unrecognized. Match → bindPrefix(match.key, record.teamKey): claimed → continue; not_linear/unknown_project → re-post as no match. Then resolve and start exactly as the WI-6 mapped path with id = record.issueId, logging choice_started. Never log or echo the reply text."
+        },
+        "items": [
+          {
+            "id": "handler-choice.ac1",
+            "title": "Given a session awaiting-project and a steer naming an option, when handle runs, then bindPrefix is called once with (projectKey, teamKey) and launch receives ['start', 'ENG-42', '--plan', 'auto'] once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handler-choice.ac2",
+            "title": "Given the awaiting-project record was written by an earlier LinearSessionStore instance on the same path, when the answer arrives at a new instance, then the issue still starts once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handler-choice.ac3",
+            "title": "Given a steer that names no eligible project, then handle re-posts one elicitation with the not-recognized body and launch is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handler-choice.ac4",
+            "title": "Given a steer on a started session, then handle posts the reply-unhandled response, returns done, and launch is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "handler-stop",
+        "title": "Handle stop in the Linear handler (current-session rule, pan kill, confirmation)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T03:37:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6147",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-linearStart.ts",
+            "src/dashboard/server/services/__tests__/factory-linearStart.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-linearStart.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-linearStart.test.ts passes, including 'linearStart preserves state on refusal or retry'",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8, D-8. handle(stop): awaiting-project → upsert stopped, cancelled response, stop_cancelled. Unless the session is `started`, runOf(issueId) is `active` and its runId equals the session's runId → nothing-to-stop response, launch nothing, stop_nothing. Else launch ['kill', issueId] (cwd = project path, or process.cwd() if it no longer resolves); a throw → stop-failed error, failed launch_failed; else follower: exit 0 → stopRun(issueId, runId, now) then the stopped response; non-zero → stop-failed error, run stays active. Return done, stop_launched. Add the test 'linearStart preserves state on refusal or retry' covering the PRD AC-2 list, including a transient issueDelegation failure returning retry with no launch and no session write."
+        },
+        "items": [
+          {
+            "id": "handler-stop.ac1",
+            "title": "Given two sessions in the active run of ENG-42, when one sends stop, then launch receives ['kill', 'ENG-42'] once, and after completion resolves the response 'Stopped ENG-42. The workspace and branch are kept.' posts once and the run and both sessions record stopped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handler-stop.ac2",
+            "title": "Given ENG-42's first run was stopped and a new delegation opened a new run, when a session of the first run sends stop, then launch is not called and the nothing-to-stop response posts (a late stop cannot stop a later run)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handler-stop.ac3",
+            "title": "Given a session awaiting-project, when stop arrives, then it records stopped, posts 'Cancelled. Nothing was started.' and launch is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handler-stop.ac4",
+            "title": "Given issueDelegation fails transiently, when a start arrives, then handle returns retry with retryAfterSeconds 60, no session write and no launch; the redelivered start then launches once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "boot-register",
+        "title": "Register the Linear handler and session map at Anywhere boot",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T03:37:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6147",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/anywhere-boot.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npm run lint:changed",
+            "npx vitest run src/dashboard/server/services/__tests__/factory-intake.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "grep shows integrationHandlers.register(createLinearHandler before integrationIntake.start(); in anywhere-boot.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. In anywhere-boot.ts add module-level `let linearSessions: LinearSessionStore | null = null;` and `let unregisterLinearHandler: (() => void) | null = null;`. Just before `integrationIntake = new IntegrationIntake(` create the store, call setLinearSessions, and set unregisterLinearHandler = integrationHandlers.register(createLinearHandler({ sessions: linearSessions })). In stopAnywhere() after `integrationIntake = null;` call unregisterLinearHandler?.(), null both and setLinearSessions(null)."
+        },
+        "items": [
+          {
+            "id": "boot-register.ac1",
+            "title": "When anywhere-boot.ts is read, then integrationHandlers.register(createLinearHandler appears on an earlier line than integrationIntake.start();",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boot-register.ac2",
+            "title": "When stopAnywhere() runs, then it calls the unregister function and setLinearSessions(null), so a later startAnywhere registers again without the registry throwing 'already registered'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document Linear delegation and stop (linear-agent page, issue-trackers, CONNECT-SERVICE, changelog)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T03:37:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6147",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/linear-agent.mdx",
+            "docs.json",
+            "configuration/issue-trackers.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "changelog.d/pan-6147.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "git diff --check prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10, D-18. Create configuration/linear-agent.mdx (if PAN-6528 already merged it, add the sections to the existing page and keep its nav entry) with headings 'Turn on delegation', 'Delegate an issue', 'Stop', 'Worked example', 'Limitations', 'Recovery', quoting the exact WI-6 to WI-8 texts. Add 'configuration/linear-agent' after 'configuration/issue-trackers' in docs.json. In configuration/issue-trackers.mdx replace the 'running Linear delegations is PAN-6147' sentence (line 196) and the 'until you turn it on for an installation' clause (line 200) as the PRD says. In docs/CONNECT-SERVICE.md add a '**Linear handler (PAN-6147).**' paragraph after the 'Machine side (PAN-6146)' paragraph. Add changelog.d/pan-6147.md with one '#### New' bullet."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/linear-agent.mdx renders the six headings, and its worked example contains the exact strings 'Starting ENG-42 in' and 'Stopped ENG-42. The workspace and branch are kept.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs.json lists configuration/linear-agent, and configuration/issue-trackers.mdx no longer contains 'running Linear delegations is' and names integrations.linear.delegation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/CONNECT-SERVICE.md contains '**Linear handler (PAN-6147).**' and 'linear-sessions.json', changelog.d/pan-6147.md exists, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "config-optin",
+        "to": "handler-start",
+        "type": "blocks"
+      },
+      {
+        "from": "async-install",
+        "to": "handler-start",
+        "type": "blocks"
+      },
+      {
+        "from": "linear-api",
+        "to": "handler-start",
+        "type": "blocks"
+      },
+      {
+        "from": "session-map",
+        "to": "handler-start",
+        "type": "blocks"
+      },
+      {
+        "from": "project-choice",
+        "to": "handler-start",
+        "type": "blocks"
+      },
+      {
+        "from": "handler-start",
+        "to": "handler-choice",
+        "type": "blocks"
+      },
+      {
+        "from": "handler-choice",
+        "to": "handler-stop",
+        "type": "blocks"
+      },
+      {
+        "from": "handler-start",
+        "to": "boot-register",
+        "type": "blocks"
+      },
+      {
+        "from": "session-map",
+        "to": "boot-register",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

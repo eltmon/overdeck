@@ -242,8 +242,12 @@ state `connecting` at once, before it awaits the account token, so `off` means o
 "no account token". A dial waits 10 s, then reports "Not connected to overdeck.ai." only once a
 connection attempt has actually failed (re-checked on every later state notification), or 30 s
 regardless (`DIRECTORY_WAIT_MS`, `DIRECTORY_MAX_WAIT_MS`; PAN-6156 D-8). The shell's failure text
-over the machine view clears on the next dial that succeeds; before PAN-5018 one failed dial kept
-its text on screen while later dials worked.
+clears on the next dial that succeeds; before PAN-5018 one failed dial kept its text on screen
+while later dials worked. The text renders in flow above the machine view's screen content
+(`MachineView`'s `notice` prop, through `MobileApp`'s `connectionNotice` slot) rather than as a
+fixed overlay, and only while `useConnectionPhase()` (`src/dashboard/frontend/src/lib/
+connectionState.ts`) is not `'live'` — once the connection phase reports live, the banner is
+gone even if the last dial error is still the latest one recorded (PAN-6644).
 
 ### Phone diagnostics (PAN-6156)
 
@@ -1542,8 +1546,8 @@ remote lane is its **owner**.
 `launchLane` (`lanes/launch.ts`) keeps every rule that needs the run's rows: parent and
 launcher standing, run, critic link and default `--at`, iteration, idempotency, model,
 harness and effort. It reads lanes through `listAllLaneRows` (`lanes/lane-rows.ts`), which
-merges local lane conversations with the stand-ins. With a remote target it skips home's
-CPU check, refuses an orchestrator lane, refuses on a Fly machine a harness whose
+merges local lane conversations with the stand-ins. With a remote target it leaves the CPU
+warning to the owner, refuses an orchestrator lane, refuses on a Fly machine a harness whose
 capabilities lack `runsOnFlyMachine` (Claude Code and Codex have it; #4296) and refuses `--machine` with `--reuse` (D-4638-8). It allocates a name
 free in `conversations` and claimed in the stand-in store (`reserveRemoteLane`, an empty
 directory), and calls the owner with a precomputed `OwnerLaneSpec`: name, iteration,
@@ -1565,7 +1569,8 @@ The owner doors live in `routes/machines-work-lanes.ts`, machine credential only
 `POST /api/machines/work/lanes`, `GET /api/machines/work/lanes/:name/status?after=<seq>` and
 `POST /api/machines/work/lanes/:name/reap`. The launch door resolves
 the owner's own project by git origin alone and runs `launchOwnedLane`
-(`lanes/owner-launch.ts`): its own CPU check (429 unless `force`), the harness check, the
+(`lanes/owner-launch.ts`): a CPU warning on the result (never a refusal, PAN-6599;
+`force` is accepted and ignored, and home still sends it for older owners), the harness check, the
 worktree under its own lanes root (a builder's base falls back to `origin/<base>`; a
 critic's commit must have arrived through `origin`, FR-9), the brief, a lane row with lane
 facts and **no parent** (`createConversation` with `remoteLaunch` and
@@ -1593,6 +1598,9 @@ every 5 s as the operator while the link is online (at most 20 reports per poll)
 off 1 s doubling to 300 s (±20 %) while unreachable, never giving up. 404 `unknown-lane`
 marks the mirror `gone`. It never stops a remote lane when its parent ends, as local lanes
 do not stop. `POST /api/lanes` starts following a new launch at once (`followRemoteLane`).
+The follower drops the lane view cache (`invalidateLaneViews`) when it mirrors a new report
+and when the lane goes `gone`; a poll with no new report leaves the cache alone, so a remote
+lane's activity change shows on a later refresh, as a local one does.
 
 ### Views, CLI, stop and reap (D-4638-6/13/15)
 

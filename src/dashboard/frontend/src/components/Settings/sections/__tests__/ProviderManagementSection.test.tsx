@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -61,15 +62,18 @@ describe('ProviderManagementSection Google default harness (PAN-5587)', () => {
       ...formData,
       models: { providers: { anthropic: true, google: true }, provider_harnesses: {}, provider_default_harnesses: { google: 'pi' } },
     } as unknown as SettingsConfig;
+    // The expanded Google row hosts the Antigravity panel, which reads its status with react-query (PAN-6434).
     render(
-      <ProviderManagementSection
-        claudeAuth={null}
-        codexAuth={undefined}
-        formData={googleForm}
-        onHarnessModelPermutationsToggle={vi.fn()}
-        onOpenRouterApiKeySaved={vi.fn()}
-        onSettingsChange={vi.fn()}
-      />,
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ProviderManagementSection
+          claudeAuth={null}
+          codexAuth={undefined}
+          formData={googleForm}
+          onHarnessModelPermutationsToggle={vi.fn()}
+          onOpenRouterApiKeySaved={vi.fn()}
+          onSettingsChange={vi.fn()}
+        />
+      </QueryClientProvider>,
     );
 
     await user.click(screen.getByRole('button', { name: 'Expand Google details' }));

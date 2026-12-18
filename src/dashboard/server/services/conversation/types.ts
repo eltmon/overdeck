@@ -102,7 +102,10 @@ export interface ParseState {
 }
 
 export interface ConversationActivitySummary {
-  messages: ChatMessage[];
+  /** PAN-6479: id of the newest message the source saw, or null. The summary never carries messages. */
+  lastMessageId: string | null;
+  /** PAN-6479: messages the source saw (Codex: in its tail window only). */
+  messageCount: number;
   streaming: boolean;
   isWorking: boolean;
   /**

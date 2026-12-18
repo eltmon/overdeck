@@ -3,12 +3,16 @@ import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-q
 import { toast } from 'sonner';
 import type { Conversation } from './ConversationList';
 import { updateConversationTitle } from './ConversationList';
+import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { closeConversationPanes } from '../../lib/panesStore';
 
 // Shared across hook instances so every view sees a pending archive (PAN-4584).
 const ARCHIVE_MUTATION_KEY = ['conversation-archive'] as const;
 // Shared across hook instances so every view sees a pending stop (PAN-4626).
 const STOP_MUTATION_KEY = ['conversation-stop'] as const;
+type DetachOperation = 'detach' | 'detach-successors';
+interface DetachInput { name: string; operation: DetachOperation }
+const DETACH_MUTATION_KEY = ['conversation-detach'] as const;
 
 async function archiveConversation(name: string): Promise<void> {
   const res = await fetch(`/api/conversations/${encodeURIComponent(name)}/archive`, { method: 'POST' });
@@ -208,6 +212,8 @@ export interface ConversationMutations {
   isArchivePending: (name: string) => boolean;
   stop: (name: string) => void;
   isStopPending: (name: string) => boolean;
+  detach: (name: string, operation?: DetachOperation) => void;
+  isDetachPending: (name: string) => boolean;
   rename: (opts: { name: string; title: string }) => void;
   retitle: (name: string) => void;
   isRetitlePending: (name: string) => boolean;
@@ -233,6 +239,7 @@ export interface ConversationMutations {
 export function useConversationMutations(
   selectedConversation: string | null,
   onSelectConversation: (name: string | null) => void,
+  onDetachSuccess?: (name: string) => void,
 ): ConversationMutations {
   const queryClient = useQueryClient();
   const [forkTarget, setForkTarget] = useState<Conversation | null>(null);
@@ -537,6 +544,43 @@ export function useConversationMutations(
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
     },
   });
+  const detachMutation = useMutation({
+    mutationKey: DETACH_MUTATION_KEY,
+    onMutate: ({ name }: DetachInput) => {
+      let ownsFocus = true;
+      const trackFocus = (event: FocusEvent) => {
+        const target = event.target;
+        if (target instanceof Element && target !== document.body
+          && target.closest('[data-conversation-name]')?.getAttribute('data-conversation-name') !== name) {
+          ownsFocus = false;
+        }
+      };
+      document.addEventListener('focusin', trackFocus);
+      return { ownsFocus: () => ownsFocus, release: () => document.removeEventListener('focusin', trackFocus) };
+    },
+    mutationFn: async ({ name, operation }: DetachInput) => {
+      const response = await fetch(`/api/conversations/${encodeURIComponent(name)}`, {
+        method: 'PATCH', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify({ operation }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not move conversation to the main list');
+    },
+    onSuccess: async (_data, { name }, context) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['conversations'] }),
+        queryClient.invalidateQueries({ queryKey: ['conversation'] }),
+        queryClient.invalidateQueries({ queryKey: ['popout-conversation'] }),
+      ]);
+      if (context?.ownsFocus()) onDetachSuccess?.(name);
+    },
+    onError: (error: Error) => toast.error(error.message),
+    onSettled: (_data, _error, _variables, context) => context?.release(),
+  });
+  const pendingDetachNames = useMutationState<string>({
+    filters: { mutationKey: DETACH_MUTATION_KEY, status: 'pending' },
+    select: (mutation) => (mutation.state.variables as DetachInput).name,
+  });
+  const detachMutate = detachMutation.mutate;
   const archiveMutate = archiveMutation.mutate;
   const stopMutate = stopMutation.mutate;
   const renameMutate = renameMutation.mutate;
@@ -559,6 +603,11 @@ export function useConversationMutations(
       stopMutate(name);
     },
     isStopPending: (name) => pendingStopNames.includes(name),
+    detach: (name, operation = 'detach') => {
+      if (queryClient.isMutating({ mutationKey: DETACH_MUTATION_KEY, predicate: (m) => (m.state.variables as DetachInput).name === name }) > 0) return;
+      detachMutate({ name, operation });
+    },
+    isDetachPending: (name) => pendingDetachNames.includes(name),
     rename: (opts) => renameMutate(opts),
     retitle: (name) => {
       if (pendingRetitleNamesRef.current.has(name)) return;
@@ -591,5 +640,5 @@ export function useConversationMutations(
     forkTargetFocus,
     closeForkModal: () => { setForkTarget(null); setForkTargetMode(undefined); setForkTargetFocus(undefined); },
     isForkPending,
-  }), [archiveMutate, pendingArchiveNames, queryClient, stopMutate, pendingStopNames, renameMutate, retitleMutate, favoriteMutate, moveMutate, linkPullRequestMutate, unlinkPullRequestMutate, triageMutate, autoSettleOverrideMutate, openForkModal, submitFork, forkTarget, forkTargetMode, forkTargetFocus, isForkPending, pendingRetitleNames]);
+  }), [detachMutate, pendingDetachNames, archiveMutate, pendingArchiveNames, queryClient, stopMutate, pendingStopNames, renameMutate, retitleMutate, favoriteMutate, moveMutate, linkPullRequestMutate, unlinkPullRequestMutate, triageMutate, autoSettleOverrideMutate, openForkModal, submitFork, forkTarget, forkTargetMode, forkTargetFocus, isForkPending, pendingRetitleNames]);
 }

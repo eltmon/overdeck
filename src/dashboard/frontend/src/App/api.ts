@@ -1,6 +1,6 @@
 import type { ClaudeChannelPermissionBehavior } from '@overdeck/contracts';
 import type { ConfirmationRequest } from '../components/ConfirmationDialog';
-import type { ConversationPaletteOpenRequest } from '../components/CommandPalette';
+import type { ConversationPaletteOpenRequest } from '../components/palette-conversation-hits';
 
 export interface TrackerStatusItem {
   type: string;

@@ -15,6 +15,7 @@ import { describePendingInput } from '../../lib/pendingInput';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { LoadingBoundary } from '../primitives/LoadingBoundary';
+import { useSharedTick } from '../../lib/useSharedTick';
 
 // ActivityPanel.tsx is the raw activity log; CommandDeck/ActivityFeedSidebar.tsx is per-issue observations; this SessionFeedSidebar is the cross-session feed.
 export const SESSION_FEED_TAB_STORAGE_KEY = 'overdeck.ui.sessionFeedSidebarTab';
@@ -74,7 +75,10 @@ const EMPTY_STATES: Record<VisibleSessionFeedTab, string> = {
 
 let loggedGitNavigationNoop = false;
 
-export function SessionFeedSidebar({ onClose, onSelect = navigateToFeedEntry, now = new Date(), issueIds, unscoped, heading = 'Activity Feed', hideHeader = false, embedded = false, scopeSwitcher = false, projectIssueIds, projectConversationIds, projectScopeAvailable = true }: SessionFeedSidebarProps) {
+export function SessionFeedSidebar({ onClose, onSelect = navigateToFeedEntry, now, issueIds, unscoped, heading = 'Activity Feed', hideHeader = false, embedded = false, scopeSwitcher = false, projectIssueIds, projectConversationIds, projectScopeAvailable = true }: SessionFeedSidebarProps) {
+  // PAN-6445: relative times advance on the shared 5 s tick; the `now` prop overrides it.
+  const tick = useSharedTick();
+  const effectiveNow = now ?? tick;
   const [activeTab, setActiveTab] = useState<VisibleSessionFeedTab>(readStoredTab);
   const [scope, setScope] = useState<FeedScope>(readStoredScope);
 
@@ -157,7 +161,7 @@ export function SessionFeedSidebar({ onClose, onSelect = navigateToFeedEntry, no
         // decision, which is the whole point of having somewhere to find it again.
         <DecisionsPanel />
       ) : (
-        <NeedsYouSection issueIds={effIssueIds} unscoped={effUnscoped} now={now} />
+        <NeedsYouSection issueIds={effIssueIds} unscoped={effUnscoped} now={effectiveNow} />
       )}
 
       {showFeed && (
@@ -180,7 +184,7 @@ export function SessionFeedSidebar({ onClose, onSelect = navigateToFeedEntry, no
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto p-3">
-            <FeedTabContent tab={activeTab} onSelect={onSelect} now={now} issueIds={effIssueIds} unscoped={effUnscoped} conversationIds={effConversationIds} />
+            <FeedTabContent tab={activeTab} onSelect={onSelect} now={effectiveNow} issueIds={effIssueIds} unscoped={effUnscoped} conversationIds={effConversationIds} />
           </div>
         </>
       )}
@@ -199,7 +203,7 @@ export function SessionFeedSidebar({ onClose, onSelect = navigateToFeedEntry, no
  * ChannelPermissionDialog — is reachable). Scoped to `issueIds` (Project
  * Activity) unless `unscoped` (home Activity Feed). PAN-1395 / PAN-1520.
  */
-function NeedsYouSection({ issueIds, unscoped, showEmpty = false, now = new Date() }: { issueIds?: readonly string[]; unscoped?: boolean; showEmpty?: boolean; now?: Date }) {
+function NeedsYouSection({ issueIds, unscoped, showEmpty = false, now }: { issueIds?: readonly string[]; unscoped?: boolean; showEmpty?: boolean; now: Date }) {
   const subjects = usePendingInputSubjects();
   const issues = useDashboardStore(selectIssues);
   // PAN-1563 — honor the same answered/dismissed state the dialog uses so an

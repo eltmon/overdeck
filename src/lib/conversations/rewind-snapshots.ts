@@ -14,13 +14,12 @@
  */
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { access } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Duration, Effect } from 'effect';
 
 import { captureCheckpoint, isCheckpointTargetDisabled } from '../checkpoint/checkpoint-manager.js';
+import { findGitToplevel } from '../git/git-dir-fs.js';
 import { findPrimaryCheckout, type PrimaryCheckoutDeps } from '../projects/primary-checkout.js';
 
 const execFileAsync = promisify(execFile);
@@ -77,18 +76,13 @@ export function checkpointForUserRow(ids: readonly string[], windowStartMs: numb
 const targetVerdicts = new Map<string, Promise<boolean>>();
 
 /**
- * The git top level of `path` found on disk — the nearest directory holding a `.git`
- * entry (a directory, or the file a linked worktree carries) — or null outside any
- * repository. No git process is spawned, so a non-git cwd costs nothing.
+ * The git top level of `path` found on disk, or null outside any repository. It
+ * delegates to `findGitToplevel` (PAN-6483), so a parent `.git` directory without
+ * a valid `HEAD`, `objects/` and `refs/` is skipped like git skips it. No git
+ * process is spawned, so a non-git cwd costs nothing.
  */
 export async function findGitToplevelOnDisk(path: string): Promise<string | null> {
-  let dir = resolve(path);
-  for (;;) {
-    if (await access(join(dir, '.git')).then(() => true, () => false)) return dir;
-    const parent = dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
+  return findGitToplevel(path);
 }
 
 /** Git repo and not a primary checkout; cached per cwd for the life of the process. Spawns no git process. */

@@ -20,6 +20,36 @@ matters.
 
 ## The conversation surface
 
+### The conversation list
+
+The left column lists your conversations. Top-level rows have two lines, and the same
+things always sit in the same place, so you can scan a column of rows at a
+glance.
+
+- **Line 1** is the conversation's title and, at the right end, the harness icon
+  and the model name (for example the OpenAI mark and `GPT-5.6 Sol`). Every row
+  shows them, Claude Code rows included. Hover the model name to see the full
+  harness name and the model id. A long model name is cut with an ellipsis; the
+  tooltip has all of it.
+- **Line 2** has four columns, in this order: **activity** (what the agent is
+  doing, such as *Working* or *Needs you*, or how long ago it was last active,
+  such as `44m`), **changes** (`+added −removed` lines), **cost**, then the
+  **pull request** badge and the other chips. A column with nothing to show
+  stays blank instead of closing up, so the columns line up from row to row.
+  Hover the changes to see how many files changed and how many are not
+  committed yet.
+
+The glyph before the title shows the conversation's state:
+
+| Glyph | Meaning |
+|:------|:--------|
+| Blue spinner or pulse | Working: the agent is thinking, running a tool, compacting its history, or forking (including writing a handoff) |
+| Amber alert | Needs you: the agent asked a question or is waiting for your permission. When it asked a question, click the alert to answer it |
+| Red alert | Spawn failed, fork failed, or the agent stalled |
+| Gauge | Paused at a usage limit |
+| Filled neutral dot | Idle: the session is alive and waiting for you |
+| Hollow ring | Ended, or a linked conversation whose machine is offline |
+
 Each conversation has a live **Conversation** view and a **Terminal** view of the
 same session. The conversation pane streams the agent's turns (reasoning, tool
 calls, file reads and edits, command output) as they happen. Below it sits the
@@ -36,6 +66,42 @@ colleague.
 | **Context window meter** | See how much of the window is used, your cue that a handoff is coming |
 | **Bookmarks** | Hover a message and click the bookmark icon below its role icon, or press `Ctrl Alt B`; reopen the list from the header's **Bookmarks** button |
 | **Citations** | Select text in a reply (or your own message), click **Cite** (or press `C`), add an optional comment, and it goes out with your next prompt |
+
+### Organizing successors
+
+A **successor** is a conversation created by forking or handing off another
+conversation. Successors appear beneath their source with connecting lines and a
+**Continued from** link. Their model and harness appear on a compact metadata
+line. Lane agents keep their compact rows.
+
+The disclosure button shows the number of displayed successors. Click it, or
+focus it and press Enter or Space, to expand or collapse the group. A selected
+successor stays visible when you collapse its group. **Latest** marks the newest
+active successor, otherwise the newest nonfailed one, otherwise the newest failed
+one. It does not indicate whether the agent is working; the status glyph does.
+
+Use a row's **⋯** menu or right-click the row:
+
+- **Move to main list** moves that successor out of its source's group. It works
+  for pending, held, failed, and ended successors too.
+- **Detach all successors** moves the parent's direct successors, including
+  archived conversations. The action also works on a nested parent. It excludes
+  actual lane rows and leaves grandchildren attached to their immediate parents.
+
+For example, if Design review has Implementation as a successor, and
+Implementation has Tests as a successor, detaching all successors of Design
+review moves Implementation to the main list. Tests stays under Implementation.
+
+Both actions preserve the title, transcript, session, running work, and existing
+project, favorites, archive, and triage values. Current filters still apply:
+an archived successor stays archived, so it does not appear in the active list.
+The move does not restart the agent or undo a fork. Normal background work and
+idle settling can still change its status later. Read-only copies cannot move.
+
+After moving a successor, open its header's **⋯ → About this conversation** to
+see **Continued from** and the original source's title. This history appears even
+when no summary is available. The title snapshot stays readable if the source
+is renamed or removed; it links to the source while that source still exists.
 
 ### The header and status line
 
@@ -234,6 +300,10 @@ Messages you send go out one at a time, in order. While a message reads **Sendin
 - A message waiting on a permission prompt, or one waiting for the server to reconnect, also has **Cancel**.
 
 Messages sent to an agent's own session (not a conversation) can be cancelled only before they start sending.
+
+### When the connection drops
+
+A message that has already been accepted shows **Sent · connection lost, delivery unknown** instead of **Sent · waiting for transcript** while your connection to the machine is down, and its **Send now** button disappears too, since there is nothing it could do offline. The message is never marked failed while the connection is down: Overdeck cannot tell a delivery failure apart from a display delay with no connection to check against, so it waits instead of guessing. The label clears by itself once the connection comes back — the dashboard re-reads the transcript right away rather than waiting for the usual check — and if the message was there all along it disappears from the outbox with nothing further for you to do.
 
 ## Edit from here
 
@@ -452,7 +522,15 @@ what the next quick create uses. Its fields are:
 - **Machine.** This machine (the default), **Auto**, a linked machine, or
   **Fly (new VM)**, which needs a project. On another machine, that machine
   picks the working directory from its copy of the project.
-- **Model** and **Harness.**
+- **Model** and **Harness.** The two fields follow each other. If you pick a
+  harness that cannot run the selected model, the model switches to one it
+  runs: your default conversation model when it fits, otherwise that harness's
+  first listed model. A line under the fields says what changed. If you pick a
+  model the harness cannot run, or an OpenCode row, the harness switches
+  instead. While the harness cannot run the model, **Create** stays off and the
+  dialog says why. The model list starts with the selected harness's own
+  providers, and OpenCode Zen and Go rows end with "— OpenCode Zen" or
+  "— OpenCode Go", so they never read like Anthropic's own models.
 - **Effort.** It lists the levels the model supports and starts at the default
   effort, with its source shown beside it. A model with no effort setting
   shows "Not supported by this model".
@@ -1006,7 +1084,7 @@ button takes you to the conversation.
 
 ### Starting fresh
 
-`--fresh` starts a clean conversation that takes only the source's project, cwd, model and effort, not its context. No handoff document is authored, no summary is generated, the source transcript is never read, and the successor has no parent link (no `continues ← #<id>`). The focus is delivered verbatim as the successor's first message:
+`--fresh` starts a clean conversation that takes only the source's project, cwd, model and effort, not its context. No handoff document is authored, no summary is generated, the source transcript is never read, and the successor has no parent link (no **Continued from** caption). The focus is delivered verbatim as the successor's first message:
 
 ```bash
 pan handoff self --fresh build a new Dwarf Fortress fort

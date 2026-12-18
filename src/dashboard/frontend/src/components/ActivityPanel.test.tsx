@@ -12,7 +12,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { inferCategory, mergeActivitiesById, applyPinWarnings, ActivityPanel } from './ActivityPanel';
+import { inferCategory, mergeActivitiesById, applyPinWarnings, ActivityPanel, formatActivityDetails } from './ActivityPanel';
 import type { ActivityEntry, TtsEntry } from './ActivityPanel';
 
 // ── ActivityPanel component tests ─────────────────────────────────────────────
@@ -31,17 +31,21 @@ vi.mock('sonner', () => ({
   toast: { error: vi.fn() },
 }));
 
+// The Feed tab's own data sources are not under test here (PAN-6446 gates
+// the log streams); stub it so the Feed case needs no store fixtures.
+vi.mock('./ActivityFeedTab', () => ({ ActivityFeedTab: () => null }));
+
 vi.mock('../lib/store', () => ({
   useDashboardStore: (selector: (s: typeof dashboardState) => unknown) => selector(dashboardState),
 }));
 
-function renderPanel(fetchImpl = vi.fn().mockResolvedValue({ ok: true, json: async () => [] })) {
+function renderPanel(fetchImpl = vi.fn().mockResolvedValue({ ok: true, json: async () => [] }), stream = 'normal') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   // PAN-5293 F-D21: the log streams sit behind the experimental setting and
   // Feed opens first; these cases cover the Activity Log stream.
   client.setQueryDefaults(['settings', 'experimental-features'], { staleTime: Infinity });
   client.setQueryData(['settings', 'experimental-features'], true);
-  localStorage.setItem('overdeck.ui.activityStream', 'normal');
+  localStorage.setItem('overdeck.ui.activityStream', stream);
   vi.stubGlobal('fetch', fetchImpl);
   return render(
     <QueryClientProvider client={client}>
@@ -159,6 +163,129 @@ describe('ActivityPanel', () => {
     fireEvent.click(screen.getByTestId('tts-activity-replay-tts-1'));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to replay TTS: TTS did not speak (muted)'));
+  });
+});
+
+describe('ActivityPanel stream queries (PAN-6446)', () => {
+  const STREAM_URLS = ['/api/activity', '/api/activity/detailed', '/api/activity/tts', '/api/git-activity'];
+
+  function streamRequests(fetchMock: ReturnType<typeof vi.fn>): string[] {
+    return fetchMock.mock.calls.map(([input]) => String(input)).filter((url) => STREAM_URLS.includes(url));
+  }
+
+  beforeEach(() => {
+    dashboardState.recentActivity = [];
+    dashboardState.detailedActivity = [];
+    dashboardState.ttsActivity = [];
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('requests no stream on the Feed tab', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => [] });
+    renderPanel(fetchMock, 'feed');
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(streamRequests(fetchMock)).toEqual([]);
+  });
+
+  it('requests only the activity and git streams on the Activity Log tab, and TTS once selected', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => [] });
+    renderPanel(fetchMock, 'normal');
+
+    await waitFor(() => expect(streamRequests(fetchMock).sort()).toEqual(['/api/activity', '/api/git-activity']));
+
+    fireEvent.click(screen.getByRole('tab', { name: 'TTS' }));
+
+    await waitFor(() => expect(streamRequests(fetchMock)).toContain('/api/activity/tts'));
+    expect(streamRequests(fetchMock)).not.toContain('/api/activity/detailed');
+  });
+});
+
+describe('ActivityPanel object details (PAN-6483)', () => {
+  const resourceDetails = { category: 'resources', targetKind: 'host-process', targetId: 'python3' };
+
+  beforeEach(() => {
+    dashboardState.recentActivity = [];
+    dashboardState.detailedActivity = [];
+    dashboardState.ttsActivity = [];
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('formats string, object and missing details', () => {
+    expect(formatActivityDetails('plain')).toBe('plain');
+    expect(formatActivityDetails(resourceDetails)).toBe(JSON.stringify(resourceDetails, null, 2));
+    expect(formatActivityDetails(null)).toBe('');
+    expect(formatActivityDetails(undefined)).toBe('');
+  });
+
+  it('renders object details as JSON and finds the entry by a value inside them', () => {
+    dashboardState.recentActivity = [
+      { id: 'res-1', timestamp: '2026-12-12T00:00:00.000Z', source: 'resources', level: 'warn', message: 'CPU spike', details: resourceDetails },
+      { id: 'other-1', timestamp: '2026-12-12T00:00:01.000Z', source: 'agent', level: 'info', message: 'Unrelated' },
+    ];
+    renderPanel();
+
+    expect(screen.getByText(/"targetId": "python3"/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Filter'));
+    fireEvent.change(screen.getByPlaceholderText('Search…'), { target: { value: 'python3' } });
+    expect(screen.getByText('CPU spike')).toBeInTheDocument();
+    expect(screen.queryByText('Unrelated')).toBeNull();
+  });
+});
+
+describe('ActivityPanel virtualized lists (PAN-6446)', () => {
+  beforeEach(() => {
+    dashboardState.recentActivity = [];
+    dashboardState.detailedActivity = [];
+    dashboardState.ttsActivity = [];
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('mounts fewer than 40 activity items for 200 entries on the Activity Log stream', () => {
+    dashboardState.recentActivity = Array.from({ length: 200 }, (_, i) => ({
+      id: `act-${i}`,
+      timestamp: new Date(Date.UTC(2026, 11, 12, 0, 0, i)).toISOString(),
+      source: 'agent',
+      level: 'info',
+      message: `Event ${i}`,
+    }) as ActivityEntry);
+    const { container } = renderPanel();
+
+    const items = container.querySelectorAll('[data-component="activity-item"]');
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.length).toBeLessThan(40);
+  });
+
+  it('mounts fewer than 40 TTS items for 200 utterances', () => {
+    dashboardState.ttsActivity = Array.from({ length: 200 }, (_, i) => ({
+      id: `tts-${i}`,
+      timestamp: new Date(Date.UTC(2026, 11, 12, 0, 0, i)).toISOString(),
+      utterance: `Utterance ${i}`,
+    }));
+    const { container } = renderPanel(undefined, 'tts');
+
+    const items = container.querySelectorAll('[data-component="tts-item"]');
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.length).toBeLessThan(40);
+  });
+
+  it('keeps the empty and loading messages', async () => {
+    const { unmount } = renderPanel(vi.fn().mockResolvedValue({ ok: true, json: async () => [] }), 'tts');
+    expect(await screen.findByText('No TTS utterances yet')).toBeInTheDocument();
+    unmount();
+
+    renderPanel(vi.fn(() => new Promise(() => {})), 'normal');
+    expect(document.querySelector('.animate-spin')).not.toBeNull();
   });
 });
 

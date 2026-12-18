@@ -1058,3 +1058,65 @@ Order lives in `.pan/drafts/pan-6387-6390-strategy.md`. Start each only after it
 - 2026-12-11 02:50 UTC: v0.95.0 release.yml run 48692253723 failed at the npm job: `@overdeck/core@0.95.0` is staged on npm and needs maintainer approval (2FA). conv-20261210-b037 owns it from here: the operator's approval, re-running the failed npm job, and contracts/desktop/okf. The Flywheel must not re-run that job or re-tag 0.95.0. Release 2 (after PAN-6404) is held until that conversation confirms 0.95.0 is fully on npm.
 - Correction (messages crossed): the final split is that the Flywheel polls `npm view @overdeck/core@0.95.0`, re-runs the failed npm job once it is visible, watches contracts/desktop for staging, and reports each result to conv-20261210-b037. That conversation handles the operator side, approvals and the hand publish of @overdeck/okf@0.95.0. Release 2 still waits until 0.95.0 is fully on npm.
 - Final word from conv-20261210-b037 (supersedes the correction above): that conversation owns the v0.95.0 npm job re-run and everything after it. The Flywheel's re-run watcher is stopped. The Flywheel owns PAN-6404 and release 2, held until it confirms 0.95.0 is fully on npm.
+- 2026-12-11 13:11 UTC: @overdeck/okf 0.96.0 is on npm (hand publish by conv-20261210-b037). HOLD every release tag until that conversation confirms the npm Trusted Publisher for @overdeck/okf (eltmon / overdeck / release.yml). The package now exists, so `--skip-unpublished` no longer skips it, and a tag cut before the Trusted Publisher is set fails at the okf publish step.
+- Learned: the ~30-minute "staged" holds on core/desktop are npm's automated review (version status "Validating"), not a maintainer approval. The npm job's 20-minute visibility wait is too short for it; conv-20261210-b037 is filing that. Until it is fixed, expect the npm job to fail once per release, and re-run it with `gh run rerun <id> --failed` once `npm view` shows the version.
+- 2026-12-11 13:40 UTC: release hold lifted; the @overdeck/okf Trusted Publisher must be validated by one CI publish before 2026-12-13 13:36 UTC. Plan: cut 0.96.1 after PAN-6425 (npm job wait vs npm's automated review) merges, and no later than 2026-12-12 17:00 UTC regardless. Overdeck schedule 14 (conv-flywheel, cron `0 17 12 12 *` UTC) fires that deadline; delete it after the tag is pushed. Expect the okf step to be held in npm review like core/desktop.
+- Substrate: `pan conv schedule add self` failed inside the Flywheel because `getConversationByTmuxSession` strips `conv-` and the Flywheel's row is named `conv-flywheel` (PAN-6426, started). Workaround until it lands: pass the conversation number (4354).
+- 2026-12-11 15:26 UTC: v0.96.1 tagged (1945d6d1759) with PAN-6425 and PAN-6426, after main CI passed on 59e6b20e6 and the reload went live on it. Release run 48813456758. Schedule 14 removed. Shepherd re-runs the npm job only after `npm view` shows the held version. conv-20261210-b037 verifies the okf OIDC publish and the Trusted Publisher turning Valid.
+- 2026-12-11 17:35 UTC: v0.96.1 attempt 1 failed at desktop: npm's review held @overdeck/desktop@0.96.1 past PAN-6425's 45-minute wait (core held ~20 min, contracts ~5). So a longer wait reduces re-runs but does not remove them. conv-20261210-b037 owns the re-run (its watcher re-runs only when the latest attempt is completed/failure); the Flywheel's shepherd is stopped to avoid two owners. Shepherd fix: a run still in progress after its 120-minute wait used to read as "failed outside the npm job"; it now says so and stops.
+
+## 2026-12-12: local lint takes 30-45 minutes per run (PAN-6447)
+- Seen on PAN-6435: three `npm run lint` runs, one per item, each 30-45 min. PAN-6434 and PAN-6436 waited 10+ min per typecheck at the same time. Agents look idle ("low activity") while they wait. That's a slow gate, not a stall, so don't send recovery verbs. Check `pstree` on the agent's `npm run lint` first.
+- Cause: `lint` chains `lint:effect-diagnostics` (a second full tsc chain) behind the 2-slot gate admission queue, and agents run it per item even though the verification gate runs it again. PAN-6447 adds a cheap per-item `lint:changed`.
+- Also: the browser engine launch gate (CPU and memory headroom) was removed on the operator's call (PAN-6435). Busy-machine checks must never block an operator-opened browser.
+
+## 2026-12-12: gate admission head blocks the queue (PAN-6448)
+- PAN-6434's `vitest run <17 files>` was keyed `vitest:.:suite` (more than 10 filters means "suite", `FILES_SHAPE_MAX_FILTERS` in `tests/vitest-cpu-admission.ts`), so it was sized at 11.7 GB. With 14.7 GB free, it could pass neither the soft reserve nor the hard-reserve head-alone path. It held the queue head for 30 min, twice, and blocked PAN-6436's Vitest run and PAN-6447's typecheck.
+- How to check: `~/.overdeck/verification-workers/admission/waiter-*.json` shows each waiter's `reason` (memory or queue) and `blocker`. Read that before calling an agent stuck.
+- Told PAN-6434 to batch Vitest at 10 files or fewer until PAN-6448 lands.
+
+## 2026-12-12: a planning agent died during a pan reload restart (PAN-6442, one instance)
+- At 16:00:33 UTC, right when `pan restart approve` restarted the dashboard for a deploy, `planning-pan-6442`'s `pan plan finalize` exited 137 and its Herdr pane disappeared (`settleDeadAgentStates: absent from the herdr inventory`). The PAN-6445 work agent survived the same restart. Hypothesis: the reload kills processes tied to the replaced deployment generation (the reload log lists "stray processes" in `.pan-reload-generation-b`), and a long `pan plan finalize` run from an agent pane is one of them. If it happens again, file the class with the reload's kill list as evidence.
+- Recovery: `pan start <id> --plan auto` again. The spec written in the workspace survives.
+
+## 2026-12-12: unclean reboot, DF stream and resuming conversations
+- A message to a stopped conversation resumes it. Resuming one DFAI conversation (20261207-9529, the stream coordinator) woke the Overseer through `pan tell`, and the pair restarted the whole DF stream stack. Before bulk-resuming conversations, leave out every conversation that coordinates others. The DF stream's off switches are `runs/live/df_off` and `runs/live/offair` in ~/Projects/dfai. Its 29 `dfai-*` user units are mostly not enabled at boot.
+- A 15 GB-per-call ffmpeg loop in a video conversation caused the 14:01 UTC global OOM. Runaway processes are surfaced, not killed: `pan tell` the owner with the fix.
+
+## 2026-12-14 — review request right after push answers "already passed" (PAN-6527)
+
+- PAN-6512 / PR #6524: CodeRabbit feedback arrived after approval; the agent pushed fixes and ran `pan review request` in the same command; the guard answered "Review already passed" and nothing retried, so the issue stalled on a stale approval.
+- Hypothesis: `readApprovalStandsAtHead` (merge-gate.ts:297) read GitHub's PR head before GitHub registered the push. Supported: the same request 11 minutes later dispatched verification normally.
+- Recovery: one `pan review request PAN-6512` once GitHub showed the new head. Filed PAN-6527 (review routes, TENET-10: needs a supervised handoff).
+- Watch for it: an issue whose journal shows `feedback.delivered` after `review.verdict APPROVED`, then no `verification.started` for the new head.
+
+## 2026-12-14 — participant-roster e2e spec times out in test-shard 4 (PAN-6532)
+
+- `tests/e2e/participant-roster.spec.ts` (from PAN-4971) starts a fresh Vite dev server per run; the first `page.goto` cold-compiles the harness. 215 s on its PR, then over the 300 s timeout on main 2f5e03feb and on PR #6533.
+- Recurrence (main + a second PR) made it a class: filed PAN-6532 with evidence and launched it with `pan start`, although it is off-book, because it blocks book merges.
+- Until it lands: when it is a shard's only failure, re-run the failed jobs (after the run completes) instead of sending the agent to "fix" a test it did not break.
+
+## 2026-12-14 — gate admission starved by one outlier footprint (PAN-6541)
+
+- Three book agents (PAN-6149, PAN-6516, PAN-6515) sat in the test admission queue for up to 29 min with the CPU idle. `~/.overdeck/verification-workers/admission/starvation.json` showed the head blocked on memory.
+- Cause: the shared key `vitest:.:files` had a 5.4 GiB peak from an e2e harness run, and the estimate is the max of the last 5 peaks. With 12.3 GB available (109 live Codex app-servers held about 14 GB) no 5.8 GB waiter fit above the 8 GiB hard reserve.
+- Recovery (once): backed up the footprint file to the scratchpad and removed the >3 GB peaks. The waiters re-estimated at 1.07 GiB and the head was admitted within a minute. Filed PAN-6541 and started it.
+- Watch for: agents idle with "queued behind the shared test admission queue", CPU pressure low, `starvation.json` present. Read the footprint file for the waiter's key before anything else.
+
+## 2026-12-14 — never pull --no-rebase onto main before pushing bookkeeping
+
+A bookkeeping commit made while local main was behind, then `git pull --no-rebase`, created merge commit bab7f78 on main. That pushed the real merges off the first-parent chain, and close-out main-verify (rev-list --first-parent) then saw no green later run for PAN-6564/6521/6566. Fix filed as PAN-6591. Practice: `git pull --ff-only` BEFORE committing bookkeeping on main, so main stays linear.
+
+## 2026-12-15 — launch-remote.test.ts first failure (watch for recurrence)
+
+main cf87d7415 (run 49475565769, test-shard 4/4): `src/lib/lanes/__tests__/launch-remote.test.ts` "a local launch refuses with 500 when every name candidate is taken" failed, retry included. The throw came from the FIRST (remote, key r1) launchLane at line 290, not the expected second one. The test pins Math.random to 0.25, so a name already reserved by an earlier test or attempt makes the first launch fail too (and the retry cannot pass). It passes in isolation locally. If it recurs, file it: the test must reset the remote-lane reservation store between tests.
+
+## 2026-12-15 — a red main makes agents patch the shared failing test in their own branches
+
+main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, PAN-6527 and PAN-6612 each edited tests/pan-6600-left-column-dividers.spec.ts on their branches to get their PR CI green, so all four conflicted with main once PAN-6621 fixed it there. Lessons: (1) a flaky new spec on main is P0, fix or exclude it within minutes, not hours; (2) the release flow needs main quiet: auto-merge merged #6609 mid-release and cancelled the CI run the tag waited on (cancel-loop workaround used); (3) when Claude hit its weekly limit, the openai preset moved planning to GPT and the GPT critic then refused same-family plans (CRITIC_LABELS) until Claude returned.
+
+## 2026-12-16 — PAN-6640 (stale AskUserQuestion re-shown)
+
+- **Substrate fix:** Claude Code writes `api-request-blob` transcript lines that copy past model requests and have no timestamp. `scanPendingInputs` (src/lib/agent-enrichment.ts) read `tool_use` from every record, so an answered AskUserQuestion copied into a blob came back as a new pending question with `askedAt=now`. It surfaced when a usage-limited conversation resumed. Fixed by reading `tool_use` only from `assistant` records and `tool_result` only from `user` records (merged 55bcc3403, deployed, closed).
+- **Learning:** any transcript scanner that walks `message.content` must filter by record type. Blob lines carry old content without its answers.
+- **Learning:** the PAN-6612 activity-panel spec asserted the name URL `/conv/<name>`, but PAN-6610 made `/conv/<numeric id>` canonical about 1 s after a pane opens. The spec passed on main only by winning that race and failed 2 of 2 times on the PAN-6640 branch. Before calling a deterministic branch failure a flake, check the design PRD of the feature the spec covers; here it showed the assertion itself was wrong.

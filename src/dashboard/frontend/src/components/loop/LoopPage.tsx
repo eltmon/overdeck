@@ -22,6 +22,7 @@ import { useHomeDerivations } from '../../lib/simple/useHomeDerivations';
 import { useDecisions } from '../../lib/useDecisions';
 import { useSharedTick } from '../../lib/useSharedTick';
 import { cn } from '../../lib/utils';
+import { matchesWorkQuery } from '../../lib/work/workRoute';
 import { navigateToIssue } from '../AgentPillPopoverRow';
 import { LoopIssuesColumn } from './LoopIssuesColumn';
 import { LoopPrsColumn } from './LoopPrsColumn';
@@ -46,10 +47,16 @@ function narrowSnapshot(): boolean {
   return typeof window.matchMedia === 'function' ? window.matchMedia(NARROW_QUERY).matches : false;
 }
 
-function filterGroups<G extends string, R extends { projectKey?: string }>(groups: Record<G, R[]>, project: string | null): Record<G, R[]> {
-  if (!project) return groups;
+type FilterableRow = { projectKey?: string; derivation: { issue: { identifier: string; title?: string | null } } };
+
+/** PAN-6510: the shared Work filters — one registered project key and the search text. */
+function filterGroups<G extends string, R extends FilterableRow>(groups: Record<G, R[]>, project: string | null, query: string): Record<G, R[]> {
+  if (!project && !query.trim()) return groups;
   const out = {} as Record<G, R[]>;
-  for (const key of Object.keys(groups) as G[]) out[key] = groups[key].filter((row) => row.projectKey === project);
+  for (const key of Object.keys(groups) as G[]) {
+    out[key] = groups[key].filter((row) => (!project || row.projectKey === project)
+      && matchesWorkQuery([row.derivation.issue.identifier, row.derivation.issue.title], query));
+  }
   return out;
 }
 
@@ -73,7 +80,13 @@ function KeyHint({ keys, label }: { keys: string[]; label: string }) {
   );
 }
 
-export function LoopPage({ keyboardShortcutsDisabled = false }: { keyboardShortcutsDisabled?: boolean }) {
+export function LoopPage({ keyboardShortcutsDisabled = false, project = null, query = '' }: {
+  keyboardShortcutsDisabled?: boolean;
+  /** PAN-6510: the shared Work project key; null shows every project. */
+  project?: string | null;
+  /** PAN-6510: the shared Work search text. */
+  query?: string;
+}) {
   const { derivations, needsItems } = useHomeDerivations();
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId);
   const drawerIssueId = useDashboardStore((s) => s.drawer.issueId);
@@ -83,7 +96,6 @@ export function LoopPage({ keyboardShortcutsDisabled = false }: { keyboardShortc
   const loopStart = useLoopStart();
   const narrow = useSyncExternalStore(subscribeNarrow, narrowSnapshot, () => false);
 
-  const [project, setProject] = useState<string | null>(null);
   // FR-19: Queue first when something is waiting, else Issues; chosen once.
   const [focusedCol, setFocusedCol] = useState<ColumnIndex>(() => (needsItems.length > 0 ? 1 : 0));
   const [selected, setSelected] = useState<[string | null, string | null, string | null]>([null, null, null]);
@@ -96,15 +108,10 @@ export function LoopPage({ keyboardShortcutsDisabled = false }: { keyboardShortc
   const projectOf = (issueId: string) => resolver.issue(issueId);
   const allIssueGroups = groupLoopIssues({ derivations, needsItems, projectOf });
   const allPrGroups = groupLoopPrs({ derivations, derivedByIssueId: derivedByIssueId ?? {}, projectOf, now: now.getTime() });
-  const issueGroups = filterGroups(allIssueGroups, project);
-  const prGroups = filterGroups(allPrGroups, project);
-  const queueItems = sortQueueItems(project ? needsItems.filter((item) => item.projectKey === project) : needsItems);
-
-  const projects = Array.from(new Set([
-    ...ISSUE_GROUPS.flatMap((g) => allIssueGroups[g].map((r) => r.projectKey)),
-    ...needsItems.map((item) => item.projectKey),
-    ...PR_STAGES.flatMap((s) => allPrGroups[s].map((r) => r.projectKey)),
-  ].filter((key): key is string => !!key))).sort();
+  const issueGroups = filterGroups(allIssueGroups, project, query);
+  const prGroups = filterGroups(allPrGroups, project, query);
+  const queueItems = sortQueueItems(needsItems.filter((item) => (!project || item.projectKey === project)
+    && matchesWorkQuery([item.title, item.issueId], query)));
 
   const issueRows: LoopIssueRow[] = ISSUE_GROUPS.flatMap((g) => issueGroups[g]);
   const prRows: LoopPrRow[] = PR_STAGES.flatMap((s) => prGroups[s]);
@@ -278,18 +285,6 @@ export function LoopPage({ keyboardShortcutsDisabled = false }: { keyboardShortc
           <p className="mt-0.5 text-[12.5px] text-muted-foreground">
             Issues go in. Agents ask you things. Pull requests come out. Every connected project, on one screen.
           </p>
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          <select
-            aria-label="Project"
-            data-testid="loop-project-chip"
-            value={project ?? ''}
-            onChange={(e) => setProject(e.target.value || null)}
-            className="h-[30px] rounded-lg border border-border bg-card px-2.5 text-[12.5px] text-foreground"
-          >
-            <option value="">All projects</option>
-            {projects.map((key) => <option key={key} value={key}>{key}</option>)}
-          </select>
         </div>
       </div>
 

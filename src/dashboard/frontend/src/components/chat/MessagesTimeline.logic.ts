@@ -141,6 +141,72 @@ export function computeMessageDurationStart(
   return result;
 }
 
+// ─── Row identity (PAN-6445) ──────────────────────────────────────────────────
+// A streaming delta keeps the previous ChatMessage / WorkLogEntry / CompactBoundary
+// objects of every unchanged entry, so rows cached on those objects keep their
+// identity and memoized row renderers bail out. A cached row is reused only when
+// every field still matches.
+
+type MessageRow = Extract<MessagesTimelineRow, { kind: 'message' }>;
+type WorkRow = Extract<MessagesTimelineRow, { kind: 'work' }>;
+type CompactBoundaryRow = Extract<MessagesTimelineRow, { kind: 'compact-boundary' }>;
+
+const messageRowCache = new WeakMap<ChatMessage, MessageRow>();
+const workRowCache = new WeakMap<WorkLogEntry, WorkRow>();
+const compactBoundaryRowCache = new WeakMap<CompactBoundary, CompactBoundaryRow>();
+
+function stableMessageRow(id: string, createdAt: string, message: ChatMessage, durationStart: string): MessageRow {
+  const cached = messageRowCache.get(message);
+  if (cached && cached.id === id && cached.createdAt === createdAt && cached.durationStart === durationStart) return cached;
+  const row: MessageRow = { kind: 'message', id, createdAt, message, durationStart };
+  messageRowCache.set(message, row);
+  return row;
+}
+
+function sameEntries(a: readonly WorkLogEntry[], b: readonly WorkLogEntry[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let idx = 0; idx < a.length; idx += 1) if (a[idx] !== b[idx]) return false;
+  return true;
+}
+
+function stableWorkRow(id: string, createdAt: string, groupedEntries: WorkLogEntry[]): WorkRow {
+  const first = groupedEntries[0]!;
+  const cached = workRowCache.get(first);
+  if (cached && cached.id === id && cached.createdAt === createdAt && sameEntries(cached.groupedEntries, groupedEntries)) return cached;
+  const row: WorkRow = { kind: 'work', id, createdAt, groupedEntries };
+  workRowCache.set(first, row);
+  return row;
+}
+
+function stableCompactBoundaryRow(boundary: CompactBoundary): CompactBoundaryRow {
+  const cached = compactBoundaryRowCache.get(boundary);
+  if (cached) return cached;
+  const row: CompactBoundaryRow = { kind: 'compact-boundary', id: `compact-${boundary.id}`, createdAt: boundary.timestamp, boundary };
+  compactBoundaryRowCache.set(boundary, row);
+  return row;
+}
+
+/**
+ * The trailing in-progress assistant row while streaming, or null (PAN-6445).
+ * The Claude parser leaves completedAt unset on every assistant message that
+ * stopped for a tool call, so only the newest assistant row after the last
+ * user message can still be streaming. A scheduled or held user row has not
+ * reached the agent yet, so it does not end the current turn.
+ */
+export function findStreamingAssistantRowId(rows: ReadonlyArray<MessagesTimelineRow>, streaming: boolean): string | null {
+  if (!streaming) return null;
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const row = rows[i]!;
+    if (row.kind !== 'message' || row.message.role === 'system') continue;
+    if (row.message.role === 'user') {
+      if (row.message.deliveryState === 'scheduled' || row.message.deliveryState === 'held') continue;
+      return null;
+    }
+    return row.message.completedAt ? null : row.id;
+  }
+  return null;
+}
+
 // ─── deriveMessagesTimelineRows ───────────────────────────────────────────────
 
 /**
@@ -169,13 +235,7 @@ export function deriveMessagesTimelineRows(
   // strictly-greater semantics).
   const flushBoundariesBefore = (createdAt: string): void => {
     while (boundaryIdx < boundaries.length && boundaries[boundaryIdx]!.timestamp < createdAt) {
-      const boundary = boundaries[boundaryIdx]!;
-      rows.push({
-        kind: 'compact-boundary',
-        id: `compact-${boundary.id}`,
-        createdAt: boundary.timestamp,
-        boundary,
-      });
+      rows.push(stableCompactBoundaryRow(boundaries[boundaryIdx]!));
       boundaryIdx++;
     }
   };
@@ -202,21 +262,10 @@ export function deriveMessagesTimelineRows(
         groupedEntries.push((timelineEntries[cursor]! as { kind: 'work'; entry: WorkLogEntry }).entry);
         cursor++;
       }
-      rows.push({
-        kind: 'work',
-        id: entry.id,
-        createdAt: entry.createdAt,
-        groupedEntries,
-      });
+      rows.push(stableWorkRow(entry.id, entry.createdAt, groupedEntries));
       i = cursor;
     } else {
-      rows.push({
-        kind: 'message',
-        id: entry.id,
-        createdAt: entry.createdAt,
-        message: entry.message,
-        durationStart: durationStartByMessageId.get(entry.message.id) ?? entry.message.createdAt,
-      });
+      rows.push(stableMessageRow(entry.id, entry.createdAt, entry.message, durationStartByMessageId.get(entry.message.id) ?? entry.message.createdAt));
       i++;
     }
   }
@@ -224,13 +273,7 @@ export function deriveMessagesTimelineRows(
   // Boundaries newer than every entry (e.g. compaction just finished) land at
   // the end, but still before the working indicator.
   while (boundaryIdx < boundaries.length) {
-    const boundary = boundaries[boundaryIdx]!;
-    rows.push({
-      kind: 'compact-boundary',
-      id: `compact-${boundary.id}`,
-      createdAt: boundary.timestamp,
-      boundary,
-    });
+    rows.push(stableCompactBoundaryRow(boundaries[boundaryIdx]!));
     boundaryIdx++;
   }
 

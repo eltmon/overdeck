@@ -1,0 +1,69 @@
+{
+  "version": "1",
+  "issueId": "PAN-6600",
+  "created": "2026-12-15T14:19:48.500Z",
+  "updated": "2026-12-15T15:08:10.702Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "top-divider": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6600",
+      "claimedAt": "2026-12-15T14:19:48.500Z",
+      "doneAt": "2026-12-15T14:41:34.386Z"
+    },
+    "top-divider.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:41:34.386Z"
+    },
+    "top-divider.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:41:34.386Z"
+    },
+    "top-divider.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:41:34.386Z"
+    },
+    "top-divider.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:41:34.386Z"
+    },
+    "top-divider.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T14:41:34.386Z"
+    },
+    "split-divider": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6600",
+      "claimedAt": "2026-12-15T14:54:39.684Z",
+      "doneAt": "2026-12-15T15:08:10.701Z"
+    },
+    "split-divider.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:08:10.701Z"
+    },
+    "split-divider.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:08:10.701Z"
+    },
+    "split-divider.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:08:10.701Z"
+    },
+    "split-divider.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:08:10.701Z"
+    },
+    "split-divider.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:08:10.701Z"
+    },
+    "split-divider.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-15T15:08:10.701Z"
+    }
+  }
+}

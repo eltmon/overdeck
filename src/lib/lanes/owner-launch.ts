@@ -8,10 +8,11 @@
  * write-once brief, a lane row with lane facts and no parent (D-4638-3), the
  * starting machine's provenance stamp and the runtime with the lane contract.
  *
- * The owner keeps three checks of its own: the CPU check (D-4638-10), the
- * harness check (D-4638-11) and the commit a critic judges, which must have
- * reached the owner through `origin` (FR-9). It never vacates an existing
- * conversation name (D-4638-2). All git and fs work is async (NFR-2).
+ * The owner keeps two checks of its own: the harness check (D-4638-11) and
+ * the commit a critic judges, which must have reached the owner through
+ * `origin` (FR-9). It never vacates an existing conversation name (D-4638-2).
+ * All git and fs work is async (NFR-2). A saturated CPU here adds a warning
+ * to the result and never refuses (PAN-6599).
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -20,7 +21,6 @@ import { join, resolve } from 'node:path';
 
 import { getEventStore } from '../../dashboard/server/event-store.js';
 import { workerDir } from '../agents/worker/ids.js';
-import { assessCpuPressure } from '../cloister/cpu-pressure.js';
 import { MODEL_ID_PATTERN } from '../model-validation.js';
 import { conversationHarnessAlive } from '../overdeck/conversation-liveness.js';
 import { markConversationStartedBy } from '../overdeck/conversation-provenance.js';
@@ -36,6 +36,7 @@ import {
 import type { RuntimeName } from '../runtimes/types.js';
 import { resolveLaneConfig } from './config.js';
 import { laneContract } from './contract.js';
+import { laneCpuWarnings } from './cpu-warning.js';
 import { admitLaneDisk, holdLaneDisk, type LaneDiskDeps } from './disk.js';
 import {
   gitFailure,
@@ -73,7 +74,7 @@ export interface OwnerLaneGit extends LaneGit {
 /** Test seams; production callers use the defaults. */
 export type OwnerLaneDeps = Pick<
   LaneLaunchDeps,
-  'resolveConfig' | 'resolveHarness' | 'isAlive' | 'start' | 'emitCreated' | 'now' | 'homeDir' | 'tmpRoot' | 'cpuPressure'
+  'resolveConfig' | 'resolveHarness' | 'isAlive' | 'start' | 'emitCreated' | 'now' | 'homeDir' | 'tmpRoot'
 > & { git?: OwnerLaneGit; disk?: LaneDiskDeps };
 
 function validateSpec(spec: OwnerLaneSpec): void {
@@ -116,17 +117,6 @@ export async function launchOwnedLane(spec: OwnerLaneSpec, context: OwnerLaneCon
   validateSpec(spec);
   const { name, run, key, role, iteration } = spec;
 
-  // D-4638-10: the CPU check runs where the lane runs.
-  if (!spec.force) {
-    const cpu = await (deps.cpuPressure ?? assessCpuPressure)();
-    if (cpu.saturated) {
-      throw new LaneLaunchError(
-        429,
-        `cpu-saturated: ${cpu.signal} ${cpu.reading} is at or above ${cpu.threshold}; the host is CPU-saturated. Pass --force to launch anyway.`,
-      );
-    }
-  }
-
   // D-4638-11: home resolved the harness; the owner checks it is allowed here.
   let harness: RuntimeName;
   try {
@@ -146,7 +136,7 @@ export async function launchOwnedLane(spec: OwnerLaneSpec, context: OwnerLaneCon
   const disk = await admitLaneDisk({ config, lanesRoot, role, reuse: spec.reuseCwd !== null, label: `lane:${run}/${key}/${role}` }, deps.disk);
 
   return withProjectLock(config.projectKey, async () => {
-    const warnings: string[] = [];
+    const warnings: string[] = await laneCpuWarnings();
     const occupies = async (row: LegacyConversation): Promise<boolean> => {
       if (await isAlive(row.tmuxSession)) return true;
       return row.status === 'active' && row.archivedAt === null && row.spawnError === null

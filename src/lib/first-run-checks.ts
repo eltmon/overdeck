@@ -106,7 +106,7 @@ export function checkHostBackend(options?: CheckOptions & { tmuxFound?: boolean 
   return memoized('backend', options?.force, () => probeHostBackend(options));
 }
 
-/** Tests only: drop every memoized check result. */
+/** Drop every memoized check result: after a setup install ended (PAN-6557), and between tests. */
 export function resetFirstRunCheckMemo(): void {
   memo.clear();
 }

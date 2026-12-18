@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DerivedIssueState } from '@overdeck/contracts';
 
 const mocks = vi.hoisted(() => ({
-  listAgentStates: vi.fn(),
+  listAgentStatesAsync: vi.fn(),
   getBackendPanes: vi.fn(),
   loadIssueStatesForIssues: vi.fn(),
 }));
@@ -22,7 +22,7 @@ vi.mock('../../../../lib/agents.js', async (importOriginal) => {
   const { Effect: E } = await import('effect');
   return {
     ...actual,
-    listAgentStates: mocks.listAgentStates,
+    listAgentStatesAsync: mocks.listAgentStatesAsync,
     getAgentRuntimeState: () => E.succeed(null),
   };
 });
@@ -86,7 +86,7 @@ describe('GET /api/agents stopped-agent derivation (PAN-3925)', () => {
     agentsCache.data = null;
     agentsCache.timestamp = 0;
     mocks.getBackendPanes.mockResolvedValue([]);
-    mocks.listAgentStates.mockReturnValue([
+    mocks.listAgentStatesAsync.mockResolvedValue([
       stoppedAgent('agent-pan-1', 'PAN-1'),
       stoppedAgent('strike-pan-1', 'PAN-1'),
       stoppedAgent('agent-pan-2', 'PAN-2'),
@@ -116,7 +116,7 @@ describe('GET /api/agents stopped-agent derivation (PAN-3925)', () => {
 
   it('still answers when the batch fails, keeping only agents stopped within the hour', async () => {
     const recent = new Date(Date.now() - 5 * 60 * 1000).toISOString();
-    mocks.listAgentStates.mockReturnValue([
+    mocks.listAgentStatesAsync.mockResolvedValue([
       stoppedAgent('agent-pan-1', 'PAN-1'),
       { ...stoppedAgent('agent-pan-2', 'PAN-2'), lastActivity: recent },
     ]);

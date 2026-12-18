@@ -355,6 +355,33 @@ describe('MobileApp watermark and logo sting (PAN-5208)', () => {
     const { container } = render(<MobileApp headerSlot={<button type="button">desk ▾</button>} />);
     expect(container.querySelector('[data-component="logo-sting"]')).toBeNull();
   });
+
+  it('renders connectionNotice in flow, before main, on a full-screen conversation route (PAN-6644)', () => {
+    window.history.replaceState(null, '', '/m?conversation=c1');
+    render(<MobileApp connectionNotice={<p data-testid="notice">x</p>} />);
+    const notice = screen.getByTestId('notice');
+    const main = document.querySelector('main');
+    expect(main).not.toBeNull();
+    expect(notice.compareDocumentPosition(main!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('pads the full-screen notice for the top safe area, since no header renders above it there (PAN-6644 review)', () => {
+    window.history.replaceState(null, '', '/m?conversation=c1');
+    render(<MobileApp connectionNotice={<p data-testid="notice">x</p>} />);
+    expect(screen.getByTestId('notice').parentElement).toHaveClass('pt-[env(safe-area-inset-top)]');
+  });
+
+  it('does not pad the notice on a non-full-screen route, since the header above it already pads the safe area', () => {
+    window.history.replaceState(null, '', '/m');
+    render(<MobileApp connectionNotice={<p data-testid="notice">x</p>} />);
+    expect(screen.getByTestId('notice').parentElement).not.toHaveClass('pt-[env(safe-area-inset-top)]');
+  });
+
+  it('renders nothing extra without a connectionNotice prop', () => {
+    window.history.replaceState(null, '', '/m?conversation=c1');
+    const { container } = render(<MobileApp />);
+    expect(container.querySelector('[data-testid="notice"]')).toBeNull();
+  });
 });
 
 const CODE = `odp_${'ab12'.repeat(16)}`;

@@ -17,6 +17,7 @@ import { DISK_ALERT_QUERY_KEY } from '../diskAlert';
 import { HARNESS_AUTO_UPDATE_QUERY_KEY } from '../harnessAutoUpdate';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY } from '../backendRestartRecovery';
 import { formatResetTime, heldSubjectKinds, USAGE_LIMIT_HOLD_QUERY_KEY } from '../usageLimitHold';
+import { BUDGET_HOLDS_QUERY_KEY, type BudgetHoldRow } from '../budgetHolds';
 import {
   type AgentRequestRow,
   backendRestartDecisions,
@@ -44,6 +45,8 @@ interface RenderDecisionsOptions {
   connectorNotices?: ConnectorNoticeRow[];
   /** PAN-5686: the cached `/api/connectors/access-requests` rows. */
   connectorAccessRequests?: ConnectorAccessRequestRow[];
+  /** PAN-6517: the cached `/api/budgets/holds` rows. */
+  budgetHolds?: BudgetHoldRow[];
   /** PAN-4946 review: the raw `['anywhere-status']` body, overriding `viewerKind` — for a malformed/partial status. */
   anywhereStatus?: unknown;
   /** PAN-5093: the cached `/api/disk-alert` snapshot. */
@@ -75,6 +78,7 @@ function renderDecisions(
   queryClient.setQueryData(HARNESS_AUTO_UPDATE_QUERY_KEY, options.harnessAutoUpdate ?? null); // PAN-5108
   queryClient.setQueryData(BACKEND_RESTART_RECOVERY_QUERY_KEY, options.backendRestart ?? null); // PAN-5091
   queryClient.setQueryData(USAGE_LIMIT_HOLD_QUERY_KEY, options.usageLimitHold ?? null); // PAN-5856
+  queryClient.setQueryData(BUDGET_HOLDS_QUERY_KEY, options.budgetHolds ?? []); // PAN-6517
 
   return renderHook(() => useDecisions(), {
     wrapper: ({ children }: { children: ReactNode }) =>
@@ -297,6 +301,21 @@ describe('useDecisions MCP sign-ins (PAN-4946)', () => {
       mcpSignIn: approvalRow,
     });
     expect(result.current[0]?.mcpSignIn?.clientIp).toBe('127.0.0.1');
+  });
+
+  it('maps an open budget hold to a blocking budgetHold decision for a root viewer only (PAN-6517)', () => {
+    setDashboardState({}, []);
+    const hold: BudgetHoldRow = {
+      id: 'h1', issueId: 'DEMO-1', projectKey: 'demo', scope: 'book', scopeKey: 'book:demo:b1', reason: 'spend-exhausted',
+      detail: { metric: 'usd', settled: 8, inFlight: 2, limit: 10 }, createdAt: '2026-12-14T12:00:00.000Z',
+    };
+    const root = renderDecisions([], [], { viewerKind: 'root-session', budgetHolds: [hold] });
+    expect(root.result.current).toEqual([expect.objectContaining({
+      id: 'budget-hold:h1', issueId: 'DEMO-1', kinds: ['budgetHold'], blocking: true, budgetHold: hold,
+    })]);
+    expect(describePendingInput(['budgetHold'])).toBe('Budget paused');
+    const device = renderDecisions([], [], { viewerKind: 'device', budgetHolds: [hold] });
+    expect(device.result.current).toEqual([]);
   });
 
   it('emits no mcpSignIn decision and makes no request to the approvals route for a device viewer', () => {

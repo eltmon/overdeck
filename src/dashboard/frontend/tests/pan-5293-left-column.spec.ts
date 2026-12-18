@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-5293 AC-F checklist: every row of the parent no-loss table that child F
  * owns has a reachable home in the left column, and each home works.
@@ -106,11 +107,17 @@ test.describe('PAN-5293 left column checklist', () => {
       await expect(page).toHaveURL(/\/orders/);
     });
 
-    await test.step('More groups → More ▾ opens Pipeline', async () => {
+    await test.step('More groups → More ▾ opens Backlog', async () => {
       await page.getByTestId('left-nav-more').click();
       await expect(page.getByTestId('left-nav-group-System')).toBeVisible();
-      await page.getByTestId('sidebar-pipeline').click();
-      await expect(page).toHaveURL(/\/pipeline/);
+      await page.getByTestId('sidebar-backlog').click();
+      await expect(page).toHaveURL(/\/backlog/);
+    });
+
+    // PAN-6510: Board, List, Loop and Analytics are one Work entry.
+    await test.step('Work → opens Board', async () => {
+      await page.getByTestId('sidebar-work').click();
+      await expect(page).toHaveURL(/\/work\/board/);
     });
 
     await test.step('Conversation list → a row opens its conversation in the deck', async () => {
@@ -156,11 +163,11 @@ test.describe('PAN-5293 left column checklist', () => {
       await page.getByTestId('sidebar-activity').click();
       await expect(page).toHaveURL(/\/activity/);
       await expect(page.getByTestId('activity-feed-tab')).toBeVisible();
-      await expect(page.getByRole('tablist', { name: 'Awareness scope' })).toBeVisible();
+      await expect(page.getByTestId('activity-feed-tab').getByRole('tablist', { name: 'Awareness scope' })).toBeVisible();
     });
 
-    await test.step('Off-deck History toggle → gone from the top bar', async () => {
-      await expect(page.getByRole('button', { name: /activity feed/i })).toHaveCount(0);
+    await test.step('History toggle → present in the top bar', async () => {
+      await expect(page.getByRole('button', { name: 'Toggle activity feed' })).toBeVisible();
     });
 
     await test.step('Footer version → the updater', async () => {

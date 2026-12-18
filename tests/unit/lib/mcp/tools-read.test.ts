@@ -139,6 +139,38 @@ describe('MCP read tools (PAN-4649 W-5)', () => {
     expect(resultJson(await callTool(client, 'read_conversation', { conversation: 'my conv', before: 'cur-1', limit: 10 }))).toEqual({ messages: [{ id: 1 }] });
   });
 
+  it('PAN-6469: read_conversation sends limit without before for a small first page', async () => {
+    const api = fakeApi({ 'GET /api/conversations/4792/messages?limit=5': { status: 200, json: { messages: [{ id: 1 }] } } });
+    const client = await connectClient(api, SCOPES);
+    expect(resultJson(await callTool(client, 'read_conversation', { conversation: '4792', limit: 5 }))).toEqual({ messages: [{ id: 1 }] });
+  });
+
+  it('PAN-6469: a 404 names the accepted conversation forms', async () => {
+    const api = fakeApi({ 'GET /api/conversations/nope/messages': { status: 404, json: { error: 'Conversation not found', lookedUp: 'nope' } } });
+    const client = await connectClient(api, SCOPES);
+    const result = await callTool(client, 'read_conversation', { conversation: 'nope' });
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toContain('numeric id');
+    expect(resultText(result)).toContain('/conv/<id>');
+    expect(resultText(result)).toContain('@<machine>/<name>');
+  });
+
+  it('PAN-6469: limit above 200 is rejected before any request', async () => {
+    const api = fakeApi({});
+    const client = await connectClient(api, SCOPES);
+    const result = await callTool(client, 'read_conversation', { conversation: 'x', limit: 201 });
+    expect(result.isError).toBe(true);
+    expect(api.calls).toEqual([]);
+  });
+
+  it("PAN-6469: read_conversation's schema caps limit at 200 and names the /conv/<id> form", () => {
+    const tool = READ_TOOLS.find((t) => t.name === 'read_conversation')!;
+    const schema = tool.inputSchema as { properties: { limit: { maximum: number }; conversation: { description: string } } };
+    expect(schema.properties.limit.maximum).toBe(200);
+    expect(schema.properties.conversation.description).toContain('/conv/<id>');
+    expect(tool.description).toContain('first read');
+  });
+
   it('an unknown tool name is a tool error', async () => {
     const client = await connectClient(fakeApi({}), SCOPES);
     const result = await callTool(client, 'pair_device');

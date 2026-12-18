@@ -101,7 +101,7 @@ describe('downloads against real Chromium (PAN-6039, WI-14)', () => {
         return yield* ServerBrowser;
       }).pipe(Effect.provide(Layer.effect(ServerBrowser, make(deps())).pipe(Layer.provide(tabManagerLayer)))),
     );
-    const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6039' }, url: `${base}/`, force: true }));
+    const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6039' }, url: `${base}/` }));
     const status = async () => (await Effect.runPromise(host.getTab(tab.tabId))).navStatus;
     await vi.waitFor(async () => expect(await status()).toMatchObject({ _tag: 'Success', title: 'Files' }), { timeout: 20_000, interval: 100 });
     const scope = await Effect.runPromise(Scope.make());

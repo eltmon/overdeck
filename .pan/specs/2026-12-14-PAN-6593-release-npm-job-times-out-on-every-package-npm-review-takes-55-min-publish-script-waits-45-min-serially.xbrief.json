@@ -1,0 +1,653 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T21:22:54Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6593: Release npm job times out on every package: npm review takes ~55 min, publish script waits 45 min serially",
+    "updated": "2026-12-14T21:33:38.697Z"
+  },
+  "plan": {
+    "id": "pan-6593",
+    "title": "Release npm job times out on every package: npm review takes ~55 min, publish script waits 45 min serially",
+    "status": "running",
+    "uid": "ef500e4f-1ae3-4ebc-acb4-032defb094f4",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-14T21:22:54Z",
+    "updated": "2026-12-14T21:33:38.697Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6593",
+        "label": "PAN-6593",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "release",
+      "npm",
+      "ci",
+      "scripts"
+    ],
+    "narratives": {
+      "Problem": "npm's automated review of a new @overdeck/* version took about 56 minutes for @overdeck/core@0.96.4 (run 49359371252), but scripts/npm-publish-retry-safe.sh waits 45 minutes (90 checks x 30 s) and the release npm job publishes and waits for core, contracts, desktop and okf one after another, so reviews add up and every release needs a re-run per package before the GitHub Release job runs.",
+      "Proposal": "Split the script into --mode publish (publish without polling; record unpublished|listed|staged|published per package in --state-dir) and --mode wait (poll every listed package in one shared loop of rounds, honouring the records). Omitting --mode keeps today's single-package publish-then-wait. Raise the default window to 150 rounds of 30 s (75 minutes). In release.yml all four publish steps use --mode publish, one final step waits for all four, and the npm job gets timeout-minutes: 120. Update docs/RELEASING.md and the pan-release skill. Full detail in .pan/drafts/PAN-6593.md.",
+      "NonGoals": "- No automatic re-publish or re-run of a held version.\n- No change to the build-before-any-publish order (PAN-5176, PAN-5424), Trusted Publishing setup, or the release job.\n- No per-package parallel GitHub Actions jobs.\n- No change to the exit-3 recovery text, the hold body, E409 detection or the --skip-unpublished E404 rule.\n- No changelog.d entry and no Mintlify docs change.\n- No associative arrays or other bash features beyond indexed arrays.\n- No test that sleeps in real time or reads the script's source text."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Hand publish-step facts to the wait step through --state-dir record files (unpublished | listed <url> | staged | published).",
+        "rationale": "Wait mode must skip a package --skip-unpublished skipped (else okf polls 75 minutes and fails every release) and must keep the E409 timeout wording the issue says stays unchanged; re-checking E404 in wait mode cannot recover E409 and adds a failure point."
+      },
+      {
+        "summary": "Keep the no-mode invocation as today's single-package publish-then-wait.",
+        "rationale": "All 548 lines of existing tests exercise it and it is the safest manual entry point; only release.yml switches to the new modes."
+      },
+      {
+        "summary": "Wait mode uses one shared loop of rounds and reports every timed-out package before exiting 3.",
+        "rationale": "Separate per-package loops would have a 300-minute worst case; one loop keeps the wall time at about the 75-minute window and gives the operator every failing package in one run."
+      },
+      {
+        "summary": "Window 150 x 30 s = 75 minutes; npm job timeout-minutes 120.",
+        "rationale": "Issue specifies 150 checks; 120 minutes covers ~8 minutes of builds, ~10 minutes of publishing and the window with ~27 minutes margin, so the script's recovery message fires before a job cancel."
+      },
+      {
+        "summary": "--state-dir is a script argument fed $RUNNER_TEMP/npm-publish-state in each run line, not a job-level env var.",
+        "rationale": "GitHub does not offer the runner context in jobs.<id>.env; $RUNNER_TEMP is already used in the Publish CLI step's run."
+      },
+      {
+        "summary": "Accept that contracts, desktop and okf are published before core is visible.",
+        "rationale": "The old ordering was a side effect of the serial wait; build-before-publish guarantees stay, and a held core still fails the job and blocks the GitHub Release."
+      },
+      {
+        "summary": "No changelog.d entry.",
+        "rationale": "Release infrastructure only; Overdeck users never see the npm job."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-14-PAN-6593-release-npm-job-times-out-on-every-package-npm-review-takes-55-min-publish-script-waits-45-min-serially.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "window-150",
+        "title": "Raise the npm visibility window default to 150 rounds",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T21:22:54Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "infra",
+          "issueLabel": "pan-6593",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/npm-publish-retry-safe.sh",
+            "tests/unit/scripts/npm-publish-retry-safe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash -n scripts/npm-publish-retry-safe.sh",
+            "grep -c 'NPM_VISIBILITY_POLL_ATTEMPTS:-150' scripts/npm-publish-retry-safe.sh",
+            "grep -c '55 minutes observed (v0.96.4)' scripts/npm-publish-retry-safe.sh",
+            "npx vitest run tests/unit/scripts/npm-publish-retry-safe.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "bash -n exits 0",
+            "both greps print 1",
+            "npm-publish-retry-safe.test.ts passes including 'defaults to 150 checks when NPM_VISIBILITY_POLL_ATTEMPTS is unset'",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement WI-1 of .pan/drafts/PAN-6593.md. In scripts/npm-publish-retry-safe.sh change line 88 to attempts=\"${NPM_VISIBILITY_POLL_ATTEMPTS:-150}\" (interval default stays 30). In the header comment replace '30 minutes observed' with '55 minutes observed (v0.96.4)' and rewrap so no comment line passes 80 characters, changing no other words. In the test file rename 'defaults to 90 checks when NPM_VISIBILITY_POLL_ATTEMPTS is unset' to 'defaults to 150 checks when NPM_VISIBILITY_POLL_ATTEMPTS is unset', assert 'is not visible on npm after 150 checks' and 1 + 150 view lines, keep { timeout: 60_000 }. Never set a non-zero NPM_VISIBILITY_POLL_INTERVAL_SECONDS in a test."
+        },
+        "items": [
+          {
+            "id": "window-150.ac1",
+            "title": "Given NPM_VISIBILITY_POLL_ATTEMPTS is empty, the interval is 0 and the version never appears, when the script runs without --mode, then it exits 3 and prints 'is not visible on npm after 150 checks'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-150.ac2",
+            "title": "Given the same run, when calls.log is read, then exactly 1 + 150 lines start with 'view @overdeck/core@0.90.0'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-150.ac3",
+            "title": "Given the edited script, when grep -c '55 minutes observed (v0.96.4)' scripts/npm-publish-retry-safe.sh runs, then it prints 1 and no header line still contains '30 minutes observed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "publish-mode",
+        "title": "Add --mode publish that publishes without polling and writes a state record",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T21:22:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6593",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/npm-publish-retry-safe.sh",
+            "tests/unit/scripts/npm-publish-retry-safe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash -n scripts/npm-publish-retry-safe.sh",
+            "npx vitest run tests/unit/scripts/npm-publish-retry-safe.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "bash -n exits 0",
+            "npm-publish-retry-safe.test.ts passes, including the new describe('--mode publish (PAN-6593)') block and every pre-existing test unchanged",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-6",
+            "FR-7"
+          ],
+          "foundationFor": [
+            "poll-refactor",
+            "wait-deadline",
+            "wait-mode",
+            "workflow-publish-then-wait"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement WI-2 of .pan/drafts/PAN-6593.md exactly: add --mode <publish|wait> (variable run_mode; the name 'mode' is already used for tarball|dir) and --state-dir <dir> to the argument loop, collect positional packages in an indexed array, apply the D-10/D-3 validation (usage + exit 2), use the three-line usage text from WI-2 step 3 and add the PAN-6593 header paragraph, move the identity read into read_identity, add write_record, and in publish mode write the record (unpublished | listed <tarball_url> | staged | published) to \"$state_dir/${name//\\//+}@${version}\" and exit 0 without polling, printing 'Published ${name}@${version}. The wait step (--mode wait) checks that npm makes it installable.' after a successful publish. Parse and validate --mode wait in this item, but until the wait-mode item lands a valid --mode wait call prints usage and exits 2; the wait-mode item replaces that branch. Default mode (no --mode) must behave exactly as before. Add the six publish-mode tests listed in WI-2 step 7, each passing --state-dir join(root, 'state')."
+        },
+        "items": [
+          {
+            "id": "publish-mode.ac1",
+            "title": "Given --mode publish --state-dir <root>/state --tag latest and a publish that succeeds while the version never appears, when the script runs, then it exits 0 and calls.log holds exactly one 'view @overdeck/core@0.90.0' line, one 'publish' line and zero 'curl' lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publish-mode.ac2",
+            "title": "Given the same run, when <root>/state/@overdeck+core@0.90.0 is read, then it contains the single line 'published'; given an E409 publish it contains 'staged'; given a version already listed it contains 'listed https://registry.npmjs.org/@overdeck/core/-/core-0.90.0.tgz'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publish-mode.ac3",
+            "title": "Given --mode publish --skip-unpublished and an npm view E404 for the package, when the script runs, then it exits 0, prints the existing ::warning:: line and writes the record 'unpublished'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publish-mode.ac4",
+            "title": "Given --mode publish and an E403 publish failure, when the script runs, then it exits 1 and no record file exists in the state directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publish-mode.ac5",
+            "title": "Given --mode publish without --state-dir, or --state-dir without --mode, or --mode bogus, or --mode publish with two packages, when the script runs, then it exits 2 and prints 'usage:'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "poll-refactor",
+        "title": "Move the visibility poll into one shared multi-package loop",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T21:22:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6593",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/npm-publish-retry-safe.sh",
+            "tests/unit/scripts/npm-publish-retry-safe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash -n scripts/npm-publish-retry-safe.sh",
+            "npx vitest run tests/unit/scripts/npm-publish-retry-safe.test.ts",
+            "git diff origin/main -- tests/unit/scripts/npm-publish-retry-safe.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "bash -n exits 0",
+            "npm-publish-retry-safe.test.ts passes",
+            "the diff shows only stub/helper changes plus WI-1/WI-2 additions; no pre-existing expect(...) line is changed",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement WI-3 of .pan/drafts/PAN-6593.md exactly (pure refactor, no new mode): replace the single-package poll with wait_for_packages over initialised indexed arrays w_name/w_version/w_staged/w_seen/w_url/w_done (no declare -A): attempts rounds, each pending package checked once per round, sleep only interval minus elapsed; after the last round print the existing timeout message for every pending package in argument order and return 3; return 0 as soon as nothing is pending (also when the arrays are empty). Use if/then/fi rather than '[ … ] && …' so set -e never ends the function early. Default mode fills one entry from the publish result (staged, listed, tarball_url) and exits with wait_for_packages' status. Change the test stubs as WI-3 step 3 says (per-package view counters, per-package FAKE_NPM_VISIBLE_FROM_VIEW_<suffix>/FAKE_NPM_VISIBLE_UNTIL_VIEW_<suffix> overrides, tarball URL derived from the package name, buildNamedPkgDir helper) without editing any pre-existing assertion."
+        },
+        "items": [
+          {
+            "id": "poll-refactor.ac1",
+            "title": "Given the refactored script and stub, when npx vitest run tests/unit/scripts/npm-publish-retry-safe.test.ts runs, then every pre-existing test passes and no pre-existing expect(...) line differs from before this item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "poll-refactor.ac2",
+            "title": "Given the refactored script, when grep -c 'wait_for_packages' scripts/npm-publish-retry-safe.sh runs, then it prints 2 or more and grep -c 'declare -A' prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "poll-refactor.ac3",
+            "title": "Given the stub's derived tarball URL, when the existing tarball tests run for @overdeck/core, then curl is called with https://registry.npmjs.org/@overdeck/core/-/core-0.90.0.tgz exactly as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wait-deadline",
+        "title": "Stop the visibility wait at a wall-clock deadline",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T21:22:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6593",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/npm-publish-retry-safe.sh",
+            "tests/unit/scripts/npm-publish-retry-safe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash -n scripts/npm-publish-retry-safe.sh",
+            "grep -c 'NPM_VISIBILITY_DEADLINE_SECONDS:-' scripts/npm-publish-retry-safe.sh",
+            "npx vitest run tests/unit/scripts/npm-publish-retry-safe.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "bash -n exits 0",
+            "grep prints 1",
+            "npm-publish-retry-safe.test.ts passes including 'stops at the wall-clock deadline and reports the rounds it ran'",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement WI-8 of .pan/drafts/PAN-6593.md (decision D-15) exactly: add deadline=\"${NPM_VISIBILITY_DEADLINE_SECONDS:-$(( attempts * interval ))}\" and checks_done=0 after the poll defaults; in wait_for_packages record wait_started=$(date +%s), set checks_done to the round number when each round starts, skip starting a new round once deadline > 0 and now - wait_started >= deadline, and cap each sleep by the time left before the deadline; replace ${attempts} with ${checks_done} in the three timeout message lines and change no other words; add the header comment line from WI-8 step 4. Add the installFakeClock(root) helper (a date stub on PATH that prints 1000000 + count*FAKE_CLOCK_STEP for '+%s' when FAKE_CLOCK_STEP is set, else exec /bin/date) used only by the new test 'stops at the wall-clock deadline and reports the rounds it ran'. Keep NPM_VISIBILITY_POLL_INTERVAL_SECONDS '0' in every test; with interval 0 the default deadline is 0, which means no deadline, so every other test is unaffected."
+        },
+        "items": [
+          {
+            "id": "wait-deadline.ac1",
+            "title": "Given default mode, a version that never appears, NPM_VISIBILITY_POLL_ATTEMPTS 150, interval 0, NPM_VISIBILITY_DEADLINE_SECONDS 250 and a fake clock advancing 100 s per 'date +%s' call, when the script runs, then it exits 3 and the number N of 'view @overdeck/core@0.90.0' lines minus 1 satisfies 1 <= N < 150",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-deadline.ac2",
+            "title": "Given the same run, when the output is read, then it contains 'is not visible on npm after N checks' with that same N",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-deadline.ac3",
+            "title": "Given interval 0 and NPM_VISIBILITY_DEADLINE_SECONDS unset, when the pre-existing tests run, then each still runs every attempt and prints 'after 3 checks' (or 'after 150 checks' for the default-count test)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wait-mode",
+        "title": "Add --mode wait that polls every listed package in the shared loop",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T21:22:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6593",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/npm-publish-retry-safe.sh",
+            "tests/unit/scripts/npm-publish-retry-safe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash -n scripts/npm-publish-retry-safe.sh",
+            "npx vitest run tests/unit/scripts/npm-publish-retry-safe.test.ts",
+            "test \"$(wc -l < tests/unit/scripts/npm-publish-retry-safe.test.ts)\" -lt 1000",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "bash -n exits 0",
+            "npm-publish-retry-safe.test.ts passes, including the new describe('--mode wait (PAN-6593)') block",
+            "the line-count test exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement WI-4 of .pan/drafts/PAN-6593.md exactly: replace the temporary --mode wait usage branch. For each package argument run read_identity, read its record from --state-dir per decision D-3 (unpublished -> skip with the D-11 line 'Skipping the wait for ${name}@${version}: the publish step skipped it because ${name} is not on npm yet.'; staged -> w_staged=1; listed <url> -> w_seen=1, w_url=<url>; anything else or no file -> normal entry), then exit with wait_for_packages' status. Wait mode never runs npm publish or 'npm view <name> name'. Add the seven tests of WI-4 step 2 using buildNamedPkgDir and the per-package stub overrides. If the test file would reach 1000 lines, move stubs and helpers to tests/unit/scripts/npm-publish-retry-safe.fixture.ts."
+        },
+        "items": [
+          {
+            "id": "wait-mode.ac1",
+            "title": "Given --mode wait with core, contracts and desktop that each become listed on their 3rd view and attempts 3, when the script runs, then it exits 0, prints three 'is visible on npm and its tarball downloads.' lines, writes no 'publish' line and calls.log has exactly 3 view lines per package",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-mode.ac2",
+            "title": "Given core is listed from its 1st view and contracts and desktop never appear with attempts 3, when the script runs, then the first three view lines in calls.log name core, contracts and desktop in that order, contracts and desktop each have exactly 3 view lines, core has 1, and the script exits 3 with exactly two ::error:: lines (contracts, desktop)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-mode.ac3",
+            "title": "Given a state record 'unpublished' for desktop, when --mode wait runs, then calls.log has zero desktop view lines and the output contains 'Skipping the wait for @overdeck/desktop@0.90.0: the publish step skipped it because @overdeck/desktop is not on npm yet.'; given 'unpublished' records for all three packages, the script exits 0 with zero view lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-mode.ac4",
+            "title": "Given a 'staged' record for contracts and no record for core, both never visible, when --mode wait times out, then contracts' ::error:: line contains 'npm refused a second publish (E409 previously staged version)' and core's contains 'npm most likely still holds it in automated review'; given a 'listed <url>' record for core whose tarball never downloads, the output contains core's 'is listed on npm, but its tarball did not download after 3 checks' message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-mode.ac5",
+            "title": "Given --mode wait with --tag, or with --skip-unpublished, or with no package argument, when the script runs, then it exits 2 and prints 'usage:'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "workflow-publish-then-wait",
+        "title": "Publish all four npm packages, then wait once, with a 120-minute job timeout",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T21:22:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6593",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/release.yml",
+            "tests/unit/scripts/release-workflow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/release-workflow.test.ts",
+            "node -e \"const y=require('yaml');const w=y.parse(require('fs').readFileSync('.github/workflows/release.yml','utf8'));console.log(w.jobs.npm['timeout-minutes'], w.jobs.npm.steps.at(-1).name)\"",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "release-workflow.test.ts passes",
+            "node prints '120 Wait for npm to make the packages installable'",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement WI-5 of .pan/drafts/PAN-6593.md exactly: add timeout-minutes: 120 (with the PAN-6593 comment) to the npm job, add '--mode publish --state-dir \"$RUNNER_TEMP/npm-publish-state\"' right after 'bash scripts/npm-publish-retry-safe.sh' in all four publish steps (okf keeps --skip-unpublished packages/okf), add the final step 'Wait for npm to make the packages installable' after 'Publish okf viewer to npm' running '--mode wait --state-dir \"$RUNNER_TEMP/npm-publish-state\" \"$TGZ\" packages/contracts apps/desktop packages/okf' with TGZ=$(ls \"$RUNNER_TEMP\"/release/*.tgz), and update the PAN-5595 comment. Update release-workflow.test.ts per WI-5 step 5. Push of a .github/workflows/ change needs the SSH remote (gh OAuth lacks the workflow scope)."
+        },
+        "items": [
+          {
+            "id": "workflow-publish-then-wait.ac1",
+            "title": "Given release.yml, when release-workflow.test.ts parses it, then each of the four publish steps' run contains 'bash scripts/npm-publish-retry-safe.sh --mode publish --state-dir \"$RUNNER_TEMP/npm-publish-state\" --tag \"$NPM_TAG\"' and its package argument",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workflow-publish-then-wait.ac2",
+            "title": "Given release.yml, when jobs.npm.steps is read, then the last step is named 'Wait for npm to make the packages installable', comes after all four publish steps, and its run contains '--mode wait --state-dir \"$RUNNER_TEMP/npm-publish-state\" \"$TGZ\" packages/contracts apps/desktop packages/okf'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workflow-publish-then-wait.ac3",
+            "title": "Given release.yml, when jobs.npm['timeout-minutes'] is read, then it equals 120, and no step's run contains 'npm publish' or 'npm view'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-releasing",
+        "title": "Describe publish-all-then-wait and the 75-minute window in RELEASING.md",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T21:22:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6593",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/RELEASING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c '75 minutes' docs/RELEASING.md",
+            "grep -c '49359371252' docs/RELEASING.md",
+            "! grep -q 'publishes the packages after it' docs/RELEASING.md",
+            "! grep -q 'up to 45 minutes' docs/RELEASING.md",
+            "! grep -q '45-minute' docs/RELEASING.md",
+            "! grep -q \"the release workflow's last step\" docs/RELEASING.md",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "first grep prints 2 or more",
+            "second grep prints 1 or more",
+            "the four negated greps exit 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement WI-6 of .pan/drafts/PAN-6593.md: rewrite docs/RELEASING.md lines 172, 228, 255, 305, 307 and 328 as stated there (publish steps publish without waiting and record what they did in $RUNNER_TEMP/npm-publish-state; one final --mode wait step polls all packages together for up to 75 minutes, 150 rounds 30 s apart; reviews observed at about 30 minutes in v0.95.0/v0.96.0 and about 56 minutes for @overdeck/core@0.96.4 in run 49359371252; job timeout-minutes 120; on a re-run every publish step skips versions npm already lists and the wait step checks every package again). Line 328 ('fails only if it never succeeds within the same 45-minute poll') becomes 'within the shared 75-minute wait'. Add @overdeck/okf to line 172's package list. Line 255 must stop calling the okf step \"the release workflow's last step\": it is the okf publish step (--mode publish --skip-unpublished), and the final wait step skips it too."
+        },
+        "items": [
+          {
+            "id": "docs-releasing.ac1",
+            "title": "Given the edited docs/RELEASING.md, when grep -c '75 minutes' runs, then it prints 2 or more, and grep -c '49359371252' prints 1 or more",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-releasing.ac2",
+            "title": "Given the edited file, when ! grep -q 'publishes the packages after it', ! grep -q 'up to 45 minutes', ! grep -q '45-minute' and ! grep -q \"the release workflow's last step\" run, then all four exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-releasing.ac3",
+            "title": "Given the troubleshooting section 'The npm job failed', when a reader follows step 1, then it states that the re-run's publish steps skip already-listed versions and the wait step checks every package again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-skill",
+        "title": "Describe the shared 75-minute wait in the pan-release skill",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T21:22:54Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6593",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/pan-release/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c '75 minutes' sync-sources/skills/pan-release/SKILL.md",
+            "! grep -q '45 minutes' sync-sources/skills/pan-release/SKILL.md",
+            "grep -c '@overdeck/okf' sync-sources/skills/pan-release/SKILL.md",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "grep prints 1 or more",
+            "the negated grep exits 0",
+            "the okf grep prints 1 or more",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement WI-7 of .pan/drafts/PAN-6593.md: in sync-sources/skills/pan-release/SKILL.md change lines 107-109 so the Publishing paragraph names @overdeck/core, @overdeck/contracts, @overdeck/desktop and @overdeck/okf (okf skipped with a warning until its one-time bootstrap), lines 79-81 ('usually in about 30 minutes' -> about 30 to 55 minutes so far, about 56 minutes for @overdeck/core@0.96.4) and lines 114-117 (publish steps publish all four packages first; one final step waits up to 75 minutes for npm to list every version and serve its tarball, so the reviews overlap). Edit only this file, never a synced .claude/skills copy."
+        },
+        "items": [
+          {
+            "id": "docs-skill.ac1",
+            "title": "Given the edited SKILL.md, when grep -c '75 minutes' runs, then it prints 1 or more, and ! grep -q '45 minutes' exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-skill.ac2",
+            "title": "Given the edited SKILL.md, when its Publishing section is read, then it names @overdeck/okf among the four published packages and states that all four are published before the single wait step starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "window-150",
+        "to": "publish-mode",
+        "type": "blocks"
+      },
+      {
+        "from": "publish-mode",
+        "to": "poll-refactor",
+        "type": "blocks"
+      },
+      {
+        "from": "poll-refactor",
+        "to": "wait-deadline",
+        "type": "blocks"
+      },
+      {
+        "from": "wait-deadline",
+        "to": "wait-mode",
+        "type": "blocks"
+      },
+      {
+        "from": "wait-mode",
+        "to": "workflow-publish-then-wait",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

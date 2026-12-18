@@ -29,6 +29,12 @@ const mocks = vi.hoisted(() => ({
   reviewedHeadsForMerge: vi.fn(),
   mergeSetDoorGate: vi.fn(),
   vanishedReviewedChange: vi.fn(),
+  // PAN-6514: the door's acceptance evidence re-check; null (no refusal) unless a test says otherwise.
+  acceptanceMergeRefusal: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
+}));
+
+vi.mock('../../../../../lib/cloister/factory-proof-load.js', () => ({
+  acceptanceMergeRefusal: (...args: unknown[]) => mocks.acceptanceMergeRefusal(...args),
 }));
 
 // PAN-6070: an automatic polyrepo merge is gated on its whole merge set.
@@ -317,6 +323,22 @@ describe('polyrepo merge door (PAN-5815)', () => {
   });
 
   // A member's pre-push hook runs on the door's push; MYN's allows itself 300 s.
+  // PAN-6514: the acceptance evidence re-check runs at every repo's reviewed head, before any member is armed.
+  it('refuses on missing acceptance evidence before any member is armed or merged', async () => {
+    const refusal = 'Cannot merge: acceptance evidence is unavailable at repo-a@old-a, repo-b@old-b: unsupported-layout (acceptance checks do not support a polyrepo project or a separate plan-home repo, so no receipt can exist)';
+    mocks.acceptanceMergeRefusal.mockResolvedValueOnce(refusal);
+
+    const result = await triggerMerge('PAN-5815');
+
+    expect(result).toEqual(expect.objectContaining({ success: false, statusCode: 409, refused: true, error: refusal }));
+    expect(mocks.acceptanceMergeRefusal).toHaveBeenCalledWith('PAN-5815', [
+      { repoKey: 'repo-a', sha: 'old-a' },
+      { repoKey: 'repo-b', sha: 'old-b' },
+    ]);
+    expect(mocks.readMergeReadiness).not.toHaveBeenCalled();
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
+
   it("gives the door's push time for the repo's pre-push hook, and other git steps the usual 30 s", async () => {
     mocks.bringMembersUpToDate.mockImplementation(async (members: Array<{ repoKey: string; pushedHead: string }>, gitFor: (repoKey: string) => (args: string) => Promise<unknown>) => {
       await gitFor('repo-a')('push origin abc:refs/heads/feature/pan-5815');

@@ -133,7 +133,7 @@ pan workspace create MIN-123 --docker
 **What happens:**
 1. Creates the workspace (git worktree)
 2. Looks for a compose file in the workspace root or `.devcontainer/`, and regenerates `.devcontainer/` from the project template when none exists
-3. Runs `docker compose -f <compose file> up -d --build` without `-p`, so the compose file names the stack
+3. Runs `docker compose -f <compose file> up -d --build` without `-p`, so the compose file names the stack. Any service the template puts behind its `ui` profile (Overdeck's own template: `frontend`, `server`, and the one-shot `init`/`init-perms`) is **not** started by this step — see [When the workspace app runs](#when-the-workspace-app-runs) below.
 
 **Docker Project Naming:**
 
@@ -142,6 +142,26 @@ pan workspace create MIN-123 --docker
 - Container names: `{compose-project}-{service}-1`
 
 This prevents conflicts when running multiple workspaces simultaneously.
+
+### When the workspace app runs
+
+Workspace creation starts only the `dev` container — not the ~1.3 GB Vite
+frontend or the ~200 MB API server, which sit behind the compose template's
+`ui` profile and stay stopped until something needs them.
+
+The app starts when you:
+- Open the workspace's URL (`https://feature-<issue>.overdeck.localhost`) in
+  a browser — a wake page shows while it comes up, then reloads into the app
+- Run `pan workspace up <ISSUE> --ui` from a terminal
+- Click the Command Deck's start-app action
+- A test-role agent runs browser UAT against the workspace
+
+Once it's running, the idle stop (see
+[Idle workspace containers](/docs/WORKSPACES-AND-PROJECTS#idle-workspace-containers-pan-5250))
+stops the frontend again after `idle_stop.minutes` of no inbound
+connections. The API server is not stopped by that idle stop by default and
+keeps running until the workspace is torn down, unless the project lists
+`server` in `idle_stop.services`.
 
 ### Dashboard Integration
 

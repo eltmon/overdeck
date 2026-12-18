@@ -16,6 +16,7 @@ import {
   archiveConversation,
   createConversation,
   getConversationByName,
+  getConversationByTmuxSession,
   getSupervisedConversationByTmuxSession,
   listIssueConversations,
   markConversationEnded,
@@ -148,6 +149,70 @@ describe('getSupervisedConversationByTmuxSession — post-/clear siblings (PAN-3
 
     archiveConversation('solo');
     expect(getSupervisedConversationByTmuxSession('conv-solo')).toBeNull();
+  });
+});
+
+describe('getConversationByTmuxSession — session-name tiers (PAN-6426)', () => {
+  let odb: OverdeckTestDb;
+
+  beforeEach(() => {
+    odb = setupOverdeckTestDb();
+  }, 15_000);
+
+  afterEach(() => {
+    teardownOverdeckTestDb(odb);
+  });
+
+  it('T1: resolves a kept-prefix row (the Flywheel) by its exact name', () => {
+    createConversation({ name: 'conv-flywheel', tmuxSession: 'conv-flywheel', cwd: '/tmp' });
+
+    expect(getConversationByTmuxSession('conv-flywheel')?.name).toBe('conv-flywheel');
+  });
+
+  it('T2: resolves an ordinary row from its conv-<name> session', () => {
+    createConversation({ name: 'foo', tmuxSession: 'conv-foo', cwd: '/tmp' });
+
+    expect(getConversationByTmuxSession('conv-foo')?.name).toBe('foo');
+  });
+
+  it('T3: resolves an ordinary row from its bare name', () => {
+    createConversation({ name: 'foo', tmuxSession: 'conv-foo', cwd: '/tmp' });
+
+    expect(getConversationByTmuxSession('foo')?.name).toBe('foo');
+  });
+
+  it('T4: an active post-/clear pair still resolves to the parent, not the sibling', () => {
+    createConversation({ name: 'parent', tmuxSession: 'conv-parent', cwd: '/tmp' });
+    const sibling = createConversation({ name: 'parent-post-clear-1234abcd', tmuxSession: 'conv-parent', cwd: '/tmp' });
+    setClearedToConvId('parent', sibling.id);
+
+    expect(getConversationByTmuxSession('conv-parent')?.name).toBe('parent');
+  });
+
+  it('T5: the exact name wins over the stripped name on a flywheel/conv-flywheel collision', () => {
+    createConversation({ name: 'flywheel', tmuxSession: 'conv-flywheel', cwd: '/tmp' });
+    createConversation({ name: 'conv-flywheel', tmuxSession: 'conv-flywheel', cwd: '/tmp' });
+
+    expect(getConversationByTmuxSession('conv-flywheel')?.name).toBe('conv-flywheel');
+  });
+
+  it('T6: resolves a pipeline-agent row whose session has no conv- prefix', () => {
+    createConversation({ name: 'agent-pan-1', tmuxSession: 'agent-pan-1', cwd: '/tmp' });
+
+    expect(getConversationByTmuxSession('agent-pan-1')?.name).toBe('agent-pan-1');
+  });
+
+  it('T7: falls back to tmux_session when no row is named after the input', () => {
+    createConversation({ name: 'renamed', tmuxSession: 'conv-original', cwd: '/tmp' });
+
+    expect(getConversationByTmuxSession('conv-original')?.name).toBe('renamed');
+  });
+
+  it('T8: an archived row never resolves', () => {
+    createConversation({ name: 'conv-flywheel', tmuxSession: 'conv-flywheel', cwd: '/tmp' });
+    archiveConversation('conv-flywheel');
+
+    expect(getConversationByTmuxSession('conv-flywheel')).toBeNull();
   });
 });
 

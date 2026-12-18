@@ -20,7 +20,7 @@ const MINUTE_MS = 60_000;
 export const DISK_CADENCE_MS = {
   tick: MINUTE_MS,
   docker: 5 * MINUTE_MS,
-  worktree: 15 * MINUTE_MS,
+  worktree: 30 * MINUTE_MS,
   cache: 30 * MINUTE_MS,
   overdeck: 30 * MINUTE_MS,
   protected: 60 * MINUTE_MS,

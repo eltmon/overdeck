@@ -1,6 +1,15 @@
 /**
  * Access-token record shape and validator (PAN-4927 W-TOK1 extraction).
  * Leaf module: imports nothing from access-tokens.ts.
+ *
+ * A `member` record (PAN-630 D-1, D-14) is a teammate's dashboard access: it
+ * names the teammate's overdeck.ai account (`memberUserId`, a UUID v4), their
+ * GitHub login (`memberLogin`) and the org (`orgId`, a UUID v4) whose team
+ * links decide what it reaches. All three are required on `member` and
+ * forbidden on every other kind; a member record carries no scopes and none of
+ * the machine, phone, connector, agent or OAuth fields. Any violation makes
+ * the file corrupt, so an older version reading a member record refuses every
+ * token (D-20), exactly like a machine record.
  */
 
 export const ACCESS_TOKEN_SCOPES = [
@@ -16,7 +25,7 @@ export const ACCESS_TOKEN_SCOPES = [
   'admin',
 ] as const;
 export type AccessTokenScope = (typeof ACCESS_TOKEN_SCOPES)[number];
-export type AccessTokenKind = 'device' | 'token' | 'machine' | 'phone' | 'connector';
+export type AccessTokenKind = 'device' | 'token' | 'machine' | 'phone' | 'connector' | 'member';
 /** Access level of a machine link (PAN-4645 FR-4). */
 export type MachineAccess = 'operator' | 'agent-fenced';
 export const MACHINE_ACCESS_LEVELS: readonly MachineAccess[] = ['operator', 'agent-fenced'];
@@ -31,6 +40,8 @@ export const AGENT_ROLE = /^[a-z][a-z0-9-]{0,63}$/;
 export const OAUTH_CLIENT_ID = /^odc_[0-9a-f]{32}$/;
 /** An OAuth sign-in (family) id: 32 lowercase hex. */
 export const OAUTH_FAMILY_ID = /^[0-9a-f]{32}$/;
+/** The longest `memberLogin` a member record may carry (PAN-630). */
+export const MEMBER_LOGIN_MAX_LENGTH = 100;
 /** How long an OAuth refresh token works after its sign-in begins (PAN-4945 D-7): 90 days. */
 export const OAUTH_REFRESH_WINDOW_MS = 90 * 24 * 60 * 60_000;
 
@@ -72,6 +83,12 @@ export interface AccessTokenRecord {
   expiresAt?: string;
   /** `token` only, with the OAuth fields (PAN-6240 D-8): the sign-in came through the shared address's gateway. */
   publicIngress?: 'gateway';
+  /** `member` only (PAN-630): the teammate's overdeck.ai account id, a UUID v4. */
+  memberUserId?: string;
+  /** `member` only: the teammate's GitHub login, 1 to 100 characters. */
+  memberLogin?: string;
+  /** `member` only: the org whose team links decide what this member reaches, a UUID v4. */
+  orgId?: string;
 }
 
 export function isMachineAccess(value: unknown): value is MachineAccess {
@@ -86,6 +103,19 @@ export function agentFieldsValid(r: { agentId?: unknown; agentKind?: unknown; ro
     (r.agentKind === 'agent' || r.agentKind === 'conversation') &&
     typeof r.role === 'string' &&
     AGENT_ROLE.test(r.role)
+  );
+}
+
+/** True when `memberUserId`, `memberLogin` and `orgId` are all present and well-formed (PAN-630). */
+export function memberFieldsValid(r: { memberUserId?: unknown; memberLogin?: unknown; orgId?: unknown }): boolean {
+  return (
+    typeof r.memberUserId === 'string' &&
+    UUID_V4.test(r.memberUserId) &&
+    typeof r.memberLogin === 'string' &&
+    r.memberLogin.length > 0 &&
+    r.memberLogin.length <= MEMBER_LOGIN_MAX_LENGTH &&
+    typeof r.orgId === 'string' &&
+    UUID_V4.test(r.orgId)
   );
 }
 
@@ -114,7 +144,7 @@ export function isRecord(value: unknown): value is AccessTokenRecord {
     typeof r.createdAt === 'string' &&
     (r.lastUsedAt === null || typeof r.lastUsedAt === 'string') &&
     (r.revokedAt === undefined || typeof r.revokedAt === 'string') &&
-    (r.kind === undefined || r.kind === 'device' || r.kind === 'token' || r.kind === 'machine' || r.kind === 'phone' || r.kind === 'connector');
+    (r.kind === undefined || r.kind === 'device' || r.kind === 'token' || r.kind === 'machine' || r.kind === 'phone' || r.kind === 'connector' || r.kind === 'member');
   if (!base) return false;
   const machineKeyOk = typeof r.machineKey === 'string' && MACHINE_KEY_HEX.test(r.machineKey);
   const environmentOk = typeof r.environmentId === 'string' && r.environmentId !== '';
@@ -125,12 +155,20 @@ export function isRecord(value: unknown): value is AccessTokenRecord {
   const connectorKeyOk = typeof r.connectorKey === 'string' && MACHINE_KEY_HEX.test(r.connectorKey);
   const agentFieldsAbsent = r.agentId === undefined && r.agentKind === undefined && r.role === undefined;
   const oauthFieldsAbsent = r.oauthClientId === undefined && r.oauthFamilyId === undefined && r.expiresAt === undefined;
+  const memberFieldsAbsent = r.memberUserId === undefined && r.memberLogin === undefined && r.orgId === undefined;
   // A machine record needs all three binding fields; a phone record needs its
   // own two plus an optional push key; a connector record needs its link key
   // and client id (PAN-4927 D-17); other kinds may carry none of those sets,
   // and any field present must still be well-formed. Only a `token` record
   // may carry the agent fields, and then all three (PAN-4927); the same holds
   // for the OAuth fields, never together with the agent fields (PAN-4945).
+  // Only a `member` record may carry the member fields, and it must carry all
+  // three, no scopes and nothing else (PAN-630).
+  if (r.kind === 'member') {
+    return memberFieldsValid(r) && (r.scopes as unknown[]).length === 0 && r.machineKey === undefined && r.environmentId === undefined && r.access === undefined
+      && r.phoneKey === undefined && r.clientId === undefined && r.pushKey === undefined && r.connectorKey === undefined && agentFieldsAbsent && oauthFieldsAbsent && r.publicIngress === undefined;
+  }
+  if (!memberFieldsAbsent) return false;
   if (r.kind === 'machine') return machineKeyOk && environmentOk && accessOk && r.phoneKey === undefined && r.clientId === undefined && r.pushKey === undefined && r.connectorKey === undefined && agentFieldsAbsent && oauthFieldsAbsent;
   if (r.kind === 'phone') return phoneKeyOk && clientIdOk && pushKeyOk && r.machineKey === undefined && r.environmentId === undefined && r.access === undefined && r.connectorKey === undefined && agentFieldsAbsent && oauthFieldsAbsent;
   if (r.kind === 'connector') return connectorKeyOk && clientIdOk && r.machineKey === undefined && r.environmentId === undefined && r.access === undefined && r.phoneKey === undefined && r.pushKey === undefined && agentFieldsAbsent && oauthFieldsAbsent;

@@ -177,7 +177,7 @@ describe('canUseHarness', () => {
 
   // GPT-6 Sol/Luna publish API pricing and report supported_in_api true in the
   // Codex catalog, so (like gpt-6-astra) they are NOT subscription-only.
-  it.each(['gpt-6-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol'] as const)(
+  it.each(['gpt-6-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.3-astra'] as const)(
     'allows %s + api-key on the codex harness (published API model)',
     (model) => {
       expect(canUseHarness('codex', model, 'api-key')).toEqual({ allowed: true })
@@ -330,7 +330,7 @@ describe('Grok Build harness pin (PAN-5078)', () => {
   })
 })
 
-describe('Antigravity harness pin (PAN-5587 D9)', () => {
+describe('Antigravity harness pin (PAN-5587 D9, PAN-6468 D5)', () => {
   it('allows the Google models agy serves on the antigravity harness', () => {
     expect(canUseHarness('antigravity', 'gemini-4-argon', undefined)).toEqual({ allowed: true })
     expect(canUseHarness('antigravity', 'gemini-3.1-pro-preview', 'api-key')).toEqual({ allowed: true })
@@ -339,10 +339,16 @@ describe('Antigravity harness pin (PAN-5587 D9)', () => {
     expect(canUseHarness('antigravity', 'gemini-4-hydrogen', undefined)).toEqual({ allowed: true })
   })
 
+  it('allows the two Claude ids agy serves in sign-in mode on the antigravity harness', () => {
+    expect(canUseHarness('antigravity', 'claude-sonnet-5-5', 'subscription')).toEqual({ allowed: true })
+    expect(canUseHarness('antigravity', 'claude-opus-5-5', 'subscription')).toEqual({ allowed: true })
+  })
+
   it('denies every other model on the antigravity harness with the block reason', () => {
     expect(canUseHarness('antigravity', 'gemini-3.5-flash-lite', 'api-key')).toEqual({ allowed: false, reason: ANTIGRAVITY_MODEL_BLOCK_REASON })
-    expect(canUseHarness('antigravity', 'claude-sonnet-5-5', 'subscription')).toEqual({ allowed: false, reason: ANTIGRAVITY_MODEL_BLOCK_REASON })
+    expect(canUseHarness('antigravity', 'claude-haiku-5-5', 'subscription')).toEqual({ allowed: false, reason: ANTIGRAVITY_MODEL_BLOCK_REASON })
     expect(ANTIGRAVITY_MODEL_BLOCK_REASON).toContain('gemini-4-argon')
+    expect(ANTIGRAVITY_MODEL_BLOCK_REASON).toContain('the models its CLI can serve')
   })
 
   it('leaves Google models on other harnesses unchanged', () => {
@@ -416,5 +422,17 @@ describe('codex model client-version floor (PAN-4363)', () => {
   it.each(['gpt-6.2-astra', 'gpt-6.2-sol'] as const)('allows %s at 0.170.0 and with api-key at any version (PAN-5522)', (model) => {
     expect(canUseHarness('codex', model, 'subscription', { codexCliVersion: '0.170.0' })).toEqual({ allowed: true })
     expect(canUseHarness('codex', model, 'api-key', { codexCliVersion: '0.153.4' })).toEqual({ allowed: true })
+  })
+
+  it('blocks gpt-6.3-astra under ChatGPT sign-in below 0.177.1 (PAN-6432)', () => {
+    const decision = canUseHarness('codex', 'gpt-6.3-astra', 'subscription', { codexCliVersion: '0.177.0' })
+    expect(decision.allowed).toBe(false)
+    expect(decision.reason).toContain('0.177.1')
+    expect(decision.reason).toContain('npm install -g @openai/codex')
+  })
+
+  it('allows gpt-6.3-astra at 0.177.1 and with api-key at any version (PAN-6432)', () => {
+    expect(canUseHarness('codex', 'gpt-6.3-astra', 'subscription', { codexCliVersion: '0.177.1' })).toEqual({ allowed: true })
+    expect(canUseHarness('codex', 'gpt-6.3-astra', 'api-key', { codexCliVersion: '0.153.4' })).toEqual({ allowed: true })
   })
 })

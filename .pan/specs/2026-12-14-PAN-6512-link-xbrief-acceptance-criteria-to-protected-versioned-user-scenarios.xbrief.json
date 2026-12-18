@@ -1,0 +1,562 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T00:20:00Z",
+    "author": "overdeck/0.96.3",
+    "description": "Plan for PAN-6512: Link xBRIEF acceptance criteria to protected, versioned user scenarios",
+    "updated": "2026-12-14T00:20:11.986Z"
+  },
+  "plan": {
+    "id": "pan-6512",
+    "title": "Link xBRIEF acceptance criteria to protected, versioned user scenarios",
+    "status": "running",
+    "uid": "0f482350-96eb-4998-9377-40d6470e24cf",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-14T00:20:00Z",
+    "updated": "2026-12-14T00:20:11.986Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6512",
+        "label": "PAN-6512",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6512/.pan/drafts/pan-6512.md",
+        "label": "PRD draft (.pan/drafts/pan-6512.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6505",
+        "label": "PAN-6505 (parent campaign)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "xbrief",
+      "planning",
+      "acceptance-criteria",
+      "software-factory",
+      "trust-boundary"
+    ],
+    "narratives": {
+      "Problem": "Acceptance criteria in an xBRIEF are free text written on the candidate branch. Nothing ties a criterion to a protected, versioned user scenario whose expected result, owner and criticality the candidate cannot change. So later evaluation (PAN-6513) and merge enforcement (PAN-6514) have no trusted target to check against.",
+      "Proposal": "A project may keep a scenario manifest at .pan/scenarios.json in its plan home. Overdeck reads it only at the base revision (origin/<default_branch>, else the local branch), never from the working tree. An AC sub-item references a scenario by ID in metadata.scenario. A pure module (src/lib/xbrief/factory-cases.ts) parses the manifest, computes a canonical sha256 digest per scenario, resolves references (resolveScenario, which returns pinned, unknown or none, and never pass) and lints them. An async loader (factory-cases-load.ts) reads the base blob with git and runs the check, making zero git calls when the plan has no references. pan plan finalize and the server's complete-planning path validate references, refuse bad ones, and pin metadata.scenarioDigest into the promoted spec. extractACFromDocument exposes the reference. Docs and the planning prompt explain the format.",
+      "NonGoals": "- Running, evaluating or replaying scenarios, or writing receipts (PAN-6513)\n- Merge-gate enforcement or observe/enforce modes (PAN-6514), and workflow templates (PAN-6516)\n- Any new HTTP route, CLI verb, dashboard UI or settings key\n- Checking that runner.path exists at the base revision\n- git fetch or any network call while resolving the base revision\n- Changing formatAcceptanceCriteria output, review/test prompts or PlanBuilder\n- Scenario references on plan items (only AC sub-items carry them)\n- Reading scenario values (criticality, expected, owner, runner, environment) from the plan instead of the trusted manifest\n- Letting --no-quality-lint bypass the scenario check\n- Raising scripts/file-size-allowlist.txt for any file"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The manifest is a fixed file, .pan/scenarios.json in the plan home (resolvePlanHome), with no config key for another path.",
+        "rationale": "The plan home is where .pan/ planning artifacts already live, including the pan_records.repo sub-repo for polyrepo projects. A fixed name means a plan can never point at a manifest path."
+      },
+      {
+        "summary": "The base revision is origin/<workspace.default_branch ?? 'main'>, then the local branch, resolved once to a commit SHA. There is no git fetch.",
+        "rationale": "This matches the origin-first pattern in uat-generation-deps.ts and honors projects that set default_branch. Reading blobs at a SHA keeps every read consistent, and skipping fetch avoids network side effects during planning."
+      },
+      {
+        "summary": "Opt-in is per plan: at least one metadata.scenario reference. With none, no manifest is read and no git command runs.",
+        "rationale": "FR-2 and NFR-1 require legacy plans to work unchanged. Zero side effects is the strongest form of that, and AC-2 can check it mechanically."
+      },
+      {
+        "summary": "A criterion carries only metadata.scenario (ID) and the finalize-stamped metadata.scenarioDigest. Every other scenario field on the criterion is ignored.",
+        "rationale": "This is what makes 'a candidate edit cannot lower criticality, replace expected output or redirect the runner' true by construction."
+      },
+      {
+        "summary": "A manifest with duplicate IDs, bad IDs, untrusted runner paths, bad fields, a non-regular file or a blob over 1 MiB is invalid as a whole. A missing ID, a blank owner or a changed digest resolves 'unknown'. At planning time every unknown, invalid, unavailable or absent result behind a reference refuses finalize.",
+        "rationale": "FR-2 says to reject duplicates and untrusted paths and to treat a missing scenario as unknown, never a pass. Refusing at planning catches planner typos early, while plans without references are never refused."
+      },
+      {
+        "summary": "The digest is 'sha256:' + hex sha256 of the scenario entry's canonical JSON (keys sorted recursively, no whitespace, unknown fields included).",
+        "rationale": "Any change to the entry changes the digest, so a 'changed version' is detectable. PAN-6513 and PAN-6514 need one exact definition to key receipts."
+      },
+      {
+        "summary": "resolveScenario and validation are pure (factory-cases.ts). A single async loader with execFileAsync does git I/O (factory-cases-load.ts), with no sync twin and no Effect wrapper.",
+        "rationale": "Both callers are async functions. Errors are typed result values, so an Effect error channel adds nothing, and the one-variant rule (lint:effect-facades) forbids twins. NFR-2's 'Effect for server work' is met by keeping the server's existing Effect flow unchanged around one awaited call. docs/EFFECT-BRIDGING.md ('In-repo code: no façades') permits a module to export async functions for operations that have one variant."
+      },
+      {
+        "summary": "--no-quality-lint does not bypass the scenario check.",
+        "rationale": "It is a trust check. A planner who cannot satisfy it removes the references, which restores legacy behavior."
+      },
+      {
+        "summary": "PlanBuilder gets no change.",
+        "rationale": "It has no non-test callers, and addTask already passes sub-item metadata through. The linked PRD named it only as a map entry."
+      },
+      {
+        "summary": "Documentation goes in features/planning.mdx, docs/XBRIEF.md, docs/PIPELINE-GATES.md, changelog.d/pan-6512.md and one bullet in src/lib/cloister/prompts/planning.md. The changelog file is pan-6512.md, not 6512.md.",
+        "rationale": "The linked PRD named features/planning.mdx and docs/PIPELINE-GATES.md. docs/XBRIEF.md is the field reference for xBRIEF metadata, and changelog.d/README.md requires the lowercase issue ID with its prefix."
+      },
+      {
+        "summary": "The campaign checkpoint ('wait for the stable release checkpoint') is treated as a pipeline pickup condition, not a planning blocker.",
+        "rationale": "It does not contradict any requirement. continue.json records it as a hazard for the work agent to confirm."
+      }
+    ],
+    "items": [
+      {
+        "id": "scenario-contract",
+        "title": "Create the pure scenario contract module factory-cases.ts with resolveScenario",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T00:20:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6512",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "ac-scenario-field",
+            "manifest-loader",
+            "finalize-wiring",
+            "promotion-wiring",
+            "docs"
+          ],
+          "files_scope": [
+            "src/lib/xbrief/factory-cases.ts",
+            "src/lib/xbrief/__tests__/factory-cases.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/factory-cases.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "factory-cases.test.ts passes, including 'cases applies the configured behavior'",
+            "lint:changed and lint:circular report no errors"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "It creates two new files that no other item touches until this item lands.",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/xbrief/factory-cases.ts with exactly the exports listed in the PRD section 'Before / after' (SCENARIO_MANIFEST_PATH, the TrustedScenario, ScenarioManifest, TrustedManifestResult, CriterionScenarioRef and ScenarioResolution types, canonicalJson, scenarioDigest, parseScenarioManifest, isDeferredOrCancelledItem, readCriterionScenarioRef, collectScenarioRefs, resolveScenario, lintPlanScenarioRefs, planScenarioPins, applyScenarioPins, scenarioPinKey). Key the pins map by scenarioPinKey(itemId, subItemId), because AC sub-item IDs are not enforced unique across items. Implement decisions D-4 to D-7 and D-12 as pure code with no fs or child_process import. Import only ./types.js and type-only ./quality-lint.js, never acceptance-criteria.ts. Add a module header explaining the scenario, the manifest location, why only the base revision is trusted, the digest definition and that unknown is never a pass. Create src/lib/xbrief/__tests__/factory-cases.test.ts with the test 'cases applies the configured behavior' covering AC-1 (a) to (d), plus the AC-4 manifest rejections."
+        },
+        "items": [
+          {
+            "id": "scenario-contract.ac1",
+            "title": "Given a v0.5 subItems plan and a v0.8 plan with metadata.scenario and scenarioDigest, when each round-trips through serializeXBriefDocument, parseXBriefDocument and asPanSpecDocument, then sub-item metadata is preserved deep-equal and collectScenarioRefs returns [] for the v0.5 plan",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scenario-contract.ac2",
+            "title": "Given an AC sub-item carrying criticality 'low', expected 'x', runner.path 'evil.sh' and owner 'me' beside metadata.scenario, when resolveScenario runs against a loaded manifest, then it returns status 'pinned' with the manifest's criticality 'critical', expected text, runner path and owner",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scenario-contract.ac3",
+            "title": "resolveScenario returns status 'unknown' with reason 'missing-owner' for a blank owner, 'changed' when the pinned scenarioDigest differs from the current digest after the entry's version field is edited, and 'not-found' for an absent ID; it never returns a pass state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scenario-contract.ac4",
+            "title": "parseScenarioManifest returns ok:false for a duplicate scenario ID, runner paths '../x', '/abs', '.overdeck/x' and '-x', criticality 'urgent' and top-level version 2; lintPlanScenarioRefs emits rule scenario-ref-invalid for metadata.scenario 'tests/run.sh'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scenario-contract.ac5",
+            "title": "Given two items whose AC sub-items share the same sub-item ID but reference different scenarios, applyScenarioPins returns a deep copy with each sub-item's own scenarioDigest set via scenarioPinKey(itemId, subItemId), never overwrites an existing scenarioDigest, and leaves the input document unmutated (asserted with structuredClone before and after)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ac-scenario-field",
+        "title": "Expose the scenario reference on AcceptanceCriterion from extractACFromDocument",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6512",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/xbrief/acceptance-criteria.ts",
+            "src/lib/xbrief/__tests__/acceptance-criteria.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/acceptance-criteria.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "acceptance-criteria.test.ts passes including the new scenario cases",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/xbrief/acceptance-criteria.ts add the optional field `scenario?: CriterionScenarioRef` to `export interface AcceptanceCriterion {` and fill it in extractACFromDocument from readCriterionScenarioRef(sub), omitting the key when undefined. Delete the private isDeferredOrCancelledItem and import the exported one from ./factory-cases.js (decision D-12). Leave formatAcceptanceCriteria unchanged. Add cases to src/lib/xbrief/__tests__/acceptance-criteria.test.ts."
+        },
+        "items": [
+          {
+            "id": "ac-scenario-field.ac1",
+            "title": "extractACFromDocument returns scenario { id: 'checkout.guest-pays', valid: true } for a referencing criterion and returns a criterion object with no 'scenario' key for a legacy criterion",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ac-scenario-field.ac2",
+            "title": "formatAcceptanceCriteria returns a string identical to the same plan's output with every metadata.scenario removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ac-scenario-field.ac3",
+            "title": "Given cancelled, deferred and metadata.deferred items, when extractACFromDocument runs after the predicate moves to factory-cases.ts, then it returns no criteria for them and the existing acceptance-criteria.test.ts cases still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "manifest-loader",
+        "title": "Add the async trusted-manifest loader and checkPlanScenarios",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T00:20:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6512",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "finalize-wiring",
+            "promotion-wiring"
+          ],
+          "files_scope": [
+            "src/lib/xbrief/factory-cases-load.ts",
+            "src/lib/xbrief/__tests__/factory-cases-load.test.ts",
+            "src/lib/xbrief/__tests__/factory-cases.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/factory-cases-load.test.ts src/lib/xbrief/__tests__/factory-cases.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular",
+            "npm run lint:effect-facades"
+          ],
+          "expected_outputs": [
+            "factory-cases-load.test.ts and factory-cases.test.ts pass, including 'cases preserves state on refusal or retry'",
+            "lint:effect-facades reports no new facade or twin"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "After scenario-contract lands, the only file shared with another item is factory-cases.test.ts, and the docs item is serialized behind this one by an edge.",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/xbrief/factory-cases-load.ts with loadTrustedScenarioManifest(repoRoot, baseBranch, git?) and checkPlanScenarios(workspacePath, doc, deps?) exactly as the PRD specifies. Run at most four git commands (rev-parse origin then local, ls-tree -z at the SHA, cat-file -s, cat-file blob) through execFileAsync with -C, a 10 s timeout and 2 MiB maxBuffer, and never fetch. Validate the base branch name. Map every failure to a TrustedManifestResult value so the functions never reject. With zero references, return before touching any dep. Add src/lib/xbrief/__tests__/factory-cases-load.test.ts using real temporary git repos (main with the manifest, feature/x with criticality lowered and checked out), and add the test 'cases preserves state on refusal or retry' to factory-cases.test.ts with an injected counting fake git. Wrap the planHome dep in try/catch and map a throw (pan_records.repo missing from workspace.repos) to unavailable/plan-home-unresolved, so checkPlanScenarios never rejects."
+        },
+        "items": [
+          {
+            "id": "manifest-loader.ac1",
+            "title": "Given a repo checked out on feature/x whose committed manifest lowers criticality to 'low', when loadTrustedScenarioManifest runs with base branch 'main', then it returns status 'loaded' with the main commit's SHA and criticality 'critical'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manifest-loader.ac2",
+            "title": "loadTrustedScenarioManifest returns 'unavailable' with reason 'no-base-ref' when neither origin/main nor main resolves (including a plan home that is not a git repository), 'absent' when the base commit has no .pan/scenarios.json, and 'invalid' when the manifest is committed as a symlink; checkPlanScenarios returns 'plan-home-unresolved' when the planHome dep throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manifest-loader.ac3",
+            "title": "Given a plan with no scenario references, when checkPlanScenarios runs with counting fakes, then git, planHome and baseBranch are each called 0 times and the returned doc is the identical input object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manifest-loader.ac4",
+            "title": "Given an unpinned plan, when checkPlanScenarios runs twice (the second time on the first run's output), then the first run pins N references, the second run makes the same git call count (4) and returns pins.size 0 and a deep-equal doc; with an invalid manifest it returns errors, empty pins and an unmodified doc",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "finalize-wiring",
+        "title": "Validate scenario references and pin digests in pan plan finalize",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6512",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/plan-finalize.ts",
+            "src/cli/commands/__tests__/plan-finalize-scenarios.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/plan-finalize-scenarios.test.ts tests/unit/cli/plan-finalize-prd-text.test.ts tests/unit/cli/plan-finalize-report.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "plan-finalize-scenarios.test.ts passes",
+            "the existing plan-finalize-prd-text and plan-finalize-report tests still pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/cli/commands/plan-finalize.ts, after the quality-gate block and before runCritiqueStep, await checkPlanScenarios(workspacePath, planDoc). If it returns issues, print 'xBRIEF scenario check failed' with formatQualityIssues (or the JSON form with qualityIssues) and exitCli(3), never calling promotePlanning. The --no-quality-lint flag does not skip this. Extend stampPlanForFinalization with a fourth parameter scenarioPins: ReadonlyMap<string, string> = new Map() and apply applyScenarioPins inside its existing atomic temp+rename write. Print one dim line when pins were stamped. Keep the file well under 1000 lines. Add src/cli/commands/__tests__/plan-finalize-scenarios.test.ts."
+        },
+        "items": [
+          {
+            "id": "finalize-wiring.ac1",
+            "title": "stampPlanForFinalization with a pins map writes metadata.scenarioDigest onto exactly the named sub-items, and without a map produces the same document as before apart from the timestamp and sequence fields it already sets",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-wiring.ac2",
+            "title": "Given checkPlanScenarios mocked to return a scenario-unknown issue, when planFinalizeCommand runs (also with qualityLint: false), then it exits with code 3, prints 'xBRIEF scenario check failed', and never calls promotePlanning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-wiring.ac3",
+            "title": "Given a plan with no scenario references, when planFinalizeCommand runs, then the stamped plan file contains no scenarioDigest key and the finalize flow reaches promotePlanning as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "promotion-wiring",
+        "title": "Validate scenario references and pin digests on the server complete-planning path",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6512",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/overdeck/planning-promotion.ts",
+            "src/lib/overdeck/__tests__/planning-promotion-scenarios.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/planning-promotion-scenarios.test.ts src/dashboard/server/routes/__tests__/complete-planning.test.ts src/lib/overdeck/__tests__/planning-promotion-status-event.test.ts",
+            "npm run lint:changed",
+            "wc -l src/lib/overdeck/planning-promotion.ts"
+          ],
+          "expected_outputs": [
+            "planning-promotion-scenarios.test.ts passes",
+            "the existing complete-planning and planning-promotion-status-event tests still pass",
+            "planning-promotion.ts is at most 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/overdeck/planning-promotion.ts import checkPlanScenarios from ../xbrief/factory-cases-load.js. In the complete-planning route, right after the assertPlanQuality try/catch (around line 695), return jsonResponse 422 { error: 'xBRIEF scenario check failed', qualityIssues } when checkPlanScenarios reports issues. In completePlanningArtifacts, after assertPlanQuality(workspaceDoc) at line 187, throw new PlanQualityLintError(issues) on issues, and pass scenarioCheck.doc instead of workspaceDoc to asPanSpecDocument and writeSpecForIssue. Add at most 25 lines so the file stays at or below 1000. Add src/lib/overdeck/__tests__/planning-promotion-scenarios.test.ts modeled on the completePlanningArtifacts block of src/dashboard/server/routes/__tests__/complete-planning.test.ts, mocking ../../xbrief/factory-cases-load.js."
+        },
+        "items": [
+          {
+            "id": "promotion-wiring.ac1",
+            "title": "Given checkPlanScenarios mocked to return issues, when completePlanningArtifacts runs, then it rejects with PlanQualityLintError carrying those issues and writeSpecForIssue is called 0 times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "promotion-wiring.ac2",
+            "title": "Given checkPlanScenarios mocked to return a pinned doc, when completePlanningArtifacts runs, then the document passed to writeSpecForIssue contains the pinned metadata.scenarioDigest; for a plan with no references it receives the workspace document unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "promotion-wiring.ac3",
+            "title": "wc -l src/lib/overdeck/planning-promotion.ts prints at most 1000 and the existing complete-planning.test.ts suite passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document protected scenario references with a worked example, limitations and recovery",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T00:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6512",
+          "requiresInspection": false,
+          "files_scope": [
+            "features/planning.mdx",
+            "docs/XBRIEF.md",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-6512.md",
+            "src/lib/cloister/prompts/planning.md",
+            "src/lib/xbrief/__tests__/factory-cases.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/factory-cases.test.ts src/lib/planning/__tests__/planner-context-no-duplicates.test.ts src/lib/planning/__tests__/spawn-planning-session.test.ts src/lib/xbrief/__tests__/no-legacy-task-engine.test.ts tests/xbrief/full-spec.test.ts",
+            "npm run lint:docs",
+            "npm run lint:prompts",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "factory-cases.test.ts passes including 'documented example digest'",
+            "planner-context-no-duplicates, spawn-planning-session, no-legacy-task-engine and full-spec tests pass",
+            "lint:docs and lint:prompts exit 0",
+            "git diff --check prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Add '### Link criteria to protected scenarios' under '## The xBRIEF plan' in features/planning.mdx, with the PRD's example manifest, a referencing AC, the stamped scenarioDigest and the finalize refusal message. Document metadata.scenario and metadata.scenarioDigest in docs/XBRIEF.md under 'Overdeck Extensions (via `metadata`)'. Add '## Protected scenario references at finalize (PAN-6512)' beside '## Plan-integrity gate (PAN-1728)' in docs/PIPELINE-GATES.md, listing the rule codes and the 422 body. Each page states the disabled behavior, the limitations (no fetch; this issue runs no scenario) and recovery. Create changelog.d/pan-6512.md with a '#### New' bullet. Add the planner bullet from the PRD under '**CRITICAL xBRIEF rules:**' in src/lib/cloister/prompts/planning.md. Add the test 'documented example digest' to factory-cases.test.ts, asserting the literal digest printed in features/planning.mdx. The digest test hardcodes the entry object and the digest literal and never reads the .mdx file, because lint:source-introspection ratchets tests that read file text. State the limitations from the PRD's Limitations section, including that the check guards against candidate-branch edits, not ref tampering."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Check that each named page exists, links resolve, the example matches the tested result and git diff --check passes: features/planning.mdx shows the example manifest and its sha256 digest, and the test 'documented example digest' asserts that same literal string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Each of features/planning.mdx and docs/PIPELINE-GATES.md contains text stating that a plan with no scenario references runs no git read and finalizes unchanged, that the base revision is not fetched, and that recovery is fixing the manifest on the base branch or removing the reference or stale scenarioDigest and re-running pan plan finalize",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/XBRIEF.md lists metadata.scenario and metadata.scenarioDigest on acceptance-criterion sub-items; changelog.d/pan-6512.md contains a '#### New' bullet linking issue 6512; npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "src/lib/cloister/prompts/planning.md contains a bullet naming .pan/scenarios.json and metadata.scenario, and planner-context-no-duplicates.test.ts and npm run lint:prompts pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "scenario-contract",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "scenario-contract",
+        "to": "ac-scenario-field",
+        "type": "blocks"
+      },
+      {
+        "from": "scenario-contract",
+        "to": "manifest-loader",
+        "type": "blocks"
+      },
+      {
+        "from": "manifest-loader",
+        "to": "finalize-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "manifest-loader",
+        "to": "promotion-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "manifest-loader",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-14-PAN-6512-link-xbrief-acceptance-criteria-to-protected-versioned-user-scenarios.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

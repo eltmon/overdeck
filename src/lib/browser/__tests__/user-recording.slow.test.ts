@@ -102,7 +102,7 @@ describe('user recordings in the real host (PAN-6052, CP-16B, CP-16C)', () => {
         return yield* ServerBrowser;
       }).pipe(Effect.provide(Layer.effect(ServerBrowser, make(deps())).pipe(Layer.provide(tabManagerLayer)))),
     );
-    const snapshot = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6052' }, url: `${base}/`, force: true }));
+    const snapshot = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6052' }, url: `${base}/` }));
     const tab = await Effect.runPromise(host.withLiveTab(snapshot.tabId, async (live: ServerTab) => live));
     await new Promise((resolve) => setTimeout(resolve, 1_000));
 

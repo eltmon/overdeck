@@ -3,7 +3,11 @@ import { appendFile, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CODEX_TAIL_CONTEXT_MARKER, createCodexConversationAccumulator } from '../codex-conversation-parser.js';
-import { createIncrementalTranscriptReader, type Accumulator } from '../incremental-transcript-reader.js';
+import {
+  createIncrementalTranscriptReader,
+  DEFAULT_INCREMENTAL_READER_MAX_FILES,
+  type Accumulator,
+} from '../incremental-transcript-reader.js';
 import type { ParseResult, RecordLocation } from '../conversation/types.js';
 import { estimateParseResultChars } from '../conversation/tool-result-bounds.js';
 import { parseCodexSession } from '../../../../lib/cost-parsers/codex-parser.js';
@@ -77,7 +81,7 @@ describe('incremental Codex history', () => {
 
   it('retains every history row beyond the read chunk and safely evicts cold files', async () => {
     const create = vi.fn(createCodexConversationAccumulator);
-    const read = createIncrementalTranscriptReader(create);
+    const read = createIncrementalTranscriptReader(create, { maxFiles: 8 });
     await writeFile(file, message('x'.repeat(1024 * 1024)) + message('Last'));
     const first = await read(file);
     expect(first.messages).toHaveLength(2);
@@ -89,6 +93,62 @@ describe('incremental Codex history', () => {
     }
     expect((await read(file)).messages).toEqual(first.messages);
     expect(create).toHaveBeenCalledTimes(10);
+  });
+
+  it('counts an unfinished last record against the entry budget, but caches a small one', async () => {
+    const create = vi.fn(createCodexConversationAccumulator);
+    const read = createIncrementalTranscriptReader(create, { maxEntryRetainedChars: 4000 });
+    const partial = (bytes: number) => '{"type":"event_msg","payload":{"type":"user_message","message":"' + 'x'.repeat(bytes);
+    const large = join(dir, 'large-partial.jsonl');
+    const small = join(dir, 'small-partial.jsonl');
+    await writeFile(large, message('First') + partial(8000));
+    await writeFile(small, message('First') + partial(10));
+
+    await read(large);
+    await read(large); // over the budget with its pending bytes: never cached, so it is rebuilt
+    expect(create).toHaveBeenCalledTimes(2);
+
+    await read(small);
+    await read(small); // a small unfinished record stays cached
+    expect(create).toHaveBeenCalledTimes(3);
+  });
+
+  it('counts unfinished last records against the cache budget', async () => {
+    const create = vi.fn(createCodexConversationAccumulator);
+    const read = createIncrementalTranscriptReader(create, { maxCacheRetainedChars: 12_000 });
+    const partial = '{"type":"event_msg","payload":{"type":"user_message","message":"' + 'x'.repeat(7000);
+    const a = join(dir, 'a.jsonl');
+    const b = join(dir, 'b.jsonl');
+    await writeFile(a, message('A') + partial);
+    await writeFile(b, message('B') + partial);
+
+    await read(a);
+    await read(b); // a + b pending bytes exceed the budget: a is evicted
+    expect(create).toHaveBeenCalledTimes(2);
+    await read(a);
+    expect(create).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps 32 small transcripts warm by default and evicts the least recently used', async () => {
+    const create = vi.fn(createCodexConversationAccumulator);
+    const read = createIncrementalTranscriptReader(create);
+    expect(DEFAULT_INCREMENTAL_READER_MAX_FILES).toBe(32);
+    const files = Array.from({ length: 33 }, (_, i) => join(dir, `warm-${i}.jsonl`));
+    await Promise.all(files.map((path, i) => writeFile(path, message(`message ${i}`))));
+    for (const path of files.slice(0, 32)) await read(path);
+    expect(create).toHaveBeenCalledTimes(32);
+
+    await read(files[0]!); // still cached; file 0 becomes the most recently used
+    expect(create).toHaveBeenCalledTimes(32);
+
+    await read(files[32]!); // evicts file 1, the least recently used
+    expect(create).toHaveBeenCalledTimes(33);
+
+    await read(files[0]!);
+    expect(create).toHaveBeenCalledTimes(33);
+
+    await read(files[1]!);
+    expect(create).toHaveBeenCalledTimes(34);
   });
 
   it('passes each pushed line its exact byte location, across a chunk boundary and after an append', async () => {

@@ -1,7 +1,12 @@
 /**
  * The dashboard cost sweep writes one batched call per collected batch
- * (PAN-6109), never one commit per event, and still persists skip verdicts.
+ * (PAN-6109), never one commit per event, and still persists skip verdicts
+ * and byte-offset cursors (PAN-6442) into a real temp overdeck.db.
  */
+
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,7 +18,7 @@ const mocks = vi.hoisted(() => ({
   recordOverdeckCostEvents: vi.fn(async (events: unknown[]) => ({
     inserted: events.length, duplicates: 0, earliestEventTs: null, latestEventTs: null,
   })),
-  recordSkipVerdict: vi.fn(),
+  getBackendPanes: vi.fn(async (): Promise<unknown[]> => []),
 }));
 
 vi.mock('../dashboard-db-task.js', () => ({ runDashboardDbJob: mocks.runDashboardDbJob }));
@@ -21,12 +26,23 @@ vi.mock('../../../../lib/costs/reconciler.js', () => ({
   recordCollectedCostEvents: mocks.recordCollectedCostEvents,
   recordOverdeckCostEvents: mocks.recordOverdeckCostEvents,
 }));
-vi.mock('../../../../lib/costs/attribution.js', () => ({
-  reclassifyUnknownCostEvents: () => ({ updated: 0 }),
-}));
-vi.mock('../../../../lib/costs/skip-cache.js', () => ({ recordSkipVerdict: mocks.recordSkipVerdict }));
+vi.mock('../backend-inventory.js', () => ({ getBackendPanes: mocks.getBackendPanes }));
 
-import { startCostReconcileService, stopCostReconcileService } from '../cost-reconcile-service.js';
+import type { BackendPane } from '@overdeck/contracts';
+import { lookupFileReconcileState } from '../../../../lib/costs/skip-cache.js';
+import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
+import {
+  FULL_SWEEP_INTERVAL_MS,
+  RECENT_AGENT_GRACE_MS,
+  startCostReconcileService,
+  stopCostReconcileService,
+} from '../cost-reconcile-service.js';
+
+const RECONCILE_INTERVAL_MS = 5 * 60_000;
+
+function agentPane(agentId: string): BackendPane {
+  return { id: agentId, agentId, harness: 'claude-code', model: 'claude-opus-5', state: 'working' };
+}
 
 const BATCH = 250;
 
@@ -46,14 +62,19 @@ function codexEvent(i: number) {
 }
 
 describe('cost reconcile service (PAN-6109)', () => {
+  let home: string;
+
   beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'pan-cost-reconcile-service-'));
+    process.env.OVERDECK_HOME = home;
     vi.useFakeTimers();
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    mocks.runDashboardDbJob.mockImplementation(async (_op: string, payload: { source: string }, onProgress: (p: unknown) => Promise<void>) => {
+    mocks.runDashboardDbJob.mockImplementation(async (op: string, payload: { source: string }, onProgress: (p: unknown) => Promise<void>) => {
+      if (op === 'reclassifyUnknownCostEvents') return { updated: 0 };
       if (payload.source === 'pi') {
         await onProgress({
           events: Array.from({ length: BATCH }, (_, i) => piEvent(i)),
-          verdicts: [{ path: '/fixture/pi.jsonl', mtimeMs: 1, size: 2, verdict: 'imported' }],
+          verdicts: [{ path: '/fixture/pi.jsonl', mtimeMs: 1, size: 2, verdict: 'imported', inode: 11, byteOffset: 2 }],
         });
         return { events: [], verdicts: [], stats: { scanned: 1, cacheSkipped: 0, sessionsWithData: 1 }, errors: [] };
       }
@@ -63,6 +84,7 @@ describe('cost reconcile service (PAN-6109)', () => {
       });
       return { stats: { scanned: 1, cacheSkipped: 0 } };
     });
+    mocks.getBackendPanes.mockReset().mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -72,7 +94,10 @@ describe('cost reconcile service (PAN-6109)', () => {
     mocks.runDashboardDbJob.mockReset();
     mocks.recordCollectedCostEvents.mockClear();
     mocks.recordOverdeckCostEvents.mockClear();
-    mocks.recordSkipVerdict.mockClear();
+    mocks.getBackendPanes.mockReset();
+    closeOverdeckDatabase();
+    delete process.env.OVERDECK_HOME;
+    rmSync(home, { recursive: true, force: true });
   });
 
   it('writes each pi and codex batch with one call and persists the skip verdicts', async () => {
@@ -87,7 +112,160 @@ describe('cost reconcile service (PAN-6109)', () => {
     expect(codexEvents).toHaveLength(BATCH);
     expect(codexEvents.every((event) => event.ts instanceof Date)).toBe(true);
 
-    expect(mocks.recordSkipVerdict).toHaveBeenCalledWith('/fixture/pi.jsonl', 1, 2, 'imported');
-    expect(mocks.recordSkipVerdict).toHaveBeenCalledWith('/fixture/rollout.jsonl', 3, 4, 'imported');
+    expect(lookupFileReconcileState('/fixture/pi.jsonl')).toMatchObject({ mtimeMs: 1, size: 2, verdict: 'imported' });
+    expect(lookupFileReconcileState('/fixture/rollout.jsonl')).toEqual({
+      path: '/fixture/rollout.jsonl', mtimeMs: 3, size: 4, verdict: 'imported', inode: null, byteOffset: null, prefixHash: null,
+    });
+    // PAN-6436: the UNKNOWN backfill runs through the DB worker job surface, not on the main thread.
+    expect(mocks.runDashboardDbJob).toHaveBeenCalledWith('reclassifyUnknownCostEvents');
+  });
+
+  it('persists inode and byte_offset from pi sweep batches', async () => {
+    startCostReconcileService();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(lookupFileReconcileState('/fixture/pi.jsonl')).toEqual({
+      path: '/fixture/pi.jsonl', mtimeMs: 1, size: 2, verdict: 'imported', inode: 11, byteOffset: 2, prefixHash: null,
+    });
+  });
+
+  it('a verdict-only batch writes no cost events and persists its verdicts', async () => {
+    mocks.runDashboardDbJob.mockReset();
+    mocks.runDashboardDbJob.mockImplementation(async (
+      op: string, payload: { source: string }, onProgress?: (p: unknown) => Promise<void>,
+    ) => {
+      if (op === 'reclassifyUnknownCostEvents') return { updated: 0 };
+      if (payload.source === 'pi') {
+        await onProgress!({
+          events: [],
+          verdicts: [
+            { path: '/fixture/a.jsonl', mtimeMs: 1, size: 2, verdict: 'no-usage' },
+            { path: '/fixture/b.jsonl', mtimeMs: 3, size: 4, verdict: 'no-usage' },
+          ],
+        });
+        return { events: [], verdicts: [], stats: { scanned: 2, cacheSkipped: 0, sessionsWithData: 0 }, errors: [] };
+      }
+      return { stats: { scanned: 0, cacheSkipped: 0 } };
+    });
+
+    startCostReconcileService();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(mocks.recordCollectedCostEvents).not.toHaveBeenCalled();
+    expect(lookupFileReconcileState('/fixture/a.jsonl')).toMatchObject({ verdict: 'no-usage' });
+    expect(lookupFileReconcileState('/fixture/b.jsonl')).toMatchObject({ verdict: 'no-usage' });
+  });
+
+  it('passes maxVerdicts 100 in both sweep payloads', async () => {
+    startCostReconcileService();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const sweepCalls = mocks.runDashboardDbJob.mock.calls.filter(([op]) => op === 'costReconcileSweep');
+    expect(sweepCalls).toHaveLength(2);
+    for (const [, payload] of sweepCalls) {
+      expect(payload).toMatchObject({ maxEvents: 250, maxVerdicts: 100 });
+    }
+  });
+
+  describe('interval scoping (PAN-6484)', () => {
+    it('the startup sweep is unscoped', async () => {
+      startCostReconcileService();
+      await vi.advanceTimersByTimeAsync(0);
+
+      const sweepCalls = mocks.runDashboardDbJob.mock.calls.filter(([op]) => op === 'costReconcileSweep');
+      expect(sweepCalls).toHaveLength(2);
+      for (const [, payload] of sweepCalls) {
+        expect(payload).not.toHaveProperty('agentIds');
+      }
+    });
+
+    it('an interval sweep scopes to agents seen live in the last 30 minutes', async () => {
+      mocks.getBackendPanes.mockResolvedValue([agentPane('agent-pan-1')]);
+      startCostReconcileService();
+      await vi.advanceTimersByTimeAsync(0);
+      mocks.getBackendPanes.mockResolvedValue([agentPane('agent-pan-2')]);
+      mocks.runDashboardDbJob.mockClear();
+
+      await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
+
+      const sweepCalls = mocks.runDashboardDbJob.mock.calls.filter(([op]) => op === 'costReconcileSweep');
+      expect(sweepCalls).toHaveLength(2);
+      for (const [, payload] of sweepCalls) {
+        expect(payload).toMatchObject({ agentIds: ['agent-pan-1', 'agent-pan-2'] });
+      }
+    });
+
+    it('an agent leaves the scope 30 minutes after it was last seen', async () => {
+      mocks.getBackendPanes.mockResolvedValue([agentPane('agent-pan-1'), agentPane('agent-pan-always')]);
+      startCostReconcileService();
+      await vi.advanceTimersByTimeAsync(0);
+      mocks.getBackendPanes.mockResolvedValue([agentPane('agent-pan-always')]);
+      mocks.runDashboardDbJob.mockClear();
+
+      // Exactly 30 minutes since agent-pan-1 was last seen: the grace window (> 30 min) has not yet elapsed.
+      await vi.advanceTimersByTimeAsync(RECENT_AGENT_GRACE_MS);
+      const atThirty = mocks.runDashboardDbJob.mock.calls.filter(([op]) => op === 'costReconcileSweep');
+      expect(atThirty.at(-1)?.[1]).toMatchObject({ agentIds: ['agent-pan-1', 'agent-pan-always'] });
+
+      mocks.runDashboardDbJob.mockClear();
+      await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS); // 35 minutes: agent-pan-1's grace window has elapsed.
+      const atThirtyFive = mocks.runDashboardDbJob.mock.calls.filter(([op]) => op === 'costReconcileSweep');
+      const payload = atThirtyFive.at(-1)?.[1] as { agentIds?: string[] };
+      expect(payload?.agentIds).toEqual(['agent-pan-always']);
+    });
+
+    it('an idle interval tick skips both collectors but still runs the UNKNOWN backfill', async () => {
+      startCostReconcileService();
+      await vi.advanceTimersByTimeAsync(0);
+      mocks.runDashboardDbJob.mockClear();
+
+      await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
+
+      const sweepCalls = mocks.runDashboardDbJob.mock.calls.filter(([op]) => op === 'costReconcileSweep');
+      expect(sweepCalls).toHaveLength(0);
+      expect(mocks.runDashboardDbJob).toHaveBeenCalledWith('reclassifyUnknownCostEvents');
+    });
+
+    it('a full sweep runs again 60 minutes after the last successful one', async () => {
+      startCostReconcileService();
+      await vi.advanceTimersByTimeAsync(0);
+      mocks.runDashboardDbJob.mockClear();
+
+      // No agent ever appears, so every intermediate tick is idle; only the 60-minute full-sweep tick dispatches.
+      await vi.advanceTimersByTimeAsync(FULL_SWEEP_INTERVAL_MS);
+
+      const sweepCalls = mocks.runDashboardDbJob.mock.calls.filter(([op]) => op === 'costReconcileSweep');
+      expect(sweepCalls).toHaveLength(2);
+      for (const [, payload] of sweepCalls) {
+        expect(payload).not.toHaveProperty('agentIds');
+      }
+    });
+
+    it('a failed codex sweep keeps the next tick unscoped', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      mocks.runDashboardDbJob.mockReset();
+      mocks.runDashboardDbJob.mockImplementation(async (
+        op: string, payload: { source: string }, onProgress?: (p: unknown) => Promise<void>,
+      ) => {
+        if (op === 'reclassifyUnknownCostEvents') return { updated: 0 };
+        if (payload.source === 'pi') {
+          await onProgress?.({ events: [], verdicts: [] });
+          return { events: [], verdicts: [], stats: { scanned: 0, cacheSkipped: 0, sessionsWithData: 0 }, errors: [] };
+        }
+        throw new Error('codex sweep boom');
+      });
+
+      startCostReconcileService();
+      await vi.advanceTimersByTimeAsync(0); // startup: codex rejects, so lastFullSweepAtMs is never stamped.
+      mocks.runDashboardDbJob.mockClear();
+
+      await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
+
+      const sweepCalls = mocks.runDashboardDbJob.mock.calls.filter(([op]) => op === 'costReconcileSweep');
+      expect(sweepCalls).toHaveLength(2);
+      for (const [, payload] of sweepCalls) {
+        expect(payload).not.toHaveProperty('agentIds');
+      }
+    });
   });
 });

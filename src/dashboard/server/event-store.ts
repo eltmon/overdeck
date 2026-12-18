@@ -4,7 +4,7 @@
  * - Persists domain events to overdeck.db `events` table
  * - In-memory PubSub for live streaming to WebSocket clients
  * - Monotonic, gap-free sequence numbers (SQLite AUTOINCREMENT)
- * - 7-day retention with startup compaction
+ * - 7-day retention with startup compaction, every 6 h in the dashboard (PAN-6436)
  * - Shared SQLite driver adapter (bun:sqlite on Bun, node:sqlite on Node)
  *
  * Usage:
@@ -15,6 +15,7 @@
  *   const bounded = store.readFromBounded(seq); // capped gap replay (PAN-4559)
  */
 
+import { recordInterventionFact } from '../../lib/cloister/delivery-facts.js';
 import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
@@ -24,6 +25,7 @@ import { getOverdeckDatabasePath } from '../../lib/overdeck/paths.js';
 import { getOverdeckDatabase } from '../../lib/overdeck/infra.js';
 import { getWorkspaceForIssue } from '../../lib/workspaces/resolver.js';
 import { cachedIssueTitle, withActivityIssueTitle } from './services/cached-issue-title.js';
+import { toJsonSafe } from './json-safe.js';
 import type { DomainEvent } from '@overdeck/contracts';
 
 /** Default workspace-id resolver: the real workspaces resolver against the global overdeck.db. */
@@ -75,7 +77,15 @@ export interface StoredEvent {
 
 /** PAN-4559: the most stored rows / payload bytes one replayEvents call may return. */
 export const REPLAY_MAX_EVENTS = 500;
+/** Dashboard compaction cadence (PAN-6436); see startEventStoreCompaction. */
+export const EVENT_COMPACT_INTERVAL_MS = 6 * 60 * 60 * 1000;
+/** git_operations retention, compared against its epoch-millisecond ts (PAN-6436). */
+export const GIT_OPERATIONS_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 export const REPLAY_MAX_PAYLOAD_BYTES = 1024 * 1024;
+/** PAN-6439: appendAsync batches writes over this window (ms). */
+export const ASYNC_FLUSH_WINDOW_MS = 25;
+/** PAN-6439: a queue this long flushes on the next microtask instead of waiting for the window. */
+export const ASYNC_FLUSH_MAX_BATCH = 100;
 
 export interface ReplayLimits {
   maxEvents?: number;
@@ -162,7 +172,7 @@ export interface EventStore {
   queryRuntimeHistory(types: readonly string[], agentIds: readonly string[]): StoredEvent[];
   /** Subscribe to live events. Returns an unsubscribe function. */
   subscribe(fn: EventSubscriber): Unsubscribe;
-  /** Run 7-day retention compaction. Called at startup. */
+  /** Run retention compaction (7-day events, 30-day git_operations). At startup and every 6 h in the dashboard. */
   compact(): void;
   /**
    * Purge all rows of a given event type. Used at startup to clean up
@@ -253,11 +263,56 @@ export interface CreateEventStoreOptions {
   resolveWorkspaceId?: (issueId: string) => string | undefined;
   /** PAN-6118: issue-title lookup for activity notifications; defaults to the registered issue-cache resolver. */
   resolveIssueTitle?: (issueId: string) => string | null | undefined;
+  /** Hit TTL for the issueId → workspaceId cache; default 30 s (PAN-6439). */
+  workspaceCacheTtlMs?: number;
+  /** appendAsync batch window; default ASYNC_FLUSH_WINDOW_MS (PAN-6439). */
+  asyncFlushMs?: number;
 }
 
 export function createEventStore(db: DbAdapter, options?: CreateEventStoreOptions): EventStore {
   const resolveWorkspaceId = options?.resolveWorkspaceId ?? defaultResolveWorkspaceId;
   const resolveIssueTitle = options?.resolveIssueTitle ?? cachedIssueTitle;
+
+  // PAN-6439: withWorkspaceId ran a SQLite lookup on every write carrying an
+  // issueId. Cache the answer per store: a found id for 30 s, "no workspace"
+  // for only 1 s (workspaces created outside the dashboard emit no event it
+  // sees), and drop an issue's entry on its workspace.* lifecycle events.
+  const WORKSPACE_HIT_TTL_MS = options?.workspaceCacheTtlMs ?? 30_000;
+  const WORKSPACE_MISS_TTL_MS = 1_000;
+  const WORKSPACE_CACHE_MAX = 2_048;
+  const WORKSPACE_INVALIDATING_TYPES: ReadonlySet<string> = new Set([
+    'workspace.created', 'workspace.destroyed', 'workspace.deleted', 'workspace.aborted', 'workspace.wipe_started',
+  ]);
+  const workspaceIdCache = new Map<string, { value: string | undefined; at: number }>();
+
+  function cachedResolveWorkspaceId(issueId: string): string | undefined {
+    const now = Date.now();
+    const hit = workspaceIdCache.get(issueId);
+    if (hit && now - hit.at < (hit.value === undefined ? WORKSPACE_MISS_TTL_MS : WORKSPACE_HIT_TTL_MS)) return hit.value;
+    const value = resolveWorkspaceId(issueId); // may throw; withWorkspaceId catches it and nothing is cached
+    workspaceIdCache.delete(issueId);
+    workspaceIdCache.set(issueId, { value, at: now });
+    if (workspaceIdCache.size > WORKSPACE_CACHE_MAX) {
+      const oldest = workspaceIdCache.keys().next().value;
+      if (oldest !== undefined) workspaceIdCache.delete(oldest);
+    }
+    return value;
+  }
+
+  function stampWorkspaceId(event: Omit<DomainEvent, 'sequence'>): Omit<DomainEvent, 'sequence'> {
+    if (!WORKSPACE_INVALIDATING_TYPES.has(event.type)) return withWorkspaceId(event, cachedResolveWorkspaceId);
+    const payload = (event as Record<string, unknown>)['payload'];
+    const issueId = payload && typeof payload === 'object' ? (payload as Record<string, unknown>)['issueId'] : undefined;
+    const invalidate = () => {
+      if (typeof issueId === 'string') workspaceIdCache.delete(issueId);
+      else workspaceIdCache.clear();
+    };
+    invalidate();
+    const stamped = withWorkspaceId(event, cachedResolveWorkspaceId);
+    // The workspace row may change right after this event; never keep the answer read for it.
+    invalidate();
+    return stamped;
+  }
   const emitter = new EventEmitter();
   // Allow many subscribers (one per WebSocket connection)
   emitter.setMaxListeners(0);
@@ -344,7 +399,8 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
   }
 
   // ─── Async write queue ───────────────────────────────────────────────────────
-  // Batches events and flushes them in a single transaction on the next tick.
+  // Batches events and flushes them in a single transaction after a 25 ms
+  // window (PAN-6439), or on the next microtask once ASYNC_FLUSH_MAX_BATCH queue.
   // This prevents individual SQLite INSERTs from blocking the event loop
   // when high-frequency callers (e.g. enrichment poller) emit many events.
   interface QueuedEvent {
@@ -355,61 +411,76 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
     resolve: (seq: number) => void;
   }
   let writeQueue: QueuedEvent[] = [];
-  let flushScheduled = false;
+  const asyncFlushMs = options?.asyncFlushMs ?? ASYNC_FLUSH_WINDOW_MS;
+  let flushTimer: ReturnType<typeof setTimeout> | null = null;
+  let flushQueued = false;
 
   function scheduleFlush(): void {
-    if (flushScheduled) return;
-    flushScheduled = true;
-    setTimeout(() => {
-      flushScheduled = false;
-      if (writeQueue.length === 0) return;
-      const batch = writeQueue;
-      writeQueue = [];
-
-      // Get current max sequence for in-memory numbering
-      const latestRow = latestSeqStmt.get();
-      let nextSeq = (latestRow?.seq ?? 0) + 1;
-
-      // Batch insert all events in a single transaction
-      try {
-        db.exec('BEGIN IMMEDIATE');
-        for (const q of batch) {
-          insertStmt.run([q.type, q.timestamp, q.payload]);
-        }
-        db.exec('COMMIT');
-      } catch (err) {
-        // Best-effort rollback. If BEGIN IMMEDIATE itself failed (e.g. the DB
-        // was busy/locked), no transaction is active and an unconditional
-        // ROLLBACK throws "cannot rollback - no transaction is active". Because
-        // this runs inside a setTimeout, that throw is uncaught and crashes the
-        // whole dashboard. A failed batch flush must only reject + log, never
-        // take the process down. Mirrors the guard in agent-projection.ts.
-        try { db.exec('ROLLBACK'); } catch { /* no active transaction — nothing to roll back */ }
-        // Reject all pending promises
-        for (const q of batch) {
-          q.resolve(0);
-        }
-        console.error('[event-store] Batch write failed:', err);
-        return;
+    if (flushQueued) return;
+    if (writeQueue.length >= ASYNC_FLUSH_MAX_BATCH) {
+      if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
       }
+      flushQueued = true;
+      queueMicrotask(flushWriteQueue);
+      return;
+    }
+    if (flushTimer) return;
+    // Not unref'd: a process that does not await appendAsync must still drain the queue before exit.
+    flushTimer = setTimeout(flushWriteQueue, asyncFlushMs);
+  }
 
-      // Emit events and resolve promises with sequence numbers
+  function flushWriteQueue(): void {
+    flushTimer = null;
+    flushQueued = false;
+    if (writeQueue.length === 0) return;
+    const batch = writeQueue;
+    writeQueue = [];
+
+    // Batch insert all events in a single transaction. Each event takes the
+    // row id SQLite actually assigned: with AUTOINCREMENT, MAX(sequence) + 1
+    // is wrong once the highest row has been purged (PAN-6439 review).
+    const sequences: number[] = [];
+    try {
+      db.exec('BEGIN IMMEDIATE');
       for (const q of batch) {
-        const stored: StoredEvent = {
-          sequence: nextSeq,
-          type: q.type,
-          timestamp: new Date(q.timestamp).toISOString(),
-          payload: q.rawPayload,
-        };
-        emitter.emit('event', stored);
-        q.resolve(nextSeq);
-        nextSeq++;
+        insertStmt.run([q.type, q.timestamp, q.payload]);
+        sequences.push(lastRowIdStmt.get()?.sequence ?? 0);
       }
-    }, 0);
+      db.exec('COMMIT');
+    } catch (err) {
+      // Best-effort rollback. If BEGIN IMMEDIATE itself failed (e.g. the DB
+      // was busy/locked), no transaction is active and an unconditional
+      // ROLLBACK throws "cannot rollback - no transaction is active". Because
+      // this runs inside a setTimeout, that throw is uncaught and crashes the
+      // whole dashboard. A failed batch flush must only reject + log, never
+      // take the process down. Mirrors the guard in agent-projection.ts.
+      try { db.exec('ROLLBACK'); } catch { /* no active transaction — nothing to roll back */ }
+      // Reject all pending promises
+      for (const q of batch) {
+        q.resolve(0);
+      }
+      console.error('[event-store] Batch write failed:', err);
+      return;
+    }
+
+    // Emit events and resolve promises with sequence numbers
+    batch.forEach((q, index) => {
+      const sequence = sequences[index]!;
+      const stored: StoredEvent = {
+        sequence,
+        type: q.type,
+        timestamp: new Date(q.timestamp).toISOString(),
+        payload: q.rawPayload,
+      };
+      emitter.emit('event', stored);
+      q.resolve(sequence);
+    });
   }
 
   function append(event: Omit<DomainEvent, 'sequence'>): number {
-    event = withActivityIssueTitle(withWorkspaceId(event, resolveWorkspaceId), resolveIssueTitle);
+    event = withActivityIssueTitle(stampWorkspaceId(event), resolveIssueTitle);
     const timestamp = eventTimestampMillis(event);
     const payload = JSON.stringify((event as Record<string, unknown>)['payload'] ?? {});
 
@@ -433,7 +504,7 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
   }
 
   function appendAsync(event: Omit<DomainEvent, 'sequence'>): Promise<number> {
-    event = withActivityIssueTitle(withWorkspaceId(event, resolveWorkspaceId), resolveIssueTitle);
+    event = withActivityIssueTitle(stampWorkspaceId(event), resolveIssueTitle);
     return new Promise((resolve) => {
       const timestamp = eventTimestampMillis(event);
       const payload = JSON.stringify((event as Record<string, unknown>)['payload'] ?? {});
@@ -452,7 +523,7 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
   }
 
   function emitOnly(event: Omit<DomainEvent, 'sequence'>): void {
-    event = withActivityIssueTitle(withWorkspaceId(event, resolveWorkspaceId), resolveIssueTitle);
+    event = withActivityIssueTitle(stampWorkspaceId(event), resolveIssueTitle);
     const timestamp = eventTimestampMillis(event);
     const stored: StoredEvent = {
       sequence: -1, // sentinel: in-memory only, not persisted
@@ -460,7 +531,8 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
       timestamp: new Date(timestamp).toISOString(),
       // PAN-2225: same JSON normalization as the persisted paths, so no
       // undefined-valued keys reach RPC encode via in-memory-only events.
-      payload: JSON.parse(JSON.stringify((event as Record<string, unknown>)['payload'] ?? {})),
+      // PAN-6439: toJsonSafe copies structurally instead of a string round trip.
+      payload: toJsonSafe((event as Record<string, unknown>)['payload'] ?? {}) ?? {},
     };
     emitter.emit('event', stored);
   }
@@ -506,6 +578,21 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
     } catch {
       // The table is absent on narrower schemas (tests, fixtures) — nothing to compact.
     }
+    // PAN-6436: cap git_operations growth (ts is epoch ms; idx_git_ops_ts serves the range).
+    try {
+      const gitOps = db.prepare<void>('DELETE FROM git_operations WHERE ts < ?').run([Date.now() - GIT_OPERATIONS_RETENTION_MS]);
+      if (gitOps.changes > 0) {
+        console.log(`[event-store] Compacted ${gitOps.changes} git_operations older than 30 days`);
+      }
+    } catch {
+      // Narrower schemas (tests, fixtures) omit git_operations.
+    }
+    try {
+      // Bounded: frees at most 500 pages. A no-op while auto_vacuum = NONE (existing databases).
+      db.exec('PRAGMA incremental_vacuum(500)');
+    } catch {
+      // Best-effort maintenance; never fail compaction.
+    }
   }
 
   function purgeType(type: string): number {
@@ -541,7 +628,7 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
     event: Omit<DomainEvent, 'sequence'>,
     idempotencyKey: string,
   ): { outcome: 'appended' | 'duplicate'; sequence: number } {
-    event = withActivityIssueTitle(withWorkspaceId(event, resolveWorkspaceId), resolveIssueTitle);
+    event = withActivityIssueTitle(stampWorkspaceId(event), resolveIssueTitle);
     const stmts = getIdempotencyStmts();
     const timestamp = eventTimestampMillis(event);
     const payload = JSON.stringify((event as Record<string, unknown>)['payload'] ?? {});
@@ -641,6 +728,29 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
 let _store: EventStore | null = null;
 let _db: DbAdapter | null = null;
 let _initPromise: Promise<EventStore> | null = null;
+let _compactTimer: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * Dashboard-only: compact every 6 h (PAN-6436). CLI and library callers of
+ * initEventStore() never start it. Returns the store so main.ts adds no lines.
+ */
+export function startEventStoreCompaction(store: EventStore): EventStore {
+  if (_compactTimer) return store;
+  _compactTimer = setInterval(() => {
+    try {
+      store.compact();
+    } catch (err) {
+      console.error('[event-store] Periodic compaction failed (non-fatal):', err);
+    }
+  }, EVENT_COMPACT_INTERVAL_MS);
+  _compactTimer.unref?.();
+  return store;
+}
+
+export function stopEventStoreCompaction(): void {
+  if (_compactTimer) clearInterval(_compactTimer);
+  _compactTimer = null;
+}
 
 /**
  * Initialize and return the process-singleton EventStore (async, Bun-compatible).
@@ -669,10 +779,8 @@ export async function initEventStore(): Promise<EventStore> {
     if (purgedOutput > 0) {
       console.log(`[event-store] Purged ${purgedOutput} agent.output_received events from persistent store`);
       try {
-        db.exec('PRAGMA incremental_vacuum');
+        db.exec('PRAGMA incremental_vacuum(500)');
       } catch (err) {
-        // Non-fatal: the 15-minute periodic reclaimer in src/lib/database/index.ts
-        // is the backstop for returning freed pages to the OS.
         console.error('[event-store] incremental_vacuum failed (non-fatal):', err);
       }
     }
@@ -684,14 +792,27 @@ export async function initEventStore(): Promise<EventStore> {
         + store.purgeType('pipeline.status_changed');
       if (purgedStatuses > 0) {
         console.log(`[event-store] Purged ${purgedStatuses} review-status events — pipeline state is derived, never stored`);
-        db.exec('PRAGMA incremental_vacuum');
+        db.exec('PRAGMA incremental_vacuum(500)');
       }
     } catch (err) {
       console.error('[event-store] review-status purge failed (non-fatal):', err);
     }
 
+    // PAN-6439: activity.detailed is emitOnly now; drop rows written before (and by the deacon child, which cannot emitOnly).
+    try {
+      const purgedDetailed = store.purgeType('activity.detailed');
+      if (purgedDetailed > 0) {
+        console.log(`[event-store] Purged ${purgedDetailed} activity.detailed events (in-memory only since PAN-6439)`);
+        db.exec('PRAGMA incremental_vacuum(500)');
+      }
+    } catch (err) {
+      console.error('[event-store] activity.detailed purge failed (non-fatal):', err);
+    }
+
     _store = store;
     setActivityEventStoreProvider(() => store);
+    // PAN-6519: every operator.intervention persisted here, from any producer, becomes a delivery fact.
+    store.subscribe(recordInterventionFact);
     return store;
   });
 

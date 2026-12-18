@@ -246,6 +246,14 @@ describe('cost module', () => {
       expect(sol62?.outputPer1k).toBe(0.010);
     });
 
+    it('prices gpt-6.3-astra at the gpt-6.2-astra rate (PAN-6432)', () => {
+      const astra63 = getPricing('openai', 'gpt-6.3-astra');
+      expect(astra63?.model).toBe('gpt-6.3-astra');
+      expect(astra63?.inputPer1k).toBe(0.008);
+      expect(astra63?.cacheReadPer1k).toBe(0.0004);
+      expect(astra63?.outputPer1k).toBe(0.040);
+    });
+
     it('prices gpt-6.1-terra distinctly from gpt-5.6-terra', () => {
       const terra61 = getPricing('openai', 'gpt-6.1-terra');
       const terra56 = getPricing('openai', 'gpt-5.6-terra');

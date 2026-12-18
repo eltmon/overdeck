@@ -111,7 +111,7 @@ const postConversationSearchReindexRoute = HttpRouter.add(
           }
         }
 
-        await stopConversationSearchWatcher();
+        await stopConversationSearchWatcher({ drainIndexLane: true });
         const batch = conversationSearchActivity.beginBatch('full-reindex');
         try {
           const result = await fullReindexConversationSearch({ onProgress: (p) => batch.progress(p) });

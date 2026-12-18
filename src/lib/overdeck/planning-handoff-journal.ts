@@ -21,8 +21,10 @@ export interface CompletePlanningAutoSpawnResult {
    * carries `lifecycle`). `already-running`: the work agent's record says
    * starting or running, so the start exists and nothing failed.
    * `start-blocked`: anything else; deferred when a live pane caused it.
+   * PAN-6516 `approval-required`: the plan's workflow needs an operator to
+   * start the work; the hand-off stands down and nothing failed.
    */
-  workAgentSkipReason?: 'stack-unhealthy' | 'guardrails' | 'paused' | 'troubled' | 'unauthorized' | 'already-running' | 'start-blocked' | 'spawn-failed';
+  workAgentSkipReason?: 'stack-unhealthy' | 'guardrails' | 'paused' | 'troubled' | 'unauthorized' | 'already-running' | 'start-blocked' | 'spawn-failed' | 'approval-required';
   /**
    * PAN-4155: a spawn guardrail refused the start (the response carried a
    * guardrail decision). Deacon-lite retries it later, so the hand-off is
@@ -79,14 +81,18 @@ export function journalHandoffFailed(workspacePath: string, issueId: string, res
  * is starting or running — someone (the operator, the Flywheel) started it
  * first. Close the journaled request as stood down, the outcome deacon-lite
  * writes for `already-running`: no retry, no `planning.failed`, and the
- * work-start read shows no stall.
+ * work-start read shows no stall. PAN-6516: a workflow approval hold
+ * (`approval-required`) stands down the same way, with its own reason.
  */
 export function journalHandoffStoodDown(workspacePath: string, issueId: string, result: CompletePlanningAutoSpawnResult): void {
+  const reason = result.workAgentSkipReason === 'approval-required'
+    ? `operator approval required: ${result.workAgentError ?? 'the plan\'s workflow needs an operator to start work'}`
+    : `a work agent is already running: ${result.workAgentError ?? 'the start gate refused a second start'}`;
   appendPipelineEntry(workspacePath, {
     type: 'handoff.abandoned',
     issueId: issueId.toUpperCase(),
     source: 'complete-planning',
-    data: { outcome: 'stood-down', reason: `a work agent is already running: ${result.workAgentError ?? 'the start gate refused a second start'}` },
+    data: { outcome: 'stood-down', reason },
   });
 }
 

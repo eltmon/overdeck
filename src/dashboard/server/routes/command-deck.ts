@@ -36,7 +36,7 @@ import { ReadModelService } from '../read-model.js';
 import { getAgentRuntimeState, getAgentState, listRunningAgents } from '../../../lib/agents.js';
 import type { ModelOriginData } from '../../../lib/config-yaml.js';
 import { enrichSessionsWithModelOrigin } from '../services/model-origin-enrich.js';
-import { detectAwaitingInputForAgent, detectAwaitingInputFromPane, type AwaitingInputDetection } from '../../../lib/agent-input-detection.js';
+import type { AwaitingInputDetection } from '../../../lib/agent-input-detection.js';
 import { syncCache, getCostsForIssue } from '../../../lib/costs/index.js';
 import { capturePane, listSessionNames } from '../../../lib/tmux.js';
 import { buildLintSessionNode } from './command-deck-lint-node.js';
@@ -65,6 +65,7 @@ import {
 import { httpHandler } from './http-handler.js';
 import { collectWorkspaceGitContext, containedChildPath, fail, invalidPlanningIssueId, statusReviewLogLine } from './command-deck-planning-guard.js';
 import { resolveJsonlPath } from './jsonl-resolver.js';
+import { treeRowAwaitingInput } from './session-tree-specialists.js';
 import { buildReviewerNodes, readSynthesisRounds, type ReviewerRoundMetadata } from './reviewer-tree.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../lib/pan-dir/types.js';
 import { isPlanningComplete, readWorkspacePlan } from '../../../lib/xbrief/io.js';
@@ -339,14 +340,10 @@ export async function fetchActivityDataWithContext(
       const rtState = await Effect.runPromise(getAgentRuntimeState(checkId));
       const pane = panesByAgent.get(checkId);
       const presence = await deriveSessionPresence(checkId, rtState, tmuxSessionNames, pane);
-      const projectedAwaitingInput = awaitingInputFromProjection(checkId, context.agentSnapshotsById);
-      const awaitingInput = projectedAwaitingInput !== undefined
-        ? projectedAwaitingInput
-        : transcriptFromPane
-          ? detectAwaitingInputFromPane(transcript, { isPlanning })
-          : tmuxSessionNames.has(checkId)
-            ? await detectAwaitingInputForAgent(checkId, { isPlanning })
-            : null;
+      const awaitingInput = await treeRowAwaitingInput({
+        agentId: checkId, isPlanning, agentSnapshotsById: context.agentSnapshotsById,
+        tmuxSessionNames, pane, screen: transcriptFromPane ? transcript : undefined,
+      });
       const agentSnapshot = context.agentSnapshotsById?.get(checkId);
 
       // Resolve JSONL path for conversation rendering (PAN-821)

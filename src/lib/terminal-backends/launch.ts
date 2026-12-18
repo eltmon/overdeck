@@ -30,6 +30,7 @@ import { assertNotShuttingDown } from '../shutdown/drain-record.js';
 import { getHarnessBehavior, normalizeHarnessName } from '@overdeck/contracts';
 import { defaultCpuClass, withCpuClass, type CpuClass } from './cpu-class.js';
 import { AGENT_ID_TOKEN, HerdrBackend } from './herdr.js';
+import { invalidateLiveAgentInventoryCache } from './inventory-cache.js';
 import './tmux.js';
 import { resolveTerminalBackend } from './registry.js';
 import { hostTerminalBackendName, probeHerdrAvailability } from './select.js';
@@ -105,6 +106,7 @@ export async function closeBackendPane(pane: AgentPaneRef | null): Promise<void>
   if (!pane || pane.backend === 'tmux') return;
   const { resolveTerminalBackend: resolve } = await import('./registry.js');
   await Effect.runPromise(resolve(pane.backend).close(pane)).catch(() => {});
+  invalidateLiveAgentInventoryCache(); // PAN-6441
 }
 
 export interface LaunchPaneRequest {
@@ -259,6 +261,10 @@ export async function launchAgentPane(
     if (!isWorkspaceGone(error)) throw error;
     console.warn(`[launch] workspace closed under ${request.agentId}; placing again`);
     return await place();
+  } finally {
+    // PAN-6441: the next inventory read sees the new pane, or the absence of
+    // one a failed start opened and closed again.
+    invalidateLiveAgentInventoryCache();
   }
 }
 
@@ -362,6 +368,8 @@ async function closeThrough(backend: TerminalBackend, pane: BackendRef): Promise
     return !isUnsupported(result);
   } catch {
     return false;
+  } finally {
+    invalidateLiveAgentInventoryCache(); // PAN-6441: a closed pane leaves the next inventory read
   }
 }
 

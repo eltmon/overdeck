@@ -243,4 +243,82 @@ describe('system health sampler', () => {
     expect(collect).toHaveBeenCalledTimes(4);
     sampler.stop();
   });
+
+  it('a collect that never settles becomes stale after collectTimeoutMs and sampling continues', async () => {
+    let calls = 0;
+    const collect = vi.fn(async (): Promise<RawHealthAssessment<FixtureMetrics>> => {
+      calls += 1;
+      if (calls === 1) return new Promise(() => {});
+      return valid('healthy', Math.min(calls, 9));
+    });
+    const sampler = createSystemHealthSampler({
+      collect,
+      measuringMetrics: { sequence: 0, availableMemoryBytes: null },
+      pollIntervalMs: 15_000,
+      collectTimeoutMs: 20_000,
+    });
+
+    sampler.getSnapshot();
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(sampler.getSnapshot().freshness.status).toBe('measuring');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sampler.getSnapshot().freshness).toMatchObject({
+      status: 'stale',
+      reason: { code: 'host.sampler.collection_timeout' },
+    });
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(sampler.getSnapshot()).toMatchObject({ state: 'healthy', freshness: { status: 'fresh' } });
+    expect(collect.mock.calls.length).toBeGreaterThanOrEqual(4);
+    sampler.stop();
+  });
+
+  it('drops a late result from a timed-out collect', async () => {
+    let calls = 0;
+    const collect = vi.fn(async (): Promise<RawHealthAssessment<FixtureMetrics>> => {
+      calls += 1;
+      if (calls === 1) {
+        return new Promise((resolve) => { setTimeout(() => resolve(valid('critical', 1)), 25_000); });
+      }
+      return valid('healthy', Math.min(calls, 9));
+    });
+    const sampler = createSystemHealthSampler({
+      collect,
+      measuringMetrics: { sequence: 0, availableMemoryBytes: null },
+      pollIntervalMs: 15_000,
+      collectTimeoutMs: 20_000,
+    });
+
+    const states: string[] = [];
+    sampler.getSnapshot();
+    for (let elapsed = 0; elapsed < 60_000; elapsed += 1_000) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      states.push(sampler.getSnapshot().state);
+    }
+
+    expect(states).not.toContain('critical');
+    expect(sampler.getSnapshot().state).toBe('healthy');
+    sampler.stop();
+  });
+
+  it('a hung onTransition does not stop the next collection', async () => {
+    const collect = vi.fn(async () => valid('healthy', 1));
+    const onTransition = vi.fn(() => new Promise<void>(() => {}));
+    const sampler = createSystemHealthSampler({
+      collect,
+      measuringMetrics: { sequence: 0, availableMemoryBytes: null },
+      pollIntervalMs: 15_000,
+      onTransition,
+    });
+
+    sampler.getSnapshot();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(onTransition).toHaveBeenCalledTimes(1);
+    const callsAfterTransition = collect.mock.calls.length;
+
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(collect.mock.calls.length).toBeGreaterThan(callsAfterTransition);
+    sampler.stop();
+  });
 });

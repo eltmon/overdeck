@@ -9,7 +9,7 @@
 
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Check, Lock, Search, LayoutGrid } from 'lucide-react';
+import { ChevronDown, Check, Lock, Search, LayoutGrid, AlertCircle } from 'lucide-react';
 import { EFFORT_LEVELS, compareEffort } from '@overdeck/contracts';
 import {
   FALLBACK_DEFAULT_CONVERSATION_MODEL,
@@ -18,7 +18,15 @@ import {
 } from './defaultConversationModel';
 import { useFloatingPickerPosition } from './useFloatingPickerPosition';
 import { CostWarningBadge, costWarningLevel } from '../shared/costWarning';
-import { HARNESS_OPTIONS, canUsePickerHarness, expandHarnessRows, formatCost, type HarnessPolicyDecisions } from '../shared/ModelPicker';
+import {
+  HARNESS_OPTIONS,
+  canUsePickerHarness,
+  expandHarnessRows,
+  formatCost,
+  harnessOnlyRowLabel,
+  orderHarnessOnlyGroupsLast,
+  type HarnessPolicyDecisions,
+} from '../shared/ModelPicker';
 import type { Harness } from '../shared/ModelPicker';
 import { HarnessLogo, ProviderIcon, ProviderDot } from '../shared/branding';
 import styles from '../CommandDeck/styles/command-deck.module.css';
@@ -121,6 +129,7 @@ const FALLBACK_GROUPS: ModelGroup[] = [
     provider: 'openai',
     label: 'OpenAI',
     models: [
+      { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra (272K context)', provider: 'openai', costDisplay: formatCost(24), costPer1MTokens: 24, effortLevels: EFFORT_LEVELS },
       { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra (272K context)', provider: 'openai', costDisplay: formatCost(24), costPer1MTokens: 24, effortLevels: EFFORT_LEVELS },
       { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol (272K context)', provider: 'openai', costDisplay: formatCost(6), costPer1MTokens: 6, effortLevels: EFFORT_LEVELS },
       { id: 'gpt-6-astra', label: 'GPT-6 Astra (272K context)', provider: 'openai', costDisplay: formatCost(30), costPer1MTokens: 30, effortLevels: EFFORT_LEVELS },
@@ -206,6 +215,9 @@ const HARNESS_INDICATOR_LABELS: Partial<Record<Harness, string>> = {
   antigravity: 'Antigravity',
 };
 
+/** D4: a model agy no longer serves for the credential it uses now (the picker keeps the harness regardless). */
+const ANTIGRAVITY_NOT_SERVED_TITLE = 'Antigravity does not list this model for the credential it uses now; starting or relaunching it fails. Pick a "— Antigravity" model.';
+
 function isHarness(value: unknown): value is Harness {
   return value === 'claude-code' || value === 'pi' || value === 'ohmypi' || value === 'codex' || value === 'acp' || value === 'kimi-code' || value === 'opencode' || value === 'muse' || value === 'prime-agent' || value === 'grok' || value === 'antigravity';
 }
@@ -216,7 +228,14 @@ function providerDefaultHarness(provider: string, providerHarnesses: ProviderHar
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-interface ModelPickerProps {
+/** The Antigravity composer chip's rendered text, title and warning flag (PAN-6468 D12). Defined here, not in antigravityCredentialChip.tsx, so that module's import of ModelPicker stays one-directional. */
+export interface HarnessChipDetail {
+  text: string;
+  title: string;
+  warning: boolean;
+}
+
+export interface ModelPickerProps {
   value: string;
   onChange: (modelId: string, effortLevels: readonly string[]) => void;
   disabled?: boolean;
@@ -235,9 +254,11 @@ interface ModelPickerProps {
   followProviderDefault?: boolean;
   /** PAN-5295 D2-13: the model cannot change; the trigger stays enabled and its menu shows only this reason. */
   lockedReason?: string;
+  /** The Antigravity launch-credential chip detail (PAN-6468 D12); ignored for every other harness. */
+  harnessDetail?: HarnessChipDetail | null;
 }
 
-export function ModelPicker({ value, onChange, disabled = false, harness, onHarnessChange, onComboChange, liveConversation = false, followProviderDefault = false, lockedReason }: ModelPickerProps) {
+export function ModelPicker({ value, onChange, disabled = false, harness, onHarnessChange, onComboChange, liveConversation = false, followProviderDefault = false, lockedReason, harnessDetail }: ModelPickerProps) {
   const [open, setOpen] = useState(false);
   const [groups, setGroups] = useState<ModelGroup[]>(FALLBACK_GROUPS);
   const [harnessPolicy, setHarnessPolicy] = useState<HarnessPolicyDecisions>({});
@@ -246,6 +267,8 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
     openai: 'codex',
   });
   const [providerHarnessesLoaded, setProviderHarnessesLoaded] = useState(false);
+  /** True only once the available-models fetch actually returned a real catalog: gates antigravityRowMissing so neither the pre-fetch nor a failed-fetch FALLBACK_GROUPS state ever reads as "not served" (PAN-6468 D4). */
+  const [modelsLoaded, setModelsLoaded] = useState(false);
   const [showHarnessModelPermutations, setShowHarnessModelPermutations] = useState(false);
   const [search, setSearch] = useState('');
   const [providerFilter, setProviderFilter] = useState<string | null>(null);
@@ -323,7 +346,8 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
             const routeHarness = prov !== 'kimi' && m.baseName && m.name !== m.baseName && isHarness(m.harness) ? m.harness : undefined;
             return {
               id: m.id,
-              label: routeHarness ? m.name : m.baseName ?? m.name.replace(/ — Kimi Code CLI$/, ''),
+              // PAN-4918 D-9: OpenCode Zen/Go rows say so, since their names match Anthropic's.
+              label: harnessOnlyRowLabel(routeHarness ? m.name : m.baseName ?? m.name.replace(/ — Kimi Code CLI$/, ''), prov, PROVIDER_LABELS[prov] ?? prov),
               provider: prov,
               costDisplay: formatCost(m.costPer1MTokens, prov),
               costPer1MTokens: m.costPer1MTokens,
@@ -338,6 +362,8 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
             models: expandHarnessRows(mapped),
           });
         }
+        // PAN-4918 D-6a: the OpenCode groups go after every other provider group.
+        newGroups.splice(0, newGroups.length, ...orderHarnessOnlyGroupsLast(newGroups));
 
         const orFavorites = new Set(orData.favorites ?? []);
         const orFavoriteModels = (orData.models ?? []).filter((m) => orFavorites.has(m.id));
@@ -358,6 +384,11 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
         const effectiveGroups = newGroups.length > 0 ? newGroups : FALLBACK_GROUPS;
         syncKnownModels(effectiveGroups);
         if (newGroups.length > 0) setGroups(newGroups);
+        // Only a genuinely answered available-models fetch can tell antigravityRowMissing a
+        // row is really gone. newGroups.length alone is not that signal: a favorited
+        // OpenRouter model still adds a group even when this fetch rejected, which would
+        // otherwise flag modelsLoaded from an unrelated provider's data.
+        if (availRes.status === 'fulfilled') setModelsLoaded(true);
         const resolved = loadStoredModel(getDefaultConversationModel());
         if (!liveConversationRef.current && resolved && resolved !== value && isKnownModel(resolved)) onChange(resolved, effectiveGroups.flatMap((g) => g.models).find((m) => m.id === resolved)?.effortLevels ?? []);
         const modelIds = effectiveGroups.flatMap((g) => g.models.map((m) => m.id));
@@ -417,17 +448,27 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
   const selectedProviderHarness = selectedModel
     ? providerDefaultHarness(selectedModel.provider, providerHarnesses)
     : undefined;
+  // A model agy no longer serves for the current credential (PAN-6468 D4): the picker still
+  // launches Antigravity, since reverting to the provider default would launch a different
+  // harness the operator did not choose and silently change what "— Antigravity" meant.
+  // Gated on modelsLoaded: FALLBACK_GROUPS (before the catalog fetch lands) has no Antigravity
+  // rows at all, which must never read as "not served".
+  const antigravityRowMissing = harness === 'antigravity' && modelsLoaded && allModels.length > 0
+    && !allModels.some((m) => m.id === value && m.harness === 'antigravity');
   const effectiveHarness = selectedModel?.harness
-    ?? (showHarnessModelPermutations ? harness : selectedProviderHarness ?? harness);
+    ?? (antigravityRowMissing ? 'antigravity' : showHarnessModelPermutations ? harness : selectedProviderHarness ?? harness);
   const selectedWarning = costWarningLevel(selectedModel?.costPer1MTokens);
   const harnessIndicatorLabel = effectiveHarness ? HARNESS_INDICATOR_LABELS[effectiveHarness] : undefined;
 
   useEffect(() => {
     if (!followProviderDefault || !providerHarnessesLoaded || showHarnessModelPermutations) return;
+    if (antigravityRowMissing) return;
+    // A harness-labeled row (e.g. "— Antigravity") is an explicit harness pick; the provider default must not revert it.
+    if (selectedModel?.harness !== undefined) return;
     if (!selectedProviderHarness || selectedProviderHarness === harness || !onHarnessChange) return;
     onHarnessChange(selectedProviderHarness);
     saveStoredHarness(selectedProviderHarness);
-  }, [followProviderDefault, providerHarnessesLoaded, showHarnessModelPermutations, selectedProviderHarness, harness, onHarnessChange]);
+  }, [followProviderDefault, providerHarnessesLoaded, showHarnessModelPermutations, antigravityRowMissing, selectedModel?.harness, selectedProviderHarness, harness, onHarnessChange]);
 
   // Show provider sidebar when there are multiple AI providers
   const showProviderSidebar = groups.length > 1;
@@ -481,10 +522,24 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
         )}
         <span className={styles.pickerLabel}>{label}</span>
         {effectiveHarness && harnessIndicatorLabel && (
-          <span className={styles.harnessIndicator} title={`${harnessIndicatorLabel} harness active`}>
-            <HarnessLogo harness={effectiveHarness} className={styles.harnessIndicatorIcon} />
-            {harnessIndicatorLabel}
-          </span>
+          antigravityRowMissing ? (
+            <span className={styles.harnessIndicator} title={ANTIGRAVITY_NOT_SERVED_TITLE}>
+              <HarnessLogo harness={effectiveHarness} className={styles.harnessIndicatorIcon} />
+              {harnessIndicatorLabel}
+              <AlertCircle size={11} aria-label="not served" />
+            </span>
+          ) : effectiveHarness === 'antigravity' && harnessDetail ? (
+            <span className={styles.harnessIndicator} title={harnessDetail.title}>
+              <HarnessLogo harness={effectiveHarness} className={styles.harnessIndicatorIcon} />
+              Antigravity · {harnessDetail.text}
+              {harnessDetail.warning && <AlertCircle size={11} aria-label="keyring fallback" />}
+            </span>
+          ) : (
+            <span className={styles.harnessIndicator} title={`${harnessIndicatorLabel} harness active`}>
+              <HarnessLogo harness={effectiveHarness} className={styles.harnessIndicatorIcon} />
+              {harnessIndicatorLabel}
+            </span>
+          )
         )}
         {selectedWarning && (
           <CostWarningBadge level={selectedWarning} compact costPer1MTokens={selectedModel?.costPer1MTokens} />

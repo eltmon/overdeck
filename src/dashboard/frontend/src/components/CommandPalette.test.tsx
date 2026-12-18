@@ -602,7 +602,7 @@ describe('CommandPalette navigation actions', () => {
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('flywheel'));
   });
 
-  it('lists Open Loop first for the query loop and opens the Loop page (PAN-6143)', async () => {
+  it('lists Open Work: Loop first for the query loop and opens the Loop page (PAN-6143)', async () => {
     const user = userEvent.setup();
     const { onNavigate } = renderPalette();
 
@@ -610,7 +610,7 @@ describe('CommandPalette navigation actions', () => {
 
     const option = document.querySelector('[role="option"][data-value="open-loop"]');
     expect(option).not.toBeNull();
-    expect(option?.textContent).toContain('Open Loop');
+    expect(option?.textContent).toContain('Open Work: Loop');
     const flywheel = document.querySelector('[role="option"][data-value="pan-flywheel"]');
     if (flywheel) expect(option!.compareDocumentPosition(flywheel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await user.click(option as Element);

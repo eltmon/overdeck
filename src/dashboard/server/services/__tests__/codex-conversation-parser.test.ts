@@ -1,8 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, open, rm, stat, writeFile, type FileHandle } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createCodexConversationAccumulator, parseCodexConversationMessages } from '../codex-conversation-parser.js';
+import {
+  CODEX_ACTIVITY_MAX_TAIL_BYTES,
+  CODEX_ACTIVITY_TAIL_BYTES,
+  createCodexConversationAccumulator,
+  parseCodexConversationActivity,
+  parseCodexConversationMessages,
+  readCodexActivityTail,
+} from '../codex-conversation-parser.js';
 import { summarizeConversationActivity } from '../conversation-service.js';
 
 /**
@@ -409,5 +416,241 @@ describe('codex conversation parser — in-memory window', () => {
     }
     expect(slides).toBeGreaterThan(1);
     expect(slides).toBeLessThan(snapshots.length / 3);
+  });
+});
+
+describe('parseCodexConversationActivity (PAN-6479)', () => {
+  let dir: string;
+  let file: string;
+  let clock = 0;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'codex-activity-'));
+    file = join(dir, 'rollout-2026-12-12T00-00-00-thread-a.jsonl');
+    clock = 0;
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  /** A distinct timestamp per line, so no record falls back to new Date(). */
+  const nextTs = (): string => new Date(Date.UTC(2026, 11, 12) + (clock++) * 1000).toISOString();
+  const jsonl = (value: unknown): string => JSON.stringify(value) + '\n';
+  const userMessage = (message: string, images?: string[]): string =>
+    jsonl({ type: 'event_msg', timestamp: nextTs(), payload: { type: 'user_message', message, ...(images ? { images } : {}) } });
+  const agentMessage = (message: string): string =>
+    jsonl({ type: 'event_msg', timestamp: nextTs(), payload: { type: 'agent_message', message } });
+  const taskComplete = (): string => jsonl({ type: 'event_msg', timestamp: nextTs(), payload: { type: 'task_complete' } });
+  const turnAborted = (): string => jsonl({ type: 'event_msg', timestamp: nextTs(), payload: { type: 'turn_aborted' } });
+  const functionCall = (callId: string, name: string, args: unknown): string =>
+    jsonl({ type: 'response_item', timestamp: nextTs(), payload: { type: 'function_call', name, arguments: JSON.stringify(args), call_id: callId } });
+  const functionOutput = (callId: string, output: string): string =>
+    jsonl({ type: 'response_item', timestamp: nextTs(), payload: { type: 'function_call_output', call_id: callId, output } });
+  const tokenCount = (pad = 'x'.repeat(1000)): string =>
+    jsonl({ type: 'event_msg', timestamp: nextTs(), payload: { type: 'token_count', info: { total_token_usage: { total_tokens: clock } }, pad } });
+  /** token_count lines totalling at least `bytes`. */
+  const filler = (bytes: number): string[] => {
+    const lines: string[] = [];
+    let total = 0;
+    while (total < bytes) {
+      const next = tokenCount();
+      lines.push(next);
+      total += Buffer.byteLength(next);
+    }
+    return lines;
+  };
+  const imageDataUrl = (bytes: number): string => `data:image/png;base64,${'iVBORw0K'.repeat(Math.ceil(bytes / 8))}`;
+  const timestampOf = (line: string): string => (JSON.parse(line) as { timestamp: string }).timestamp;
+
+  /** Write `lines` once; return each line's absolute byte offset and the file size. */
+  const writeRollout = async (lines: string[]): Promise<{ offsets: number[]; size: number }> => {
+    const offsets: number[] = [];
+    let size = 0;
+    for (const line of lines) {
+      offsets.push(size);
+      size += Buffer.byteLength(line);
+    }
+    await writeFile(file, lines.join(''), 'utf-8');
+    expect((await stat(file)).size).toBe(size);
+    return { offsets, size };
+  };
+
+  /** readCodexActivityTail through a read() wrapper that counts the bytes it returns. */
+  const readCounted = async (size: number): Promise<{ snapshot: Awaited<ReturnType<typeof readCodexActivityTail>>; total: number }> => {
+    const handle = await open(file, 'r');
+    let total = 0;
+    try {
+      const wrapped = {
+        read: (buffer: Buffer, offset: number, length: number, position: number) =>
+          handle.read(buffer, offset, length, position).then((result) => {
+            total += result.bytesRead;
+            return result;
+          }),
+      } as unknown as Pick<FileHandle, 'read'>;
+      const snapshot = await readCodexActivityTail(wrapped, size, (await handle.stat()).mtimeMs);
+      return { snapshot, total };
+    } finally {
+      await handle.close();
+    }
+  };
+
+  it('reads only the tail: a 1 MiB image message at the head is never seen', async () => {
+    const lines = [
+      userMessage('look at this', [imageDataUrl(1024 * 1024)]),
+      ...filler(3 * 1024 * 1024),
+      userMessage('fix the bug'),
+      functionCall('c1', 'exec_command', { cmd: 'git status' }),
+      functionOutput('c1', 'clean'),
+      agentMessage('Done.'),
+      taskComplete(),
+    ];
+    const { offsets, size } = await writeRollout(lines);
+    expect(offsets[1]!).toBeLessThan(size - CODEX_ACTIVITY_TAIL_BYTES - 1);
+
+    const snapshot = await parseCodexConversationActivity(file);
+
+    expect(snapshot.lastMessageRole).toBe('assistant');
+    expect(snapshot.lastMessageId).toBe(`codex-agent-@${offsets[lines.length - 2]}`);
+    expect(snapshot.lastTurnCompletedAt).toBe(timestampOf(lines[lines.length - 1]!));
+    expect(snapshot.currentTool).toBeNull();
+    expect(snapshot.messageCount).toBe(2);
+    expect(snapshot.inconclusive).toBe(false);
+    expect(snapshot.size).toBe(size);
+  });
+
+  it('sees an image-bearing user message inside the 512 KiB window as an open turn', async () => {
+    const image = userMessage('see screenshot', [imageDataUrl(300 * 1024)]);
+    const lines = [...filler(1024 * 1024), agentMessage('Done.'), taskComplete(), image];
+    const { size } = await writeRollout(lines);
+    expect(Buffer.byteLength(image)).toBeLessThan(CODEX_ACTIVITY_TAIL_BYTES);
+
+    const { snapshot, total } = await readCounted(size);
+
+    expect(total).toBe(CODEX_ACTIVITY_TAIL_BYTES + 1);
+    expect(snapshot.lastMessageRole).toBe('user');
+    expect(snapshot.lastTurnCompletedAt).toBeUndefined();
+    expect(snapshot.inconclusive).toBe(false);
+  });
+
+  it('widens to 4 MiB when the last 512 KiB holds only token_count lines', async () => {
+    const lines = [agentMessage('Done.'), taskComplete(), ...filler(CODEX_ACTIVITY_TAIL_BYTES + 64 * 1024)];
+    await writeRollout(lines);
+
+    const snapshot = await parseCodexConversationActivity(file);
+
+    expect(snapshot.lastMessageRole).toBe('assistant');
+    expect(snapshot.lastMessageId).toBe('codex-agent-@0');
+    expect(snapshot.lastTurnCompletedAt).toBe(timestampOf(lines[1]!));
+    expect(snapshot.inconclusive).toBe(false);
+  });
+
+  it('finds an image user message longer than the 512 KiB window when it is the last line', async () => {
+    const image = userMessage('see screenshot', [imageDataUrl(1024 * 1024)]);
+    const lines = [...filler(512 * 1024), agentMessage('Done.'), taskComplete(), image];
+    await writeRollout(lines);
+    expect(Buffer.byteLength(image)).toBeGreaterThan(CODEX_ACTIVITY_TAIL_BYTES + 1);
+
+    const snapshot = await parseCodexConversationActivity(file);
+
+    expect(snapshot.lastMessageRole).toBe('user');
+    expect(snapshot.lastTurnCompletedAt).toBeUndefined();
+    expect(snapshot.messageCount).toBe(2);
+    expect(snapshot.inconclusive).toBe(false);
+  });
+
+  it('clears pending tools at a turn end, and clears a call whose output is empty', async () => {
+    await writeRollout([userMessage('go'), functionCall('c1', 'exec_command', { cmd: 'sleep 100' })]);
+    expect((await parseCodexConversationActivity(file)).currentTool).toBe('Shell');
+
+    await writeRollout([userMessage('go'), functionCall('c1', 'exec_command', { cmd: 'sleep 100' }), turnAborted()]);
+    const aborted = await parseCodexConversationActivity(file);
+    expect(aborted.currentTool).toBeNull();
+    expect(aborted.lastTurnCompletedAt).toBeDefined();
+
+    await writeRollout([userMessage('go'), functionCall('c2', 'apply_patch', { patch: '' }), functionOutput('c2', '')]);
+    expect((await parseCodexConversationActivity(file)).currentTool).toBeNull();
+  });
+
+  it('returns an empty, conclusive snapshot for a 0-byte file', async () => {
+    await writeRollout([]);
+
+    const snapshot = await parseCodexConversationActivity(file);
+
+    expect(snapshot).toMatchObject({
+      size: 0,
+      messageCount: 0,
+      lastMessageId: null,
+      lastMessageRole: null,
+      currentTool: null,
+      inconclusive: false,
+    });
+    expect(snapshot.lastTurnCompletedAt).toBeUndefined();
+  });
+
+  it('keeps a record that starts exactly at size - CODEX_ACTIVITY_TAIL_BYTES (D14)', async () => {
+    const a = agentMessage('Done.');
+    const t = taskComplete();
+    const f = filler(64 * 1024);
+    // Pad the final filler line so A + T + F is exactly CODEX_ACTIVITY_TAIL_BYTES long.
+    const fixed = Buffer.byteLength(a) + Buffer.byteLength(t) + f.reduce((n, line) => n + Buffer.byteLength(line), 0);
+    const emptyPadLength = Buffer.byteLength(tokenCount(''));
+    f.push(tokenCount('y'.repeat(CODEX_ACTIVITY_TAIL_BYTES - fixed - emptyPadLength)));
+    const lines = [...filler(1024 * 1024 + 1), a, t, ...f];
+    const { offsets, size } = await writeRollout(lines);
+    const offsetOfA = offsets[lines.indexOf(a)]!;
+    expect(offsetOfA).toBe(size - CODEX_ACTIVITY_TAIL_BYTES);
+
+    const snapshot = await parseCodexConversationActivity(file);
+
+    expect(snapshot.lastMessageId).toBe(`codex-agent-@${size - CODEX_ACTIVITY_TAIL_BYTES}`);
+    expect(snapshot.lastTurnCompletedAt).toBe(timestampOf(t));
+    expect(snapshot.messageCount).toBe(1);
+  });
+
+  it('reads exactly 512 KiB + 1 bytes, or 4 MiB + 1 bytes when it widens (NFR-2)', async () => {
+    const eightMiB = 8 * 1024 * 1024;
+
+    const nearEnd = agentMessage('Done.');
+    const narrowLines = [...filler(eightMiB), nearEnd, ...filler(64 * 1024)];
+    const narrowRollout = await writeRollout(narrowLines);
+    expect(narrowRollout.size).toBeGreaterThanOrEqual(eightMiB);
+    const narrow = await readCounted(narrowRollout.size);
+    expect(narrow.total).toBe(CODEX_ACTIVITY_TAIL_BYTES + 1);
+    expect(narrow.snapshot.lastMessageId).toBe(`codex-agent-@${narrowRollout.offsets[narrowLines.indexOf(nearEnd)]}`);
+
+    const farFromEnd = agentMessage('Done earlier.');
+    const wideLines = [...filler(eightMiB), farFromEnd, ...filler(1024 * 1024)];
+    const wideRollout = await writeRollout(wideLines);
+    const offsetOfMessage = wideRollout.offsets[wideLines.indexOf(farFromEnd)]!;
+    expect(wideRollout.size).toBeGreaterThanOrEqual(eightMiB);
+    expect(offsetOfMessage).toBeLessThan(wideRollout.size - CODEX_ACTIVITY_TAIL_BYTES - 1);
+    expect(offsetOfMessage).toBeGreaterThan(wideRollout.size - CODEX_ACTIVITY_MAX_TAIL_BYTES);
+    const wide = await readCounted(wideRollout.size);
+    expect(wide.total).toBe(CODEX_ACTIVITY_MAX_TAIL_BYTES + 1);
+    expect(wide.snapshot.lastMessageId).toBe(`codex-agent-@${offsetOfMessage}`);
+    expect(wide.snapshot.inconclusive).toBe(false);
+  });
+
+  it('rejects when the file ends before the requested range (it shrank after stat)', async () => {
+    const shrunk = { read: async () => ({ bytesRead: 0, buffer: Buffer.alloc(0) }) } as unknown as Pick<FileHandle, 'read'>;
+    await expect(readCodexActivityTail(shrunk, 3, Date.now())).rejects.toThrow('changed during activity read');
+  });
+
+  it('is inconclusive when the 4 MiB window holds no recognized record and does not reach byte 0 (D13)', async () => {
+    const head = [userMessage('go'), agentMessage('Done.'), taskComplete()];
+
+    const long = await writeRollout([...head, ...filler(CODEX_ACTIVITY_MAX_TAIL_BYTES + 64 * 1024)]);
+    expect(long.size - long.offsets[2]!).toBeGreaterThan(CODEX_ACTIVITY_MAX_TAIL_BYTES + 1);
+    const inconclusive = await parseCodexConversationActivity(file);
+    expect(inconclusive.inconclusive).toBe(true);
+    expect(inconclusive.messageCount).toBe(0);
+
+    const trimmedLines = [...filler(1024 * 1024), ...head, ...filler(3 * 1024 * 1024)];
+    const trimmed = await writeRollout(trimmedLines);
+    expect(trimmed.size - trimmed.offsets[trimmedLines.indexOf(head[2]!)]!).toBeLessThan(CODEX_ACTIVITY_MAX_TAIL_BYTES);
+    const conclusive = await parseCodexConversationActivity(file);
+    expect(conclusive.inconclusive).toBe(false);
+    expect(conclusive.lastTurnCompletedAt).toBe(timestampOf(head[2]!));
   });
 });

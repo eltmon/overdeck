@@ -2,12 +2,17 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { AutoPresoControls } from './AutoPresoControls';
 import { TranscriptPanel } from './TranscriptPanel';
 import { useAutoPresoWebSocket, type ExcalidrawElementLike } from '../../hooks/useAutoPresoWebSocket';
-import '@excalidraw/excalidraw/index.css';
 
 type ExcalidrawApiLike = any;
 
+// Load the CSS alongside the chunk instead of at module scope, so it ships in
+// this lazy chunk rather than the eager entry CSS (ChatMarkdown's
+// StreamdownRenderer uses the same Promise.all pattern).
 const Excalidraw = lazy(async () => {
-  const mod = await import('@excalidraw/excalidraw');
+  const [mod] = await Promise.all([
+    import('@excalidraw/excalidraw'),
+    import('@excalidraw/excalidraw/index.css'),
+  ]);
   return { default: mod.Excalidraw };
 });
 

@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import type { ContextEditableLayerRecord, ContextLayerDraft, ContextLayerTarget, ContextPreviewDiagnostic } from '@overdeck/contracts';
 import './ContextPage.css';
-import { ContextEditor } from './ContextEditor';
 import {
   useContextLayersQuery,
   useContextPreviewMutation,
   useContextSaveMutation,
   useContextSyncMutation,
 } from '../../lib/contextApi';
+
+const ContextEditor = lazy(() => import('./ContextEditor').then((m) => ({ default: m.ContextEditor })));
 
 type SelectedLayerKind = ContextLayerTarget['kind'];
 type PreviewTab = 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'muse' | 'opencode' | 'grok' | 'antigravity' | 'prime-agent' | 'fullPrompt';
@@ -266,7 +267,7 @@ export function ContextPage() {
             </div>
           </header>
           <div className="context-editor flex-1" hidden={view !== 'edit'}>
-            {selectedLayer ? <ContextEditor value={editorValue} disabled={actionPending} onChange={value => setDrafts(current => ({ ...current, [selectedKey]: value }))} /> : <div className="p-6 text-sm text-muted-foreground">{selectedKind === 'workspace' ? 'Create a workspace for this project to edit its context.' : 'Register a project in Projects to add project context.'}</div>}
+            {selectedLayer ? <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Loading editor…</div>}><ContextEditor value={editorValue} disabled={actionPending} onChange={value => setDrafts(current => ({ ...current, [selectedKey]: value }))} /></Suspense> : <div className="p-6 text-sm text-muted-foreground">{selectedKind === 'workspace' ? 'Create a workspace for this project to edit its context.' : 'Register a project in Projects to add project context.'}</div>}
           </div>
           <div className="min-w-0 flex-1" hidden={view !== 'preview'}>
             <div className="border-b border-border px-5 py-4">

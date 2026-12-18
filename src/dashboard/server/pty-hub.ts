@@ -29,7 +29,20 @@ export interface PtyHub {
    */
   inputClient: WebSocket | null;
   /** Per-client bootstrap state used to gate live PTY output until the client is ready. */
-  clientStates: Map<WebSocket, { ready: boolean; pending: string[] }>;
+  /** `pendingSize` is the queued output's size in UTF-8 bytes (PAN-6439); optional so hand-built test states still type-check. */
+  clientStates: Map<WebSocket, { ready: boolean; pending: string[]; pendingSize?: number }>;
+}
+
+/** Per-PTY throughput logging is opt-in (PAN-6439): OVERDECK_PTY_DIAG=1. */
+export function ptyDiagEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env['OVERDECK_PTY_DIAG'] === '1';
+}
+
+/** Largest bufferedAmount among the hub's clients; 0 when it has none. */
+export function maxClientBufferedAmount(hub: Pick<PtyHub, 'clients'>): number {
+  let max = 0;
+  for (const client of hub.clients) max = Math.max(max, client.bufferedAmount);
+  return max;
 }
 
 /** Shared registry of active PTY hubs, keyed by tmux session name. */
@@ -48,6 +61,20 @@ export const activePtyHubs = new Map<string, PtyHub>();
  */
 const MAX_PENDING_CHUNKS = 5000;
 const COALESCE_MS = 4;
+
+/**
+ * PAN-6439: the most output a terminal client may fall behind by — its socket
+ * buffer, or the output queued while it loads its snapshot. Dropping chunks
+ * would corrupt the client's xterm with no recovery, so a client past this
+ * limit is closed instead and XTerminal re-attaches with a fresh snapshot.
+ */
+export const PTY_WS_HIGH_WATER_BYTES = 8 * 1024 * 1024;
+
+function closeBackloggedClient(client: WebSocket, backlog: number): void {
+  // PAN-6439: dropping chunks would corrupt the client's xterm; closing makes XTerminal re-attach with a fresh snapshot.
+  console.warn(`[pty-hub] Closing a terminal client ${backlog} bytes behind (limit ${PTY_WS_HIGH_WATER_BYTES})`);
+  client.terminate();
+}
 
 const hubOutputBuffer = new Map<PtyHub, string[]>();
 const hubFlushTimer = new Map<PtyHub, ReturnType<typeof setTimeout>>();
@@ -68,15 +95,32 @@ function flushHubOutput(hub: PtyHub): void {
   hubOutputBuffer.delete(hub);
   if (!chunks || chunks.length === 0) return;
   const combined = chunks.join('');
+  // bufferedAmount counts bytes, so the budget does too (string length counts UTF-16 units).
+  const combinedBytes = Buffer.byteLength(combined, 'utf8');
 
   for (const client of hub.clients) {
     if (client.readyState !== WebSocket.OPEN) continue;
     const state = hub.clientStates.get(client);
     if (state && !state.ready) {
+      const queued = (state.pendingSize ?? 0) + combinedBytes;
+      if (queued > PTY_WS_HIGH_WATER_BYTES) {
+        closeBackloggedClient(client, queued);
+        continue;
+      }
+      // The byte budget bounds the queue; at the chunk cap merge it into one chunk rather than drop output.
       if (state.pending.length >= MAX_PENDING_CHUNKS) {
-        state.pending.splice(0, state.pending.length - MAX_PENDING_CHUNKS + 1);
+        const merged = state.pending.join('');
+        state.pending.length = 0;
+        state.pending.push(merged);
       }
       state.pending.push(combined);
+      state.pendingSize = queued;
+      continue;
+    }
+    // Count the frame about to be sent too, so a client never ends a send past the limit.
+    const backlog = client.bufferedAmount + combinedBytes;
+    if (backlog > PTY_WS_HIGH_WATER_BYTES) {
+      closeBackloggedClient(client, backlog);
       continue;
     }
     client.send(combined);
@@ -111,14 +155,22 @@ export function setClientReady(hub: PtyHub, ws: WebSocket): void {
   if (!state || state.ready || ws.readyState !== WebSocket.OPEN) return;
   state.ready = true;
   if (state.pending.length > 0) {
+    const backlog = ws.bufferedAmount + (state.pendingSize ?? 0);
+    if (backlog > PTY_WS_HIGH_WATER_BYTES) {
+      state.pending.length = 0;
+      state.pendingSize = 0;
+      closeBackloggedClient(ws, backlog);
+      return;
+    }
     ws.send(state.pending.join(''));
     state.pending.length = 0;
+    state.pendingSize = 0;
   }
 }
 
 export function addClientToHub(hub: PtyHub, ws: WebSocket, ready: boolean): void {
   hub.clients.add(ws);
-  hub.clientStates.set(ws, { ready, pending: [] });
+  hub.clientStates.set(ws, { ready, pending: [], pendingSize: 0 });
 }
 
 /**

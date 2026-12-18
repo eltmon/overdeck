@@ -81,7 +81,7 @@ describe('passkey watch against real Chromium (PAN-6046, WI-26)', () => {
         return yield* ServerBrowser;
       }).pipe(Effect.provide(Layer.effect(ServerBrowser, make(deps())).pipe(Layer.provide(tabManagerLayer)))),
     );
-    const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6046' }, url: `${base}/passkey`, force: true }));
+    const tab = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-6046' }, url: `${base}/passkey` }));
     await vi.waitFor(async () => expect((await Effect.runPromise(host.getTab(tab.tabId))).navStatus).toMatchObject({ _tag: 'Success' }), {
       timeout: 20_000,
       interval: 100,

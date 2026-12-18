@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DialogProvider } from '../DialogProvider';
 import { ISSUE_ACTIONS } from '../../lib/issueActions';
 import { useDashboardStore } from '../../lib/store';
+import { useMenuOpen } from '../../lib/menuOpenState';
 import { OFFLINE_ACTION_REASON, useConnectionState } from '../../lib/connectionState';
 import type { Agent, Issue } from '../../types';
 import { IssueActionMenu } from './IssueActionMenu';
@@ -95,6 +96,7 @@ describe('IssueActionMenu', () => {
 
   afterEach(() => {
     cleanup();
+    useMenuOpen.setState({ openMenuKey: null });
     vi.unstubAllGlobals();
     vi.clearAllMocks();
     useConnectionState.setState({ serverReachable: true, streamLive: false, restarting: false });
@@ -140,6 +142,37 @@ describe('IssueActionMenu', () => {
     // their group section — at least one Plan row must be present.
     expect(screen.getAllByTestId('issue-action-plan').length).toBeGreaterThan(0);
     expect(screen.getAllByTestId('issue-action-plan')[0]).toHaveTextContent('Plan');
+  });
+
+  it('makes no action requests while a closed overflow-only menu is a shell (PAN-6446)', async () => {
+    const fetchMock = mockFetch();
+    vi.stubGlobal('fetch', fetchMock);
+    mockStore({ currentAgent: agent({ status: 'stopped' }) });
+    renderMenu(<IssueActionMenu issueId="PAN-1" mode="overflow-only" />);
+
+    const button = screen.getByTestId('issue-action-overflow-button');
+    expect(button).toHaveAccessibleName('Issue actions');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const urls = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(urls.filter((url) => url.includes('/has-session') || url.includes('/api/orders'))).toEqual([]);
+
+    fireEvent.click(button);
+
+    const loaded = screen.getByTestId('issue-action-overflow-button');
+    expect(loaded).toHaveAccessibleName('Issue actions');
+    expect(loaded).toHaveAttribute('aria-expanded', 'true');
+    expect(loaded).not.toHaveTextContent('more');
+    expect(screen.getByTestId('issue-action-overflow-menu')).toBeInTheDocument();
+    expect(screen.getAllByTestId('issue-action-plan').length).toBeGreaterThan(0);
+    await waitFor(() => expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/has-session'))).toBe(true));
+  });
+
+  it('opens an overflow-only menu from openSignal without a click (PAN-6446)', () => {
+    renderMenu(<IssueActionMenu issueId="PAN-1" mode="overflow-only" openSignal={1} />);
+
+    expect(screen.getByTestId('issue-action-overflow-menu')).toBeInTheDocument();
+    expect(screen.getByTestId('issue-action-overflow-button')).toHaveAccessibleName('Issue actions');
   });
 
   it('renders only the enabled agent controls when agentScopeOnly is enabled', () => {
@@ -435,8 +468,10 @@ describe('IssueActionMenu', () => {
     mockStore({ currentIssue: issue({ workspacePath: '/tmp/pan-1' }) });
     renderMenu(<IssueActionMenu issueId="PAN-1" mode="overflow-only" />);
 
+    fireEvent.click(screen.getByTestId('issue-action-overflow-button'));
+    // PAN-6446: the first click swaps the lazy shell for the loaded menu, whose
+    // trigger is the one focus returns to.
     const trigger = screen.getByTestId('issue-action-overflow-button');
-    fireEvent.click(trigger);
     fireEvent.click(screen.getByTestId('issue-action-open'));
     expect(await screen.findByRole('dialog', { name: 'Open workspace' })).toBeInTheDocument();
 

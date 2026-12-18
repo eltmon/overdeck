@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import type { BackendRestartRecoverySnapshot } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
 
@@ -54,8 +55,9 @@ async function pinTheme(page: Page, theme: 'broadsheet' | 'ledger'): Promise<voi
   // with the server's ui.theme, so both must agree on the theme under test.
   await page.addInitScript((t) => localStorage.setItem('overdeck.ui.designLanguage', t), theme);
   await page.route('**/api/settings', async (route) => {
-    const response = await route.fetch();
-    const json = await response.json();
+    const fetched = await fetchForRoute(route, (response) => response.json());
+    if (!fetched) return;
+    const { response, body: json } = fetched;
     await route.fulfill({ response, json: { ...json, ui: { ...json.ui, theme } } });
   });
 }
@@ -91,7 +93,7 @@ test.describe('PAN-6011 top-bar Resume control', () => {
       await expect(button).toContainText('Resume');
       await expect(button).toContainText('4');
       await page.getByTestId('topbar').screenshot({ path: screenshotPath(`topbar-${theme}-offer`) });
-      await context.close();
+      await closeContextQuietly(context);
     });
 
     test(`shows no Resume control under ${theme} without an offer`, async ({ browser }) => {
@@ -103,7 +105,7 @@ test.describe('PAN-6011 top-bar Resume control', () => {
       await expect(page.getByTestId('topbar-brand')).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId('topbar-resume-offer')).toHaveCount(0);
       await page.getByTestId('topbar').screenshot({ path: screenshotPath(`topbar-${theme}-none`) });
-      await context.close();
+      await closeContextQuietly(context);
     });
   }
 
@@ -123,7 +125,7 @@ test.describe('PAN-6011 top-bar Resume control', () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('checkbox', { name: 'Calendar sync rollout', exact: true })).not.toBeChecked();
     await expect(dialog.getByRole('button', { name: /Resume 3 selected/ })).toBeVisible();
-    await context.close();
+    await closeContextQuietly(context);
   });
 
   test('opens a seen incident from the top bar', async ({ browser }) => {
@@ -137,6 +139,6 @@ test.describe('PAN-6011 top-bar Resume control', () => {
     await expect(dialog).toBeHidden();
     await page.getByTestId('topbar-resume-offer').click();
     await expect(dialog).toBeVisible();
-    await context.close();
+    await closeContextQuietly(context);
   });
 });

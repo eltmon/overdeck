@@ -35,7 +35,6 @@ import { Context, Effect, Layer, type Scope, Stream } from 'effect';
 
 import { parseIssueId } from '../issue-id.js';
 import {
-  assertLaunchHeadroom,
   BrowserEngineError,
   classifyLaunchFailure,
   resolveEngine,
@@ -124,8 +123,6 @@ export interface BrowserOpenTabInput {
   readonly profileId?: string;
   /** PAN-6047 D-12: where the tab browses from (operator routes only); absent → the owner's default (D-10). */
   readonly executionHost?: BrowserExecutionHost;
-  /** Launch a cold engine even under CPU or memory pressure (D-13). */
-  readonly force?: boolean;
   /** PAN-6050 D-2: `server` streams the tab even in the desktop app; `opener` is who asked. */
   readonly render?: 'server';
   readonly opener?: DesktopTabOpener;
@@ -140,18 +137,14 @@ export class ServerBrowser extends Context.Service<
     /** Reads one tab and counts it as viewed (D-14). */
     readonly getTab: (tabId: string) => Effect.Effect<BrowserTabSnapshot, BrowserTabNotFoundError>;
     readonly closeTab: (tabId: string) => Effect.Effect<void, BrowserTabNotFoundError>;
-    readonly navigate: (
-      tabId: string,
-      url: string,
-      options?: { readonly force?: boolean },
-    ) => Effect.Effect<BrowserTabSnapshot, ServerBrowserError>;
+    readonly navigate: (tabId: string, url: string) => Effect.Effect<BrowserTabSnapshot, ServerBrowserError>;
     readonly reload: (
       tabId: string,
-      options?: { readonly ignoreCache?: boolean; readonly force?: boolean },
+      options?: { readonly ignoreCache?: boolean },
     ) => Effect.Effect<BrowserTabSnapshot, ServerBrowserError>;
     readonly goHistory: (tabId: string, delta: -1 | 1) => Effect.Effect<BrowserTabSnapshot, ServerBrowserError>;
     /** Gives an Unloaded, Crashed or Unavailable tab a live page again. */
-    readonly loadTab: (tabId: string, options?: { readonly force?: boolean }) => Effect.Effect<BrowserTabSnapshot, ServerBrowserError>;
+    readonly loadTab: (tabId: string) => Effect.Effect<BrowserTabSnapshot, ServerBrowserError>;
     readonly markViewed: (tabId: string) => Effect.Effect<void, BrowserTabNotFoundError>;
     /** Streams a tab to one viewer until the scope closes; while any is attached the tab is never freed. */
     readonly attachViewer: (
@@ -270,7 +263,7 @@ export const make = (deps: ServerBrowserDeps) =>
       }
     };
 
-    const ensureEngine = (force: boolean): Promise<BrowserContextsPool> => {
+    const ensureEngine = (): Promise<BrowserContextsPool> => {
       if (pool) return Promise.resolve(pool);
       if (stopping) return Promise.reject(new BrowserOperationError({ detail: "Overdeck's browser is shutting down." }));
       starting ??= (async () => {
@@ -283,8 +276,6 @@ export const make = (deps: ServerBrowserDeps) =>
           if (refused) throw new BrowserEngineError(refused);
           lockHeld = true;
         }
-        // A cold launch is the expensive step; opening a tab in a running engine is never gated.
-        await assertLaunchHeadroom({ force }, engineDeps);
         const contexts = deps.createContexts({
           profilesDir: deps.profilesDir(),
           executable: async () => resolved.executablePath,
@@ -368,7 +359,7 @@ export const make = (deps: ServerBrowserDeps) =>
     const createTabInPartition: BrowserHostInternals['createTab'] = async (snapshot, options = {}) => {
       // PAN-6050 D-1: a native tab's page is a desktop guest reached through the relay.
       const opened = await desktopTabs.pageFor(snapshot, options, async () => {
-        const context = options.adopted?.context() ?? (await openPartition(await ensureEngine(options.force === true), snapshot.profileId, options.force === true, snapshot.executionHost));
+        const context = options.adopted?.context() ?? (await openPartition(await ensureEngine(), snapshot.profileId, snapshot.executionHost));
         return { context, page: options.adopted ?? (await context.newPage()) };
       });
       const { context, page } = opened;
@@ -531,7 +522,7 @@ export const make = (deps: ServerBrowserDeps) =>
     };
 
     const adoptPopup = createPopupAdopter(internals);
-    const desktopTabs = desktopTabsOf(internals, deps, { onCrash: (tab) => hooks.onCrash(tab), openTab: (input) => openTab(input), scratchPage: async () => (await ensureEngine(false)).scratchPage() });
+    const desktopTabs = desktopTabsOf(internals, deps, { onCrash: (tab) => hooks.onCrash(tab), openTab: (input) => openTab(input), scratchPage: async () => (await ensureEngine()).scratchPage() });
     const recovery = createRecovery(internals, { ...deps.recovery, isStopping: () => stopping });
     const memorySaver = createMemorySaver(internals, {
       ...defaultMemorySaverOptions(() => memorySaverPolicyFrom(deps.readConfig().memorySaver)),
@@ -645,7 +636,7 @@ export const make = (deps: ServerBrowserDeps) =>
       const render = desktopTabs.decide({ opener, url: url ?? null, ...(input.render ? { requested: input.render } : {}) });
       try {
         // A native tab needs no engine (D-1); a desktop that does not attach falls back through createTab.
-        if (render === 'server') await ensureEngine(input.force === true);
+        if (render === 'server') await ensureEngine();
         if (input.profileId !== undefined && !(await deps.profileExists(input.profileId))) {
           throw new BrowserProfileNotFoundError({ profileId: input.profileId });
         }
@@ -661,7 +652,7 @@ export const make = (deps: ServerBrowserDeps) =>
         release();
         let tab: ServerTab;
         try {
-          tab = await createTab(snapshot, { force: input.force === true });
+          tab = await createTab(snapshot);
         } catch (error) {
           ignore(manager.close(snapshot.tabId));
           throw error;
@@ -675,12 +666,12 @@ export const make = (deps: ServerBrowserDeps) =>
     };
 
     /** Single-flight: concurrent loads of one tab share one page. */
-    const loadTab = (tabId: string, force: boolean): Promise<ServerTab> => {
+    const loadTab = (tabId: string): Promise<ServerTab> => {
       const live = tabs.get(tabId);
       if (live) return Promise.resolve(live);
       const pending = loads.get(tabId);
       if (pending) return pending;
-      const loading = loadTabNow(tabId, force);
+      const loading = loadTabNow(tabId);
       loads.set(tabId, loading);
       const forget = () => {
         if (loads.get(tabId) === loading) loads.delete(tabId);
@@ -689,7 +680,7 @@ export const make = (deps: ServerBrowserDeps) =>
       return loading;
     };
 
-    const loadTabNow = async (tabId: string, force: boolean): Promise<ServerTab> => {
+    const loadTabNow = async (tabId: string): Promise<ServerTab> => {
       const snapshot = await run(manager.get(tabId));
       // PAN-6047 §5.8: a tab whose machine is no longer linked keeps its host and does not load.
       const host = snapshot.executionHost;
@@ -698,11 +689,11 @@ export const make = (deps: ServerBrowserDeps) =>
         await run(manager.reportStatus({ tabId, navStatus: { _tag: 'LoadFailed', url, title: '', code: -130, description: EXECUTION_HOST_GONE_MESSAGE }, canGoBack: snapshot.canGoBack, canGoForward: snapshot.canGoForward }));
         throw new BrowserExecutionHostError({ reason: 'execution_host_gone', detail: EXECUTION_HOST_GONE_MESSAGE });
       }
-      if (desktopTabs.needsEngine(snapshot)) await ensureEngine(force);
+      if (desktopTabs.needsEngine(snapshot)) await ensureEngine();
       const again = tabs.get(tabId);
       if (again) return again;
       const saved = dormant.get(tabId);
-      const tab = await createTabNow(snapshot, { force });
+      const tab = await createTabNow(snapshot);
       dormant.delete(tabId);
       const history = saved?.history ?? null;
       const url = history ? history.entries[history.index]! : navStatusUrl(snapshot);
@@ -724,7 +715,7 @@ export const make = (deps: ServerBrowserDeps) =>
     };
 
     const goHistory = async (tabId: string, delta: -1 | 1): Promise<BrowserTabSnapshot> => {
-      const tab = await loadTab(tabId, false);
+      const tab = await loadTab(tabId);
       markViewed(tab);
       await runOnSystemLane(tab, (live) => stepTabHistory(live, delta));
       return run(manager.get(tabId));
@@ -858,9 +849,9 @@ export const make = (deps: ServerBrowserDeps) =>
       designTabClosed(snapshot.tabId, deps.warn);
     };
 
-    const snapshotAfter = (tabId: string, work: (tab: ServerTab) => Promise<unknown>, force = false) =>
+    const snapshotAfter = (tabId: string, work: (tab: ServerTab) => Promise<unknown>) =>
       attempt(async () => {
-        const tab = await loadTab(tabId, force);
+        const tab = await loadTab(tabId);
         markViewed(tab);
         // FR-14: after any viewer input queued before it.
         await runOnSystemLane(tab, work);
@@ -875,27 +866,22 @@ export const make = (deps: ServerBrowserDeps) =>
       getTab: (tabId) =>
         manager.get(tabId).pipe(Effect.tap(() => Effect.sync(() => markViewed(tabs.get(tabId))))),
       closeTab: (tabId) => manager.get(tabId).pipe(Effect.map(closeTabNow)),
-      navigate: (tabId, url, options = {}) =>
+      navigate: (tabId, url) =>
         Effect.try({ try: () => normalizeUrl(url), catch: toServerBrowserError }).pipe(
           Effect.flatMap((normalized) =>
-            snapshotAfter(
-              tabId,
-              async (tab) => {
-                tab.pendingInitialRequestUrl = null;
-                await prepareNavigation(tab, normalized);
-                // A sign-in prompt ends the wait instead of the 15 s navigation timeout.
-                await settleOnAuth(tab, () => tab.page.goto(normalized, COMMIT)).catch(() => undefined);
-              },
-              options.force === true,
-            ),
+            snapshotAfter(tabId, async (tab) => {
+              tab.pendingInitialRequestUrl = null;
+              await prepareNavigation(tab, normalized);
+              // A sign-in prompt ends the wait instead of the 15 s navigation timeout.
+              await settleOnAuth(tab, () => tab.page.goto(normalized, COMMIT)).catch(() => undefined);
+            }),
           ),
         ),
-      reload: (tabId, options = {}) =>
-        snapshotAfter(tabId, (tab) => reloadPage(tab, { ignoreCache: options.ignoreCache === true }), options.force === true),
+      reload: (tabId, options = {}) => snapshotAfter(tabId, (tab) => reloadPage(tab, { ignoreCache: options.ignoreCache === true })),
       goHistory: (tabId, delta) => attempt(() => goHistory(tabId, delta)),
-      loadTab: (tabId, options = {}) =>
+      loadTab: (tabId) =>
         attempt(async () => {
-          await loadTab(tabId, options.force === true);
+          await loadTab(tabId);
           return run(manager.get(tabId));
         }),
       markViewed: (tabId) => manager.get(tabId).pipe(Effect.tap(() => Effect.sync(() => markViewed(tabs.get(tabId)))), Effect.asVoid),
@@ -912,7 +898,7 @@ export const make = (deps: ServerBrowserDeps) =>
             )
         ).pipe(Effect.andThen(Effect.acquireRelease(
           attempt(async () => {
-            const tab = await loadTab(input.tabId, false);
+            const tab = await loadTab(input.tabId);
             tab.viewers += 1;
             markViewed(tab);
             hooks.onViewersChanged(tab);
@@ -942,7 +928,7 @@ export const make = (deps: ServerBrowserDeps) =>
         syncAgentClaim(manager, (id) => tabs.get(id), deps)(
           tabId,
           claim,
-          attempt(() => loadTab(tabId, false)).pipe(
+          attempt(() => loadTab(tabId)).pipe(
             Effect.flatMap((tab) =>
               Effect.try({
                 try: () => claimForAgent(tab, claim),
@@ -966,22 +952,22 @@ export const make = (deps: ServerBrowserDeps) =>
       viewerCounts: makeViewerCounts(tabs),
       adjustTab: makeAdjustTab(attempt, loadTab, internals),
       events: manager.events,
-      ...makeDevToolsSeams({ ensureEngine, headroom: () => assertLaunchHeadroom({ force: false }, deps.engineDeps(deps.readConfig())) }),
+      ...makeDevToolsSeams({ ensureEngine }),
       // PAN-6044 seams (host-site-seams.ts).
       ...makeSiteSeams({
         tabs,
         manager,
         warn: deps.warn,
         openPartition: async (profileId) => {
-          const contexts = await ensureEngine(false);
-          return openPartition(contexts, profileId, false);
+          const contexts = await ensureEngine();
+          return openPartition(contexts, profileId);
         },
         openedPartition: openedContext,
         closePartition,
         liveTabs,
         listedTabs,
         closeTab: closeTabNow,
-        loadTab: (tabId) => loadTab(tabId, false),
+        loadTab,
         sessionCookies,
       }),
       ...extensionSeams.service,

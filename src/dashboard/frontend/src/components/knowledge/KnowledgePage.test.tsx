@@ -63,9 +63,9 @@ describe('KnowledgePage', () => {
     expect(projectNew).toBe('/projects/new');
     expect(legacyPaths).toEqual({
       home: '/',
-      loop: '/loop',
-      pipeline: '/pipeline',
-      kanban: '/board',
+      loop: '/work/loop',
+      pipeline: '/work/list',
+      kanban: '/work/board',
       'command-deck': '/command-deck',
       agents: '/agents',
       orders: '/orders',
@@ -73,13 +73,14 @@ describe('KnowledgePage', () => {
       resources: '/resources',
       autopreso: '/autopreso',
       activity: '/activity',
-      metrics: '/metrics',
+      metrics: '/work/analytics',
       usage: '/usage',
       skills: '/skills',
       context: '/context',
       health: '/health',
       settings: '/settings',
       bots: '/bots',
+      feedback: '/work/feedback',
       'god-view': '/god-view',
       deacon: '/deacon',
       sessions: '/sessions',
@@ -320,6 +321,7 @@ describe('KnowledgePage', () => {
     expect(await screen.findByText(knowledgeViewerPostureCopy(false))).toHaveTextContent(
       'View and search here; edit knowledge through /okf author',
     );
+    expect(knowledgeViewerPostureCopy(false)).not.toContain('PR-gated');
     expect(knowledgeViewerPostureCopy(true)).toContain('Browse, search, and edit');
   });
 });

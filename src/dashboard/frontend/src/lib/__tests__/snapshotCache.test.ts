@@ -4,8 +4,16 @@
  * @vitest-environment jsdom
  */
 
-import { describe, it, expect, beforeEach } from 'vitest'
-import { saveSnapshotToCache, loadSnapshotFromCache, loadSnapshotCacheEntry, clearSnapshotCache } from '../snapshotCache'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import {
+  saveSnapshotToCache,
+  loadSnapshotFromCache,
+  loadSnapshotCacheEntry,
+  clearSnapshotCache,
+  scheduleSnapshotCacheSave,
+  cancelScheduledSnapshotCacheSave,
+  stripSnapshotForCache,
+} from '../snapshotCache'
 import type { DashboardSnapshot } from '@overdeck/contracts'
 
 function makeSnapshot(sequence = 1, issueCount = 0): DashboardSnapshot {
@@ -234,5 +242,93 @@ describe('clearSnapshotCache', () => {
     saveSnapshotToCache(makeSnapshot(5))
     clearSnapshotCache()
     expect(loadSnapshotFromCache()).toBeNull()
+  })
+})
+
+// ─── scheduled save and stripping (PAN-6446) ──────────────────────────────────
+
+describe('scheduleSnapshotCacheSave (PAN-6446)', () => {
+  const originalIdle = globalThis.requestIdleCallback
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    cancelScheduledSnapshotCacheSave()
+  })
+
+  afterEach(() => {
+    cancelScheduledSnapshotCacheSave()
+    if (originalIdle) globalThis.requestIdleCallback = originalIdle
+    else delete (globalThis as { requestIdleCallback?: unknown }).requestIdleCallback
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  it('writes nothing synchronously, then one coalesced write of the latest snapshot after 50 ms without requestIdleCallback', () => {
+    delete (globalThis as { requestIdleCallback?: unknown }).requestIdleCallback
+    const setItem = vi.spyOn(Storage.prototype, 'setItem')
+
+    scheduleSnapshotCacheSave(makeSnapshot(1))
+    scheduleSnapshotCacheSave(makeSnapshot(2))
+    scheduleSnapshotCacheSave(makeSnapshot(3))
+    expect(setItem).not.toHaveBeenCalled()
+
+    vi.advanceTimersByTime(49)
+    expect(setItem).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(setItem).toHaveBeenCalledTimes(1)
+    expect(loadSnapshotFromCache()?.sequence).toBe(3)
+  })
+
+  it('flushes through requestIdleCallback when the browser has it', () => {
+    const idle = vi.fn((cb: IdleRequestCallback) => setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 10 } as IdleDeadline), 10) as unknown as number)
+    globalThis.requestIdleCallback = idle as unknown as typeof globalThis.requestIdleCallback
+    const setItem = vi.spyOn(Storage.prototype, 'setItem')
+
+    scheduleSnapshotCacheSave(makeSnapshot(1))
+    scheduleSnapshotCacheSave(makeSnapshot(2))
+    expect(idle).toHaveBeenCalledTimes(1)
+    expect(idle.mock.calls[0]![1]).toEqual({ timeout: 2000 })
+    expect(setItem).not.toHaveBeenCalled()
+
+    vi.advanceTimersByTime(10)
+    expect(setItem).toHaveBeenCalledTimes(1)
+    expect(loadSnapshotFromCache()?.sequence).toBe(2)
+  })
+})
+
+describe('stripSnapshotForCache (PAN-6446)', () => {
+  it('truncates long descriptions, keeps identity fields and omits recentActivity', () => {
+    const description = 'x'.repeat(2000)
+    const snapshot = {
+      ...makeSnapshot(1),
+      issues: [
+        { identifier: 'PAN-1', title: 'Long', status: 'Todo', description },
+        { identifier: 'PAN-2', title: 'Short', status: 'Done', description: 'brief' },
+      ],
+      recentActivity: [{ id: 'a1' }],
+    } as DashboardSnapshot
+
+    saveSnapshotToCache(snapshot)
+    const cached = loadSnapshotFromCache()!
+    const [long, short] = cached.issues as Array<Record<string, unknown>>
+    expect(long!['description']).toHaveLength(512)
+    expect(long!['descriptionTruncated']).toBe(true)
+    expect(long!['identifier']).toBe('PAN-1')
+    expect(long!['title']).toBe('Long')
+    expect(long!['status']).toBe('Todo')
+    expect(short).toEqual({ identifier: 'PAN-2', title: 'Short', status: 'Done', description: 'brief' })
+    expect('recentActivity' in cached).toBe(false)
+  })
+
+  it('shrinks a 500-issue fixture with 2 KB descriptions from ~1.08 MB to ~0.30 MB', () => {
+    const snapshot = {
+      ...makeSnapshot(1),
+      issues: Array.from({ length: 500 }, (_, i) => ({ identifier: `PAN-${i}`, title: `Issue ${i}`, description: 'd'.repeat(2000) })),
+      recentActivity: Array.from({ length: 200 }, (_, i) => ({ id: `a${i}`, message: 'm'.repeat(200) })),
+    } as DashboardSnapshot
+    const before = JSON.stringify(snapshot).length
+    const after = JSON.stringify(stripSnapshotForCache(snapshot)).length
+    // Measured: 1,076,202 characters before stripping, 300,893 after.
+    expect(after).toBeLessThan(before * 0.3)
   })
 })

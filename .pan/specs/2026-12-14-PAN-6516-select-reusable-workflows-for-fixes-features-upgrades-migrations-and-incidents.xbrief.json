@@ -1,0 +1,950 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T07:43:29Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6516: Select reusable workflows for fixes, features, upgrades, migrations and incidents",
+    "updated": "2026-12-14T07:44:17.227Z"
+  },
+  "plan": {
+    "id": "pan-6516",
+    "title": "Select reusable workflows for fixes, features, upgrades, migrations and incidents",
+    "status": "running",
+    "uid": "e54e9488-c7b1-4fd0-b487-a28dd9c98f47",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-14T07:43:29Z",
+    "updated": "2026-12-14T07:44:17.227Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6516",
+        "label": "PAN-6516",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6516/.pan/drafts/pan-6516.md",
+        "label": "PRD draft (.pan/drafts/pan-6516.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "xbrief",
+      "planning",
+      "workflows",
+      "factory",
+      "pipeline-gates"
+    ],
+    "narratives": {
+      "Problem": "Every plan is shaped ad hoc. A fix can skip reproduction, a migration can skip rehearsal, a feature can start work before anyone approved its design, and there is no versioned place for a project to declare stage requirements, approval rules, budgets or required scenarios that a candidate branch cannot weaken.",
+      "Proposal": "Add five frozen, versioned built-in workflows (fix, feature, upgrade, migration, incident) and optional project workflows in .pan/workflows.json read only at the base revision. A plan opts in with plan.metadata.workflow {id, version}; finalize (CLI, completePlanningArtifacts and the complete-planning route) resolves it against stricter project policy, rejects unknown versions and cycles, requires one active item per plan-item stage, and stamps a digest plus a resolved snapshot. Everything after finalize reads only the snapshot: the work-start door refuses automated starts that need operator approval unless an operator starts it or already started it once, pan task cancel refuses stage items, and PAN-6517 reads the declared budget. Plans without a workflow do no I/O and behave exactly as before.",
+      "NonGoals": "- Enforcing budgets, reservations or pauses (PAN-6517 owns enforcement; this issue only declares budget in the snapshot)\n- A project setting that forces every plan to pin a workflow\n- A new CLI verb, flag, HTTP route or dashboard UI for workflows (route-scopes.ts and no-loss-matrix.ts stay unchanged)\n- Any change to evaluateIssueMergeGate, cost_limits/checkCostLimits, review convergence or the review convoy\n- Any change to PlanBuilder in src/lib/xbrief/builder.ts\n- Re-resolving a finalized plan's workflow after finalize (resume always reads the pinned snapshot)\n- Preventing hand edits of the continue file that cancel a stage item\n- Changing the startedBy provenance model or distinguishing humans from agents that run pan start with operator provenance\n- Honoring the released label, auto-pickup, order-book membership or planning consent as approval for a workflow that needs operator approval\n- Any behavior change for a plan without plan.metadata.workflow"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Workflow manifest lives at .pan/workflows.json in the plan home, read only at the base revision through the PAN-6512 reader",
+        "rationale": "The issue asks for versioned project workflows; a repo file is versioned, and base-revision reads stop a candidate branch from weakening its own rules, exactly as PAN-6512 did for scenarios."
+      },
+      {
+        "summary": "Opt-in per plan via plan.metadata.workflow; no project-wide 'require a workflow' setting",
+        "rationale": "FR-2 says leave existing plans unchanged and NFR-1 says preserve behavior when disabled; a forcing setting would add I/O to every finalize and can be a follow-up."
+      },
+      {
+        "summary": "The planner must write the version; finalize never chooses one",
+        "rationale": "'Pin the selected template and version at planning' makes the version an explicit selection and keeps the plan critic digest covering it."
+      },
+      {
+        "summary": "Resume reads the resolved snapshot stamped at finalize and never re-resolves",
+        "rationale": "Only this satisfies both 'reject unknown versions' and 'resume an old plan after the template changes'; plan-integrity already protects plan.metadata after work starts."
+      },
+      {
+        "summary": "Stricter wins: stages, approvals and scenarios union; budget takes the per-field minimum; review/implement/test are system-owned and unwaivable via a strict schema with reserved ids",
+        "rationale": "This is the most literal reading of 'intersect with stricter project policy' and of 'a template cannot weaken mandatory review, override a limit or skip a required scenario'."
+      },
+      {
+        "summary": "Approval rules are satisfied only by an operator start (now or an earlier one), checked early in spawnIssueAgentForRoute (HTTP 403) and as a backstop in spawnClaimedAgent, which pan start and the reactive spawnRun both reach",
+        "rationale": "NFR-2 says keep existing human holds; the hold is that a planned issue waits for an operator start. pan start and the reactive dispatch bypass the HTTP route, and the CLI process cannot read tracker labels, so the released label cannot be honored consistently on every door. 403 maps to the existing unauthorized skip reason, so no new skip reason is needed."
+      },
+      {
+        "summary": "pan task cancel refuses workflow stage items",
+        "rationale": "Without it a work agent could skip a required stage after finalize through the paved road; hand edits remain a review-role concern."
+      },
+      {
+        "summary": "No change to PlanBuilder, evaluateIssueMergeGate or checkCostLimits although the campaign PRD's implementation map names them",
+        "rationale": "PlanBuilder has no production caller; review approval and scenario evidence are already enforced at merge; budget enforcement belongs to PAN-6517."
+      },
+      {
+        "summary": "docs/XBRIEF.md is not edited; the pin is documented in features/planning.mdx and docs/PIPELINE-GATES.md",
+        "rationale": "Keeps the projected surface at 6 subsystems (the finalize lint counts each docs/*.md file separately)."
+      }
+    ],
+    "items": [
+      {
+        "id": "base-blob-reader",
+        "title": "Extract one base-revision blob reader from the scenario manifest loader",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:43:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6516",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/factory-cases-load.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/factory-cases-load.test.ts src/lib/xbrief/__tests__/factory-cases.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-cases-load.test.ts and factory-cases.test.ts pass with no edits to either file",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD D-9 and the before/after for factory-cases-load.ts: move the git reads of loadTrustedScenarioManifest (src/lib/xbrief/factory-cases-load.ts lines 62-103: resolveBaseCommit, ls-tree, cat-file -s, cat-file blob) into a new exported `readBaseRevisionBlob(repoRoot, baseBranch, path, git = defaultGit): Promise<BaseRevisionBlob>` in the same file, with the `BaseRevisionBlob` union from the PRD. loadTrustedScenarioManifest delegates to it with SCENARIO_MANIFEST_PATH and keeps its exact git call sequence, arguments, result values and error strings. Do not change factory-cases.ts or any existing test. Update the file's module header to say the reader is shared with workflow manifests (PAN-6516)."
+        },
+        "items": [
+          {
+            "id": "base-blob-reader.ac1",
+            "title": "Given the unchanged src/lib/xbrief/__tests__/factory-cases-load.test.ts, when it runs against the refactored loader, then every case passes with no edit to the test file (git diff shows the test file untouched)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "base-blob-reader.ac2",
+            "title": "factory-cases-load.ts exports readBaseRevisionBlob(repoRoot, baseBranch, path, git) returning absent / unavailable / invalid / read, and loadTrustedScenarioManifest contains no direct ls-tree or cat-file call of its own",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "base-blob-reader.ac3",
+            "title": "Given a path argument other than .pan/scenarios.json, readBaseRevisionBlob runs ls-tree and cat-file on exactly that path at the resolved base commit and never reads the working tree or runs git fetch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "recipes-resolve",
+        "title": "Add the workflow resolver with five versioned built-in workflows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:43:29Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6516",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/xbrief/factory-recipes.ts",
+            "src/lib/xbrief/__tests__/factory-recipes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/factory-recipes.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-recipes.test.ts passes",
+            "lint:changed reports no errors",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "recipes-pin-lint",
+            "recipes-load",
+            "work-start-gate",
+            "task-cancel-guard"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/xbrief/factory-recipes.ts (pure: no fs, no child_process) with the PRD's exported contract for: WORKFLOW_MANIFEST_PATH, BUILTIN_WORKFLOW_IDS, MANDATORY_STAGE_IDS, WorkflowBudget, WorkflowStageDefinition, WorkflowDefinition, WorkflowPolicy, ProjectWorkflows, EMPTY_PROJECT_WORKFLOWS, BUILTIN_WORKFLOWS (PRD D-7 table, deep-frozen), EffectiveStage, EffectiveWorkflow, WorkflowRefusalReason, WorkflowResolution, resolveWorkflow(project, id, version), workflowVersions, parseWorkflowManifest(raw) and TrustedWorkflowManifestResult. Implement PRD D-5 (stricter wins per field), D-6 (cycles, unknown refs, stage-redeclared), D-8 (resolved stage order) and the 'Manifest format' rules (strict keys on workflow, stage, budget and policy; reserved IDs implement/review/test/work-start; built-in IDs reserved for project workflows; (id, version) unique; parse resolves every project workflow and fails the whole manifest on any refusal). Digest = 'sha256:' + sha256(canonicalJson(chain root->leaf of raw definitions)) using canonicalJson from ./factory-cases.js. resolveWorkflow output is deep-frozen. Write the module header (purpose, trust model, opt-in, digest definition, PAN-6516). Start src/lib/xbrief/__tests__/factory-recipes.test.ts with `describe('recipes applies the configured behavior')` holding the resolver cases listed in the ACs; freeze each built-in digest as a literal string in the test."
+        },
+        "items": [
+          {
+            "id": "recipes-resolve.ac1",
+            "title": "Given EMPTY_PROJECT_WORKFLOWS, resolveWorkflow returns stage ID lists fix@1 [reproduce, implement, review, test], feature@1 [design, implement, review, test] with approvals [{stage: design, by: operator}] and operatorStartRequired true, upgrade@1 [compatibility, implement, review, test], migration@1 [recovery-plan, rehearsal, implement, review, test], incident@1 [triage, implement, review, test] with requiresOwner true, and each digest equals the literal frozen in the test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recipes-resolve.ac2",
+            "title": "parseWorkflowManifest rejects (ok: false) a manifest whose workflow declares a stage with id review, test, implement or work-start, a workflow carrying an unknown key such as skip_review, and a project workflow whose id is a built-in id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recipes-resolve.ac3",
+            "title": "Given policy budget max_usd 25 and a workflow extending fix@1 with budget max_usd 100, resolveWorkflow returns budget.max_usd 25; given a parent max_minutes 60 and a child max_minutes 120, it returns 60; policy required_scenarios and every chain scenarios array are unioned into requiredScenarios",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recipes-resolve.ac4",
+            "title": "parseWorkflowManifest rejects an extends loop (a@1 extends b@1 extends a@1) and an after loop between two stages with an error containing 'cycle', and resolveWorkflow returns refused/unknown-version for fix@2 and refused/unknown-workflow for an id no source defines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recipes-resolve.ac5",
+            "title": "The resolved EffectiveWorkflow is deep-frozen: Object.isFrozen holds for the workflow, its stages array and each stage, and assigning to a field throws in strict mode",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "recipes-pin-lint",
+        "title": "Read, lint and stamp the workflow pin in plan metadata",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:43:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6516",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/factory-recipes.ts",
+            "src/lib/xbrief/__tests__/factory-recipes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/factory-recipes.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-recipes.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-7",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "recipes-load",
+            "finalize-cli",
+            "finalize-server",
+            "work-start-gate",
+            "task-cancel-guard",
+            "planning-prompt"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/xbrief/factory-recipes.ts add the PRD's PinnedWorkflowSnapshot, WorkflowPin, WorkflowPinRead, readWorkflowPin(doc), lintPlanWorkflow(doc, workflow, pin) and applyWorkflowPin(doc, stamp) exactly as specified under 'Before / after' (pin validation rules, the four lint rules workflow-stage-missing / workflow-stage-unknown / workflow-owner-missing / workflow-scenario-missing, inactive items via isDeferredOrCancelledItem, scenario refs via collectScenarioRefs, applyWorkflowPin returns a deep copy and sets both digest and resolved; PinnedWorkflowSnapshot = Omit<EffectiveWorkflow, 'digest'>, no commit or time fields). PAN-6517 will read the budget through readWorkflowPin(doc).pin.resolved.budget, so document that in the function's doc comment. Add unit cases to factory-recipes.test.ts."
+        },
+        "items": [
+          {
+            "id": "recipes-pin-lint.ac1",
+            "title": "readWorkflowPin returns none for a plan without plan.metadata.workflow, invalid for a missing or non-integer version, an id failing the pattern or an owner with a newline, and pinned with the parsed pin otherwise",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recipes-pin-lint.ac2",
+            "title": "Given an incident@1 workflow and a plan with no triage stage item and no owner, lintPlanWorkflow returns workflow-stage-missing for triage and workflow-owner-missing; a cancelled triage item still yields workflow-stage-missing; an item with metadata.stage 'review' yields workflow-stage-unknown with that item's id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recipes-pin-lint.ac3",
+            "title": "Given a workflow whose requiredScenarios contains checkout.guest-pays, lintPlanWorkflow returns workflow-scenario-missing until an active acceptance criterion carries metadata.scenario checkout.guest-pays",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recipes-pin-lint.ac4",
+            "title": "applyWorkflowPin returns a new document with both digest and resolved set, never mutates its input, and preserves id, version and owner; the resolved snapshot contains no commit SHA or timestamp",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "recipes-load",
+        "title": "Load the workflow manifest at the base revision and check pinned plans",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:43:29Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6516",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/factory-recipes-load.ts",
+            "src/lib/xbrief/__tests__/factory-recipes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/factory-recipes.test.ts src/lib/xbrief/__tests__/factory-cases-load.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-recipes.test.ts passes including both named describe blocks",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/xbrief/factory-recipes-load.ts with loadTrustedWorkflowManifest (uses readBaseRevisionBlob with WORKFLOW_MANIFEST_PATH, then parseWorkflowManifest), checkPlanWorkflow and checkPlanFactoryPolicy exactly as the PRD's 'Before / after' and D-3 (sticky pins) describe (deps type = ScenarioCheckDeps from factory-cases-load.ts with the same defaults; no pin -> return the input object with no dep called; issue rules workflow-pin-invalid, workflow-manifest-unavailable, workflow-manifest-invalid, workflow-unknown, workflow-unknown-version with available versions, workflow-refused, workflow-changed, plus lintPlanWorkflow; changed computed with canonicalJson; never rejects; checkPlanFactoryPolicy runs the workflow check first and returns error 'xBRIEF workflow check failed', otherwise calls checkPlanScenarios from './factory-cases-load.js' on the workflow-stamped doc). Add to factory-recipes.test.ts, inside describe('recipes applies the configured behavior'), the five stamped minimal plans and the resume cases from PRD AC-1, and add describe('recipes preserves state on refusal or retry') with the PRD AC-2 cases using a counting fake git."
+        },
+        "items": [
+          {
+            "id": "recipes-load.ac1",
+            "title": "Given a fake git with no .pan/workflows.json at the base commit, checkPlanWorkflow on minimal plans pinned to each of fix@1, feature@1, upgrade@1, migration@1 and incident@1 (with their stage items and an owner for incident) returns no issues and a document whose plan.metadata.workflow.resolved equals the literal expected snapshot in the test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recipes-load.ac2",
+            "title": "Given a plan finalized against project workflow hotfix@1, when the manifest adds hotfix@2 the re-check returns no issues, changed false and the same pin; when hotfix@1 is edited in place, or the policy adds a required scenario, it returns workflow-changed; when hotfix@1 is removed it returns workflow-unknown-version listing the remaining versions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recipes-load.ac3",
+            "title": "describe('recipes preserves state on refusal or retry'): a plan pinned to fix@9 checked twice returns the same single workflow-unknown-version issue each time, a document deep-equal to and not mutating the input, and exactly 2 git calls per run; a second check of a stamped plan returns changed false and the input object itself (toBe)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recipes-load.ac4",
+            "title": "Control: a plan without plan.metadata.workflow returns the input object itself (toBe), zero git calls and no planHome call, from both checkPlanWorkflow and checkPlanFactoryPolicy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recipes-load.ac5",
+            "title": "Given an unresolvable base ref, checkPlanWorkflow on a pinned plan returns workflow-manifest-unavailable and resolves (never rejects)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "finalize-cli",
+        "title": "Run the workflow check in pan plan finalize and keep the critic digest stable",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:43:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6516",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/plan-finalize.ts",
+            "src/lib/xbrief/plan-digest.ts",
+            "src/cli/commands/__tests__/plan-finalize-workflow.test.ts",
+            "src/lib/xbrief/__tests__/plan-digest.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/plan-finalize-workflow.test.ts src/cli/commands/__tests__/plan-finalize-scenarios.test.ts src/lib/xbrief/__tests__/plan-digest.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "plan-finalize-workflow.test.ts, plan-finalize-scenarios.test.ts and plan-digest.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/cli/commands/plan-finalize.ts apply the PRD before/after: run checkPlanWorkflow before the PAN-6512 scenario check (exit 3, 'xBRIEF workflow check failed', JSON and text forms, not skipped by --no-quality-lint), pass workflowCheck.doc into checkPlanScenarios, add the workflow-selection race guard next to the scenario race guard, add a fifth parameter workflowStamp to stampPlanForFinalization that applies applyWorkflowPin after applyScenarioPins, and print the one-line workflow summary when stamped and not --json. In src/lib/xbrief/plan-digest.ts delete plan.metadata.workflow.digest and .resolved per PRD D-16 and mention PAN-6516 in its header. Add src/cli/commands/__tests__/plan-finalize-workflow.test.ts modelled on plan-finalize-scenarios.test.ts and one case in src/lib/xbrief/__tests__/plan-digest.test.ts."
+        },
+        "items": [
+          {
+            "id": "finalize-cli.ac1",
+            "title": "Given a plan pinned to fix@2, pan plan finalize exits 3 with 'xBRIEF workflow check failed' and qualityIssues containing workflow-unknown-version, both with and without --no-quality-lint, and writes no stamp to the plan file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-cli.ac2",
+            "title": "Given a valid fix@1 plan, finalize writes plan.metadata.workflow.digest and plan.metadata.workflow.resolved into the workspace plan and keeps id, version and owner",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-cli.ac3",
+            "title": "Given the workflow selection changes on disk between the check and the stamp, finalize exits 3 with 'xBRIEF workflow selection changed while finalize was running'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-cli.ac4",
+            "title": "planDigest returns the same value for a pinned plan before and after digest and resolved are stamped, and a plan without a workflow finalizes with the same stamps as before (plan-finalize-scenarios.test.ts passes with no edits)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "finalize-server",
+        "title": "Run the workflow check in planning promotion and the complete-planning route",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:43:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6516",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/planning-promotion.ts",
+            "src/lib/overdeck/__tests__/planning-promotion-workflow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/planning-promotion-workflow.test.ts src/lib/overdeck/__tests__/planning-promotion-scenarios.test.ts",
+            "npm run lint:changed",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "both promotion test files pass",
+            "lint-file-size reports no violation and planning-promotion.ts is at most 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/overdeck/planning-promotion.ts swap the import at line 48 to checkPlanFactoryPolicy from '../xbrief/factory-recipes-load.js', replace the checkPlanScenarios call in completePlanningArtifacts (lines 189-193) and use `.changed` for the write-back condition, and replace the route check at lines 702-703 so the 422 body uses factoryCheck.error, all per the PRD before/after. The file is 984 lines and must stay at or under 1000 lines (net growth at most 2 lines). Add src/lib/overdeck/__tests__/planning-promotion-workflow.test.ts modelled on planning-promotion-scenarios.test.ts."
+        },
+        "items": [
+          {
+            "id": "finalize-server.ac1",
+            "title": "Given a workspace plan pinned to an unknown workflow version, completePlanningArtifacts rejects with PlanQualityLintError carrying the workflow issues and writes no spec under .pan/specs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-server.ac2",
+            "title": "Given a valid pinned plan, completePlanningArtifacts writes the spec with plan.metadata.workflow.digest and .resolved and writes the same stamped document back to the workspace draft",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-server.ac3",
+            "title": "Given a pinned plan with an unknown version, the complete-planning route returns HTTP 422 with error 'xBRIEF workflow check failed' and the workflow qualityIssues; a scenario-only failure still returns 'xBRIEF scenario check failed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-server.ac4",
+            "title": "planning-promotion-scenarios.test.ts passes with no edits to the test file and `wc -l src/lib/overdeck/planning-promotion.ts` prints at most 1000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-start-gate",
+        "title": "Refuse automated work starts that need workflow operator approval",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:43:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6516",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/factory-recipes.ts",
+            "src/lib/xbrief/__tests__/factory-recipes.test.ts",
+            "src/dashboard/server/routes/agents/spawn-issue.ts",
+            "src/lib/agents/workflow-start-gate.ts",
+            "src/lib/agents/spawn.ts",
+            "src/lib/agents/__tests__/workflow-start-gate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/factory-recipes.test.ts src/lib/agents/__tests__/workflow-start-gate.test.ts src/lib/agents/__tests__/spawn-isolation.test.ts src/lib/agents/__tests__/registered-slot-spawn.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "factory-recipes.test.ts and workflow-start-gate.test.ts pass",
+            "existing spawn tests pass",
+            "typecheck completes without errors",
+            "lint-file-size and lint:circular report no violation"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD D-12 and its before/after: (1) add workflowStartRefusal(doc, { issueId, startedBy, priorStartedBy }) to src/lib/xbrief/factory-recipes.ts (import isOperatorStartedBy from '../agents/provenance.js'; allowed when no pin, snapshot operatorStartRequired false, operator startedBy, or operator priorStartedBy; a pin with missing or malformed resolved = approval required; returns the PRD's WorkflowStartRefusal body otherwise; labels are never read). (2) In src/dashboard/server/routes/agents/spawn-issue.ts insert the three-line call right after the `planItemCount === 0` refusal (line 423) plus one import, returning jsonResponse(refusal, { status: 403 }); the file is 956 lines, add at most 5. (3) Create src/lib/agents/workflow-start-gate.ts with WorkflowApprovalRequiredError and assertWorkStartAllowed exactly as in the PRD (getAgentState from './agent-state-read.js', resolveAgentStartedBy from './spawn-prep.js', missing-plan message byte-identical). (4) In src/lib/agents/spawn.ts spawnClaimedAgent replace the three-line missing-plan check (lines 669-671) with the single assertWorkStartAllowed call and replace the now-unused readWorkspacePlanSync import (line 35) with the assertWorkStartAllowed import, so spawn.ts shrinks by 2 lines. Add describe('workflowStartRefusal') cases to factory-recipes.test.ts and create src/lib/agents/__tests__/workflow-start-gate.test.ts with injected readPlan/readAgentState deps."
+        },
+        "items": [
+          {
+            "id": "work-start-gate.ac1",
+            "title": "Given a feature@1 snapshot plan, workflowStartRefusal returns a body with code workflow-approval-required, workflow 'feature@1' and approvals ['design'] for startedBy 'planning-auto-handoff', 'reactive-lifecycle' or 'flywheel:RUN-1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-start-gate.ac2",
+            "title": "The same feature@1 plan returns null for startedBy 'operator:dashboard' or 'operator:cli:pan-start', and for an automated startedBy when priorStartedBy is 'operator:dashboard'; a fix@1 plan and a plan without plan.metadata.workflow return null for every startedBy; a pin without a resolved snapshot is refused for 'planning-auto-handoff'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-start-gate.ac3",
+            "title": "assertWorkStartAllowed throws the unchanged message 'The required xBRIEF checklist for PAN-1 is missing or unreadable. Run planning before spawning a work agent.' when the plan is absent, throws WorkflowApprovalRequiredError for an automated feature@1 start, returns for an operator start, and never calls readPlan for a slot spawn (slotItemId set) or the strike role",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-start-gate.ac4",
+            "title": "spawn-issue.ts returns HTTP 403 with the refusal body before any issue transition or spawn, and spawn.ts calls assertWorkStartAllowed in spawnClaimedAgent with no readWorkspacePlanSync import left; wc -l src/lib/agents/spawn.ts prints at most 1084",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "task-cancel-guard",
+        "title": "Refuse pan task cancel on a workflow stage item",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:43:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6516",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/factory-recipes.ts",
+            "src/lib/xbrief/__tests__/factory-recipes.test.ts",
+            "src/cli/commands/task.ts",
+            "src/cli/commands/__tests__/task.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/task.test.ts src/lib/xbrief/__tests__/factory-recipes.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "task.test.ts and factory-recipes.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Add workflowStageOfItem(doc, itemId) to src/lib/xbrief/factory-recipes.ts per PRD D-13 (pinned plan: return the stage id when the top-level item's metadata.stage is a plan-item stage of the resolved snapshot; pin without readable snapshot: return metadata.stage when it is a non-empty string; otherwise null). In src/cli/commands/task.ts runTaskStatus destructure doc from resolveTaskContext and throw the PRD's error before taking the lock when status is 'cancelled' and the helper returns a stage. Add cases to src/cli/commands/__tests__/task.test.ts (its readPlan mock returns the doc) and helper cases to factory-recipes.test.ts."
+        },
+        "items": [
+          {
+            "id": "task-cancel-guard.ac1",
+            "title": "Given a fix@1 pinned plan whose item 'repro' has metadata.stage 'reproduce', `pan task cancel PAN-1 repro` exits 1, prints a message containing 'reproduce' and 'cannot be cancelled', and never calls setItemStatus or withTaskStateLock",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-cancel-guard.ac2",
+            "title": "`pan task cancel` on a non-stage item of the same plan, and on any item of a plan without a workflow, still records status cancelled through setItemStatus under the task-state lock",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "task-cancel-guard.ac3",
+            "title": "`pan task block` on the stage item still records status blocked through setItemStatus",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "planning-prompt",
+        "title": "Tell planning agents how to select a workflow",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:43:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6516",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/prompts/planning.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:prompts",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:prompts reports no errors",
+            "git diff --check prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/cloister/prompts/planning.md add one bullet directly after the '- Protected scenarios:' bullet under '**CRITICAL xBRIEF rules:**' (line 326) covering PRD AC-8: optional plan.metadata.workflow { id, version } (version required), the five built-ins with their stage IDs (fix: reproduce; feature: design, which needs an operator before work starts; upgrade: compatibility; migration: recovery-plan and rehearsal; incident: triage plus metadata.workflow.owner), one active item per plan-item stage tagged metadata.stage, project workflows read from git with `git show origin/<base>:.pan/workflows.json` never the working tree, finalize stamps digest and resolved itself, and 'omit the workflow to plan as before'. Keep it to one bullet."
+        },
+        "items": [
+          {
+            "id": "planning-prompt.ac1",
+            "title": "planning.md contains exactly one new bullet after the Protected scenarios bullet that names plan.metadata.workflow, id, version, metadata.stage, owner, all five built-in ids with their stage ids, and the phrase 'omit the workflow to plan as before'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planning-prompt.ac2",
+            "title": "The bullet tells the planner to read .pan/workflows.json with git show origin/<base>:.pan/workflows.json and never from the working tree, and npm run lint:prompts exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "handoff-approval-hold",
+        "title": "Stand the post-planning auto-start down on a workflow approval hold",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T07:43:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6516",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/planning-promotion.ts",
+            "src/lib/overdeck/planning-handoff-journal.ts",
+            "src/lib/overdeck/__tests__/planning-promotion-workflow.test.ts",
+            "src/lib/overdeck/__tests__/planning-handoff-journal.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/planning-promotion-workflow.test.ts src/lib/overdeck/__tests__/planning-handoff-journal.test.ts src/lib/overdeck/__tests__/planning-promotion-scenarios.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck completes without errors",
+            "planning-promotion.ts is at most 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD D-17: in src/lib/overdeck/planning-promotion.ts add one line to classifyAutoSpawnSkip (line 349) returning 'approval-required' when body.code === 'workflow-approval-required', checked before the 401/403 line; in the complete-planning terminal block (search `const autoHandoffAlreadyRunning =`) treat 'approval-required' like 'already-running' (no retry, no planning.failed, terminal phase skipped, info activity '<id> planning complete — waiting for an operator to start work', response message 'Planning complete; work waits for an operator to start it (workflow approval required)'), editing existing lines with ternaries. In src/lib/overdeck/planning-handoff-journal.ts add 'approval-required' to the workAgentSkipReason union (line 25) and make journalHandoffStoodDown write reason 'operator approval required: <error>' for it, keeping the already-running text otherwise. planning-promotion.ts must stay at or under 1000 lines. Add tests to src/lib/overdeck/__tests__/planning-promotion-workflow.test.ts and src/lib/overdeck/__tests__/planning-handoff-journal.test.ts."
+        },
+        "items": [
+          {
+            "id": "handoff-approval-hold.ac1",
+            "title": "Given a fetchImpl answering HTTP 403 with body { code: 'workflow-approval-required', error: 'PAN-1 needs an operator before work starts: ...' }, completePlanningAutoSpawn returns workAgentSpawned false and workAgentSkipReason 'approval-required'; a 403 without that code still returns 'unauthorized'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handoff-approval-hold.ac2",
+            "title": "journalHandoffStoodDown for an approval-required result records one handoff.abandoned entry with outcome 'stood-down' and a reason starting 'operator approval required', and for an already-running result keeps the reason starting 'a work agent is already running'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handoff-approval-hold.ac3",
+            "title": "The complete-planning terminal block emits terminal phase 'skipped' and no planning.failed event for approval-required (review checks the diff), and wc -l src/lib/overdeck/planning-promotion.ts prints at most 1000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document workflows for users and pipeline developers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T07:43:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6516",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/planning.mdx",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-6516.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no errors",
+            "git diff --check prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD work item 3: in features/planning.mdx add '### Choose a workflow' after '### Link criteria to protected scenarios' (built-ins table from D-7, the pin and stage items, the manifest example from the PRD, stricter-wins rules, finalize errors with exit code 3, the work-start approval (an operator start, now or earlier), why the released label does not count, and that a post-planning auto-start stands down with 'waiting for an operator to start work', the cancel guard, the no-workflow behavior, recovery, limitations including 'budgets are declared here and enforced by PAN-6517'). In docs/PIPELINE-GATES.md add '## Workflow templates at finalize and work start (PAN-6516)' after the '## Acceptance evidence at merge (PAN-6514)' section (three finalize sites, the HTTP start route and its 403 body, spawnClaimedAgent, pan task cancel, the snapshot rule D-4, the module names factory-recipes.ts and factory-recipes-load.ts, limitations). Create changelog.d/pan-6516.md with one '#### New' bullet in the changelog.d/README.md format linking #6516. The worked example must use values the tests assert (for example fix@1 stage order and the feature@1 403 body)."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/planning.mdx contains a '### Choose a workflow' section listing fix, feature, upgrade, migration and incident with their stage ids, a .pan/workflows.json example, and the sentence that a plan without plan.metadata.workflow finalizes exactly as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/PIPELINE-GATES.md contains a '## Workflow templates at finalize and work start (PAN-6516)' section that names checkPlanWorkflow, checkPlanFactoryPolicy, workflowStartRefusal, assertWorkStartAllowed, the HTTP 403 code workflow-approval-required and the rule that only an operator start satisfies an approval",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6516.md exists with a single '#### New' heading and a bullet linking https://github.com/eltmon/overdeck/issues/6516, and each of npm run lint:docs and git diff --check exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "The worked example in features/planning.mdx contains the fix@1 stage order reproduce, implement, review, test and the feature@1 refusal fields (code workflow-approval-required, approvals ['design']) that factory-recipes.test.ts asserts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "base-blob-reader",
+        "to": "recipes-load",
+        "type": "blocks"
+      },
+      {
+        "from": "recipes-resolve",
+        "to": "recipes-pin-lint",
+        "type": "blocks"
+      },
+      {
+        "from": "recipes-pin-lint",
+        "to": "recipes-load",
+        "type": "blocks"
+      },
+      {
+        "from": "recipes-pin-lint",
+        "to": "planning-prompt",
+        "type": "blocks"
+      },
+      {
+        "from": "recipes-load",
+        "to": "finalize-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "recipes-load",
+        "to": "finalize-server",
+        "type": "blocks"
+      },
+      {
+        "from": "recipes-load",
+        "to": "work-start-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "work-start-gate",
+        "to": "task-cancel-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "finalize-server",
+        "to": "handoff-approval-hold",
+        "type": "blocks"
+      },
+      {
+        "from": "work-start-gate",
+        "to": "handoff-approval-hold",
+        "type": "blocks"
+      },
+      {
+        "from": "handoff-approval-hold",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "finalize-cli",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "finalize-server",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "work-start-gate",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "task-cancel-guard",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "planning-prompt",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-14-PAN-6516-select-reusable-workflows-for-fixes-features-upgrades-migrations-and-incidents.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

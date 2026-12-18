@@ -615,6 +615,9 @@ export const AgentTurnDiffCompletedEvent = Schema.Struct({
       additions: Schema.optional(Schema.Number),
       deletions: Schema.optional(Schema.Number),
     })),
+    /** PAN-6483: `files` is capped at 50; these say how many there were and that the list is cut. */
+    totalFiles: Schema.optional(Schema.Number),
+    filesTruncated: Schema.optional(Schema.Boolean),
     checkpointRef: Schema.optional(Schema.String),
     assistantMessageId: Schema.optional(Schema.String),
     checkpointTurnCount: Schema.optional(Schema.Number),
@@ -791,6 +794,19 @@ export const PipelineVerificationFailedEvent = Schema.Struct({
   }),
 })
 export type PipelineVerificationFailedEvent = typeof PipelineVerificationFailedEvent.Type
+
+/** A pipeline-journal entry projected into the event stream (server-only; never broadcast to the dashboard, PAN-6439). */
+export const PipelineJournalEvent = Schema.Struct({
+  type: Schema.Literal("pipeline.journal"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: Schema.Struct({
+    issueId: IssueId,
+    workspaceId: Schema.optional(Schema.String),
+    entry: Schema.Unknown,
+  }),
+})
+export type PipelineJournalEvent = typeof PipelineJournalEvent.Type
 
 /** New — issue lifecycle transition (single source: IssueLifecycle.transitionTo).
  * `state` stays an open string so new server-side lifecycle states can never
@@ -1103,14 +1119,20 @@ export const IssuesSnapshotEvent = Schema.Struct({
 })
 export type IssuesSnapshotEvent = typeof IssuesSnapshotEvent.Type
 
-/** Complete changed rows since the initial snapshot; preserves tracker ordering. */
+/**
+ * Complete changed rows since the initial snapshot, keyed by issue identifier
+ * (PAN-6439): upserts, removed keys, the key order when it changed, and rows
+ * with no usable key at their index. Preserves tracker ordering.
+ */
 export const IssuesDeltaEvent = Schema.Struct({
   type: Schema.Literal("issues.delta"),
   sequence: SequenceNumber,
   timestamp: Schema.String,
   payload: Schema.Struct({
-    length: Schema.Number,
-    changes: Schema.Array(Schema.Struct({ index: Schema.Number, issue: Schema.Unknown })),
+    upserts: Schema.Array(Schema.Unknown),
+    removed: Schema.Array(Schema.String),
+    order: Schema.optional(Schema.Array(Schema.String)),
+    unkeyed: Schema.optional(Schema.Array(Schema.Struct({ index: Schema.Number, issue: Schema.Unknown }))),
   }),
 })
 export type IssuesDeltaEvent = typeof IssuesDeltaEvent.Type
@@ -1161,7 +1183,9 @@ export const ActivityEntryEvent = Schema.Struct({
     status: Schema.optional(Schema.Literals(["accepted", "running", "completed", "failed"])),
     command: Schema.optional(Schema.String),
     message: Schema.String,
-    details: Schema.optional(Schema.String),
+    // PAN-6483: resource annotations (spike-sampler, runaway-process patrol) store an
+    // object here, and routes/resources/history.ts queries `$.details.category`.
+    details: Schema.optional(Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.Unknown)])),
     output: Schema.optional(Schema.String),
     issueId: Schema.optional(IssueId), workspaceId: Schema.optional(Schema.String),
     /** Dashboard route the feed navigates to on click (e.g. /conv/<name>, /flywheel). */
@@ -1668,6 +1692,7 @@ export const DomainEvent = Schema.Union([
   PipelineTestCompletedEvent,
   PipelineVerificationStartedEvent,
   PipelineVerificationFailedEvent,
+  PipelineJournalEvent,
   IssueTransitionedEvent,
   OperatorInterventionEvent,
   LinearMcpAuthRequiredEvent,

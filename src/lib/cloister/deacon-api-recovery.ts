@@ -1,6 +1,7 @@
 import { deliverAgentMessage } from '../agents/delivery.js';
 import { isIdle } from '../agents/liveness.js';
 import { captureLiveAgentPaneText, listLiveAgentPanes } from '../terminal-backends/inventory.js';
+import type { DeaconTickContext } from './deacon-tick-context.js';
 
 // ============================================================================
 // API Error Recovery (PAN-3917 W4: detect-and-resume-once only — the
@@ -60,14 +61,14 @@ const CONTINUE_MSG =
  * Check for agents (work agents, specialists, planning) that stopped due
  * to transient API errors, and resume each one once (cooldown-gated).
  */
-export async function checkApiErrorAgents(): Promise<string[]> {
+export async function checkApiErrorAgents(tick?: DeaconTickContext): Promise<string[]> {
   const actions: string[] = [];
   const now = Date.now();
 
   // PAN-3917: read the SELECTED backend's inventory — not just registered work
   // agents, because specialist/planning sessions aren't always in the agents
   // registry, and not a tmux census, because under Herdr there isn't one.
-  const panes = await listLiveAgentPanes();
+  const panes = tick ? ((await tick.getInventory())?.panes ?? null) : await listLiveAgentPanes();
   if (panes === null) return actions;
 
   const agentPanes = panes.filter(

@@ -15,7 +15,11 @@
 # effort-enum copies: the former is an unrelated 'low'|'medium'|'high' tone
 # enum, and the latter two model the Pi runtime's own native API vocabulary
 # (it has 'off' and 'minimal', which are not canonical effort levels) — a
-# translation target, not a copy of EFFORT_LEVELS.
+# translation target, not a copy of EFFORT_LEVELS. antigravity-served-models.ts
+# is likewise a false match: its EFFORT_SUFFIX regex parses agy's own
+# `agy models` / `thought_level` vocabulary (none/minimal/low/medium/high/
+# xhigh/max), a fixed string agy prints, not Overdeck's resolved reasoning
+# effort (PAN-6468 D2).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -38,6 +42,7 @@ declare -A BASELINE=(
   ["packages/pi-extension/src/index.ts"]=1                       # Pi native thinking-level union (off/minimal/…), not an effort-enum copy — see header
   ["packages/ohmypi-extension/src/index.ts"]=1                   # Pi native thinking-level union (off/minimal/…), not an effort-enum copy — see header
   ["src/dashboard/frontend/src/components/chat/ContextWindowMeter.tsx"]=1  # false match, not effort — see header
+  ["src/lib/antigravity-served-models.ts"]=1                     # agy's own effort-suffix vocabulary, not a copy of EFFORT_LEVELS — see header
 )
 
 PATTERNS=(

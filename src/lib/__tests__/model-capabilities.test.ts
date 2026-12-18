@@ -68,7 +68,7 @@ describe('model capabilities', () => {
   // PAN-3057: the harness pin and the capability table are one number. If these
   // drift again, the dashboard meter and the Deacon's proactive compaction score
   // GPT-5.6 agents against a window the harness was never given.
-  it.each(['gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-5.6-sol', 'gpt-5.6-sol[372k]'] as const)(
+  it.each(['gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-5.6-sol', 'gpt-5.6-sol[372k]'] as const)(
     'feeds the same window to the harness env exports and the capability table for %s',
     async (model) => {
       const { getClaudeCodeContextPolicyForModel } = await import('../agents/provider-env.js');
@@ -176,9 +176,22 @@ describe('model capabilities', () => {
     expect(pricing.outputPer1k).toBe(output);
   });
 
+  // PAN-6432: GPT-6.3 Astra (Codex 0.177.1 catalog, 2026-12-11). Pricing is asserted in tests/lib/cost.test.ts.
+  it('registers gpt-6.3-astra against the openai provider with the 272K billing-tier pin', async () => {
+    const { getProviderForModel } = await import('../providers.js');
+    expect(getProviderForModel('gpt-6.3-astra').name).toBe('openai');
+    expect(capabilityClassOf('gpt-6.3-astra')).toBe('frontier');
+    const capability = MODEL_CAPABILITIES['gpt-6.3-astra'];
+    expect(capability.displayName).toBe('GPT-6.3 Astra');
+    expect(capability.costPer1MTokens).toBe(24);
+    expect(capability.contextWindow).toBe(CLIPROXY_GPT56_CONTEXT_WINDOW);
+    expect(capability.effortLevels).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
+    expect(capability.skills).toEqual(MODEL_CAPABILITIES['gpt-6.2-astra'].skills);
+  });
+
   // No [372k] opt-in variant ships for the GPT-6 family: the 372K pin was
   // measured on gpt-5.6-sol only. Guard against adding the id without measuring.
-  it.each(['gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-rosalind', 'gpt-6-astra-law'])('does not surface a %s[372k] variant', async (model) => {
+  it.each(['gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6-rosalind', 'gpt-6-astra-law'])('does not surface a %s[372k] variant', async (model) => {
     const { GPT56_LONG_CONTEXT_VARIANTS } = await import('../model-context-windows.js');
     expect(Object.keys(GPT56_LONG_CONTEXT_VARIANTS)).not.toContain(`${model}[372k]`);
     expect((MODEL_CAPABILITIES as Record<string, unknown>)[`${model}[372k]`]).toBeUndefined();

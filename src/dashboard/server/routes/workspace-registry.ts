@@ -220,6 +220,8 @@ export function workspaceOriginForCredential(credential: DashboardCredential | n
     case 'root-session':
     case 'device':
     case 'phone':
+    // PAN-630: a teammate is a person (D-9 treats a member start as a human operator's).
+    case 'member':
       return 'operator';
     case 'token':
       return credential.agentId ? 'agent' : 'operator';

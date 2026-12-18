@@ -60,6 +60,11 @@ defend, and what they do not. User-facing guide:
   (PAN-4927 W-CONN1)" below.
 - **Agent token** (PAN-4927) — a managed agent's or conversation's own
   `odk_<64 hex>` token; see "Agent tokens (PAN-4927)" below.
+- **Member credential** (PAN-630) — a teammate's `odk_<64 hex>` token: a
+  `kind: 'member'` record bound to the teammate's overdeck.ai account
+  (`memberUserId`), GitHub login (`memberLogin`) and org (`orgId`), minted by
+  exchanging a member pairing code. It carries **no scopes**: the team ACLs
+  judge it, never a scope. See "Member credentials (PAN-630)" below.
 - **CSRF token** — an HMAC token returned by the session mint and sent back on
   mutating requests as `x-overdeck-csrf-token`. Only checked for mutations
   (`rejectUnsafeDashboardMutationRequest`); WebSocket upgrades never carry it.
@@ -73,8 +78,11 @@ request arrived on (`channelOfRequest`, `channel-peer.ts`) or `null`. It returns
 `{ kind: 'device', deviceId, scopes }`, `{ kind: 'token', tokenId, scopes }`,
 `{ kind: 'machine', tokenId, machineKey, environmentId, access, scopes }`,
 `{ kind: 'phone', tokenId, clientId, phoneKey, scopes }`,
-`{ kind: 'connector', tokenId, clientId, connectorKey, scopes }`, or `null`, in
-that precedence. A `machine` record needs `channel.mode === 'link'` and
+`{ kind: 'connector', tokenId, clientId, connectorKey, scopes }`,
+`{ kind: 'member', tokenId, userId, orgId, login, scopes: [] }`, or `null`, in
+that precedence. A `member` record (PAN-630) resolves only on a plain socket,
+from the `overdeck_device` cookie or the Bearer header; inside a channel it is
+`null`. A `machine` record needs `channel.mode === 'link'` and
 `channel.remoteKeyHex === record.machineKey`; a `phone` record (PAN-4835)
 needs the same channel mode and `channel.remoteKeyHex === record.phoneKey`; a
 `connector` record (PAN-4927) needs the same channel mode and
@@ -953,6 +961,400 @@ Machines and `pan machines`. Rules:
   plain-HTTP browser on another device gets the Use HTTPS page
   (`plain-http-guard.ts`, D-4645-13).
 
+## Project team routes (PAN-2608)
+
+`routes/project-team.ts` serves a project's Team section and dialog. These
+routes act as this machine's overdeck.ai account (`account.json`'s device
+token), so they are operator-only:
+
+| Route | Kind |
+| --- | --- |
+| `GET /api/projects/:projectKey/team` | read |
+| `POST /api/projects/:projectKey/team/share` | mutation |
+| `POST /api/projects/:projectKey/team/join` | mutation |
+| `GET /api/projects/:projectKey/team/choices` | read |
+| `POST /api/projects/:projectKey/team/link` | mutation |
+| `DELETE /api/projects/:projectKey/team/link` | mutation |
+| `POST /api/projects/:projectKey/team/invitations` | mutation |
+| `DELETE /api/projects/:projectKey/team/invitations/:invitationId` | mutation |
+| `PATCH /api/projects/:projectKey/team/members/:userId` | mutation |
+| `DELETE /api/projects/:projectKey/team/members/:userId` | mutation |
+| `GET /api/projects/:projectKey/team/history` | read |
+
+- **No `ROUTE_SCOPES` row.** An unlisted route needs `admin`, so every read
+  takes an admin credential (`rejectUnauthorizedDashboardRequest`) and nothing
+  less (D-10). `route-scopes.ts` names them in a comment beside PAN-4960.
+- **Mutations need the operator's browser session.** After the mutation guard
+  (`rejectUnsafeDashboardMutationRequest`), a mutation requires a
+  `root-session` credential. The internal token, every registry token, a
+  device and a phone get **403** `operator-session-required`: local agents hold
+  the internal token while agent isolation is off, and must never invite or
+  remove people.
+- **A linked machine is refused.** A request that arrives over a secure
+  channel (a linked machine) gets **403** on every team route, read or write,
+  as `routes/account.ts` does.
+- An unknown project key is **404** `Project not found`. Every answer carries
+  `Cache-Control: no-store` and never the device token; the invitation code
+  appears only in the invite answer.
+- A refused account-service call passes its status and error through; an
+  unreachable service is **502**, an older service without the org routes is
+  **501** `unsupported`, a signed-out machine is **409** `signed-out`, and a
+  device-token refusal is **409** `account-refused` (never a 401, which would
+  read as the browser's own session ending).
+
+These routes manage durable roles. Since PAN-630 the roles are enforced for
+**member credentials** on this host's member routes, event stream and
+terminals (see "Member credentials (PAN-630)" below); every other credential
+is unchanged. PAN-630 adds four routes here, all with the same rules:
+
+| Route | Kind |
+| --- | --- |
+| `GET /api/projects/:projectKey/team/audit?limit=<1..500>` | read (the access log, newest first) |
+| `GET /api/projects/:projectKey/team/dashboard-access` | read (live member credentials of the project's org) |
+| `POST /api/projects/:projectKey/team/dashboard-access` | mutation: `{ userId }` → `{ code, expiresAt }` |
+| `DELETE /api/projects/:projectKey/team/dashboard-access/:tokenId` | mutation: revoke one member credential |
+
+A successful member change, member removal or unlink also marks the org's
+membership snapshot stale before the route replies (D-27).
+
+## Member credentials (PAN-630)
+
+A host operator can let a teammate reach the projects linked to a team. The
+teammate gets a **member credential**; nothing in this section applies to any
+other credential (the host operator is never judged, D-1).
+
+**Record and minting.** A member credential is a `kind: 'member'` record in
+`access-tokens.json` with `memberUserId` (UUID v4), `memberLogin` (1 to 100
+characters) and `orgId` (UUID v4), always with `scopes: []`. Those three
+fields are required on `member` and forbidden on every other kind; any
+violation makes the file corrupt and fails closed. Only the operator's browser
+session mints one: `POST …/team/dashboard-access { userId }` reads the org
+live (A3), answers **404** `member_not_found` or **409** `no-access`, awaits an
+`access.granted` audit line, then issues a 10-minute single-use member pairing
+code. The code is never indexed by pairing id, so it can never open a Noise
+pairing channel or become a machine, phone or connector (D-28).
+`POST /api/pairing/exchange` turns it into the member record (cookie or
+`delivery: 'bearer'`), after an awaited `access.exchanged` line.
+
+**Resolution.** On a plain socket the token resolves from the
+`overdeck_device` cookie or `Authorization: Bearer` to
+`{ kind: 'member', tokenId, userId, orgId, login, scopes: [] }`; inside a
+channel it is `null`. The session mint answers a member like a device: the
+CSRF token and a refreshed `overdeck_device` cookie, never the root
+`overdeck_session` cookie, even from a loopback peer (D-21). A live member
+record turns `require_token_mint` on (`autoReasons` `team-member`, D-25).
+
+**The fence.** `team-member-fence.ts` lists the HTTP member routes
+(`MEMBER_ROUTES`: six from PAN-630, three from PAN-6520, seven from PAN-6521). The remote request gate refuses a member credential on
+every other route with **403**
+`{ "error": "A teammate's access reaches only the shared-project routes", "code": "team-route-not-shared" }`,
+and passes it on a member route without a scope check;
+`rejectUnauthorizedDashboardRequest` does the same as defense in depth. Each
+refusal appends one `denied` audit line. A Bearer member skips the Origin and
+CSRF checks like a token; a cookie member does not (D-22).
+
+**Roles.** Each member route resolves its resource to one local project and
+calls `authorizeWorkspace` (`team-access.ts`):
+
+| Member route | Action | Minimum role |
+| --- | --- | --- |
+| `GET /api/team/me` | none (principal only) | any live member credential |
+| `GET /api/team/projects/:projectKey/work` | read | viewer |
+| `GET /api/team/projects/:projectKey/events` (SSE) | read | viewer |
+| `POST /api/team/projects/:projectKey/issues/:issueId/start` | act | editor |
+| `POST /api/team/projects/:projectKey/agents/:agentId/message` | act | editor |
+| `POST /api/team/projects/:projectKey/agents/:agentId/stop` | own | owner |
+| `GET /api/team/projects/:projectKey/queue` (PAN-6520) | read | viewer |
+| `POST /api/team/projects/:projectKey/issues/:issueId/answer` (PAN-6520) | act | editor |
+| `POST /api/team/projects/:projectKey/issues/:issueId/owner` (PAN-6520) | act | editor |
+| `GET /api/team/inbox` (PAN-6521) | none (principal only) | any live member credential |
+| `POST /api/team/inbox/read` (PAN-6521) | none (principal only) | any live member credential |
+| `POST /api/team/preferences` (PAN-6521) | none (principal only) | any live member credential |
+| `GET /api/team/projects/:projectKey/issues/:issueId/notes` (PAN-6521) | read | viewer |
+| `POST /api/team/projects/:projectKey/issues/:issueId/notes` (PAN-6521) | act | editor |
+| `POST /api/team/projects/:projectKey/issues/:issueId/subscription` (PAN-6521) | read | viewer |
+| `POST /api/team/projects/:projectKey/presence` (PAN-6521) | read | viewer |
+| `/ws/terminal?session=<name>` upgrade | act | editor |
+
+A resource that maps to no project answers **403** `team-forbidden` with
+`reason: 'no-project-context'`; a project not linked to the member's org,
+`not-shared`; no effective access, `no-access`; a role below the minimum,
+`role-too-low`. A start ignores the request body and stamps
+`startedBy: operator:member:<userId>`; a message starting with `/` answers
+`composer-command`. Merge, deep-wipe, close, settings, project config, Team
+management, pairing and tokens are never reachable by a member.
+
+**Terminals.** `/ws/terminal` sends a member upgrade to
+`authorizeMemberTerminalUpgrade` (`ws-auth.ts`): the same Funnel, origin,
+configured-token and credential checks, then `act` on the agent whose id is
+the session name. A viewer, another project's agent, an unknown session and
+any `reauth-*` session get **403**. The socket is tracked, so a revoke closes
+it with **4401**.
+
+**Membership snapshot and fail-closed rule.** The gates never call the
+network. `services/team-membership.ts` reads each org that a live member
+credential names (A3, with the host's device token) at start and every **30 s**
+(`TEAM_MEMBERSHIP_REFRESH_MS`). An org never read, invalidated, or last read
+more than **90 s** ago (`TEAM_MEMBERSHIP_MAX_AGE_MS`) answers **503**
+`team-unavailable` for every member request of that org. With no member
+records it calls nothing.
+
+**Revocation.** A teammate removed from the org, or the org gone
+(`org_not_found`, `not_a_member`), has its credential revoked at the next
+refresh (audit `access.revoked`, actor `system`); revoking closes its sockets
+and streams. A changed role, or a change in the org's linked projects, closes
+that credential's connections once (`access.changed`) so they are judged
+again. `DELETE …/team/dashboard-access/:tokenId` revokes at once (actor
+`operator`). A local Team mutation invalidates the org at once (D-27).
+
+**Audit log.** `${OVERDECK_HOME}/logs/team-audit.jsonl`, written only through
+`appendTeamAudit` (`src/lib/teams/team-audit.ts`): append-only, one line per
+event, `seq` strictly increasing, no rotation, never rewritten. A line is
+`{ v: 1, seq, at, requestId?, actor, action, method?, path?, projectKey,
+issueId?, agentId?, tokenId?, outcome, status?, reason? }` with `outcome`
+`pending`, `allowed`, `denied` or `failed`. It never holds a token, a pairing
+code, message text or a request body. A member mutation (start, message,
+stop, terminal attach) first awaits a `pending` intent line and answers
+**503** `audit-unavailable` without acting when it cannot be written; the
+outcome line shares its `requestId` (D-29). The host operator's own requests
+are not audited.
+
+**Threat model.** With agent isolation off (the default), an agent or terminal
+a teammate can steer runs as the host's OS user. `editor` and `owner` access
+is therefore code execution on the host, including reading host secrets such
+as the internal token; the composer-command refusal is a UX guard, not a
+boundary. Only `viewer` is read-only (D-24).
+
+**Downgrade.** An older Overdeck reading a `member` record treats
+`access-tokens.json` as corrupt and refuses every token. Revoke all member
+access before downgrading (D-20).
+
+### Shared queue and decision ownership (PAN-6520)
+
+On a shared project every open issue is a **task**, and each task has an
+**owner** who answers the questions its agents ask: a teammate, the host
+operator, or nobody. A **decision** is one pending AskUserQuestion set or one
+`pan ask` decision of a running agent; its id is the question set's `toolId`.
+Plan approvals, permission prompts, pane choices, conversation questions and
+Deft escalations are not decisions here and stay with the host operator. A
+project that is not shared behaves exactly as before.
+
+**Store.** Ownership lives in `${OVERDECK_HOME}/team-ownership.json`
+(`src/lib/teams/work-ownership.ts`): `{ v: 1, tasks: { "<projectKey>/<ISSUE-ID>":
+{ owner, revision, updatedAt } } }`, mode `0600`, written temp-file-then-rename,
+every read-modify-write on one serialized promise chain. It is a file, not a
+table, because ownership cannot be rebuilt from git, the tracker or the PR,
+and `overdeck.db` is a rebuildable cache. `revision` grows by exactly 1 on
+every write. Only the primary dashboard process loads it
+(`primeWorkOwnership()` at start) and writes it; records are never deleted.
+
+**Effective owner.** The stored record when there is one. Without one, the
+teammate whose `startedBy` on the issue's work agent is
+`operator:member:<userId>` owns it at revision 0; otherwise the task is
+unowned at revision 0.
+
+**Owner status.** The host operator is always `active`. A teammate owner is
+`inactive` when no live member credential exists for that user, or when a
+fresh membership snapshot shows the project unlinked or the teammate below
+`editor`; `unknown` when a live credential exists but the org's snapshot is
+stale; `active` otherwise. Only an `inactive` owner's task is taken over by an
+answer; an `unknown` owner keeps it, so a short account-service outage never
+moves ownership.
+
+**Answering** (`services/factory-queue.ts`, `submitDecisionAnswer`). Every
+answer on a shared project runs these seven steps, and exactly one answer per
+decision is accepted:
+
+1. Authorize: a member needs `act` on the agent, whose issue must match the
+   path; the host operator is always allowed.
+2. A decision answered in the last 15 minutes answers **409**
+   `decision-closed`; one being delivered right now answers **409**
+   `decision-busy` naming who is answering (`answeringBy`). Steps 1–2 run
+   before the first `await`, so two answers started together cannot both pass.
+3. The decision must still be pending (exact id) — else `decision-closed`.
+4. A given `ownerRevision` that differs from the task's answers **409**
+   `stale-revision`; a task owned by someone else whose status is `active`
+   or `unknown` answers **409** `owned-by-other`.
+5. The `queue.answer` intent line (`pending`) is written first; if it cannot
+   be, the answer is **503** `audit-unavailable` and nothing is delivered.
+6. `claimDecision` re-checks step 4 inside the ownership chain
+   (compare-and-set) and, for an unowned or `inactive`-owner task, makes the
+   answerer the owner (`revision + 1`, one `queue.owner` line with reason
+   `claimed` or `took-over-inactive`).
+7. Delivery through the answer door with `exactToolUseId` (no first-question
+   fallback; a failed delivery is **502** `delivery-failed`), then the outcome
+   line. A claim is kept when delivery fails.
+
+A refusal at steps 1–4 appends one `denied` line. Conflict bodies are
+`{ error, code, ownership, answeringBy? }`, with these sentences:
+`owned-by-other` — "Owned by <login>. Reassign it to yourself in Project team
+→ Shared queue first." to the operator and "<login> owns this task now." to a
+member; `stale-revision` — "This task changed hands. The queue was
+refreshed."; `decision-closed` — "This question was already answered or
+withdrawn."; `decision-busy` — "<login> is answering this question now.".
+
+**Operator gate.** `POST /api/agents/:id/answer-question` resolves the
+decision first (`teamDecisionRef`). On a shared project the host operator's
+answer goes through the seven steps as `{ kind: 'operator' }`, so it claims an
+unowned task and is refused with `owned-by-other` on a teammate's active task.
+Every other answer takes the unchanged path.
+
+**Ownership changes.** `POST …/issues/:issueId/owner` with
+`{ expectedRevision, owner: { kind: 'member', userId } | { kind: 'operator' } | null }`.
+The host operator and a project-`owner` member may change anything; an
+`editor` may release or hand off a task it owns, and claim for itself a task
+that is unowned or whose owner is `inactive` — anything else is **403**
+`not-owner`. A teammate target must be `active` (else **409**
+`owner-not-eligible`); a stale `expectedRevision` is **409** `stale-revision`;
+a target equal to the current owner answers `{ changed: false }` and writes
+nothing.
+
+**Push routing.** The Needs-you push service does not push a question whose
+task an `active` teammate owns; `inactive` and `unknown` owners, plan
+approvals and permission prompts still push to the host. Teammates get no
+notifications; `/team` refreshes the queue every 5 s.
+
+**Audit.** `queue.answer` and `queue.owner` lines add `decisionId`,
+`ownerRevision` (integer ≥ 0) and `newOwner` (`member:<userId>`, `operator`
+or `none`). On shared projects the host operator's answers and ownership
+changes are audited too (actor `operator`). No line holds answer or question
+text.
+
+**Fail toward the host operator.**
+
+- A peer dashboard process answers every shared-project answer and the three
+  queue routes with **503** `team-primary-only` and writes nothing.
+- An unreadable `team-ownership.json` makes every shared-project answer and
+  queue route answer **503** `ownership-unavailable` (naming the path). The
+  first read that finds it unreadable also drops the in-memory copy push
+  routing uses, so from then on questions push to the host. The next good read
+  (after the file is fixed or moved aside, which resets every task to its
+  effective owner) reloads the copy; no restart is needed. Until some read
+  runs (a queue view, an answer), push routing keeps the last good copy.
+- A stale membership snapshot answers members **503** `team-unavailable`.
+
+### Team notes, notifications and presence (PAN-6521)
+
+People with access to a shared project write **notes** on its tasks (any
+issue, open or closed; key `<projectKey>/<ISSUE-ID>`), mention each other,
+follow, pin and snooze tasks, read a **Team inbox**, and opt in to **team
+presence**. Notes are for people: `services/factory-social.ts` and
+`routes/team-social.ts` import no route module, no agent door and no hook, and
+no prompt builder, hook or context layer reads the note store. A project that
+is not shared behaves exactly as before.
+
+**Principal keys.** Every stored reference to a person is `operator` (the host
+operator) or `member:<userId>` (the account-service user id, never the login or
+the token id), so a teammate paired again keeps the same key. Logins are
+display only, resolved at read time from the membership snapshot
+(`loginOf`), else the login stored with the note, else the user id; the
+operator's login is the host's GitHub login, else `host`.
+
+**Stores** (`src/lib/teams/team-social.ts`, primary process only, both mode
+`0600`, loaded on first use with no prime at start):
+
+- `${OVERDECK_HOME}/team-notes.jsonl`: append-only, one JSON note per line
+  (`{ v: 1, id, clientNoteId, projectKey, issueId, author, authorLogin, body,
+  mentions, createdAt }`). Appends run on one serialized chain; an append with
+  an `(author, clientNoteId)` already stored returns that note
+  (`duplicate: true`). A line that does not parse (torn by a crash) is skipped.
+  A process cache refreshes when the file's `(size, mtimeMs)` changes. Notes
+  are never edited or deleted.
+- `${OVERDECK_HOME}/team-social.json`: `{ v: 1, principals: { <key>: {
+  presenceOptIn, follows, pins, snoozes, notifications } } }`, written
+  temp-file-then-rename, every read-modify-write on one serialized chain. A
+  corrupt file is never replaced: every read throws an Error naming the path.
+
+**Social status.** The host operator is always `active`. A teammate is
+`inactive` with no live member credential for its user id, or when a fresh
+snapshot shows the project unlinked or its role `null`; `unknown` when a
+credential is live but the org's snapshot is stale; `active` otherwise (any
+role, `viewer` included). Mentionable principals are the signed-in host and
+every `active` teammate of the project's org.
+
+**Posting** (`postNote`). A refusal at steps 1–3 writes nothing:
+
+1. The issue must belong to the path's project (else **404**
+   `issue-not-in-project`) and the project must be shared (else **404**
+   `project-not-shared` for the operator; a member is refused earlier with
+   **403** `not-shared`).
+2. The route has checked the body: `clientNoteId` a UUID, `body` 1–4000
+   characters after trim (else **400**).
+3. The `team.note` intent line (`pending`, fresh `requestId`) is awaited;
+   failure answers **503** `audit-unavailable`.
+4. Mentions resolve: `MENTION_PATTERN` tokens matched case-insensitively
+   against mentionable logins, as principal keys, de-duplicated in first-seen
+   order. The note is appended (or the earlier one found). Failure: outcome
+   `failed`, **503** `social-unavailable`. An earlier note found under the
+   same `clientNoteId` on another task answers **409** `client-note-id-reused`
+   (outcome `denied`) and fans out nothing.
+5. Fan-out in one `updateTeamSocial` transaction, using the stored note's
+   task and mentions: recipients are mentions ∪ followers, minus the author.
+   An `inactive` recipient gets no notification and loses its follow, pin and
+   snooze of the task; an `active` or `unknown` one gets one notification
+   (`reason: 'mention'` or `'follow'`) unless it already has one for this
+   `noteId`. Each principal keeps the newest 200. Failure: outcome `failed`,
+   **503** `social-unavailable` with `noteId`; a retry with the same
+   `clientNoteId` adds only the missing notifications.
+6. The outcome line `allowed` (`reason: 'duplicate'` for a retry) with
+   `status` and `noteId`. The reply is **201** `{ note, notified, duplicate:
+   false }`, or **200** with `duplicate: true`.
+
+**Subscriptions** (`POST …/subscription`, `{ follow?, pin?, snoozeUntil? }`,
+at least one key). A snooze must end after now and at most 7 days plus a
+5-minute clock-skew grace ahead (else **400**); `null` ends it. A 21st pin
+answers **409** `pin-limit` ("You can pin up to 20 tasks. Unpin one
+first."). An expired snooze is ignored on read and removed on that
+principal's next write. Setting a value it already has writes nothing.
+Subscriptions, inbox reads, marks, preferences and heartbeats are not
+audited.
+
+**Inbox** (`GET /api/team/inbox?project=<key>`). Rows are built at read time:
+newest first, at most 100, snoozed tasks left out, `unread` counted over the
+same filter. The operator reads every row in full. A teammate reads a row only
+while its social status on the row's project is `active`; otherwise the row is
+exactly `{ id, reason, createdAt, readAt, hidden: true }`, and pins and
+snoozes on that project are left out. A preview is the body with whitespace
+collapsed, cut to 160 characters plus `…`. A principal with no stored state
+gets **200** with empty lists. `POST /api/team/inbox/read` takes `{ ids }`
+(1–200) or `{ all: true, projectKey? }` and answers the new unread count over
+the same filter.
+
+**Presence** (`services/team-presence.ts`, memory only). An entry is keyed by
+(principal key, project, issue id or `null`) and expires 60 s after its last
+heartbeat (`PRESENCE_TTL_MS`); clients send `here` every 20 s while the page
+is visible and `gone` on unmount; a restart forgets every entry. Presence is
+reciprocal (`POST /api/team/preferences { presenceOptIn }`, default off): a
+principal that has not opted in is never published and receives `peers: []`
+and `viewers: []`; turning it off deletes its entries at once. Each read drops
+entries whose principal is no longer opted in or no longer `active`. An entry
+exposes the principal, its login, its visible issue ids (never titles) and its
+last heartbeat.
+
+**Who may do what.** Post a note: `act` on the issue. Read a task's notes,
+change a subscription: `read` on the issue. Heartbeat: `read` on the project
+(a non-null `issueId` must belong to it). Inbox, mark read, preferences: a live
+principal only (`action: 'principal'`); a member's org snapshot must be fresh,
+else **503** `team-unavailable`. The operator passes every check but still
+needs the issue to belong to the project.
+
+**Audit.** `team.note` lines carry `noteId` (kept only when it matches
+`/^[0-9a-f-]{36}$/`), for members and for the host operator on shared
+projects. No line holds a note body, a mention list or a request body.
+
+**Fail closed.**
+
+- A peer dashboard process answers all seven routes with **503**
+  `team-primary-only` ("Team notes live on the primary dashboard. Open them
+  there.") and writes nothing.
+- A corrupt or unreadable `team-social.json` answers **503**
+  `social-unavailable` ("Team notes cannot be read (<path>). Move the file
+  aside to reset follows, pins, snoozes and notifications.") and writes
+  nothing. An unreadable or unwritable `team-notes.jsonl` answers the same
+  code naming the notes file.
+- No account-service change, no migration, no new event type, and no device
+  push: the Needs-you push service is unchanged.
+
 ## Phone credentials (PAN-4835)
 
 `routes/phones.ts` serves the phone app's machine-side identity: a new access-
@@ -1347,6 +1749,9 @@ D-8 in [MCP-RELAY.md](MCP-RELAY.md)).
   (`OVERDECK_MODE=development`, as `pan dev` starts it).
 
 **Does NOT defend:**
+- A teammate with `editor` or `owner` access (PAN-630): they steer agents and
+  terminals that run as this machine's OS user, so they can run any command
+  here. Give `viewer` to anyone you would not give a shell.
 - Any process running on this machine. It can mint a session as a loopback
   peer with zero credentials, then use that cookie on every upgrade — this
   gate closes the LAN hole, not the local-machine trust boundary.

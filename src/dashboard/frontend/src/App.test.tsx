@@ -13,6 +13,9 @@ import App, {
   parseConversationViewModes,
   serializeConversationViewModes,
 } from './App';
+import { usePanesStore } from './lib/panesStore';
+import { readDeckHistoryEntry } from './lib/deckHistory';
+import type { ConversationPaletteOpenRequest } from './components/CommandPalette';
 import { useDashboardStore } from './lib/store';
 import { useConnectionState } from './lib/connectionState';
 
@@ -100,9 +103,14 @@ vi.mock('./components/sessionFeed/SessionFeedSidebar', () => ({
     </aside>
   ),
 }));
+vi.mock('./components/frame/deck/useProjectScope', () => ({
+  useProjectScope: () => ({ projectIssueIds: [], projectConvIdSet: new Set<number>() }),
+}));
 vi.mock('./components/search/SearchModal', () => ({ SearchModal: () => null }));
 vi.mock('./components/CommandPalette', () => ({
-  CommandPalette: ({ isOpen }: { isOpen: boolean }) => (isOpen ? <div data-testid="command-palette" /> : null),
+  CommandPalette: ({ isOpen, onOpenConversationHit }: { isOpen: boolean; onOpenConversationHit: (hit: ConversationPaletteOpenRequest) => void }) => (isOpen ? <div data-testid="command-palette">
+    <button onClick={() => onOpenConversationHit({ sessionId: 'palette-A', conversationId: 'palette-A', projectId: '', projectKey: 'alpha', byteOffset: null, label: 'A' })}>Open palette A</button>
+  </div> : null),
 }));
 vi.mock('./components/ResourcesPanel', () => ({ ResourcesPanel: () => null }));
 vi.mock('./components/GodView', () => ({ GodViewPage: () => null }));
@@ -196,6 +204,11 @@ vi.mock('./components/CommandDeck', () => ({
     </div>
   ),
 }));
+// PAN-6510: WorkView counts the Needs-you items its filter hides; the store mock has no plan usage.
+vi.mock('./lib/selectors/needsYou', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./lib/selectors/needsYou')>()),
+  useNeedsYouItems: () => [],
+}));
 vi.mock('./components/Pipeline/PipelineView', () => ({
   PipelineView: () => <div data-testid="pipeline-view" />,
 }));
@@ -214,7 +227,7 @@ function renderApp() {
     },
   });
 
-  render(
+  return render(
     <QueryClientProvider client={client}>
       <DialogProvider>
         <App />
@@ -355,28 +368,51 @@ describe('App conversation view routing', () => {
     }));
   });
 
-  it('defaults missing view state to conversation mode', () => {
+  it('defaults missing view state to conversation mode', async () => {
     renderApp();
-    expect(screen.getByTestId('view-mode')).toHaveTextContent('conversation');
+    expect(await screen.findByTestId('view-mode')).toHaveTextContent('conversation');
   });
 
-  it('restores terminal view from the URL on initial render', () => {
+  it('reopens an inactive terminal pane from the palette with one conversation visit', async () => {
+    const store = usePanesStore.getState();
+    store.ensureHome('alpha');
+    const home = usePanesStore.getState().panesByWorkspace.alpha.find(pane => pane.paneType === 'home')!;
+    const a = store.addPane('alpha', { paneType: 'agent', conversationId: 'palette-A', label: 'A', viewMode: 'terminal' });
+    store.setActivePane('alpha', home.paneId);
+    history.replaceState(null, '', '/command-deck/alpha');
+    renderApp();
+    const before = { path: location.pathname, state: history.state };
+    const push = vi.spyOn(history, 'pushState');
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    fireEvent.click(await screen.findByText('Open palette A'));
+    await waitFor(() => expect(location.pathname).toBe('/conv/palette-A'));
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(readDeckHistoryEntry()).toMatchObject({ paneId: a, viewMode: 'conversation' });
+    act(() => {
+      history.replaceState(before.state, '', before.path);
+      window.dispatchEvent(new PopStateEvent('popstate', { state: before.state }));
+    });
+    expect(usePanesStore.getState().activePaneByWorkspace.alpha).toBe(home.paneId);
+    push.mockRestore();
+  });
+
+  it('restores terminal view from the URL on initial render', async () => {
     window.history.replaceState(null, '', '/conv/77?view=terminal');
     renderApp();
-    expect(screen.getByTestId('view-mode')).toHaveTextContent('terminal');
+    expect(await screen.findByTestId('view-mode')).toHaveTextContent('terminal');
   });
 
-  it('does not strip terminal view from a direct deep link on initial render', () => {
+  it('does not strip terminal view from a direct deep link on initial render', async () => {
     window.history.replaceState(null, '', '/conv/77?view=terminal');
     renderApp();
     expect(window.location.pathname).toBe('/conv/77');
     expect(window.location.search).toBe('?view=terminal');
-    expect(screen.getByTestId('view-mode')).toHaveTextContent('terminal');
+    expect(await screen.findByTestId('view-mode')).toHaveTextContent('terminal');
   });
 
-  it('updates the current conversation URL when the view mode changes', () => {
+  it('updates the current conversation URL when the view mode changes', async () => {
     renderApp();
-    fireEvent.click(screen.getByText('Terminal'));
+    fireEvent.click(await screen.findByText('Terminal'));
     expect(window.location.pathname).toBe('/conv/77');
     expect(window.location.search).toBe('?view=terminal&views=77%3Aterminal');
 
@@ -385,11 +421,11 @@ describe('App conversation view routing', () => {
     expect(window.location.search).toBe('');
   });
 
-  it('restores a remembered terminal view when returning to a conversation', () => {
+  it('restores a remembered terminal view when returning to a conversation', async () => {
     window.history.replaceState(null, '', '/conv/161?views=77:terminal,161:terminal');
     renderApp();
 
-    expect(screen.getByTestId('view-mode')).toHaveTextContent('terminal');
+    expect(await screen.findByTestId('view-mode')).toHaveTextContent('terminal');
     expect(window.location.search).toBe('?views=77:terminal,161:terminal');
   });
 });
@@ -417,22 +453,22 @@ describe('App primary routing', () => {
     expect(screen.getByTestId('home-page')).toBeInTheDocument();
   });
 
-  it('renders PipelineView at /pipeline', () => {
+  it('renders PipelineView at /pipeline', async () => {
     window.history.replaceState(null, '', '/pipeline');
     renderApp();
-    expect(screen.getByTestId('pipeline-view')).toBeInTheDocument();
+    expect(await screen.findByTestId('pipeline-view')).toBeInTheDocument();
   });
 
-  it('restores the selected project from a command deck project URL', () => {
+  it('restores the selected project from a command deck project URL', async () => {
     window.history.replaceState(null, '', '/command-deck/overdeck');
     renderApp();
-    expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
+    expect(await screen.findByTestId('selected-project')).toHaveTextContent('overdeck');
   });
 
-  it('keeps route views mounted and visible while the server is unreachable', () => {
+  it('keeps route views mounted and visible while the server is unreachable', async () => {
     window.history.replaceState(null, '', '/command-deck/overdeck');
     renderApp();
-    expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
+    expect(await screen.findByTestId('selected-project')).toHaveTextContent('overdeck');
 
     act(() => {
       useConnectionState.setState({ hasSnapshot: true, serverReachable: false });
@@ -449,11 +485,11 @@ describe('App primary routing', () => {
     expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
   });
 
-  it('updates the URL when a command deck project is selected', () => {
+  it('updates the URL when a command deck project is selected', async () => {
     window.history.replaceState(null, '', '/command-deck');
     renderApp();
 
-    fireEvent.click(screen.getByText('Select overdeck'));
+    fireEvent.click(await screen.findByText('Select overdeck'));
 
     expect(window.location.pathname).toBe('/command-deck/overdeck');
     expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
@@ -467,7 +503,7 @@ describe('App primary routing', () => {
     expect(screen.getByTestId('home-page')).toBeInTheDocument();
   });
 
-  it('opens a left-column conversation in the deck from another route (PAN-5293 FR-3)', () => {
+  it('opens a left-column conversation in the deck from another route (PAN-5293 FR-3)', async () => {
     window.history.replaceState(null, '', '/flywheel');
     renderApp();
     expect(screen.queryByTestId('conv-id')).not.toBeInTheDocument();
@@ -475,18 +511,18 @@ describe('App primary routing', () => {
     fireEvent.click(screen.getByText('Left column conversation'));
 
     expect(window.location.pathname).toBe('/conv/42');
-    expect(screen.getByTestId('conv-id').textContent).toBe('42');
+    expect((await screen.findByTestId('conv-id')).textContent).toBe('42');
     expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
   });
 
-  it('clears a stale conversation route when a command deck project is selected', () => {
+  it('clears a stale conversation route when a command deck project is selected', async () => {
     // Regression: with a conversation route lingering in App state, remounting
     // CommandDeck re-applied it (its applied-marker ref dies with the component)
     // and flipped the deck back to the old conversation's project while the URL
     // kept the newly picked one.
     window.history.replaceState(null, '', '/conv/55');
     renderApp();
-    expect(screen.getByTestId('conv-id').textContent).toBe('55');
+    expect((await screen.findByTestId('conv-id')).textContent).toBe('55');
 
     fireEvent.click(screen.getByText('Select overdeck'));
 
@@ -502,16 +538,16 @@ describe('App primary routing', () => {
     expect(screen.getByRole('main')).toHaveAttribute('data-drawer-open', 'true');
   });
 
-  it('renders Board at /board', () => {
+  it('renders Board at /board', async () => {
     window.history.replaceState(null, '', '/board');
     renderApp();
-    expect(screen.getByText('Open issue')).toBeInTheDocument();
+    expect(await screen.findByText('Open issue')).toBeInTheDocument();
   });
 
-  it('renders ContextPage at /context', () => {
+  it('renders ContextPage at /context', async () => {
     window.history.replaceState(null, '', '/context');
     renderApp();
-    expect(screen.getByTestId('context-page')).toBeInTheDocument();
+    expect(await screen.findByTestId('context-page')).toBeInTheDocument();
   });
 
   it('opens the issue drawer on /issues/:id without rewriting the URL', async () => {
@@ -520,22 +556,29 @@ describe('App primary routing', () => {
 
     expect(window.location.pathname).toBe('/issues/PAN-1234');
     expect(window.location.search).toBe('');
-    await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-1234', '/pipeline', '/issues/PAN-1234'));
+    await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-1234', '/work/list', '/issues/PAN-1234'));
   });
 
-  it('defaults /issues/:id to Pipeline when no last tab is stored', () => {
+  it('PAN-6444: syncs the drawer from ?issue= on initial load', () => {
+    window.history.replaceState(null, '', '/?issue=PAN-1');
+    renderApp();
+
+    expect(mockDashboardState.syncDrawerFromUrl).toHaveBeenCalled();
+  });
+
+  it('defaults /issues/:id to Pipeline when no last tab is stored', async () => {
     window.history.replaceState(null, '', '/issues/PAN-1234');
     renderApp();
 
-    expect(screen.getByTestId('pipeline-view')).toBeInTheDocument();
+    expect(await screen.findByTestId('pipeline-view')).toBeInTheDocument();
   });
 
-  it('restores the last surface on /issues/:id', () => {
+  it('restores the last surface on /issues/:id', async () => {
     window.localStorage.setItem('overdeck:last-tab', 'kanban');
     window.history.replaceState(null, '', '/issues/PAN-1234');
     renderApp();
 
-    expect(screen.getByText('Open issue')).toBeInTheDocument();
+    expect(await screen.findByText('Open issue')).toBeInTheDocument();
   });
 
   it('handles browser back/forward to /issues/:id', async () => {
@@ -547,7 +590,7 @@ describe('App primary routing', () => {
     window.dispatchEvent(new PopStateEvent('popstate'));
 
     expect(window.location.pathname).toBe('/issues/PAN-999');
-    await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-999', '/pipeline', '/issues/PAN-999'));
+    await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-999', '/work/list', '/issues/PAN-999'));
   });
 
   it('redirects direct experimental routes to Home when experimental features are off', async () => {
@@ -557,9 +600,24 @@ describe('App primary routing', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/'));
     expect(screen.getByTestId('home-page')).toBeInTheDocument();
   });
+
+  // PAN-6510 (D-7): Analytics is a Work view; Work shows its own unavailable panel.
+  it('keeps /work/analytics while experimental features are off but still bounces agents', async () => {
+    window.history.replaceState(null, '', '/agents');
+    renderApp();
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+
+    act(() => {
+      window.history.pushState(null, '', '/work/analytics?project=a&q=x');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await act(async () => {});
+
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/analytics?project=a&q=x');
+  });
 });
 
-describe('App feed column removed (PAN-5293)', () => {
+describe('App activity feed column (PAN-6612)', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/');
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
@@ -577,35 +635,77 @@ describe('App feed column removed (PAN-5293)', () => {
     }));
   });
 
-  // PAN-5293 F-D22: the off-deck feed column and its History toggle are gone;
-  // the feed is the Feed tab on /activity.
-  it('renders no feed column', () => {
+  it.each(['/command-deck', '/flywheel', '/work/list', '/god-view'])('shows the History control and feed on %s', (path) => {
+    window.history.replaceState(null, '', path);
     renderApp();
-
-    expect(screen.queryByTestId('session-feed-sidebar')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Toggle activity feed' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('right-column')).toBeInTheDocument();
   });
 
-  it('has no Activity-feed toggle in the top bar', () => {
-    renderApp();
-
-    expect(screen.queryByLabelText('Toggle activity feed')).toBeNull();
+  it.each(['true', 'false'])('restores saved %s, then persists toggle and close across remount', (saved) => {
+    localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', saved);
+    const first = renderApp();
+    expect(!!screen.queryByTestId('right-column')).toBe(saved === 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle activity feed' }));
+    expect(localStorage.getItem('overdeck.ui.sessionFeedSidebarOpen')).toBe(String(saved !== 'true'));
+    first.unmount();
+    const second = renderApp();
+    expect(!!screen.queryByTestId('right-column')).toBe(saved !== 'true');
+    if (saved === 'true') {
+      fireEvent.click(screen.getByRole('button', { name: 'Toggle activity feed' }));
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Close activity feed' }));
+    expect(localStorage.getItem('overdeck.ui.sessionFeedSidebarOpen')).toBe('false');
+    second.unmount();
   });
 
-  it('ignores an old stored open state', () => {
-    window.localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'true');
-    window.history.replaceState(null, '', '/flywheel');
-
+  it('toggles with ] outside editing and leaves typed text alone', () => {
     renderApp();
-
-    expect(screen.queryByTestId('session-feed-sidebar')).toBeNull();
+    const toggle = screen.getByRole('button', { name: 'Toggle activity feed' });
+    fireEvent.keyDown(document, { key: ']' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    const editable = document.createElement('div');
+    editable.setAttribute('contenteditable', 'true');
+    const monaco = document.createElement('div');
+    monaco.className = 'monaco-editor';
+    const terminal = document.createElement('div');
+    terminal.className = 'xterm';
+    for (const element of [document.createElement('input'), document.createElement('textarea'), editable, monaco, terminal]) {
+      document.body.appendChild(element);
+      element.focus();
+      fireEvent.keyDown(element, { key: ']' });
+      expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      element.remove();
+    }
   });
 
-  it('reaches the feed through /activity', () => {
+  it('does not toggle while the palette or search is open', async () => {
+    renderApp();
+    const toggle = screen.getByRole('button', { name: 'Toggle activity feed' });
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+    expect(await screen.findByTestId('command-palette')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: ']' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+    fireEvent.keyDown(document, { key: '/' });
+    fireEvent.keyDown(document, { key: ']' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('guards the frame open preference write', () => {
+    renderApp();
+    const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('unavailable'); });
+    expect(() => fireEvent.click(screen.getByRole('button', { name: 'Toggle activity feed' }))).not.toThrow();
+    expect(screen.queryByTestId('right-column')).toBeNull();
+    storage.mockRestore();
+  });
+
+  it('reaches the feed through /activity', async () => {
     window.history.replaceState(null, '', '/activity');
 
     renderApp();
 
-    expect(screen.getByTestId('activity-panel')).toBeInTheDocument();
+    expect(await screen.findByTestId('activity-panel')).toBeInTheDocument();
   });
 });
 
@@ -650,12 +750,12 @@ describe('App remembers the last project (PAN-5335 WI-5)', () => {
     expect(window.localStorage.getItem('overdeck.ui.lastProjectKey')).toBeNull();
   });
 
-  it('stores the project key when one is picked through the deck', () => {
+  it('stores the project key when one is picked through the deck', async () => {
     window.history.replaceState(null, '', '/command-deck');
     stubFetch([]);
 
     renderApp();
-    fireEvent.click(screen.getByText('Select overdeck'));
+    fireEvent.click(await screen.findByText('Select overdeck'));
 
     expect(window.localStorage.getItem('overdeck.ui.lastProjectKey')).toBe('overdeck');
   });
@@ -678,7 +778,7 @@ describe('App remembers the last project (PAN-5335 WI-5)', () => {
 
     renderApp();
     fireEvent.click(screen.getByText('Left column conversation'));
-    expect(screen.getByTestId('selected-project')).toHaveTextContent('overdeck');
+    expect(await screen.findByTestId('selected-project')).toHaveTextContent('overdeck');
 
     await act(async () => {
       resolveRegistered(new Response(JSON.stringify([{ key: 'overdeck', name: 'overdeck', path: '/p' }]), { status: 200 }));
@@ -727,10 +827,10 @@ describe('App kanban issue details', () => {
     }));
   });
 
-  it('opens the issue drawer from kanban selection', () => {
+  it('opens the issue drawer from kanban selection', async () => {
     renderApp();
 
-    fireEvent.click(screen.getByText('Open issue'));
+    fireEvent.click(await screen.findByText('Open issue'));
 
     expect(mockOpenIssue).toHaveBeenCalledWith('PAN-123');
   });
@@ -829,14 +929,23 @@ describe('App global lens chord shortcuts', () => {
     renderApp();
     fireEvent.keyDown(document, { key: 'g' });
     fireEvent.keyDown(document, { key: 'p' });
-    expect(window.location.pathname).toBe('/pipeline');
+    expect(window.location.pathname).toBe('/work/list');
+  });
+
+  // PAN-6510 (D-5): moving between work tabs keeps project, q and the issue drawer.
+  it('carries the shared Work parameters from List to Board with g b', () => {
+    window.history.replaceState(null, '', '/work/list?project=a&q=x&phase=ship&issue=PAN-1');
+    renderApp();
+    fireEvent.keyDown(document, { key: 'g' });
+    fireEvent.keyDown(document, { key: 'b' });
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/board?project=a&q=x&issue=PAN-1');
   });
 
   it('navigates to Board with g b', () => {
     renderApp();
     fireEvent.keyDown(document, { key: 'g' });
     fireEvent.keyDown(document, { key: 'b' });
-    expect(window.location.pathname).toBe('/board');
+    expect(window.location.pathname).toBe('/work/board');
   });
 
   it('navigates to Agents with g a', () => {
@@ -864,13 +973,13 @@ describe('App global lens chord shortcuts', () => {
     document.body.removeChild(input);
   });
 
-  it('toggles the command palette with Ctrl+K on Linux (PAN-5287)', () => {
+  it('toggles the command palette with Ctrl+K on Linux (PAN-5287)', async () => {
     const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux x86_64');
     try {
       renderApp();
       expect(screen.queryByTestId('command-palette')).toBeNull();
       fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
-      expect(screen.getByTestId('command-palette')).toBeTruthy();
+      expect(await screen.findByTestId('command-palette')).toBeTruthy();
       fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
       expect(screen.queryByTestId('command-palette')).toBeNull();
     } finally {
@@ -878,11 +987,11 @@ describe('App global lens chord shortcuts', () => {
     }
   });
 
-  it('opens the keyboard shortcuts sheet with ? (PAN-5287)', () => {
+  it('opens the keyboard shortcuts sheet with ? (PAN-5287)', async () => {
     renderApp();
     expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull();
     fireEvent.keyDown(document, { key: '?', shiftKey: true });
-    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy();
   });
 
   it('leaves ? to God View on the god-view tab (PAN-5287 S-D8)', () => {

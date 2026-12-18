@@ -1,6 +1,7 @@
 import { capturePane } from './tmux.js'
 import { tmuxSessionNameSnapshot } from './tmux-session-snapshot.js'
 import { parsePaneChoiceMenu, usageLimitOfMenu } from './pane-choice-menu.js'
+import { hostTerminalBackendName } from './terminal-backends/select.js'
 
 export type AwaitingInputReason = 'tool_permission' | 'user_question' | 'disambiguation' | 'confirmation' | 'planning_done' | 'session_resume' | 'rate_limit' | 'usage_limit' | 'startup_blocked' | 'other'
 
@@ -337,12 +338,44 @@ export function detectAwaitingInputFromPane(
   return null
 }
 
+/** Reads the agent's screen; `null` = unreadable this time (never cached). */
+type PaneRead = (lines: number) => Promise<string | null>
+
+/**
+ * PAN-5685: the polled read. tmux host: the PAN-5812 snapshot gate, then
+ * capture-pane. Herdr host: strict (PAN-5169) — only a pane the shared live
+ * inventory lists, read `visible`; never tmux, never a per-agent lookup.
+ */
+async function polledPaneRead(agentId: string): Promise<PaneRead | null> {
+  if ((await hostTerminalBackendName()) !== 'herdr') {
+    if (!(await tmuxSessionNameSnapshot()).has(agentId)) return null
+    return (lines) => capturePane(agentId, lines)
+  }
+  const { listLiveAgentPanes } = await import('./terminal-backends/inventory.js')
+  const pane = (await listLiveAgentPanes())?.find((p) => p.backend === 'herdr' && p.agentId === agentId)
+  if (!pane) return null
+  const { readHerdrPaneText } = await import('./terminal-backends/herdr.js')
+  return (lines) => readHerdrPaneText(pane.paneId, lines, 'visible').catch(() => null)
+}
+
+/** PAN-5685: an action read — Herdr when Herdr holds the pane, else tmux (the default legacy fallback). */
+function actionPaneRead(agentId: string): PaneRead {
+  return async (lines) => {
+    const { resolveAgentPaneIo } = await import('./terminal-backends/agent-pane-io.js')
+    return (await resolveAgentPaneIo(agentId)).read(lines)
+  }
+}
+
 /**
  * Detect whether an agent's pane is waiting for input (question, menu, rate
  * limit, …). Concurrent calls for the same pane share one detection unless
- * `cache: false`. With caching on, an agent with no tmux session in the shared
- * snapshot returns null without a capture (PAN-5812). Rejects when the pane
- * capture fails outside the cache path.
+ * `cache: false`. With caching on, a tmux host returns null without a capture
+ * when the shared session snapshot does not name the agent (PAN-5812); a
+ * Herdr host returns null without a read when the live agent inventory does
+ * not list the agent, and returns an uncached null (never written to the 10 s
+ * cache) when the inventory or the Herdr read fails (PAN-5685). `cache: false`
+ * reads through `resolveAgentPaneIo`, which falls back to tmux for a legacy
+ * agent Herdr does not hold, and rejects when that read fails.
  */
 export async function detectAwaitingInputForAgent(
   agentId: string,
@@ -369,12 +402,11 @@ export async function detectAwaitingInputForAgent(
   // Created and registered in-flight synchronously, so concurrent cached
   // callers share it even while the snapshot gate below is pending.
   const detectionPromise = (async (): Promise<AwaitingInputDetection | null> => {
-    // PAN-5812 FR-8: no tmux session, nothing to capture. The shared 2 s
-    // snapshot answers for every agent; the null is not cached. `cache: false`
-    // callers (delivery, the destructive-recovery guard) always capture.
-    if (cacheEnabled && !(await tmuxSessionNameSnapshot()).has(agentId)) return null
+    const read = cacheEnabled ? await polledPaneRead(agentId) : actionPaneRead(agentId)
+    if (read === null) return null
     return withPaneDetectionSlot(async () => {
-      const pane = await capturePane(agentId, options.lines ?? 90)
+      const pane = await read(options.lines ?? 90)
+      if (pane === null) return null // unreadable Herdr pane: not cached (PAN-5685)
       const detection = detectAwaitingInputFromPane(pane, options)
       if (cacheEnabled) {
         paneDetectionCache.set(cacheKey, {

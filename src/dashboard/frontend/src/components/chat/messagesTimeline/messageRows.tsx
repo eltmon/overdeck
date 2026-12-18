@@ -20,6 +20,7 @@ import { ScheduledMessageRow } from './ScheduledMessageRow';
 import { ContextEnvelopeBlock } from './ContextEnvelopeBlock';
 import { useCitationHighlight } from '../citations/citationHighlight';
 import { useChannelMediaSrc } from '../../../lib/useChannelMediaSrc';
+import { useConnectionPhase } from '../../../lib/connectionState';
 
 /** PAN-4642 WI-8: wraps a citable row body, painting pending-citation highlights.
  *  A separate component (not a conditional hook call) keeps the hook unconditional. */
@@ -94,6 +95,12 @@ function AttachmentThumbnail({ attachment, onFailed }: { attachment: AttachmentI
 }
 
 export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConversationName, sendNowConversationName, sendNowAgentId, editFromHereConversationName, editFromHereDisabled }: { message: ChatMessage; cwd?: string; issueId?: string | null; bookmarkable?: boolean; citeConversationName?: string; sendNowConversationName?: string; sendNowAgentId?: string; /** PAN-5852: the conversation whose Edit from here dialog this row opens; unset hides the button. */ editFromHereConversationName?: string; editFromHereDisabled?: boolean }) {
+  // PAN-6644: read before any early return, so hook order never changes.
+  const connectionPhase = useConnectionPhase();
+  // CodeRabbit (PAN-6644 PR #6646, thread 4954936926): kept in this row, not
+  // SendNowButton, because the button unmounts when the phase leaves 'live'
+  // and a reconnect would otherwise forget a still-in-flight request.
+  const [sendNowRunning, setSendNowRunning] = useState(false);
   const slashCommand = parseSlashCommandMessage(message.text);
   if (slashCommand) {
     return <SlashCommandDivider command={slashCommand.command} createdAt={message.createdAt} />;
@@ -198,9 +205,14 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
           ) : (
             message.id.startsWith('optimistic-') ? (
               <>
-                Sent · waiting for transcript
-                {sendNowConversationName && message.deliveryState !== 'unknown' && (
-                  <SendNowButton conversationName={sendNowConversationName} agentId={sendNowAgentId} />
+                {connectionPhase === 'live' ? 'Sent · waiting for transcript' : 'Sent · connection lost, delivery unknown'}
+                {connectionPhase === 'live' && sendNowConversationName && message.deliveryState !== 'unknown' && (
+                  <SendNowButton
+                    conversationName={sendNowConversationName}
+                    agentId={sendNowAgentId}
+                    running={sendNowRunning}
+                    setRunning={setSendNowRunning}
+                  />
                 )}
               </>
             ) : formatTimestamp(message.createdAt)
@@ -281,9 +293,17 @@ function CancelMessageButton({ messageId }: { messageId: string }) {
   );
 }
 
-/** PAN-5353: ` · Send now` on a queued bubble — presses Claude Code's send-now chord. */
-function SendNowButton({ conversationName, agentId }: { conversationName: string; agentId?: string }) {
-  const [running, setRunning] = useState(false);
+/**
+ * PAN-5353: ` · Send now` on a queued bubble — presses Claude Code's send-now chord.
+ * `running`/`setRunning` are owned by `UserMessageRow` (PAN-6644 PR #6646, thread
+ * 4954936926), since this button unmounts and remounts across a reconnect.
+ */
+function SendNowButton({ conversationName, agentId, running, setRunning }: {
+  conversationName: string;
+  agentId?: string;
+  running: boolean;
+  setRunning: (running: boolean) => void;
+}) {
   return (
     <>
       {' · '}

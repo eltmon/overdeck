@@ -5,8 +5,12 @@
 // step. The current entry also records `max`, the newest index reachable with
 // Forward, so a reload after Back keeps Forward enabled. A module-level external
 // store for useSyncExternalStore; no React state.
+// `/?c=<concept-id>[#<section-id>]` is rewritten in place to
+// `/p/<concept-id>.md#<section-id>` (PAN-6566).
 
 import { useSyncExternalStore } from 'react'
+
+import { conceptPagePath } from '../wikiModel'
 
 export interface ViewerLocation {
   path: string
@@ -35,6 +39,19 @@ export function parseViewerUrl(pathname: string, hash: string): { path: string; 
 export function viewerUrlFor(path: string, fragment?: string): string {
   const base = path ? `/p/${path.split('/').map(encodeURIComponent).join('/')}` : '/'
   return fragment ? `${base}#${encodeURIComponent(fragment)}` : base
+}
+
+/** '/?c=a/b#s' or '/?c=a/b%23s' → '/p/a/b.md#s'; null when the URL is not a concept address (PAN-6566). */
+export function conceptAddressUrl(pathname: string, search: string, hash: string): string | null {
+  if (pathname !== '/') return null
+  const raw = new URLSearchParams(search).get('c')?.trim()
+  if (!raw) return null
+  const at = raw.indexOf('#')
+  const concept = at < 0 ? raw : raw.slice(0, at)
+  const inline = at < 0 ? '' : raw.slice(at + 1)
+  if (!concept.replace(/^\/+/, '')) return null
+  const fromHash = parseViewerUrl('/', hash).fragment
+  return viewerUrlFor(conceptPagePath(concept), fromHash ?? (inline || undefined))
 }
 
 let started = false
@@ -79,6 +96,8 @@ function onPopState(): void {
 function start(): void {
   if (started) return
   started = true
+  const canonical = conceptAddressUrl(window.location.pathname, window.location.search, window.location.hash)
+  if (canonical) history.replaceState(history.state, '', canonical)
   const current = historyNumber('idx')
   if (current === undefined) {
     idx = 0

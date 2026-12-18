@@ -10,6 +10,8 @@ import { PrdBody } from '../PrdViewer';
 import { DrawerPlanPanel, DrawerActivityPanel } from '../drawer/DrawerSecondaryPanels';
 import DrawerArtifactsPanel from '../drawer/DrawerArtifactsPanel';
 import { IssueChecksPanel } from '../issue-view/IssueChecksPanel';
+import { AcceptancePanel } from '../factory-results';
+import { ReviewActivityTracker } from '../factory-metrics';
 import { ISSUE_TAB_VIEWS, type IssueTabValue } from './issueTabs';
 
 function ViewSwitch({ entry, value, label, onSelect }: { entry: 'plan' | 'changes' | 'activity'; value: IssueTabValue; label: string; onSelect: (value: IssueTabValue) => void }) {
@@ -52,6 +54,7 @@ export function IssuePlanBody({ issueId, value, onSelect }: ViewBodyProps) {
 export function IssueChangesBody({ issueId, value, onSelect }: ViewBodyProps) {
   return (
     <div data-testid="issue-tab-changes">
+      <ReviewActivityTracker issueId={issueId} />
       <ViewSwitch entry="changes" value={value} label="Change views" onSelect={onSelect} />
       {value === 'checks' ? <IssueChecksPanel issueId={issueId} />
         : value === 'artifacts' ? (
@@ -59,6 +62,7 @@ export function IssueChangesBody({ issueId, value, onSelect }: ViewBodyProps) {
             <div data-testid="issue-changes-artifacts" data-section="DrawerArtifactsPanel"><DrawerArtifactsPanel issueId={issueId} /></div>
           </div>
         )
+        : value === 'acceptance' ? <div data-testid="issue-changes-acceptance"><AcceptancePanel issueId={issueId} variant="full" /></div>
         : <div data-testid="drawer-tab-panel-files" data-section="ChangedFilesView"><ChangedFilesView issueId={issueId} /></div>}
     </div>
   );

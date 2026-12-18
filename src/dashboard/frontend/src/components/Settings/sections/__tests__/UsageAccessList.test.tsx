@@ -12,11 +12,11 @@ afterEach(() => {
 });
 
 describe('UsageAccessList', () => {
-  it('lists every provider that reads something, Antigravity excluded', () => {
+  it('lists every provider that reads something, Antigravity included (PAN-6434)', () => {
     render(<UsageAccessList setup={usageSetup()} onSetup={vi.fn()} />);
     const rows = screen.getAllByTestId(/^usage-access-/).filter((el) => el.dataset.testid !== 'usage-access-list');
-    expect(rows).toHaveLength(11);
-    expect(screen.queryByTestId('usage-access-antigravity')).toBeNull();
+    expect(rows).toHaveLength(12);
+    expect(within(screen.getByTestId('usage-access-antigravity')).getByText('Runs agy login --status and agy usage')).toBeTruthy();
     expect(within(screen.getByTestId('usage-access-copilot')).getByText('Not asked yet')).toBeTruthy();
   });
 

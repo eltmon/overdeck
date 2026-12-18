@@ -65,6 +65,7 @@ vi.mock('../../../dashboard/server/event-store.js', () => ({
   getEventStore: vi.fn(() => ({ emitOnly: vi.fn() })),
 }));
 
+vi.mock('../../tmux-server-pid.js', () => ({ findManagedServerPidAsync: vi.fn(async () => undefined) }));
 vi.mock('../../tmux.js', () => ({
   listSessionsSync: () => [],
   listSessions: () => Effect.succeed([]),

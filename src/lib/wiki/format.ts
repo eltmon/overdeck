@@ -37,7 +37,7 @@ export function parseToc(text: string, tocPath: string): WikiToc {
 
     const headingMatch = PART_HEADING_RE.exec(line);
     if (headingMatch) {
-      currentPart = { title: headingMatch[1].trim(), intro: '', entries: [] };
+      currentPart = { title: stripHeadingId(headingMatch[1].trim()), intro: '', entries: [] };
       parts.push(currentPart);
       introLines = [];
       continue;
@@ -281,6 +281,17 @@ function toStringArray(value: unknown): string[] {
   return [];
 }
 
+/** `sources` entries: plain strings in wikis and OKF v0.1, `{ id, resource, title }` objects in OKF v0.2. */
+function toSourceStrings(value: unknown): string[] {
+  if (!Array.isArray(value)) return toStringArray(value);
+  return value.flatMap((item) => {
+    if (typeof item !== 'object' || item === null) return [String(item)];
+    const { resource, title, id } = item as Record<string, unknown>;
+    const label = [resource, title, id].find((v): v is string => typeof v === 'string' && v.trim() !== '');
+    return label === undefined ? [] : [label];
+  });
+}
+
 /**
  * Parse optional `---`-delimited YAML front matter from the top of a page.
  */
@@ -318,7 +329,7 @@ export function parseWikiFrontMatter(text: string): { frontMatter: WikiFrontMatt
   const body = lines.slice(endIdx + 1).join('\n');
   const frontMatter: WikiFrontMatter = {
     tags: toStringArray(obj.tags),
-    sources: toStringArray(obj.sources),
+    sources: toSourceStrings(obj.sources),
   };
   if (typeof obj.title === 'string') frontMatter.title = obj.title;
   if (typeof obj.type === 'string') frontMatter.type = obj.type;
@@ -335,6 +346,14 @@ export function parseWikiFrontMatter(text: string): { frontMatter: WikiFrontMatt
 
 const HEADING_RE = /^#\s+(.+)$/;
 
+/** okf#14 section ID suffix; same rule as HEADING_ID_PATTERN in frontend lib/remarkHeadingSlugs.ts. */
+const TRAILING_HEADING_ID_RE = /\s+\{#[A-Za-z0-9][A-Za-z0-9_.:-]*\}\s*$/;
+
+/** Removes a trailing `{#id}` (okf#14) from a heading's text; leaves other text unchanged. */
+export function stripHeadingId(text: string): string {
+  return text.replace(TRAILING_HEADING_ID_RE, '');
+}
+
 /**
  * Front matter title, else the first `# ` heading, else the file name without `.md`.
  */
@@ -343,7 +362,7 @@ export function pageTitle(frontMatter: WikiFrontMatter, body: string, path: stri
 
   for (const line of body.split('\n')) {
     const match = HEADING_RE.exec(line);
-    if (match) return match[1].trim();
+    if (match) return stripHeadingId(match[1].trim());
   }
 
   const base = path.split('/').pop() ?? path;

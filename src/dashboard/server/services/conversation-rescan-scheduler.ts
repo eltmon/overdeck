@@ -1,6 +1,5 @@
 import { assessCpuPressure } from '../../../lib/cloister/cpu-pressure.js';
-import type { ScanResult } from '../../../lib/conversations/scanner.js';
-import { runDashboardDbJob } from './dashboard-db-task.js';
+import { runChunkedConversationScan } from './conversation-scan-chunks.js';
 
 /**
  * Keeps the discovered-sessions FTS index fresh (PAN-3771 layer 2).
@@ -13,6 +12,10 @@ import { runDashboardDbJob } from './dashboard-db-task.js';
  * It stats every transcript and re-parses each changed one from byte 0; on the
  * main thread that took 3-18 minutes after every start and held about a fifth
  * of the event loop, which slowed every awaited request.
+ *
+ * PAN-6484: the scan runs as one discoverConversationFiles job and then
+ * 1,000-file scanConversations chunk jobs (runChunkedConversationScan), so
+ * other long-lane jobs run between chunks instead of waiting out the whole scan.
  *
  * PAN-5974: while host CPU is saturated (the governor's hold threshold, read
  * by `assessCpuPressure`), the boot pass waits and re-checks every minute, for
@@ -35,7 +38,7 @@ async function runScanOnce(trigger: string): Promise<void> {
   if (running || stopped) return;
   running = true;
   try {
-    const result = await runDashboardDbJob<ScanResult>('scanConversations', { mode: 'system' });
+    const result = await runChunkedConversationScan({ mode: 'system' }, { shouldStop: () => stopped });
     const elapsedMs = Math.round(result.durationMs);
     const summary = `${result.inserted} inserted, ${result.updated} updated, ${result.skipped} skipped, ${result.errors} errors`;
     console.log(`${LOG_PREFIX} ${trigger} scan complete: ${summary} (${elapsedMs}ms)`);

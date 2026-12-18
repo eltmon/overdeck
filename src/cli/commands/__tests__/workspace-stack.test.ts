@@ -56,8 +56,8 @@ describe('pan workspace up', () => {
       alreadyRunning: [FE, 'myn-feature-min-1144-api-1'],
     }));
     const t = setup({ wake });
-    await workspaceUpCommand('min-1144', t.deps);
-    expect(wake).toHaveBeenCalledWith({ issueId: ISSUE, workspacePath: workspace, trigger: 'operator' });
+    await workspaceUpCommand('min-1144', {}, t.deps);
+    expect(wake).toHaveBeenCalledWith({ issueId: ISSUE, workspacePath: workspace, trigger: 'operator', ui: false });
     expect(t.out()).toContain(`Started: ${FE}`);
     expect(t.out()).toContain('Already running: myn-feature-min-1144-api-1');
     expect(t.exit).not.toHaveBeenCalled();
@@ -65,19 +65,19 @@ describe('pan workspace up', () => {
 
   it('says there is nothing to start and exits 0', async () => {
     const t = setup({ wake: async () => ({ kind: 'woken', restored: { kind: 'none' }, started: [], alreadyRunning: [] }) });
-    await workspaceUpCommand(ISSUE, t.deps);
+    await workspaceUpCommand(ISSUE, {}, t.deps);
     expect(t.out()).toContain(`Nothing to start for ${ISSUE}`);
     expect(t.exit).not.toHaveBeenCalled();
   });
 
   it('exits 1 when the wake fails or there is no stack', async () => {
     const failed = setup({ wake: async () => ({ kind: 'failed', error: `${FE}: boom`, failed: [FE] }) });
-    await workspaceUpCommand(ISSUE, failed.deps);
+    await workspaceUpCommand(ISSUE, {}, failed.deps);
     expect(failed.spinner.fail).toHaveBeenCalledWith(expect.stringContaining('boom'));
     expect(failed.exit).toHaveBeenCalledWith(1);
 
     const none = setup({ wake: async () => ({ kind: 'no-stack', reason: 'no-compose-project' }) });
-    await workspaceUpCommand(ISSUE, none.deps);
+    await workspaceUpCommand(ISSUE, {}, none.deps);
     expect(none.spinner.fail).toHaveBeenCalledWith(`No Docker stack for ${ISSUE} (no-compose-project)`);
     expect(none.exit).toHaveBeenCalledWith(1);
   });
@@ -85,10 +85,21 @@ describe('pan workspace up', () => {
   it('exits 1 without waking for a missing workspace', async () => {
     const wake = vi.fn();
     const t = setup({ wake, workspacePathFor: () => join(workspace, 'gone') });
-    await workspaceUpCommand(ISSUE, t.deps);
+    await workspaceUpCommand(ISSUE, {}, t.deps);
     expect(t.out()).toContain(`No workspace for ${ISSUE} at ${join(workspace, 'gone')}`);
     expect(t.exit).toHaveBeenCalledWith(1);
     expect(wake).not.toHaveBeenCalled();
+  });
+
+  it('passes ui:true to the wake dependency only with --ui (PAN-6449 cli-up-ui.ac1)', async () => {
+    const wake = vi.fn(async (): Promise<StackWakeResult> => ({ kind: 'woken', restored: { kind: 'none' }, started: [], alreadyRunning: [] }));
+    const t = setup({ wake });
+    await workspaceUpCommand(ISSUE, { ui: true }, t.deps);
+    expect(wake).toHaveBeenCalledWith({ issueId: ISSUE, workspacePath: workspace, trigger: 'operator', ui: true });
+
+    const t2 = setup({ wake });
+    await workspaceUpCommand(ISSUE, {}, t2.deps);
+    expect(wake).toHaveBeenLastCalledWith({ issueId: ISSUE, workspacePath: workspace, trigger: 'operator', ui: false });
   });
 });
 

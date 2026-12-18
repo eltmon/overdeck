@@ -15,6 +15,10 @@
  * executor (both through `triggerMerge`), and the per-project merge queue.
  * PAN-4852 (AD-21): it runs the repository merge guards (Deft, SageOx) through
  * one `evaluateRepoMergeGuards` call.
+ * PAN-6514: for an otherwise-ready PR it then asks the acceptance evidence
+ * decision (`readAcceptanceMergeDecision`, factory-proof-load.ts): `enforce`
+ * refuses unless every required scenario passed at the PR head, `observe`
+ * attaches the assessment without changing `ready`, `disabled` adds nothing.
  * Nothing is stored: each input is read from the forge, `projects.yaml`, the
  * tracker's labels, or the global setting at the moment it is asked.
  */
@@ -22,8 +26,11 @@ import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { type DeftGuardVerdict, deftMergeGuardForIssue } from '../deft/merge-guard.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import { issueHoldsForUat } from './auto-merge-eligibility.js';
+import type { AcceptanceMergeDecision, EvidenceHead } from './factory-proof.js';
+import { readAcceptanceMergeDecision, type AcceptanceMergeOptions } from './factory-proof-load.js';
 import { DEFT_NO_HEAD_REASON, evaluateRepoMergeGuards, type RepoGuardFacts, type RepoGuardVerdict } from './repo-merge-guards.js';
 import {
+  defaultReadGitHubReviews,
   evaluateMergeReadiness,
   forgeApprovalAtHead,
   getPrFacts,
@@ -35,6 +42,7 @@ import {
   withForgeApprovalAtHead,
 } from './pr-facts.js';
 import { issueRunsTestsOnCi } from './verification-tests-mode.js';
+import { findWorkBeyondPrHead } from './work-beyond-pr-head.js';
 
 export interface MergeGateDeps {
   getFacts?: (issueId: string, options?: PrFactsOptions) => Promise<PrFacts>;
@@ -52,6 +60,8 @@ export interface MergeGateDeps {
   deftGuard?: (issueId: string, headSha: string | null) => Promise<DeftGuardVerdict & { drifted: string[] }>;
   /** PAN-4852: the repository merge guards; by default Deft (from the two deps above) then SageOx. */
   repoGuards?: (issueId: string, facts: RepoGuardFacts) => Promise<RepoGuardVerdict>;
+  /** PAN-6514: the acceptance evidence decision at the PR head; by default `readAcceptanceMergeDecision`. */
+  acceptanceEvidence?: (issueId: string, heads: readonly EvidenceHead[], options?: AcceptanceMergeOptions) => Promise<AcceptanceMergeDecision>;
 }
 
 /**
@@ -71,6 +81,8 @@ export interface MergeGateResult extends MergeReadiness {
   facts: PrFacts;
   /** PAN-4820: Deft-hidden files edited outside any commit; the caller raises an operator decision. */
   deftDrift?: string[];
+  /** PAN-6514: the acceptance evidence decision, when the project's mode is not `disabled` and it ran. */
+  acceptance?: AcceptanceMergeDecision;
 }
 
 /** The issue's project config, or null when no project claims the issue. */
@@ -186,6 +198,18 @@ export async function evaluateIssueMergeGate(
       return { ...readiness, ready: false, reason: verdict.reason, facts, ...(verdict.deftDrift ? { deftDrift: verdict.deftDrift } : {}) };
     }
   }
+  // PAN-6514: the acceptance evidence decision, only for an otherwise-ready PR (NFR-3).
+  if (readiness.ready) {
+    const acceptance = await (deps.acceptanceEvidence ?? readAcceptanceMergeDecision)(
+      issueId,
+      [{ repoKey: null, sha: facts.headSha }],
+      { strike: readOptions.preferBranch?.startsWith('strike/') === true },
+    );
+    if (acceptance.mode !== 'disabled') {
+      if (!acceptance.ok) return { ...readiness, ready: false, reason: acceptance.reason, facts, acceptance };
+      return { ...readiness, facts, acceptance };
+    }
+  }
   return { ...readiness, facts };
 }
 
@@ -292,16 +316,37 @@ export async function evaluateConflictRepairGate(
  *
  * The facts are read fresh: a branch read is neither served from nor stored
  * in the PR-facts or PR-tab caches, and a cached pre-push head would answer
- * for the old head right after the agent pushed a new one.
+ * for the old head right after the agent pushed a new one. PAN-6527: GitHub
+ * itself can still report that old head for some seconds after a push, so
+ * before trusting it, the workspace's own pushed tip is compared with it
+ * (`findWorkBeyondPrHead`, local git only). `includeUnpushed` also counts an
+ * unpushed commit whose change needs a review; pass it only for a request a
+ * work agent makes (`pan review request`, `pan done`).
  */
 export async function readApprovalStandsAtHead(
   issueId: string,
-  deps: Pick<MergeGateDeps, 'getFacts' | 'readReviews' | 'overdeckLogins'> = {},
+  deps: Pick<MergeGateDeps, 'getFacts' | 'readReviews' | 'overdeckLogins'>
+    & { findWorkBeyondPrHead?: typeof findWorkBeyondPrHead } = {},
+  options: { includeUnpushed?: boolean } = {},
 ): Promise<boolean | undefined> {
   const fresh: PrFactsOptions = { preferBranch: `feature/${issueId.toLowerCase()}` };
   const facts = deps.getFacts ? await deps.getFacts(issueId, fresh) : await getPrFacts(issueId, {}, fresh);
   if (facts.error || !facts.open) return undefined;
-  if (facts.approvedAtHead === true) return true;
-  if (facts.forge !== 'github') return undefined;
-  return forgeApprovalAtHead(facts, deps.readReviews, deps.overdeckLogins);
+  const beyond = await (deps.findWorkBeyondPrHead ?? findWorkBeyondPrHead)(issueId, facts, options);
+  if (beyond) {
+    console.log(`[request-review] ${issueId}: the forge reports PR head ${facts.headSha?.slice(0, 8)}, but ${beyond.branch} has ${beyond.kind} work up to ${beyond.tip.slice(0, 8)}; its approval does not cover that`);
+    return false;
+  }
+  const markerAtHead = facts.approvedAtHead === true;
+  if (facts.forge !== 'github') return markerAtHead ? true : undefined;
+  // PAN-6527: the reviews read re-reads the head. Two heads seconds apart mean
+  // a push just landed, and neither a marker nor a review can cover the newer one.
+  let headMoved = false;
+  const reviewed = await forgeApprovalAtHead(facts, async (repo, number) => {
+    const read = await (deps.readReviews ?? defaultReadGitHubReviews)(repo, number);
+    headMoved = Boolean(read.headRefOid && facts.headSha && read.headRefOid.toLowerCase() !== facts.headSha.toLowerCase());
+    return read;
+  }, deps.overdeckLogins);
+  if (headMoved) return false;
+  return markerAtHead || reviewed;
 }

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CloisterStatusBar } from './CloisterStatusBar';
 
@@ -140,6 +140,51 @@ describe('CloisterStatusBar TTS health badge', () => {
     const modal = screen.getByRole('dialog', { name: 'Restart agents with current config' });
     expect(modal).toHaveAttribute('aria-modal', 'true');
     expect(document.querySelector('[data-component="modal-scrim"]')).toContainElement(modal);
+  });
+});
+
+describe('CloisterStatusBar local conversations cache (PAN-6446)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('keeps ?linked=0 under its own key and fetches it only while the restart popover is open', async () => {
+    vi.useFakeTimers();
+    const linkedConv = { name: 'linked-conv', machineId: 'peer', sessionAlive: true };
+    const localConv = { name: 'local-conv', sessionAlive: true };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = input.toString();
+      if (url === '/api/cloister/status') return new Response(JSON.stringify(CLOISTER_STATUS), { status: 200 });
+      if (url === '/api/specialists') return new Response(JSON.stringify({ projects: [] }), { status: 200 });
+      if (url === '/api/conversations?linked=0') return new Response(JSON.stringify([localConv]), { status: 200 });
+      if (url === '/api/settings') return new Response(JSON.stringify({ tts: { enabled: false } }), { status: 200 });
+      return new Response('not found', { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    queryClient.setQueryData(['conversations'], [linkedConv]);
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <CloisterStatusBar />
+      </QueryClientProvider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+
+    const localCalls = () => fetchMock.mock.calls.filter(([input]) => input.toString() === '/api/conversations?linked=0');
+    expect(queryClient.getQueryData(['conversations'])).toEqual([linkedConv]);
+    expect(localCalls()).toHaveLength(0);
+
+    fireEvent.click(screen.getByTitle('Restart sessions'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(localCalls()).toHaveLength(1);
+    expect(queryClient.getQueryData(['conversations', 'local'])).toEqual([localConv]);
+    expect(queryClient.getQueryData(['conversations'])).toEqual([linkedConv]);
   });
 });
 

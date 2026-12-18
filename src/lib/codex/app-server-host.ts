@@ -25,13 +25,14 @@ import { parseArgs, readDeveloperInstructions } from './app-server-host-args.js'
 import { handleRewindHostOp, openForkedOwnerThread, readForkFromRequest } from './app-server-host-rewind.js';
 import { BRIDGE_TOKEN_HEADER } from '../bridge-token.js';
 import { waitForCodexRollout } from '../runtimes/codex.js';
-import { codexHome } from '../runtimes/storage/codex.js';
+import { CODEX_APPSERVER_EVENTS_FILE, codexHome } from '../runtimes/storage/codex.js';
 import { calculateCost, getPricing } from '../cost.js';
 import { recordAgentActivity } from '../agents/agent-state.js';
 import { appendSessionIdToHistory } from '../session-history.js';
 import { isEffortLevel } from '@overdeck/contracts';
 import { applyCodexPromptMemory, type CodexPromptMemoryInput, type CodexPromptMemoryResult } from './prompt-memory.js';
 import { codexLiveDropName, liveDropDir, writeLiveDrop } from '../plan-usage/live-drop.js';
+import { createWorkerTurnObserver } from './worker-turn-failure.js';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -86,6 +87,8 @@ export interface CodexAppServerHostOptions {
   recordActivity?: (agentId: string, activity: { at?: string; costSoFar?: number }) => boolean;
   /** PAN-5359: per-turn memory (test seam; defaults to applyCodexPromptMemory). */
   promptMemory?: (input: CodexPromptMemoryInput) => Promise<CodexPromptMemoryResult>;
+  /** PAN-6595: owner-thread notifications, for the worker turn observer. */
+  onOwnerNotification?: (message: AppServerMessage) => void;
 }
 
 interface HostOpResult {
@@ -490,6 +493,8 @@ export class CodexAppServerHost {
       this.spawns.observe(message);
       this.renderNotification(message);
       this.recordObservedActivity(message);
+      const threadId = messageThreadId(message);
+      if (!threadId || this.scopeOf(threadId) === 'owner') this.options.onOwnerNotification?.(message);
       // PAN-6054: plan-usage live drop for the dashboard's usage widget.
       if (message.method === 'account/rateLimits/updated') void writeLiveDrop(codexLiveDropName(this.options.agentId), asRecord(message.params).rateLimits, liveDropDir(this.overdeckHome));
       void this.appendEvent('notification', message as JsonRecord);
@@ -809,7 +814,7 @@ export class CodexAppServerHost {
     const line = JSON.stringify({ ts: new Date().toISOString(), type, ...data });
     try {
       await mkdir(this.agentDir(), { recursive: true });
-      await appendFile(join(this.agentDir(), 'appserver-events.jsonl'), `${line}\n`, 'utf-8');
+      await appendFile(join(this.agentDir(), CODEX_APPSERVER_EVENTS_FILE), `${line}\n`, 'utf-8');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
@@ -952,6 +957,7 @@ async function main(): Promise<void> {
     nativeEndpoint: args.nativeEndpoint,
     stdin: process.stdin,
     stdout: process.stdout,
+    onOwnerNotification: createWorkerTurnObserver(agentId, () => void host.stop().finally(() => process.exit(0))),
   });
   installHostExitHandlers(host);
   await host.start();

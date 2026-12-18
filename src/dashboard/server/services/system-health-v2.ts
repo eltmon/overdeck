@@ -56,7 +56,7 @@ export function runtimeHealthState(
 
 // PAN-3917: `agentLifecycle` classified a specialist session warm-vs-orphaned
 // from its verdict on the review-status row. That row is gone; the derivation
-// now lives in system-health-service.ts's `specialistLifecycles`, which asks
+// now lives in system-health-specialists.ts's `specialistLifecycles`, which asks
 // whether the issue's DERIVED state says the work is over (FR-11).
 
 export function stateToLegacySeverity(

@@ -1,4 +1,4 @@
-import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -22,6 +22,7 @@ import {
   parseHealthTimeoutMs,
   pidsOnPort,
 } from '../../../src/lib/platform-lifecycle.js';
+import { dashboardStopIntentPath } from '../../../src/lib/dashboard-stop-intent.js';
 
 // Use ephemeral ports so stopDashboard's lsof scan never hits a real
 // dashboard process during verification-gate test runs.
@@ -157,6 +158,71 @@ describe('stopDashboard pid death verification', () => {
       portOwnerProbe,
     })).resolves.toBeUndefined();
     expect(kill).not.toHaveBeenCalled();
+  });
+});
+
+describe('stopDashboard stop intent (PAN-6465)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('writes the stop intent with the port-owner pids before SIGTERM (ac1)', async () => {
+    const calls: string[] = [];
+    const portOwnerProbe = vi.fn()
+      .mockResolvedValueOnce([9201])
+      .mockResolvedValue([]);
+    vi.spyOn(process, 'kill').mockImplementation(((pid, signal) => {
+      calls.push(`kill:${pid}:${signal}`);
+      return true;
+    }) as typeof process.kill);
+    const writeStopIntent = vi.fn(async (targetPids: readonly number[]) => {
+      calls.push(`intent:${[...targetPids].join(',')}`);
+    });
+
+    await expect(stopDashboard(baseConfig, {
+      graceTimeoutMs: 100,
+      portOwnerProbe,
+      writeStopIntent,
+    })).resolves.toBeUndefined();
+
+    expect(writeStopIntent).toHaveBeenCalledTimes(1);
+    expect(writeStopIntent).toHaveBeenCalledWith([9201]);
+    expect(calls.indexOf('intent:9201')).toBeLessThan(calls.indexOf('kill:9201:SIGTERM'));
+  });
+
+  it('never calls writeStopIntent when no pid holds the dashboard ports (ac2)', async () => {
+    const portOwnerProbe = vi.fn().mockResolvedValue([]);
+    const writeStopIntent = vi.fn(async () => undefined);
+
+    await expect(stopDashboard(baseConfig, {
+      portOwnerProbe,
+      writeStopIntent,
+    })).resolves.toBeUndefined();
+
+    expect(writeStopIntent).not.toHaveBeenCalled();
+  });
+
+  it('resolves with the default writer and leaves dashboard-stop-intent.json on disk (ac3)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pan-6465-stop-door-'));
+    const savedHome = process.env.OVERDECK_HOME;
+    process.env.OVERDECK_HOME = dir;
+    try {
+      const portOwnerProbe = vi.fn()
+        .mockResolvedValueOnce([9301])
+        .mockResolvedValue([]);
+      vi.spyOn(process, 'kill').mockImplementation((() => true) as typeof process.kill);
+
+      await expect(stopDashboard(baseConfig, {
+        graceTimeoutMs: 100,
+        portOwnerProbe,
+      })).resolves.toBeUndefined();
+
+      expect(existsSync(dashboardStopIntentPath())).toBe(true);
+    } finally {
+      if (savedHome === undefined) delete process.env.OVERDECK_HOME;
+      else process.env.OVERDECK_HOME = savedHome;
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

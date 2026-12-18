@@ -1,231 +1,193 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+/**
+ * Git info enricher (PAN-1523, PAN-6185) on real temp repositories.
+ *
+ * Healthy checkouts (primary, linked worktree, detached HEAD) are read from
+ * disk with no git process; an unborn or unreadable HEAD falls back to one
+ * `git rev-parse`, and concurrent cold reads share it. The cache follows the
+ * HEAD mtime.
+ *
+ * The spawn ledger is installed in vi.hoisted, before the subject loads, and
+ * reset right before each call under test (fixture git calls count too).
+ * Fixture git runs isolated from the session running the tests: the git-guard
+ * PATH segments are dropped and the agent/conversation ids deleted.
+ */
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-// ─── Mocks ────────────────────────────────────────────────────────────────────
-//
-// resolveConversationGitInfo / resolveAgentGitInfo call:
-//   - stat(<path>/.git/HEAD)          → presence + mtimeMs (cache invalidation key)
-//   - execFile('git', [...], ...)      → branch + worktree info
-//
-// We mock both at the module-resolution layer so the enricher's caching,
-// drift detection, and missing-workspace logic can be exercised without
-// hitting the real filesystem.
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockStat, mockExecFile, mockReadFile } = vi.hoisted(() => ({
-  mockStat: vi.fn(),
-  mockExecFile: vi.fn(),
-  mockReadFile: vi.fn(),
-}));
-
-vi.mock('node:fs/promises', () => ({
-  stat: mockStat,
-  readFile: mockReadFile,
-}));
-
-vi.mock('node:child_process', () => ({
-  execFile: mockExecFile,
-}));
-
-vi.mock('node:util', () => ({
-  promisify: () => async (
-    _cmd: string,
-    args: string[],
-    _opts: unknown,
-  ): Promise<{ stdout: string }> => {
-    return mockExecFile(args);
-  },
-}));
+const isolated = await vi.hoisted(async () => {
+  const saved = {
+    PATH: process.env.PATH,
+    OVERDECK_AGENT_ID: process.env.OVERDECK_AGENT_ID,
+    OVERDECK_CONVERSATION: process.env.OVERDECK_CONVERSATION,
+  };
+  process.env.PATH = (process.env.PATH ?? '').split(':').filter((s) => !s.endsWith('/git-guard')).join(':');
+  delete process.env.OVERDECK_AGENT_ID;
+  delete process.env.OVERDECK_CONVERSATION;
+  const ledger = (await import('../../../../../tests/helpers/spawn-budget.js')).installSpawnLedger();
+  return { saved, ledger };
+});
+const { ledger } = isolated;
 
 import {
-  resolveConversationGitInfo,
-  resolveAgentGitInfo,
   _resetGitInfoCacheForTests,
+  resolveAgentGitInfo,
+  resolveConversationGitInfo,
 } from '../git-info.js';
 
-// Build the stat result a directory `.git` would produce. The enricher only
-// checks isDirectory() / isFile() and mtimeMs, so a minimal stub suffices.
-const dirGit = (mtimeMs: number) => ({
-  mtimeMs,
-  isDirectory: () => true,
-  isFile: () => false,
+const gitEnv: NodeJS.ProcessEnv = {
+  ...process.env,
+  OVERDECK_PAN_GIT_OP: '1',
+  GIT_AUTHOR_NAME: 'info', GIT_AUTHOR_EMAIL: 'info@example.test',
+  GIT_COMMITTER_NAME: 'info', GIT_COMMITTER_EMAIL: 'info@example.test',
+  GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'commit.gpgSign', GIT_CONFIG_VALUE_0: 'false',
+};
+
+function git(cwd: string, args: string[]): string {
+  return execFileSync('git', args, { cwd, env: gitEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+const gitSpawns = () => ledger.count({ programs: ['git'] });
+
+let root: string;
+let primary: string;
+let worktree: string;
+let plain: string;
+
+function newRepo(name: string, withCommit = true): string {
+  const dir = join(root, name);
+  git(root, ['init', '--quiet', '-b', 'main', dir]);
+  if (withCommit) git(dir, ['commit', '--quiet', '--allow-empty', '-m', 'base']);
+  return dir;
+}
+
+/** Moves HEAD's mtime forward, so the cache notices the change on file systems with coarse mtimes. */
+function touchHead(gitDir: string): void {
+  const later = new Date(Date.now() + 10_000);
+  utimesSync(join(gitDir, 'HEAD'), later, later);
+}
+
+beforeAll(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'pan-6185-git-info-')));
+  primary = newRepo('primary');
+  worktree = join(root, 'wt');
+  git(primary, ['worktree', 'add', '--quiet', '-b', 'feature/pan-1234', worktree]);
+  plain = join(root, 'plain');
+  mkdirSync(plain);
 });
 
-const fileGit = (mtimeMs: number) => ({
-  mtimeMs,
-  isDirectory: () => false,
-  isFile: () => true,
-});
-
-const headStat = (mtimeMs: number) => ({
-  mtimeMs,
-  isDirectory: () => false,
-  isFile: () => true,
+afterAll(() => {
+  ledger.restore();
+  rmSync(root, { recursive: true, force: true });
+  process.env.PATH = isolated.saved.PATH;
+  for (const key of ['OVERDECK_AGENT_ID', 'OVERDECK_CONVERSATION'] as const) {
+    if (isolated.saved[key] === undefined) delete process.env[key];
+    else process.env[key] = isolated.saved[key];
+  }
 });
 
 beforeEach(() => {
   _resetGitInfoCacheForTests();
-  mockStat.mockReset();
-  mockExecFile.mockReset();
-  mockReadFile.mockReset();
+  ledger.reset();
 });
 
-afterEach(() => vi.restoreAllMocks());
-
 describe('resolveConversationGitInfo', () => {
-  it('returns null branch when path has no .git', async () => {
-    mockStat.mockRejectedValueOnce(new Error('ENOENT'));
-    const info = await resolveConversationGitInfo('/tmp/not-a-repo');
-    expect(info).toEqual({ branch: null, isWorktree: false });
-    expect(mockExecFile).not.toHaveBeenCalled();
+  it('returns null branch when the path has no .git, with no git spawn', async () => {
+    expect(await resolveConversationGitInfo(plain)).toEqual({ branch: null, isWorktree: false });
+    expect(gitSpawns()).toBe(0);
   });
 
-  it('returns branch + isWorktree=false for a primary checkout', async () => {
-    // Two stats: one for .git (directory), one for .git/HEAD (file).
-    mockStat
-      .mockResolvedValueOnce(dirGit(0))
-      .mockResolvedValueOnce(headStat(1_000));
-    mockExecFile
-      .mockResolvedValueOnce({ stdout: 'main\n' })
-      .mockResolvedValueOnce({ stdout: '/repo/.git\n/repo/.git\n' });
-
-    const info = await resolveConversationGitInfo('/repo');
-    expect(info).toEqual({ branch: 'main', isWorktree: false });
+  it('reads a primary checkout from disk', async () => {
+    expect(await resolveConversationGitInfo(primary)).toEqual({ branch: 'main', isWorktree: false });
+    expect(gitSpawns()).toBe(0);
   });
 
-  it('returns isWorktree=true when git-dir differs from git-common-dir', async () => {
-    // Worktree: .git is a FILE containing `gitdir: ...`, HEAD lives under
-    // the linked gitdir. So stat-file, readFile-pointer, stat-HEAD.
-    mockStat
-      .mockResolvedValueOnce(fileGit(0))
-      .mockResolvedValueOnce(headStat(2_000));
-    mockReadFile.mockResolvedValueOnce('gitdir: /repo/.git/worktrees/feature-pan-1234\n');
-    mockExecFile
-      .mockResolvedValueOnce({ stdout: 'feature/pan-1234\n' })
-      .mockResolvedValueOnce({ stdout: '/repo/.git\n/repo/.git/worktrees/feature-pan-1234\n' });
-
-    const info = await resolveConversationGitInfo('/repo/workspaces/feature-pan-1234');
-    expect(info).toEqual({ branch: 'feature/pan-1234', isWorktree: true });
+  it('reads a linked worktree from disk', async () => {
+    expect(await resolveConversationGitInfo(worktree)).toEqual({ branch: 'feature/pan-1234', isWorktree: true });
+    expect(gitSpawns()).toBe(0);
   });
 
-  it('serves cached value when HEAD mtime is unchanged', async () => {
-    mockStat
-      .mockResolvedValueOnce(dirGit(0))
-      .mockResolvedValueOnce(headStat(3_000))
-      .mockResolvedValueOnce(dirGit(0))
-      .mockResolvedValueOnce(headStat(3_000));
-    mockExecFile
-      .mockResolvedValueOnce({ stdout: 'main\n' })
-      .mockResolvedValueOnce({ stdout: '/repo/.git\n/repo/.git\n' });
-
-    await resolveConversationGitInfo('/repo');
-    // Second call hits the cache — execFile must not be invoked again.
-    await resolveConversationGitInfo('/repo');
-    expect(mockExecFile).toHaveBeenCalledTimes(2);
+  it('reads a detached HEAD from disk as branch HEAD', async () => {
+    const repo = newRepo('detached');
+    git(repo, ['checkout', '--quiet', '--detach']);
+    ledger.reset();
+    expect(await resolveConversationGitInfo(repo)).toEqual({ branch: 'HEAD', isWorktree: false });
+    expect(gitSpawns()).toBe(0);
   });
 
-  it('does not expire unchanged HEAD entries on a wall-clock timer', async () => {
-    vi.spyOn(Date, 'now')
-      .mockReturnValueOnce(0)
-      .mockReturnValueOnce(31_000);
-    mockStat
-      .mockResolvedValueOnce(dirGit(0))
-      .mockResolvedValueOnce(headStat(3_500))
-      .mockResolvedValueOnce(dirGit(0))
-      .mockResolvedValueOnce(headStat(3_500));
-    mockExecFile
-      .mockResolvedValueOnce({ stdout: 'main\n' })
-      .mockResolvedValueOnce({ stdout: '/repo/.git\n/repo/.git\n' });
-
-    await resolveConversationGitInfo('/repo');
-    await resolveConversationGitInfo('/repo');
-
-    expect(mockExecFile).toHaveBeenCalledTimes(2);
+  it('falls back to one git process for an unborn repository, then serves the cache', async () => {
+    const repo = newRepo('unborn', false);
+    ledger.reset();
+    expect((await resolveConversationGitInfo(repo)).branch).toBeNull();
+    expect(gitSpawns()).toBe(1);
+    expect((await resolveConversationGitInfo(repo)).branch).toBeNull();
+    expect(gitSpawns()).toBe(1);
   });
 
-  it('refreshes when HEAD mtime changes (user ran git checkout under us)', async () => {
-    // First call: HEAD mtime=4000, branch=main.
-    mockStat
-      .mockResolvedValueOnce(dirGit(0))
-      .mockResolvedValueOnce(headStat(4_000));
-    mockExecFile
-      .mockResolvedValueOnce({ stdout: 'main\n' })
-      .mockResolvedValueOnce({ stdout: '/repo/.git\n/repo/.git\n' });
-    const first = await resolveConversationGitInfo('/repo');
-    expect(first.branch).toBe('main');
+  it('shares one fallback read between two concurrent cold calls', async () => {
+    const repo = newRepo('unborn-concurrent', false);
+    ledger.reset();
+    const [a, b] = await Promise.all([resolveConversationGitInfo(repo), resolveConversationGitInfo(repo)]);
+    expect(a).toEqual(b);
+    expect(gitSpawns()).toBe(1);
+  });
 
-    // Second call: HEAD mtime advances to 5000 → cache must invalidate.
-    mockStat
-      .mockResolvedValueOnce(dirGit(0))
-      .mockResolvedValueOnce(headStat(5_000));
-    mockExecFile
-      .mockResolvedValueOnce({ stdout: 'feature/abc\n' })
-      .mockResolvedValueOnce({ stdout: '/repo/.git\n/repo/.git\n' });
-    const second = await resolveConversationGitInfo('/repo');
-    expect(second.branch).toBe('feature/abc');
+  it('falls back to one git process for a garbage HEAD and answers branch null', async () => {
+    const repo = newRepo('garbage');
+    writeFileSync(join(repo, '.git', 'HEAD'), 'garbage\n');
+    ledger.reset();
+    expect(await resolveConversationGitInfo(repo)).toEqual({ branch: null, isWorktree: false });
+    expect(gitSpawns()).toBe(1);
+  });
+
+  it('refreshes when HEAD changes (git checkout -b under a live conversation)', async () => {
+    const repo = newRepo('switch');
+    expect((await resolveConversationGitInfo(repo)).branch).toBe('main');
+    git(repo, ['checkout', '--quiet', '-b', 'other']);
+    touchHead(join(repo, '.git'));
+    expect((await resolveConversationGitInfo(repo)).branch).toBe('other');
   });
 });
 
 describe('resolveAgentGitInfo', () => {
   it('flags workspaceMissing when the workspace has no .git', async () => {
-    mockStat.mockRejectedValueOnce(new Error('ENOENT'));
-    const info = await resolveAgentGitInfo('/tmp/gone', 'feature/pan-99');
-    expect(info).toEqual({
+    expect(await resolveAgentGitInfo(plain, 'feature/pan-1')).toEqual({
       actualBranch: null,
       branchDrifted: false,
       workspaceMissing: true,
     });
+    expect(gitSpawns()).toBe(0);
   });
 
-  it('reports no drift when actual matches expected (worktree case)', async () => {
-    // The agent path stats once for its own check, then delegates to
-    // resolveConversationGitInfo which stats again. The worktree pointer
-    // file is read once.
-    mockStat
-      .mockResolvedValueOnce(fileGit(0))
-      .mockResolvedValueOnce(headStat(10_000))
-      .mockResolvedValueOnce(fileGit(0))
-      .mockResolvedValueOnce(headStat(10_000));
-    mockReadFile.mockResolvedValue('gitdir: /repo/.git/worktrees/feature-pan-99\n');
-    mockExecFile
-      .mockResolvedValueOnce({ stdout: 'feature/pan-99\n' })
-      .mockResolvedValueOnce({ stdout: '/repo/.git\n/repo/.git/worktrees/feature-pan-99\n' });
-    const info = await resolveAgentGitInfo('/repo/workspaces/feature-pan-99', 'feature/pan-99');
-    expect(info).toEqual({
-      actualBranch: 'feature/pan-99',
+  it('reports no drift when the worktree is on the expected branch', async () => {
+    expect(await resolveAgentGitInfo(worktree, 'feature/pan-1234')).toEqual({
+      actualBranch: 'feature/pan-1234',
       branchDrifted: false,
       workspaceMissing: false,
     });
+    expect(gitSpawns()).toBe(0);
   });
 
-  it('reports drift when actual differs from expected', async () => {
-    mockStat
-      .mockResolvedValueOnce(fileGit(0))
-      .mockResolvedValueOnce(headStat(11_000))
-      .mockResolvedValueOnce(fileGit(0))
-      .mockResolvedValueOnce(headStat(11_000));
-    mockReadFile.mockResolvedValue('gitdir: /repo/.git/worktrees/feature-pan-99\n');
-    mockExecFile
-      .mockResolvedValueOnce({ stdout: 'feature/pan-99-rebase\n' })
-      .mockResolvedValueOnce({ stdout: '/repo/.git\n/repo/.git/worktrees/feature-pan-99\n' });
-    const info = await resolveAgentGitInfo('/repo/workspaces/feature-pan-99', 'feature/pan-99');
-    expect(info).toEqual({
-      actualBranch: 'feature/pan-99-rebase',
+  it('reports drift when the actual branch differs from the expected one', async () => {
+    expect(await resolveAgentGitInfo(primary, 'feature/pan-1234')).toEqual({
+      actualBranch: 'main',
       branchDrifted: true,
       workspaceMissing: false,
     });
   });
 
-  it('flags workspaceMissing when stat succeeds but rev-parse fails (corrupt worktree)', async () => {
-    mockStat
-      .mockResolvedValueOnce(fileGit(0))
-      .mockResolvedValueOnce(headStat(12_000))
-      .mockResolvedValueOnce(fileGit(0))
-      .mockResolvedValueOnce(headStat(12_000));
-    mockReadFile.mockResolvedValue('gitdir: /repo/.git/worktrees/corrupt\n');
-    mockExecFile
-      .mockRejectedValueOnce(new Error('fatal: not a git repository'))
-      .mockRejectedValueOnce(new Error('fatal: not a git repository'));
-    const info = await resolveAgentGitInfo('/repo/workspaces/corrupt', 'feature/pan-99');
-    expect(info.workspaceMissing).toBe(true);
-    expect(info.actualBranch).toBeNull();
+  it('flags workspaceMissing when HEAD exists but git cannot read it (corrupt worktree)', async () => {
+    const repo = newRepo('corrupt');
+    writeFileSync(join(repo, '.git', 'HEAD'), 'garbage\n');
+    ledger.reset();
+    expect(await resolveAgentGitInfo(repo, 'feature/pan-1')).toEqual({
+      actualBranch: null,
+      branchDrifted: false,
+      workspaceMissing: true,
+    });
+    expect(gitSpawns()).toBe(1);
   });
 });

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 
 const execMock = vi.hoisted(() => vi.fn());
-// PAN-5812: repoRootForDir runs git through execFile; route it to the same
-// command-string mock so each test's implementation answers both forms.
+// PAN-5812: route any execFile call to the same command-string mock, so each
+// test's implementation answers both forms.
 const execFileMock = vi.hoisted(() => vi.fn(
   (file: string, args: string[], options: unknown, callback: unknown) =>
     execMock(`${file} ${args.join(' ')}`, options, callback),
@@ -11,6 +11,10 @@ vi.mock('node:child_process', () => ({ exec: execMock, execFile: execFileMock })
 
 const statMock = vi.hoisted(() => vi.fn());
 vi.mock('node:fs/promises', () => ({ stat: statMock }));
+
+// PAN-6483: repoRootForDir reads `.git` from disk with findGitToplevel, never git.
+const findGitToplevelMock = vi.hoisted(() => vi.fn(async (_dir: string): Promise<string | null> => '/repo'));
+vi.mock('../../git/git-dir-fs.js', () => ({ findGitToplevel: findGitToplevelMock }));
 
 const checkpointMocks = vi.hoisted(() => ({
   findCommitAtTime: vi.fn(),
@@ -48,6 +52,7 @@ describe('getConversationDiffs', () => {
     __resetRepoRootCacheForTests();
     execMock.mockReset();
     statMock.mockReset();
+    findGitToplevelMock.mockClear();
     checkpointMocks.findCommitAtTime.mockReset();
     checkpointMocks.diffFilesAgainstHead.mockReset();
     conversationMocks.getConversationByName.mockReset();
@@ -126,7 +131,9 @@ describe('getConversationDiffs', () => {
     // AC1 — one diff pair for the whole repo, not one pair per turn.
     expect(numstatCalls).toBe(1);
     expect(nameStatusCalls).toBe(1);
-    expect(revParseCalls).toBe(1);
+    expect(revParseCalls).toBe(0);
+    expect(findGitToplevelMock).toHaveBeenCalledTimes(1);
+    expect(findGitToplevelMock).toHaveBeenCalledWith('/repo');
 
     // Both diff commands disable rename detection and quoted paths — a per-turn
     // lookup keyed by the input path would otherwise drop a renamed or
@@ -157,6 +164,7 @@ describe('getConversationDiffs result cache (PAN-4312)', () => {
     __resetRepoRootCacheForTests();
     execMock.mockReset();
     statMock.mockReset();
+    findGitToplevelMock.mockClear();
     checkpointMocks.findCommitAtTime.mockReset();
     checkpointMocks.diffFilesAgainstHead.mockReset();
     conversationMocks.getConversationByName.mockReset();

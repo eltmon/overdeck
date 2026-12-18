@@ -1,0 +1,9 @@
+plan-digest: bcdb1c5698d8439344989b7b90a15cf20d7f20d98c8a9838245727c578ac643e
+
+## blocks-the-design: Flywheel collision defeats self resolution
+
+The PRD's T5 at `.pan/drafts/PAN-6426.md`, line 85, and W1 at line 138 explicitly require `getConversationByTmuxSession('conv-flywheel')` to return the row named `flywheel` when both `flywheel` and `conv-flywheel` exist. That contradicts FR-1 and FR-4 at lines 92 and 95: inside the Flywheel, `resolveCurrentConversation()` passes `OVERDECK_AGENT_ID=conv-flywheel` to this lookup (`src/lib/conversations/current.ts`, lines 32–34 and 51–54), so `self` would still bind to the wrong conversation. This collision is allowed by the code: `createConversation` rejects only `vault-` names and vacates a row only when its *name* matches (`src/lib/overdeck/conversations.ts`, lines 742 and 768–770); `startFlywheel` creates `conv-flywheel` without checking for a `flywheel` row (`src/lib/flywheel/actions.ts`, lines 227–248). Smallest fix: define a Flywheel-specific tie break that selects its exact-name row for `conv-flywheel`, and update FR-2, T5, W1's query and the relevant acceptance criterion to reflect that exception. Alternatively, prevent the collision at creation and state that invariant explicitly in the plan.
+
+## sharpens-framing: Current-conversation test suite already exists
+
+The PRD says no test exercises the real lookup and directs W2 to create `tests/unit/lib/conversations/current.test.ts` (`.pan/drafts/PAN-6426.md`, lines 143–151). But `src/lib/conversations/__tests__/current.test.ts`, lines 1–54, already uses `setupOverdeckTestDb`, imports the real `resolveCurrentConversation`, tests `OVERDECK_AGENT_ID=conv-mine`, and restores both `OVERDECK_AGENT_ID` and `TMUX`. This is the mechanism W2 intends to build. Smallest fix: add the `conv-flywheel` case to that existing suite, remove the new-file instruction, and update W2's file scope and verify command in the xBRIEF.

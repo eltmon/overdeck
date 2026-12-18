@@ -36,8 +36,9 @@ import { Duration, Effect, Layer, Option, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 import type { IssuePipelineMembership } from '@overdeck/contracts';
 
-import { extractTeamPrefix, findProjectByTeam, getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { extractTeamPrefix, findProjectByTeam, getProjectSync, loadProjectsConfigSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { extractPrefix, parseIssueId } from '../../../lib/issue-id.js';
+import { projectIssueForList } from '../services/issue-list-projection.js';
 import { panCliInvocation } from '../../../lib/pan-cli-invocation.js';
 import { isPlanningComplete, readPlanSync } from '../../../lib/xbrief/io.js';
 import { appendContinueSessionEntryForIssue } from '../../../lib/xbrief/lifecycle-io.js';
@@ -221,17 +222,23 @@ const getIssuesRoute = HttpRouter.add(
     const searchParams = urlOpt.value.searchParams;
     const cycle = searchParams.get('cycle') ?? undefined;
     const includeCompleted = searchParams.get('includeCompleted') === 'true';
+    // PAN-6485: list rows carry a 512-character description prefix unless the
+    // caller asks for full bodies (SearchModal Deep search).
+    const includeDescriptionsParam = searchParams.get('includeDescriptions');
+    const includeDescriptions = includeDescriptionsParam === '1' || includeDescriptionsParam === 'true';
 
     const issueDataService = getIssueDataService();
     // PAN-4507: someone is reading the issue list — bring a backed-off GitHub poll forward.
     issueDataService.resetPollCadence('github');
     const issues = issueDataService.getIssues({ cycle, includeCompleted });
+    // PAN-6440: one config snapshot for the whole loop, so every lookup reads the same version.
+    const projectsConfig = loadProjectsConfigSync();
     const projects = new Map<string, NonNullable<ReturnType<typeof getProjectSync>>>();
     const projectPathByIssue = new Map<string, string>();
     for (const issue of issues) {
-      const resolved = resolveProjectFromIssueSync(issue.identifier, issue.labels);
+      const resolved = resolveProjectFromIssueSync(issue.identifier, issue.labels, projectsConfig);
       if (!resolved) continue;
-      const project = getProjectSync(resolved.projectKey);
+      const project = projectsConfig.projects?.[resolved.projectKey] ?? null;
       if (project) {
         projects.set(resolved.projectKey, project);
         projectPathByIssue.set(issue.identifier.toUpperCase(), project.path);
@@ -249,7 +256,7 @@ const getIssuesRoute = HttpRouter.add(
       }
     }
     return jsonResponse(issues.map((issue) => ({
-      ...issue,
+      ...(includeDescriptions ? issue : projectIssueForList(issue)),
       pipelineMembership: membershipByIssue.get(issue.identifier.toUpperCase())
         ?? (failedPaths.has(projectPathByIssue.get(issue.identifier.toUpperCase()) ?? '')
           ? unavailablePipelineMembership()

@@ -1,7 +1,9 @@
 import { Effect } from 'effect';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { isWorkspaceGone, launchAgentPane } from '../../../../src/lib/terminal-backends/launch.js';
+import { closeBackendPane, isWorkspaceGone, launchAgentPane } from '../../../../src/lib/terminal-backends/launch.js';
+import { inventoryCacheGeneration } from '../../../../src/lib/terminal-backends/inventory-cache.js';
+import { registerTerminalBackend, resolveTerminalBackend } from '../../../../src/lib/terminal-backends/registry.js';
 import type {
   AgentPaneRef,
   TerminalBackend,
@@ -98,5 +100,31 @@ describe('isWorkspaceGone', () => {
     expect(isWorkspaceGone(new Error('request failed: workspace_not_found'))).toBe(true);
     expect(isWorkspaceGone(herdrError('agent_name_taken'))).toBe(false);
     expect(isWorkspaceGone(undefined)).toBe(false);
+  });
+});
+
+describe('launch paths invalidate the live-agent inventory cache (PAN-6441)', () => {
+  it('after a successful launch and after a failed one', async () => {
+    let before = inventoryCacheGeneration();
+    await launchAgentPane(request, fakeBackend([]).backend);
+    expect(inventoryCacheGeneration()).toBeGreaterThan(before);
+
+    before = inventoryCacheGeneration();
+    await expect(launchAgentPane(request, fakeBackend([herdrError('pane_not_found')]).backend)).rejects.toThrow();
+    expect(inventoryCacheGeneration()).toBeGreaterThan(before);
+  });
+
+  it('after closeBackendPane closes a Herdr pane', async () => {
+    const real = resolveTerminalBackend('herdr');
+    const closed: unknown[] = [];
+    registerTerminalBackend({ ...real, name: 'herdr', close: (ref: unknown) => { closed.push(ref); return Effect.succeed({ ok: true }); } } as unknown as TerminalBackend);
+    try {
+      const before = inventoryCacheGeneration();
+      await closeBackendPane(paneRef(1));
+      expect(closed).toEqual([paneRef(1)]);
+      expect(inventoryCacheGeneration()).toBeGreaterThan(before);
+    } finally {
+      registerTerminalBackend(real);
+    }
   });
 });

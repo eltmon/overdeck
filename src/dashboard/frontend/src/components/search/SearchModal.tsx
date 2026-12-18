@@ -6,10 +6,11 @@ import { Issue, IssueSource } from '../../types';
 import { useSearch, SearchFilters } from '../../hooks/useSearch';
 import { SearchResults } from './SearchResults';
 
-async function fetchIssues(cycle: string, includeCompleted: boolean): Promise<Issue[]> {
+async function fetchIssues(cycle: string, includeCompleted: boolean, includeDescriptions = false): Promise<Issue[]> {
   const params = new URLSearchParams();
   params.set('cycle', cycle);
   if (includeCompleted) params.set('includeCompleted', 'true');
+  if (includeDescriptions) params.set('includeDescriptions', '1');
   const res = await fetch(`/api/issues?${params}`);
   if (!res.ok) throw new Error('Failed to fetch issues');
   return res.json();
@@ -64,6 +65,18 @@ export function SearchModal({
       });
     }
   }, [isOpen, cycleFilter, queryClient]);
+
+  // PAN-6485: full descriptions only when Deep search is on; the default
+  // open prefetch stays on the lightweight list payload.
+  useEffect(() => {
+    if (isOpen && filters.deepSearch) {
+      queryClient.prefetchQuery({
+        queryKey: ['issues', cycleFilter, true, 'full-descriptions'],
+        queryFn: () => fetchIssues(cycleFilter, true, true),
+        staleTime: 60_000,
+      });
+    }
+  }, [isOpen, filters.deepSearch, cycleFilter, queryClient]);
 
   // Reset state when modal closes
   useEffect(() => {

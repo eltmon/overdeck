@@ -1,5 +1,5 @@
 ---
-title: "Dashboard views: Home, Board, Pipeline and the Experimental switch"
+title: "Dashboard views: Home, Work and the Experimental switch"
 sidebarTitle: "Dashboard views"
 description: "Every Overdeck dashboard view, how to reach it from the left nav, and which views the Experimental features setting reveals."
 ---
@@ -11,13 +11,14 @@ install). This page lists every view, where it lives in the navigation, and what
 
 ## Find a view
 
-The left column holds five always-visible entries: **Project home** (shown only when a project is
-selected), **Flywheel** (shows "running" while a run is active), **Order books**, **Usage**, and **More**, a
-dropdown labeled "More views" with every other view in four groups:
+The left column holds these always-visible entries: **Project home** (shown only when a project is
+selected), **Work** (Board, List, Loop and Analytics, with the Needs-you count), **Flywheel** (shows
+"running" while a run is active), **Order books**, **Usage**, and **More**, a dropdown labeled "More
+views" with every other view in four groups:
 
-- **Operations**: Backlog, Board, Pipeline, Awaiting Merge, Agents, AutoPreso
+- **Operations**: Backlog, Awaiting Merge, Agents, AutoPreso
 - **Infrastructure**: Resources
-- **Observability**: Activity, Sessions, Metrics, Health, Deacon
+- **Observability**: Activity, Sessions, Health, Deacon
 - **System**: Knowledge, Skills, Context, Settings, God View
 
 The Overdeck brand in the top bar always opens Home. A few views also have a `G` keyboard shortcut
@@ -30,20 +31,17 @@ once [Experimental features](#experimental-features) is turned on.
 | View | Path | Purpose |
 | --- | --- | --- |
 | Home | `/` | The landing page: one sheet ordered by what needs you, and the composer. |
-| Loop | `/loop` | Issues, the Needs-you queue and pull requests across every project, on one screen. |
+| Work | `/work/board` | Board, List, Loop, Analytics (experimental) and Feedback (when a project turns it on) for every project, with one project filter and search. |
 | Project home | `/command-deck/<project>` | A selected project's conversations, issues and workspaces. |
 | Flywheel | `/flywheel` | The [Flywheel](/features/flywheel) loop: its lane board, Needs-you items, switches and conversation. |
 | Order books | `/orders` | [Order books](/configuration/order-books): curated campaigns the Flywheel works through. |
 | Backlog | `/backlog` | The [backlog sequencer](/features/flywheel): the ranked open backlog, its dependency graph and pickup forecast. |
-| Board | `/board` | The kanban view: Backlog, Plan, Work, Review, Done. |
-| Pipeline | `/pipeline` | Every issue by lifecycle phase, across projects. |
 | Awaiting Merge | `/awaiting-merge` | Issues that are approved, green and ready to merge. |
 | Agents | `/agents` | Experimental. Running agents, what needs you, and the pipeline queue. |
 | AutoPreso | `/autopreso` | Experimental. A voice-driven drawing canvas with a live transcript. |
 | Resources | `/resources` | Experimental. Paid Fly machines, host vitals, what each issue holds, conversations, finished sessions, terminal panes, Docker stacks, core services and host processes. |
 | Activity | `/activity` | A live feed of agent and system activity. |
 | Sessions | `/sessions` | Experimental. A searchable index of past harness sessions. |
-| Metrics | `/metrics` | Experimental. The metrics dashboard. |
 | [Usage](/features/usage) | `/usage` | Plan limits, cost and tokens. `/costs` redirects here. |
 | Health | `/health` | Experimental. Host health and agent health. |
 | Deacon | `/deacon` | The patrol process that watches and resumes agents. |
@@ -128,34 +126,305 @@ this turn" send modes, and the context ring. Each appears as soon as the new con
   message until your plan's usage limit resets, using the reset time of any session already stopped
   at the limit.
 
-**The Get set up card** is titled "Get set up" with the subtitle "A few things make Overdeck work
-best. Nothing here stops you from starting." Its rows cover signing in to the coding agent your default
-model runs on (a Claude login for Claude Code, `codex login` for Codex, a provider API key for Pi), the
-coding agent itself (which agents are ready, or install commands for Claude Code, Codex, Pi and OpenCode
-when none is installed), connecting GitHub,
-getting agents ready (shown only when the terminal backend is not tmux), installing a terminal
-helper, and Docker (optional). On Linux, while agent isolation is on, it also has a row each for
-bubblewrap and socat, the agent sandbox's tools, with the exact command to install each; Advanced mode adds a row for reaching the machine remotely when no
-machine is linked and Tailscale is not ready yet. A memory line warns that new agents may wait when free memory is low. **Set up**
-expands a row to the command that fixes it (the card itself runs nothing; `pan install` installs the tools Overdeck needs), and
-**Re-check** re-runs the checks. The card shows at the top of Home while a required check fails or
-no coding agent is installed; a coding agent that is installed but not signed in counts as failing, and
-having none installed is only a note, because Home, projects and terminals work without one. Once every
-required check passes it shrinks to one line at the bottom of Home, with **Re-check**, **Set up
-Anywhere** while no machine is linked, the name of a missing optional tool (such as Docker), and, when
-another coding agent is ready but your default model's is not, a notice such as "Default model needs Claude
-Code"; each has a
-**Set up** button that brings the full card back. There is no Hide button. On every
-other view, a top banner offers the same checklist whenever a required tool is missing.
+**The Get set up card** on Home shows which tools are ready. Click **Set up** on a row to
+install Herdr on macOS or Linux, or to install tmux (the plain terminal helper) or the GitHub CLI
+through Homebrew. When Linux agent isolation is on, the card also installs socat. Each row shows
+progress and updates automatically. If an install fails, the row shows the error, **Try again**,
+and a command you can use instead.
+
+When a row shows a command, it explains why the step needs your input. For example, you choose
+your coding agent and sign in with your own account. If none is installed, the card lists
+commands for Claude Code, Codex, Pi and OpenCode. Docker Desktop asks you to accept its terms,
+and installing bubblewrap for Linux agent isolation needs an administrator password. After a
+manual step, click **Re-check**.
+
+The card stays at the top of Home while a required check fails, including when your coding agent
+needs you to sign in. It also stays visible after an install during this visit so you can see the
+results. Having no coding agent shows the card with a note because you can still use Home,
+projects and plain terminals. The card warns when low memory may delay new agents. Advanced mode
+also offers remote access setup when no machine is linked and Tailscale isn't ready.
+
+Otherwise, a line at the bottom of Home offers **Re-check** and, when needed, **Set up Anywhere**.
+It names a missing tmux or Docker and tells you if your default model needs a different coding
+agent. Click **Set up** beside a missing tool to reopen the card. Other views show a banner
+with commands when a required tool is missing.
+
+## Work
+
+**Work** is one page for the issues you are working on. Open it from the **Work** item in the left
+column (it shows the Needs-you count), with `G` then `W`, from **Open in Work** on a project's Home
+pane, or from **Open in Work** in a conversation's `⋯` menu. Work opens the view you used last in
+this browser tab, or **Board** the first time. It has these tabs:
+
+- **Board** (`/work/board`) is the kanban view.
+- **List** (`/work/list`) shows every issue by lifecycle phase.
+- **Loop** (`/work/loop`) shows issues, the Needs-you queue and pull requests side by side.
+- **Analytics** (`/work/analytics`) is the metrics dashboard. It is experimental.
+- **Feedback** (`/work/feedback`) groups customer feedback into issue proposals. It shows only when a project turns it on.
+
+The header holds a **Project** select and a **Find work** box. The select starts at **All
+projects** and lists every registered project; choosing one shows only that project's issues in
+every tab. **Find work** keeps the issues whose ID or title contains the text you type, in any
+case. Whenever a project or search is active, a line under the header says so, for example
+`Filtered by Overdeck matching “board”`. When the filter hides items that are waiting for you, the
+line adds how many. **Clear filters** on that line removes both.
+
+The filters live in the URL, `/work/<view>?project=<key>&q=<text>&issue=<ID>`, so a filtered view
+can be bookmarked or shared. Switching tabs keeps the project, the search and the open issue; other
+settings, such as List's phase chips, belong to one tab. Entering Work from elsewhere brings back
+the last project and search, but never reopens an issue you closed. Back and Forward move between
+tabs with their filters. The old paths `/board`, `/pipeline`, `/loop`, `/metrics` and `/work` still
+work and redirect to their tab.
+
+For example, open **Work**, choose the project `overdeck` and type `board` in **Find work**. The URL
+becomes `/work/board?project=overdeck&q=board`. Press `G` then `P`: List opens at
+`/work/list?project=overdeck&q=board` with the same filter line.
+
+The tab list works from the keyboard: `←` and `→` move to the previous or next tab and open it,
+and `Home` and `End` go to the first and last tab. When you close an issue, Work puts the keyboard
+focus back on that issue's row or card.
+
+With [Experimental features](#experimental-features) off, the Analytics tab is hidden, and a link to
+`/work/analytics` shows "Analytics is an experimental view" with an **Open Settings** button instead
+of the dashboard. Board, List and Loop do not depend on the setting.
+
+Limits: Work filters one project at a time. An issue whose ID prefix matches no registered project
+appears only under **All projects**, and an unregistered `project=` in a link shows "Project <key>
+is not registered." with **Clear filters**. The phone app at `/m` is unchanged.
+
+### Acceptance results
+
+A project that runs [independent acceptance checks](/features/issue-pipeline#independent-acceptance-checks) shows their results in
+Work. Each acceptance criterion of the plan that names a protected scenario gets one row with one of
+five status words. The dashboard shows the word the server chose; it never decides a status itself.
+
+| Word | What it means |
+| --- | --- |
+| `passed` | The newest result at the current head, for the scenario version the plan pins, passed. |
+| `failed` | That result failed. Its observations show what was expected and what happened. |
+| `stale` | Results exist, but none is for the current head and pinned scenario. An old pass never counts as current. |
+| `absent` | No result has been recorded for this criterion. |
+| `unavailable` | The evaluation could not decide (for example `timeout`), or the head is unknown. |
+
+The current head is the issue's workspace commit, or else its local feature branch, or else
+`origin`'s feature branch. When none of them exists, as after a merged issue's workspace and branch
+are removed, every row with results reads `unavailable` and says "not compared with a head".
+
+For example, an issue with three scenario criteria could show:
+
+```text
+Acceptance · 1 passed · 1 failed · 1 stale
+passed  Restores the last tab after a refresh  restore-tab
+        Evaluated … · revision 9f8e7d6c · at the current head · 1 evaluation on record
+failed  Retries once  retry-once
+        runs · expected 1 run(s), 0 rejected · actual 2 run(s), 0 rejected · ✗ not met
+stale   Keeps the filter  keep-filter
+        Results are for 1a2b3c4d; the current head is 9f8e7d6c. A new verification run
+        or `pan acceptance run PAN-1` checks the current head.
+```
+
+The results show in three places, all as the same summary:
+
+- The issue drawer's **Overview** tab has an **Acceptance** section after **Verification**, collapsed,
+  with **Open acceptance**.
+- The drawer's **Changes → Acceptance** view shows the summary expanded. The link
+  `/work/board?project=<key>&issue=<ID>&tab=acceptance` opens it directly, and **Acceptance results**
+  in a conversation's `⋯` menu opens it for that conversation's issue.
+- Each open pull request row in [Loop](#loop) shows the collapsed summary. **Acceptance in Work** on a
+  project's Home pane opens Loop for that project.
+
+Each recorded result has a **View <file>** button per evidence file, which shows the redacted file
+under the button. **Replay** runs a stored evaluation again with its stored fixtures, at that
+result's own commit, and records a new result next to the old one. It is offered only on a row whose
+result is at the current head, or whose head is unknown, never on a `stale` row: replaying an old
+commit cannot make it current. While a replay runs, the row shows "Replay running…" and the button
+stays inactive; it then shows "Replay recorded <outcome>", "Replay refused: <reason>" or "Replay
+failed". Replay needs the operator's own session or a phone or machine link; an agent cannot replay
+from here.
+
+To fix a `stale` row, run a new verification or `pan acceptance run <ID>`, which evaluates the current
+head. `pan acceptance list <ID>` lists every recorded result, newest first.
+
+Nothing about acceptance shows for a project until its `projects.yaml` entry sets
+`verification.acceptance.enabled: true`. Without it, the drawer, Loop, Home and the conversation menu
+look as before, and only a direct Changes → Acceptance link says the checks are off, with the
+setting to add.
+
+Limits: the head comes from the workspace or the branch, never from the pull request on the forge. A
+polyrepo project records no results, so its criteria show `absent`. Replay states are kept in the
+dashboard for 15 minutes after a replay finishes and are lost when the dashboard restarts; the new
+result itself is kept.
+
+### Delivery metrics
+
+Work → Analytics shows, per project and workflow, how long requested work takes to reach a verified
+merge, how much human review it needed, how often it passed review first time, what every attempt
+cost, and how often shipped work regressed within seven days. It sits below the cost cards and uses
+the Work project select and search: with a project selected it shows that project, with **All
+projects** it asks each registered project separately, and the search keeps attempts whose issue ID
+matches.
+
+An **attempt** is one issue with delivery activity in the window: a cost event, a review dispatch or
+verdict, a merge commit on the base branch, or a recorded fact (a reopen, an operator intervention,
+an answered decision, a review minute). Choose the window (last 7, 30 or 90 days) and **Group by**
+(Project, Workflow, Environment or Cohort, the ISO week the issue was requested).
+
+| Measure | What it counts |
+| --- | --- |
+| Verified | Merged to the base branch, with an `APPROVED` review verdict recorded at or before the merge. A merge without one counts as merged without a recorded approval; a merge of an issue that started before Overdeck began recording verdicts, with no verdict on record, counts as approval unknown. |
+| Failed | Cancelled plus abandoned (no activity for 14 days). A closed issue whose merge commit was not found is counted apart, never as failed. |
+| Request → verified | From the tracker's request time to the verified merge: median and p90 (nearest rank). Verified attempts with no request time are counted on the coverage line. |
+| Review minutes | Minutes a person was active on the issue drawer's **Changes** tab: the page visible and focused, with a key, pointer, wheel or scroll event in the last minute. |
+| First pass | Of the attempts with a review verdict, the share whose first verdict was `APPROVED`. |
+| Intervention-free | Of the verified attempts, the share with no operator intervention (pause, tell, restart and the like) and no answered `pan ask` decision. |
+| Seven days after merge | Regressions, reopens and rollbacks in the seven days after a verified merge. |
+
+**Cost** is the stored cost of every attempt in the window, failed attempts included, in three
+figures that are never added together: **Cash (API key)** for API-key accounts, **Plan (estimate)**
+for subscription plan accounts at API list prices, and **Unknown account** for events whose account
+is not known. **Per verified outcome** divides each figure by the verified attempts; with no
+verified attempt it says "No verified outcomes yet" instead of dividing by zero.
+
+A verified merge is **observing** until seven days have passed; its seven-day counts are not final,
+so they are left out. **Unknown is never zero**: a measure that could not be taken shows "Unknown",
+and the coverage line names what is missing: verified attempts without a request time, closed issues
+whose merge was not found, attempts with unknown review effort, when fact capture started, any
+source that could not be read (merge history, tracker, release records) and, under **All projects**,
+projects that could not be read or need a single-repository layout. Review minutes show "Unknown"
+when no attempt has any recorded minutes. Review minutes, reopens and interventions come
+from facts Overdeck records from the moment this version first runs; earlier work shows them as
+unknown.
+
+For example, eight attempts over two projects in the last 30 days could read:
+
+```text
+Attempts 8 · Verified 4 · Failed 2 (1 cancelled · 1 abandoned)
+Request → verified 5.0 d median · p90 22.0 d
+Review minutes 37 (5 with unknown effort) · First pass 75% · Intervention-free 67%
+Seven days after merge: Regressions 1 · Reopens 1 · Rollbacks 1 · 1 observing
+Cash (API key) $17.00 · Plan (estimate) $12.00 · Unknown account $1.50
+Per verified outcome: cash $4.25, plan $3.00, unknown $0.38
+```
+
+Here 4 of the 8 attempts are verified, so each cost figure is divided by 4: 17 ÷ 4 = 4.25 cash,
+12 ÷ 4 = 3.00 plan and 1.50 ÷ 4 = 0.375 unknown (shown rounded). The cancelled and abandoned
+attempts are the 2 failed; the closed issue whose merge was not found is not a failure and is named
+on the coverage line instead. One
+verified attempt has no request time, so the median and p90 use the other three (2, 5 and 22 days),
+and the attempt merged three days ago is still observing.
+
+Each group row has **Show issues**, which lists the contributing issues; each opens the issue drawer
+over Analytics with the project kept. **Export aggregates** downloads `delivery-metrics-<days>d.json`
+with counts, rates and USD totals only: project keys become `project-1`, `project-2`, …, custom
+workflow IDs become `custom-1`, …, environments become `environment-1`, …, and it holds no issue
+IDs, titles, names or timestamps. **Delivery metrics** on a project's Home pane and in a
+conversation's `⋯` menu open this view for that project.
+
+Analytics is an experimental view. With Experimental features off, the view shows its unavailable
+panel with **Open Settings**, no review minute is recorded, and every other screen looks as before.
+Reopens, interventions and answered decisions are still recorded; recording them changes nothing
+you see.
+
+Limits:
+
+- The window is at most 90 days, because Overdeck keeps 90 days of cost events.
+- A polyrepo project shows "Delivery metrics need a single-repository project."
+- Review minutes count only time on the issue drawer's **Changes** tab in this dashboard, never the
+  phone app or a team member's dashboard.
+- Regressions and rollbacks need [deployed revision verification](/features/issue-pipeline#deployed-revisions) on the project
+  (`verification.release.enabled`); without it they show as unknown. A rollback is detected as a
+  redeploy of the failed deployment's previous revision.
+- Answers to an agent's own AskUserQuestion and plan approvals are not counted as interventions, so
+  the intervention-free rate can be too high.
+- Review verdicts are recorded when the reviewer's verdict reaches the running dashboard. A verdict
+  given while the dashboard was stopped is not recorded, so that merge counts as merged without a
+  recorded approval.
+- A merge is found by a first-parent commit on the base branch whose subject starts with the issue
+  ID. A closed issue whose merge subject lacks the ID is counted as "closed with no merge found".
+- Under **All projects**, a project that could not be read is left out and named on the coverage
+  line; **Export aggregates** stays off until every project has answered, and the file records how
+  many projects it covers.
+
+### Customer feedback
+
+The **Feedback** tab collects customer feedback you choose to keep, groups similar feedback into
+**proposals**, and turns a proposal into one issue in the project's tracker when you say so. It
+stores only a redacted excerpt of each piece of feedback, with where it came from and the customer's
+consent. Nothing starts work: a created issue waits in the tracker like any other.
+
+Turn it on per project in `projects.yaml` with `feedback.enabled: true` (see
+[Customer feedback](/configuration/projects#customer-feedback)). Until at least one project does,
+the tab is hidden, and a link to `/work/feedback` says "Customer feedback is off for every project."
+with the setting to add.
+
+For example, add two pieces of feedback by hand to a project whose issues live on GitHub as `DEMO`:
+"The export button does not work" and "Export to CSV button broken". Their words share `export` and
+`button` out of five distinct words, a similarity of 0.4, which is above the default 0.3, so both
+join one proposal titled "The export button does not work". Open it, press **Create issue**, keep or
+edit the title and press **Create issue in GitHub**. The card then reads "Created DEMO-7" with
+**Open DEMO-7 in Work**. The issue body lists both redacted excerpts with their provenance and ends
+with the line `Overdeck-Feedback-Proposal: <proposal id>`.
+
+**Adding feedback.** **Add feedback** in the view's header opens two ways in:
+
+- **By hand:** paste the text, optionally a reference URL and the date it arrived, and check "The
+  customer agreed that this feedback may be stored and used to improve the product". The same text
+  added twice counts as a duplicate.
+- **From a source:** pick a configured source and press **Preview**. A `file` source reads a JSON
+  Lines export a support tool wrote; a `tracker` source reads the open issues with one label in a
+  GitHub repository or a Linear team. The preview shows redacted entries and stores nothing. Check
+  the entries to keep and press **Import selected**. Entries already stored, removed, or without
+  consent cannot be checked.
+
+Each request answers with a line such as "Imported 1 · 1 duplicate(s) · 0 refused".
+
+**Consent.** A hand entry needs the consent box. A `file` source with `consent: per-item` imports
+only lines that carry `"consent": true`. A source with `consent: source-terms` (required for
+`tracker` sources) is covered by its own terms, and every entry records that basis.
+
+**Proposals.** Open proposals come first, by item count; **Converted** and **Dismissed** follow,
+collapsed. Each item shows its excerpt and a line such as `support-export · T-1 · received … ·
+consent: customer-agreed (recorded … by operator)`. Check items and press **Split selected** to move
+them to a new proposal; a later import never merges them back. A proposal waiting on an
+uncertain conversion takes no new feedback and cannot be split. **Dismiss** ends a proposal for good,
+with an optional reason. The **Find work** box searches titles and excerpts, and
+`/work/feedback?project=<key>&issue=<ID>` puts the proposal converted into `<ID>` first. **Customer
+feedback** in a conversation's `⋯` menu and **Feedback in Work** on a project's Home pane open it.
+
+**When creating an issue fails.** If the tracker refuses the issue (for example a missing token or a
+validation error), the card says "The tracker refused the issue: …" and **Create issue** works again.
+If Overdeck cannot tell whether the earlier attempt created an issue (a timeout, a server error, or
+the dashboard stopped mid-call), it looks for the `Overdeck-Feedback-Proposal:` line among the
+tracker's 50 most recent issues and links the issue it finds. When it finds none, the card says
+"Overdeck could not confirm whether the earlier attempt created an issue." Search the tracker for the
+title, then press **Create anyway** or **Dismiss**. Overdeck never creates a second issue on its own.
+
+**Removing a source.** **Remove source data** in the Add feedback panel deletes every stored excerpt
+from one source after you confirm. Provenance and consent records stay, open proposals left empty are
+dismissed with the reason `source-removed`, and created issues keep their links. Issues already in
+the tracker are not changed. Removing a source from `projects.yaml` only stops new previews and
+imports.
+
+Limits: a source read returns at most 200 entries, and a `file` source is at most 2 MiB. One import
+takes at most 100 entries, a hand entry at most 20,000 characters, and a project holds at most 2,000
+items in open proposals; convert, dismiss or remove a source to make room. Each excerpt keeps at most
+1,000 characters. Tracker calls time out after 30 seconds. GitLab projects cannot receive issues. A
+`tracker: linear` project that also sets `github_repo` receives feedback issues on GitHub, where
+Overdeck already resolves its issue IDs. Only the operator can open the view for now; teammates
+cannot reach it yet.
+
+Recovery: the data lives under `~/.overdeck/customer-feedback/<project>/`. If `state.json` there
+cannot be read, the view says so and Overdeck never overwrites the file. Move it aside to start the
+project empty; `audit.jsonl` beside it keeps the history of every change.
 
 ## Loop
 
-The **Loop** page at `/loop` shows Overdeck's basic loop for every connected project on one screen:
-issues go in, agents ask you things, and pull requests come out. Open it from the **Loop** item in
-the left column (it shows the Needs-you count), from **Open the loop** under the Home heading, from
-the command palette's **Open Loop**, or with `G` then `L`. A project select in the page header
-narrows all three columns to one project; it starts at **All projects** and is not saved. Below
-1180 px wide the columns become three tabs, **Issues**, **Queue** and **PRs**, each with its count.
+The **Loop** tab of Work (`/work/loop`) shows Overdeck's basic loop for every connected project on
+one screen: issues go in, agents ask you things, and pull requests come out. Open it from the Work
+tabs, from **Open the loop** under the Home heading, from the command palette's **Open Work: Loop**,
+or with `G` then `L`. Work's project select and **Find work** narrow all three columns and their
+counts. Below 1180 px wide the columns become three tabs, **Issues**, **Queue** and **PRs**, each
+with its count.
 
 **Issues** lists every open issue in four groups. An issue that something in the Queue is about is
 in **Needs you**, and its row shows what it is asking. An issue with an agent on it, or anywhere
@@ -185,7 +454,8 @@ fixes** (checks failed or changes requested), **In review**, **Being built**, **
 pipeline** (an open pull request the pipeline never picked up) and **Merged this week**. A row shows
 the PR number (`!` for a GitLab merge request), the checks and the review state. Clicking a row
 opens the issue view. **Merge** on a ready row always asks first and then uses the same merge door
-as the issue page; no key merges.
+as the issue page; no key merges. For a project with acceptance checks, each open row also shows its
+[acceptance summary](#acceptance-results), which expands in place without opening the row.
 
 The keys work when you are not typing and no dialog is open:
 
@@ -202,24 +472,54 @@ The keys work when you are not typing and no dialog is open:
 
 ## Board
 
-The Board (`/board`) shows five columns, in order: **Backlog**, **Plan**, **Work**, **Review**,
+The **Board** tab of Work (`/work/board`) shows five columns, in order: **Backlog**, **Plan**, **Work**, **Review**,
 **Done**. Plan holds backlog issues that are being planned or already have a plan; Done shows the 12
 most recent issues with a "show all" toggle. A **Needs you** strip sits above the columns, with item
 kinds Question, Plan ready, Problems found and Stuck.
 
+A card for a question, a plan approval or a single permission request answers in place: pick an
+option or type an answer and click Send, click **Approve** or Read the plan, or click **Allow once**
+or Deny — the same forms the Loop's Queue uses. Everything else (a plain "needs you" item with no
+structured payload) falls back to its plain card with an Open button, which still takes you to
+wherever that subject is answered today. While the strip is on screen and the issue drawer is
+closed, its cards are the only place to answer those subjects — the app-wide popup for the same
+question or plan stays closed, so answering twice from two places can't happen; opening the drawer
+releases the hold again, and closing it, or leaving the Board, re-applies it. The strip shows at
+most 6 cards; a "+N more in Loop" button opens Work's Loop view for the rest. Work's project select
+and search filter the strip the same way they filter the columns.
+
+A refused send keeps your typed answer and its error on the card, so a retry doesn't make you retype
+it; Send stays disabled while a send is in flight, so a double click or a repeated Enter never posts
+twice. Send it again, or click Open to answer from wherever that subject is answered today. A draft
+lives only in memory — reloading the page loses whatever you had typed but not yet sent. The Board's
+`j`, `k` and `Enter` keyboard shortcuts move focus and open the issue drawer; they never answer a
+question or merge a card.
+
+Worked example: PAN-1's agent asks "Which database?" with options Postgres and SQLite. Click Postgres,
+then Send — the agent gets the answer and the card disappears from the strip. Work › Loop no longer
+lists it either, since both read the same answered state.
+
+On a project shared with a team, a task can belong to a teammate. Answering one of its questions then
+returns "Owned by &lt;login&gt;. Reassign it to yourself in Project team → Shared queue first." and
+nothing reaches the agent. To answer it yourself, open the project's **Team** dialog, press **Take** on
+the task under **Shared queue**, then send the answer again. See [Shared
+queue](/configuration/shared-sessions#shared-queue).
+
+A ready-to-merge card also offers **Review changes**, next to Merge to main and Open pull request: it
+opens the issue drawer on the Changes tab, so you can look at the diff before merging.
+
 Each card shows the issue ID, a status badge, the title, labels, task progress, the agent and model,
 runtime and cost, and the same action menu used everywhere else (click, or right-click). Clicking a
 card opens the issue drawer; `j`/`k` move between cards and `Enter` opens one. The filter bar offers a
-`Cycle:` selector (Current, All, Backlog, Canceled), an `Include closed-out` toggle, a force-refresh
-button, and project chips when more than one project is active.
+`Cycle:` selector (Current, All, Backlog, Canceled), an `Include closed-out` toggle and a
+force-refresh button. Work's project select and **Find work** choose which cards show.
 
 You can drag a card to reorder it inside its column. The order is not saved, and dropping a card on
 another column does nothing. To move an issue forward, use its action menu instead.
 
-## Pipeline
+## List
 
-The Pipeline (`/pipeline`) has a `List` / `Board` / `Analytics` switch (Board opens the Board view,
-Analytics opens Metrics, which is experimental, so with [Experimental features](#experimental-features) off it lands on Home) and five metric tiles: Active issues, Work running, Review running, Ship,
+The **List** tab of Work (`/work/list`), formerly the Pipeline, has five metric tiles: Active issues, Work running, Review running, Ship,
 and Spend (24h). Spend is the total recorded model spend of the last 24 hours (a rolling window,
 every project and conversation), refreshed a few seconds after new spend is recorded, at least once
 a minute while the page is visible, and when you return to the tab. It shows a dash when the total
@@ -227,8 +527,8 @@ cannot be read. Rows are grouped into five lanes, in order: **Ship**, **Review**
 **Ready**. Raw backlog issues are not shown; a backlog issue appears under Ready once it carries the
 `ready` label or the tracker marks it unstarted.
 
-Filters include phase chips (All, Ship, Review, Work, Plan, Ready), project chips, `Blocked` (red
-checks, or a PR that cannot merge), and `No PR`. Filters live in the URL, so a filtered Pipeline view
+Filters include phase chips (All, Ship, Review, Work, Plan, Ready), `Blocked` (red checks, or a PR
+that cannot merge), and `No PR`; Work's project select and **Find work** apply too. Filters live in the URL, so a filtered Pipeline view
 can be bookmarked. A row shows priority, issue ID, title, status badge, an auto-merge badge (`auto`,
 `hold` or `default`), project, labels, agent and model, runtime and cost; click or `Enter` opens the
 drawer, right-click opens the action menu, and clicking the auto-merge badge switches it between auto
@@ -345,8 +645,13 @@ are stopped stacks to start.
 first: worktrees (with their `node_modules` and `.venv`), Docker images, volumes, build cache and
 container layers, the npm, npx, bun, pnpm, uv, pip and Playwright caches, and Overdeck's logs,
 deployments and scratch. Overdeck measures each entry in the background on its own schedule: the
-filesystem every minute, Docker every 5 minutes, each workspace every 15 minutes, caches and
+filesystem every minute, Docker every 5 minutes, each workspace every 30 minutes, caches and
 Overdeck data every 30 minutes and protected entries every hour, so a size can be up to that old.
+Overdeck measures these only while the Resources page (or another client of `/api/resources`) has
+been open in the last 5 minutes. After a longer break the sizes are from before the break until the
+first visit measures them again, which takes a few minutes. Right after a dashboard restart, before
+anyone opens the page, a CLI disk action finds nothing measured and refuses; run it again once the
+page shows the entry.
 Harness transcripts, `~/.overdeck/agents`, the restic cache and each project's `.pan/` are
 protected: they show a lock and never get a button, even when they are the largest. The buttons are
 **Prune anonymous volumes**, **Prune unused images**, **Prune build cache**, **Delete .venv** (only
@@ -371,11 +676,16 @@ page instead. `Escape` or a click outside closes the drawer.
 The drawer's header has the issue id, its state, the cost, the one next step (or nothing while an
 agent works), an **Actions** menu with every other action, and a link to the tracker issue. The title
 has its own row. Below it, a phase strip shows Plan, Work, Review, Test, Ship, Done, with a one-line
-status sentence and the **Pickup** chip beside it. Nine tabs follow: Overview, Conversation, Tasks,
-Plan, Changes, Activity, Decisions, Discussion, Skills. Decisions shows
-only for Deft issues, and Skills hides when the issue has no project. Conversation splits into
-Conversation / Terminal; Plan into Map / PRD; Changes into Files / Checks / Artifacts; Activity into
-Feed / Status history. An issue opens on the tab that fits its state: Conversation when an agent is
+status sentence and the **Pickup** chip beside it. Ten tabs follow: Overview, Conversation, Tasks,
+Plan, Changes, Activity, Decisions, Discussion, Team, Skills. Decisions shows
+only for Deft issues, and Skills hides when the issue has no project. **Team** shows only when the
+issue's project is shared with a team: it holds the task's team notes, Follow, Pin and Snooze, and
+who else has the task open (`/work/board?project=<key>&issue=<ID>&tab=team` opens it; see
+[Notes, mentions and presence](/configuration/shared-sessions#notes-mentions-and-presence)). Conversation splits into
+Conversation / Terminal; Plan into Map / PRD; Changes into Files / Checks / Artifacts / Acceptance;
+Activity into Feed / Status history. For a project with acceptance checks, Overview also has an
+**Acceptance** section and Changes → Acceptance lists every result (see
+[Acceptance results](#acceptance-results)). An issue opens on the tab that fits its state: Conversation when an agent is
 running or waiting for you, or the issue is in work or review; Plan when it is planned and not
 started; Overview otherwise. A link opens on the tab it names; the address carries a tab once you pick
 one.
@@ -445,7 +755,7 @@ The **Experimental features** switch lives in Settings, in the last section, **E
 other toggles (RTK Bash compression, Claude Code Channels, and the Streamdown renderer), which this
 page does not document.
 
-Turning it on reveals seven views in the More menu:
+Turning it on reveals six views in the More menu and the Analytics tab of [Work](#work):
 
 | View | Path | Shows |
 | --- | --- | --- |
@@ -453,15 +763,16 @@ Turning it on reveals seven views in the More menu:
 | AutoPreso | `/autopreso` | A voice-driven drawing canvas with a live transcript. |
 | Resources | `/resources` | Paid Fly machines, host vitals, what each issue holds, conversations, finished sessions, terminal panes, Docker stacks, core services and host processes. |
 | Sessions | `/sessions` | "Session History": a searchable index of past harness sessions. |
-| Metrics | `/metrics` | "Metrics Dashboard". |
+| Analytics (Work tab) | `/work/analytics` | "Metrics Dashboard". `/metrics` redirects here. |
 | Health | `/health` | Host health and agent health. |
 | God View | `/god-view` | A live activity river across agents; see [God View](/reference/god-view). |
 
 With the switch off, Activity keeps its Feed but loses the Activity Log, Detailed and TTS streams.
-With the switch off, a direct URL to one of the seven views above, a matching command palette entry,
-or its `G` shortcut lands on Home instead of the view.
+With the switch off, a direct URL to one of the six More views above, a matching command palette
+entry, or its `G` shortcut lands on Home instead of the view. A direct URL to Analytics stays on Work
+and shows an unavailable panel with **Open Settings**.
 
-Flywheel, Order books, Usage, Backlog, Board, Pipeline, Awaiting Merge, Activity (Feed), Deacon, Knowledge,
+Flywheel, Order books, Usage, Backlog, Work (Board, List and Loop), Awaiting Merge, Activity (Feed), Deacon, Knowledge,
 Skills, Context and Settings stay available regardless of the switch. In particular, **Activity and
 Skills are not experimental and stay available with the switch off**, even though the toggle's own
 description in Settings currently names them.

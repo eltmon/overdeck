@@ -1,10 +1,7 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { isGitHubAppConfigured, listPullRequestsForHead, type GitHubPullRequestForHead } from './github-app.js';
 import { appCoversRepo } from './github-app-installations.js';
 import { selectPullRequestForHead } from './github-pr-selection.js';
-
-const execFileAsync = promisify(execFile);
+import { runGh } from './github-quota/run-gh.js';
 
 export function githubPrLookupSource(): string {
   return isGitHubAppConfigured() ? 'GitHub App PR lookup' : 'gh pr list';
@@ -43,8 +40,8 @@ async function listPullRequestsWithGh(
   repo: string,
   branchName: string,
 ): Promise<GitHubPullRequestForHead[]> {
-  const { stdout } = await execFileAsync(
-    'gh',
+  // PAN-6442: through runGh, so the read is metered and honors the quota pause gate.
+  const { stdout } = await runGh(
     [
       'pr', 'list',
       '--repo', `${owner}/${repo}`,
@@ -53,7 +50,7 @@ async function listPullRequestsWithGh(
       '--json', 'number,state,mergedAt,updatedAt',
       '--limit', '20',
     ],
-    { encoding: 'utf-8', timeout: 15000 },
+    { timeout: 15_000 },
   );
   const trimmed = stdout.trim();
   if (!trimmed) return [];

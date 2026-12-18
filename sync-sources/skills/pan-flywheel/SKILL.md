@@ -227,8 +227,12 @@ Poll the issue's derived state, not a stored one:
 | Is a PR open? | `gh pr view` for the feature branch |
 | Is it in review? | PR review requested, or a reviewer pane live |
 | Changes requested? | Latest PR review state is `CHANGES_REQUESTED` |
-| Ready to merge? | PR approved, checks green, `mergeable` true |
+| Ready to merge? | PR approved, checks green, `mergeable` true, and `pan rollout holds` lists no hold for the project |
 | Merged? | PR merged |
+
+A project with a release hold (a failed deployed release, PAN-6518): the loop
+merges none of its PRs; the operator clears the hold with
+`pan rollout clear-hold <projectKey> --reason "…"`.
 
 An issue sitting in "changes requested" for a while is normal — the work
 agent handles its own review feedback loop. Only intervene (`pan tell`) if

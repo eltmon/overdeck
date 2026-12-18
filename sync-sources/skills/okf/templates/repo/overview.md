@@ -1,14 +1,11 @@
 ---
 type: Guide
 title: Overview
-description: Initial overview of the paired project.
+description: Placeholder overview of the paired project; replace it.
 tags: [overview]
+status: draft
 ---
 
 # Overview
 
-Document the system's purpose, major surfaces, and most important invariants here.
-
-# Citations
-
-[1] Paired code repository README.
+Replace this page with the system's purpose, its major surfaces and its most important invariants. Cite the code or documents it comes from in `sources`.

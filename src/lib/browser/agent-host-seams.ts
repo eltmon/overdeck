@@ -94,10 +94,10 @@ export const syncAgentClaim =
 
 /** `ServerBrowser.withLiveTab`: runs `work` on the tab's live page, loading an Unloaded tab first. */
 export const makeWithLiveTab =
-  <E>(attempt: <A>(run: () => Promise<A>) => Effect.Effect<A, E>, loadTab: (tabId: string, force: boolean) => Promise<ServerTab>) =>
+  <E>(attempt: <A>(run: () => Promise<A>) => Effect.Effect<A, E>, loadTab: (tabId: string) => Promise<ServerTab>) =>
   <A>(tabId: string, work: (tab: ServerTab) => Promise<A>) =>
     attempt(async () => {
-      const tab = await loadTab(tabId, false);
+      const tab = await loadTab(tabId);
       try {
         return { done: true as const, value: await work(tab) };
       } catch (error) {
@@ -125,12 +125,12 @@ export interface TabAdjustment {
 export const makeAdjustTab =
   <E>(
     attempt: <A>(run: () => Promise<A>) => Effect.Effect<A, E>,
-    loadTab: (tabId: string, force: boolean) => Promise<ServerTab>,
+    loadTab: (tabId: string) => Promise<ServerTab>,
     internals: BrowserHostInternals,
   ) =>
   (tabId: string, adjustment: TabAdjustment) =>
     attempt(async () => {
-      const tab = await loadTab(tabId, false);
+      const tab = await loadTab(tabId);
       const message = { type: 'adjust', ...adjustment } as ChromeInput;
       await Effect.runPromise(dispatchChromeInput(tab, AGENT_ADJUSTER, message, internals));
     });

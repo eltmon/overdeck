@@ -26,9 +26,13 @@ function turnCost(usage: AcpTurnUsage): number {
   }, pricing);
 }
 
-export async function collectGrokCostEvents(home = getOverdeckHome()): Promise<AcpTurnUsageCollection<'grok', 'custom'>> {
+export async function collectGrokCostEvents(
+  home = getOverdeckHome(),
+  opts: { agentIds?: readonly string[] } = {},
+): Promise<AcpTurnUsageCollection<'grok', 'custom'>> {
   return collectAcpTurnUsageCostEvents({
     home,
+    agentIds: opts.agentIds,
     matches: (usage) => usage.model.startsWith('grok/'),
     sessionType: 'grok',
     requestIdPrefix: 'grok',

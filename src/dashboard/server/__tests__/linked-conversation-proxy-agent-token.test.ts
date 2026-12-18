@@ -23,7 +23,7 @@ async function forwardedInit(credential: DashboardCredential): Promise<LinkForwa
       body: Buffer.from('{"message":"hi"}'),
       credential,
     },
-    { getLink: async () => DESK, forward },
+    { getLink: async () => DESK, forward, dropLinkedRow: vi.fn() },
   );
   expect(response.status).toBe(200);
   return forward.mock.calls[0]![1];

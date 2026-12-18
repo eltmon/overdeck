@@ -9,6 +9,8 @@
  *   machine's own project for that repository (home's project key is never
  *   used) → `launchOwnedLane`, stamping the caller's environment id. 201
  *   `OwnerLaneResult`; a `LaneLaunchError` answers its status with `{ error, code? }`.
+ *   A lane that would run Antigravity on this machine's Google sign-in answers 409
+ *   `antigravity-sign-in-local-only` (PAN-6434 R3).
  * - `GET /api/machines/work/lanes/:name/status?after=<seq>` → the lane's
  *   activity, git facts, cost, spawn error, at most 20 reports after `seq`
  *   (oldest first) and, while it is stopped or idle, its last assistant message.
@@ -36,7 +38,8 @@ import { getConversationByName, type LegacyConversation } from '../../../lib/ove
 import { jsonResponse } from '../http-helpers.js';
 import { conversationArchiveDependencies, conversationReadDependencies } from './conversations.js';
 import { type DashboardCredential, resolveRequestCredential } from './dashboard-auth.js';
-import { defaultWorkDoorDeps, machineOnly, readWorkDoorBody, workDoorPreflight, type WorkDoorDeps } from './machines-work.js';
+import { linkedAntigravitySignInRefusal, type LinkedLaunch } from '../../../lib/antigravity-link-guard.js';
+import { antigravitySignInRefused, defaultWorkDoorDeps, machineOnly, readWorkDoorBody, workDoorPreflight, type WorkDoorDeps } from './machines-work.js';
 import { validateOrigin } from './origin-validation.js';
 
 /** Reports per status answer; the follower asks again with the last `seq` it mirrored (NFR-5). */
@@ -62,6 +65,9 @@ export interface LaneDoorDeps extends WorkDoorDeps {
   listReports: (id: string) => Promise<WorkerReport[]>;
   lastAssistantMessage: (name: string) => Promise<string | null>;
   reap: (name: string, options: LaneReapOptions) => Promise<LaneReapResult>;
+  antigravitySignInRefusal: (launch: LinkedLaunch) => Promise<string | null>;
+  /** PAN-6481: drops the lane view memo after a launch or reap; a test seam. */
+  invalidateViews?: () => void;
 }
 
 /** The newest assistant text of a conversation, from the reader behind `GET /api/conversations/:name/messages`. */
@@ -88,6 +94,7 @@ export const defaultLaneDoorDeps: LaneDoorDeps = {
   listReports: listWorkerReports,
   lastAssistantMessage: lastAssistantMessageOf,
   reap: (name, options) => reapLane(name, options, { archive: conversationArchiveDependencies }),
+  antigravitySignInRefusal: linkedAntigravitySignInRefusal,
 };
 
 const badRequest = (error: string): HttpServerResponse.HttpServerResponse => jsonResponse({ error }, { status: 400 });
@@ -167,8 +174,12 @@ export async function handleWorkLaneLaunch(
   const preflight = await workDoorPreflight(credential, { gitOrigin: parsed.gitOrigin }, deps);
   if (!preflight.ok) return preflight.response;
   if (!preflight.projectKey) return badRequest('gitOrigin names no project');
+  // A lane spec always names its model, so its lane role (builder, critic, ...) is not needed.
+  const refusal = await deps.antigravitySignInRefusal({ door: 'lane', harness: parsed.spec.harness, model: parsed.spec.model });
+  if (refusal) return antigravitySignInRefused(refusal);
   try {
     const result = await deps.launch(parsed.spec, { projectKey: preflight.projectKey, startedBy: credential.environmentId });
+    (deps.invalidateViews ?? invalidateLaneViews)();
     return jsonResponse(result, { status: 201 });
   } catch (error: unknown) {
     return laneErrorResponse(error, 'launch');
@@ -235,7 +246,7 @@ export async function handleWorkLaneReap(
   if (!ownLaneRow(credential, name, deps)) return unknownLane();
   try {
     const result = await deps.reap(name, { park: options['park'] === true, keep: options['keep'] === true });
-    invalidateLaneViews();
+    (deps.invalidateViews ?? invalidateLaneViews)();
     return jsonResponse(result);
   } catch (error: unknown) {
     return laneErrorResponse(error, 'reap');

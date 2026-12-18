@@ -27,6 +27,16 @@ A wiki folder has an `index.md` (the home page) and a `log.md`. An OKF bundle an
 - a `.okf.yml` file, or a folder that holds one: the viewer opens the bundle its `bundle:` line names;
 - a folder with exactly one wiki up to three levels below it.
 
+## Links to a section
+
+A heading can carry a stable ID: `## Two layers {#two-layers}`. Opening
+`http://127.0.0.1:4650/?c=capture/kafka-capture-log#two-layers` jumps to the
+bundle and scrolls to that section (`/p/<path>.md#<id>` works too). An ID that
+no longer matches shows a notice naming it instead of silently doing nothing.
+In an OKF bundle, every heading with an ID has a **Copy link to section**
+button that copies the address `capture/kafka-capture-log#two-layers` — the
+format the okf skill uses to cite a section ([eltmon/okf#14](https://github.com/eltmon/okf/issues/14)).
+
 ## Local and read-only
 
 The server listens on `127.0.0.1` only and answers only `GET` and `HEAD`. It serves the files of the wiki and nothing else: no path outside the wiki folder, no dot folder such as `.git`. It writes no file. The page loads nothing from the internet: remote images show their alt text instead.

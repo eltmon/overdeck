@@ -41,6 +41,7 @@ function classifySpawnSkip(status: number, body: Record<string, unknown>): strin
   if (body['paused'] === true) return 'paused';
   if (body['troubled'] === true) return 'troubled';
   if (body['code'] === 'AGENT_START_IN_FLIGHT') return 'already-running';
+  if (body['code'] === 'budget-paused') return 'budget-paused'; // PAN-6517: an operator must resume it
   // PAN-6320: deacon-lite stands down on this instead of retrying a live agent's 409 for 2 hours.
   if (classifyStartGateRefusal(status, body) === 'already-running') return 'already-running';
   if (body['guardrails'] || body['requiresAcknowledgement'] === true || status === 409) return 'guardrails';

@@ -48,14 +48,15 @@ export interface CostAlert {
 export function checkCostLimits(
   agentId: string,
   issueId: string | undefined,
-  config: CostLimitsConfig | undefined = loadCloisterConfigSync().cost_limits
+  config: CostLimitsConfig | undefined = loadCloisterConfigSync().cost_limits,
+  /** PAN-6441: a caller checking many agents checks the host-wide daily total once, itself. */
+  options: { skipDailyTotal?: boolean } = {},
 ): CostAlert[] {
   const alerts: CostAlert[] = [];
   if (!config) return alerts;
   const alertThreshold = config.alert_threshold ?? 0.8;
   const perAgentUsd = config.per_agent_usd ?? 0;
   const perIssueUsd = config.per_issue_usd ?? 0;
-  const dailyTotalUsd = config.daily_total_usd ?? 0;
   const now = new Date().toISOString();
 
   // Read agent cost from DB (scoped to today, matching the cap's window)
@@ -116,6 +117,24 @@ export function checkCostLimits(
     }
   }
 
+  if (!options.skipDailyTotal) alerts.push(...checkDailyTotalCostLimit(config));
+
+  return alerts;
+}
+
+/**
+ * The host-wide daily-total limit alone (PAN-6441 FR-6): one query of today's
+ * total, where checking it inside `checkCostLimits` ran it once per agent.
+ */
+export function checkDailyTotalCostLimit(
+  config: CostLimitsConfig | undefined = loadCloisterConfigSync().cost_limits,
+): CostAlert[] {
+  const alerts: CostAlert[] = [];
+  if (!config) return alerts;
+  const alertThreshold = config.alert_threshold ?? 0.8;
+  const dailyTotalUsd = config.daily_total_usd ?? 0;
+  const now = new Date().toISOString();
+
   // Read today's total from DB (sum of today's events)
   if (dailyTotalUsd > 0) {
     const dailyTotal = getDailyTrends({ days: 1 }).reduce((sum, t) => sum + t.totalCost, 0);
@@ -144,3 +163,4 @@ export function checkCostLimits(
 
   return alerts;
 }
+

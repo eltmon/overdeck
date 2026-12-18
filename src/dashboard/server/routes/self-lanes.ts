@@ -33,7 +33,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { isLaneVerdict, isWorkerReportStatus, MAX_WORKER_REPORT_BYTES } from '../../../lib/agents/worker/report.js';
 import { waitForLaneSet } from '../../../lib/lanes/wait.js';
-import { listLaneViews, type LaneView, type LaneViewFilter } from '../../../lib/lanes/views.js';
+import { invalidateLaneViews, listLaneViews, type LaneView, type LaneViewFilter } from '../../../lib/lanes/views.js';
 import { WAIT_CHUNK_MS } from '../../../lib/mcp/tool.js';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { channelOfRequest } from '../channel-peer.js';
@@ -157,6 +157,27 @@ export interface SelfLaneReportDeps {
   caller?: SelfCallerDeps;
   jobs?: SelfJobs;
   laneOf?: (name: string) => { laneKey: string | null } | null;
+  invalidateViews?: () => void;
+}
+
+/**
+ * PAN-6481: drop the lane view memo once a lane-report job succeeds, whichever
+ * request observes it. It waits without the request's abort signal, so it fires
+ * even when the request's own wait answered `running` or the client went away;
+ * it ends because every self job has a timeout after which it is `done`.
+ */
+function invalidateWhenReported(jobs: SelfJobs, jobId: string, caller: Parameters<SelfJobs['wait']>[1], invalidate: () => void): void {
+  void (async () => {
+    for (;;) {
+      const state = await jobs.wait(jobId, caller, WAIT_CHUNK_MS);
+      if (!state) return;
+      // SelfJobs marks failed runs done too, so only exit code 0 counts.
+      if (state.status === 'done') {
+        if (state.exitCode === 0) invalidate();
+        return;
+      }
+    }
+  })().catch(() => undefined);
 }
 
 /** `POST /api/self/lanes/report`. */
@@ -194,6 +215,7 @@ export async function handleSelfLaneReport(
   const jobs = deps.jobs ?? selfJobs;
   const started = jobs.start(caller, 'lane-report', args, { stdin: report });
   if (!started.ok) return { status: 429, body: { code: started.code, error: started.error } };
+  invalidateWhenReported(jobs, started.jobId, caller, deps.invalidateViews ?? invalidateLaneViews);
   const state = await jobs.wait(started.jobId, caller, WAIT_CHUNK_MS, signal);
   // The job was started for this caller a moment ago, so the store holds it.
   return { status: 200, body: selfJobAnswer(state!) };

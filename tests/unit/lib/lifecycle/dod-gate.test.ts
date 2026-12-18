@@ -15,7 +15,9 @@ vi.mock('../../../../src/lib/cloister/issue-closed.js', () => ({
 }));
 
 import type { VerificationArtifact } from '../../../../src/lib/cloister/verification-artifact.js';
-import type { IssuePullRequestData } from '../../../../src/lib/overdeck/pull-requests.js';
+import type { CommitCheckRuns, IssuePullRequestData } from '../../../../src/lib/overdeck/pull-requests.js';
+import type { ProjectConfig } from '../../../../src/lib/projects.js';
+import { resolveMainVerifyChecks } from '../../../../src/lib/lifecycle/dod-main-verify-checks.js';
 import { PullRequestReadError } from '../../../../src/lib/lifecycle/dod-pr-read.js';
 import {
   checkMergedRow,
@@ -29,6 +31,7 @@ import {
   readContainingDefaultBranchCommits,
   type DodStatusRowDeps,
 } from '../../../../src/lib/lifecycle/dod-gate.js';
+import { confirmMainPushProvenance, defaultMainProvenanceDeps } from '../../../../src/lib/lifecycle/dod-main-provenance.js';
 import { BRANCH_ABSENT_MERGE_ERROR, DOD_ROWS, type DodRowId, type DodRowResult } from '../../../../src/lib/lifecycle/dod.js';
 import { stepFailed, stepOk, stepSkipped } from '../../../../src/lib/lifecycle/types.js';
 
@@ -1040,7 +1043,7 @@ describe('Definition-of-Done main-verification row', () => {
     expect(row.observed).toContain('verified on main by later green CI run greenhead containing the merge');
   });
 
-  it('finds first-parent default-branch candidates when a batch merge arrives through a promote commit second parent', async () => {
+  it('finds descendant default-branch candidates when a batch merge arrives through a promote commit second parent', async () => {
     const repo = mkdtempSync(join(tmpdir(), 'pan-3628-dod-gate-'));
     const git = (args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf-8' }).trim();
     const commit = (message: string) => {
@@ -1102,6 +1105,134 @@ describe('Definition-of-Done main-verification row', () => {
       expect(row.observed).toContain(`verified on main by later green CI run ${promoteCommit} containing the merge`);
     } finally {
       rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * PAN-6591: a merge-commit tip (as from `git pull --no-rebase`) whose
+   * first parent is a bookkeeping commit and whose second parent is a green
+   * CI commit. Shared by the WI-1 candidate-list test and the WI-4
+   * end-to-end provenance tests.
+   */
+  function buildMergeTipFixture() {
+    const repo = mkdtempSync(join(tmpdir(), 'pan-6591-dod-gate-'));
+    const git = (args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf-8' }).trim();
+    let tick = 0;
+    const datedEnv = () => {
+      tick += 1;
+      const date = `2026-12-14T00:00:${String(tick).padStart(2, '0')}Z`;
+      return { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date };
+    };
+    const commit = (message: string) => {
+      git(['add', '-A']);
+      execFileSync('git', ['commit', '--quiet', '-m', message], { cwd: repo, env: datedEnv() });
+      return git(['rev-parse', 'HEAD']);
+    };
+
+    git(['init', '--quiet', '-b', 'main']);
+    git(['config', 'user.email', 'test@example.com']);
+    git(['config', 'user.name', 'Test']);
+    writeFileSync(join(repo, 'history.txt'), 'base\n', 'utf-8');
+    const base = commit('base');
+
+    writeFileSync(join(repo, 'history.txt'), 'merge\n', 'utf-8');
+    const mergeCommit = commit('merge commit (PAN-6591)');
+
+    writeFileSync(join(repo, 'history.txt'), 'cancelled\n', 'utf-8');
+    const cancelledCommit = commit('cancelled CI commit');
+
+    writeFileSync(join(repo, 'history.txt'), 'green\n', 'utf-8');
+    const greenCommit = commit('green CI commit');
+
+    git(['checkout', '--quiet', '-b', 'local', base]);
+    mkdirSync(join(repo, '.pan'), { recursive: true });
+    writeFileSync(join(repo, '.pan', 'order.md'), 'queue\n', 'utf-8');
+    const bookkeepingCommit = commit('chore(workspace): bookkeeping');
+
+    execFileSync('git', ['merge', '--quiet', '--no-ff', 'main', '-m', 'Merge branch main'], {
+      cwd: repo,
+      env: datedEnv(),
+    });
+    const mergeTip = git(['rev-parse', 'HEAD']);
+    git(['update-ref', 'refs/remotes/origin/main', mergeTip]);
+
+    return {
+      repo,
+      fixtureCtx: { ...ctx, projectPath: repo },
+      mergeCommit,
+      cancelledCommit,
+      greenCommit,
+      bookkeepingCommit,
+      mergeTip,
+    };
+  }
+
+  it('lists a merge-commit tip and its green second parent, never a first-parent commit that predates the merge (PAN-6591)', async () => {
+    const fixture = buildMergeTipFixture();
+    try {
+      expect(await readContainingDefaultBranchCommits(fixture.fixtureCtx, fixture.mergeCommit))
+        .toEqual([fixture.mergeTip, fixture.greenCommit, fixture.cancelledCommit]);
+      expect(await readContainingDefaultBranchCommits(fixture.fixtureCtx, fixture.mergeCommit))
+        .not.toContain(fixture.bookkeepingCommit);
+    } finally {
+      rmSync(fixture.repo, { recursive: true, force: true });
+    }
+  });
+
+  it('passes through a green second-parent commit with main-push provenance when the origin/main tip is a merge commit (PAN-6591)', async () => {
+    const fixture = buildMergeTipFixture();
+    try {
+      const probed: string[] = [];
+      const checkRuns = new Map([
+        [fixture.mergeCommit, runs(required, [])],
+        [fixture.cancelledCommit, runs(required, [])],
+        [fixture.greenCommit, runs(required)],
+        [fixture.mergeTip, runs([])],
+        [fixture.bookkeepingCommit, runs([])],
+      ]);
+      const row = await checkMainVerifyRow(fixture.fixtureCtx, fixture.mergeCommit, {
+        readCheckRuns: async (_ctx, sha) => {
+          probed.push(sha);
+          return checkRuns.get(sha) ?? runs([]);
+        },
+        readRequiredChecks: async () => required,
+        confirmMainProvenance: (c, m, sha) => confirmMainPushProvenance(c, m, sha, {
+          ...defaultMainProvenanceDeps,
+          countMainPushRuns: async (_c, s) => (s === fixture.greenCommit ? 1 : 0),
+        }),
+      });
+
+      expect(row).toMatchObject({ status: 'pass' });
+      expect(row.observed).toContain(`verified on main by later green CI run ${fixture.greenCommit} containing the merge`);
+      expect(probed).toEqual([fixture.mergeCommit, fixture.mergeTip, fixture.greenCommit]);
+    } finally {
+      rmSync(fixture.repo, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a green second-parent commit without main-push provenance (PAN-6591)', async () => {
+    const fixture = buildMergeTipFixture();
+    try {
+      const checkRuns = new Map([
+        [fixture.mergeCommit, runs(required, [])],
+        [fixture.cancelledCommit, runs(required, [])],
+        [fixture.greenCommit, runs(required)],
+        [fixture.mergeTip, runs([])],
+        [fixture.bookkeepingCommit, runs([])],
+      ]);
+      const row = await checkMainVerifyRow(fixture.fixtureCtx, fixture.mergeCommit, {
+        readCheckRuns: async (_ctx, sha) => checkRuns.get(sha) ?? runs([]),
+        readRequiredChecks: async () => required,
+        confirmMainProvenance: (c, m, sha) => confirmMainPushProvenance(c, m, sha, {
+          ...defaultMainProvenanceDeps,
+          countMainPushRuns: async () => 0,
+        }),
+      });
+
+      expect(row).toMatchObject({ status: 'miss' });
+      expect(row.observed).toContain('green candidate(s) skipped: not CI-tested as a push to main');
+    } finally {
+      rmSync(fixture.repo, { recursive: true, force: true });
     }
   });
 
@@ -1167,6 +1298,104 @@ describe('Definition-of-Done main-verification row', () => {
     });
     expect(row).toMatchObject({ status: 'pass' });
     expect(row.observed).toContain('verified on main by later green CI run bkTip containing the merge');
+  });
+
+  // PAN-5663: a project with no main_verify_required_checks and no branch
+  // protection resolves to all-checks mode, so row 6 no longer demands
+  // Overdeck's own job names from every other project.
+  const unsetProjectReadRequiredChecks = async () =>
+    resolveMainVerifyChecks({ name: 'botstogether', path: '/tmp/bt' } as ProjectConfig, 'eltmon/botstogether');
+
+  it('T1: all-checks mode passes when the only check run on the merge commit succeeded', async () => {
+    const row = await checkMainVerifyRow(ctx, 'abc123', {
+      readCheckRuns: async () => runs(['test']),
+      readRequiredChecks: unsetProjectReadRequiredChecks,
+      readContainingDefaultBranchCommits: async () => { throw new Error('must not run'); },
+    });
+
+    expect(row).toMatchObject({ status: 'pass' });
+    expect(row.observed).toContain('all 1 check run(s) on abc123 passed');
+  });
+
+  it('T2: all-checks mode misses a failed check run on the merge commit with no later commits', async () => {
+    const row = await checkMainVerifyRow(ctx, 'abc123', {
+      readCheckRuns: async () => runs(['test'], []),
+      readRequiredChecks: unsetProjectReadRequiredChecks,
+      readContainingDefaultBranchCommits: async () => [],
+    });
+
+    expect(row).toMatchObject({ status: 'miss' });
+    expect(row.observed).toContain('check runs not successful on abc123: test');
+    expect(row.observed).toContain('main_verify_required_checks');
+  });
+
+  it('T3: all-checks mode misses zero check runs on the merge commit with no later commits', async () => {
+    const readContainingDefaultBranchCommits = vi.fn(async () => []);
+    const row = await checkMainVerifyRow(ctx, 'abc123', {
+      readCheckRuns: async () => runs([]),
+      readRequiredChecks: unsetProjectReadRequiredChecks,
+      readContainingDefaultBranchCommits,
+    });
+
+    expect(row).toMatchObject({ status: 'miss' });
+    expect(row.observed).toContain('no check runs reported on abc123');
+    expect(row.observed).toContain('no later default-branch commit contains the merge');
+    expect(readContainingDefaultBranchCommits).toHaveBeenCalledTimes(1);
+  });
+
+  it('T4: all-checks mode passes via a later candidate once a bookkeeping candidate is skipped', async () => {
+    const checkRuns = new Map([
+      ['mergecommit', runs(['test'], [])],
+      ['bk', runs(['reject-planning-paths'])],
+      ['green', runs(['test'])],
+    ]);
+    const row = await checkMainVerifyRow(ctx, 'mergecommit', {
+      readCheckRuns: async (_ctx, commit) => checkRuns.get(commit) ?? runs([]),
+      readRequiredChecks: unsetProjectReadRequiredChecks,
+      readContainingDefaultBranchCommits: async () => ['bk', 'green'],
+    });
+
+    expect(row).toMatchObject({ status: 'pass' });
+    expect(row.observed).toContain('verified on main by later green CI run green containing the merge');
+  });
+
+  it('T5: all-checks mode misses a still-pending check run on the merge commit', async () => {
+    const pending: CommitCheckRuns = { total: 1, names: ['test'], successful: [], failed: [], pending: ['test'] };
+    const row = await checkMainVerifyRow(ctx, 'abc123', {
+      readCheckRuns: async () => pending,
+      readRequiredChecks: unsetProjectReadRequiredChecks,
+      readContainingDefaultBranchCommits: async () => [],
+    });
+
+    expect(row).toMatchObject({ status: 'miss' });
+    expect(row.observed).toContain('check runs still running on abc123: test');
+  });
+
+  it('T6: a named-mode miss now also names the main_verify_required_checks setting', async () => {
+    const row = await checkMainVerifyRow(ctx, 'abc123', {
+      readCheckRuns: async () => runs(required, required.filter(check => check !== 'test')),
+      readRequiredChecks: async () => required,
+      readContainingDefaultBranchCommits: async () => [],
+    });
+
+    expect(row).toMatchObject({ status: 'miss' });
+    expect(row.observed).toContain('main_verify_required_checks');
+  });
+
+  it('T7: all-checks mode passes through a later commit when the merge carried zero check runs', async () => {
+    const checkRuns = new Map([
+      ['mergecommit', runs([])],
+      ['empty', runs([])],
+      ['tip', runs(['test'])],
+    ]);
+    const row = await checkMainVerifyRow(ctx, 'mergecommit', {
+      readCheckRuns: async (_ctx, commit) => checkRuns.get(commit) ?? runs([]),
+      readRequiredChecks: unsetProjectReadRequiredChecks,
+      readContainingDefaultBranchCommits: async () => ['empty', 'tip'],
+    });
+
+    expect(row).toMatchObject({ status: 'pass' });
+    expect(row.observed).toContain('later green CI run tip');
   });
 });
 

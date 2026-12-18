@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * New-build banner end to end (PAN-5236 WI-7).
  *
@@ -12,6 +13,7 @@
 import { mkdirSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 
 const SHOT_DIR = 'test-results/pan-5236';
 const BANNER = '[data-component="new-build-banner"]';
@@ -36,14 +38,15 @@ test.afterEach(async () => {
  * Rewrites `/api/health`'s `buildCommit` to a commit the bundle never has.
  * A request can land between stopping and restarting the fixture server
  * (journey 6): let that one fail exactly as a real outage would rather than
- * crashing the route handler.
+ * crashing the route handler. A teardown (fetchForRoute returning null)
+ * returns without fulfilling; any other failure still aborts the route.
  */
 async function installDriftRoute(page: Page): Promise<void> {
   await page.route('**/api/health', async (route) => {
     try {
-      const response = await route.fetch();
-      const json = await response.json();
-      await route.fulfill({ response, json: { ...json, buildCommit: DRIFT_COMMIT } });
+      const fetched = await fetchForRoute(route, (response) => response.json());
+      if (!fetched) return;
+      await route.fulfill({ response: fetched.response, json: { ...fetched.body, buildCommit: DRIFT_COMMIT } });
     } catch {
       await route.abort();
     }
@@ -77,7 +80,7 @@ test('drift: the main dashboard shows the banner', async ({ browser }) => {
     await expect(page.locator(BANNER)).toContainText(BANNER_TEXT);
     await page.screenshot({ path: `${SHOT_DIR}/drift-main.png` });
   } finally {
-    await context.close();
+    await closeContextQuietly(context);
   }
 });
 
@@ -91,7 +94,7 @@ test('drift: the web /m shell shows the banner', async ({ browser }) => {
     await expect(page.locator(BANNER)).toContainText(BANNER_TEXT);
     await page.screenshot({ path: `${SHOT_DIR}/drift-mobile.png` });
   } finally {
-    await context.close();
+    await closeContextQuietly(context);
   }
 });
 
@@ -105,7 +108,7 @@ test('drift: the conversation popout shows the banner', async ({ browser }) => {
     await expect(page.locator(BANNER)).toContainText(BANNER_TEXT);
     await page.screenshot({ path: `${SHOT_DIR}/drift-popout.png` });
   } finally {
-    await context.close();
+    await closeContextQuietly(context);
   }
 });
 
@@ -136,7 +139,7 @@ test('reload keeps a seeded draft and hides the banner once the same server comm
     await page.waitForTimeout(5_000);
     await expect(page.locator(BANNER)).toHaveCount(0);
   } finally {
-    await context.close();
+    await closeContextQuietly(context);
   }
 });
 
@@ -160,6 +163,6 @@ test('open across a deploy: the banner appears on a server restart, without a pa
     await expect(page.locator(BANNER)).toContainText(BANNER_TEXT);
     await page.screenshot({ path: `${SHOT_DIR}/reconnect-drift.png` });
   } finally {
-    await context.close();
+    await closeContextQuietly(context);
   }
 });

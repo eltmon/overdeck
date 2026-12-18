@@ -8,7 +8,11 @@ import {
   getAgentState,
   type AgentState,
 } from '../../../lib/agents.js';
-import type { AwaitingInputDetection } from '../../../lib/agent-input-detection.js';
+import {
+  detectAwaitingInputForAgent,
+  detectAwaitingInputFromPane,
+  type AwaitingInputDetection,
+} from '../../../lib/agent-input-detection.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import type { BackendPane, DerivedIssueState } from '@overdeck/contracts';
 import { normalizeAgentStatus } from '../services/agent-status.js';
@@ -26,6 +30,28 @@ export function awaitingInputFromProjection(
     reason: (agent.pendingQuestionReason as AwaitingInputDetection['reason'] | undefined) ?? 'other',
     prompt: agent.pendingQuestionPrompt || 'Agent is waiting for human input',
   };
+}
+
+/**
+ * PAN-5685: a tree row's awaiting-input. The read-model projection wins; else
+ * a screen the route already captured; else pane detection when tmux lists the
+ * session or the row's backend pane is live (Herdr agents have no tmux session).
+ */
+export async function treeRowAwaitingInput(input: {
+  agentId: string;
+  isPlanning: boolean;
+  agentSnapshotsById?: ReadonlyMap<string, AgentSnapshot>;
+  tmuxSessionNames: ReadonlySet<string>;
+  pane?: BackendPane;
+  /** A screen the caller already captured from the pane (command-deck's transcript). */
+  screen?: string;
+  detect?: typeof detectAwaitingInputForAgent;
+}): Promise<AwaitingInputDetection | null> {
+  const projected = awaitingInputFromProjection(input.agentId, input.agentSnapshotsById);
+  if (projected !== undefined) return projected;
+  if (input.screen) return detectAwaitingInputFromPane(input.screen, { isPlanning: input.isPlanning });
+  const live = input.tmuxSessionNames.has(input.agentId) || (input.pane !== undefined && input.pane.state !== 'exited');
+  return live ? (input.detect ?? detectAwaitingInputForAgent)(input.agentId, { isPlanning: input.isPlanning }) : null;
 }
 
 interface BuildSpecialistSessionNodesOptions {

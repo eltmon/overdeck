@@ -95,4 +95,21 @@ describe('worker reports (PAN-3920 D15)', () => {
     expect(await latestWorkerReport(ID)).toBeNull();
     expect(await latestWorkerReportAt(ID)).toBeNull();
   });
+
+  describe('latestWorkerReport reads from the newest sequence down (PAN-6481 FR-5)', () => {
+    it('returns the report with the highest seq (ac1)', async () => {
+      for (const body of ['one', 'two', 'three']) await writeWorkerReport(ID, { body });
+      expect(await latestWorkerReport(ID)).toMatchObject({ seq: 3, body: 'three' });
+    });
+
+    it('skips an empty claimed file and a malformed file, returning the previous report (ac2)', async () => {
+      await writeWorkerReport(ID, { body: 'one' });
+      await writeWorkerReport(ID, { body: 'two' });
+      writeFileSync(join(reportsDir(ID), '0003.json'), '');
+      expect(await latestWorkerReport(ID)).toMatchObject({ seq: 2, body: 'two' });
+
+      writeFileSync(join(reportsDir(ID), '0003.json'), '{"seq": 3, "body"');
+      expect(await latestWorkerReport(ID)).toMatchObject({ seq: 2, body: 'two' });
+    });
+  });
 });

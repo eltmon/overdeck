@@ -20,6 +20,8 @@ export interface Issue {
   identifier: string;
   title: string;
   description?: string;
+  /** PAN-6446/PAN-6485: true when `description` is a 512-character list prefix; `GET /api/issues/:id` has the full text. */
+  descriptionTruncated?: boolean;
   status: string;
   stateType?: string;  // Linear state type (backlog, unstarted, started, completed, canceled)
   priority: number;

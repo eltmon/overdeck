@@ -5,8 +5,10 @@
  */
 
 import { readFile } from 'node:fs/promises'
+import { cpus, loadavg } from 'node:os'
 import { join } from 'node:path'
 
+import { readCpuPsi, type CpuPsi } from '../system-health/cpu-psi.js'
 import { isErrnoException, publishExclusive, readJson, unlinkIfExists } from './quality-gate-admission-files.js'
 
 /** PAN-4311 D10: start new gates only while CPU PSI `some avg10` is below this percentage; PSI counts from 50 % utilization (PAN-5589). */
@@ -115,5 +117,49 @@ export async function clearQueueCpuBlock(root: string): Promise<void> {
     await unlinkIfExists(join(root, QUEUE_CPU_MARKER_FILE))
   } catch {
     // Best effort.
+  }
+}
+
+export interface QualityGatePressureSample {
+  cpuUtilization: number
+  loadPerCore: number
+  /** CPU PSI `some avg10`, percent; null when unavailable (PAN-4311). */
+  psiSomeAvg10: number | null
+  pressured: boolean
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function cpuTotals() {
+  const records = cpus()
+  let idle = 0
+  let total = 0
+  for (const cpu of records) {
+    idle += cpu.times.idle
+    total += Object.values(cpu.times).reduce((sum, value) => sum + value, 0)
+  }
+  return { idle, total, cores: Math.max(1, records.length) }
+}
+
+export async function sampleQualityGatePressure(
+  sleep: (ms: number) => Promise<void> = delay,
+  readPsi: () => Promise<CpuPsi> = readCpuPsi,
+  psiStartAvg10: number = DEFAULT_QUALITY_GATE_PSI_START_AVG10,
+): Promise<QualityGatePressureSample> {
+  const before = cpuTotals()
+  await sleep(250)
+  const after = cpuTotals()
+  const totalDelta = after.total - before.total
+  const idleDelta = after.idle - before.idle
+  const cpuUtilization = totalDelta > 0 ? (totalDelta - idleDelta) / totalDelta : 0
+  const loadPerCore = loadavg()[0] / after.cores
+  const psiSomeAvg10 = (await readPsi()).someAvg10
+  return {
+    cpuUtilization,
+    loadPerCore,
+    psiSomeAvg10,
+    pressured: isQualityGateCpuPressured({ cpuUtilization, loadPerCore, psiSomeAvg10 }, psiStartAvg10),
   }
 }

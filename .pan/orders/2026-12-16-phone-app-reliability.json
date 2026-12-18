@@ -1,0 +1,93 @@
+{
+  "id": "2026-12-16-phone-app-reliability",
+  "name": "Phone app reliability",
+  "status": "ready",
+  "settings": {
+    "laneAConcurrency": 7,
+    "posture": "open"
+  },
+  "items": [
+    {
+      "issue": "PAN-5048",
+      "lane": "A",
+      "order": 1,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-16T22:35:06.872Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-5028",
+      "lane": "A",
+      "order": 2,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-16T22:35:06.872Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-5976",
+      "lane": "A",
+      "order": 3,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-16T22:35:06.872Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-5892",
+      "lane": "A",
+      "order": 4,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-16T22:35:06.872Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-4887",
+      "lane": "A",
+      "order": 5,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-16T22:35:06.872Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-5022",
+      "lane": "A",
+      "order": 6,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-16T22:35:06.872Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-5043",
+      "lane": "A",
+      "order": 7,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-18T14:07:15.618Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-4842",
+      "lane": "A",
+      "order": 8,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-18T14:07:15.618Z",
+      "addedBy": "conv-flywheel"
+    }
+  ],
+  "createdAt": "2026-12-16T22:34:35.626Z",
+  "updatedAt": "2026-12-18T14:08:32.562Z"
+}

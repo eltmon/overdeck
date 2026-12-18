@@ -6,8 +6,13 @@ import { join } from 'node:path';
 
 import { openEmbeddingsDb, dimensionsForModel } from '../conversation-embeddings-db.js';
 import type { ChunkInsert, EmbeddingsDbHandle } from '../conversation-embeddings-db.js';
-import { openDatabase, type SqliteDatabase } from '../driver.js';
+import { applyConnectionPragmas, openDatabase, type SqliteDatabase } from '../driver.js';
 import { splitTextIntoWindows } from '../../conversation-search/chunker.js';
+
+vi.mock('../driver.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../driver.js')>();
+  return { ...actual, applyConnectionPragmas: vi.fn(actual.applyConnectionPragmas) };
+});
 
 const require = createRequire(import.meta.url);
 const sqliteVec = require('sqlite-vec') as { getLoadablePath: () => string };
@@ -96,6 +101,24 @@ describe('conversation-embeddings-db', () => {
       handle = openEmbeddingsDb(dbPath, 16);
       expect(handle.available).toBe(false);
       expect(handle.unavailableReason).toMatch(/dimension mismatch/i);
+    });
+
+    it('applies the bounded connection pragmas on open', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      vi.mocked(applyConnectionPragmas).mockClear();
+      handle = openEmbeddingsDb(dbPath, 8);
+      expect(handle.available).toBe(true);
+      expect(applyConnectionPragmas).toHaveBeenCalledTimes(1);
+      expect(applyConnectionPragmas).toHaveBeenCalledWith(expect.anything(), { cacheSizeKiB: 16000, mmapSizeBytes: 0, foreignKeys: true });
+      handle.close();
+      handle = undefined;
+
+      const raw = openDatabase(dbPath);
+      try {
+        expect(raw.pragma('journal_mode', { simple: true })).toBe('wal');
+      } finally {
+        raw.close();
+      }
     });
 
     it('can be reopened with the same dimension (idempotent init)', () => {
@@ -197,7 +220,7 @@ describe('conversation-embeddings-db', () => {
       handle.close();
       handle = undefined;
 
-      expect(readParents(dbPath)).toEqual({ rows: { 'agent-abc': parent, [parent]: null }, userVersion: 3, schemaVersion: '3' });
+      expect(readParents(dbPath)).toEqual({ rows: { 'agent-abc': parent, [parent]: null }, userVersion: 4, schemaVersion: '4' });
 
       const again = openEmbeddingsDb(dbPath, 8);
       expect(again.available).toBe(true);
@@ -434,6 +457,180 @@ describe('conversation-embeddings-db', () => {
     });
   });
 
+  describe('schema v4 chunk counter (PAN-6437)', () => {
+    function rawCount(raw: SqliteDatabase): number {
+      return (raw.prepare('SELECT COUNT(*) AS count FROM chunks').get() as { count: number }).count;
+    }
+
+    it('migrates a v3 DB to v4 and backfills chunks_meta with the existing chunk count', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      for (const offset of [0, 100, 200, 300]) handle.upsertChunk(makeChunk({ byteOffset: offset }));
+      handle.close();
+      handle = undefined;
+
+      const raw = openRawDb(dbPath);
+      try {
+        raw.exec('DROP TRIGGER chunks_meta_ai; DROP TRIGGER chunks_meta_ad; DROP TABLE chunks_meta;');
+        raw.pragma('user_version = 3');
+      } finally {
+        raw.close();
+      }
+
+      handle = openEmbeddingsDb(dbPath, 8);
+      expect(handle.available).toBe(true);
+      expect(handle.getStats().chunkCount).toBe(4);
+      handle.close();
+      handle = undefined;
+
+      const after = openRawDb(dbPath);
+      try {
+        expect(after.pragma('user_version', { simple: true })).toBe(4);
+      } finally {
+        after.close();
+      }
+    });
+
+    it('keeps chunk_count exact across insert, conflict-update, deleteSession and purgeChunksInLineRanges', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      const raw = openRawDb(dbPath);
+      try {
+        const expectExact = (expected: number) => {
+          expect(rawCount(raw)).toBe(expected);
+          expect(handle!.getStats().chunkCount).toBe(expected);
+        };
+        expectExact(0);
+
+        for (const offset of [0, 100, 200, 300]) {
+          const rowid = handle.upsertChunk(makeChunk({ sessionId: 's', byteOffset: offset, text: `s ${offset}` }));
+          handle.upsertEmbedding(rowid, new Float32Array(8).fill(0.1), null);
+        }
+        handle.upsertChunk(makeChunk({ sessionId: 'gone', byteOffset: 0 }));
+        handle.upsertChunk(makeChunk({ sessionId: 'gone', byteOffset: 50 }));
+        expectExact(6);
+
+        handle.upsertChunk(makeChunk({ sessionId: 's', byteOffset: 100, text: 's 100 re-indexed' }));
+        expectExact(6);
+
+        handle.deleteSession('gone');
+        expectExact(4);
+
+        expect(handle.purgeChunksInLineRanges('s', [[90, 210]])).toEqual({ done: true, processed: 2 });
+        expectExact(2);
+      } finally {
+        raw.close();
+      }
+    });
+
+    it('getStats reads the counter, not a table scan', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      handle.upsertChunk(makeChunk());
+
+      const raw = openRawDb(dbPath);
+      try {
+        raw.exec('UPDATE chunks_meta SET chunk_count = 999 WHERE id = 1');
+      } finally {
+        raw.close();
+      }
+
+      expect(handle.getStats().chunkCount).toBe(999);
+    });
+
+    it('does not rerun the v4 migration when a v4 DB is reopened', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      handle.upsertChunk(makeChunk());
+      handle.close();
+      handle = undefined;
+
+      const raw = openRawDb(dbPath);
+      try {
+        raw.exec('UPDATE chunks_meta SET chunk_count = 999 WHERE id = 1');
+      } finally {
+        raw.close();
+      }
+
+      handle = openEmbeddingsDb(dbPath, 8);
+      expect(handle.getStats().chunkCount).toBe(999);
+    });
+  });
+
+  describe('runInTransaction (PAN-6437)', () => {
+    function chunkCount(dbPath: string): number {
+      const raw = openRawDb(dbPath);
+      try {
+        return (raw.prepare('SELECT COUNT(*) AS count FROM chunks').get() as { count: number }).count;
+      } finally {
+        raw.close();
+      }
+    }
+
+    it('runInTransaction commits all writes once fn returns', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      const result = handle.runInTransaction(() => {
+        for (const offset of [0, 100, 200]) handle!.upsertChunk(makeChunk({ byteOffset: offset }));
+        return 'done';
+      });
+      expect(result).toBe('done');
+      expect(chunkCount(dbPath)).toBe(3);
+    });
+
+    it('runInTransaction rolls back every write when fn throws', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      handle.upsertChunk(makeChunk({ byteOffset: 0 }));
+      const boom = new Error('boom');
+      expect(() => handle!.runInTransaction(() => {
+        handle!.upsertChunk(makeChunk({ byteOffset: 100 }));
+        handle!.upsertChunk(makeChunk({ byteOffset: 200 }));
+        throw boom;
+      })).toThrow(boom);
+      expect(chunkCount(dbPath)).toBe(1);
+      expect(handle.getStats().chunkCount).toBe(1);
+
+      handle.runInTransaction(() => handle!.upsertChunk(makeChunk({ byteOffset: 300 })));
+      expect(chunkCount(dbPath)).toBe(2);
+    });
+
+    it('a nested runInTransaction joins the outer transaction', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      expect(() => handle!.runInTransaction(() => {
+        handle!.upsertChunk(makeChunk({ byteOffset: 0 }));
+        const inner = handle!.runInTransaction(() => handle!.upsertChunk(makeChunk({ byteOffset: 100 })));
+        expect(inner).toBeGreaterThan(0);
+        throw new Error('outer fails after inner returned');
+      })).toThrow('outer fails after inner returned');
+      expect(chunkCount(dbPath)).toBe(0);
+    });
+
+    it('deleteSession removes chunks, vectors, bit and int8 rows together', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      for (const [sessionId, offset] of [['gone', 0], ['gone', 100], ['keep', 0]] as const) {
+        const rowid = handle.upsertChunk(makeChunk({ sessionId, byteOffset: offset }));
+        handle.upsertEmbedding(rowid, new Float32Array(8).fill(0.3), null);
+      }
+
+      handle.deleteSession('gone');
+      handle.close();
+      handle = undefined;
+
+      const raw = openRawDb(dbPath);
+      try {
+        for (const table of ['chunks', 'chunks_vec', 'chunks_vec_bit', 'chunk_vec_i8']) {
+          expect((raw.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get() as { count: number }).count, table).toBe(1);
+        }
+        expect(raw.prepare('SELECT session_id FROM chunks').all()).toEqual([{ session_id: 'keep' }]);
+      } finally {
+        raw.close();
+      }
+    });
+  });
+
   describe('deleteSession', () => {
     it('removes all chunks and embeddings for a session without affecting others', () => {
       const dir = makeTmpDir();
@@ -527,8 +724,8 @@ describe('conversation-embeddings-db', () => {
         const trigger = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'chunks_au'`).get() as { sql: string };
         expect(trigger.sql).toContain('UPDATE OF text');
         expect(tableNames(db)).toEqual(expect.arrayContaining(['chunks_vec_bit', 'chunk_vec_i8']));
-        expect(db.pragma('user_version', { simple: true })).toBe(3);
-        expect(configValue(db, 'schema_version')).toBe('3');
+        expect(db.pragma('user_version', { simple: true })).toBe(4);
+        expect(configValue(db, 'schema_version')).toBe('4');
         expect(configValue(db, 'upgrade_v3_origin_until')).toBe('2');
         expect(configValue(db, 'upgrade_v3_origin_cursor')).toBe('0');
         expect(configValue(db, 'upgrade_v3_bit_until')).toBe('2');

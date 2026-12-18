@@ -12,12 +12,24 @@ import {
 } from '@overdeck/contracts';
 
 import { isAgentPane, type BackendPane } from '@overdeck/contracts';
-import { getBackendPanes } from './backend-inventory.js';
-import { loadIssueStatesForIssues } from './derived-issue-state.js';
+import { getBackendPanes, isBackendInventoryDegraded } from './backend-inventory.js';
+import {
+  boundCollectionPhase,
+  HEALTH_COLLECTION_TIMEOUT_MS,
+  HEALTH_PHASE_TIMEOUT_MS,
+  watchSlowCollection,
+  type CollectionPhases,
+} from './system-health-phases.js';
+import { specialistLifecycles } from './system-health-specialists.js';
 import { classifyAgentHealth } from '../../../lib/agents/health.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { isSmeeConfigured, isSmeeProcessRunning } from '../../../lib/smee.js';
-import { descendantPidsForSession, getRuntimeCensus } from '../../../lib/runtime-census.js';
+import {
+  descendantPidsForSession,
+  getRuntimeCensus,
+  getRuntimeCensusSnapshot,
+  type RuntimeCensus,
+} from '../../../lib/runtime-census.js';
 import type { ContainerStats } from '../../../lib/docker-stats.js';
 // PAN-5839: one Docker collector process-wide, shared with the Resources page.
 import { getDockerStatsCollector } from '../routes/resources/shared.js';
@@ -28,7 +40,7 @@ import {
   type EffectiveSystemHealthConfig,
   type SystemHealthThresholds,
 } from '../../../lib/system-health/config.js';
-import { createHostHealthCollector } from '../../../lib/system-health/collector.js';
+import { createHostHealthCollector, unavailableHostSample } from '../../../lib/system-health/collector.js';
 import { evaluateHostPressure } from '../../../lib/system-health/evaluate.js';
 import {
   parseMemoryPsi,
@@ -136,7 +148,10 @@ interface CollectedSystemHealthSnapshot {
   severity: SystemHealthSeverity;
   updatedAt: string;
   admission: {
-    admittedWorkAgentCount: number;
+    /** `null` when the agent inventory could not be measured (PAN-6177). */
+    admittedWorkAgentCount: number | null;
+    /** `null` when the host phase could not measure it (PAN-6177). */
+    availableMemoryBytes: number | null;
   };
   summary: {
     cpuPercent: number;
@@ -192,11 +207,20 @@ let previousCpuSample: CpuSample | null = null;
 let previousCpuSampleAt = 0;
 const hostHealthCollector = createHostHealthCollector();
 let previousHostMetricSample: HostMetricSample | undefined;
+let hostSampleInFlight: Promise<HostMetricSample> | null = null;
 let systemHealthSampler: SystemHealthSampler<CollectedSystemHealthBundle> | null = null;
 let eventStorePromise: ReturnType<typeof initEventStore> | null = null;
 let cachedSystemHealthConfig: EffectiveSystemHealthConfig | null = null;
 let resourceConfigLoadedAt = 0;
 let resourceConfigInflight: Promise<void> | null = null;
+
+/** One host sample at a time (PAN-6177): a timed-out phase leaves its read running; the next collection joins it. */
+function sampleHostMetrics(): Promise<HostMetricSample> {
+  hostSampleInFlight ??= hostHealthCollector.sample(previousHostMetricSample)
+    .then((sample) => { previousHostMetricSample = sample; return sample; })
+    .finally(() => { hostSampleInFlight = null; });
+  return hostSampleInFlight;
+}
 
 export async function getDeployStaleness(): Promise<BuildStaleness | null> {
   return null;
@@ -428,72 +452,6 @@ function collectSmeeRelayHealth(): SmeeRelayHealth {
   }
 }
 
-const SPECIALIST_ROLES = new Set(['review', 'test', 'uat']);
-let finishedSpecialistIssueIds: ReadonlySet<string> = new Set();
-let finishedSpecialistRefresh: Promise<void> | null = null;
-
-type IssueStatesLoader = typeof loadIssueStatesForIssues;
-
-/** At most one background read at a time; a failed read keeps the previous set. */
-function refreshFinishedSpecialistIssues(issueIds: readonly string[], load: IssueStatesLoader): void {
-  if (finishedSpecialistRefresh) return;
-  if (issueIds.length === 0) {
-    finishedSpecialistIssueIds = new Set();
-    return;
-  }
-  finishedSpecialistRefresh = load(issueIds, {
-    readBranch: async () => null, // merged/closed never depend on the branch
-    readPrOutsidePipeline: async () => undefined, // no `git worktree list`
-  })
-    .then((states) => {
-      const finished = new Set<string>();
-      for (const [issueId, state] of states) {
-        if (state.state === 'merged' || state.state === 'closed') finished.add(issueId.toUpperCase());
-      }
-      finishedSpecialistIssueIds = finished;
-    })
-    .catch((error: unknown) => {
-      console.warn('[system-health] specialist lifecycle read failed:', error instanceof Error ? error.message : error);
-    })
-    .finally(() => { finishedSpecialistRefresh = null; });
-}
-
-/**
- * PAN-3917 FR-11: a specialist session is leaked when it is still live after
- * its issue's work is over. That used to be read off the review-status row's
- * verdict; it is now derived — the issue's state is `merged` or `closed` while
- * the pane is still running.
- *
- * PAN-6151: read in the background through the git-free batch door; a
- * collection never awaits it, so admission evidence is never held behind
- * forge or git reads. Until the first read completes, specialist panes count
- * as warm.
- */
-export function specialistLifecycles(
-  panes: readonly BackendPane[],
-  load: IssueStatesLoader = loadIssueStatesForIssues,
-): ReadonlyMap<string, SpecialistLifecycle> {
-  const liveIssueIds = [...new Set(panes
-    .filter((pane) => pane.role !== undefined && SPECIALIST_ROLES.has(pane.role) && pane.issue && pane.state !== 'exited')
-    .map((pane) => (pane.issue as string).toUpperCase()))];
-  refreshFinishedSpecialistIssues(liveIssueIds, load);
-  const lifecycles = new Map<string, SpecialistLifecycle>();
-  for (const pane of panes) {
-    if (pane.role === undefined || !SPECIALIST_ROLES.has(pane.role) || !pane.issue) {
-      lifecycles.set(pane.id, 'unknown');
-      continue;
-    }
-    lifecycles.set(pane.id, finishedSpecialistIssueIds.has(pane.issue.toUpperCase()) ? 'orphaned' : 'warm');
-  }
-  return lifecycles;
-}
-
-/** Test seam: forget the finished set and any in-flight refresh. */
-export function _resetSpecialistLifecycleCacheForTests(): void {
-  finishedSpecialistIssueIds = new Set();
-  finishedSpecialistRefresh = null;
-}
-
 /** The live inventory, in the shape this service's helpers read. */
 function paneAsAgent(pane: BackendPane) {
   const since = pane.stateSince === undefined ? undefined : new Date(pane.stateSince).toISOString();
@@ -514,12 +472,51 @@ export function countAdmittedWorkAgentPanes(panes: readonly BackendPane[], nowMs
   return countAdmittedWorkAgents(panes.filter(isAgentPane).map(paneAsAgent), nowMs);
 }
 
-async function collectAgentProcesses(): Promise<{
+/** PAN-6177: how long the last completed pane inventory may stand in for one that timed out. */
+export const AGENT_INVENTORY_FALLBACK_MAX_AGE_MS = 120_000;
+let lastInventory: { panes: readonly BackendPane[]; completedAtMs: number; seq: number } | null = null;
+let inventorySeq = 0;
+/** PAN-6177 D-16: admission signals the newest completed collection could not measure. */
+let latestCollectionGaps = { availableMemory: false, workAgentCount: false };
+
+const WORK_AGENTS_UNAVAILABLE_REASON: HealthReason = {
+  code: 'admission.work_agents.unavailable',
+  domain: 'admission',
+  severity: 'info',
+  message: 'The agent inventory did not answer in time and no inventory from the last 2 minutes exists, so the work-agent count is unknown.',
+};
+
+/**
+ * Agent panes. A real answer records itself if newer — even after its collection stopped
+ * waiting. A rejected or degraded read (PAN-6177 D-3) is unanswered: never recorded, and it
+ * reports the fallback. It never rejects.
+ */
+function readAgentInventory(): Promise<readonly BackendPane[] | null> {
+  const seq = ++inventorySeq;
+  return getBackendPanes().then((all) => {
+    if (isBackendInventoryDegraded()) return agentInventoryFallback();
+    const panes = all.filter(isAgentPane);
+    if (!lastInventory || seq > lastInventory.seq) lastInventory = { panes, completedAtMs: Date.now(), seq };
+    return panes;
+  }, (error: unknown) => {
+    console.warn('[system-health] agent inventory read failed:', error instanceof Error ? error.message : error);
+    return agentInventoryFallback();
+  });
+}
+
+/** The last completed inventory at most AGENT_INVENTORY_FALLBACK_MAX_AGE_MS old, else null (unmeasured). */
+function agentInventoryFallback(nowMs = Date.now()): readonly BackendPane[] | null {
+  if (!lastInventory || nowMs - lastInventory.completedAtMs > AGENT_INVENTORY_FALLBACK_MAX_AGE_MS) return null;
+  return lastInventory.panes;
+}
+
+/** Agent rows from the inventory and census phases; `panes === null` means the count is unmeasured. */
+function buildAgentProcesses(panes: readonly BackendPane[] | null, census: RuntimeCensus | null): {
   agents: HealthAgentProcess[];
   healthAgents: AgentHealthSnapshot[];
-  admittedWorkAgentCount: number;
-}> {
-  const panes = (await getBackendPanes()).filter(isAgentPane);
+  admittedWorkAgentCount: number | null;
+} {
+  if (panes === null) return { agents: [], healthAgents: [], admittedWorkAgentCount: null };
   const registeredAgents = panes.map(paneAsAgent);
   const nowMs = Date.now();
   const admittedWorkAgentCount = countAdmittedWorkAgentPanes(panes, nowMs);
@@ -527,59 +524,56 @@ async function collectAgentProcesses(): Promise<{
   const liveSessions = new Set(
     registeredAgents.filter((agent) => agent.tmuxActive).map((agent) => agent.id),
   );
-  const runtimeCensus = await getRuntimeCensus();
   const lifecycles = specialistLifecycles(panes);
 
-  const collected = await Promise.all(
-    activeAgents.map(async (agent) => {
-      const descendants = descendantPidsForSession(runtimeCensus, agent.id);
-      const memoryBytes = [...descendants].reduce(
-        (sum, pid) => sum + (runtimeCensus.processesByPid.get(pid)?.rssBytes ?? 0),
-        0,
-      );
-      const lifecycle = lifecycles.get(agent.id) ?? 'unknown';
-      const process = {
-        id: agent.id,
-        issueId: agent.issueId,
-        role: agent.role,
-        kind: classifyAgentKind(agent.id, agent.role),
-        status: agent.status,
-        lifecycle,
-        tmuxActive: agent.tmuxActive,
+  const collected = activeAgents.map((agent) => {
+    const descendants = census ? descendantPidsForSession(census, agent.id) : new Set<number>();
+    const memoryBytes = [...descendants].reduce(
+      (sum, pid) => sum + (census?.processesByPid.get(pid)?.rssBytes ?? 0),
+      0,
+    );
+    const lifecycle = lifecycles.get(agent.id) ?? 'unknown';
+    const process = {
+      id: agent.id,
+      issueId: agent.issueId,
+      role: agent.role,
+      kind: classifyAgentKind(agent.id, agent.role),
+      status: agent.status,
+      lifecycle,
+      tmuxActive: agent.tmuxActive,
+      memoryBytes,
+      memoryGb: bytesToGb(memoryBytes),
+      currentIssue: agent.issueId || undefined,
+    } satisfies HealthAgentProcess;
+    const health = classifyAgentHealth({
+      agentId: agent.id,
+      persisted: {
+        status: 'available',
+        value: {
+          id: agent.id,
+          issueId: agent.issueId,
+          role: agent.role,
+          status: agent.status,
+          startedAt: agent.startedAt,
+          lastActivity: agent.lastActivity,
+        },
+      },
+      runtime: null,
+      liveSessions,
+      reviewLifecycle: lifecycle,
+      nowMs,
+    });
+
+    return {
+      process,
+      health: {
+        ...health,
         memoryBytes,
         memoryGb: bytesToGb(memoryBytes),
-        currentIssue: agent.issueId || undefined,
-      } satisfies HealthAgentProcess;
-      const health = classifyAgentHealth({
-        agentId: agent.id,
-        persisted: {
-          status: 'available',
-          value: {
-            id: agent.id,
-            issueId: agent.issueId,
-            role: agent.role,
-            status: agent.status,
-            startedAt: agent.startedAt,
-            lastActivity: agent.lastActivity,
-          },
-        },
-        runtime: null,
-        liveSessions,
-        reviewLifecycle: lifecycle,
-        nowMs,
-      });
-
-      return {
-        process,
-        health: {
-          ...health,
-          memoryBytes,
-          memoryGb: bytesToGb(memoryBytes),
-          ...(agent.issueId ? { currentIssue: agent.issueId } : {}),
-        } satisfies AgentHealthSnapshot,
-      };
-    }),
-  );
+        ...(agent.issueId ? { currentIssue: agent.issueId } : {}),
+      } satisfies AgentHealthSnapshot,
+    };
+  });
 
   return {
     agents: collected.map((entry) => entry.process),
@@ -704,7 +698,7 @@ function createMeasuringSnapshot(): CollectedSystemHealthBundle {
     compatibility: {
       severity: 'normal',
       updatedAt,
-      admission: { admittedWorkAgentCount: 0 },
+      admission: { admittedWorkAgentCount: null, availableMemoryBytes: null },
       summary: accepted.summary,
       thresholds: cachedSystemHealthConfig.thresholds,
       reasons: accepted.host.reasons.map((reason) => reason.message),
@@ -717,80 +711,24 @@ function createMeasuringSnapshot(): CollectedSystemHealthBundle {
   };
 }
 
-/** PAN-6151: a collection still running this long logs which phase it waits on. */
-export const SLOW_HEALTH_COLLECTION_MS = 5_000;
-/** One collection's phases: a duration in ms, or `'pending'` while it runs. */
-export type CollectionPhases = Map<string, number | 'pending'>;
-
-export function formatCollectionPhases(phases: CollectionPhases): string {
-  return [...phases].map(([name, value]) => `${name}=${value === 'pending' ? 'pending' : `${Math.round(value)}ms`}`).join(' ');
-}
-
-/** Marks `name` pending, then records its duration since `startedAt` when `work` settles. */
-export function trackCollectionPhase<T>(
-  phases: CollectionPhases,
-  name: string,
-  work: Promise<T>,
-  startedAt: number,
-  now: () => number = () => performance.now(),
-): Promise<T> {
-  phases.set(name, 'pending');
-  return work.finally(() => { phases.set(name, now() - startedAt); });
-}
-
-export interface SlowCollectionWatchDeps {
-  readonly now?: () => number;
-  readonly warn?: (message: string) => void;
-  readonly setTimeout?: (callback: () => void, ms: number) => unknown;
-  readonly clearTimeout?: (handle: unknown) => void;
-}
-
-/**
- * PAN-6151: at SLOW_HEALTH_COLLECTION_MS, warn once with the phases still pending,
- * so a hung collection names its phase. The returned finish() clears the timer and,
- * when the collection took SLOW_HEALTH_COLLECTION_MS or longer, warns with every duration.
- */
-export function watchSlowCollection(
-  phases: CollectionPhases,
-  startedAt: number,
-  deps: SlowCollectionWatchDeps = {},
-): () => void {
-  const now = deps.now ?? (() => performance.now());
-  const warn = deps.warn ?? ((message: string) => console.warn(message));
-  const schedule = deps.setTimeout ?? ((callback: () => void, ms: number) => {
-    const handle = setTimeout(callback, ms);
-    handle.unref?.();
-    return handle;
-  });
-  const cancel = deps.clearTimeout ?? ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>));
-  let finished = false;
-  const handle = schedule(() => {
-    if (finished) return;
-    warn(`[system-health] collection still running after ${SLOW_HEALTH_COLLECTION_MS}ms: ${formatCollectionPhases(phases)}`);
-  }, SLOW_HEALTH_COLLECTION_MS);
-  return () => {
-    if (finished) return;
-    finished = true;
-    cancel(handle);
-    const total = now() - startedAt;
-    if (total >= SLOW_HEALTH_COLLECTION_MS) {
-      warn(`[system-health] slow collection ${Math.round(total)}ms: ${formatCollectionPhases(phases)}`);
-    }
-  };
-}
-
 export async function collectSystemHealth(): Promise<CollectedSystemHealthBundle> {
   await ensureResourceConfigLoaded();
   const startedAt = performance.now();
   const phases: CollectionPhases = new Map();
   const finish = watchSlowCollection(phases, startedAt);
-  const [sample, agentProcesses, containers, deployStaleness] = await Promise.all([
-    trackCollectionPhase(phases, 'host', hostHealthCollector.sample(previousHostMetricSample), startedAt),
-    trackCollectionPhase(phases, 'agents', collectAgentProcesses(), startedAt),
-    trackCollectionPhase(phases, 'docker', Promise.resolve(getDockerStatsCollector().getStats()), startedAt),
-    trackCollectionPhase(phases, 'deploy', getDeployStaleness(), startedAt),
+  const [sample, panes, census, containers, deployStaleness] = await Promise.all([
+    boundCollectionPhase(phases, 'host', sampleHostMetrics(), startedAt, {
+      onTimeout: () => unavailableHostSample(hostHealthCollector.platform, Date.now(),
+        `The host metrics phase did not finish within ${HEALTH_PHASE_TIMEOUT_MS}ms.`),
+    }),
+    boundCollectionPhase(phases, 'agents', readAgentInventory(), startedAt, { onTimeout: () => agentInventoryFallback() }),
+    boundCollectionPhase(phases, 'census', getRuntimeCensus(), startedAt, { onTimeout: () => getRuntimeCensusSnapshot() }),
+    boundCollectionPhase(phases, 'docker', Promise.resolve(getDockerStatsCollector().getStats()), startedAt, {
+      onTimeout: () => [],
+    }),
+    boundCollectionPhase(phases, 'deploy', getDeployStaleness(), startedAt, { onTimeout: () => null }),
   ]).finally(finish);
-  previousHostMetricSample = sample;
+  const agentProcesses = buildAgentProcesses(panes, census);
 
   const config = cachedSystemHealthConfig!;
   const host = evaluateHostPressure(sample, config.thresholds);
@@ -811,10 +749,14 @@ export async function collectSystemHealth(): Promise<CollectedSystemHealthBundle
       reasons: host.reasons,
       metrics: hostMetrics(sample),
     },
-    admission: {
-      ...host.admission,
-      admittedWorkAgentCount: agentProcesses.admittedWorkAgentCount,
-    },
+    admission: agentProcesses.admittedWorkAgentCount === null
+      ? {
+          ...host.admission,
+          state: 'unavailable',
+          admittedWorkAgentCount: 0,
+          reasons: [...host.admission.reasons, WORK_AGENTS_UNAVAILABLE_REASON],
+        }
+      : { ...host.admission, admittedWorkAgentCount: agentProcesses.admittedWorkAgentCount },
     agents: agentProcesses.healthAgents,
     services,
     topConsumers: consumers,
@@ -823,6 +765,10 @@ export async function collectSystemHealth(): Promise<CollectedSystemHealthBundle
   const sortedAgents = [...agentProcesses.agents]
     .sort((left, right) => right.memoryBytes - left.memoryBytes);
   const leakedSpecialists = buildLeakedSpecialists(sortedAgents);
+  latestCollectionGaps = {
+    availableMemory: host.admission.availableMemoryBytes === null,
+    workAgentCount: agentProcesses.admittedWorkAgentCount === null,
+  };
 
   return {
     accepted,
@@ -831,6 +777,7 @@ export async function collectSystemHealth(): Promise<CollectedSystemHealthBundle
       updatedAt,
       admission: {
         admittedWorkAgentCount: agentProcesses.admittedWorkAgentCount,
+        availableMemoryBytes: host.admission.availableMemoryBytes,
       },
       summary: accepted.summary,
       thresholds: config.thresholds,
@@ -920,6 +867,7 @@ function getSystemHealthSampler(): SystemHealthSampler<CollectedSystemHealthBund
       collect: collectRawSystemHealth,
       measuringMetrics: createMeasuringSnapshot,
       pollIntervalMs: config.pollSeconds * 1000,
+      collectTimeoutMs: HEALTH_COLLECTION_TIMEOUT_MS,
       onTransition: publishSystemHealthTransition,
     });
   }
@@ -928,10 +876,16 @@ function getSystemHealthSampler(): SystemHealthSampler<CollectedSystemHealthBund
 
 export async function getSystemHealthEvidenceSnapshot(): Promise<SystemHealthEvidenceSnapshot> {
   const assessment = getSystemHealthSampler().getSnapshot();
+  const admission = assessment.metrics.compatibility.admission;
   return {
     accepted: assessment.metrics.accepted,
     compatibility: {
       ...assessment.metrics.compatibility,
+      // PAN-6177 D-16: the newest collection's gaps reach the gate before hysteresis accepts them.
+      admission: {
+        admittedWorkAgentCount: latestCollectionGaps.workAgentCount ? null : admission.admittedWorkAgentCount,
+        availableMemoryBytes: latestCollectionGaps.availableMemory ? null : admission.availableMemoryBytes,
+      },
       state: assessment.state,
       structuredReasons: assessment.reasons,
       freshness: assessment.freshness,
@@ -963,4 +917,17 @@ export function isWebhookRelayRunningInLastSample(nowMs = Date.now()): boolean {
   if (!Number.isFinite(observedAt) || nowMs - observedAt > WEBHOOK_RELAY_SAMPLE_MAX_AGE_MS) return false;
   return (assessment.metrics.accepted.services ?? [])
     .some((service) => service.id === 'smee-relay' && service.status === 'running');
+}
+
+/** Test seam: stop the sampler and forget every module-level sample (PAN-6177). */
+export function _resetSystemHealthForTests(): void {
+  systemHealthSampler?.stop();
+  systemHealthSampler = null;
+  previousHostMetricSample = undefined;
+  hostSampleInFlight = null;
+  lastInventory = null;
+  inventorySeq = 0;
+  latestCollectionGaps = { availableMemory: false, workAgentCount: false };
+  cachedSystemHealthConfig = null;
+  resourceConfigLoadedAt = 0;
 }

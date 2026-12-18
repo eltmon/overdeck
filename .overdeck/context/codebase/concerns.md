@@ -504,7 +504,14 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `subscribeConversationMessages` subscription (`ws-rpc.ts` `streamClaudeTranscript`,
   `Effect.acquireRelease`). Background work that must react to transcript growth (Session Vault
   auto-settle, PAN-4307) needs its own poller; ended conversations never stream and load over
-  HTTP `/messages`.
+  HTTP `/messages`. An open stream also re-resolves its file on a timer (5 s for Claude,
+  30 s for full-parse harnesses), so a session rotation without a write-door notice still
+  switches the view (PAN-6558).
+- **The first subagent listing after a restart is a cold full read** — `sharedHumanInputScanner`
+  (`conversation/subagents.ts`) starts empty in each server process, so the first
+  `listSubagentSummaries` for a transcript reads every subagent transcript from byte 0 on the
+  main thread (3.29 GB for conversation 4130). `streamClaudeTranscript` does not await it
+  (PAN-6467); anything else that awaits a first listing inherits the stall.
 - **Vault git `casRefs` publishes every untracked object in the clone** — `casRefsSerialized`
   (`src/lib/vault/store/git.ts`) runs `git add -A -- .`, so objects left untracked by an
   earlier failed settle ride along with the next successful ref write. Anything that must
@@ -549,7 +556,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   the `cost_issue_rollup_*_v1` triggers (`overdeck/cost-issue-rollup.ts`,
   PAN-4724), so a new writer needs nothing there. A new *aggregated* column, a
   changed grain, or any code that DELETEs `cost_events` rows needs a `_v2`
-  install: there is no delete trigger.
+  install: there is no delete trigger. The same writes are also rolled up into
+  `cost_session_rollup` by the `cost_session_rollup_*_v1` triggers
+  (`overdeck/cost-session-rollup.ts`, PAN-6436), which do include a delete
+  trigger. They are also rolled up into `cost_agent_rollup` by the
+  `cost_agent_rollup_*_v1` triggers (`overdeck/cost-agent-rollup.ts`, PAN-6484),
+  which include a delete trigger.
 - **Every `cost_events` dedup lookup must hit an index** — `cost_request_id_idx`
   for `request_id`, `cost_source_file_idx` for `source_file`. An unindexed
   lookup scans about 1M rows inside `BEGIN IMMEDIATE` and starves the
@@ -558,15 +570,21 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `appendCostEvent` (`costs/events.ts`) appends unconditionally, and
   `GET /api/costs/summary` sums `readEventsSince` lines without a request-id
   dedup, so a hook line for a request the backfill already archived is counted
-  twice. Only `CostArchiveLive` (the `CostWriter` door) dedups the archive, and
-  its seen set is loaded once per process. `cost_events` has a UNIQUE partial
+  twice. Only `CostArchiveLive` (the `CostWriter` door) dedups the archive,
+  through the on-disk archive key index `costs/archive-keys.db` (PAN-6437).
+  `cost_events` has a UNIQUE partial
   index on `request_id` (`drizzle/overdeck/0000_overdeck_init.sql`), so an
   indexed `SELECT 1 … WHERE request_id = ?` is the cross-process check.
 - **Never load `~/.overdeck/costs/events.jsonl` with `readFileSync`** — it
   passed 500 MB in December 2026 and V8 cannot build a string over
   536,870,888 characters. Read it with `scanJsonlLinesSync`
-  (`costs/jsonl-line-scan.ts`); the archive seen set comes from
-  `loadCostArchiveKeys` (`overdeck/cost-archive-keys.ts`). Month rotation was
+  (`costs/jsonl-line-scan.ts`). Archive dedup keys live in `costs/archive-keys.db`
+  (`createCostArchiveKeyIndex`, `overdeck/cost-archive-keys.ts`), derived only from
+  `events.jsonl` and never seeded from `cost_events`, so the archive stays a superset
+  of `cost_events`. Its watermark sits at the last newline-terminated line, and its
+  identity (path, inode, hash of the first 4 KiB) resets it when the archive is
+  deleted, truncated or replaced. No process holds every archive key in memory
+  (PAN-6437). Month rotation was
   considered and rejected in PAN-6090: dedup must span every month, and
   byte-offset readers would all change.
 - **`sessions.json` grows one line per tool call** — `heartbeat-hook` calls
@@ -580,8 +598,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   today|week|month|report` print `$0`. Budgets in `costs/budgets.json` never get spend
   added, and `getCostsByIssue` always returns `budgetWarning: false`. Live cost reads go
   through `cost_events` (`overdeck/cost.ts` `CostResolver`, `overdeck/cost-sync.ts`) or the
-  `events.jsonl` archive (`GET /api/costs/summary`); while #5879 is open the table holds about a tenth of the
-  archive's recent events (2026-12-05: 3,269 vs 28,452 lines for one week), so treat the archive as complete.
+  `events.jsonl` archive (`GET /api/costs/summary`). #5879 (Claude Code cost events missing from `cost_events`
+  since 2026-09-19) closed on 2026-12-05 with PR #6078, so `cost_events` is again the spend source for new events.
   Every dollar figure is tokens times the API price table; nothing writes the
   `subscription-covered` marker its readers check.
 - Reasoning effort resolves only through `resolveEffort` (`src/lib/agents/resolve-effort.ts`),
@@ -595,6 +613,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   (`overdeck/conversation-list.ts`) take the last `user`/`assistant` record's
   timestamp for live rows, with the modified time only as a fallback.
   Never date conversation activity by transcript modified time.
+- Claude Code writes `api-request-blob` transcript records: timestamp-less copies of
+  past model requests whose `message.content` repeats old `tool_use`/`tool_result`
+  blocks under `role: 'user'|'assistant'`. A reader that selects by `message.role`
+  or reads any record's content sees old turns twice. Real tool calls live only in
+  `type: 'assistant'` records and real results only in `type: 'user'` records; select
+  by top-level `type` (PAN-5850 indexer, PAN-6640 pending-input scan, PAN-6641).
 - AskUserQuestion modal = deny-reason markers: `scanPendingInputs`
   (`src/lib/agent-enrichment.ts`) treats an `is_error` AUQ tool_result as pending
   only if it contains `PAN-1520` or `surfaced to the operator`. Any hook deny that
@@ -672,7 +696,11 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `main` HEAD usually has no CI run and recent runs may be `cancelled`. Main-CI
   readers decide from CI evidence, never from changed files (a mixed push runs CI
   at a bookkeeping tip): `ci-default-branch-tests.ts` skips commits without a
-  decisive test run, DoD row 6 skips candidates missing a required check, and the
+  decisive test run, DoD row 6 skips candidates missing a required check (or, with
+  no list, a check that ran on the merge commit); its candidate list must follow
+  descendants of the merge (`rev-list --ancestry-path`, PAN-6591), never only the
+  first-parent line, or a merge-commit tip from `git pull --no-rebase` hides the
+  green commit on its second parent; and the
   Command Deck chip uses `resolveCiHead` (`ci/project-ci-github.ts`, newest push
   run of `ci.yml`).
 - **`fetch-depth: 0` in CI fetches every branch, including `overdeck-state`** (PAN-4917) —
@@ -742,6 +770,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   filter drops, and `resolveMissingIssue` memoizes failures for the process
   lifetime. A drawer for such an issue shows `Issue details` with no title.
   Never widen the snapshot to fix one view: about 14 frontend views read `issuesRaw`.
+  Snapshot rows carry at most 512 description characters (`descriptionTruncated: true`, PAN-6485); read full text through `GET /api/issues/:id` (`useIssueRecord`).
 - **`npx mint validate` and `npx mint broken-links` pass on `main`** (PAN-4779 and PAN-5483
   fixed both). What broke them: bare `<word>` tags in prose (MDX reads an unescaped `<word>` as
   a JSX open tag unless it is in backticks), unquoted frontmatter `description` values
@@ -1049,11 +1078,13 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `quality-gate-admission.ts` `processIsAlive` uses `process.kill(pid, 0)`. A gate run inside a
   sandbox (own PID namespace) sees every outside holder as dead and clears live slots; its own
   pids are namespace-local. Records need the PID namespace before liveness can be trusted.
-- **Codex app-server threads ignore `codex.permissionMode`** (verified 2026-11-18, #5567) —
-  `codex/app-server-host.ts` `threadOptions` always passes `runtimeMode: 'default'`, which
-  `app-server-manager.ts` `mapRuntimeMode` turns into on-request approval and `workspace-write`;
-  the setting only reaches `config.toml` (`initCodexHome`), so Read-only and Full access apply
-  only on `codex.transport: tui`. `PAN_YOLO` never reaches Codex launches.
+- **Codex keeps `.git` read-only inside a writable root** (probed 2026-12-15, codex-cli 0.177.4) — under
+  `workspace-write`, `git commit` fails with `index.lock: Read-only file system` in a standalone repo
+  and in a linked worktree. Naming the git dirs in `sandbox_workspace_write.writable_roots` lifts it.
+  `codexBranchPushSandbox` (`agent-isolation/codex.ts`) does that for linked worktrees only: a
+  standalone `.git` would also expose `hooks/` and `config`, and Codex cannot deny a path inside a
+  writable root. Since PAN-5567 `codex/thread-permissions.ts` sends `codex.permissionMode` on every
+  app-server thread open. `PAN_YOLO` never reaches Codex launches.
 - **Claude Code 2.1.330 asks about project tool grants even in a trusted worktree** (PAN-4242 planning probe) —
   when `.claude/settings.json` in the cwd has `permissions.allow` rules, Claude Code shows its folder-trust
   dialog ("This folder pre-approves N tool permissions … ❯ No, continue without these permissions / Yes, I trust
@@ -1141,4 +1172,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   logs through it for an id that never ran grows a phantom agent folder; the transcript
   resolver's failure line made ~800 of them (`agent-*-test`, `agent-*-review`, `planning-*-state`).
   Read paths log only to agent folders that already exist.
+- **A successful `ConversationReadResult` has no `status`** (found planning PAN-6440) — `result(body)` in
+  `src/lib/overdeck/conversation-reads.ts` omits `status` on success, so a check for `status === 200` never
+  matches. `pendingConversations()` in `services/needs-you-feed.ts` made that mistake, so
+  `buildNeedsYou().conversations` was always empty until PAN-6440 fixed it. Test success as `status === undefined`.
+
 <!-- last-verified: 2026-11-04 -->

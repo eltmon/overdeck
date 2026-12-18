@@ -1,7 +1,7 @@
 /**
  * PAN-6055 (WI-23, D-4): Settings → Usage "Usage access per agent". One row
- * per provider whose collector reads something (every provider but
- * Antigravity): what it reads, and Allow / Don't allow. A provider that was
+ * per provider whose collector reads something (Antigravity too since PAN-6434,
+ * which runs agy usage): what it reads, and Allow / Don't allow. A provider that was
  * never asked shows neither, with "Not asked yet".
  */
 import type { PlanUsageSetup } from '@overdeck/contracts';

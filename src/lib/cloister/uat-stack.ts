@@ -26,6 +26,16 @@ import {
   type UatGeneration,
 } from '../overdeck/merge-sync.js';
 import { findProjectByPath } from '../projects.js';
+import { workspaceComposeArgs } from '../workspace-manager/docker.js';
+
+/**
+ * The `-f`, `-p` and `--profile ui` prefix every UAT stack docker call
+ * shares (PAN-6449): the batch stack's app and API live in the `ui`
+ * profile, so up/down/ps/config --services/logs all need it to see them.
+ */
+export function uatComposeArgs(composeFile: string, projectName: string): string[] {
+  return workspaceComposeArgs([composeFile], projectName, { ui: true });
+}
 
 const execFileAsync = promisify(execFile);
 
@@ -77,8 +87,9 @@ export interface UatStackDeps {
 }
 
 function defaultDeps(): UatStackDeps {
+  // PAN-6449: args already starts with 'compose' — uatComposeArgs() returns it.
   const compose = (args: string[], cwd: string) =>
-    execFileAsync('docker', ['compose', ...args], {
+    execFileAsync('docker', args, {
       cwd,
       encoding: 'utf-8',
       timeout: 300_000,
@@ -93,25 +104,25 @@ function defaultDeps(): UatStackDeps {
         : { ok: false, error: result.step.error ?? 'devcontainer render failed' };
     },
     composeUp: async (composeFile, projectName) => {
-      await compose(['-f', composeFile, '-p', projectName, 'up', '-d', '--build'], dirname(composeFile));
+      await compose([...uatComposeArgs(composeFile, projectName), 'up', '-d', '--build'], dirname(composeFile));
     },
     composeDown: async (composeFile, projectName) => {
-      await compose(['-f', composeFile, '-p', projectName, 'down', '-v', '--remove-orphans'], dirname(composeFile));
+      await compose([...uatComposeArgs(composeFile, projectName), 'down', '-v', '--remove-orphans'], dirname(composeFile));
     },
     composePs: async (composeFile, projectName) => {
       const { stdout } = await compose(
-        ['-f', composeFile, '-p', projectName, 'ps', '--all', '--format', 'json'],
+        [...uatComposeArgs(composeFile, projectName), 'ps', '--all', '--format', 'json'],
         dirname(composeFile),
       );
       return parseComposePs(stdout);
     },
     composeServices: async (composeFile, projectName) => {
-      const { stdout } = await compose(['-f', composeFile, '-p', projectName, 'config', '--services'], dirname(composeFile));
+      const { stdout } = await compose([...uatComposeArgs(composeFile, projectName), 'config', '--services'], dirname(composeFile));
       return stdout.split('\n').map((l) => l.trim()).filter(Boolean);
     },
     composeServiceLogs: async (composeFile, projectName, service) => {
       const { stdout } = await compose(
-        ['-f', composeFile, '-p', projectName, 'logs', '--no-color', '--no-log-prefix', '--tail', '200', service],
+        [...uatComposeArgs(composeFile, projectName), 'logs', '--no-color', '--no-log-prefix', '--tail', '200', service],
         dirname(composeFile),
       );
       return stdout;

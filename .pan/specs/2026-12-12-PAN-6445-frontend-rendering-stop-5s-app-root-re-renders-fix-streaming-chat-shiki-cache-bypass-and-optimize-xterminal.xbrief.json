@@ -1,0 +1,1132 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-12T14:49:36Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6445: Frontend rendering: stop 5s <App /> root re-renders, fix streaming chat Shiki cache bypass, and optimize XTerminal",
+    "updated": "2026-12-12T15:01:22.444Z"
+  },
+  "plan": {
+    "id": "pan-6445",
+    "title": "Frontend rendering: stop 5s <App /> root re-renders, fix streaming chat Shiki cache bypass, and optimize XTerminal",
+    "status": "running",
+    "uid": "6a6e967e-9ddb-442d-b974-cf9c15c22379",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-12T14:49:36Z",
+    "updated": "2026-12-12T15:01:22.444Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6445",
+        "label": "PAN-6445",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6445/.pan/drafts/pan-6445.md",
+        "label": "PRD draft (.pan/drafts/pan-6445.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4572",
+        "label": "PAN-4572 render follow-ups (clock-less labels)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "performance",
+      "react-compiler",
+      "render-discipline",
+      "chat",
+      "terminal"
+    ],
+    "metadata": {
+      "sizeJustification": "The issue's acceptance list is one deliverable across App shell, chat, terminal and diff render paths. Every slice lowers counts in the same two shrink-only ratchet files and adds tests to the same CI subset file, which the final item writes once; sibling issues would serialize on those files and each would need its own baseline-update commit. 36 files, 6 path-prefix subsystems, all in src/dashboard/frontend plus four ratchet/docs files.",
+      "canonicalFilename": "2026-12-12-PAN-6445-frontend-rendering-stop-5s-app-root-re-renders-fix-streaming-chat-shiki-cache-bypass-and-optimize-xterminal.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "App.tsx is uncompiled (48 React Compiler skips) and re-renders the whole shell every 5 s from the backend-health poll, even in background tabs. While a conversation streams, every historical tool-call-terminated assistant message (the Claude parser leaves completedAt unset on them) renders as streaming, bypasses highlightCache, and re-sanitizes Shiki HTML with DOMParser on every mount; timeline rows get fresh objects on every delta; StageDeck and pull-request context changes re-render every chat link and ChatMarkdown. XTerminal allocates a non-streaming TextDecoder per frame (corrupting split UTF-8), sets status per frame, and reconnects when Auto-copy toggles. PatchFiles rebuilds every file's FileDiff props on any draft change.",
+      "Proposal": "Split App into route dispatch plus a compiled DesktopApp and move every poll into leaf components in App/AppHealthHosts.tsx; put the four clock-less relative-time labels on useSharedTick so removing the App re-render freezes nothing. Reuse timeline row objects via WeakMap caches and pass isStreaming only to the trailing incomplete assistant row. Read highlightCache while streaming and cache sanitized HTML; fix the ChatMarkdown and TranscriptPullRequestLink compiler skips. Add a name-only transcript context and a StageDeckProvider wrapper with an action-only context. Fix XTerminal's decoder, status guard and auto-copy ref; extract PatchFileItem. Lower ratchets, list tests in the CI subset, and update docs and changelog once at the end.",
+      "NonGoals": "- No bundle splitting or React.lazy route changes (PAN-6444)\n- No global React Query refetchInterval change and no Kanban/Pipeline virtualization (PAN-6446)\n- No fix for the useSharedTick first-subscriber period bug and no change to useNow per-row timers (PAN-4572)\n- No DialogProvider source change\n- No rewrite of XTerminal's 7 existing compiler skips; XTerminal.tsx keeps 7 skips and stays within its 1075-line allowlist cap\n- No change to turnChangesByAnchor/turnCards identity: a row carrying a turn-changes card may still re-render per delta\n- No change to the MessagesTimeline virtualizer, useConversationMessagesStream merge logic, or server transcript parsers\n- No new entries in eslint-react-compiler-allowlist.json, no raised rows in any ratchet baseline or file-size allowlist\n- No edit to changelog.mdx\n- No change to health-poll intervals, retry counts, or degraded-mode banner behavior\n- No new manual useMemo, useCallback or memo call sites"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep one issue with plan.metadata.sizeJustification instead of sibling issues",
+        "rationale": "The issue's acceptance list is one deliverable and every slice mutates the same ratchet baseline and CI subset files; the plan is 36 files and 6 subsystems."
+      },
+      {
+        "summary": "Add a work item putting AgentsMenu, StoppedAgentsBanner, HomePage and SessionFeedSidebar relative-time labels on useSharedTick",
+        "rationale": "docs/DASHBOARD-ARCHITECTURE.md line 1194 and PAN-4572 item 2 say these labels advance only on App's 5 s re-render and must get a clock when that re-render goes; compiled output shows their Date.now() sits in cached blocks."
+      },
+      {
+        "summary": "Do not restructure DialogProvider; add a render-count guard test only",
+        "rationale": "Compiled output caches the { confirm, alert } value under a mount-once sentinel and children keep identity, so the issue's AC (memoized value) already holds."
+      },
+      {
+        "summary": "StageDeckProvider becomes a wrapper component providing both contexts instead of a useContext(a) ?? useContext(b) fallback",
+        "rationale": "The fallback is a conditional hook and would subscribe action consumers to the churning context; the wrapper keeps all 27 existing provider call sites working (probe: 0 skips)."
+      },
+      {
+        "summary": "ChatMarkdownBody uses primitive docRootId/docPath deps rather than the docLocation object",
+        "rationale": "Both compile with 0 skips, but DiffMarkdownPreview and WikiView pass fresh docLocation objects, so object deps would remount every custom markdown renderer on their re-renders."
+      },
+      {
+        "summary": "Earlier tool-call-terminated assistant messages stop rendering as streaming mid-turn",
+        "rationale": "They are finished messages; the Claude parser simply never stamps completedAt on them. Becoming citable and bookmarkable mid-turn is correct; Edit from here keeps the conversation-wide disabled flag."
+      },
+      {
+        "summary": "Each item that removes a compiler skip runs reactCompilerCoverage --update and commits its own baseline row; the three are chained by edges",
+        "rationale": "--check and the CI coverage test fail on stale rows, so deferring the update would leave the tree red between items."
+      },
+      {
+        "summary": "Pass workingPhase only to working rows in MessagesTimeline",
+        "rationale": "It changes as the agent moves between phases and was passed to every row, which would defeat row identity reuse; only the working row reads it."
+      },
+      {
+        "summary": "Route dispatch in App becomes load-time only",
+        "rationale": "After the split App has no state; no same-tab navigation enters /m, /popout/* or /terminal/* from the desktop (popouts use window.open, the shared hash reloads)."
+      }
+    ],
+    "items": [
+      {
+        "id": "app-route-split",
+        "title": "Split App route dispatch from a compiled DesktopApp shell",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6445",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App.tsx",
+            "scripts/react-compiler-skip-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "App.test.tsx passes",
+            "coverage --check exits 0 and the baseline has no App.tsx row"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "app-health-hosts",
+            "ratchets-docs-changelog"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 1. In src/App.tsx insert `return <DesktopApp />; } function DesktopApp() {` immediately before line 149 (`const [activeTab, setActiveTabState] = useState<Tab>`), so App keeps only useVisualViewportVars, the hash effect and the 7 early returns. Move `function showAutoStartNag` (lines 718-735 with its comment) to module scope above App; it reads no component state. Probe-verified: this yields 0 React Compiler diagnostics for App.tsx. Then run `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update` (drops only the App.tsx row of 48) and commit scripts/react-compiler-skip-baseline.txt with this item, because --check fails on stale rows."
+        },
+        "items": [
+          {
+            "id": "app-route-split.ac1",
+            "title": "when the coverage --check runs after this item, it exits 0 and scripts/react-compiler-skip-baseline.txt has no App.tsx row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "app-route-split.ac2",
+            "title": "App returns <DesktopApp /> after its 7 route early returns and calls no hook after any return",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "app-route-split.ac3",
+            "title": "showAutoStartNag is declared at module scope and the auto-start-nag menu action still shows the reminder toast",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "app-route-split.ac4",
+            "title": "App.test.tsx passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "app-health-hosts",
+        "title": "Move health and status polls into leaf AppHealthHosts components",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6445",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/AppHealthHosts.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.test.tsx",
+            "src/dashboard/frontend/src/App/AppHealthHosts.render-count.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App/AppHealthHosts.render-count.test.tsx src/App/AppChrome.test.tsx src/App.test.tsx src/App/AppLiveStoreHost.render-count.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "AppHealthHosts.render-count.test.tsx, AppChrome.test.tsx, App.test.tsx and AppLiveStoreHost.render-count.test.tsx pass",
+            "lint:changed exits 0 with no react-hooks errors in AppHealthHosts.tsx"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 2. Create src/App/AppHealthHosts.tsx exporting BackendHealthPoller (backend-health query, backendUnreachable, setServerReachable and setRestarting effects, returns null), DegradedModeHost (lifecycle selector + restartBackendMutation + HiddenWhenShutDown/DegradedModeBanner), MissingTrackerKeysBanner (tracker-status query + dismissed state + banner JSX from AppChrome lines 138-163), CliproxyDownBanner (cliproxy-status query + restartCliproxyMutation + JSX from AppChrome lines 166-180) and UpdateDialogHost (null when closed; inner OpenUpdateDialog reads countRunningAgents). Move code verbatim (Decision 3: same query options and backendUnreachable rule). Trim AppChromeProps and DesktopApp accordingly, mount BackendHealthPoller after EventRouter, update AppChrome.test.tsx mocks, and add the render-count test with fake timers."
+        },
+        "items": [
+          {
+            "id": "app-health-hosts.ac1",
+            "title": "when 3 healthy backend-health polls run under fake timers, a sibling shell probe next to BackendHealthPoller commits 0 times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "app-health-hosts.ac2",
+            "title": "given two failed polls, useConnectionState.serverReachable becomes false, and one later successful poll returns it to true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "app-health-hosts.ac3",
+            "title": "AppChrome renders DegradedModeHost, NewBuildBanner, MissingTrackerKeysBanner and CliproxyDownBanner and accepts none of the nine removed props",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "app-health-hosts.ac4",
+            "title": "DesktopApp contains no backend-health, tracker-status or cliproxy-status query and no agentsById subscription",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "app-health-hosts.ac5",
+            "title": "AppChrome.test.tsx and App.test.tsx each passes with every existing case kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "relative-time-labels-clock",
+        "title": "Put the four clock-less relative-time labels on useSharedTick",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6445",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.tsx",
+            "src/dashboard/frontend/src/components/StoppedAgentsBanner.tsx",
+            "src/dashboard/frontend/src/pages/HomePage.tsx",
+            "src/dashboard/frontend/src/components/sessionFeed/SessionFeedSidebar.tsx",
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.test.tsx",
+            "src/dashboard/frontend/src/components/__tests__/StoppedAgentsBanner.test.tsx",
+            "src/dashboard/frontend/src/components/sessionFeed/__tests__/SessionFeedSidebar.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App/topbar/AgentsMenu.test.tsx src/components/__tests__/StoppedAgentsBanner.test.tsx src/components/sessionFeed/__tests__/SessionFeedSidebar.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "coverage --check shows no added or raised row for the four source files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 3. AgentsMenu line 138, StoppedAgentsBanner lines 61 and 323, HomePage line 85 and SessionFeedSidebar line 77 (plus NeedsYouSection default at line 202) compute relative time from Date.now()/new Date() during render and only advance on unrelated re-renders, which item app-health-hosts removes. Replace each with a value from useSharedTick() (5 s default) called as the first hook in the component before any early return. Add a fake-timer test case to each of the three existing test files that advances 120 s with no store event and asserts the label text changes."
+        },
+        "items": [
+          {
+            "id": "relative-time-labels-clock.ac1",
+            "title": "when fake time advances 120 s with no store event, the AgentsMenu row label changes from 1m to 3m",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relative-time-labels-clock.ac2",
+            "title": "when fake time advances 120 s with no store event, the StoppedAgentsBanner context line shows the later relative time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relative-time-labels-clock.ac3",
+            "title": "when fake time advances 120 s, SessionFeedSidebar's waiting label in NeedsYouSection shows the later relative time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relative-time-labels-clock.ac4",
+            "title": "HomePage takes currentTime from useSharedTick when no now prop is passed and keeps the now prop override",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relative-time-labels-clock.ac5",
+            "title": "when the coverage scan runs, it shows no skip added to any of the four files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timeline-row-identity",
+        "title": "Reuse unchanged timeline row objects across streaming deltas",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6445",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/MessagesTimeline.logic.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/MessagesTimeline.logic.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/MessagesTimeline.logic.test.ts src/components/chat/__tests__/MessagesTimeline.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "MessagesTimeline.logic.test.ts passes including the new identity case",
+            "MessagesTimeline.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 4. Add WeakMap caches keyed on ChatMessage, the first WorkLogEntry of a group, and CompactBoundary to MessagesTimeline.logic.ts with stableMessageRow, stableWorkRow (reuse only when id, createdAt and every grouped entry match by reference) and stableCompactBoundaryRow, and use them for the three row literals in deriveMessagesTimelineRows (both compact-boundary sites). Do not use refs. Add the identity test to MessagesTimeline.logic.test.ts."
+        },
+        "items": [
+          {
+            "id": "timeline-row-identity.ac1",
+            "title": "given only the last assistant ChatMessage changes between two calls, deriveMessagesTimelineRows returns the same object (toBe) for every earlier message, work and compact-boundary row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-row-identity.ac2",
+            "title": "when the last message object changes, its row is a new object with the new message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-row-identity.ac3",
+            "title": "when a work group gains an entry, that work row is a new object and its groupedEntries contains the added entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timeline-scoped-streaming",
+        "title": "Pass isStreaming only to the trailing in-progress assistant row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6445",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/MessagesTimeline.logic.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/TimelineRowRenderer.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MessagesTimeline.logic.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/MessagesTimeline.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/MessagesTimeline.logic.test.ts src/components/chat/__tests__/MessagesTimeline.test.tsx src/components/chat/messagesTimeline/messageRows.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three test files pass, including the render-level case",
+            "coverage --check exits 0 and shows MessagesTimeline.tsx still at 1 skip"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 5 and Decision 6. Export findStreamingAssistantRowId(rows, streaming) from MessagesTimeline.logic.ts (scan from the end, skip non-message and system rows, null at the first user message, the assistant row id when it lacks completedAt). In MessagesTimeline.tsx compute it as a plain const and pass isStreaming only to that row at both TimelineRowRenderer sites (lines 633 and 682), plus editFromHereDisabled={streaming}. In TimelineRowRenderer.tsx add the optional editFromHereDisabled prop and use it for UserMessageRow (line 99). The Claude parser leaves completedAt unset on tool-call-terminated messages, which is why historical rows flip today. Also pass workingPhase only to working rows (workingPhase={row.kind === 'working' ? workingPhase : undefined}) at both sites. Add the render-level MessagesTimeline.test.tsx case from PRD item 5 step 4 (replace only the trailing assistant message and change workingPhase; the earlier assistant row renders 0 more times); run it against the unchanged tree first, where it must fail."
+        },
+        "items": [
+          {
+            "id": "timeline-scoped-streaming.ac1",
+            "title": "findStreamingAssistantRowId returns null when not streaming, null when the trailing message is a user message, and null when the trailing assistant row has completedAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-scoped-streaming.ac2",
+            "title": "findStreamingAssistantRowId returns the trailing incomplete assistant row id when work or system rows follow it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-scoped-streaming.ac3",
+            "title": "when streaming with two incomplete assistant messages, only the last one renders in the streaming state, and the user row's Edit from here control renders disabled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-scoped-streaming.ac4",
+            "title": "when only the trailing assistant message object and workingPhase change, the earlier assistant row renders 0 more times (this case fails on the unchanged tree)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-markdown-highlight-cache",
+        "title": "Read highlightCache while streaming and cache sanitized Shiki HTML",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6445",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ChatMarkdown.highlight-cache.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/ChatMarkdown.highlight-cache.test.tsx src/components/chat/__tests__/ChatMarkdown.test.tsx",
+            "npm run lint:manual-memo",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ChatMarkdown.highlight-cache.test.tsx and ChatMarkdown.test.tsx pass",
+            "lint:manual-memo exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 6 and Decision 7. In ChatMarkdown.tsx highlightCode (lines 147-167) always read highlightCache first, run sanitizeShikiHtml on a fresh highlight before returning, and write the sanitized HTML only when not streaming. In CodeBlock delete the sanitizedHtml useMemo (lines 213-216) and render highlighted directly. Add ChatMarkdown.highlight-cache.test.tsx with a mocked highlight spy and a DOMParser.parseFromString spy."
+        },
+        "items": [
+          {
+            "id": "chat-markdown-highlight-cache.ac1",
+            "title": "when a code block already cached renders again with isStreaming, highlight is not called again and DOMParser.parseFromString is not called again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-markdown-highlight-cache.ac2",
+            "title": "the cached HTML contains no on* attribute and preserves the color style from the Shiki output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-markdown-highlight-cache.ac3",
+            "title": "given a streaming render of an uncached block, the result is not stored in highlightCache",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-markdown-highlight-cache.ac4",
+            "title": "CodeBlock renders the highlighted string with no useMemo, and lint:manual-memo exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-markdown-compiler-skip",
+        "title": "Fix ChatMarkdownBody components memo deps with primitive docLocation values",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6445",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx",
+            "scripts/react-compiler-skip-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/ChatMarkdown.doc-html.test.tsx src/components/chat/__tests__/ChatMarkdown.relative-links.test.tsx src/components/chat/__tests__/ChatMarkdown.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "the three ChatMarkdown test files pass",
+            "coverage --check exits 0 and the baseline has no ChatMarkdown.tsx row"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 7. In ChatMarkdownBody (lines 601-604) read docRootId and docPath from docLocation, rebuild { rootId, path } inside the useMemo only when both are defined, and list the primitives as deps. Probe-verified: this gives 0 compiler skips and keeps components stable when DiffMarkdownPreview or WikiView pass a fresh docLocation object with the same fields. Then run reactCompilerCoverage.ts --update (drops only the ChatMarkdown.tsx row) and commit the baseline with this item."
+        },
+        "items": [
+          {
+            "id": "chat-markdown-compiler-skip.ac1",
+            "title": "when the coverage --check runs after this item, it exits 0 and the baseline has no ChatMarkdown.tsx row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-markdown-compiler-skip.ac2",
+            "title": "given a parent re-render that passes a new docLocation object with the same rootId and path, the components object is preserved and code blocks are not remounted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-markdown-compiler-skip.ac3",
+            "title": "ChatMarkdown.doc-html.test.tsx and ChatMarkdown.relative-links.test.tsx each passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "transcript-pr-name-context",
+        "title": "Split a name-only transcript context and fix the PullRequestLinkMenu compiler skip",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6445",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/TranscriptPullRequestLink.tsx",
+            "src/dashboard/frontend/src/components/chat/TranscriptPullRequestLink.test.tsx",
+            "scripts/react-compiler-skip-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/TranscriptPullRequestLink.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "TranscriptPullRequestLink.test.tsx passes including the new render-count case",
+            "coverage --check exits 0 and the baseline has no TranscriptPullRequestLink.tsx row"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 8. Add ConversationNameContext (string | null) provided by ConversationPullRequestProvider around its existing provider, and make useTranscriptConversation read only that context. Move PullRequestLinkMenu's fetch/status logic into a module-level requestPullRequestLinkMutation helper that returns an error string or null, so run has no throw inside try/catch; keep the same toasts and query invalidations. Add a render-count test. Then run reactCompilerCoverage.ts --update (drops only the TranscriptPullRequestLink.tsx row) and commit the baseline with this item."
+        },
+        "items": [
+          {
+            "id": "transcript-pr-name-context.ac1",
+            "title": "when ConversationPullRequestProvider re-renders with a different pullRequest and the same name, a useTranscriptConversation consumer commits 0 times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-pr-name-context.ac2",
+            "title": "when the coverage --check runs after this item, it exits 0 and the baseline has no TranscriptPullRequestLink.tsx row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-pr-name-context.ac3",
+            "title": "given a failed link or unlink request, the menu shows the error toast with the server's error text, and given success it shows the success toast",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stage-deck-actions-context",
+        "title": "Add a stable StageDeck actions context for chat links",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6445",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/StageDeckContext.tsx",
+            "src/dashboard/frontend/src/components/Stage/index.tsx",
+            "src/dashboard/frontend/src/components/chat/TranscriptPullRequestLink.tsx",
+            "src/dashboard/frontend/src/components/chat/MarkdownFileLink.tsx",
+            "src/dashboard/frontend/src/components/chat/MarkdownDocLink.tsx",
+            "src/dashboard/frontend/src/components/Stage/__tests__/stageDeckActions.render-count.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/__tests__/stageDeckActions.render-count.test.tsx src/components/Stage/__tests__/openBeside.test.tsx src/components/Stage/__tests__/revealPane.test.tsx src/components/chat/__tests__/MarkdownDocLink.test.tsx src/components/chat/__tests__/MarkdownFileLink.test.tsx src/components/wiki/__tests__/WikiPane.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all six named test files pass",
+            "coverage --check shows no added or raised row for StageDeckContext.tsx or Stage/index.tsx"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 9 and Decisions 8-9. Turn StageDeckProvider into a wrapper component that renders StageDeckContext and a new StageDeckActionsContext whose value omits conversationBeside; export useStageDeckActions. In Stage/index.tsx make revealPane, openBeside and openBrowserBeside read the layout, active pane and panes at call time via selectDeckLayout, selectActivePaneId and selectPanesForWorkspace on getState(), with deps limited to deckKey, setActivePane and setLayout. Switch TranscriptLink, MarkdownFileLink and MarkdownDocLink to useStageDeckActions. Never use useContext(a) ?? useContext(b)."
+        },
+        "items": [
+          {
+            "id": "stage-deck-actions-context.ac1",
+            "title": "when StageDeckProvider re-renders with a new value whose action functions are unchanged and only conversationBeside differs, a useStageDeckActions consumer commits 0 times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-deck-actions-context.ac2",
+            "title": "when the deckKey changes, a useStageDeckActions consumer commits once and receives the new deckKey",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-deck-actions-context.ac3",
+            "title": "openBeside and revealPane use the layout and active pane present in the stores at call time, and openBeside.test.tsx and revealPane.test.tsx pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-deck-actions-context.ac4",
+            "title": "every existing <StageDeckProvider value={...}> call site compiles unchanged and WikiPane.test.tsx passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dialog-provider-render-guard",
+        "title": "Pin that DialogProvider confirm() re-renders no consumer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6445",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/DialogProvider.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/DialogProvider.test.tsx"
+          ],
+          "expected_outputs": [
+            "DialogProvider.test.tsx passes including the new render-count case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 10 and Decision 10. The compiled DialogProvider already caches its { confirm, alert } value under a mount-once sentinel and children keep their identity, so no source change is needed. Add a render-count test to DialogProvider.test.tsx that wraps a useConfirm() child in a createRenderCounter probe, calls confirm, clicks the confirm button, and asserts 0 commits."
+        },
+        "items": [
+          {
+            "id": "dialog-provider-render-guard.ac1",
+            "title": "when confirm() opens and the confirm button closes the dialog, a sibling useConfirm consumer commits 0 times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-provider-render-guard.ac2",
+            "title": "the confirm promise resolves true after the confirm button is clicked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "xterminal-streaming-decoder",
+        "title": "Decode binary PTY frames with one streaming TextDecoder per socket",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6445",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/XTerminal.tsx",
+            "src/dashboard/frontend/src/components/XTerminal.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/XTerminal.test.tsx",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "XTerminal.test.tsx passes including the split-emoji case",
+            "lint-file-size exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 11. After ws.binaryType = 'arraybuffer' (line 602) create const decoder = new TextDecoder('utf-8'), and at line 670 decode with decoder.decode(new Uint8Array(event.data), { stream: true }). Control frames arrive as text frames (ws-terminal.ts line 103), so they never pass through this decoder. Add the split 4-byte emoji test."
+        },
+        "items": [
+          {
+            "id": "xterminal-streaming-decoder.ac1",
+            "title": "when the emoji is delivered as two binary frames [0xF0,0x9F] and [0x9A,0x80], term.write receives text containing the emoji and no U+FFFD",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xterminal-streaming-decoder.ac2",
+            "title": "bash scripts/lint-file-size.sh exits 0 for XTerminal.tsx (allowlist cap 1075)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "xterminal-status-and-autocopy-refs",
+        "title": "Guard XTerminal status updates and read auto-copy through a ref",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6445",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/XTerminal.tsx",
+            "src/dashboard/frontend/src/components/XTerminal.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/XTerminal.test.tsx",
+            "bash scripts/lint-file-size.sh",
+            "npm run lint:manual-memo",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "XTerminal.test.tsx passes",
+            "lint-file-size and lint:manual-memo exit 0",
+            "coverage --check shows XTerminal.tsx at 7 skips, not raised"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 12 and Decision 11. Add connectionStatusRef and a plain inner setStatusIfChanged function (no useCallback) and replace all nine setConnectionStatus calls. Mirror autoCopyOnSelect into autoCopyOnSelectRef inside the existing persistence effect, read the ref in onSelectionChange (line 497), and remove autoCopyOnSelect from connect's deps (line 826). Probe-verified: this keeps XTerminal.tsx at 7 compiler diagnostics; lint-file-size uses the allowlist cap of 1075. Checkpoint: run any no-re-render-on-frames test against unchanged code first and keep it only as a guard."
+        },
+        "items": [
+          {
+            "id": "xterminal-status-and-autocopy-refs.ac1",
+            "title": "when Auto-copy is toggled in Terminal Settings, MockWebSocket.instances length stays the same and term.dispose is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xterminal-status-and-autocopy-refs.ac2",
+            "title": "given Auto-copy turned off after connect, a selection change does not write to the clipboard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "xterminal-status-and-autocopy-refs.ac3",
+            "title": "when lint:manual-memo, lint-file-size and coverage --check run, each exits 0 with XTerminal.tsx still at 14 manual memo calls and 7 skips",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "patch-files-per-file-items",
+        "title": "Render each PatchFiles file through a compiled PatchFileItem",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6445",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/diff/PatchFiles.tsx",
+            "src/dashboard/frontend/src/components/diff/__tests__/PatchFiles.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/diff/__tests__/PatchFiles.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "PatchFiles.test.tsx passes including the per-file identity case",
+            "coverage --check shows no added row for PatchFiles.tsx"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 13. Hoist VIRTUALIZER_CONFIG and EMPTY_NOTES to module scope, build baseOptions and a notesByPath map in PatchFiles before the return, and extract a PatchFileItem component that builds the per-file FileDiff options (baseOptions plus the review gutter callback), annotations and renderAnnotation. Pass fileDraft only when draft.path equals the file path, otherwise null. No manual memo."
+        },
+        "items": [
+          {
+            "id": "patch-files-per-file-items.ac1",
+            "title": "when a review draft opens on file A, file B's FileDiff receives the same options object (toBe) and its mock is not called again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patch-files-per-file-items.ac2",
+            "title": "given a review scope, saved notes still render under their lines and the draft box still opens on the clicked file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patch-files-per-file-items.ac3",
+            "title": "when coverage --check and lint:manual-memo run, each exits 0, with PatchFiles.tsx at 0 skips and at most 2 manual memo calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ratchets-docs-changelog",
+        "title": "Lower ratchet baselines, list new tests in the CI subset, and document the render changes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-12T14:49:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6445",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/manual-memo-baseline.txt",
+            "scripts/frontend-test-subset.txt",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6445.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:manual-memo",
+            "npm run lint:docs",
+            "bash scripts/lint-file-size.sh",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "every listed command exits 0",
+            "react-compiler-skip-baseline.txt has no rows for App.tsx, ChatMarkdown.tsx or TranscriptPullRequestLink.tsx"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item 14 and Decision 13. Confirm reactCompilerCoverage --check exits 0 (items app-route-split, chat-markdown-compiler-skip and transcript-pr-name-context already removed their rows), run lint-manual-memo.sh --update, add every new or changed test file named in PRD step 3 to scripts/frontend-test-subset.txt in sorted position if missing, replace the line-1194 bullet in docs/DASHBOARD-ARCHITECTURE.md Render discipline section with the new behavior plus the bullets listed in the PRD, and create changelog.d/pan-6445.md with the exact text in the PRD."
+        },
+        "items": [
+          {
+            "id": "ratchets-docs-changelog.ac1",
+            "title": "when coverage --check runs, it exits 0 and the baseline has no rows for App.tsx, ChatMarkdown.tsx or TranscriptPullRequestLink.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ratchets-docs-changelog.ac2",
+            "title": "scripts/frontend-test-subset.txt contains AppHealthHosts.render-count.test.tsx, ChatMarkdown.highlight-cache.test.tsx and stageDeckActions.render-count.test.tsx in sorted position",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ratchets-docs-changelog.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md no longer says the 5 s health poll re-renders App, and names AppHealthHosts, useStageDeckActions, the highlightCache rule and the trailing-row streaming rule",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ratchets-docs-changelog.ac4",
+            "title": "changelog.d/pan-6445.md contains an Improved entry linking issue #6445, and lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ratchets-docs-changelog.ac5",
+            "title": "npm run typecheck and npm run lint:changed each exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "app-route-split",
+        "to": "app-health-hosts",
+        "type": "blocks"
+      },
+      {
+        "from": "timeline-row-identity",
+        "to": "timeline-scoped-streaming",
+        "type": "blocks"
+      },
+      {
+        "from": "chat-markdown-highlight-cache",
+        "to": "chat-markdown-compiler-skip",
+        "type": "blocks"
+      },
+      {
+        "from": "transcript-pr-name-context",
+        "to": "stage-deck-actions-context",
+        "type": "blocks"
+      },
+      {
+        "from": "xterminal-streaming-decoder",
+        "to": "xterminal-status-and-autocopy-refs",
+        "type": "blocks"
+      },
+      {
+        "from": "app-health-hosts",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "relative-time-labels-clock",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "timeline-scoped-streaming",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "chat-markdown-compiler-skip",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "stage-deck-actions-context",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "transcript-pr-name-context",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "dialog-provider-render-guard",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "xterminal-status-and-autocopy-refs",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "patch-files-per-file-items",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "app-route-split",
+        "to": "ratchets-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "app-route-split",
+        "to": "chat-markdown-compiler-skip",
+        "type": "blocks"
+      },
+      {
+        "from": "chat-markdown-compiler-skip",
+        "to": "transcript-pr-name-context",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

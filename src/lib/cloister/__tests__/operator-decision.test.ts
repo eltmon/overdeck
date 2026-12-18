@@ -14,6 +14,15 @@ vi.mock('../../agents/agent-state-read.js', () => ({
   getAgentState: (id: string) => getAgentStateMock(id),
 }));
 
+// PAN-6519: decision answers record a delivery fact in an in-memory database.
+const factsDb = vi.hoisted(() => ({ current: null as import('../../database/driver.js').SqliteDatabase | null }));
+vi.mock('../../overdeck/infra.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../overdeck/infra.js')>(),
+  getOverdeckDatabase: () => factsDb.current,
+}));
+const { openDatabase } = await import('../../database/driver.js');
+const { ensureDeliveryFactsTableSync } = await import('../../overdeck/infra.js');
+
 const { appendPipelineEntry, readPipelineJournal } = await import('../pipeline-journal.js');
 const {
   OPERATOR_DECISION_TOOL_ID_PREFIX,
@@ -40,10 +49,13 @@ const ask = (question = 'Rotate the leaked token?') =>
 beforeEach(() => {
   workspace = mkdtempSync(join(tmpdir(), 'operator-decision-'));
   getAgentStateMock.mockReset();
+  factsDb.current = openDatabase(':memory:');
+  ensureDeliveryFactsTableSync(factsDb.current);
 });
 
 afterEach(() => {
   rmSync(workspace, { recursive: true, force: true });
+  factsDb.current?.close();
 });
 
 describe('deriveOpenOperatorDecision', () => {
@@ -164,5 +176,31 @@ describe('closeOpenDecisionOnOperatorMessage', () => {
     getAgentStateMock.mockImplementation(() => { throw new Error('boom'); });
     expect(closeOpenDecisionOnOperatorMessage('agent-pan-1', 'go ahead', 'pan-tell')).toBe(false);
     expect(readOpenOperatorDecision(workspace)).not.toBeNull();
+  });
+});
+
+describe('decision-answered delivery fact (PAN-6519)', () => {
+  it('records one fact per question id when the same decision is answered twice', () => {
+    const decision = ask();
+    answerOperatorDecision(workspace, decision, 'Yes', 'dashboard-answer');
+    answerOperatorDecision(workspace, decision, 'No', 'pan-tell');
+
+    const facts = factsDb.current!.prepare(
+      "SELECT issue_id, dedupe_key FROM delivery_facts WHERE kind = 'decision-answered'",
+    ).all();
+    expect(facts).toEqual([{ issue_id: 'PAN-1', dedupe_key: `decision-answered:PAN-1:${decision.questionId}` }]);
+    expect(readPipelineJournal(workspace).filter((entry) => entry.type === 'operator.decision-answered')).toHaveLength(2);
+  });
+
+  it('keeps the journal entry data unchanged', () => {
+    const decision = ask();
+    answerOperatorDecision(workspace, decision, 'Yes', 'dashboard-answer');
+
+    expect(readPipelineJournal(workspace).at(-1)).toMatchObject({
+      type: 'operator.decision-answered',
+      issueId: 'PAN-1',
+      source: 'dashboard-answer',
+      data: { questionId: decision.questionId, agentId: 'agent-pan-1', answer: 'Yes', via: 'dashboard-answer' },
+    });
   });
 });

@@ -34,7 +34,7 @@ import {
 import { AGENT_ACTION_HANDLERS } from './agent-actions.js';
 import { DISK_ACTION_HANDLERS } from './disk-actions.js';
 import type { HeldResources } from './held-by-issue.js';
-import { getLatestHeldResources } from './snapshot.js';
+import { ensureFreshResourcesSnapshot, getLatestHeldResources } from './snapshot.js';
 
 /** D4 step 3: the issue row's workspace, else the project's; throws when the project cannot be resolved. */
 function defaultWorkspaceFor(issueId: string, held: HeldResources): string | undefined {
@@ -78,11 +78,18 @@ const readJsonBody = Effect.gen(function* () {
   }
 });
 
+/** PAN-6438: a stale held list could not be rebuilt, so no target is resolved from it. */
+function staleHeldResponse() {
+  return jsonResponse({ error: 'The Resources snapshot could not be refreshed; try again in a moment' }, { status: 503 });
+}
+
 export const postResourceActionPreviewRoute = HttpRouter.add(
   'POST',
   '/api/resources/actions/preview',
   httpHandler(Effect.gen(function* () {
     const body = yield* readJsonBody;
+    // PAN-6438 FR-4: `pan resources …` never acts on a held list built while idle.
+    if (!(yield* Effect.promise(() => ensureFreshResourcesSnapshot()))) return staleHeldResponse();
     const result = previewResourceActions(body, RESOURCE_ACTION_HANDLERS, deps);
     return jsonResponse(result.body, { status: result.status });
   })),
@@ -93,6 +100,9 @@ export const postResourceActionExecuteRoute = HttpRouter.add(
   '/api/resources/actions/execute',
   httpHandler(Effect.gen(function* () {
     const body = yield* readJsonBody;
+    // PAN-6438: execute can run minutes after the preview, after the 90 s viewer window ended;
+    // its re-checks read a held list no older than a preview's.
+    if (!(yield* Effect.promise(() => ensureFreshResourcesSnapshot()))) return staleHeldResponse();
     const result = yield* executeResourceActions(body, RESOURCE_ACTION_HANDLERS, deps);
     return jsonResponse(result.body, { status: result.status });
   })),

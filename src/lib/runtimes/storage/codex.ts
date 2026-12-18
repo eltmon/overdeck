@@ -37,6 +37,9 @@ export function codexAgentSessionsDir(agentDir: string): string {
   return codexSessionsRoot(codexAgentHome(agentDir))
 }
 
+/** The Codex app-server event log an Overdeck agent writes in its agent dir; not a transcript (PAN-6484). */
+export const CODEX_APPSERVER_EVENTS_FILE = 'appserver-events.jsonl';
+
 /** Resolve $CODEX_HOME: env var → ~/.codex fallback. */
 export function codexHome(): string {
   return process.env.CODEX_HOME ?? join(homedir(), '.codex')

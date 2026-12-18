@@ -1,0 +1,193 @@
+{
+  "version": "1",
+  "issueId": "PAN-6485",
+  "created": "2026-12-13T04:38:48.094Z",
+  "updated": "2026-12-13T05:05:32.012Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "issue-list-projection-module": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6485",
+      "claimedAt": "2026-12-13T04:38:48.094Z",
+      "doneAt": "2026-12-13T04:39:56.827Z"
+    },
+    "issue-list-projection-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:39:56.827Z"
+    },
+    "issue-list-projection-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:39:56.827Z"
+    },
+    "issue-list-projection-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:39:56.827Z"
+    },
+    "truncate-get-issues-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6485",
+      "claimedAt": "2026-12-13T04:40:06.257Z",
+      "doneAt": "2026-12-13T04:42:51.103Z"
+    },
+    "truncate-get-issues-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:42:51.103Z"
+    },
+    "truncate-get-issues-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:42:51.103Z"
+    },
+    "truncate-get-issues-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:42:51.103Z"
+    },
+    "truncate-read-model-snapshot": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6485",
+      "claimedAt": "2026-12-13T04:42:52.087Z",
+      "doneAt": "2026-12-13T04:45:26.177Z"
+    },
+    "truncate-read-model-snapshot.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:45:26.177Z"
+    },
+    "truncate-read-model-snapshot.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:45:26.177Z"
+    },
+    "truncate-read-model-snapshot.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:45:26.177Z"
+    },
+    "issue-record-type-and-refetch": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6485",
+      "claimedAt": "2026-12-13T04:45:34.710Z",
+      "doneAt": "2026-12-13T04:47:28.600Z"
+    },
+    "deep-search-full-descriptions": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6485",
+      "claimedAt": "2026-12-13T04:46:40.458Z",
+      "doneAt": "2026-12-13T04:49:23.618Z"
+    },
+    "issue-record-type-and-refetch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:47:28.600Z"
+    },
+    "issue-record-type-and-refetch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:47:28.600Z"
+    },
+    "issue-record-type-and-refetch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:47:28.600Z"
+    },
+    "deep-search-full-descriptions.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:49:23.618Z"
+    },
+    "deep-search-full-descriptions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:49:23.618Z"
+    },
+    "deep-search-full-descriptions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:49:23.618Z"
+    },
+    "flatten-conversation-lanes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6485",
+      "claimedAt": "2026-12-13T04:49:30.564Z",
+      "doneAt": "2026-12-13T04:53:31.215Z"
+    },
+    "flatten-conversation-lanes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:53:31.215Z"
+    },
+    "flatten-conversation-lanes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:53:31.215Z"
+    },
+    "flatten-conversation-lanes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:53:31.215Z"
+    },
+    "flatten-conversation-lanes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:53:31.215Z"
+    },
+    "debounce-conversation-created-invalidation": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6485",
+      "claimedAt": "2026-12-13T04:53:34.856Z",
+      "doneAt": "2026-12-13T04:56:10.286Z"
+    },
+    "debounce-conversation-created-invalidation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:56:10.286Z"
+    },
+    "debounce-conversation-created-invalidation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:56:10.286Z"
+    },
+    "debounce-conversation-created-invalidation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T04:56:10.286Z"
+    },
+    "breadcrumb-passive-conversations-read": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6485",
+      "claimedAt": "2026-12-13T04:56:14.395Z",
+      "doneAt": "2026-12-13T05:00:19.126Z"
+    },
+    "agents-menu-passive-conversations-read": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6485",
+      "claimedAt": "2026-12-13T04:59:34.657Z",
+      "doneAt": "2026-12-13T05:03:12.094Z"
+    },
+    "breadcrumb-passive-conversations-read.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:00:19.126Z"
+    },
+    "breadcrumb-passive-conversations-read.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:00:19.126Z"
+    },
+    "breadcrumb-passive-conversations-read.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:00:19.126Z"
+    },
+    "agents-menu-passive-conversations-read.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:03:12.094Z"
+    },
+    "agents-menu-passive-conversations-read.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:03:12.094Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6485",
+      "claimedAt": "2026-12-13T05:03:15.955Z",
+      "doneAt": "2026-12-13T05:05:32.011Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:05:32.011Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:05:32.011Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-13T05:05:32.011Z"
+    }
+  }
+}

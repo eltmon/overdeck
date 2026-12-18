@@ -1,0 +1,139 @@
+{
+  "version": "1",
+  "issueId": "PAN-5685",
+  "created": "2026-12-12T21:22:56.899Z",
+  "updated": "2026-12-12T22:01:44.498Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "detect-core": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5685",
+      "claimedAt": "2026-12-12T21:22:56.899Z",
+      "doneAt": "2026-12-12T21:29:30.412Z"
+    },
+    "detect-core.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:29:30.412Z"
+    },
+    "detect-core.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:29:30.412Z"
+    },
+    "detect-core.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:29:30.412Z"
+    },
+    "detect-core.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:29:30.412Z"
+    },
+    "tree-helper": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5685",
+      "claimedAt": "2026-12-12T21:29:37.382Z",
+      "doneAt": "2026-12-12T21:34:56.275Z"
+    },
+    "tree-helper.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:34:56.275Z"
+    },
+    "tree-helper.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:34:56.275Z"
+    },
+    "tree-helper.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:34:56.275Z"
+    },
+    "command-deck-tree": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5685",
+      "claimedAt": "2026-12-12T21:35:09.870Z",
+      "doneAt": "2026-12-12T21:41:09.759Z"
+    },
+    "command-deck-tree.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:41:09.759Z"
+    },
+    "command-deck-tree.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:41:09.759Z"
+    },
+    "projects-tree": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5685",
+      "claimedAt": "2026-12-12T21:41:16.419Z",
+      "doneAt": "2026-12-12T21:46:45.308Z"
+    },
+    "projects-tree.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:46:45.308Z"
+    },
+    "projects-tree.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:46:45.308Z"
+    },
+    "recovery-guard-presence": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5685",
+      "claimedAt": "2026-12-12T21:46:51.252Z",
+      "doneAt": "2026-12-12T21:51:56.857Z"
+    },
+    "recovery-guard-presence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:51:56.857Z"
+    },
+    "recovery-guard-presence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:51:56.857Z"
+    },
+    "recovery-guard-presence.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:51:56.857Z"
+    },
+    "recovery-guard-presence.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:51:56.857Z"
+    },
+    "codex-approval-keys": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5685",
+      "claimedAt": "2026-12-12T21:52:02.667Z",
+      "doneAt": "2026-12-12T21:56:25.934Z"
+    },
+    "codex-approval-keys.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:56:25.934Z"
+    },
+    "codex-approval-keys.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T21:56:25.934Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5685",
+      "claimedAt": "2026-12-12T21:56:31.148Z",
+      "doneAt": "2026-12-12T22:01:44.497Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:01:44.497Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:01:44.497Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:01:44.497Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-12T22:01:44.497Z"
+    }
+  }
+}

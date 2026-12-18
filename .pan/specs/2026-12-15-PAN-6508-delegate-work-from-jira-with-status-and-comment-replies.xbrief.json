@@ -1,0 +1,1377 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T23:12:26Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6508: Delegate work from Jira with status and comment replies",
+    "updated": "2026-12-15T23:13:12.925Z"
+  },
+  "plan": {
+    "id": "pan-6508",
+    "title": "Delegate work from Jira with status and comment replies",
+    "status": "running",
+    "uid": "43c506e2-e559-46bf-8dbb-d9bb2a7c67b0",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-15T23:12:26Z",
+    "updated": "2026-12-15T23:13:12.925Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6508",
+        "label": "PAN-6508",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6508/.pan/drafts/pan-6508.md",
+        "label": "PRD draft (.pan/drafts/pan-6508.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6146",
+        "label": "PAN-6146 machine-side intake (merged)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "jira",
+      "delegation",
+      "triggers",
+      "software-factory"
+    ],
+    "metadata": {
+      "sizeJustification": "41 files, of which 19 are production source files; the rest are their tests, one generated manifest and the documentation the prd-authoring rule requires. The lint counts each documentation folder and the contracts package as its own subsystem; the code lives in src/lib, src/dashboard and src/cli. It follows the per-provider pattern PAN-6507 (GitHub, about 35 files) set: an intake, a record store and a mirror, plus the trigger target that is Jira's only ingress. None of them is usable without the others, so they cannot ship as separate issues. The dashboard form that creates a Jira trigger is split out as PAN-6632.",
+      "canonicalFilename": "2026-12-15-PAN-6508-delegate-work-from-jira-with-status-and-comment-replies.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A team that plans in Jira cannot hand an issue to Overdeck from Jira. Overdeck already reads Jira issues and writes their status, but a person must open the dashboard or a terminal to start, steer or stop work, and progress and questions do not show in Jira.",
+      "Proposal": "Add a Jira target to the existing webhook triggers. A Jira automation rule posts only ids to the trigger URL (Tailscale Funnel or the overdeck.ai inbox). The machine reads the label change or comment back from the project's own Jira site, which proves the actor and the action, claims the event once in the delegation ledger, and runs it through the provider-neutral agent operations in delegation-agents.ts. Like GitHub delegation (PAN-6507) it has its own intake (factory-jira.ts), record store (jira-delegations.ts) and mirror (jira-mirror-service.ts). Updates go to Jira as one status comment edited in place, plus new comments for an answerable question and the final result.",
+      "NonGoals": "- No change to the connect Worker and no Jira integration-event provider\n- No Jira OAuth, Marketplace app or request signing\n- No dashboard form to create a Jira trigger (PAN-6632)\n- No allowlist editing in place: remove the trigger and add a new one\n- No plan approval, permission answer, pan ask answer, merge or deploy from Jira\n- No conversations for Jira mentions\n- No start from Jira for an issue of another tracker\n- No progress or keepalive comments\n- No behavior change for Linear or GitHub delegation or for conversation and project triggers\n- No change to the existing Jira close-out comment"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Receive Jira automation through webhook triggers (/hooks or the directory inbox) instead of a new connect Worker route.",
+        "rationale": "A Jira rule can only post to a URL; /hooks is the only public ingress, and the inbox already holds events for 24 hours with acknowledgement. The Worker would need a new install flow and a deploy."
+      },
+      {
+        "summary": "Treat the delivery as a hint and prove actor, action and event id by reading the comment or changelog from Jira.",
+        "rationale": "Atlassian documents no request signing for automation rules, and FR-1 asks for validation independent of the message text. The read also gives a stable event id, so replays and double rules are duplicates."
+      },
+      {
+        "summary": "Opt in per project by creating a Jira trigger; the allowlist lives in the trigger record and defaults to the Jira token's owner.",
+        "rationale": "triggers.json is global and operator-owned, so no repository file can widen access. A default of one known person is the safest usable start."
+      },
+      {
+        "summary": "Commands are comments that start with /overdeck or overdeck:, and Overdeck's comments start with [Overdeck].",
+        "rationale": "Overdeck often uses the operator's own Jira account, so there is no bot to mention and an author check cannot find echoes."
+      },
+      {
+        "summary": "Follow the per-provider pattern of PAN-6507: own intake, record store and mirror, sharing delegation-agents.ts; no change to the Linear modules.",
+        "rationale": "PAN-6507 merged while this plan was written and PAN-6509 (Rally) plans the same shape. One pattern across trackers is easier to review and keeps the Linear code untouched (NFR-3)."
+      },
+      {
+        "summary": "Jira can answer only an AskUserQuestion set with one question that is not a pan ask decision or a Deft question; pan triggers add warns when the Jira token owner is on the allowlist.",
+        "rationale": "Keeps existing human holds (NFR-2) with the same rule GitHub delegation uses. Agents may write Jira comments with the operator's account, so the operator must see that risk at setup."
+      },
+      {
+        "summary": "A proven but refused request is answered in the status comment; an unproven one writes nothing to Jira.",
+        "rationale": "A proven request comes from a real person who needs an answer. Writing for unproven deliveries would let anyone with the URL write to Jira."
+      },
+      {
+        "summary": "Keep the existing close-out comment besides the mirror's single final comment.",
+        "rationale": "FR-3: it is today's behavior for every Jira project and reports a different event."
+      },
+      {
+        "summary": "Move the dashboard form for Jira triggers to a follow-up issue.",
+        "rationale": "The swarm contract asks for sibling issues over oversized plans, and PAN-6528 did the same for PAN-6146. The CLI covers the complete flow."
+      }
+    ],
+    "items": [
+      {
+        "id": "contract-jira",
+        "title": "Add the jira provider to the delegation contract",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T23:12:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6508",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "jira-start",
+            "recorded-requests"
+          ],
+          "files_scope": [
+            "packages/contracts/src/factory-bridge.ts",
+            "packages/contracts/src/__tests__/factory-bridge.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/factory-bridge.test.ts",
+            "node scripts/check-hook-bundles.mjs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-bridge.test.ts passes",
+            "check-hook-bundles reports no drift",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Run `pan sync-main` first (CP-3). In factory-bridge.ts append \"jira\" to DELEGATION_PROVIDERS after github, add the reply address { kind: \"jira-issue\", site, issueKey } to DelegationReplyAddress and replyToOf, and add `case \"jira\": return null` to factsOf, so a jira envelope is unrecognized_event. Update the module header and the provider list expectation in factory-bridge.test.ts. Keep every provider a sibling issue already added. If the hook bundles drift, run npm run build:scripts and commit them. Do not change services/connect."
+        },
+        "items": [
+          {
+            "id": "contract-jira.ac1",
+            "title": "Given a start command with provider jira and a jira-issue reply address, when it goes through encodeDelegationCommand and parseDelegationCommand, then the parsed command equals the original",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-jira.ac2",
+            "title": "Given a version 2 envelope with provider jira for a matching install, then decodeDelegation returns ok false with code unrecognized_event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-jira.ac3",
+            "title": "Given a persisted command whose jira-issue reply address has an empty site or issueKey, then parseDelegationCommand returns malformed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-jira.ac4",
+            "title": "Given the existing Linear, Slack and GitHub fixtures, then decodeDelegation returns the same results as before the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-reads",
+        "title": "Read Jira delegation facts and edit comments in JiraTracker",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T23:12:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6508",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "trigger-target",
+            "jira-start",
+            "jira-mirror"
+          ],
+          "files_scope": [
+            "src/lib/tracker/jira.ts",
+            "tests/unit/lib/tracker/jira-delegation.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tracker/jira-delegation.test.ts tests/unit/lib/tracker/jira-api.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "jira-delegation.test.ts passes",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add currentUser, findUsers, getDelegationIssue, getCommentDetail, updateComment and findCommentBy to JiraTracker with the exact request paths in the PRD, plus the exported types JiraActor, JiraLabelChange, JiraDelegationIssue and JiraCommentDetail. Actor id is accountId on Cloud and name on Data Center. Sort label changes by Date.parse(created), newest first. Read the changelog field named toString with Object.hasOwn. Do not change IssueTracker or Comment in interface.ts. Use a fake fetchImpl for Cloud v3 and Data Center v2 fixtures."
+        },
+        "items": [
+          {
+            "id": "jira-reads.ac1",
+            "title": "Given a Cloud changelog (newest first) and a Data Center changelog (oldest first) with two label additions, then getDelegationIssue returns labelChanges newest first with the history id, the actor id and only the added labels",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-reads.ac2",
+            "title": "Given a labels history item with no toString field, then getDelegationIssue returns an empty added list and throws nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-reads.ac3",
+            "title": "Given a comment id that is not 1 to 20 digits, then getCommentDetail fails with IssueNotFoundError and sends no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-reads.ac4",
+            "title": "Given updateComment on Cloud, then it sends PUT /rest/api/3/issue/<key>/comment/<id>?notifyUsers=false with an ADF body; on Data Center it sends the v2 path without notifyUsers and a wiki body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-reads.ac5",
+            "title": "Given three comments that contain the marker, two of them by the asked author, then findCommentBy returns the newest one by that author, and null when the author wrote none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "trigger-target",
+        "title": "Accept a Jira project as a trigger target",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T23:12:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6508",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "trigger-cli",
+            "trigger-panel",
+            "trigger-dispatch",
+            "jira-start",
+            "jira-mirror"
+          ],
+          "files_scope": [
+            "src/lib/triggers/store.ts",
+            "src/lib/triggers/setup.ts",
+            "src/dashboard/server/routes/triggers.ts",
+            "src/cli/commands/triggers.ts",
+            "tests/unit/lib/triggers/store.test.ts",
+            "tests/unit/lib/triggers/setup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/triggers/store.test.ts tests/unit/lib/triggers/setup.test.ts tests/unit/dashboard/server/routes/triggers-admin.test.ts src/dashboard/server/routes/__tests__/triggers-inbox.test.ts tests/unit/cli/triggers.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "store.test.ts and setup.test.ts pass",
+            "the existing trigger route and CLI tests pass",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3, store and setup part. Add JiraTriggerTarget to TriggerTarget, isTarget, normalizeTarget and createTrigger (verify none, no template, 1 to 50 allowed actors, one-word start label). Make resolveTriggerTarget async and add the jira input { kind, projectKey, startLabel?, allow? } with the checks and defaults listed in the PRD, returning tokenOwnerAllowed; import the tracker factory dynamically. Export jiraAutomationRules(target, url) from setup.ts with the two rules of PRD section 7. Await the resolver at its two callers, createTriggerFromBody and runTriggersAdd; add no CLI option here."
+        },
+        "items": [
+          {
+            "id": "trigger-target.ac1",
+            "title": "Given a registered tracker: jira project and no allow value, then resolveTriggerTarget returns startLabel overdeck, allowedActors with only the account that owns the Jira token, and tokenOwnerAllowed true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trigger-target.ac2",
+            "title": "Given a project that is missing, not tracked in Jira, or whose prefix resolves to another project, then resolveTriggerTarget returns ok false with a different error text for each case",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trigger-target.ac3",
+            "title": "Given an allow value that matches several Jira users and no exact display name, then the error shows at most 5 names with their ids and no trigger is stored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trigger-target.ac4",
+            "title": "Given a jira target with verify github or a template, then createTrigger rejects it and triggers.json stays unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trigger-target.ac5",
+            "title": "Given a triggers.json that holds only conversation and project triggers, then listTriggers returns the same records as before the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "trigger-cli",
+        "title": "Create and list Jira triggers with pan triggers",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T23:12:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6508",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/triggers.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "tests/unit/cli/triggers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/triggers.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "triggers.test.ts passes",
+            "lint-slash-commands reports no drift",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3, CLI part, and D-18. Add --jira-project <key>, --start-label <label> and repeatable --allow <who> to `pan triggers add`; exactly one of --conversation, --project and --jira-project is allowed. After the URL lines, and also with --inbox, print both rules from jiraAutomationRules with the real URL; --json adds jiraRules. When tokenOwnerAllowed is true, print the D-18 warning. `pan triggers list` prints the jira target. Keep static imports to Commander types and chalk. Regenerate the slash-command manifest with node scripts/generate-slash-commands.mjs --from-source."
+        },
+        "items": [
+          {
+            "id": "trigger-cli.ac1",
+            "title": "Given `pan triggers add web-jira --jira-project web`, then it prints the hook URL once and both rule bodies with {{issue.key}} and {{comment.id}}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trigger-cli.ac2",
+            "title": "Given `--jira-project web --project web`, then the command exits 1 and creates no trigger",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trigger-cli.ac3",
+            "title": "Given an allowlist that holds the Jira token's owner, then the output contains the warning that comments written with that account, an agent's included, act as that person",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trigger-cli.ac4",
+            "title": "Given `--json`, then the output contains jiraRules with two entries that each have name, trigger, condition and body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trigger-cli.ac5",
+            "title": "Given a stored jira trigger, then `pan triggers list` prints jira, the project key, the start label and the number of allowed people",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "trigger-panel",
+        "title": "Show Jira triggers correctly in Settings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T23:12:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6508",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/anywhereApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/TriggersPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/TriggersPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "(cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/TriggersPanel.test.tsx)",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "TriggersPanel.test.tsx passes",
+            "reactCompilerCoverage --check reports no new skip",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3, dashboard part. Add the jira target to TriggerRow in anywhereApi.ts and a third branch to targetText in TriggersPanel.tsx: Runs Jira issues of <project> labelled <label> · <n> people. Without it the panel says that the trigger starts a conversation. Add no creation form (PAN-6632). Follow the pan-style-guide: plain muted text, no new colors."
+        },
+        "items": [
+          {
+            "id": "trigger-panel.ac1",
+            "title": "Given a jira trigger for project web with label overdeck and two people, then the row shows Runs Jira issues of web labelled overdeck · 2 people",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trigger-panel.ac2",
+            "title": "Given the existing conversation and project triggers, then their rows render the same text as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trigger-panel.ac3",
+            "title": "When the operator removes a jira trigger and confirms, then the panel sends DELETE /api/triggers/<id> once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-delegations",
+        "title": "Store Jira delegation records",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T23:12:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6508",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "jira-start",
+            "jira-mirror"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/jira-delegations.ts",
+            "src/dashboard/server/services/__tests__/jira-delegations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/jira-delegations.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "jira-delegations.test.ts passes",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "New module and test file; no other item edits them."
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Create jira-delegations.ts as a copy in structure of github-delegations.ts: jiraDelegationKey, JiraNote, JiraDelegationRecord with the fields in the PRD (runStartedAt included, statusCommentId a string), JiraDelegationStore with get, update(key, change, now) and pending(), setJiraDelegations and currentJiraDelegations. Same persistence and retention rules, file integrations/jira-delegations.json. The file holds ids, names, states and times only."
+        },
+        "items": [
+          {
+            "id": "jira-delegations.ac1",
+            "title": "Given a record written by one store, when a new JiraDelegationStore opens the same path, then get(key) returns the same record",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-delegations.ac2",
+            "title": "Given update whose change returns null, then nothing is written and the stored record stays the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-delegations.ac3",
+            "title": "Given records that are started, dirty, or finished and clean, then pending() returns only the started and the dirty ones",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-delegations.ac4",
+            "title": "Given an unparseable file, then the store moves it to jira-delegations.json.corrupt-<ms> and starts empty; a written file has mode 0600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-delegations.ac5",
+            "title": "Given jiraDelegationKey for the same key on two sites, then it returns two different keys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-comments",
+        "title": "Write the Jira comment texts and the command parser",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T23:12:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6508",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "jira-start",
+            "jira-stop-reply",
+            "jira-mirror"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/jira-comments.ts",
+            "src/dashboard/server/services/__tests__/jira-comments.test.ts",
+            "src/dashboard/server/services/delegation-agents.ts",
+            "src/dashboard/server/services/factory-github.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/jira-comments.test.ts src/dashboard/server/services/__tests__/factory-github.test.ts src/dashboard/server/services/__tests__/github-mirror-service.test.ts src/dashboard/server/services/__tests__/delegation-agents.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "jira-comments.test.ts passes",
+            "the GitHub test files pass without edits",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-7",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Owns jira-comments.ts; delegation-agents.ts and factory-github.ts get one small move that no other item touches."
+        },
+        "narrative": {
+          "Action": "PRD WI-5, D-5, D-13, D-15, D-16, D-19. Create jira-comments.ts with the pure functions JIRA_COMMENT_PREFIX, parseJiraCommand, dashboardIssueLink, renderStatus, renderQuestion and renderResult, wording after github-mirror-service.ts. Every comment starts with the prefix and ends with its code-formatted marker line. Move the body of githubAnswerable to delegation-agents.ts as answerableFromTracker, and keep `export const githubAnswerable = answerableFromTracker` in factory-github.ts."
+        },
+        "items": [
+          {
+            "id": "jira-comments.ac1",
+            "title": "Given every text renderStatus, renderQuestion and renderResult can produce, then parseJiraCommand returns null for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-comments.ac2",
+            "title": "Given /overdeck stop, overdeck: use A, /overdeck alone, /overdeck approve plan and /overdeckfoo, then parseJiraCommand returns stop, a reply, usage, unsupported and null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-comments.ac3",
+            "title": "Given a question with two options, then renderQuestion numbers them, ends with the marker `Overdeck question <toolId>`, and shows no text from the question unredacted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-comments.ac4",
+            "title": "Given only localhost trusted origins, then dashboardIssueLink falls back to the DASHBOARD_URL origin; given an https Tailscale origin, then it uses that host",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-comments.ac5",
+            "title": "Given a pan ask decision or a set with two questions, then answerableFromTracker returns false, and githubAnswerable returns the same answers as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-start",
+        "title": "Verify a Jira delivery and start the issue",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T23:12:26Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6508",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "jira-stop-reply",
+            "delivery-boot"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/factory-jira.ts",
+            "src/dashboard/server/services/__tests__/factory-jira.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-jira.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-jira.test.ts passes, with the test named: jira applies the configured behavior",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Owns factory-jira.ts; jira-stop-reply waits for it through a blocks edge."
+        },
+        "narrative": {
+          "Action": "PRD WI-6, D-2 to D-9, D-11. Create factory-jira.ts with parseJiraDelivery, delegateJira, JiraDelegationDeps and a runtime like GitHubDelegationRuntime. Follow the ten numbered steps in order: read from Jira, prove the event, build the DelegationCommand, decide the disposition, claim in the ledger, then note or start on the record's queue. Start like start in factory-github.ts, through delegation-agents.ts. Until jira-stop-reply lands, stop and steer return failed unsupported. Write the test named exactly: jira applies the configured behavior. Use a real JiraDelegationStore and IntegrationLedgerStore on temp paths, a fake fetch per site and a fake launcher."
+        },
+        "items": [
+          {
+            "id": "jira-start.ac1",
+            "title": "Given two sites that both use key WEB, when each trigger receives a delivery, then only the project that owns the prefix launches pan start WEB-1 --plan auto, the other gets a prefix_conflict note on its own site's record, and no record or request crosses sites",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-start.ac2",
+            "title": "Given the same label change or comment delivered twice, also through a new ledger store on the same file, then pan start is launched once and the second answer is duplicate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-start.ac3",
+            "title": "Given an actor who is not allowed, then nothing is launched, the ledger records one dashboard request and the record's note is not_allowed; a repeat changes neither",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-start.ac4",
+            "title": "Given HTTP 429 from Jira on all four tries under fake timers, then delegateJira returns unavailable with a retry time and claims no key, and the next delivery starts one run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-start.ac5",
+            "title": "Given a missing comment, a comment edited by someone else, a moved issue, an unknown event or an event older than 24 h 5 min, then the receipt is unproven with a reason and a dashboard link, nothing is launched and no record is written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-stop-reply",
+        "title": "Stop a run and deliver replies from Jira comments",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T23:12:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6508",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-jira.ts",
+            "src/dashboard/server/services/__tests__/factory-jira.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-jira.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-jira.test.ts passes, with the test named: jira preserves state on refusal or retry",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Replace the placeholder for stop and steer in factory-jira.ts. Stop follows stop in factory-github.ts, with nothing_to_stop for no started record or a comment older than runStartedAt. A reply follows reply in factory-github.ts with answerableFromTracker, source jira, caller jira-reply and key jira:<event id>; no started record gives note no_run, a bare /overdeck gives note usage. Write the test named exactly: jira preserves state on refusal or retry, with the control without a Jira trigger and the Slack separation check with decodeDelegation."
+        },
+        "items": [
+          {
+            "id": "jira-stop-reply.ac1",
+            "title": "Given a started run, when an allowed person comments /overdeck stop, then pan kill <KEY> is launched once and the record becomes stopped after it exits 0; a repeat of the delivery launches nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-stop-reply.ac2",
+            "title": "Given a stop comment written before the current run started, then nothing is launched, the run stays started and the note is nothing_to_stop",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-stop-reply.ac3",
+            "title": "Given an answerable question posted on the issue, when the allowed person comments /overdeck 1, then answerQuestion receives option 1's label once; other text reaches the agent as one message with source=jira",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-stop-reply.ac4",
+            "title": "Given a pending pan ask decision, when an allowed person replies, then answerQuestion is not called and the text reaches the agent only as a message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-stop-reply.ac5",
+            "title": "Given a Slack mention that links a GitHub issue, then decodeDelegation returns provider slack with tracker github, and no Jira request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-mirror",
+        "title": "Mirror run status, questions and results into Jira comments",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T23:12:26Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6508",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "delivery-boot"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/jira-mirror-service.ts",
+            "src/dashboard/server/services/__tests__/jira-mirror-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/jira-mirror-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "jira-mirror-service.test.ts passes",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-7",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "New module and test file; no other item edits them."
+        },
+        "narrative": {
+          "Action": "PRD WI-8, D-3, D-12 to D-14. Create jira-mirror-service.ts shaped like github-mirror-service.ts: startJiraMirror(deps) with reconcileNow and stop, a 30 s unref'd tick with fake timers in tests, one queue, a pass over store.pending(). For each record build the tracker of its project, refuse a record whose project or Jira trigger is gone or whose site differs, post the first new answerable question and the one result comment, then create or edit the status comment by hash, finding each comment by marker first."
+        },
+        "items": [
+          {
+            "id": "jira-mirror.ac1",
+            "title": "Given a started record with a pull request, then one pass creates one status comment, and a second pass with unchanged facts sends no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-mirror.ac2",
+            "title": "Given a new mirror after a restart and a status comment with the marker by Overdeck's own account, then it edits that comment; a marker comment by another account stays unchanged and a new one is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-mirror.ac3",
+            "title": "Given a record whose site differs from its project's current site, or whose trigger was removed, then the pass sends no Jira request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-mirror.ac4",
+            "title": "Given a run that becomes ready and then merged, then exactly one result comment is created for the run and the record becomes finished",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-mirror.ac5",
+            "title": "Given a PUT that answers 404, then the record forgets the comment id and the next pass creates one new status comment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "trigger-dispatch",
+        "title": "Route Jira trigger deliveries to the delegation port",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T23:12:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6508",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/triggers/deliver.ts",
+            "tests/unit/lib/triggers/deliver.test.ts",
+            "tests/unit/lib/triggers/inbox.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/triggers/deliver.test.ts tests/unit/lib/triggers/inbox.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "deliver.test.ts and inbox.test.ts pass",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9, first bullet, and D-17. In deliver.ts add TRIGGER_JIRA_EVENTS_PER_HOUR = 120, the optional dep delegateJira(target, rawBody), and a jira branch in deliverVerified right after the rate limit. A missing dep answers 503 with the text Jira delegation is not running. logTriggerOutcome logs body.outcome when it is a string. Keep the conversation and project paths as they are."
+        },
+        "items": [
+          {
+            "id": "trigger-dispatch.ac1",
+            "title": "Given a jira trigger, then delegateJira receives the raw body once and its status, body and Retry-After are returned unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trigger-dispatch.ac2",
+            "title": "Given a jira trigger and no delegateJira dep, then the delivery returns 503 with Retry-After and no message or conversation is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trigger-dispatch.ac3",
+            "title": "Given 120 deliveries in one hour, then the next one returns 429 and delegateJira is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trigger-dispatch.ac4",
+            "title": "Given a held inbox event for a jira trigger, when delegateJira returns 503, then handleInboxEvent returns a nack; when it returns 202, then it returns an ack",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "delivery-boot",
+        "title": "Start Jira delegation with the dashboard",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T23:12:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6508",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-jira.ts",
+            "src/dashboard/server/services/__tests__/factory-jira.test.ts",
+            "src/dashboard/server/routes/trigger-hooks.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "tests/unit/dashboard/server/routes/trigger-hooks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/routes/trigger-hooks.test.ts src/dashboard/server/services/__tests__/factory-jira.test.ts",
+            "npm run lint:circular",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "trigger-hooks.test.ts and factory-jira.test.ts pass",
+            "lint:circular reports no new cycle",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9, second to fifth bullets. In factory-jira.ts add deliverJira(target, rawBody) with the receipt-to-status table, and startJiraDelegation, stopJiraDelegation and currentJiraDelegation, which create and clear the store, the mirror and the port. In trigger-hooks.ts supply delegateJira from currentJiraDelegation(), else 503. In anywhere-boot.ts call startJiraDelegation next to the GitHub store and mirror, and stopJiraDelegation in stopAnywhere. Test the start and stop pair in factory-jira.test.ts."
+        },
+        "items": [
+          {
+            "id": "delivery-boot.ac1",
+            "title": "Given a started Jira delegation, when POST /hooks/<id>/<secret> arrives for a jira trigger, then the route returns the receipt's status and JSON body from the table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delivery-boot.ac2",
+            "title": "Given no Jira delegation (a peer dashboard, or before boot), then the same request returns 503 with Retry-After",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delivery-boot.ac3",
+            "title": "Given a body that is not a v1 Jira delivery, then deliverJira returns 400 and reads nothing from Jira",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delivery-boot.ac4",
+            "title": "When stopJiraDelegation runs, then the mirror's timer stops and currentJiraDelegation returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "recorded-requests",
+        "title": "Show recorded Jira requests with the right reason",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-15T23:12:26Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6508",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx",
+            "src/cli/commands/integrations.ts",
+            "tests/unit/cli/integrations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "(cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx)",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npx vitest run tests/unit/cli/integrations.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "IntegrationsPanel.test.tsx and integrations.test.ts pass",
+            "reactCompilerCoverage --check reports no new skip",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9, last bullet. A recorded Jira request means the person was not allowed or the action is not supported, so the Linear text about delegation being off is wrong for it. In dispositionText of IntegrationsPanel.tsx and in requestLines of integrations.ts, return Recorded; nothing ran. Open the issue in the dashboard when provider is jira. Keep the other texts."
+        },
+        "items": [
+          {
+            "id": "recorded-requests.ac1",
+            "title": "Given a recorded request with provider jira, then the panel row shows Recorded; nothing ran. Open the issue in the dashboard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recorded-requests.ac2",
+            "title": "Given the same request, then `pan integrations list` prints that reason in lower case",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recorded-requests.ac3",
+            "title": "Given a recorded Linear request, then both places show the same text as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user",
+        "title": "Document Jira delegation for users",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T23:12:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6508",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/issue-trackers.mdx",
+            "configuration/triggers.mdx",
+            "cli/triggers.mdx",
+            "changelog.d/pan-6508.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check origin/main"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no errors",
+            "git diff --check prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10 and section 7. Add the section Delegate work from Jira with status and comment replies to configuration/issue-trackers.mdx with the worked example, the limitations, the disabled behavior and recovery, and correct the sentence that there are no Jira webhooks and the delegation Limitations list. Extend configuration/triggers.mdx (third target, D-16, D-17, answers, downgrade note) and cli/triggers.mdx (flags, warning, list, jiraRules). Add the changelog entry under New in the changelog.d/README.md format. Copy the rule bodies from jiraAutomationRules."
+        },
+        "items": [
+          {
+            "id": "docs-user.ac1",
+            "title": "Given configuration/issue-trackers.mdx, then it contains a section titled Delegate work from Jira with status and comment replies with both rule bodies exactly as jiraAutomationRules returns them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac2",
+            "title": "Given configuration/triggers.mdx, then it states that a Jira trigger can answer only a single-question AskUserQuestion that Overdeck posted on that issue, and never a pan ask decision, a permission prompt, a plan approval or a menu",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac3",
+            "title": "Given the limitations list, then it covers one credential for all sites, service desk visibility, the shared Jira account and the Funnel URL not queueing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac4",
+            "title": "When `npm run lint:docs` runs, then it exits 0 and every link on the changed pages resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-dev",
+        "title": "Document the Jira path for developers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T23:12:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6508",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no errors",
+            "lint:last-verified reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Add a paragraph Jira (PAN-6508) to Integration intake in docs/CONNECT-SERVICE.md: Jira arrives through the webhook inbox or Funnel, never as integration-event; name factory-jira.ts, jira-delegations.ts, jira-comments.ts and jira-mirror-service.ts, the ledger key jira:<site>:<event id> and the record file. Add jira to the Providers paragraph. Add one sentence each to Webhook triggers and the integration intake paragraph in architecture.md, and leave its last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-dev.ac1",
+            "title": "Given docs/CONNECT-SERVICE.md, then the Jira paragraph states that Jira is not served as an integration-event provider and that the Worker answers integration_not_configured for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-dev.ac2",
+            "title": "Given architecture.md, then Webhook triggers names factory-jira.ts as the jira target's handler and the last-verified line is the same as on origin/main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-dev.ac3",
+            "title": "When `npm run lint:docs` and `npm run lint:last-verified` run, then both exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contract-jira",
+        "to": "jira-start",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-jira",
+        "to": "recorded-requests",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-reads",
+        "to": "trigger-target",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-reads",
+        "to": "jira-start",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-reads",
+        "to": "jira-mirror",
+        "type": "blocks"
+      },
+      {
+        "from": "trigger-target",
+        "to": "trigger-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "trigger-target",
+        "to": "trigger-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "trigger-target",
+        "to": "trigger-dispatch",
+        "type": "blocks"
+      },
+      {
+        "from": "trigger-target",
+        "to": "jira-start",
+        "type": "blocks"
+      },
+      {
+        "from": "trigger-target",
+        "to": "jira-mirror",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-delegations",
+        "to": "jira-start",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-delegations",
+        "to": "jira-mirror",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-delegations",
+        "to": "jira-comments",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-comments",
+        "to": "jira-start",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-comments",
+        "to": "jira-mirror",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-start",
+        "to": "jira-stop-reply",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-start",
+        "to": "delivery-boot",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-stop-reply",
+        "to": "delivery-boot",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-mirror",
+        "to": "delivery-boot",
+        "type": "blocks"
+      },
+      {
+        "from": "trigger-dispatch",
+        "to": "delivery-boot",
+        "type": "blocks"
+      },
+      {
+        "from": "trigger-cli",
+        "to": "docs-user",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-stop-reply",
+        "to": "docs-user",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-mirror",
+        "to": "docs-user",
+        "type": "blocks"
+      },
+      {
+        "from": "delivery-boot",
+        "to": "docs-dev",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

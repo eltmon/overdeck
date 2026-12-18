@@ -142,3 +142,13 @@ export function groupSummary(node: ConversationTreeNode): ConversationGroupSumma
   }
   return summary;
 }
+
+/** One preferred continuation per displayed group, without changing row order. */
+export function preferredSuccessorId(node: ConversationTreeNode): number | null {
+  const candidates = node.descendants.map(({ conv }) => conv)
+    .filter((conv) => !conv.laneKey && !conv.criticOfConversationId);
+  const preference = (conv: TreeConversation) => isConversationActive(conv) ? 0 : conv.forkStatus === 'failed' ? 2 : 1;
+  candidates.sort((a, b) => preference(a) - preference(b)
+    || Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id);
+  return candidates[0]?.id ?? null;
+}

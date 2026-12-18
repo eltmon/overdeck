@@ -15,7 +15,7 @@ vi.mock('../../../../lib/access-tokens.js', async (importOriginal) => {
 });
 
 import { DEFAULT_NORMALIZED_BROWSER } from '../../../../lib/config-yaml/browser.js';
-import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
+import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { createSqliteProfileStore } from '../../../../lib/browser/profile-store.js';
 import { BrowserProfiles, make } from '../../../../lib/browser/profiles.js';
 import { ServerBrowser } from '../../../../lib/browser/server-browser.js';
@@ -178,6 +178,11 @@ describe('browser profile route scopes (PAN-6044)', () => {
 });
 
 describe('browser profile routes (PAN-6044, §5.13)', () => {
+  beforeEach(() => {
+    // Migrate each temporary home before a timed route can write to it.
+    getOverdeckDatabase();
+  }, 20_000);
+
   it('lists, creates, renames and deletes profiles', async () => {
     const created = await callRoute('POST', '/api/browser/profiles', { name: 'Work', bindTo: { kind: 'issue', issueId: 'pan-1' } });
     expect(created.status).toBe(201);

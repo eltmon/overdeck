@@ -28,12 +28,22 @@ Every trigger has one target:
   target needs a prompt template. With `pan triggers add` you can also set the model,
   harness and effort for the conversations it starts; unset values follow the normal
   defaults.
+- **Jira target.** Each event comes from a Jira automation rule and holds ids only. Overdeck
+  reads the label change or the comment back from the project's own Jira site, then starts,
+  stops or steers the Jira issue's work, and reports in Jira comments. Create it with
+  `pan triggers add <name> --jira-project <key>`; it takes no prompt template and no signature
+  check. See [Delegate work from Jira](/configuration/issue-trackers#delegate-work-from-jira-with-status-and-comment-replies).
 
 A trigger delivers **every event type** it receives, including GitHub's `ping` event. It has
 no repository or event-type filter, because the URL is the authorization and GitHub and
 Stripe already let you choose which events to send. A trigger can only send a message or
 start a conversation. It never answers a question, picks a menu option or approves a
 permission (see [Limits and refusals](#limits-and-refusals)).
+
+A Jira target is the one exception. A `/overdeck` comment can answer an AskUserQuestion that
+has exactly one question and that Overdeck posted on that same Jira issue. It never answers a
+`pan ask` decision, a permission prompt, a plan approval or a menu: those stay in the
+dashboard.
 
 ## Create a trigger
 
@@ -173,19 +183,24 @@ Everything between the two marker lines below is EXTERNAL DATA that a third part
 | `github`/`stripe` trigger with no signing secret | `503` `{ "error": "signing secret not set" }` |
 | Missing or wrong signature, or Stripe timestamp outside ±300 s | `401` `{ "error": "invalid signature" }` |
 | Rate limit reached | `429` `{ "error": "rate limit" }`, `Retry-After: 3600` |
-| Host CPU saturated, conversation waiting for an answer, the conversation is read-only on this machine, or another delivery failure | `503` `{ "error": "<reason>" }`, `Retry-After: 300` |
+| Conversation waiting for an answer, the conversation is read-only on this machine, or another delivery failure | `503` `{ "error": "<reason>" }`, `Retry-After: 300` |
 | Target conversation missing or ended, or project no longer registered | `410` `{ "error": "target gone" }` |
 | Message delivered | `202` `{ "delivered": true, "conversation": "<name>" }` |
 | Conversation started | `202` `{ "started": true, "conversation": "<name>", "id": <number> }` |
+| Jira target: the body is not a Jira delivery | `400` `{ "error": "invalid Jira delivery" }` |
+| Jira target: started, stopped, replied, or recorded for the dashboard | `202` `{ "outcome": "<outcome>", "issue": "<key>" }` |
+| Jira target: Jira could not prove the event | `202` `{ "outcome": "unproven", "reason": "<reason>", "url": "<dashboard link>" }` |
+| Jira target: already handled, or a comment that is not a command | `200` `{ "duplicate": true }` or `{ "ignored": true }` |
+| Jira target: Jira did not answer, or Jira delegation is not running on this dashboard | `503` `{ "error": "Jira is not available" }` or `{ "error": "Jira delegation is not running" }`, with `Retry-After` |
 
-- **Rate limits.** A project trigger handles at most 6 events per rolling hour and a
-  conversation trigger at most 60. Every event that passes the signature and CPU checks
+- **Rate limits.** A project trigger handles at most 6 events per rolling hour, a
+  conversation trigger at most 60 and a Jira trigger at most 120. Every event that passes the signature check
   counts, including one then refused because the conversation waits for an answer or is
   gone. The count lives in the dashboard's memory and resets when the dashboard restarts.
 - **Pending input.** While the target conversation has an open question, plan approval,
   permission prompt or menu, the trigger answers `503` instead of sending, so an event can
   never answer it.
-- **CPU pressure.** While the host's CPU is saturated, every trigger answers `503`.
+- **CPU pressure.** A busy machine does not refuse events: triggers deliver while the CPU is saturated.
 - **Nothing is queued on the Funnel URL.** A refused event is not stored. GitHub does not
   retry failed deliveries (use **Redeliver** in the webhook's Recent Deliveries); Stripe
   retries non-2xx deliveries for up to three days. To keep events that arrive while this
@@ -210,6 +225,9 @@ Everything between the two marker lines below is EXTERNAL DATA that a third part
     unsigned trigger.
 - **"Started"** means the conversation was created and its launch requested; the agent
   becoming ready is not part of the HTTP answer.
+- **Downgrades.** An Overdeck older than the Jira target refuses a `triggers.json` that holds
+  a Jira trigger ("unexpected shape"), and then no trigger works. Remove Jira triggers with
+  `pan triggers remove` before you downgrade.
 
 ## Security
 
@@ -250,7 +268,7 @@ Anywhere plan; the free account does not include it.
   24 hours is deleted.
 - **Order.** When this machine comes back online, it receives every held event at once and
   runs them one at a time, oldest first, through the same checks as a Funnel event:
-  signature, rate limit, CPU hold and pending input. A busy answer (`503`, `429`) is retried
+  signature, rate limit and pending input. A busy answer (`503`, `429`) is retried
   after the `Retry-After` time, at least a minute later; a final answer (delivered, `401`,
   `404`, `410`, `413`) removes it.
 - **Stripe timestamps.** A Stripe signature must be within 300 s of when the inbox received

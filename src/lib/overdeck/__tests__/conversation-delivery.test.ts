@@ -62,6 +62,19 @@ vi.mock('../../tmux.js', () => ({
   sendKeysAsync: vi.fn(async () => {}),
 }));
 
+const paneIoMocks = vi.hoisted(() => ({
+  sendKey: vi.fn(async () => {}),
+}));
+let paneIoBackend: 'herdr' | 'tmux' = 'tmux';
+vi.mock('../../terminal-backends/agent-pane-io.js', () => ({
+  resolveAgentPaneIo: vi.fn(async () => ({
+    backend: paneIoBackend,
+    read: async () => '',
+    sendKey: paneIoMocks.sendKey,
+    pressSendNow: async () => {},
+  })),
+}));
+
 vi.mock('node:http', () => ({
   request: vi.fn((_options, callback) => {
     const req = new EventEmitter() as EventEmitter & { write: (chunk: string) => void; end: () => void };
@@ -230,9 +243,10 @@ describe('conversation codex approvals', () => {
     expect(noted('auq:codex-approval:conv-test:72')).toBe(false);
   });
 
-  it('preserves the digit-keystroke approval path for tui transport', async () => {
+  it('preserves the digit-keystroke approval path for tui transport (tmux io)', async () => {
     vi.useFakeTimers();
     transport = 'tui';
+    paneIoBackend = 'tmux';
 
     const handled = handleConversationCodexApproval('conv-test', { optionNumber: 2 });
     await vi.advanceTimersByTimeAsync(70);
@@ -241,7 +255,23 @@ describe('conversation codex approvals', () => {
     expect(httpBodies).toHaveLength(0);
     expect(sendRawKeystroke).toHaveBeenNthCalledWith(1, 'conv-test', 'Down', 'codex-approval');
     expect(sendRawKeystroke).toHaveBeenNthCalledWith(2, 'conv-test', 'Enter', 'codex-approval');
+    expect(paneIoMocks.sendKey).not.toHaveBeenCalled();
     // The terminal menu never checks an id, so it writes no note.
     expect(noted('auq:codex-approval:conv-test:71')).toBe(false);
+  });
+
+  it('answers a Herdr-held tui conversation through the Herdr pane (PAN-5685)', async () => {
+    vi.useFakeTimers();
+    transport = 'tui';
+    paneIoBackend = 'herdr';
+    paneIoMocks.sendKey.mockClear();
+
+    const handled = handleConversationCodexApproval('conv-test', { optionNumber: 2 });
+    await vi.advanceTimersByTimeAsync(70);
+    await handled;
+
+    expect(paneIoMocks.sendKey).toHaveBeenNthCalledWith(1, 'Down');
+    expect(paneIoMocks.sendKey).toHaveBeenNthCalledWith(2, 'Enter');
+    expect(sendRawKeystroke).not.toHaveBeenCalled();
   });
 });

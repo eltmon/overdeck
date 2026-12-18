@@ -1,0 +1,386 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T01:52:49Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-4971: Shared Sessions: a viewer sees every participant with host and controller marked (PAN-658 FR-6, AC-7)",
+    "updated": "2026-12-14T02:02:39.801Z"
+  },
+  "plan": {
+    "id": "pan-4971",
+    "title": "Shared Sessions: a viewer sees every participant with host and controller marked (PAN-658 FR-6, AC-7)",
+    "status": "running",
+    "uid": "ed1c5a50-0f7b-4a0d-a181-3baa77d30d0d",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-14T01:52:49Z",
+    "updated": "2026-12-14T02:02:39.801Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4971",
+        "label": "PAN-4971",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-4971/.pan/drafts/pan-4971.md",
+        "label": "PRD draft (.pan/drafts/pan-4971.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6505",
+        "label": "PAN-6505 (parent campaign)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "shared-sessions",
+      "frontend",
+      "dashboard-viewer",
+      "presence",
+      "accessibility"
+    ],
+    "narratives": {
+      "Problem": "PAN-658 FR-6 / AC-7 require a viewer to see the avatar and @login of every participant in the room, with host and controller marked. The dashboard viewer header (SharedConversationView.tsx, Header) shows only the host chip, an 'N watching' count and '@x has control'; the PAN-4482 sweep records this as a gap. The presence payload already carries every participant (lobby and admitted), isHost and controllerGithubId, so the gap is frontend only.",
+      "Proposal": "Add a read-only ParticipantRoster (new src/dashboard/frontend/src/components/chat/sharing/factory-roster.tsx): an avatar-stack disclosure button ('Show everyone in the room (n)') that opens a panel listing presence's admitted participants, host first, each with avatar (initials fallback on load failure), truncated @login, and independent 'host' / 'controller' text markers. Wire it into Header after the watch count, only while the join is live and not in the lobby; the header becomes relative + flex-wrap so the panel (anchored right-4 top-full, max-w calc(100vw-2rem)) never leaves a 390 px viewport. Roster derives from presence every render, so admit/leave/handoff/reclaim update it. Prove it with Vitest (factory-roster.test.tsx: AC-1 and AC-2 named tests), an isolated-Chromium fixture spec at 390/1440 px light/dark, and update configuration/shared-sessions.mdx, docs/SHARED-SESSIONS.md and changelog.d/pan-4971.md.",
+      "NonGoals": "- No change to packages/contracts/src/sharing.ts, src/dashboard/server/sharing/peer-hub.ts, services/share/ or SharingLobbyPanel.tsx\n- No online/offline indicator: presence carries no `connected` field, so an admitted viewer whose socket dropped stays listed until they leave or are removed\n- No controller marker in the browser viewer (services/share/web/view.ts); it is left unchanged\n- No Work view, ProjectHome or ConversationPanel links (retired FR-3 navigation clause; PAN-6510 / PAN-6521 own Work)\n- No 'you' marker, no contributor marker and no actions inside the roster\n- No change to the text of the watch count, host chip or '@x has control' line beyond truncation and header wrapping\n- No edit to __tests__/SharedConversationView.test.tsx\n- No new npm dependency (no Radix popover)\n- No claim of a live two-party share check from fixture results"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Retire the PRD's FR-3 navigation clause (link a Work view from ProjectHome and ConversationPanel, docs/design/factory/work.html as reference) and keep FR-3's keyboard / 390-1440 px / light-dark / loading-empty-denied checks.",
+        "rationale": "The Work destination does not exist on main (PAN-6510 PR #6526 still open), work.html has no shared-session content, the viewer page renders at /#/shared/<code> outside the Command Deck with no project or issue, and the issue body scopes the gap to the viewer side only; PAN-6521 owns presence in Work."
+      },
+      {
+        "summary": "Keep the PRD's module and test names (factory-roster.tsx, ParticipantRoster, __tests__/factory-roster.test.tsx, the two named test titles) even though sibling files are PascalCase.",
+        "rationale": "The parent PAN-6505 AC-5 verifies 'the ParticipantRoster test evidence' and the original AC-1/AC-2 name these paths and titles; preserving them keeps cross-issue acceptance traceable."
+      },
+      {
+        "summary": "Model 'disconnect one' as the participant leaving the presence payload; no offline indicator.",
+        "rationale": "Presence never carries `connected` (peer-hub.ts, docs/SHARED-SESSIONS.md); adding it is a wire-contract change the issue rules out ('Frontend only')."
+      },
+      {
+        "summary": "Map the template AC-2 ('refusal or retry … exact side effects … without opt-in as control') to the read-only roster: repeated identical presence keeps open state and rows with sendCommand called 0 times; null presence (control) and lobby/kicked (refusal) render no roster.",
+        "rationale": "The roster makes no requests; this is the closest observable reading of the preserved AC text."
+      },
+      {
+        "summary": "Roster is a hand-rolled disclosure (avatar stack trigger + panel) anchored to the header, not an always-visible inline list.",
+        "rationale": "Rooms hold up to 50 participants, so an inline list cannot fit a header; there is no popover primitive or Radix popover dependency in the frontend, and hand-rolled popovers are the existing pattern (CloisterStatusBar, PlanUsagePopover)."
+      },
+      {
+        "summary": "Browser evidence for FR-3 is an isolated-Chromium fixture spec rendering the real SharedConversationView with fixture props (tests/e2e/participant-roster.spec.ts), following tests/e2e/linked-conversation-title-bar.spec.ts.",
+        "rationale": "A live check needs a host plus a second admitted GitHub identity over the share service, which agents cannot reproduce; the view is props-only, so the fixture exercises the real component, CSS and theme tokens."
+      },
+      {
+        "summary": "Changelog fragment is changelog.d/pan-4971.md (not changelog.d/4971.md as the original PRD wrote).",
+        "rationale": "changelog.d/README.md requires the lowercase issue id filename."
+      }
+    ],
+    "items": [
+      {
+        "id": "roster-component",
+        "title": "Create ParticipantRoster disclosure in factory-roster.tsx with its unit tests",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T01:52:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-4971",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "roster-header",
+            "roster-e2e"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/sharing/factory-roster.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/__tests__/factory-roster.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/sharing/__tests__/factory-roster.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-roster.test.tsx passes, including 'roster applies the configured behavior'",
+            "npm run lint:changed exits 0 with no react-hooks/set-state-in-effect error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. Create src/dashboard/frontend/src/components/chat/sharing/factory-roster.tsx exporting RosterEntry, admittedRoster(presence) (state==='admitted' only, presence order, isController = githubId === controllerGithubId), loginInitials(login) (first two [A-Za-z0-9] chars upper-cased, '?' if none), ROSTER_STACK_MAX = 4, ParticipantAvatar (img alt='' with onError keyed by src -> aria-hidden initials span data-testid='roster-initials') and ParticipantRoster({ presence }). ParticipantRoster renders a fragment: a button data-testid='participant-roster-trigger' with aria-expanded, aria-controls=useId(), aria-label `Show everyone in the room (${n})` (no login in the name), showing up to 4 overlapping avatars and a '+N' chip; and, only while open, a div role='dialog' aria-label='People in the room' data-testid='participant-roster' with classes 'absolute right-4 top-full z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-md border border-border bg-popover p-2 shadow-floating' containing a focusable ul (tabIndex={0}, aria-label='Participants', classes 'max-h-72 overflow-y-auto') of li rows; the panel follows the trigger in DOM order so Tab from the trigger reaches the list and arrow/PageDown/End scroll it, and nothing moves focus on open (avatar, span.min-w-0.truncate '@login', MARKER spans 'host' and 'controller', both on one row when the host controls). Close on Escape (then focus the trigger) and on pointerdown outside trigger+panel via document listeners registered in a useLayoutEffect that runs only while open; never call a state setter directly in an effect body. Derive entries every render; never copy presence into state. Theme tokens only, no hex/rgb. Write __tests__/factory-roster.test.tsx with the named test 'roster applies the configured behavior' plus the admittedRoster, loginInitials, avatar-fallback and '+3' cases listed in WI-1. Add the test file to scripts/frontend-test-subset.txt between SuggestionList.test.tsx and useSharedJoin.test.tsx."
+        },
+        "items": [
+          {
+            "id": "roster-component.ac1",
+            "title": "Given presence with owner (host) and alice admitted and bob in the lobby, when the trigger is clicked, then the 'People in the room' dialog renders rows for @owner and @alice, shows no @bob, and marks the @owner row with both 'host' and 'controller' text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "roster-component.ac2",
+            "title": "When ParticipantRoster re-renders with controllerGithubId set to alice, the 'controller' marker moves to the @alice row; when alice is then removed from presence, the dialog shows only @owner and the trigger name ends in '(1)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "roster-component.ac3",
+            "title": "When Escape is pressed with the dialog open, the dialog closes and document.activeElement is the trigger; a pointerDown on document.body also closes it; while open, the 'Participants' list renders with tabIndex 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "roster-component.ac4",
+            "title": "When an avatar img fires an error event, the row renders the initials span (data-testid='roster-initials', 'OW' for owner); with 7 admitted participants the trigger renders 4 avatars and a '+3' chip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "roster-component.ac5",
+            "title": "npx vitest run src/components/chat/sharing/__tests__/factory-roster.test.tsx (from src/dashboard/frontend) passes and scripts/frontend-test-subset.txt contains the new test path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "roster-header",
+        "title": "Wire ParticipantRoster into the SharedConversationView header",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T01:52:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-4971",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/sharing/SharedConversationView.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/__tests__/factory-roster.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/sharing/__tests__/factory-roster.test.tsx src/components/chat/sharing/__tests__/SharedConversationView.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-roster.test.tsx passes, including 'roster preserves state on refusal or retry'",
+            "SharedConversationView.test.tsx passes all 47 existing tests with the file unedited",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In SharedConversationView.tsx import ParticipantRoster from './factory-roster'; add a showRoster: boolean prop to Header and pass showRoster={live && state !== 'lobby'} from SharedConversationView; change the header class to 'relative flex flex-wrap items-center gap-3 gap-y-1 border-b border-border px-4 py-2'; change the stream label span to 'min-w-0 flex-1 basis-32 truncate text-sm font-medium text-foreground' (it shrinks before siblings wrap, keeping one row at 1440 px); add 'max-w-[12rem] truncate' to the host login span; change the '@x has control' span to 'min-w-0 max-w-full truncate text-xs text-muted-foreground' (one text node, capped at header width so 'has control' is never clipped); render {presence && showRoster ? <ParticipantRoster presence={presence} /> : null} directly after the 'N watching' span. Update the module header comment (lines 1-22) to say the header also carries the participant roster (factory-roster.tsx, PAN-4971). Append to __tests__/factory-roster.test.tsx (copy the three vi.mock blocks and the props()/live() helper shape from SharedConversationView.test.tsx) the named test 'roster preserves state on refusal or retry' and the empty-room and host-disconnected cases from WI-2. Do not edit __tests__/SharedConversationView.test.tsx."
+        },
+        "items": [
+          {
+            "id": "roster-header.ac1",
+            "title": "Given an admitted join with presence and the roster open, when the view re-renders with a structurally identical new presence object, then the dialog stays open with the same two rows and sendCommand was called 0 times (test 'roster preserves state on refusal or retry')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "roster-header.ac2",
+            "title": "When presence is null while admitted, or the join state is 'lobby' with a non-null presence, or 'kicked', the view renders no participant-roster-trigger; the null-presence header still shows the share code and Leave",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "roster-header.ac3",
+            "title": "Given presence with only the host admitted, the header shows '0 watching' and a trigger named 'Show everyone in the room (1)'; given 'host-disconnected' with presence and history, the trigger still renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "roster-header.ac4",
+            "title": "SharedConversationView.test.tsx passes all existing tests and `git diff origin/main -- src/dashboard/frontend/src/components/chat/sharing/__tests__/SharedConversationView.test.tsx` produces no output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "roster-e2e",
+        "title": "Add isolated-Chromium fixture spec for the roster at 390/1440 px in light and dark",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T01:52:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-4971",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/e2e/fixtures/participant-roster.ts",
+            "tests/e2e/participant-roster.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --configLoader runner tests/e2e/participant-roster.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tests/e2e/participant-roster.spec.ts passes both its (broadsheet light, broadsheet dark)",
+            "6 PNG screenshots under test-results/participant-roster/ (2 modes x 2 full + 1 empty)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Create tests/e2e/fixtures/participant-roster.ts modeled on tests/e2e/fixtures/linked-conversations.ts: import the frontend index.css, set document.documentElement.dataset.theme and the 'dark' class from ?theme= and ?mode=, and render the real SharedConversationView with fixture props (view state 'admitted', peerPhase 'connecting', hasHistory false, no-op callbacks). Scene 'full': host owner, a 39-character login 'abcdefghijklmnopqrstuvwxyz0123456789abc' who is the controller, one participant whose avatarUrl is 'http://127.0.0.1:9/missing.png', 17 more admitted participants viewer-01..viewer-17 (20 admitted total, enough to overflow the max-h-72 list), lobby participant 'waiting-bob', and a 120-character streams[0].label; working avatars use data:image/svg+xml URLs. Scene 'empty': host only. Create tests/e2e/participant-roster.spec.ts copying the Vite + Chromium setup of tests/e2e/linked-conversation-title-bar.spec.ts (harness path /roster-harness, createViteCacheDir(projectRoot, 'participant-roster'), warm-up load). One it per mode (broadsheet light, broadsheet dark), each at most 3 page loads: 390x844 full, 1440x900 full, 390x844 empty. Assert the overflow, one-row-header-at-1440, unclipped 'has control', keyboard open, Tab-to-list + End-scrolls, dialog-bounds, truncation, initials and Escape behaviors listed in WI-3 and write a screenshot on every load (6 total) to test-results/participant-roster/<theme>-<mode>-<width>-<scene>.png. Header comment carries 'Run: npx vitest run --configLoader runner tests/e2e/participant-roster.spec.ts' (name the file, never the tests/e2e directory). If Chromium cannot launch, stop and report the error. If the harness cannot load the SharedConversationView module graph, extend resolve.dedupe/alias as the precedent does; if it still fails, stop and raise it with pan ask. Never mark this item done from unit results."
+        },
+        "items": [
+          {
+            "id": "roster-e2e.ac1",
+            "title": "At 390x844 and 1440x900 in broadsheet light and dark, the page renders with document.documentElement.scrollWidth <= window.innerWidth for the full and empty scenes, and at 1440 px the header's bounding-box height is at most 48 px with a 120-character title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "roster-e2e.ac2",
+            "title": "When the trigger is focused and Enter is pressed, the dialog opens inside [0, innerWidth], lists 20 admitted rows without @waiting-bob, marks the long-login row 'controller' and @owner 'host'; Escape closes it and returns focus to the trigger",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "roster-e2e.ac3",
+            "title": "With the dialog open, Tab moves focus to the 'Participants' list and End scrolls it (scrollTop > 0); at 390 px the '@<39-char login> has control' span renders unclipped (scrollWidth <= clientWidth)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "roster-e2e.ac4",
+            "title": "The 39-character login span in the list renders truncated (scrollWidth > clientWidth), the broken-avatar row shows [data-testid='roster-initials'], and the run produces 6 PNG files under test-results/participant-roster/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "roster-docs",
+        "title": "Document the viewer roster in shared-sessions docs and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T01:52:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-4971",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/shared-sessions.mdx",
+            "docs/SHARED-SESSIONS.md",
+            "changelog.d/pan-4971.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0",
+            "git diff --check prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. In configuration/shared-sessions.mdx 'What viewers see', rewrite the conversation bullet to name the avatar stack and add the worked example (@owner marked host, @alice marked controller after a handoff; both marks on the host row when the host controls; Tab + Enter opens, Escape closes), the limitation (dropped connections stay listed until they leave or are removed; no offline status) and the disabled behavior (no list before presence arrives or while in the lobby). In docs/SHARED-SESSIONS.md: add the ParticipantRoster sentence to the '**Route and screens.**' paragraph; append 'and the header roster marks the controller's row `controller`' to the control UI paragraph (search 'Every viewer's header shows \"@login has control\"'); update the '| AC-7 |' acceptance-sweep row to cite factory-roster.test.tsx :: \"roster applies the configured behavior\" and tests/e2e/participant-roster.spec.ts with status 'Covered (dashboard viewer); the browser viewer (services/share/web/view.ts) marks the host but not the controller', removing '**Gap**' and the PAN-4971 arrow. Create changelog.d/pan-4971.md with the exact '#### Improved' bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "roster-docs.ac1",
+            "title": "configuration/shared-sessions.mdx contains the worked example naming @owner marked host and @alice marked controller, plus the no-offline-status limitation and the lobby/no-presence behavior",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "roster-docs.ac2",
+            "title": "docs/SHARED-SESSIONS.md's '| AC-7 |' row cites factory-roster.test.tsx and tests/e2e/participant-roster.spec.ts and contains no '**Gap**'; the Route and screens paragraph names ParticipantRoster and the 'Show everyone in the room (n)' trigger",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "roster-docs.ac3",
+            "title": "changelog.d/pan-4971.md exists with a single '#### Improved' bullet linking #4971, and `npm run lint:docs` exits 0 and `git diff --check` prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "roster-component",
+        "to": "roster-header",
+        "type": "blocks"
+      },
+      {
+        "from": "roster-header",
+        "to": "roster-e2e",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-14-PAN-4971-shared-sessions-a-viewer-sees-every-participant-with-host-and-controller-marked-pan-658-fr-6-ac-7.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

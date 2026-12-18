@@ -253,6 +253,25 @@ describe('MobileNeedsYou', () => {
     expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument();
   });
 
+  it('PAN-6517: renders a budget hold as a read-only line, no Open', () => {
+    decisions = [{
+      id: 'budget-hold:h1',
+      source: 'agent',
+      label: 'DEMO-1 paused by its book budget',
+      issueId: 'DEMO-1',
+      kinds: ['budgetHold'],
+      since: '2026-12-14T12:00:00.000Z',
+      blocking: true,
+      budgetHold: {
+        id: 'h1', issueId: 'DEMO-1', projectKey: 'demo', scope: 'book', scopeKey: 'book:demo:b1', reason: 'spend-exhausted',
+        detail: { settled: 8, inFlight: 2, limit: 10 }, createdAt: '2026-12-14T12:00:00.000Z',
+      },
+    }];
+    render(<MobileNeedsYou subjectId={null} />);
+    expect(screen.getByText('Resume on the desktop dashboard.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument();
+  });
+
   it('PAN-5856: renders the usage-limit hold as a read-only line, no Open or Answer', () => {
     decisions = [{
       id: 'usage-limit-hold',

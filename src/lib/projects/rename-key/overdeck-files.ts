@@ -109,6 +109,33 @@ function directoryStep(name: string, parent: (home: string) => string): RenameKe
   };
 }
 
+/**
+ * PAN-6522: `customer-feedback/<key>` moves whole (state and audit log
+ * together), then its `state.json` names the new key, because the feedback
+ * store reads a state whose `projectKey` differs from its directory as
+ * unreadable. An unreadable state is left as it is.
+ */
+function customerFeedbackStep(): RenameKeyStep {
+  const move = directoryStep('customer-feedback/<key>', (home) => join(home, 'customer-feedback'));
+  return {
+    ...move,
+    async apply(ctx) {
+      await move.apply(ctx);
+      const file = join(ctx.overdeckHome, 'customer-feedback', ctx.newKey, 'state.json');
+      let json: unknown;
+      try {
+        json = await readJsonFile(file);
+      } catch {
+        return;
+      }
+      if (isObject(json) && json['projectKey'] === ctx.oldKey) {
+        json['projectKey'] = ctx.newKey;
+        await writeJsonFile(file, json);
+      }
+    },
+  };
+}
+
 const LIVE_LOCK_REFUSAL = 'a pipeline write is in progress; wait for it to finish';
 
 interface LockScan { live: string[]; stale: Array<{ path: string; note: string }> }
@@ -241,5 +268,6 @@ export function overdeckFileSteps(): RenameKeyStep[] {
     directoryStep('packs/sageox/bindings/<key>', (home) => join(home, 'packs', 'sageox', 'bindings')),
     recordLockDirectoryStep(),
     directoryStep('state/<key>', (home) => join(home, 'state')),
+    customerFeedbackStep(),
   ];
 }

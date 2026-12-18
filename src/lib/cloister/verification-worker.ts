@@ -1,5 +1,6 @@
 import { renameSync, writeFileSync } from 'node:fs';
 
+import { runAcceptanceAfterVerification } from './factory-verification.js';
 import {
   runVerificationForIssueInProcess,
   type VerificationRunnerOptions,
@@ -34,6 +35,8 @@ try {
     request.options,
   );
   writeResult(request.resultPath, result);
+  // PAN-6513: after the result exists, so review is not delayed; observe-only, never rejects.
+  await runAcceptanceAfterVerification(result, request);
 } catch (error) {
   writeResult(request.resultPath, {
     outcome: 'error',

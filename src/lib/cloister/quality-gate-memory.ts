@@ -181,3 +181,50 @@ export function ownerReservationBytes(
   if (owner.fullReservation || owner.rssBaselineBytes === undefined || treeRssBytes === null) return footprint
   return Math.max(0, footprint - Math.max(0, treeRssBytes - owner.rssBaselineBytes))
 }
+
+/** The owner fields the drain projection and reservations read (PAN-5248, PAN-6448). */
+export interface OwnerMemoryFacts {
+  pid: number
+  footprintBytes?: number
+  rssBaselineBytes?: number
+  fullReservation?: boolean
+}
+
+/**
+ * PAN-6448: memory a live owner is observed to use, which it gives back on
+ * exit: its current tree RSS. A container gate's memory is outside the host
+ * tree and its footprint is only a promise, so it counts 0, as does a tree
+ * that cannot be read (NFR-3: under-counting only delays a head).
+ */
+export function ownerDrainableBytes(owner: OwnerMemoryFacts, treeRssBytes: number | null): number {
+  if (owner.fullReservation || treeRssBytes === null) return 0
+  return treeRssBytes
+}
+
+/** D4 + PAN-6448: live owners' reservations and drainable bytes from one tree read per owner (NFR-2). */
+export async function sumOwnerMemory(
+  owners: readonly OwnerMemoryFacts[],
+  readTreeRssBytes: (pid: number) => Promise<number | null>,
+): Promise<{ reservationsBytes: number; drainableBytes: number }> {
+  let reservationsBytes = 0
+  let drainableBytes = 0
+  for (const owner of owners) {
+    const treeRss = owner.fullReservation ? null : await readTreeRssBytes(owner.pid).catch(() => null)
+    if (owner.footprintBytes) reservationsBytes += ownerReservationBytes(owner, treeRss)
+    drainableBytes += ownerDrainableBytes(owner, treeRss)
+  }
+  return { reservationsBytes, drainableBytes }
+}
+
+/**
+ * PAN-6448: would the gate fit alone above the hard reserve once every live
+ * owner finished, counting only memory observed in use (NFR-3)?
+ */
+export function fitsAloneOnceDrained(input: FitsAloneInput & { drainableBytes: number }): boolean {
+  return fitsAloneAboveHardReserve({
+    memAvailableBytes: input.memAvailableBytes + input.drainableBytes,
+    memTotalBytes: input.memTotalBytes,
+    hardReserveBytes: input.hardReserveBytes,
+    estimateBytes: input.estimateBytes,
+  }).ok
+}

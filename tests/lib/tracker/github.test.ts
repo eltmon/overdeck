@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Effect } from 'effect';
-import { GitHubTracker } from '../../../src/lib/tracker/github.js';
+import { GitHubTracker, _resetConfirmedGitHubLabelsForTests } from '../../../src/lib/tracker/github.js';
 import { TrackerAuthError, IssueNotFoundError } from '../../../src/lib/tracker/interface.js';
 
 /**
@@ -54,6 +54,63 @@ vi.mock('@octokit/rest', () => ({
 describe('GitHubTracker', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    _resetConfirmedGitHubLabelsForTests();
+  });
+
+  describe('label memo (PAN-6442)', () => {
+    function labelOctokit(getLabel: ReturnType<typeof vi.fn>, createLabel: ReturnType<typeof vi.fn>) {
+      return {
+        issues: {
+          get: vi.fn().mockResolvedValue({ data: {
+            id: 1, number: 42, title: 'Test', body: '', state: 'open', labels: [], assignee: null,
+            html_url: 'https://github.com/owner/repo/issues/42', created_at: '2024-01-01T00:00:00Z', updated_at: '2024-01-02T00:00:00Z',
+          } }),
+          addLabels: vi.fn().mockResolvedValue({}),
+          removeLabel: vi.fn().mockResolvedValue({}),
+          getLabel,
+          createLabel,
+        },
+      };
+    }
+
+    it('two in_progress transitions call getLabel once per label', async () => {
+      const getLabel = vi.fn().mockResolvedValue({ data: { name: 'in-progress' } });
+      const createLabel = vi.fn();
+      const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));
+      (tracker as any).octokit = labelOctokit(getLabel, createLabel);
+
+      await tracker.transitionIssue('42', 'in_progress');
+      await tracker.transitionIssue('42', 'in_progress');
+
+      expect(getLabel.mock.calls.filter(([args]) => args.name === 'in-progress')).toHaveLength(1);
+      expect(createLabel).not.toHaveBeenCalled();
+    });
+
+    it('a label whose create failed is checked again on the next transition', async () => {
+      const getLabel = vi.fn().mockRejectedValue(new Error('Not Found'));
+      const createLabel = vi.fn().mockRejectedValue(new Error('forbidden'));
+      const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));
+      (tracker as any).octokit = labelOctokit(getLabel, createLabel);
+
+      await tracker.transitionIssue('42', 'in_progress');
+      await tracker.transitionIssue('42', 'in_progress');
+
+      expect(getLabel.mock.calls.filter(([args]) => args.name === 'in-progress')).toHaveLength(2);
+      expect(createLabel).toHaveBeenCalledTimes(2);
+    });
+
+    it('a created label is not checked again', async () => {
+      const getLabel = vi.fn().mockRejectedValue(new Error('Not Found'));
+      const createLabel = vi.fn().mockResolvedValue({ data: { name: 'in-progress' } });
+      const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));
+      (tracker as any).octokit = labelOctokit(getLabel, createLabel);
+
+      await tracker.transitionIssue('42', 'in_progress');
+      await tracker.transitionIssue('42', 'in_progress');
+
+      expect(getLabel.mock.calls.filter(([args]) => args.name === 'in-progress')).toHaveLength(1);
+      expect(createLabel).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('constructor', () => {
@@ -318,6 +375,41 @@ describe('GitHubTracker', () => {
   });
 
   describe('updateIssue', () => {
+    it('updateIssue returns the normalized update response and never calls issues.get (PAN-6442)', async () => {
+      const { Octokit } = await import('@octokit/rest');
+      const mockOctokit = new Octokit();
+      const updated = {
+        id: 123,
+        number: 42,
+        title: 'New title',
+        body: '',
+        state: 'closed',
+        labels: [{ name: 'bug' }],
+        assignee: { login: 'dev' },
+        html_url: 'https://github.com/owner/repo/issues/42',
+        created_at: '2024-01-01T00:00:00Z',
+        updated_at: '2024-01-02T00:00:00Z',
+      };
+      (mockOctokit.issues.update as any).mockResolvedValue({ data: updated });
+
+      const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));
+      (tracker as any).octokit = mockOctokit;
+
+      const issue = await tracker.updateIssue('42', { title: 'New title', state: 'closed', labels: ['bug'], assignee: 'dev' });
+
+      expect(mockOctokit.issues.update).toHaveBeenCalledWith({
+        owner: 'owner',
+        repo: 'repo',
+        issue_number: 42,
+        title: 'New title',
+        state: 'closed',
+        labels: ['bug'],
+        assignees: ['dev'],
+      });
+      expect(mockOctokit.issues.get).not.toHaveBeenCalled();
+      expect(issue).toMatchObject({ ref: '#42', title: 'New title', state: 'closed', labels: ['bug'], assignee: 'dev' });
+    });
+
     it('should update issue title and description', async () => {
       const { Octokit } = await import('@octokit/rest');
       const mockOctokit = new Octokit();
@@ -335,7 +427,7 @@ describe('GitHubTracker', () => {
         updated_at: '2024-01-02T00:00:00Z',
       };
 
-      (mockOctokit.issues.update as any).mockResolvedValue({});
+      (mockOctokit.issues.update as any).mockResolvedValue({ data: mockIssue });
       (mockOctokit.issues.get as any).mockResolvedValue({ data: mockIssue });
 
       const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));
@@ -373,7 +465,7 @@ describe('GitHubTracker', () => {
         updated_at: '2024-01-02T00:00:00Z',
       };
 
-      (mockOctokit.issues.update as any).mockResolvedValue({});
+      (mockOctokit.issues.update as any).mockResolvedValue({ data: mockIssue });
       (mockOctokit.issues.get as any).mockResolvedValue({ data: mockIssue });
 
       const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));
@@ -403,7 +495,7 @@ describe('GitHubTracker', () => {
         updated_at: '2024-01-02T00:00:00Z',
       };
 
-      (mockOctokit.issues.update as any).mockResolvedValue({});
+      (mockOctokit.issues.update as any).mockResolvedValue({ data: mockIssue });
       (mockOctokit.issues.get as any).mockResolvedValue({ data: mockIssue });
 
       const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));
@@ -433,7 +525,7 @@ describe('GitHubTracker', () => {
         updated_at: '2024-01-02T00:00:00Z',
       };
 
-      (mockOctokit.issues.update as any).mockResolvedValue({});
+      (mockOctokit.issues.update as any).mockResolvedValue({ data: mockIssue });
       (mockOctokit.issues.get as any).mockResolvedValue({ data: mockIssue });
 
       const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));
@@ -463,7 +555,7 @@ describe('GitHubTracker', () => {
         updated_at: '2024-01-02T00:00:00Z',
       };
 
-      (mockOctokit.issues.update as any).mockResolvedValue({});
+      (mockOctokit.issues.update as any).mockResolvedValue({ data: mockIssue });
       (mockOctokit.issues.get as any).mockResolvedValue({ data: mockIssue });
 
       const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));
@@ -674,7 +766,7 @@ describe('GitHubTracker', () => {
         updated_at: '2024-01-02T00:00:00Z',
       };
 
-      (mockOctokit.issues.update as any).mockResolvedValue({});
+      (mockOctokit.issues.update as any).mockResolvedValue({ data: mockIssue });
       (mockOctokit.issues.get as any).mockResolvedValue({ data: mockIssue });
 
       const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));
@@ -704,7 +796,7 @@ describe('GitHubTracker', () => {
         updated_at: '2024-01-02T00:00:00Z',
       };
 
-      (mockOctokit.issues.update as any).mockResolvedValue({});
+      (mockOctokit.issues.update as any).mockResolvedValue({ data: mockIssue });
       (mockOctokit.issues.get as any).mockResolvedValue({ data: mockIssue });
 
       const tracker: any = wrap(new GitHubTracker('token', 'owner', 'repo'));

@@ -628,6 +628,106 @@ describe('KanbanBoard drawer wiring', () => {
   });
 });
 
+// PAN-6510: Work owns the project and search filters; the Board only reads them.
+describe('KanbanBoard shared Work filters', () => {
+  function boardIssue(identifier: string, title: string): Issue {
+    return {
+      id: identifier, identifier, title, status: 'Todo', state: 'todo', priority: 3, labels: [],
+      url: `https://example.com/${identifier}`, createdAt: '2026-05-18T00:00:00.000Z', updatedAt: '2026-05-18T00:00:00.000Z',
+    };
+  }
+
+  function renderBoard(props: Partial<ComponentProps<typeof KanbanBoard>> = {}) {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    return render(
+      <QueryClientProvider client={queryClient}>
+        <DialogProvider>
+          <KanbanBoard {...props} />
+        </DialogProvider>
+      </QueryClientProvider>,
+    );
+  }
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/work/board');
+    vi.stubGlobal('fetch', vi.fn((input: string | URL | Request) => {
+      const url = input.toString();
+      if (url === '/api/registered-projects') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([
+          { key: 'overdeck', name: 'Overdeck', path: '/p/overdeck', linearTeam: 'PAN' },
+          { key: 'ops', name: 'Operations', path: '/p/ops', linearTeam: 'OPS' },
+        ]) } as Response);
+      }
+      if (url === '/api/disk-alert') return Promise.resolve({ ok: true, json: () => Promise.resolve({ level: 'ok' }) } as Response);
+      if (url === '/api/conversations/pending-input' || url === '/api/agent-requests' || url === '/api/conversations') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response);
+      }
+      return Promise.resolve({ ok: true, text: () => Promise.resolve('{}'), json: () => Promise.resolve({ issues: [], workspaces: [] }) } as Response);
+    }));
+    useDashboardStore.setState({
+      drawer: { issueId: null, tab: 'overview' },
+      issuesRaw: [boardIssue('PAN-1', 'Fix the Board header'), boardIssue('PAN-2', 'Tidy the docs'), boardIssue('OPS-3', 'Rotate keys')],
+      agentsById: {},
+      derivedIssueStateByIssueId: {},
+      backendPanesById: {},
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('renders only the cards of the shared project', async () => {
+    renderBoard({ project: 'ops' });
+
+    expect(await screen.findByTestId('issue-card-OPS-3')).toBeInTheDocument();
+    expect(screen.queryByTestId('issue-card-PAN-1')).toBeNull();
+    expect(screen.queryByTestId('issue-card-PAN-2')).toBeNull();
+  });
+
+  it('renders only the cards whose id or title contains the query', async () => {
+    renderBoard({ query: ' board ' });
+
+    expect(await screen.findByTestId('issue-card-PAN-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('issue-card-PAN-2')).toBeNull();
+    expect(screen.queryByTestId('issue-card-OPS-3')).toBeNull();
+  });
+
+  it('renders every card and no Projects row without filters', async () => {
+    renderBoard();
+
+    expect(await screen.findByTestId('issue-card-OPS-3')).toBeInTheDocument();
+    expect(screen.getByTestId('issue-card-PAN-1')).toBeInTheDocument();
+    expect(screen.queryByText('Projects:')).toBeNull();
+  });
+
+  // PAN-6511 (strip-work-filter.ac3): the Needs-you strip inside KanbanBoard
+  // reads the same project/search filters as the columns.
+  it('filters the Needs-you strip inside it by the shared project', async () => {
+    useDashboardStore.setState({
+      agentsById: {
+        'agent-pan-1': {
+          id: 'agent-pan-1', issueId: 'PAN-1', status: 'running', role: 'work',
+          pendingInputKinds: ['askUserQuestion'],
+          pendingAskUserQuestion: { toolUseId: 'tool-pan-1', askedAt: '2026-12-05T10:00:00.000Z', questions: [{ question: 'Which way?', options: [{ label: 'Left' }, { label: 'Right' }] }] },
+        },
+        'agent-ops-3': {
+          id: 'agent-ops-3', issueId: 'OPS-3', status: 'running', role: 'work',
+          pendingInputKinds: ['askUserQuestion'],
+          pendingAskUserQuestion: { toolUseId: 'tool-ops-3', askedAt: '2026-12-05T10:00:00.000Z', questions: [{ question: 'Rotate now?', options: [{ label: 'Yes' }, { label: 'No' }] }] },
+        },
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+
+    renderBoard({ project: 'ops' });
+
+    expect(await screen.findByTestId('board-decision')).toBeInTheDocument();
+    expect(screen.getAllByTestId('board-decision')).toHaveLength(1);
+    expect(screen.getByText('Rotate now?')).toBeInTheDocument();
+    expect(screen.queryByText('Which way?')).toBeNull();
+  });
+});
+
 describe('KanbanBoard j/k card navigation', () => {
   function createBoardIssue(overrides: Partial<Issue> = {}): Issue {
     return {
@@ -876,6 +976,9 @@ describe('IssueCard', () => {
   }
 
   function inlineBoardActionIds() {
+    // PAN-6446: happy-dom reports (hover: hover), so a non-pinned card mounts
+    // its action menu on first hover.
+    fireEvent.pointerEnter(screen.getByTestId('issue-card-TEST-123'));
     return Array.from(boardActionRow().querySelectorAll('button[data-testid^="issue-action-"]'))
       .map((button) => button.getAttribute('data-testid'))
       .filter((testId) => testId !== 'issue-action-overflow-button');
@@ -900,6 +1003,9 @@ describe('IssueCard', () => {
     expect(row).toHaveAttribute('data-visible-mode', 'hover');
     expect(row).toHaveClass('border-t', 'border-border');
     expect(row.className).toContain('group-hover:opacity-100');
+    // PAN-6446: on a hover device the menu mounts on first hover.
+    expect(screen.queryByTestId('issue-action-overflow-button')).not.toBeInTheDocument();
+    fireEvent.pointerEnter(screen.getByTestId('issue-card-TEST-123'));
     expect(screen.getByTestId('issue-action-overflow-button')).toBeInTheDocument();
   });
 

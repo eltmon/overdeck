@@ -174,7 +174,7 @@ describe('startWikiViewer', () => {
   });
 
   it('the home page and /p/wiki/a.md both return index.html with the page CSP', async () => {
-    for (const path of ['/', '/p/wiki/a.md']) {
+    for (const path of ['/', '/p/wiki/a.md', '/?c=wiki/a']) {
       const res = await fetchRaw(path);
       expect(res.status).toBe(200);
       expect(res.headers['content-type']).toBe('text/html; charset=utf-8');

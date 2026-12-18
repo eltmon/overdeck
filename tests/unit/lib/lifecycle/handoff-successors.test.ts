@@ -90,6 +90,14 @@ describe('archiveIssueHandoffSuccessors (PAN-5853 WI-5)', () => {
     expect(deps.invalidateList).toHaveBeenCalledTimes(1);
   });
 
+  it('follows detached ancestry and keeps a missing historical root', async () => {
+    const detached = conv('detached', null, { originalParentConversationId: flywheel.id, originalParentConversationUuid: 'root-uuid', handoffDocPath: '/handoff.md' });
+    const missing = conv('missing', null, { originalParentConversationUuid: 'lost', handoffDocPath: '/handoff.md' });
+    const deps = harness({ rows: [flywheel, detached, missing], candidates: ['detached', 'missing'] });
+    await archiveIssueHandoffSuccessors('PAN-1', deps);
+    expect(deps.archive).toHaveBeenCalledExactlyOnceWith('detached');
+  });
+
   it('keeps successors the mirror reports active or waiting-on-human although their transcripts ended', async () => {
     const busy = conv('busy', flywheel);
     const asking = conv('asking', flywheel);

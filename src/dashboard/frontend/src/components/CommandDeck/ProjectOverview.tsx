@@ -9,6 +9,9 @@ import {
   groupPipelineEntries,
 } from './pipeline-helpers';
 import { PipelineSection } from './PipelineSection';
+import { workLink } from '../../lib/work/workRoute';
+import { useAcceptanceProject } from '../factory-results';
+import { useFeedbackEnabledProjects } from '../feedback/feedbackApi';
 import { MergeTrain } from '../merge-train/train/MergeTrain';
 
 export type { IssueCostBreakdown };
@@ -39,14 +42,33 @@ function derivedForFeature(
     derivedByIssueId[feature.issueId.toLowerCase()];
 }
 
-function openBoard() {
-  window.history.pushState({ tab: 'kanban' }, '', '/board');
+/** PAN-6510 (D-11): open Work's Board filtered to this project. */
+function openInWork(projectKey: string | null) {
+  window.history.pushState({ tab: 'kanban' }, '', workLink('board', { project: projectKey }));
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
+/** PAN-6515 D-12: Loop's PR rows carry the acceptance summaries. */
+function openAcceptanceInWork(projectKey: string) {
+  window.history.pushState({ tab: 'loop' }, '', workLink('loop', { project: projectKey }));
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
+/** PAN-6519 D-15: Work → Analytics delivery metrics for this project. */
+function openDeliveryMetrics(projectKey: string) {
+  window.history.pushState({ tab: 'metrics' }, '', workLink('analytics', { project: projectKey }));
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
+/** PAN-6522 D-23: the project's customer feedback proposals in Work. */
+function openFeedbackInWork(projectKey: string) {
+  window.history.pushState({ tab: 'feedback' }, '', workLink('feedback', { project: projectKey }));
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
 /**
  * PAN-5294 §5a — the project Home's Pipeline panel: a header with the listed
- * issue count and an Open the board link, the lanes, then the merge train.
+ * issue count and an Open in Work link, the lanes, then the merge train.
  */
 export function ProjectOverview({
   projectKey,
@@ -58,6 +80,9 @@ export function ProjectOverview({
   inReviewRef,
 }: ProjectOverviewProps) {
   const derivedByIssueId = useDashboardStore(state => state.derivedIssueStateByIssueId);
+  const acceptance = useAcceptanceProject(projectKey ?? null);
+  const feedbackProjects = useFeedbackEnabledProjects(!!projectKey).projects;
+  const feedbackEnabled = !!projectKey && feedbackProjects.some((project) => project.projectKey === projectKey);
 
   const bucketedFeatures = useMemo<BucketedFeature[]>(
     () => features.map(feature => {
@@ -83,11 +108,41 @@ export function ProjectOverview({
         <span className="text-[12px] text-muted-foreground">{listedCount} {listedCount === 1 ? 'issue' : 'issues'}</span>
         <button
           type="button"
-          onClick={openBoard}
+          onClick={() => openInWork(projectKey ?? null)}
           className="ml-auto rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
         >
-          Open the board
+          Open in Work
         </button>
+        {projectKey ? (
+          <button
+            type="button"
+            data-testid="project-overview-delivery-metrics"
+            onClick={() => openDeliveryMetrics(projectKey)}
+            className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            Delivery metrics
+          </button>
+        ) : null}
+        {projectKey && acceptance.enabled ? (
+          <button
+            type="button"
+            data-testid="project-overview-acceptance"
+            onClick={() => openAcceptanceInWork(projectKey)}
+            className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            Acceptance in Work
+          </button>
+        ) : null}
+        {projectKey && feedbackEnabled ? (
+          <button
+            type="button"
+            data-testid="project-overview-feedback"
+            onClick={() => openFeedbackInWork(projectKey)}
+            className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            Feedback in Work
+          </button>
+        ) : null}
       </div>
 
       <PipelineSection

@@ -305,6 +305,8 @@ export function ConversationHeader({
               onToggleSubagents={onToggleSubagents}
               retitlePending={retitleMutation.isPending}
               onRetitle={() => retitleMutation.mutate()}
+              projectKey={project?.key ?? null}
+              projectName={project?.name ?? null}
             />
           </div>
         </div>

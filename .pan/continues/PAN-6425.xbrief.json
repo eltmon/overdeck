@@ -1,0 +1,132 @@
+{
+  "version": "1",
+  "issueId": "PAN-6425",
+  "created": "2026-12-11T13:49:41.750Z",
+  "updated": "2026-12-11T14:08:55.742Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-11T14:08Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-11T14:08:55.742Z"
+    }
+  ],
+  "items": {
+    "wait-default": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6425",
+      "claimedAt": "2026-12-11T13:49:41.750Z",
+      "doneAt": "2026-12-11T13:51:01.359Z"
+    },
+    "wait-default.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:51:01.359Z"
+    },
+    "wait-default.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:51:01.359Z"
+    },
+    "timeout-message": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6425",
+      "claimedAt": "2026-12-11T13:51:26.294Z",
+      "doneAt": "2026-12-11T13:52:58.302Z"
+    },
+    "timeout-message.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:52:58.302Z"
+    },
+    "timeout-message.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:52:58.302Z"
+    },
+    "timeout-message.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:52:58.302Z"
+    },
+    "tarball-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6425",
+      "claimedAt": "2026-12-11T13:53:03.511Z",
+      "doneAt": "2026-12-11T13:57:22.817Z"
+    },
+    "tarball-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:57:22.817Z"
+    },
+    "tarball-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:57:22.817Z"
+    },
+    "tarball-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:57:22.817Z"
+    },
+    "tarball-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:57:22.817Z"
+    },
+    "docs-releasing-hold": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6425",
+      "claimedAt": "2026-12-11T13:57:29.157Z",
+      "doneAt": "2026-12-11T13:58:50.543Z"
+    },
+    "docs-releasing-hold.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:58:50.543Z"
+    },
+    "docs-releasing-hold.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:58:50.543Z"
+    },
+    "docs-releasing-hold.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:58:50.543Z"
+    },
+    "docs-bootstrap-publisher": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6425",
+      "claimedAt": "2026-12-11T13:58:55.764Z",
+      "doneAt": "2026-12-11T13:59:35.655Z"
+    },
+    "docs-bootstrap-publisher.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:59:35.655Z"
+    },
+    "docs-bootstrap-publisher.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:59:35.655Z"
+    },
+    "docs-bootstrap-publisher.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-11T13:59:35.655Z"
+    },
+    "docs-skill": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6425",
+      "claimedAt": "2026-12-11T13:59:41.162Z",
+      "doneAt": "2026-12-11T14:00:43.875Z"
+    },
+    "docs-skill.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-11T14:00:43.875Z"
+    },
+    "docs-skill.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-11T14:00:43.875Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-11T14:08:55Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6425 (PR #6427)\n\nCodeRabbit posted 2 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4888813415 · scripts/npm-publish-retry-safe.sh:113 [Minor]: Include HEAD request time in the documented poll budget.\n  https://github.com/eltmon/overdeck/pull/6427#discussion_r4888813415\n- Thread 4888813423 · scripts/npm-publish-retry-safe.sh:194 [Minor]: Preserve the pre-publish listing observation.\n  https://github.com/eltmon/overdeck/pull/6427#discussion_r4888813423\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6427/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6425 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6427 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

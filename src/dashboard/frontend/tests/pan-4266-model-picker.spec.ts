@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-4266 (FR-8 / FR-9) — proves the Command Deck model picker dropdown stays
  * inside the viewport and the conversation column never shifts sideways.

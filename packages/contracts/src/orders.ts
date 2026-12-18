@@ -37,6 +37,19 @@ export const OrderBookItem = Schema.Struct({
   addedBy: Schema.String,
 })
 
+/** PAN-6517: the book's hard budget; validated by `parseBookBudget` in cloister/factory-limits.ts. */
+export interface OrderBookBudget {
+  max_usd?: number | undefined
+  max_minutes?: number | undefined
+  max_retries?: number | undefined
+}
+
+export const OrderBookBudget = Schema.Struct({
+  max_usd: Schema.optional(Schema.Number),
+  max_minutes: Schema.optional(Schema.Number),
+  max_retries: Schema.optional(Schema.Number),
+})
+
 export interface OrderBookSettings {
   laneAConcurrency: number
   briefOverlay?: string | undefined
@@ -44,6 +57,7 @@ export interface OrderBookSettings {
   postureSetAt?: string | undefined
   postureSetBy?: string | undefined
   postureReason?: string | undefined
+  budget?: OrderBookBudget | undefined
 }
 
 export const OrderBookSettings = Schema.Struct({
@@ -53,6 +67,7 @@ export const OrderBookSettings = Schema.Struct({
   postureSetAt: Schema.optional(Schema.String),
   postureSetBy: Schema.optional(Schema.String),
   postureReason: Schema.optional(Schema.String),
+  budget: Schema.optional(OrderBookBudget),
 })
 
 export interface OrderBook {

@@ -11,7 +11,7 @@
  * that bot selected (an unknown id selects Hermes) and removes the parameter
  * from the address bar.
  */
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAnywhereDialogStore, openAnywhereDialog } from './anywhereDialogStore';
@@ -21,9 +21,10 @@ import { AddFlyMachineDialog } from './AddFlyMachineDialog';
 import { AddSshMachineDialog } from './AddSshMachineDialog';
 import { SetUpPhoneDialog } from './SetUpPhoneDialog';
 import { PairDeviceDialog } from './PairDeviceDialog';
-import { TailscaleSetupDialog } from './TailscaleSetupDialog';
 import { ConnectBotDialog } from './ConnectBotDialog';
 import { isBotPlatform, type BotPlatform } from './botSnippets';
+
+const TailscaleSetupDialog = lazy(() => import('./TailscaleSetupDialog').then((m) => ({ default: m.TailscaleSetupDialog })));
 
 /** PAN-5801: the `connect-bot` request in this page load's URL, or null. A pure read. */
 function readConnectBotLink(): { platform: BotPlatform | undefined } | null {
@@ -84,11 +85,11 @@ export function AnywhereDialogHost() {
       <AddSshMachineDialog open={dialog === 'add-ssh-machine'} onClose={close} />
       <SetUpPhoneDialog open={dialog === 'set-up-phone'} onClose={close} />
       <PairDeviceDialog open={dialog === 'pair-device'} onClose={close} />
-      <TailscaleSetupDialog
-        open={wantsTailscale && tailscaleAllowed}
-        onClose={close}
-        onPair={() => openAnywhereDialog('pair-device')}
-      />
+      {wantsTailscale && tailscaleAllowed && (
+        <Suspense fallback={null}>
+          <TailscaleSetupDialog open onClose={close} onPair={() => openAnywhereDialog('pair-device')} />
+        </Suspense>
+      )}
       <ConnectBotDialog open={dialog === 'connect-bot'} onClose={close} initialPlatform={platform ?? undefined} />
     </>
   );

@@ -6,12 +6,19 @@
  * - parseClaudeSession() - Parses session usage with multi-model cost calculation
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, utimesSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { fileURLToPath } from 'url';
-import { getActiveSessionModel, normalizeModelName, parseClaudeSession } from '../../../src/lib/cost-parsers/jsonl-parser.js';
+import * as fs from 'fs';
+import {
+  getActiveSessionModel,
+  getAllSessionFiles,
+  getSessionFiles,
+  normalizeModelName,
+  parseClaudeSession,
+} from '../../../src/lib/cost-parsers/jsonl-parser.js';
 
 const CLAUDE_FIXTURE_DIR = join(__dirname, '../../../src/lib/cost-parsers/__tests__/fixtures/claude');
 
@@ -624,5 +631,53 @@ describe('normalizeModelName (Haiku 5.5)', () => {
     expect(normalizeModelName('claude-haiku-4-5').model).toBe('claude-haiku-4-5');
     expect(normalizeModelName('claude-haiku-4-5-20251001').model).toBe('claude-haiku-4-5');
     expect(normalizeModelName('anthropic.claude-haiku-4-5-20251001-v1:0').model).toBe('claude-haiku-4-5');
+  });
+});
+
+describe('session file listing (PAN-6441 FR-5)', () => {
+  let tempHome: string;
+  let originalClaudeProjectsDir: string | undefined;
+
+  beforeEach(() => {
+    tempHome = mkdtempSync(join(tmpdir(), 'pan-6441-sessions-'));
+    originalClaudeProjectsDir = process.env.CLAUDE_PROJECTS_DIR;
+    process.env.CLAUDE_PROJECTS_DIR = join(tempHome, 'projects');
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    if (originalClaudeProjectsDir === undefined) delete process.env.CLAUDE_PROJECTS_DIR;
+    else process.env.CLAUDE_PROJECTS_DIR = originalClaudeProjectsDir;
+    rmSync(tempHome, { recursive: true, force: true });
+  });
+
+  function session(dir: string, name: string, mtimeSeconds: number): string {
+    const projectDir = join(process.env.CLAUDE_PROJECTS_DIR!, dir);
+    mkdirSync(projectDir, { recursive: true });
+    const path = join(projectDir, name);
+    writeFileSync(path, '{}\n');
+    utimesSync(path, mtimeSeconds, mtimeSeconds);
+    return path;
+  }
+
+  it('getSessionFiles sorts newest-first with at most one stat per file', () => {
+    const older = session('-p1', 'a.jsonl', 1_000);
+    const newest = session('-p1', 'b.jsonl', 3_000);
+    const middle = session('-p1', 'c.jsonl', 2_000);
+    session('-p1', 'notes.txt', 4_000);
+    const statSpy = vi.spyOn(fs, 'statSync');
+
+    expect(getSessionFiles(join(process.env.CLAUDE_PROJECTS_DIR!, '-p1'))).toEqual([newest, middle, older]);
+    expect(statSpy.mock.calls.length).toBeGreaterThan(0);
+    expect(statSpy.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+
+  it('getAllSessionFiles returns files across project dirs sorted newest-first', () => {
+    const p1Old = session('-p1', 'a.jsonl', 1_000);
+    const p2New = session('-p2', 'b.jsonl', 4_000);
+    const p1New = session('-p1', 'c.jsonl', 3_000);
+    const p2Old = session('-p2', 'd.jsonl', 2_000);
+
+    expect(getAllSessionFiles()).toEqual([p2New, p1New, p2Old, p1Old]);
   });
 });

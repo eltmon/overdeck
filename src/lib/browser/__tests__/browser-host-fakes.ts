@@ -242,8 +242,6 @@ export function fakeEngineDeps(config: NormalizedBrowserConfig, overrides: Parti
     arch: 'x64',
     libc: () => 'gnu',
     uid: 1000,
-    cpuPressure: async () => ({ saturated: false }),
-    memoryPressure: async () => ({ band: 'ok' }),
     readBrowsersJson: async () => JSON.stringify({ browsers: [{ name: 'chromium', browserVersion: '153.0.8010.12' }] }),
     execVersion: async () => '',
     diagnose: async () => undefined,

@@ -165,8 +165,18 @@ prompts run on your machine, with your agent's permissions.
 - **Join a shared conversation**: the confirmation before you join.
 - **Waiting for the host to let you in**: you are in the lobby. You see no part of the
   conversation until the host admits you.
-- The conversation itself, with the conversation's title, the host and the number of
-  people watching in the header. New messages appear as the host's agent writes them.
+- The conversation itself, with the conversation's title, the host, the number of
+  people watching and an avatar stack for everyone in the room in the header. New
+  messages appear as the host's agent writes them.
+
+  Click the avatars (or Tab to them and press Enter) to see everyone in the room. In a
+  room where @owner shared and handed control to @alice, the list shows `@owner` marked
+  **host** and `@alice` marked **controller**. When the host controls, the host's row
+  carries both marks. Press Escape to close it.
+
+  The list shows everyone the host has admitted. Someone whose connection dropped stays
+  listed until they leave or the host removes them; viewers cannot see who is offline.
+  Before the host's presence arrives, and while you wait in the lobby, there is no list.
 - A **Conversation** / **Terminal** toggle once you are connected. **Terminal** shows the
   host's live terminal for that conversation. It is read-only: nothing you type reaches the
   host's machine. **The host's terminal is not running.** means the conversation has no live
@@ -192,6 +202,277 @@ prompts run on your machine, with your agent's permissions.
 - **Queued (#N)**: your prompt is number N in the queue.
 - **The host sent your suggestion.**: the host picked your suggestion and sent it.
 - **You can no longer send prompts directly.**: the host removed your contributor role.
+
+## Shared sessions and teams
+
+A shared session lasts as long as its room. Its roles (host, controller, contributor and
+viewer) live in the room and end with it. A **team** keeps durable roles that last across
+sessions and that overdeck.ai can answer while your machine is off. Sharing a session never
+adds anyone to a team, and a session role never raises a team role.
+
+A team member has two kinds of role, kept apart:
+
+- **Team role** runs the team itself. An **owner** does everything below and changes team
+  roles. An **admin** invites members, revokes invitations, reads the membership history and
+  manages the access of members (not of other admins or owners). A **member** can see the
+  team and leave it. A team role gives no project access on its own.
+- **Access** is what a person may do with a project's shared state, for one project or for
+  every project of the team. A **viewer** may read it through a teammate's dashboard. An
+  **editor** may also act on it: start and steer work, answer Needs-you and change issue
+  state. An **owner** may also take the destructive actions: merge, deep-wipe, and remove
+  the project from the team.
+
+Access never grants repository rights. Code, `.pan/` plans and PRDs stay governed by your git
+host's permissions, so a teammate still needs access to the GitHub repository to push or read it.
+
+### Example: share a project and invite a teammate
+
+1. Open the project's Home and click **Team** (or choose **Project team…** in a
+   conversation's ⋯ menu). The project is local, so the dialog says "This project is local to
+   this machine."
+2. Type a team name and click **Share with a team**. overdeck.ai creates the team (the account
+   service answers `201`), and you become its owner with owner access to every project.
+3. Under **Invite a teammate**, type `octo-teammate`, keep team role **Member**, choose access
+   **Editor** on **This project**, and click **Invite**. Copy the `odi_…` code that shows once
+   and send it to them privately. It works once and expires after seven days.
+4. Your teammate opens the same project on their machine, clicks **Team**, pastes the code
+   under **Join with an invitation**, and clicks the button. The account service answers `200`,
+   and they see the team with editor access. Pasting the same code again answers `409`
+   `invitation_used`.
+5. To revoke them, click **Remove** on their row and confirm. Their next team check answers
+   `403` `not_a_member`, and their dialog says "You are no longer a member of this team."
+
+Someone who already belongs to the team can link another machine's copy of the project with
+**Link to a team you belong to**.
+
+### Teammates on your dashboard
+
+A teammate can also use **your** dashboard for the projects you linked to the team, without
+running Overdeck themselves. You give them dashboard access from the Team section; they get
+their own revocable member credential, and every request they make is checked on your machine
+against their current access to the project.
+
+<Warning>
+Editor and owner access let a teammate start and steer agents and open terminals. Those run as
+your OS user on this machine, so a teammate with editor or owner access can run any command
+here, including reading your secrets. Give viewer access to anyone you would not give a shell.
+</Warning>
+
+What each access level may do on your dashboard:
+
+| Access | May do |
+| --- | --- |
+| Viewer | See the project's issues, agents, live events and shared queue. |
+| Editor | Also start an issue's work, answer agent questions in the shared queue, claim and release tasks, send an agent a plain-text message, and open its terminal. |
+| Owner | Also stop an agent. |
+
+Only you, the host operator, can merge, deep-wipe, close issues, change settings or manage the
+team on your dashboard, whatever a teammate's access is.
+
+#### Example: give a teammate dashboard access
+
+1. In the Team section of a shared project, `octo-teammate` has **Editor** access. Under
+   **Dashboard access**, click **Give dashboard access** on their row. A link like
+   `https://your-dashboard/team#pair=odp_…` shows once, with **Copy**. It expires after
+   10 minutes and works once. Send it to them privately.
+2. They open the link in their browser. It signs them in with a cookie session and shows the
+   `/team` page: your shared projects, their role, and each project's shared queue (see
+   "Shared queue" below).
+3. For a script, give dashboard access again and send them the second code. They exchange it
+   once for a token:
+
+   ```bash
+   curl -X POST https://your-dashboard/api/pairing/exchange \
+     -H 'Content-Type: application/json' \
+     -d '{"credential":"odp_…","label":"laptop script","delivery":"bearer"}'
+   ```
+
+   The answer carries an `odk_…` token, shown once.
+4. With it they start work on an issue:
+
+   ```bash
+   curl -X POST -H 'Authorization: Bearer odk_…' -H 'Content-Type: application/json' \
+     https://your-dashboard/api/team/projects/alpha/issues/ALP-1/start
+   ```
+
+   The start succeeds, and the agent's owner is `octo-teammate`. Every teammate `POST` needs
+   `Content-Type: application/json`, even with no body; without it the dashboard answers `400`.
+5. You lower `octo-teammate` to **Viewer** in the Team section. Their next start answers `403`
+   `{ "error": "team-forbidden", "reason": "role-too-low" }`.
+6. Open **Access log** in the Team section. It shows the allowed start and the refused one.
+
+To end their access, click **Revoke** on their credential. Their next request answers `401`,
+and their open event streams and terminals close at once. Removing them from the team, or
+dropping their access, ends it within 30 seconds.
+
+#### Dashboard access limits
+
+- Your machine must be signed in to overdeck.ai and able to reach it. If it cannot check the
+  team for 90 seconds, every teammate request answers `503` until it can again.
+- On the `/team` page a teammate answers questions and claims or releases tasks. Starting,
+  messaging and stopping agents go through the routes above (for example with `curl`).
+- A teammate cannot open a read-only terminal; viewers get no terminal.
+- `pan team` is read-only: `pan team whoami`, `members`, `access` and `audit`. Giving and
+  revoking access needs your browser session. See [pan team](/cli/team).
+- There is no `--as` option: who a request acts as comes only from its credential.
+
+With no member credentials, your dashboard behaves exactly as before.
+
+#### Shared queue
+
+Everyone with access to a shared project sees the same **shared queue**: the project's open
+tasks, who owns each one, and the questions its agents are waiting on. Teammates see it on
+`/team`; you see it in the Team dialog under **Shared queue**. The owner of a task answers its
+questions. If nobody owns a task, the first person who answers one of its questions becomes the
+owner, and the owner's number (the ownership revision, shown as `#1`, `#2`, …) goes up by one on
+every change.
+
+Example:
+
+1. `octo-teammate` and `octo-second` both have **Editor** access and both open `/team`.
+2. The agent on `PAN-12` asks "Apply the migration now?". Nobody owns `PAN-12`.
+3. `octo-teammate` picks **Yes** and presses **Send**. The answer reaches the agent, and
+   `octo-teammate` becomes the owner of `PAN-12` (`#1`).
+4. A moment later `octo-second` answers the same question from a page that has not refreshed
+   yet. It shows "This question was already answered or withdrawn." (code `decision-closed`).
+   Had both answers arrived at the same moment, the second would show "octo-teammate is
+   answering this question now." (`decision-busy`). When the agent asks its next question on
+   `PAN-12`, an answer from `octo-second` shows "octo-teammate owns this task now."
+   (`owned-by-other`), and an answer sent from a queue that is out of date shows "This task
+   changed hands. The queue was refreshed." (`stale-revision`).
+5. Your phone gets no notification for `PAN-12`'s questions while `octo-teammate` owns it.
+6. You answer a `PAN-12` question on the Board. It shows "Owned by octo-teammate. Reassign it to
+   yourself in Project team → Shared queue first."
+7. You open **Team** → **Shared queue**, press **Take** on `PAN-12` (it becomes `#2`, owned by
+   you) and answer.
+8. **Access log** shows the claim, the refused answer and the transfer.
+
+An owner can **Release** a task (nobody owns it then) and you can **Assign to** another teammate
+with editor access. A teammate can claim a task nobody owns, or one whose owner lost access.
+
+Limits:
+
+- Only agent questions and `pan ask` decisions are routed. Plan approvals and permission prompts
+  stay with you.
+- Teammates get no notifications. The `/team` page refreshes every 5 seconds.
+- A viewer reads the queue but cannot answer, claim or release.
+- If your dashboard cannot be reached, `/team` keeps showing the last queue, says "The host is
+  unreachable.", and turns answers off until it reconnects.
+
+A project you never shared has no queue: answers and notifications work exactly as before.
+
+Recovery:
+
+- **An owner is away.** They press **Release**, or you press **Take** in the Shared queue.
+- **A corrupt `~/.overdeck/team-ownership.json`.** Answers on shared projects return `503`
+  `ownership-unavailable` naming the file. Once Overdeck has read the broken file (any queue
+  view or answer), questions notify you again until you fix the file or move it aside; the next
+  queue view or answer picks up the change, with no restart. Moving it aside resets every task to
+  its default owner (the teammate who started its work, or nobody).
+- **A second dashboard on the same machine** (a peer) answers shared-project questions with
+  `503` `team-primary-only`. Answer them from the primary dashboard.
+
+#### Notes, mentions and presence
+
+On a shared project, people talk about a task in **team notes**. A note is short plain text on
+one task. You mention someone with `@login`, follow a task to hear about later notes, pin a task
+for later and snooze a task's notifications for a while. Notes are for people: no agent ever reads
+a note, and a note never starts, messages or stops an agent.
+
+You find notes in three places:
+
+- In Work, the issue drawer has a **Team** tab after **Discussion**, for an issue whose project is
+  shared. The link `/work/board?project=<key>&issue=<ID>&tab=team` opens it.
+- In the Team dialog, the **Team inbox** follows **Shared queue**. The conversation ⋯ menu has a
+  **Team notes** item that opens the Team tab of the conversation's issue.
+- On `/team`, each project has a Team inbox above its queue, and each task has a **Notes** button.
+
+Example, with the teammates `octo-teammate` and `octo-second` and you as the host `octo-host`:
+
+1. `octo-teammate` opens **Notes** on `PAN-12` on `/team`, writes "@octo-host the migration looks
+   risky, can you check the rollback?" and presses **Post** (or Ctrl+Enter).
+2. Your Team inbox shows one unread notification for `PAN-12`: "@octo-teammate mentioned you"
+   with the first line of the note.
+3. You click the row. Work opens with the `PAN-12` drawer on its **Team** tab, where the full note
+   sits above the composer.
+4. You press **Follow**, so every later note on `PAN-12` notifies you. You press **Pin**, so
+   `PAN-12` stays at the top of your inbox under **Pinned**. You choose **Snooze** → **1 hour**, so
+   `PAN-12`'s notifications stay out of your inbox and unread count for an hour.
+5. You and `octo-teammate` both tick **Show me to my team** in the inbox. Your **Online now** list
+   shows "@octo-teammate · viewing PAN-12", and the Team tab shows "Here now: @octo-teammate".
+6. `octo-second` has **Viewer** access. Their Team tab shows the notes and
+   "Viewers can read notes but not write them." instead of the composer.
+
+The composer always says "Notes are for people. Agents never read them." A mention that names
+nobody with access stays plain text and notifies nobody. Each note notifies each person once,
+even when they are both mentioned and following.
+
+Limits:
+
+- No device, email or phone notifications: the inbox refreshes every 15 seconds and a task's
+  notes every 10 seconds.
+- You count as here only while a Team panel is open (the drawer Team tab, the Team dialog inbox
+  or `/team`). Presence ends 60 seconds after the tab closes or the network drops.
+- Presence shows only issue ids, and only to people who also turned on **Show me to my team**.
+  If you have not turned it on, you see nobody either.
+- Notes cannot be edited or deleted. There is no `@` autocomplete.
+- A note holds at most 4000 characters. You can pin at most 20 tasks ("You can pin up to 20
+  tasks. Unpin one first.", code `pin-limit`). A snooze lasts at most 7 days.
+- A viewer reads notes, follows, pins and snoozes, but cannot post.
+
+A project you never shared shows nothing new: no Team tab, no Team notes menu item and no Team
+inbox. A direct Team-tab link on it says "This project is not shared with a team." (the API
+answers `404` `project-not-shared`).
+
+Privacy:
+
+- Notes never reach agents: no prompt, hook or context layer reads them.
+- When a teammate loses access, they drop out of presence at once, their follows, pins and
+  snoozes on a task are removed at the next note there, and every notification they still have
+  reads "A note in a project you can no longer read." with no project, issue, author or text.
+- The Access log records each note post (`team.note`) with its note id, never its text.
+
+Recovery:
+
+- **A corrupt `~/.overdeck/team-social.json`** (follows, pins, snoozes, notifications and the
+  presence setting). Every notes and inbox request answers `503` `social-unavailable` naming the
+  file, and nothing is written. Move the file aside to reset follows, pins, snoozes and
+  notifications; the notes themselves stay.
+- **A torn last line in `~/.overdeck/team-notes.jsonl`** (after a crash). That one line is
+  skipped; every other note still shows.
+- **A post that failed partway** answers `503` `social-unavailable`. Press **Post** again: the same
+  draft is sent with the same id, so the note is stored once and only the missing notifications
+  are added.
+- **A second dashboard on the same machine** (a peer) answers every notes, inbox and presence
+  request with `503` `team-primary-only`. Use the primary dashboard.
+
+### Team limits
+
+- An invitee must have signed in to overdeck.ai at least once, so that their GitHub login
+  is known. Otherwise **Invite** answers that no account uses that login.
+- Team roles are enforced on your dashboard only for teammates you gave dashboard access
+  (see "Teammates on your dashboard").
+- Only the operator's own browser session can change a team. Agents and linked machines
+  cannot.
+- There is no seat limit and no per-seat billing.
+
+### When teams are off
+
+A project you never shared behaves exactly as before, and nothing remote is called for it.
+When this machine is signed out of overdeck.ai, or overdeck.ai cannot be reached, or the
+service does not offer teams yet, the Team dialog says so, and the project keeps working
+locally.
+
+### Recovery
+
+If you leave or are removed from a team, or the team no longer exists, click **Unlink this
+project**. Unlinking removes only the link in `~/.overdeck/team-links.json` (mode 0600); every
+local file and conversation stays. A corrupt `team-links.json` is never overwritten: the Team
+dialog names the file, and you fix or delete it by hand.
+
+Before you install an older Overdeck version, revoke every teammate's dashboard access. An
+older version that finds a member credential in `~/.overdeck/access-tokens.json` treats the file
+as corrupt and accepts no token at all until you remove those records.
 
 ## Networks and privacy
 

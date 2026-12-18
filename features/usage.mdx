@@ -205,7 +205,7 @@ Polling never makes a model call, so it uses no model quota.
 | GitHub Copilot | Runs `gh api /copilot_internal/user` with your own gh sign-in (a token the dashboard inherited is not used). | Ask |
 | MiniMax | MiniMax's Coding Plan endpoint, with your saved key or `api_keys.minimax`. | Allowed |
 | DeepSeek | DeepSeek's balance endpoint, with the API key you save in Settings → Usage. | Ask (a saved key counts as allowing it) |
-| Antigravity | Nothing: see [Antigravity](#antigravity). | Not gated |
+| Antigravity | Runs `agy login --status` and, with Google sign-in, `agy usage --json`, which makes no model turn; see [Antigravity](#antigravity). | Allowed |
 | Muse | Runs `muse usage --json`, which makes no model turn. | Allowed |
 | CLIProxy hubs | Another machine's CLIProxy, read with its management key. | Not gated (you add it yourself) |
 | HTTP quota sources | Any URL that answers with the [HTTP quota format](#http-quota-format). | Not gated (you add it yourself) |
@@ -215,20 +215,31 @@ running agent and no active conversation, the dashboard makes no upstream reques
 widget or pressing refresh counts as interest; leaving a tab open does not. Even while agents
 run, pool accounts are read only when someone is looking or a provider has two or more enabled
 accounts to route between, and a pool account that is your native sign-in again is never read
-twice. A failed read
-backs off from 30 seconds up to 15 minutes and respects `Retry-After`. The refresh button does
-not cut short the backoff of the Kimi Code, Grok, z.ai, OpenCode Go, Cursor, Copilot, MiniMax,
-DeepSeek, Muse, hub and HTTP-source readers. When one of them is refused three times in a row
-(a rejected key or an expired sign-in), Overdeck stops asking for 6 hours; saving a new key or
-changing usage access reads it again at once. The last good reading
-stays on screen, marked stale, for 30 minutes (24 hours after a rate limit). Overdeck never
-refreshes a sign-in token and never writes another app's credential file: an expired sign-in
-shows as an error until you open that app again.
+twice. A failed read backs off from 30 seconds up to 15 minutes and respects `Retry-After`. After a rate
+limit (HTTP 429), nothing reads that reader again until its backoff ends — not the refresh
+button, not a saved key, not a usage-access change. Every other kind of failure (a bad key, an
+expired sign-in, a timeout) can still be retried at once by saving a new key or changing usage
+access. When a reader is refused three times in a row with a rejected credential (not a rate
+limit), Overdeck stops asking for 6 hours; saving a new key or changing usage access reads it
+again at once. A pooled account's 429s back off independently of every other account in that
+pool: each account starts its own 30-second-to-15-minute series, a successful read resets that
+account back to 30 seconds, and a longer provider `Retry-After` always wins over the exponential
+schedule. The last good reading stays on screen, marked stale, for 30 minutes (24 hours after a
+rate limit). Overdeck never refreshes a sign-in token and never writes another app's credential
+file: an expired sign-in shows as an error until you open that app again.
 
-Claude Code's status line reads the dashboard's copy of the Claude reading
-(`~/.overdeck/cache/plan-usage/claude-native.json`) instead of polling Anthropic itself, and
-falls back to its own fetch only when that copy is older than the refresh interval plus a minute
-(the dashboard writes that limit next to the copy).
+The status line renders the usage Claude Code supplies on stdin first: a valid five-hour or
+seven-day percentage (zero included) is shown as given, with an independently absent window left
+absent rather than filled in from elsewhere. Only when no usable stdin window exists does it read
+the dashboard's last successful copy of the Claude reading
+(`~/.overdeck/cache/plan-usage/claude-native.json`), at any age, labeling that copy `(stale)` once
+it is older than 15 minutes. It never requests usage from Anthropic itself: there is no fetch of
+any kind in the script. While usage access is off, the status line shows no plan-usage line at
+all. A session routed through another gateway may still show its own stdin usage, but only a
+direct Claude Code login reports its rate limits back to the dashboard as a live drop. The
+installed hook (`~/.claude/statusline-command.sh`) is kept in sync with the canonical
+`sync-sources/hooks/statusline.sh` by the existing install/sync distribution; no separate
+deployment step is needed.
 
 ### How each reader was checked
 
@@ -335,11 +346,14 @@ is missing, and an unknown placeholder is empty. For example,
 
 ## Antigravity
 
-Antigravity's plan pools can be read only through its Google sign-in, and Overdeck does not use
-that sign-in (see [Harnesses](/configuration/harnesses)). Overdeck runs Antigravity with a
-Gemini API key or Agent Platform credentials, which have no plan limits. So when Antigravity is
-installed, the popover shows "Overdeck runs Antigravity with a Gemini API key, which has no plan
-limits", and Overdeck never runs `agy` to read usage.
+Antigravity has plan pools only when it runs on `agy`'s own Google sign-in (see
+[Antigravity CLI](/configuration/harnesses#antigravity-cli)). In that mode Overdeck runs
+`agy usage --json` and shows the account **Antigravity sign-in** with both pools: Gemini as the
+5-hour and weekly windows, and Claude and GPT as the "Claude and GPT · 5-hour" and
+"Claude and GPT · Weekly" windows. Overdeck never reads `agy`'s credentials to do this.
+
+With a Gemini API key or Agent Platform, which have no plan limits, the popover says so and
+points to **Settings → Google** to sign in, and Overdeck does not run `agy usage`.
 
 ## Settings
 

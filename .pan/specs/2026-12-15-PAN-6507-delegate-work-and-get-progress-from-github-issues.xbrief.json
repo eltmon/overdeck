@@ -1,0 +1,1169 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T14:14:37Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6507: Delegate work and get progress from GitHub Issues",
+    "updated": "2026-12-15T14:56:33.681Z"
+  },
+  "plan": {
+    "id": "pan-6507",
+    "title": "Delegate work and get progress from GitHub Issues",
+    "status": "running",
+    "uid": "32cf989b-3d4e-4182-91f4-7ac2acb79b76",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 6,
+    "created": "2026-12-15T14:14:37Z",
+    "updated": "2026-12-15T14:56:33.681Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6507",
+        "label": "PAN-6507",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6507/.pan/drafts/pan-6507.md",
+        "label": "PRD draft (.pan/drafts/pan-6507.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6146",
+        "label": "PAN-6146 intake and ledger (merged)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "github",
+      "integrations",
+      "delegation",
+      "software-factory",
+      "dashboard-server"
+    ],
+    "metadata": {
+      "sizeJustification": "One vertical feature with 31 files, of which 9 are test files, 4 are the documentation the docs rule requires and 2 are one-line App manifest lists. The lint counts each documentation file, each script and tests/unit as its own subsystem; the code spans packages/contracts, src/lib, src/dashboard and one src/cli doctor row. An intake without the mirror would start work and tell nobody, a mirror without the intake has nothing to show, and without the doctor row the feature fails with no message on every existing App, because none has the Issues permission.",
+      "canonicalFilename": "2026-12-15-PAN-6507-delegate-work-and-get-progress-from-github-issues.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck can be started and followed from Linear, but not from GitHub Issues, where many projects keep their work. The signed GitHub webhook already reaches the dashboard, yet an issue comment or an assignment does nothing: there is no check of who asked, no start, no progress on the issue and no final link. The operator's App also lacks the Issues permission and events, and nothing says so.",
+      "Proposal": "Decode signed issues and issue_comment events through the PAN-6506 contract and claim them in the PAN-6146 ledger. Act only for repositories the operator enabled and senders GitHub reports with write access. Start, resume, message or stop the issue's run through the same helpers Linear uses. A polling mirror keeps one status comment, asks the agent's questions on the issue and posts one final pull request link as the App. pan doctor reports a missing permission or event.",
+      "NonGoals": "- No overdeck.ai route, shared GitHub App, GitHub OAuth or change to the connect Worker's code.\n- No start, reply or stop from pull request comments, reviews, labels, discussions or edited text.\n- No conversation that answers a mention without starting work.\n- No merge, plan approval, tool permission, pan ask or Deft answer from GitHub.\n- No mirror of the checklist, tool activity or pipeline error details.\n- No Settings screen, pan verb or HTTP route.\n- No change to IssueTracker, GitHubTracker or the comment pan done posts.\n- No change to the live App's permissions by an agent.\n- Never log or store a webhook body, title, comment, question or token."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use the operator's own GitHub App and the existing signed POST /api/webhooks/github; no overdeck.ai route (D-1).",
+        "rationale": "The PRD map names the local webhook route, and the App secret and key are already on the machine."
+      },
+      {
+        "summary": "Comments go through the metered App REST door, not GitHubTracker or IssueTracker (D-3).",
+        "rationale": "GitHubTracker posts as the operator, so bot echoes could not be recognized, and it bypasses the quota pause. PAN-6506 D-11 also left IssueTracker untouched."
+      },
+      {
+        "summary": "Opt-in is a global list of repositories plus an optional assignee login; an empty list is off (D-4).",
+        "rationale": "FR-1 asks for explicitly enabled repositories, and one list cannot disagree with a separate switch."
+      },
+      {
+        "summary": "Only senders with live write or admin permission may act; others are refused silently (D-5, D-6).",
+        "rationale": "author_association does not imply write access, and a public reply to strangers would let anyone make the bot post."
+      },
+      {
+        "summary": "A mention starts work; while the agent runs it is a message (D-8, D-13).",
+        "rationale": "The issue says an authorized mention or assignment starts the run."
+      },
+      {
+        "summary": "Privileged decisions (tool permissions, plan approval, merge, pan ask, Deft) are never answered from GitHub (D-14).",
+        "rationale": "FR-2 keeps privileged decisions in Overdeck."
+      },
+      {
+        "summary": "The single final comment is posted at ready or merged, whichever comes first (D-16).",
+        "rationale": "Only a new comment notifies the requester, and ready is when the pull request needs them."
+      },
+      {
+        "summary": "The mirror polls every 30 seconds instead of subscribing to events (D-17).",
+        "rationale": "It needs only the derived state and open questions, so polling is simpler and a restart needs no replay."
+      },
+      {
+        "summary": "The dashboard link is left out on a public repository when the host is not local (D-18).",
+        "rationale": "A tailnet or company host name must not be published."
+      },
+      {
+        "summary": "The doctor check and App scripts stay in this issue (D-21).",
+        "rationale": "The live App has no Issues permission today, so without the check the feature fails with no message."
+      },
+      {
+        "summary": "No live check is claimed here; PAN-6523 runs it when the App lacks the permission.",
+        "rationale": "Changing a live App's permissions needs the operator on GitHub."
+      }
+    ],
+    "items": [
+      {
+        "id": "contract-github",
+        "title": "Decode GitHub issue events in the delegation contract",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:37Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6507",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/factory-bridge.ts",
+            "packages/contracts/src/__tests__/factory-bridge.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/factory-bridge.test.ts",
+            "npm run typecheck:contracts",
+            "npm run typecheck:connect",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-bridge.test.ts passes",
+            "`npm run typecheck:contracts` exits 0",
+            "`npm run typecheck:connect` exits 0",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "intake-start",
+            "acceptance-tests",
+            "docs"
+          ],
+          "parallelSafeReason": "Only the contract module and its own test change; no other item edits them."
+        },
+        "narrative": {
+          "Action": "PRD WI-1 and section 'Contract changes'. Add 'github' to DELEGATION_PROVIDERS, the github-issue reply address (also in replyToOf), DelegationInstall.github { mention, assignee }, githubOwnWords and githubFacts exactly as the adapter table states, and one switch that picks the adapter. Update the header comment and the provider-list test at line 100. Run npm run build:contracts, then npm run build:scripts, and commit any changed file under sync-sources/hooks/."
+        },
+        "items": [
+          {
+            "id": "contract-github.ac1",
+            "title": "Given a signed issue_comment created body with a mention, then decodeDelegation returns a start command with event id comment:<id>, subject acme/web#42, a github-issue reply address and the comment text without the mention",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-github.ac2",
+            "title": "Given the mention only inside a block quote, a lazy quote line, inline code, an unclosed fence or an HTML comment, then decodeDelegation returns unrecognized_event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-github.ac3",
+            "title": "Given the text 'stop' or 'Stop.' after the mention, then the action is stop; given 'stop using Redis', then the action is start with that text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-github.ac4",
+            "title": "Given an edited action, a pull request comment, a Bot sender, an Overdeck marker in the body or another assignee, then decodeDelegation returns unrecognized_event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-github.ac5",
+            "title": "Given a sender id that differs from comment.user.id, then decodeDelegation returns spoofed_actor, and the Linear and Slack fixtures return the same commands as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "config-github",
+        "title": "Add the global integrations.github opt-in",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6507",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/integrations.ts",
+            "src/lib/config-yaml/defaults.ts",
+            "src/lib/config-yaml/merge.ts",
+            "src/lib/config-yaml/__tests__/integrations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/integrations.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "integrations.test.ts passes",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 and section 'Configuration'. Normalize integrations.github { repositories, assignee } next to linear; fold both independently, because today a missing linear block returns early at integrations.ts line 26. Copy the new block in defaults.ts line 61 and merge.ts line 184 with a fresh repositories array. load.ts already strips the whole integrations block from project files, so it needs no edit."
+        },
+        "items": [
+          {
+            "id": "config-github.ac1",
+            "title": "Given no integrations block, then the merged config contains github { repositories: [], assignee: null } and linear.delegation false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-github.ac2",
+            "title": "Given github without linear, then mergeConfigs returns the GitHub repositories in lower case without duplicates and leaves linear.delegation false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-github.ac3",
+            "title": "Given a repositories value that is not a list of owner/repo strings, then config load throws an error that names integrations.github.repositories",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-github.ac4",
+            "title": "Given a github block in a project-layer file, then stripProjectSecurity drops it and the merged repositories list stays empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "comment-api",
+        "title": "Add App REST calls for issue comments and repository access",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6507",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/github-issue-comments.ts",
+            "src/lib/github-app.ts",
+            "src/lib/__tests__/github-issue-comments.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/github-issue-comments.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github-issue-comments.test.ts passes",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Create github-issue-comments.ts with createIssueComment, updateIssueComment, findAppIssueComment, repoPermission, repoInstallationAccess and GitHubIssueApiError (transient, not_found, refused). Use githubApi and githubApiAllPages from github-app.ts; the only edit there is adding export to those two functions, so the file keeps its 943 lines. Classify errors by the rules in the PRD and never put GitHub's response text in an error message."
+        },
+        "items": [
+          {
+            "id": "comment-api.ac1",
+            "title": "Given GitHub answers 404 for the collaborator lookup, then repoPermission returns none; given write, then it returns write; given an unknown value, then it returns none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "comment-api.ac2",
+            "title": "Given a marker comment on the second page written by the App bot, then findAppIssueComment returns its id; given the same marker from another author, then it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "comment-api.ac3",
+            "title": "Given a 5xx, a 429, a timeout or a quota pause, then the call rejects with kind transient; given 403 or 422, then it rejects with kind refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "comment-api.ac4",
+            "title": "Given GitHub's error body contains a secret-looking string, then the thrown message contains the operation and status and not that string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shared-agents",
+        "title": "Move the agent start, stop, message and answer helpers out of the Linear modules",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6507",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/delegation-agents.ts",
+            "src/dashboard/server/services/factory-linearStart.ts",
+            "src/dashboard/server/services/factory-linearReply.ts",
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-linearStart.test.ts src/dashboard/server/services/__tests__/factory-linearReply.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "npm run lint:circular",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-linearStart.test.ts passes",
+            "factory-linearReply.test.ts passes",
+            "delivery-no-loss-audit.test.ts passes",
+            "`npm run lint:circular` exits 0",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 and D-19. Create delegation-agents.ts with workAgentAction, runningAgentOf, pendingQuestionsOf, answerQuestionAsOperator, launchIssueCommand, InflightStarts, DeliveryQueue, answerFor and deliverOnce, moved without a behavior change. The Linear modules import them and re-export LinearInflightStarts, LinearDeliveryQueue and WorkAgentAction under the old names. Keep the lazy import() calls, because static imports make a cycle. Update the KNOWN_CALL_SITES rows of the moved lines. If a sibling issue already merged an equivalent module, import from it and skip the move."
+        },
+        "items": [
+          {
+            "id": "shared-agents.ac1",
+            "title": "Given the unedited factory-linearStart and factory-linearReply test files, then every test in them passes against the moved helpers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-agents.ac2",
+            "title": "Given a transport that cannot enforce a dedup key, then deliverOnce sends the message once more without a key and returns sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-agents.ac3",
+            "title": "Given the delivery audit test, then each messageAgent call site in src/dashboard/server resolves to a row in KNOWN_CALL_SITES, and lint:circular exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "run-store",
+        "title": "Persist delegated GitHub runs per installation, repository and issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6507",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/github-delegations.ts",
+            "src/dashboard/server/services/__tests__/github-delegations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-delegations.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github-delegations.test.ts passes",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "intake-start",
+            "replies-stop",
+            "issue-mirror",
+            "acceptance-tests"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 and section 'Record store'. Create GitHubDelegationStore with get, update and pending, the record type, the key builder and the current-store accessors. Copy the persistence rules of linear-sessions.ts. Write the module header: what the file holds, the pruning rule and that it never holds a title, a comment, a question or a token."
+        },
+        "items": [
+          {
+            "id": "run-store.ac1",
+            "title": "Given a record written by one store, when a new store opens the same path, then get returns the same record",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "run-store.ac2",
+            "title": "Given a write that fails, then update rejects and get returns the previous record",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "run-store.ac3",
+            "title": "Given two update calls at the same time, then the stored record contains both changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "run-store.ac4",
+            "title": "Given a file that does not parse, then the store moves it aside to a .corrupt- name and starts empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "run-store.ac5",
+            "title": "Given records older than 30 days, then a write drops ended ones and preserves those in state started",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "intake-start",
+        "title": "Authorize a signed GitHub delivery and start its issue once",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:37Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6507",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/factory-github.ts",
+            "src/dashboard/server/services/__tests__/factory-github.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-github.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-github.test.ts passes",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "replies-stop",
+            "webhook-wiring",
+            "acceptance-tests"
+          ],
+          "parallelSafeReason": "It creates new files; later items that edit them are ordered by blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD WI-6 and section 'Intake'. Create factory-github.ts with delegateGitHub, its receipt type, its injected deps and the nine ordered steps: verified flag, enabled repository, App and installation, first decode, ledger present, covering installation, write access with three tries, second decode with the allowlist and ledger claim, then the effect on a per-issue chain. Implement the project mapping rules and the start action (closed, blocked, attach, resume, start) through delegation-agents. A stop command returns failed unsupported until item replies-stop. Never pass --force."
+        },
+        "items": [
+          {
+            "id": "intake-start.ac1",
+            "title": "Given verified false, or a repository that is not enabled, then delegateGitHub returns ignored and makes zero GitHub calls, zero file writes and zero launches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "intake-start.ac2",
+            "title": "Given an assignment and a mention for the same issue at the same time from a sender with write access, then exactly one `pan start WEB-42 --plan auto` is launched",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "intake-start.ac3",
+            "title": "Given a sender with read access, then the receipt is denied, the ledger records actor_not_allowed, and nothing is launched or posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "intake-start.ac4",
+            "title": "Given three failed permission lookups under fake timers, then nothing is launched, one request is recorded, the note is access_unproven and the ledger key is not claimed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "intake-start.ac5",
+            "title": "Given two project prefixes for the repository, a Jira-tracked project, or a closed issue, then the record stores repo_mismatch, tracker_mismatch or issue_closed and nothing is launched",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "replies-stop",
+        "title": "Route GitHub replies, answers and stop to the delegated run",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:37Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6507",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-github.ts",
+            "src/dashboard/server/services/__tests__/factory-github.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-github.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-github.test.ts passes",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7, D-11 and D-13 to D-15. Implement stop (wait for an in-flight start, then pan kill), text to a running agent (an answer only when the open AskUserQuestion set is the one this record posted and the comment is not older than the question; otherwise one keyed message in the untrusted-text envelope), and delivery after a successful pan resume. Exclude pan ask and Deft question ids from answers. Deliveries run on DeliveryQueue, so the webhook dispatch never waits for an agent."
+        },
+        "items": [
+          {
+            "id": "replies-stop.ac1",
+            "title": "Given a posted single question and a later reply '2', then the answer door receives the second option's label and its tool id exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "replies-stop.ac2",
+            "title": "Given a pan ask decision, a Deft question, a set with two questions, or a comment created before the question was posted, then no answer is sent and the text reaches the agent as one message keyed github:<event id>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "replies-stop.ac3",
+            "title": "Given a stop while pan start is still running, then pan kill is launched only after that start exits, and the record becomes stopped when the kill exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "replies-stop.ac4",
+            "title": "Given a stop on an issue with no run started from GitHub, then nothing is launched and the note records nothing_to_stop",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "replies-stop.ac5",
+            "title": "Given a mention with text on a stopped agent, then pan resume is launched and the text is delivered once after it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-mirror",
+        "title": "Mirror run state, questions and the final pull request link to the issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:37Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6507",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/github-mirror-service.ts",
+            "src/dashboard/server/services/__tests__/github-mirror-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-mirror-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github-mirror-service.test.ts passes",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "It creates two new files that no other item edits."
+        },
+        "narrative": {
+          "Action": "PRD WI-8 and section 'Mirror'. Create startGitHubMirror with a 30 s tick, reconcileNow(key) and one serial queue, the pure renderStatus, renderQuestion and renderResult with the exact texts and the note table, the dashboard link rule D-18, the question rule D-14 and the result rule D-16. Search for the marker before every create. Redact, cut and neutralize @ in question text."
+        },
+        "items": [
+          {
+            "id": "issue-mirror.ac1",
+            "title": "Given the derived states working, in-review, ready, merged, then the issue receives one status comment that is edited and exactly one result comment that contains the pull request link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-mirror.ac2",
+            "title": "Given an unchanged status text on a later tick, then no GitHub call is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-mirror.ac3",
+            "title": "Given a create that succeeded on GitHub and a store write that failed, then the next pass finds the marker and creates no second comment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-mirror.ac4",
+            "title": "Given a public repository and a dashboard host that is not local, then the status contains no dashboard URL; given overdeck.localhost, then it contains the issue link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-mirror.ac5",
+            "title": "Given a pan ask decision or a two-question set, then no question comment is posted and the status shows that a decision is waiting in Overdeck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "webhook-wiring",
+        "title": "Pass signed issue events to delegation and start the mirror at boot",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6507",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/webhooks.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "tests/unit/dashboard/routes/webhooks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/webhooks.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "webhooks.test.ts passes",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. dispatchWebhook gets { body, verified: Boolean(secret) } and calls delegateFromGitHub after the existing work of the issue_comment and issues cases. The helper imports factory-github.js lazily and throws for an unavailable receipt, so the replay key is released. In anywhere-boot.ts create the store and the mirror after setIntegrationLedger, and stop and clear both in stopAnywhere. Add handleIssueComment to the mock in webhooks.test.ts."
+        },
+        "items": [
+          {
+            "id": "webhook-wiring.ac1",
+            "title": "Given a signed issue_comment delivery, then delegateGitHub receives the exact raw body with verified true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "webhook-wiring.ac2",
+            "title": "Given an unsigned delivery with OVERDECK_DEV_WEBHOOKS=1 and no secret, then delegateGitHub receives verified false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "webhook-wiring.ac3",
+            "title": "Given an issues delivery and a delegation that throws, then resetPollCadence still receives 'github' and the route still returns 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "webhook-wiring.ac4",
+            "title": "Given an unavailable receipt, then the same signed body is accepted and dispatched again; given a done receipt, then it returns duplicate true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "acceptance-tests",
+        "title": "Prove the delegated run end to end and its refusals",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6507",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/__tests__/factory-github.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-github.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-github.test.ts passes",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Add the two named tests with the real intake, ledger, store and mirror on temporary paths, a fake GitHub that stores comments and a fake launcher. Use the acme/web#42 fixture that the documentation shows. Fix defects the tests reveal in the module that owns them."
+        },
+        "items": [
+          {
+            "id": "acceptance-tests.ac1",
+            "title": "Given the test 'github applies the configured behavior', then an assignment plus a mention produces one launch, one status comment and one final comment, and an edit, a fork delivery, a pull request comment and an unauthorized sender produce none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acceptance-tests.ac2",
+            "title": "Given the test 'github preserves state on refusal or retry', then a repeated delivery across new ledger and store instances produces no second launch and no second comment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acceptance-tests.ac3",
+            "title": "Given unproven sender access, then no work is launched and one status comment contains https://overdeck.localhost/issues/WEB-42",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acceptance-tests.ac4",
+            "title": "Given an empty repositories list, then the same deliveries produce zero GitHub calls, zero files and zero launches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acceptance-tests.ac5",
+            "title": "Given a Slack envelope that links a Linear issue, then it resolves to provider slack and tracker linear with its own ledger key and produces no GitHub comment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doctor-readiness",
+        "title": "Report GitHub delegation readiness in pan doctor",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6507",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/doctor-github-delegation.ts",
+            "src/cli/commands/doctor.ts",
+            "src/cli/commands/__tests__/doctor-github-delegation.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/doctor-github-delegation.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "doctor-github-delegation.test.ts passes",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11, doctor half. Create checkGitHubDelegationRows with injected deps: no row when no repository is enabled, else one row per repository that names every missing permission, event, installation or project, with the settings-page fix text. Add exactly two lines to doctor.ts (an import next to line 42 and a push after line 731); the file has 996 lines and may not pass 1000."
+        },
+        "items": [
+          {
+            "id": "doctor-readiness.ac1",
+            "title": "Given no enabled repository, then checkGitHubDelegationRows returns an empty list and makes no GitHub call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-readiness.ac2",
+            "title": "Given an installation without issues: write and without the issue_comment event, then the row is a warn that names both and contains the App settings URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-readiness.ac3",
+            "title": "Given issues: write, both events and a registered project, then the row returns ok",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-readiness.ac4",
+            "title": "Given a lookup that rejects, then the row is a warn and pan doctor still prints its other rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "app-manifest",
+        "title": "Request the Issues permission and events for new GitHub Apps",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:37Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "infra",
+          "issueLabel": "pan-6507",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/create-github-app.mjs",
+            "scripts/update-github-app-webhooks.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check scripts/create-github-app.mjs",
+            "node --check scripts/update-github-app-webhooks.mjs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "`node --check scripts/create-github-app.mjs` exits 0",
+            "`node --check scripts/update-github-app-webhooks.mjs` exits 0",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11, scripts half. Add 'issues' and 'issue_comment' to WEBHOOK_EVENTS in both scripts (lines 30 and 26), and issues: 'write' to default_permissions in create-github-app.mjs (line 60). Do not run either script: they change a live GitHub App."
+        },
+        "items": [
+          {
+            "id": "app-manifest.ac1",
+            "title": "Given create-github-app.mjs, then its manifest contains issues: 'write' and the events issues and issue_comment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "app-manifest.ac2",
+            "title": "Given update-github-app-webhooks.mjs, then its event list contains issues and issue_comment, and `node --check` exits 0 for both scripts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document delegation from GitHub Issues",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T14:14:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6507",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/issue-trackers.mdx",
+            "docs/CONNECT-SERVICE.md",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-6507.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "`npm run lint:docs` exits 0",
+            "`git diff --check` exits 0",
+            "lint:changed completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. Add the 'Delegate from GitHub Issues' section (setup, who can start work, the acme/web#42 worked example, stop and replies, what stays in Overdeck, limitations, when it is off, recovery), update the two paragraphs that say GitHub Issues follow later, add the GitHub Issues paragraph and the provider sentence to CONNECT-SERVICE.md, extend the handler sentence in architecture.md without changing its last-verified line, and create changelog.d/pan-6507.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given configuration/issue-trackers.mdx, then it shows the config block, the App permission and event steps, and the same status, question and result comments that the acceptance tests assert",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the same page, then it states that an empty repositories list is off, that GitHub does not resend failed deliveries, and that the person mentions Overdeck again to recover",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given docs/CONNECT-SERVICE.md, then it records that github events enter through POST /api/webhooks/github and that the Worker returns integration_not_configured for github",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "When npm run lint:docs and git diff --check run, then both exit 0 and every relative link added resolves to an existing file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contract-github",
+        "to": "intake-start",
+        "type": "blocks"
+      },
+      {
+        "from": "config-github",
+        "to": "intake-start",
+        "type": "blocks"
+      },
+      {
+        "from": "comment-api",
+        "to": "intake-start",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-agents",
+        "to": "intake-start",
+        "type": "blocks"
+      },
+      {
+        "from": "run-store",
+        "to": "intake-start",
+        "type": "blocks"
+      },
+      {
+        "from": "config-github",
+        "to": "issue-mirror",
+        "type": "blocks"
+      },
+      {
+        "from": "comment-api",
+        "to": "issue-mirror",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-agents",
+        "to": "issue-mirror",
+        "type": "blocks"
+      },
+      {
+        "from": "run-store",
+        "to": "issue-mirror",
+        "type": "blocks"
+      },
+      {
+        "from": "intake-start",
+        "to": "replies-stop",
+        "type": "blocks"
+      },
+      {
+        "from": "intake-start",
+        "to": "webhook-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-mirror",
+        "to": "webhook-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "replies-stop",
+        "to": "acceptance-tests",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-mirror",
+        "to": "acceptance-tests",
+        "type": "blocks"
+      },
+      {
+        "from": "config-github",
+        "to": "doctor-readiness",
+        "type": "blocks"
+      },
+      {
+        "from": "comment-api",
+        "to": "doctor-readiness",
+        "type": "blocks"
+      },
+      {
+        "from": "acceptance-tests",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "webhook-wiring",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "doctor-readiness",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

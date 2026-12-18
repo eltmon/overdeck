@@ -19,6 +19,8 @@ import {
 interface RowProps {
   row: MessagesTimelineRow;
   isStreaming: boolean;
+  /** PAN-6445 — conversation-wide streaming flag for Edit from here; defaults to isStreaming. */
+  editFromHereDisabled?: boolean;
   conversationName?: string;
   cwd?: string;
   issueId?: string | null;
@@ -46,7 +48,7 @@ interface RowProps {
   forkFromHereLastRowId?: string | null;
 }
 
-export const TimelineRowRenderer = memo(function TimelineRowRenderer({ row, isStreaming, conversationName, cwd, issueId, sendNowAvailable, agentId, subagentByToolUseId, onOpenSubagent, turnChanges, hideToolCalls, workingPhase, onConfirmCommand, onOpenTerminal, onPaneChoiceAnswered, bookmarkable, citeConversationName, editFromHereConversationName, forkFromHereConversationName, forkFromHereLastRowId }: RowProps) {
+export const TimelineRowRenderer = memo(function TimelineRowRenderer({ row, isStreaming, editFromHereDisabled, conversationName, cwd, issueId, sendNowAvailable, agentId, subagentByToolUseId, onOpenSubagent, turnChanges, hideToolCalls, workingPhase, onConfirmCommand, onOpenTerminal, onPaneChoiceAnswered, bookmarkable, citeConversationName, editFromHereConversationName, forkFromHereConversationName, forkFromHereLastRowId }: RowProps) {
   if (row.kind === 'working') {
     return <WorkingIndicator startedAt={row.createdAt} phase={workingPhase} />;
   }
@@ -96,7 +98,7 @@ export const TimelineRowRenderer = memo(function TimelineRowRenderer({ row, isSt
         sendNowConversationName={sendNowAvailable ? conversationName : undefined}
         sendNowAgentId={agentId}
         editFromHereConversationName={editFromHereConversationName}
-        editFromHereDisabled={isStreaming}
+        editFromHereDisabled={editFromHereDisabled ?? isStreaming}
       />
     );
   }

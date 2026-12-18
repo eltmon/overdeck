@@ -258,6 +258,8 @@ npm run lint
 
 ESLint with the project config. Fix all warnings — we treat warnings as future errors.
 
+While iterating, `npm run lint:changed` lints only the files your branch changed and skips the three slowest steps; run the full `npm run lint` before you open the PR.
+
 ### 3. Tests
 
 ```bash

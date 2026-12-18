@@ -32,7 +32,7 @@ import { agentPaneExists, closeBackendPane, launchAgentPane, resolveLaunchBacken
 import { AgentNameTakenError } from '../terminal-backends/types.js';
 import { AgentAlreadyRunningError, claimAgentStart, type StartClaim } from './start-claim.js';
 import { toPaneRole } from '../terminal-backends/tmux.js';
-import { readWorkspacePlanSync } from '../xbrief/io.js';
+import { assertWorkStartAllowed } from './workflow-start-gate.js';
 import {
   getAgentDir, getAgentState,
   markAgentRunning,
@@ -109,6 +109,7 @@ import { launchAndCaptureManagedKimiSession } from '../runtimes/kimi-code.js';
 import { requireManagedKimiDelivery } from './managed-kimi-delivery.js';
 import { resolveEffort } from './resolve-effort.js';
 import { assertRoleRunsOnPipeline } from '../deft/role-refusal.js';
+import { admitWorkLaunch } from '../cloister/factory-limits-gate.js';
 const execAsync = promisify(exec);
 
 export async function spawnRun(issueId: string, role: Role, options: SpawnRunOptions): Promise<AgentState> {
@@ -322,7 +323,7 @@ async function spawnRunWithoutConsentClaim(
     ? await getOhmypiLauncherFields(agentId, selectedModel, options.effort, resolvedHarness)
     : {};
   const codexLauncherFields = resolvedHarness === 'codex'
-    ? getCodexLauncherFields(agentId, selectedModel, workspace, role, options.effort, await prepareCodexOverdeckMcp({ agentId, agentKind: 'agent', role, harness: resolvedHarness, cwd: workspace, issueId, subRole: options.subRole }))
+    ? getCodexLauncherFields(agentId, selectedModel, workspace, role, options.effort, await prepareCodexOverdeckMcp({ agentId, agentKind: 'agent', role, harness: resolvedHarness, cwd: workspace, issueId, subRole: options.subRole }), options.gitGuardMode)
     : {};
   const acpLauncherFields = isAcp
     ? await getAcpLauncherFields(
@@ -666,9 +667,7 @@ async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' 
   // Initialize hook for this agent (FPP support)
   initHook(agentId);
 
-  if (role !== 'strike' && role !== 'knowledge' && options.slotItemId === undefined && !readWorkspacePlanSync(options.workspace)) {
-    throw new Error(`The required xBRIEF checklist for ${options.issueId} is missing or unreadable. Run planning before spawning a work agent.`);
-  }
+  assertWorkStartAllowed({ issueId: options.issueId, role, workspace: options.workspace, slotItemId: options.slotItemId, startedBy: options.startedBy }); // PAN-6516
 
   // Determine model based on role configuration
   const modelSpawnKey = `${role}:${options.issueId}`;
@@ -677,6 +676,7 @@ async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' 
     : {};
   const launchEffort = pickLaunchEffort({ effort: options.effort, effortSource: options.effortSource }, singleTierParams);
   const selectedModel = determineModel({ model: singleTierParams.model ?? options.model, role, spawnKey: modelSpawnKey });
+  if (role === 'work' && options.slotItemId === undefined && options.slotIndex === undefined) admitWorkLaunch({ issueId: options.issueId, agentId, workspace: options.workspace, model: selectedModel }); // PAN-6517: refuses before any launch write
   console.log(`[DEBUG] Selected model: ${selectedModel}`);
   // PAN-3842: plan-max fitness; log against the FINAL selected model so explicit overrides still warn.
   logTierFitnessAtSpawn(agentId, { tierName: singleTierParams.tierName ?? 'default', model: selectedModel, harness: singleTierParams.harness }, singleTierParams.planDifficulties ?? [], singleTierParams.planItems ?? []);

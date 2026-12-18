@@ -1,5 +1,6 @@
+import { withDeckHistoryMode } from './lib/deckHistory';
 import { lazy, Suspense, useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Toaster, toast } from 'sonner';
 import { capture, capturePageview } from './lib/telemetry';
 import { useVisualViewportVars } from './lib/visualViewport';
@@ -9,15 +10,12 @@ import { EmergencyStopOverlay } from './components/EmergencyStopOverlay';
 import { ShutdownDialog } from './components/ShutdownDialog';
 import { EventRouter } from './components/EventRouter';
 import { sharedRouteCode } from './components/chat/sharing/joinApi';
-import { SharedConversationRoute } from './components/chat/sharing/SharedConversationView';
-import { SearchModal } from './components/search/SearchModal';
-import { CommandPalette, type ConversationPaletteOpenRequest } from './components/CommandPalette';
+import type { ConversationPaletteOpenRequest } from './components/palette-conversation-hits';
 import { CookieImportWizardHost } from './components/browser-import/CookieImportWizardHost';
 import { DesktopWebviewHost } from './components/Stage/panes/browser/native/DesktopWebviewHost'
 import { useDesktopWebLinks } from './lib/desktopWebLinks';
 import { NO_PROJECT_KEY } from './components/CommandDeck/projectsData';
-import { clearLastProjectKey, initialProjectKey, isKnownProjectKey, readAllProjectsDeck, readLastProjectKey, rememberDeckSelection } from './lib/lastProject';
-import { IssueDrawer } from './components/drawer/IssueDrawer';
+import { clearLastProjectKey, isKnownProjectKey } from './lib/lastProject';
 import { IssueDrawerAvailableContext } from './components/drawer/issueDrawerAvailableContext';
 import { ResumableSessionDialog } from './components/ResumableSessionDialog';
 import type { CreatedProject } from './components/project/new/useProjectCreateIntent';
@@ -25,33 +23,23 @@ import { takeAddProjectReturnTo, useAddProjectDialog } from './components/projec
 import { requestLauncherFocusAfterCreate } from './components/Stage/launcherFocusStore';
 import { Tab } from './components/Header';
 import { LeftColumn } from './components/frame/LeftColumn';
-import { UpdateDialog } from './components/UpdateDialog';
-import { TasksDialog } from './components/TasksDialog';
-import { PrdViewer } from './components/PrdViewer';
-import { XBriefFullscreen } from './components/xbrief';
+import { RightColumn, readSessionFeedSidebarOpen, SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY } from './components/frame/RightColumn';
+import { useShortcut } from './lib/shortcuts/registry';
 
 import { useCodexAutoRetry } from './hooks/useCodexAutoRetry';
 import { CostWarningStyles } from './components/shared/costWarning';
 import { Issue } from './types';
-import { useDashboardStore, selectDashboardLifecycle } from './lib/store';
-import { useConnectionState } from './lib/connectionState';
+import { useDashboardStore } from './lib/store';
 import { usePanesStore } from './lib/panesStore';
-import { fetchExperimentalFeaturesEnabled, isExperimentalTab } from './lib/experimentalFeatures';
-import type { ViewMode as ConversationViewMode } from './components/chat/ConversationPanel';
+import { fetchExperimentalFeaturesEnabled } from './lib/experimentalFeatures';
+import { bouncesWhenExperimentalOff, isWorkTab, workUrlForTab } from './lib/work/workRoute';
+import { useDeckHistory } from './App/useDeckHistory';
 import {
   conversationHitNeedsLocator,
   describeConversationHitOpenFailure,
-  fetchBackendHealth,
-  fetchCliproxyStatus,
   fetchConversationMessageLocator,
-  fetchTrackerStatus,
-  getCachedSupervisorUrl,
-  restartCliproxy,
 } from './App/api';
 import {
-  buildConversationUrl,
-  getCockpitRouteFromPath,
-  getCommandDeckProjectRouteFromPath,
   getConversationRouteState,
   getProjectCreatedNavigation,
   getIssueIdFromPath,
@@ -62,25 +50,32 @@ import {
   LAST_TAB_STORAGE_KEY,
   normalizeCurrentRoute,
   TAB_PATHS,
-  type ConversationViewModeMap,
 } from './App/routes';
 import {
+  CommandPalette,
+  IssueDrawer,
+  PrdViewerHost,
+  SearchModal,
+  SharedConversationRoute,
+  ShortcutsSheet,
   StandaloneConversationPopoutRoute,
   StandaloneDiffPopoutRoute,
   StandaloneFlywheelPopoutRoute,
+  StandalonePaneRoute,
   StandaloneTerminalRoute,
-} from './App/StandaloneRoutes';
-import { StandalonePaneRoute } from './App/StandalonePaneRoute';
+  TasksViewerHost,
+  XBriefViewerHost,
+} from './App/LazyHosts';
 import { AppRoutes, type PendingConversationTarget } from './App/AppRoutes';
 import { useAppShortcuts } from './App/hooks/useAppShortcuts';
-import { ShortcutsSheet } from './lib/shortcuts/ShortcutsSheet';
 import { AppChrome } from './App/AppChrome';
-import { DeckNavigationProvider, deckNavigationActions, type DeckNavigation, type DeckTarget } from './components/frame/deck/deckNavigation';
+import { DeckNavigationProvider, type DeckNavigation } from './components/frame/deck/deckNavigation';
 import { UiCommandsHost } from './components/open/UiCommandsHost';
 import { OpenPathHost } from './components/open/OpenPathHost';
 import { ConversationLinkOpenerProvider } from './components/chat/ConversationLinkOpener';
 import { useUiMode } from './lib/simple/uiMode';
-import { AppLiveStoreHost, countRunningAgents } from './App/AppLiveStoreHost';
+import { AppLiveStoreHost } from './App/AppLiveStoreHost';
+import { BackendHealthPoller, UpdateDialogHost } from './App/AppHealthHosts';
 import { PaneWindowInbox } from './components/Stage/paneWindows/PaneWindowInbox';
 
 export {
@@ -102,18 +97,24 @@ export type { ConversationViewModeMap } from './App/routes';
 // carries only this lazy import.
 const MobileApp = lazy(() => import('./components/mobile/MobileApp'));
 
-function TasksViewerHost() {
-  const issueId = useDashboardStore((state) => state.tasksViewerIssueId);
-  const closeTasksViewer = useDashboardStore((state) => state.closeTasksViewer);
-  if (!issueId) return null;
-  return <TasksDialog issueId={issueId} isOpen onClose={closeTasksViewer} />;
-}
-
-function PrdViewerHost() {
-  const issueId = useDashboardStore((state) => state.prdViewerIssueId);
-  const closePrdViewer = useDashboardStore((state) => state.closePrdViewer);
-  if (!issueId) return null;
-  return <PrdViewer issueId={issueId} onClose={closePrdViewer} />;
+// Auto-start nag toast for desktop app (launched 2-5 times without enabling)
+function showAutoStartNag(count: number, max: number): void {
+  const messages = [
+    "Auto-start means never missing an agent asking for help.",
+    "Your agents could be waiting for you right now.",
+    "Overdeck works best when it's always watching.",
+    "One click enables auto-start. You can disable it anytime.",
+  ];
+  const msg = messages[(count - 2) % messages.length] ?? messages[0];
+  toast(`Reminder ${count} of ${max} — ${msg}`, {
+    duration: 8_000,
+    action: {
+      label: 'Enable',
+      onClick: () => {
+        void window.overdeckBridge?.updateDesktopSetting('autoStart.enabled', true);
+      },
+    },
+  });
 }
 
 export default function App() {
@@ -126,7 +127,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
   const sharedCode = sharedRouteCode(window.location.hash);
-  if (sharedCode) return <SharedConversationRoute code={sharedCode} />;
+  if (sharedCode) return <Suspense fallback={null}><SharedConversationRoute code={sharedCode} /></Suspense>;
   const terminalPath = window.location.pathname;
   const terminalSession = new URLSearchParams(window.location.search).get('terminal');
   if (terminalPath.startsWith('/terminal/') || terminalSession) {
@@ -134,7 +135,7 @@ export default function App() {
       ? terminalPath.replace('/terminal/', '')
       : terminalSession!;
     const token = new URLSearchParams(window.location.search).get('token') ?? undefined;
-    return <StandaloneTerminalRoute sessionName={sessionName} token={token} />;
+    return <Suspense fallback={null}><StandaloneTerminalRoute sessionName={sessionName} token={token} /></Suspense>;
   }
 
   // /popout/conversation/<id> — bare conversation window, no dashboard chrome.
@@ -142,15 +143,15 @@ export default function App() {
   // a numeric segment.
   const conversationPopoutMatch = terminalPath.match(/^\/popout\/conversation\/([^/]+)$/);
   if (conversationPopoutMatch) {
-    return <StandaloneConversationPopoutRoute conversationId={conversationPopoutMatch[1]!} />;
+    return <Suspense fallback={null}><StandaloneConversationPopoutRoute conversationId={conversationPopoutMatch[1]!} /></Suspense>;
   }
 
-  if (terminalPath === '/popout/flywheel-conversation') return <StandaloneFlywheelPopoutRoute />;
+  if (terminalPath === '/popout/flywheel-conversation') return <Suspense fallback={null}><StandaloneFlywheelPopoutRoute /></Suspense>;
 
   if (terminalPath === '/popout/diff') {
-    return <StandaloneDiffPopoutRoute />;
+    return <Suspense fallback={null}><StandaloneDiffPopoutRoute /></Suspense>;
   }
-  if (terminalPath === '/popout/pane') return <StandalonePaneRoute />;
+  if (terminalPath === '/popout/pane') return <Suspense fallback={null}><StandalonePaneRoute /></Suspense>;
 
   // PAN-6051: /m/browser is the phone browser (D-3).
   if (
@@ -160,6 +161,10 @@ export default function App() {
     return <Suspense fallback={null}><MobileApp /></Suspense>;
   }
 
+  return <DesktopApp />;
+}
+
+function DesktopApp() {
   const [activeTab, setActiveTabState] = useState<Tab>(() => getConversationRouteState().tab);
   const [, setSelectedAgentState] = useState<string | null>(() => {
     const hash = window.location.hash;
@@ -187,86 +192,15 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  // Conversation deep-link state (/conv/:id?view=terminal&views=161:terminal)
-  const initialConversationRoute = getConversationRouteState();
-  const initialCockpitRoute = getCockpitRouteFromPath();
-  const initialProjectRoute = getCommandDeckProjectRouteFromPath();
-  const initialSessionKey = getSessionKeyFromSearch();
-  const [selectedConvId, setSelectedConvIdState] = useState<string | null>(() => initialConversationRoute.convId);
-  // PAN-1561: the project whose deck is shown in the Command Deck, driven by the
-  // sidebar's Projects rail.
-  // PAN-5335 WI-5: a fresh load of a non-project route (e.g. /activity) restores
-  // the last project selected, until the registered-projects query confirms it
-  // still exists. Computed once (not per render, which would re-read
-  // localStorage on every App render) in this lazy initializer.
-  const [initialProjectSelection] = useState(() => initialProjectKey({
-    routeProject: initialCockpitRoute?.project ?? initialProjectRoute,
-    pathname: window.location.pathname,
-    stored: readLastProjectKey(),
-    allProjectsDeck: readAllProjectsDeck(),
-  }));
-  const [selectedProjectKey, setSelectedProjectKey] = useState<string | null>(
-    () => initialProjectSelection.key,
-  );
-  // The storage-derived key still pending validation, or null once validated
-  // (or there was nothing to validate). Captured so the effect below checks
-  // that exact key, not whatever the operator may have since picked.
-  const pendingStorageProjectKeyRef = useRef<string | null>(
-    initialProjectSelection.fromStorage ? initialProjectSelection.key : null,
-  );
-  useEffect(() => {
-    if (selectedProjectKey !== null) rememberDeckSelection(selectedProjectKey);
-  }, [selectedProjectKey]);
-  const [conversationViewMode, setConversationViewModeState] = useState<ConversationViewMode>(
-    () => initialConversationRoute.viewMode,
-  );
-  const [conversationViewModes, setConversationViewModes] = useState<ConversationViewModeMap>(
-    () => initialConversationRoute.viewModes,
-  );
-  // Cockpit deep-link (PAN-2005): the issue cockpit tab restored from
-  // /command-deck/<project>/<issue>. Mirrors the conversation deep-link pattern.
-  const [cockpitRoute, setCockpitRouteState] = useState<{ project: string; issue: string } | null>(
-    () => initialCockpitRoute,
-  );
-  // Workspace deep-link (PAN-1990): restored from /workspace/<id>.
-  const [workspaceRouteId, setWorkspaceRouteId] = useState<string | null>(() => getWorkspaceRouteFromPath());
-  // Last-written command-deck path. The conversation-route sync rewrites the
-  // URL whenever the active conversation clears — which every issue click does
-  // via setSelectedConversation(null) — and collapsing that write to bare
-  // /command-deck clobbered the cockpit deep-link the issue selection just
-  // wrote. Deriving the cleared-conversation URL from this ref makes the two
-  // writers order-insensitive.
-  const commandDeckPathRef = useRef<string>(
-    initialCockpitRoute
-      ? `/command-deck/${encodeURIComponent(initialCockpitRoute.project)}/${encodeURIComponent(initialCockpitRoute.issue)}`
-      : initialProjectRoute
-        ? `/command-deck/${encodeURIComponent(initialProjectRoute)}`
-        : '/command-deck',
-  );
-  const setConversationRoute = useCallback((id: string | null, viewMode: ConversationViewMode = 'conversation', syncUrl = true) => {
-    setSelectedConvIdState(id);
-    setConversationViewModeState(id ? viewMode : 'conversation');
-    setConversationViewModes((current) => {
-      const next = { ...current };
-      if (id && viewMode === 'terminal') {
-        next[id] = 'terminal';
-      } else if (id) {
-        delete next[id];
-      }
-      if (syncUrl) window.history.replaceState(null, '', id ? buildConversationUrl(id, viewMode, current) : commandDeckPathRef.current);
-      return next;
-    });
-  }, []);
-  const setSelectedConvId = useCallback((id: string | null) => {
-    const nextViewMode = id ? (conversationViewModes[id] ?? 'conversation') : 'conversation';
-    setConversationRoute(id, nextViewMode);
-  }, [conversationViewModes, setConversationRoute]);
-  const setConversationViewMode = useCallback((viewMode: ConversationViewMode) => {
-    setConversationRoute(selectedConvId, viewMode);
-  }, [selectedConvId, setConversationRoute]);
-
-
   const queryClient = useQueryClient();
+  const initialSessionKey = getSessionKeyFromSearch();
+  const {
+    selectedConvId, selectedProjectKey, setSelectedProjectKey, pendingStorageProjectKeyRef,
+    conversationViewMode, cockpitRoute, commandDeckPathRef,
+    setConversationRoute, syncSelectedConvId, setConversationViewMode, onCockpitChange,
+    handleSelectProject, openInDeck, restoreDeckRoute,
+  } = useDeckHistory(setActiveTabState);
+  const [workspaceRouteId, setWorkspaceRouteId] = useState<string | null>(() => getWorkspaceRouteFromPath());
 
   const handleNewProject = useCallback(() => useAddProjectDialog.getState().show(), []);
 
@@ -282,10 +216,10 @@ export default function App() {
     // lingering conversation route, which would flip the deck away on remount.
     // syncUrl only for the deck target: the route clear replaces the URL with the
     // deck path, which would clobber the /workspaces/new?project= return path.
-    setConversationRoute(null, 'conversation', target.tab === 'command-deck');
+    setConversationRoute(null, 'conversation', false);
     usePanesStore.getState().ensureHome(project.key);
     requestLauncherFocusAfterCreate(target.tab, project.key);
-  }, [queryClient, setConversationRoute]);
+  }, [queryClient, setConversationRoute, setSelectedProjectKey, commandDeckPathRef]);
   const [_planDialogIssueId, setPlanDialogIssueId] = useState<string | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isUpdateDialogOpen, setIsUpdateDialogOpen] = useState(false);
@@ -293,61 +227,21 @@ export default function App() {
   // the app-bar search to that project (PAN-1593).
   const [searchProjectPrefix, setSearchProjectPrefix] = useState<string | null>(null);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  const [isSessionFeedSidebarOpen, setIsSessionFeedSidebarOpen] = useState(readSessionFeedSidebarOpen);
+  const setSessionFeedSidebarOpen = (open: boolean) => {
+    setIsSessionFeedSidebarOpen(open);
+    try { localStorage.setItem(SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY, String(open)); }
+    catch { /* storage unavailable */ }
+  };
+  const toggleSessionFeedSidebar = () => setSessionFeedSidebarOpen(!isSessionFeedSidebarOpen);
   const [paletteInitialScope, setPaletteInitialScope] = useState<'all' | 'conversations'>('all');
   const [pendingConversationTarget, setPendingConversationTarget] = useState<PendingConversationTarget | null>(null);
-  const [trackerBannerDismissed, setTrackerBannerDismissed] = useState(false);
 
   const drawerIssueId = useDashboardStore((state) => state.drawer.issueId);
   const drawerOpen = drawerIssueId !== null;
   const openIssue = useDashboardStore((state) => state.openIssue);
   const openIssueFromRoute = useDashboardStore((state) => state.openIssueFromRoute);
-  const syncDrawerFromUrl = useDashboardStore((state) => state.syncDrawerFromUrl);
 
-  // Dashboard lifecycle state from event store (restart events)
-  const dashboardLifecycle = useDashboardStore(selectDashboardLifecycle);
-
-  // Backend health check — poll every 5s so we catch outages quickly
-  const { isError: backendDown, failureCount: backendFailureCount, dataUpdatedAt, errorUpdatedAt } = useQuery({
-    queryKey: ['backend-health'],
-    queryFn: fetchBackendHealth,
-    refetchInterval: 5000,
-    refetchIntervalInBackground: true,
-    retry: 1, // one retry before marking as error
-    retryDelay: 1000,
-    staleTime: 0,
-  });
-  // Feed the connection store (PAN-4279) on every poll: 2 failed polls ⇒
-  // unreachable, one success ⇒ reachable, so a single hiccup never latches it.
-  const backendUnreachable = backendDown && backendFailureCount >= 2;
-  useEffect(() => {
-    useConnectionState.getState().setServerReachable(!backendUnreachable);
-  }, [backendUnreachable, dataUpdatedAt, errorUpdatedAt]);
-  useEffect(() => {
-    useConnectionState.getState().setRestarting(dashboardLifecycle.active);
-  }, [dashboardLifecycle.active]);
-
-  // Check tracker status for missing API keys
-  const { data: trackerStatus } = useQuery({
-    queryKey: ['tracker-status'],
-    queryFn: fetchTrackerStatus,
-    refetchInterval: 60000,
-    retry: false,
-  });
-
-  const missingKeyTrackers = trackerStatus?.configured.filter(t => !t.hasKey) || [];
-
-  // CLIProxy health check — poll every 10s
-  const { data: cliproxyStatus } = useQuery({
-    queryKey: ['cliproxy-status'],
-    queryFn: fetchCliproxyStatus,
-    refetchInterval: 10_000,
-    refetchIntervalInBackground: true,
-    retry: 1,
-    retryDelay: 1000,
-    staleTime: 0,
-  });
-
-  const showCliproxyBanner = cliproxyStatus && !cliproxyStatus.running;
   // `data` is undefined while the settings query is loading (or errored) and
   // a boolean once it settles — fetchExperimentalFeaturesEnabled always returns
   // true/false. We must NOT default to false: doing so makes the redirect
@@ -361,80 +255,20 @@ export default function App() {
   });
   const experimentalFeaturesKnown = experimentalFeaturesEnabled === true || experimentalFeaturesEnabled === false;
 
-  const restartCliproxyMutation = useMutation({
-    mutationFn: restartCliproxy,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['cliproxy-status'] });
-      toast.success('CLIProxy restarted successfully');
-    },
-    onError: (err: Error) => {
-      toast.error('Failed to restart CLIProxy: ' + err.message);
-    },
-  });
-
-  // Force Restart for the dashboard backend. Three-layer fallback chain:
-  // 1. Electron bridge — most direct, available only in desktop app
-  // 2. Dashboard's own endpoint — works when dashboard is wedged but responding
-  // 3. Supervisor sidecar — works even when dashboard is fully dead; URL was
-  //    cached from the last healthy /api/version poll.
-  const restartBackendMutation = useMutation({
-    mutationFn: async () => {
-      const bridge = window.overdeckBridge;
-      if (bridge?.restartDashboard) {
-        await bridge.restartDashboard();
-        return;
-      }
-
-      // Layer 2 — try dashboard endpoint (short timeout since it may hang if wedged)
-      try {
-        const res = await fetch('/api/system/restart-dashboard', {
-          method: 'POST',
-          signal: AbortSignal.timeout(3000),
-        });
-        if (res.ok) return;
-      } catch {
-        // Fall through to supervisor
-      }
-
-      // Layer 3 — supervisor sidecar, independent of dashboard process
-      const supervisorUrl = getCachedSupervisorUrl();
-      if (!supervisorUrl) {
-        throw new Error('Dashboard is unreachable and supervisor URL is unknown — try restarting from the CLI.');
-      }
-      // PAN-5714: the supervisor restarts only for the internal token or this tab's CSRF token.
-      // The session mint behind the headers may hang on a wedged dashboard, so it gets 2 s.
-      let headerTimer: ReturnType<typeof setTimeout> | undefined;
-      const headers = await Promise.race([
-        dashboardMutationJsonHeaders(),
-        new Promise<never>((_, reject) => { headerTimer = setTimeout(() => reject(new Error('CSRF headers timed out')), 2000); }),
-      ]).catch(() => ({})).finally(() => clearTimeout(headerTimer));
-      const res = await fetch(`${supervisorUrl}/restart-dashboard`, {
-        method: 'POST',
-        headers,
-        signal: AbortSignal.timeout(5000),
-      });
-      if (!res.ok) throw new Error(`Supervisor returned ${res.status}`);
-    },
-    onSuccess: () => {
-      toast.success('Restart requested — reconnecting…');
-    },
-    onError: (err: Error) => {
-      toast.error('Restart failed: ' + err.message);
-    },
-  });
-
   // URL-synced tab navigation. Only bounce experimental tabs once the settings
   // query has actually resolved to "off"; during loading we honor the requested
   // tab and let the effect below reconcile once the value is known.
   const setActiveTab = useCallback((tab: Tab) => {
     const denyExperimental = experimentalFeaturesKnown && !experimentalFeaturesEnabled;
-    const nextTab = denyExperimental && isExperimentalTab(tab) ? 'home' : tab;
+    // PAN-6510: Analytics (metrics) is a Work view; Work shows its own unavailable panel instead.
+    const nextTab = denyExperimental && bouncesWhenExperimentalOff(tab) ? 'home' : tab;
     setActiveTabState(nextTab);
     capture('dashboard_tab_viewed', { tab: nextTab });
     capturePageview(nextTab);
     const path = TAB_PATHS[nextTab];
     if (window.location.pathname !== path) {
-      window.history.pushState({ tab: nextTab }, '', path);
+      // PAN-6510: a work tab carries the shared Work parameters (project, q, issue drawer).
+      window.history.pushState({ tab: nextTab }, '', isWorkTab(nextTab) ? workUrlForTab(nextTab) : path);
     }
   }, [experimentalFeaturesEnabled, experimentalFeaturesKnown]);
 
@@ -446,7 +280,7 @@ export default function App() {
 
   useEffect(() => {
     if (!experimentalFeaturesKnown) return;
-    if (!experimentalFeaturesEnabled && isExperimentalTab(activeTab)) {
+    if (!experimentalFeaturesEnabled && bouncesWhenExperimentalOff(activeTab)) {
       setActiveTab('home');
     }
   }, [activeTab, experimentalFeaturesEnabled, experimentalFeaturesKnown, setActiveTab]);
@@ -492,26 +326,6 @@ export default function App() {
   useEffect(() => {
     applyIssueRoute();
   }, [applyIssueRoute]);
-
-  // Sync the URL to the active issue cockpit (PAN-2005). replaceState (like the
-  // conversation route) keeps history clean; reload/bookmark restores the tab.
-  // issueId=null reverts to the project home when a project is active.
-  const onCockpitChange = useCallback((projectKey: string | null, issueId: string | null) => {
-    if (projectKey && issueId) {
-      const path = `/command-deck/${encodeURIComponent(projectKey)}/${encodeURIComponent(issueId)}`;
-      commandDeckPathRef.current = path;
-      if (window.location.pathname !== path) window.history.replaceState({ tab: 'command-deck' }, '', path);
-    } else if (projectKey) {
-      const path = `/command-deck/${encodeURIComponent(projectKey)}`;
-      commandDeckPathRef.current = path;
-      if (window.location.pathname !== path) window.history.replaceState({ tab: 'command-deck', project: projectKey }, '', path);
-    } else {
-      commandDeckPathRef.current = '/command-deck';
-      if (window.location.pathname.startsWith('/command-deck/')) {
-        window.history.replaceState({ tab: 'command-deck' }, '', '/command-deck');
-      }
-    }
-  }, []);
 
   // PAN-1990: open the Workspace view for a workspace-registry row, from the
   // Sidebar's Workspaces rail or the Cmd-K switcher.
@@ -565,97 +379,47 @@ export default function App() {
           subagentId,
         });
       }
-      setActiveTab('command-deck');
-      setSelectedProjectKey(projectKey);
-      setConversationRoute(conversationName, 'conversation');
-      const panes = usePanesStore.getState();
-      panes.ensureHome(projectKey);
-      const paneId = panes.addPane(projectKey, {
-        paneType: 'agent',
-        label: hit.label || 'Agent',
-        conversationId: conversationName,
-        viewMode: 'conversation',
-      });
-      usePanesStore.getState().updatePane(projectKey, paneId, locator
-        ? {
+      withDeckHistoryMode('restore', () => {
+        const panes = usePanesStore.getState();
+        panes.ensureHome(projectKey);
+        const paneId = panes.addPane(projectKey, {
+          paneType: 'agent',
+          label: hit.label || 'Agent',
+          conversationId: conversationName,
           viewMode: 'conversation',
-          targetMessageId: locator.messageId,
-          targetMessageIndex: locator.messageIndex,
-          targetMessageNonce: nonce,
-          targetSubagentId: subagentId,
-        }
-        // Clear a reused pane's stale target explicitly (PAN-4358 review
-        // hardening) rather than leaving a prior target unconsumed.
-        : {
-          viewMode: 'conversation',
-          targetMessageId: undefined,
-          targetMessageIndex: undefined,
-          targetMessageNonce: undefined,
-          targetSubagentId: undefined,
         });
+        usePanesStore.getState().updatePane(projectKey, paneId, locator
+          ? {
+            viewMode: 'conversation',
+            targetMessageId: locator.messageId,
+            targetMessageIndex: locator.messageIndex,
+            targetMessageNonce: nonce,
+            targetSubagentId: subagentId,
+          }
+          // Clear a reused pane's stale target explicitly (PAN-4358 review
+          // hardening) rather than leaving a prior target unconsumed.
+          : {
+            viewMode: 'conversation',
+            targetMessageId: undefined,
+            targetMessageIndex: undefined,
+            targetMessageNonce: undefined,
+            targetSubagentId: undefined,
+          });
+      });
+      openInDeck({ projectKey, conversationRouteKey: conversationName });
     } catch (err) {
       toast.error(describeConversationHitOpenFailure(hit, err));
     }
-  }, [setActiveTab, setConversationRoute]);
+  }, [openInDeck]);
 
   // PAN-5239: a Flywheel needs-you jump opens the conversation's own Command Deck
   // pane at the message; CommandDeck's /conv deep-link effect consumes the target.
   const handleOpenConversationMessage = useCallback((conversationName: string, messageId: string) => {
     setPendingConversationTarget({ conversationName, messageId, nonce: Date.now(), label: 'Flywheel' });
-    setActiveTab('command-deck');
-    setConversationRoute(conversationName, 'conversation');
-  }, [setActiveTab, setConversationRoute]);
-
-  // PAN-1561: open a project's deck from the sidebar rail. Land on the project's
-  // HOME pane (the S4 cockpit) rather than whatever tab the deck last had active
-  // — the panes store remembers per-workspace, so it would otherwise restore a
-  // stale conversation and the click would appear to "do nothing". A conversation
-  // deep-link overrides this immediately afterward (openConversationTabIn runs
-  // after onSelectProject), so deep-links still land on their conversation.
-  const handleSelectProject = useCallback((projectName: string | null, opts?: { updateUrl?: boolean }) => {
-    setSelectedProjectKey(projectName);
     setActiveTabState('command-deck');
-    // When a conversation is being opened, the conversation route (/conv/<id>) owns
-    // the URL — switching the deck's project must NOT clobber it with /command-deck/<project>.
-    // Callers opening a conversation pass { updateUrl: false }; plain project-rail
-    // selection leaves it default (true).
-    if (opts?.updateUrl !== false) {
-      const path = projectName ? `/command-deck/${encodeURIComponent(projectName)}` : '/command-deck';
-      commandDeckPathRef.current = path;
-      if (window.location.pathname !== path) {
-        window.history.pushState({ tab: 'command-deck', project: projectName }, '', path);
-      }
-      // An explicit project pick is newer intent than any lingering conversation
-      // route. Clear it, or CommandDeck's conv deep-link effect re-applies the
-      // stale conversation on remount (its appliedConvId ref dies with the
-      // component) and flips the deck back to that conversation's project while
-      // the URL keeps the picked one.
-      setConversationRoute(null);
-    }
-    if (projectName) {
-      // ensureHome hydrates/creates the workspace and replaces the store object,
-      // so re-read getState() afterward — the pre-ensureHome snapshot can be
-      // empty on a project's first access (its panes aren't hydrated yet).
-      usePanesStore.getState().ensureHome(projectName);
-      const fresh = usePanesStore.getState();
-      const home = (fresh.panesByWorkspace[projectName] ?? []).find((p) => p.paneType === 'home');
-      if (home) fresh.setActivePane(projectName, home.paneId);
-    }
+    setConversationRoute(conversationName, 'conversation');
   }, [setConversationRoute]);
 
-  // PAN-5293 F-D2: the one door into the deck. Callers open the pane through
-  // panesStore first; this switches the project, shows the deck and writes the URL.
-  const openInDeck = useCallback((target: DeckTarget) => {
-    for (const action of deckNavigationActions({ activeTab, selectedProjectKey }, target)) {
-      if (action.kind === 'select-project') setSelectedProjectKey(action.projectKey);
-      else if (action.kind === 'show-deck') setActiveTab('command-deck');
-      else if (action.kind === 'conversation-route') setSelectedConvId(action.routeKey);
-      else if (action.kind === 'cockpit-route') {
-        setCockpitRouteState({ project: action.projectKey, issue: action.issueId });
-        onCockpitChange(action.projectKey, action.issueId);
-      } else onCockpitChange(action.projectKey, null);
-    }
-  }, [activeTab, selectedProjectKey, setActiveTab, setSelectedConvId, onCockpitChange]);
   const deckNavigation = useMemo<DeckNavigation>(
     () => ({ openInDeck, selectProject: handleSelectProject }),
     [openInDeck, handleSelectProject],
@@ -665,43 +429,27 @@ export default function App() {
   useEffect(() => {
     const onPopState = () => {
       normalizeCurrentRoute();
-      const routeState = getConversationRouteState();
-      setActiveTabState(routeState.tab);
-      setSelectedConvIdState(routeState.convId);
-      setConversationViewModeState(routeState.viewMode);
-      setConversationViewModes(routeState.viewModes);
-      const cockpitRoute = getCockpitRouteFromPath();
-      setCockpitRouteState(cockpitRoute);
+      restoreDeckRoute();
       setWorkspaceRouteId(getWorkspaceRouteFromPath());
-      const routeProject = cockpitRoute?.project ?? getCommandDeckProjectRouteFromPath();
-      commandDeckPathRef.current = cockpitRoute
-        ? `/command-deck/${encodeURIComponent(cockpitRoute.project)}/${encodeURIComponent(cockpitRoute.issue)}`
-        : routeProject
-          ? `/command-deck/${encodeURIComponent(routeProject)}`
-          : '/command-deck';
-      if (routeProject) {
-        setSelectedProjectKey(routeProject);
-      } else if (window.location.pathname === '/command-deck') {
-        setSelectedProjectKey(null);
-      }
-      syncDrawerFromUrl();
+      useDashboardStore.getState().syncDrawerFromUrl();
       // PAN-1234: /issues/:id must open the drawer even though the URL carries no
       // ?issue= query param. This runs after syncDrawerFromUrl so it wins.
       applyIssueRoute();
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [syncDrawerFromUrl, applyIssueRoute]);
-
-  // PAN-4560: App subscribes to no agent, issue or activity slice — those
-  // consumers live in AppLiveStoreHost. The running count is a number, and it
-  // feeds only UpdateDialog (PAN-5292 E-D2); the top bar counts in its leaves.
-  const runningAgentCount = useDashboardStore((s) => countRunningAgents(s.agentsById));
+  }, [applyIssueRoute, restoreDeckRoute]);
 
   // App-level shortcuts go through the shortcut registry (PAN-5287).
   const [shortcutsSheetOpen, setShortcutsSheetOpen] = useState(false);
   const openShortcutsSheet = useCallback(() => setShortcutsSheetOpen(true), []);
   useAppShortcuts({ isPaletteOpen, activeTab, openShortcutsSheet, setActiveTab, setIsSearchOpen, setIsPaletteOpen, setPaletteInitialScope });
+  useShortcut({
+    id: 'frame.activity-feed', keys: { mac: ']', other: ']' }, scope: 'not-editing',
+    label: 'Toggle activity feed', group: 'General',
+    when: () => !isPaletteOpen && !isSearchOpen,
+    run: toggleSessionFeedSidebar,
+  });
 
   // Listen for menu actions from desktop app (open-settings, etc.)
   useEffect(() => {
@@ -728,26 +476,6 @@ export default function App() {
     });
     return unsub;
   }, [openIssue, setActiveTab]);
-
-  // Auto-start nag toast for desktop app (launched 2-5 times without enabling)
-  function showAutoStartNag(count: number, max: number): void {
-    const messages = [
-      "Auto-start means never missing an agent asking for help.",
-      "Your agents could be waiting for you right now.",
-      "Overdeck works best when it's always watching.",
-      "One click enables auto-start. You can disable it anytime.",
-    ];
-    const msg = messages[(count - 2) % messages.length] ?? messages[0];
-    toast(`Reminder ${count} of ${max} — ${msg}`, {
-      duration: 8_000,
-      action: {
-        label: 'Enable',
-        onClick: () => {
-          void window.overdeckBridge?.updateDesktopSetting('autoStart.enabled', true);
-        },
-      },
-    });
-  }
 
   const handleSelectIssueFromSearch = useCallback((issueId: string) => {
     setActiveTab('kanban');
@@ -823,17 +551,16 @@ export default function App() {
       openIssue(issueId);
       return;
     }
-    setActiveTab('command-deck');
-    setCockpitRouteState({ project: projectKey, issue: issueId });
-    onCockpitChange(projectKey, issueId);
-  }, [openIssue, resolveDeckKey, setActiveTab, onCockpitChange]);
+    openInDeck({ projectKey, issueId });
+  }, [openIssue, resolveDeckKey, openInDeck]);
 
   return (
     <IssueDrawerAvailableContext.Provider value>
     <div className="h-[var(--app-height,100dvh)] flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)]">
       {/* Event-sourced state: connects WsTransport → DashboardStore (PAN-428 B4) */}
       <EventRouter />
-
+      <BackendHealthPoller />
+      <DrawerUrlSync />
       {/* Mounts @keyframes for the pulsing extreme-tier cost warning badge */}
       <CostWarningStyles />
 
@@ -842,17 +569,10 @@ export default function App() {
       <AppChrome
         activeTab={activeTab}
         selectedProjectKey={selectedProjectKey}
-        dashboardLifecycle={dashboardLifecycle}
-        missingKeyTrackers={missingKeyTrackers}
-        trackerBannerDismissed={trackerBannerDismissed}
-        showCliproxyBanner={showCliproxyBanner}
-        isRestartBackendPending={restartBackendMutation.isPending}
-        isRestartCliproxyPending={restartCliproxyMutation.isPending}
+        isSessionFeedSidebarOpen={isSessionFeedSidebarOpen}
+        onToggleSessionFeedSidebar={toggleSessionFeedSidebar}
         onPaletteOpen={() => { setPaletteInitialScope('all'); setIsPaletteOpen(true); }}
         onOpenSettings={() => setActiveTab('settings')}
-        onDismissTrackerBanner={() => setTrackerBannerDismissed(true)}
-        onRestartBackend={() => restartBackendMutation.mutate()}
-        onRestartCliproxy={() => restartCliproxyMutation.mutate()}
         onProjectCreated={handleProjectCreated}
         onGoHome={() => setActiveTab('home')}
       />
@@ -872,7 +592,7 @@ export default function App() {
         />
         <main
           data-drawer-open={drawerOpen ? 'true' : undefined}
-          className="relative flex-1 flex overflow-hidden data-[drawer-open=true]:before:pointer-events-none data-[drawer-open=true]:before:absolute data-[drawer-open=true]:before:inset-0 data-[drawer-open=true]:before:z-[80] data-[drawer-open=true]:before:bg-primary/[0.04] data-[drawer-open=true]:before:backdrop-blur-[2px]"
+          className="relative min-w-0 flex-1 flex overflow-hidden data-[drawer-open=true]:before:pointer-events-none data-[drawer-open=true]:before:absolute data-[drawer-open=true]:before:inset-0 data-[drawer-open=true]:before:z-[80] data-[drawer-open=true]:before:bg-primary/[0.04] data-[drawer-open=true]:before:backdrop-blur-[2px]"
         >
           <ConversationLinkOpenerProvider>
           <AppRoutes
@@ -889,7 +609,7 @@ export default function App() {
             onNewProject={handleNewProject}
             onSelectProject={handleSelectProject}
             onOpenSettings={() => setActiveTab('settings')}
-            onConvIdChange={setSelectedConvId}
+            onConvIdChange={syncSelectedConvId}
             onConversationViewModeChange={setConversationViewMode}
             onPendingConversationTargetConsumed={() => setPendingConversationTarget(null)}
             onProjectPrefixChange={setSearchProjectPrefix}
@@ -905,36 +625,35 @@ export default function App() {
           />
           </ConversationLinkOpenerProvider>
         </main>
+        {isSessionFeedSidebarOpen && <RightColumn selectedProjectKey={selectedProjectKey} onClose={() => setSessionFeedSidebarOpen(false)} />}
         <UiCommandsHost />
         <OpenPathHost />
         </DeckNavigationProvider>
       </div>
 
-      <IssueDrawer />
-      <XBriefFullscreen />
+      {drawerOpen && <Suspense fallback={null}><IssueDrawer /></Suspense>}
+      <XBriefViewerHost />
       <TasksViewerHost />
       <PrdViewerHost />
       {/* Resume-session recovery: the 409 "has a resumable session" becomes a
           real dialog (Resume / Start fresh) instead of a CLI-text alert. */}
       <ResumableSessionDialog />
 
-      <UpdateDialog
-        isOpen={isUpdateDialogOpen}
-        runningAgentCount={runningAgentCount}
-        onClose={() => setIsUpdateDialogOpen(false)}
-      />
+      <UpdateDialogHost isOpen={isUpdateDialogOpen} onClose={() => setIsUpdateDialogOpen(false)} />
 
       <AppLiveStoreHost />
 
       {/* Search Modal */}
-      <SearchModal
-        isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
-        onSelectIssue={handleSelectIssueFromSearch}
-        cycleFilter="current"
-        includeCompletedFilter={false}
-        projectPrefix={activeTab === 'command-deck' ? searchProjectPrefix : null}
-      />
+      {isSearchOpen && <Suspense fallback={null}>
+        <SearchModal
+          isOpen
+          onClose={() => setIsSearchOpen(false)}
+          onSelectIssue={handleSelectIssueFromSearch}
+          cycleFilter="current"
+          includeCompletedFilter={false}
+          projectPrefix={activeTab === 'command-deck' ? searchProjectPrefix : null}
+        />
+      </Suspense>}
 
       {/* PAN-6045: the cookie-import wizard, opened from Settings, the palette, the new-tab page and New profile. */}
       <CookieImportWizardHost onNavigate={(tab) => setActiveTab(tab as Tab)} />
@@ -944,29 +663,39 @@ export default function App() {
       <DesktopWebLinks />
 
       {/* Command Palette — Cmd+K / Ctrl+K */}
-      <CommandPalette
-        isOpen={isPaletteOpen}
-        initialScope={paletteInitialScope}
-        onClose={() => setIsPaletteOpen(false)}
-        onNavigate={(tab, issueId) => {
-          setActiveTab(tab as Tab);
-          if (issueId) openIssue(issueId);
-        }}
-        onOpenConversationHit={handleOpenConversationHit}
-        onSelectWorkspace={onSelectWorkspace}
-        onNewWorkspace={() => onNewWorkspace()}
-      />
+      {isPaletteOpen && <Suspense fallback={null}>
+        <CommandPalette
+          isOpen
+          initialScope={paletteInitialScope}
+          onClose={() => setIsPaletteOpen(false)}
+          onNavigate={(tab, issueId) => {
+            setActiveTab(tab as Tab);
+            if (issueId) openIssue(issueId);
+          }}
+          onOpenConversationHit={handleOpenConversationHit}
+          onSelectWorkspace={onSelectWorkspace}
+          onNewWorkspace={() => onNewWorkspace()}
+        />
+      </Suspense>}
 
       {/* Emergency STOP hotkey (Cmd/Ctrl+Shift+.) — kills all agents, freezes auto-resume */}
       <EmergencyStopOverlay />
       <ShutdownDialog />
-      {shortcutsSheetOpen && <ShortcutsSheet onClose={() => setShortcutsSheetOpen(false)} />}
+      {shortcutsSheetOpen && (
+        <Suspense fallback={null}>
+          <ShortcutsSheet onClose={() => setShortcutsSheetOpen(false)} />
+        </Suspense>
+      )}
 
       {/* Toast Notifications */}
       <Toaster />
     </div>
     </IssueDrawerAvailableContext.Provider>
   );
+}
+
+function DrawerUrlSync() {
+  useEffect(() => useDashboardStore.getState().syncDrawerFromUrl(), []); return null;
 }
 
 /** PAN-6050 D-17: links macOS opens with the desktop app become host tabs. */

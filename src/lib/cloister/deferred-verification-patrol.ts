@@ -26,6 +26,7 @@ import { existsSync } from 'node:fs';
 
 import { emitActivityEntryOnce } from '../activity-logger.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
+import type { DeaconTickContext } from './deacon-tick-context.js';
 import {
   openVerificationDeferral,
   VERIFICATION_DEFERRAL_CAP,
@@ -162,10 +163,10 @@ async function surfaceOne(issueId: string, workspacePath: string, now: number): 
   return actions;
 }
 
-export async function surfaceVerificationDeferrals(now = Date.now()): Promise<string[]> {
+export async function surfaceVerificationDeferrals(now = Date.now(), tick?: DeaconTickContext): Promise<string[]> {
   let workspaces: ReturnType<typeof listWorkspaces>;
   try {
-    workspaces = listWorkspaces();
+    workspaces = tick?.getWorkspaces() ?? listWorkspaces();
   } catch (err) {
     console.error('[deacon-lite] Could not list workspaces for deferred-verification surfacing:', err);
     return [];

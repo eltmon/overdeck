@@ -15,6 +15,7 @@ import type { AutoMergeEligibility } from '../../../lib/cloister/auto-merge-elig
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { isShutdownDrainingSync } from '../../../lib/shutdown/drain-record.js';
 import { deftAutoMergeHold } from '../../../lib/deft/policy.js';
+import { releaseAutoMergeHold } from '../../../lib/cloister/factory-release-store.js';
 import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { automaticMergeEligibility, automaticMergeGate } from './merge-set-gate.js';
 
@@ -85,6 +86,8 @@ export interface AutoMergeExecutorDeps {
   isEligible?: (issueId: string, options?: { preferBranch?: string }) => Promise<AutoMergeEligibility>;
   /** PAN-4820: the Deft human-merge hold; `deftAutoMergeHold` by default. */
   deftHold?: (issueId: string) => Promise<string | null>;
+  /** PAN-6518: the release hold of the issue's project; `releaseAutoMergeHold` by default. */
+  releaseHold?: (issueId: string) => Promise<string | null>;
   /** The one merge gate (#4040); `automaticMergeGate` (the merge-set gate for a polyrepo issue, PAN-6070) by default. */
   mergeGate?: (issueId: string, options?: { preferBranch?: string }) => Promise<MergeReadiness & { facts: Pick<PrFacts, 'headSha'> }>;
   hasPendingDeploy?: () => Promise<boolean>;
@@ -305,6 +308,13 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
       if (!(deps.markBlocked ?? markBlocked)(entry.id, hold)) {
         log(`[auto-merge] lost block race for ${entry.issueId} (#${entry.id}), skipping`);
       }
+      continue;
+    }
+
+    // PAN-6518: a failed release holds automatic promotion; the row stays pending and retries next tick.
+    const releaseHold = await (deps.releaseHold ?? releaseAutoMergeHold)(entry.issueId);
+    if (releaseHold) {
+      log(`[auto-merge] ${entry.issueId} waits: ${releaseHold}`);
       continue;
     }
 

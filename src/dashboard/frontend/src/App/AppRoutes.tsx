@@ -1,41 +1,38 @@
-import { KanbanBoard } from '../components/KanbanBoard';
-import { FleetAgentsView } from '../components/Agents/FleetAgentsView';
-import { HealthDashboard } from '../components/HealthDashboard';
-import { SkillsList } from '../components/SkillsList';
-import { ActivityPanel } from '../components/ActivityPanel';
-import { MetricsSummaryRow } from '../components/MetricsSummaryRow';
-import { MetricsPage } from '../components/MetricsPage';
-import { UsagePage } from '../components/usage/UsagePage';
-import { SettingsPage } from '../components/Settings/SettingsPage';
-import { BotsPage } from '../components/bots/BotsPage';
-import { CommandDeck } from '../components/CommandDeck';
-import { PipelineView } from '../components/Pipeline/PipelineView';
-import { LoopPage } from '../components/loop/LoopPage';
-import { AwaitingMergePage } from '../components/AwaitingMergePage';
-import { ResourcesPanel } from '../components/ResourcesPanel';
-import { GodViewPage } from '../components/GodView';
-import { DeaconActivityView } from '../components/DeaconActivityView';
-import { ContextPage } from '../components/context/ContextPage';
-import { KnowledgePage } from '../components/knowledge/KnowledgePage';
-import { ConversationsPage } from '../components/conversations/ConversationsPage';
-import { AutoPresoView } from '../components/autopreso/AutoPresoView';
+import { lazy, Suspense } from 'react';
 import { BootstrapGate } from '../components/BootstrapGate';
 import { HomeSwitch } from '../components/simple/HomeSwitch';
-import { KanbanSkeleton } from '../components/skeletons/KanbanSkeleton';
 import { AgentsSkeleton } from '../components/skeletons/AgentsSkeleton';
-import { PipelineSkeleton } from '../components/skeletons/PipelineSkeleton';
 import { GodViewSkeleton } from '../components/skeletons/GodViewSkeleton';
-import { OrderBookPage } from '../pages/OrderBookPage';
-import { FlywheelPage } from '../pages/FlywheelPage';
-import { BacklogSequencerPage } from '../pages/BacklogSequencerPage';
 import { HomePage } from '../pages/HomePage';
-import { NewWorkspacePage } from '../pages/NewWorkspacePage';
 import { getNewWorkspaceProjectFromSearch } from './routes';
-import { NewProjectPage } from '../pages/NewProjectPage';
-import { WorkspaceView } from '../components/workspace/WorkspaceView';
+import { isWorkTab, WORK_VIEW_BY_TAB } from '../lib/work/workRoute';
 import type { Tab } from '../components/Header';
 import type { ViewMode as ConversationViewMode } from '../components/chat/ConversationPanel';
 import { BackendConnectionBoundary } from './BackendConnectionBoundary';
+
+const FleetAgentsView = lazy(() => import('../components/Agents/FleetAgentsView').then((m) => ({ default: m.FleetAgentsView })));
+const HealthDashboard = lazy(() => import('../components/HealthDashboard').then((m) => ({ default: m.HealthDashboard })));
+const SkillsList = lazy(() => import('../components/SkillsList').then((m) => ({ default: m.SkillsList })));
+const ActivityPanel = lazy(() => import('../components/ActivityPanel').then((m) => ({ default: m.ActivityPanel })));
+const UsagePage = lazy(() => import('../components/usage/UsagePage').then((m) => ({ default: m.UsagePage })));
+const SettingsPage = lazy(() => import('../components/Settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const BotsPage = lazy(() => import('../components/bots/BotsPage').then((m) => ({ default: m.BotsPage })));
+const CommandDeck = lazy(() => import('../components/CommandDeck').then((m) => ({ default: m.CommandDeck })));
+const WorkView = lazy(() => import('./factory-work').then((m) => ({ default: m.WorkView })));
+const AwaitingMergePage = lazy(() => import('../components/AwaitingMergePage').then((m) => ({ default: m.AwaitingMergePage })));
+const ResourcesPanel = lazy(() => import('../components/ResourcesPanel').then((m) => ({ default: m.ResourcesPanel })));
+const GodViewPage = lazy(() => import('../components/GodView').then((m) => ({ default: m.GodViewPage })));
+const DeaconActivityView = lazy(() => import('../components/DeaconActivityView').then((m) => ({ default: m.DeaconActivityView })));
+const ContextPage = lazy(() => import('../components/context/ContextPage').then((m) => ({ default: m.ContextPage })));
+const KnowledgePage = lazy(() => import('../components/knowledge/KnowledgePage').then((m) => ({ default: m.KnowledgePage })));
+const ConversationsPage = lazy(() => import('../components/conversations/ConversationsPage').then((m) => ({ default: m.ConversationsPage })));
+const AutoPresoView = lazy(() => import('../components/autopreso/AutoPresoView').then((m) => ({ default: m.AutoPresoView })));
+const OrderBookPage = lazy(() => import('../pages/OrderBookPage').then((m) => ({ default: m.OrderBookPage })));
+const FlywheelPage = lazy(() => import('../pages/FlywheelPage').then((m) => ({ default: m.FlywheelPage })));
+const BacklogSequencerPage = lazy(() => import('../pages/BacklogSequencerPage').then((m) => ({ default: m.BacklogSequencerPage })));
+const NewWorkspacePage = lazy(() => import('../pages/NewWorkspacePage').then((m) => ({ default: m.NewWorkspacePage })));
+const NewProjectPage = lazy(() => import('../pages/NewProjectPage').then((m) => ({ default: m.NewProjectPage })));
+const WorkspaceView = lazy(() => import('../components/workspace/WorkspaceView').then((m) => ({ default: m.WorkspaceView })));
 
 export interface PendingConversationTarget {
   conversationName: string;
@@ -82,6 +79,17 @@ interface AppRoutesProps {
   onOpenConversationMessage: (conversationName: string, messageId: string) => void;
 }
 
+function RouteLoadingFallback() {
+  return (
+    <div
+      data-testid="route-loading-fallback"
+      className="flex h-full w-full items-center justify-center text-sm text-muted-foreground"
+    >
+      Loading…
+    </div>
+  );
+}
+
 export function AppRoutes({
   activeTab,
   selectedConvId,
@@ -113,6 +121,7 @@ export function AppRoutes({
 }: AppRoutesProps) {
   return (
     <BackendConnectionBoundary>
+      <Suspense fallback={<RouteLoadingFallback />}>
       {activeTab === 'home' && (
         <div className="w-full h-full overflow-hidden">
           <HomeSwitch
@@ -161,51 +170,32 @@ export function AppRoutes({
           <WorkspaceView workspaceId={workspaceRouteId} onBack={onWorkspaceViewBack} />
         </div>
       )}
-      {activeTab === 'loop' && (
-        <BootstrapGate fallback={<PipelineSkeleton />}>
-          <div className="w-full h-full overflow-hidden">
-            <LoopPage keyboardShortcutsDisabled={keyboardShortcutsDisabled} />
-          </div>
-        </BootstrapGate>
-      )}
-      {activeTab === 'pipeline' && (
-        <BootstrapGate fallback={<PipelineSkeleton />}>
-          <div className="w-full h-full overflow-hidden">
-            <PipelineView onSearchOpen={onSearchOpen} onTabChange={(tab) => onTabChange(tab as Tab)} keyboardShortcutsDisabled={keyboardShortcutsDisabled} />
-          </div>
-        </BootstrapGate>
+      {/* PAN-6510: Board, List, Loop and Analytics are the four views of one Work page. */}
+      {isWorkTab(activeTab) && (
+        <div className="w-full h-full overflow-hidden">
+          <WorkView
+            view={WORK_VIEW_BY_TAB[activeTab]}
+            onTabChange={onTabChange}
+            onSearchOpen={onSearchOpen}
+            onOpenIssue={onOpenIssue}
+            onPlanDialogChange={onPlanDialogChange}
+            onOpenSettings={onOpenSettings}
+            keyboardShortcutsDisabled={keyboardShortcutsDisabled}
+          />
+        </div>
       )}
       {activeTab === 'awaiting-merge' && (
         <div className="w-full h-full overflow-auto">
           <AwaitingMergePage onOpenProject={onSelectProject} />
         </div>
       )}
-      {activeTab === 'kanban' && (
-        <BootstrapGate fallback={
-          <div className="flex-1 overflow-auto p-6 w-full">
-            <KanbanSkeleton />
-          </div>
-        }>
-          <>
-            <div className="flex-1 overflow-auto p-6 w-full">
-              <MetricsSummaryRow />
-              <KanbanBoard
-                selectedIssue={null}
-                onSelectIssue={(issueId) => {
-                  if (issueId) onOpenIssue(issueId);
-                }}
-                onPlanDialogChange={onPlanDialogChange}
-                keyboardShortcutsDisabled={keyboardShortcutsDisabled}
-              />
-            </div>
-          </>
-        </BootstrapGate>
-      )}
       {activeTab === 'agents' && (
         <BootstrapGate fallback={<AgentsSkeleton />}>
-          <div className="h-full w-full overflow-y-auto">
-            <FleetAgentsView onNavigateToIssues={() => onTabChange('kanban')} />
-          </div>
+          <Suspense fallback={<AgentsSkeleton />}>
+            <div className="h-full w-full overflow-y-auto">
+              <FleetAgentsView onNavigateToIssues={() => onTabChange('kanban')} />
+            </div>
+          </Suspense>
         </BootstrapGate>
       )}
       {activeTab === 'resources' && (
@@ -241,11 +231,6 @@ export function AppRoutes({
       {activeTab === 'activity' && (
         <div className="w-full h-full">
           <ActivityPanel onClose={() => onTabChange('kanban')} selectedProjectKey={selectedProjectKey} />
-        </div>
-      )}
-      {activeTab === 'metrics' && (
-        <div className="w-full overflow-auto">
-          <MetricsPage />
         </div>
       )}
       {activeTab === 'usage' && (
@@ -294,9 +279,15 @@ export function AppRoutes({
             <GodViewSkeleton />
           </div>
         }>
-          <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-            <GodViewPage />
-          </div>
+          <Suspense fallback={
+            <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+              <GodViewSkeleton />
+            </div>
+          }>
+            <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+              <GodViewPage />
+            </div>
+          </Suspense>
         </BootstrapGate>
       )}
       {activeTab === 'deacon' && (
@@ -304,6 +295,7 @@ export function AppRoutes({
           <DeaconActivityView />
         </div>
       )}
+      </Suspense>
     </BackendConnectionBoundary>
   );
 }

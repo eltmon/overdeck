@@ -153,6 +153,34 @@ describe('SearchModal', () => {
     expect(items[1]).toHaveTextContent('PAN-2467');
   });
 
+  it('prefetches the lightweight list on open and the includeDescriptions=1 list only after Deep search is checked', async () => {
+    mockUseSearch.mockReturnValue({
+      groupedResults: {}, isSearching: false, hasResults: false, resultCount: 0,
+    });
+    const fullDescriptionCalls = () => mockPrefetchQuery.mock.calls.filter(([options]) =>
+      (options as { queryKey: unknown[] }).queryKey.includes('full-descriptions'));
+
+    render(<SearchModal isOpen onClose={vi.fn()} onSelectIssue={vi.fn()} />);
+
+    expect(mockPrefetchQuery).toHaveBeenCalled();
+    expect(fullDescriptionCalls()).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Deep search' }));
+
+    expect(fullDescriptionCalls()).toHaveLength(1);
+    const [options] = fullDescriptionCalls()[0] as [{ queryKey: unknown[]; queryFn: () => Promise<unknown> }];
+    expect(options.queryKey).toEqual(['issues', 'current', true, 'full-descriptions']);
+
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => [] });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await options.queryFn();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(String(fetchMock.mock.calls[0][0])).toContain('includeDescriptions=1');
+  });
+
   it('offers a Jira source filter (PAN-5152)', () => {
     mockUseSearch.mockReturnValue({
       groupedResults: {}, isSearching: false, hasResults: false, resultCount: 0,

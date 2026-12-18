@@ -19,6 +19,9 @@ export type { SubscriptionPlan, AuthMode };
 /** Keys `api_keys` (YAML) and `apiKeys` (normalized) may hold. */
 export type ApiKeyName = 'openai' | 'voyage' | 'google' | 'minimax' | 'zai' | 'kimi' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'xai' | 'quantumllama' | 'typesafe';
 
+/** Which credential the antigravity harness uses (PAN-6434). Unset = automatic. */
+export type AntigravityAuthSetting = 'google-sign-in' | 'api-key' | 'agent-platform';
+
 /**
  * Provider configuration (enable/disable + API keys)
  */
@@ -33,6 +36,8 @@ export interface ProviderConfig {
   auth?: AuthMode;
   /** Subscription plan tier (only used when auth is 'subscription') */
   plan?: SubscriptionPlan;
+  /** google only: the antigravity harness's credential (PAN-6434). Read even when the provider is disabled. */
+  antigravity_auth?: AntigravityAuthSetting;
 }
 
 /**
@@ -565,6 +570,7 @@ export interface YamlConfig {
   jev?: import('./jev.js').YamlJevConfig;
   security?: import('./semgrep.js').YamlSecurityConfig;
   computer_use?: import('./computer-use.js').YamlComputerUseConfig;
+  integrations?: import('./integrations.js').YamlIntegrationsConfig; // PAN-6147, global layer only
   browser?: import('./browser.js').YamlBrowserConfig; // PAN-6037, global layer only
 
   /** Conversation-specific configuration */
@@ -817,6 +823,7 @@ export interface NormalizedConfig {
   jev: import('./jev.js').NormalizedJevConfig;
   security: import('./semgrep.js').NormalizedSecurityConfig;
   computerUse: import('./computer-use.js').NormalizedComputerUseConfig;
+  integrations: import('./integrations.js').NormalizedIntegrationsConfig;
   browser?: import('./browser.js').NormalizedBrowserConfig; // PAN-6037; unset = DEFAULT_NORMALIZED_BROWSER
 
   /** Enabled providers */
@@ -833,6 +840,9 @@ export interface NormalizedConfig {
 
   /** Default harness by provider. Role/request harnesses override these defaults. */
   providerHarnesses: Partial<Record<ModelProvider, RuntimeName>>;
+
+  /** The antigravity harness's credential from models.providers.google.antigravity_auth (PAN-6434). Unset = automatic. */
+  antigravityAuth?: AntigravityAuthSetting;
 
   /** OpenRouter favorite model IDs (shown in ModelPicker) */
   openrouterFavorites: string[];

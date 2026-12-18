@@ -56,9 +56,20 @@ Depending on the issue's state, the request can instead:
   (`Verification already running for <id>; review will start automatically
   when it passes`);
 - refuse when the project is not in `projects.yaml`;
-- re-queue tests without a new review, if the PR is already approved but its
-  checks are not green;
-- succeed as a no-op, if the PR is approved and its checks are green.
+- re-queue tests without a new review, if the PR is already approved at its
+  newest commit but its checks are not green;
+- succeed as a no-op, if the PR is approved at its newest commit and its checks
+  are green.
+
+An approval covers only the commit it was given for. When Overdeck can read the
+pull request, it checks the workspace for newer pushed commits and unpushed
+commits that need review. If it finds either, the request goes through the
+usual workspace checks and circuit breaker before verification and a new review.
+
+If the pull request lookup fails, Overdeck skips the workspace check. A push
+from another clone can also go undetected while GitHub still reports the old
+commit on both reads. In either case, the command may report that review
+already passed or re-queue only the tests.
 
 **Circuit breaker:** an issue gets at most 25 automatic re-review requests.
 After that the command exits 1 with `Circuit breaker triggered!`, and an

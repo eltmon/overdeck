@@ -166,12 +166,9 @@ When the dashboard is not running, `pan usage` prints `Dashboard is not running.
 
 ## OKF bridge
 
-After `/wiki compile`, offer `/okf convert wiki/`. Before converting:
+After `/wiki compile`, offer `/okf convert <wiki root>`. The wiki root is the folder that holds `index.md` and `log.md`, not its `wiki/` subfolder. `/okf convert` shows a plan, waits for the user to confirm it, and then converts the wiki in place. It gives `wiki/toc.md` concept front matter, keeps the "Start here" line above the `<!-- OKF:INDEX:BEGIN -->` marker, and reorders `log.md` newest first. Do not make those edits yourself.
 
-1. Add front matter to `wiki/toc.md`: `type: Guide`, `title: Reading path`, `description: The order to read this wiki in.` — this turns the reading path into an OKF concept page.
-2. Keep the "Start here" line of `index.md` above the `<!-- OKF:INDEX:BEGIN -->` marker; `reindex.py` preserves prose outside its markers.
-
-After `/okf convert` runs, run `pan wiki nav` and `pan wiki lint` in the bundle. If `/okf convert` drops `wiki/toc.md` or rewrites the "Start here" line, tell the user to re-add it above the OKF marker, and keep offering the bridge as a manual step rather than automating around it — generating a reading path inside `reindex.py` is a future `eltmon/okf` change, not something this skill works around.
+After `/okf convert` runs, run `pan wiki nav` and `pan wiki lint` in the bundle. A `missing-from-toc` finding for `wiki/index.md` is expected, because OKF generates that file; leave it. `/wiki` adds entries at the end of `log.md` and OKF needs the newest first, so after a later `/wiki` pass tell the user to run `/okf convert <wiki root>` again.
 
 ## Path note
 

@@ -1,0 +1,662 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T03:33:41.778Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6513: Run independent acceptance checks and retain replayable evidence",
+    "updated": "2026-12-14T03:42:21.420Z"
+  },
+  "plan": {
+    "id": "pan-6513",
+    "title": "Run independent acceptance checks and retain replayable evidence",
+    "status": "running",
+    "uid": "8139b945-952f-4a87-a66c-f30e0abadf82",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-14T03:33:41.778Z",
+    "updated": "2026-12-14T03:42:21.420Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6513",
+        "label": "PAN-6513",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6513/.pan/drafts/pan-6513.md",
+        "label": "PRD draft (.pan/drafts/pan-6513.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6512",
+        "label": "PAN-6512 (scenario contract, merged)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6505",
+        "label": "PAN-6505 (campaign parent)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "software-factory",
+      "verification",
+      "acceptance",
+      "evidence",
+      "cli"
+    ],
+    "narratives": {
+      "Problem": "PAN-6512 lets a criterion name a protected scenario, pinned by digest at finalize, but nothing runs those scenarios. There is no independent evaluator, no durable evidence of what was observed at a head, and no way to replay synthetic provider events. PAN-6514 (merge gate) and PAN-6515 (Work UI) need receipts keyed by project, issue, criterion, commit, scenario digest and environment.",
+      "Proposal": "Add four modules under src/lib/cloister: factory-receipts.ts (write-once receipt store at <OVERDECK_HOME>/acceptance/receipts with a typed read API and evidence URIs), factory-fixtures.ts (deterministic synthetic fixtures: success, retry, offline-reconnect, wrong-actor), factory-runner.ts (evaluateScenario: exports the runner directory from the trusted base commit read-only and the candidate commit into a disposable temp dir, runs the runner in its own process group via runScannerProcess with an allowlisted env inside one admission slot, classifies result.json deterministically, redacts and stores evidence, single-flight lock; replayEvaluation reuses stored fixtures with a fresh evaluation ID) and factory-verification.ts (opt-in verification.acceptance config, runs after a passed verification run from the verification worker entry, observe-only, 20-minute budget). Add pan acceptance run|list|replay and the docs. See the PRD for decisions D-1..D-16.",
+      "NonGoals": "- Enforcing receipts at merge, observe/enforce modes or any merge-gate decision (PAN-6514)\n- Any dashboard UI, HTTP route or UI replay action (PAN-6515); no route-scopes.ts or no-loss-matrix.ts rows\n- Release or deployment verification (PAN-6518)\n- Evaluating secondary repos of a polyrepo workspace, or remote/Fly workspaces\n- Pruning or retention of the receipt store\n- Blocking outbound network for the evaluator process\n- Editing src/lib/cloister/verification-runner.ts, VerificationArtifact or changing any VerificationRunnerOutcome\n- A model- or agent-based evaluator\n- Adding .pan/scenarios.json to the overdeck repo or scenario references to this plan\n- Projects whose plan home is a separate repository from the primary code repo\n- Installing dependencies or building the candidate on the runner's behalf"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The evaluator is a deterministic child process started with runScannerProcess, not a model or agent session.",
+        "rationale": "FR-1 asks for deterministic assertions, and the no-one-shot-agents rule forbids headless agent execs; runScannerProcess already handles process groups, timeout kill and output caps."
+      },
+      {
+        "summary": "Runner interpreter comes from a fixed extension table: .mjs/.js/.cjs run with process.execPath, .sh with bash, anything else records unknown/unsupported-runner.",
+        "rationale": "The trusted manifest carries only runner.path; taking a command from the plan, the candidate or projects.yaml would add an injection surface. A project wraps Playwright or Vitest in a .mjs runner."
+      },
+      {
+        "summary": "Runner bundle (from the manifest base commit, read-only) and candidate (40-hex HEAD) are git archive exports into <OVERDECK_HOME>/acceptance/work/<evaluationId>/, removed in finally, with a 2-hour stale sweep; only single-repo layouts (plan home == primary repo) are supported.",
+        "rationale": "Matches the PAN-6512 trust anchor (base commit SHA), never touches the workspace or registers a worktree, and survives no longer than the evaluation."
+      },
+      {
+        "summary": "Results are observe-only: the hook runs in verification-worker.ts after writeResult for a passed verification and never changes or throws into the verification outcome.",
+        "rationale": "PAN-6514 owns enforcement; verification-runner.ts is at its 961-line cap; running after writeResult keeps review dispatch immediate and outside the supervisor's 65-minute kill."
+      },
+      {
+        "summary": "Opt-in via projects.yaml verification.acceptance.enabled (default false), with timeout_seconds default 300 clamped to 10-1800 and a fixed 20-minute run budget.",
+        "rationale": "NFR-1 requires unchanged behavior when disabled; a project that adopted PAN-6512 pins should not suddenly spawn processes. The budget keeps the worker inside the supervisor's 65-minute MAX_RUN_MS."
+      },
+      {
+        "summary": "Receipts are write-once files under <OVERDECK_HOME>/acceptance/receipts/<projectKey>/<ISSUE>/<evaluationId>/, outside workspace cleanup and outside OVERDECK_HOME_WRITABLE_ENTRIES.",
+        "rationale": "FR-2 requires immutability and survival past workspace close-out; the directory is not writable by isolated agents, so a work agent cannot forge receipts."
+      },
+      {
+        "summary": "Expose a CLI (pan acceptance run|list|replay) and a typed library read API, and no HTTP route.",
+        "rationale": "PAN-6515 owns the UI and its authorized replay route; the CLI gives the operator run, inspect and replay now."
+      },
+      {
+        "summary": "Original work items 1-3 are split into W1-W7 and AC-4..AC-7 are added; FR-1..FR-3, NFR-1, NFR-2 and AC-1..AC-3 keep their IDs and text.",
+        "rationale": "The issue asks to preserve existing acceptance criteria; the campaign draft's two code items were too large to review alone."
+      },
+      {
+        "summary": "Replay resolves its repository from the project's main checkout (getProjectSync(projectKey).path), not the workspace, and refuses when the commits are gone.",
+        "rationale": "FR-2 evidence must outlive workspace cleanup; the main checkout shares the object store of every worktree."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One vertical feature: a receipt store, fixtures, an evaluator, a verification hook, a CLI and docs that only make sense together; 21 files, mostly new modules and their tests.",
+      "canonicalFilename": "2026-12-14-PAN-6513-run-independent-acceptance-checks-and-retain-replayable-evidence.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "receipts",
+        "title": "Write-once acceptance receipt store with typed read API",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T03:33:41.778Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6513",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "runner",
+            "replay",
+            "verification-hook",
+            "cli"
+          ],
+          "files_scope": [
+            "src/lib/cloister/factory-receipts.ts",
+            "src/lib/cloister/__tests__/factory-receipts.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-receipts.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-receipts.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-6",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/cloister/factory-receipts.ts implementing the PRD contract (W1, D-7, D-8, D-10) with node:fs/promises only: AcceptanceReceipt v1 type, receiptKey, acceptanceStoreRoot (<getOverdeckHome()>/acceptance/receipts), writeReceipt (validated path parts, mkdir of the evaluation dir fails if it exists, evidence files chmod 0o444, receipt.json via temp file + link so it is never overwritten), readReceipt, listReceipts (newest finishedAt first, skips unreadable dirs), latestReceipts (per criterion key, optional commit filter), resolveEvidenceUri (overdeck-evidence://<projectKey>/<ISSUE>/<uuid> → evidence dir or null) and acquireEvaluationLock (wx lock file, stale takeover). Add the module header. Write factory-receipts.test.ts with the W1 cases."
+        },
+        "items": [
+          {
+            "id": "receipts.ac1",
+            "title": "Given a written receipt, when writeReceipt is called again with the same evaluationId, then it rejects with a message containing 'already exists' and the first receipt.json stays byte-identical with mode 0o444",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "receipts.ac2",
+            "title": "Given project key '../x' or issue ID 'pan-1/../x', when writeReceipt runs, then it rejects and creates no directory under the store root",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "receipts.ac3",
+            "title": "Given two receipts for one criterion at different finishedAt, when latestReceipts runs, then it returns the newer one, and with filter.commit it returns only receipts for that commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "receipts.ac4",
+            "title": "resolveEvidenceUri returns <root>/proj/PAN-1/<uuid>/evidence for a valid URI and returns null for 'overdeck-evidence://../etc/passwd/x'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "receipts.ac5",
+            "title": "Given a held lock, when acquireEvaluationLock is called for the same key, then it returns null; after release or once the lock file is older than staleAfterMs it returns a new lock",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fixtures",
+        "title": "Deterministic synthetic provider fixtures",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T03:33:41.778Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6513",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/factory-fixtures.ts",
+            "src/lib/cloister/__tests__/factory-fixtures.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-fixtures.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-fixtures.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/cloister/factory-fixtures.ts per the PRD fixture contract and the exact table (success, retry, offline-reconnect, wrong-actor; base time 2026-01-01T00:00:00.000Z; IDs from sha256 of scenarioId:kind:n). buildSyntheticFixtures is pure; fixturesDigest uses canonicalJson from src/lib/xbrief/factory-cases.ts; writeFixtures writes <kind>.json; readStoredFixtures returns null on a missing file or digest mismatch. Write factory-fixtures.test.ts with the W2 cases."
+        },
+        "items": [
+          {
+            "id": "fixtures.ac1",
+            "title": "Two buildSyntheticFixtures calls with one scenario ID return deep-equal fixtures and the same fixturesDigest; a different scenario ID produces different eventIds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fixtures.ac2",
+            "title": "buildSyntheticFixtures returns kinds in order success, retry, offline-reconnect, wrong-actor whose expect values equal {runs 1, rejected 0}, {1, 0}, {2, 0} and {0, 1}; the retry fixture produces two deliveries sharing one eventId and the wrong-actor fixture produces a delivery with authorized false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fixtures.ac3",
+            "title": "Given fixtures written with writeFixtures, when one file is edited on disk, then readStoredFixtures returns null; unedited it returns fixtures equal to the input",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "runner",
+        "title": "evaluateScenario: trusted bundle, disposable candidate, isolated evaluator process and receipts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T03:33:41.778Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6513",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "replay",
+            "verification-hook",
+            "cli"
+          ],
+          "files_scope": [
+            "src/lib/cloister/factory-runner.ts",
+            "src/lib/cloister/__tests__/factory-runner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-runner.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-runner.test.ts passes including the 'runner applies the configured behavior' block",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-3",
+            "NFR-4",
+            "NFR-2"
+          ],
+          "acJustification": "Six criteria: the evaluator is the security boundary and each criterion covers a distinct failure class (pass, fail, redaction/env, timeout/unavailable, unsupported/unknown, stale cleanup).",
+          "readinessReason": "Touches only two new files (factory-runner.ts and its test); replay shares them and is ordered after it by a blocks edge, so no other item writes the same files."
+        },
+        "narrative": {
+          "Action": "Create src/lib/cloister/factory-runner.ts per PRD W3 steps 1-10 and decisions D-1..D-6, D-9, D-10: validate input; take the evaluation lock; record unknown without running for forceUnknown or a non-pinned resolution; pick the interpreter from the extension table; ls-tree the runner at the base commit; git archive the runner directory (base commit) and the candidate commit into <OVERDECK_HOME>/acceptance/work/<evaluationId>/ (never <OVERDECK_HOME>/tmp, which isolated agents can write) and chmod the bundle read-only; write fixtures; acquire one admission slot with gateName 'acceptance'; run via runScannerProcess (injectable runProcess) with the D-6 env allowlist plus the D-3 variables; classify with the pure classifyEvaluation (D-4 table); store redacted evidence (D-9) and the receipt; release lock, restore bundle directory permissions and remove the work dir in finally. Add sweepStaleWorkDirs (removes work dirs older than ACCEPTANCE_WORK_STALE_MS = 2 h, restoring permissions first). Never rejects. Write factory-runner.test.ts with the describe 'runner applies the configured behavior' and the W3 cases, using real temp git repos, the dedupe.mjs runner and candidate commits A and B from the PRD. Build the fake token at runtime."
+        },
+        "items": [
+          {
+            "id": "runner.ac1",
+            "title": "Given candidate commit A (dedupes by eventId, rejects unauthorized actors), when evaluateScenario runs dedupe.mjs, then the receipt records outcome pass with four passed observations and evidence files evaluator.log, result.json and fixtures/retry.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runner.ac2",
+            "title": "Given mutated candidate commit B that admits the second retry delivery, when evaluateScenario runs, then the receipt records outcome fail, reason assertion-failed, and the retry observation shows actual '2 run(s), 0 rejected' with passed false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runner.ac3",
+            "title": "Given a runner that prints a runtime-built gh token and copies it to output/notes.txt, when the evaluation is stored, then evaluator.log and notes.txt contain [REDACTED_TOKEN] and not the token; a runner dumping env keys shows only the allowlisted names even with ANTHROPIC_API_KEY and GITHUB_TOKEN set in the parent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runner.ac4",
+            "title": "Given an injected runProcess that reports timedOut or a spawn error, or a git archive failure, when evaluateScenario runs, then it records unknown with reason timeout or evaluator-unavailable and <workRoot>/<evaluationId> no longer exists; during a run the cwd is under <OVERDECK_HOME>/acceptance/work/, never <OVERDECK_HOME>/tmp/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runner.ac5",
+            "title": "Given a runner path x.py, a runner absent at the base commit, or a resolution unknown/changed, when evaluateScenario runs, then it records unknown with reason unsupported-runner, runner-missing or changed and makes zero runProcess calls; each run acquires and releases exactly one admission slot named acceptance",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runner.ac6",
+            "title": "Given a work directory with mtime 3 hours old containing a 0o555 bundle subdirectory and one 1 hour old, when sweepStaleWorkDirs runs, then it removes the old one, keeps the newer one and returns 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "replay",
+        "title": "replayEvaluation with stored fixtures and single-flight refusal",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T03:33:41.778Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6513",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/factory-runner.ts",
+            "src/lib/cloister/__tests__/factory-runner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-runner.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-runner.test.ts passes including the 'runner preserves state on refusal or retry' block",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Add replayEvaluation to src/lib/cloister/factory-runner.ts per PRD W4 and D-17: sweepStaleWorkDirs; readReceipt; resolve the repo as args.repoRoot or getProjectSync(projectKey).path (never the workspace) and check git cat-file -e for commit and baseCommit, missing → refused/not-replayable with no receipt; missing → refused/not-found; no scenario snapshot, base commit or fixtures → refused/not-replayable with no receipt; readStoredFixtures with the recorded digest, null → refused/not-replayable; else evaluateScenario with a pinned resolution rebuilt from the receipt, the receipt's commit and replay {of, fixtures}. Never builds fixtures or imports a provider client. Add the describe 'runner preserves state on refusal or retry' to factory-runner.test.ts with the W4 cases."
+        },
+        "items": [
+          {
+            "id": "replay.ac1",
+            "title": "Given a stored pass receipt, when replayEvaluation runs, then exactly one new receipt exists with a new evaluationId, replayOf equal to the original ID, the same commit, scenarioDigest and fixtures.digest, and the original receipt.json bytes are unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "replay.ac2",
+            "title": "Given a stored fixture file edited on disk, a receipt with an unknown resolution, or a candidate commit that git cat-file -e cannot find, when replayEvaluation runs, then it returns refused not-replayable, the receipt count is unchanged and runProcess is never called; buildSyntheticFixtures is never called during replay",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "replay.ac3",
+            "title": "Given two concurrent evaluateScenario calls with the same receipt key, then one returns recorded and one returns refused in-flight, with exactly one runProcess call and one new receipt; a later sequential retry records a second receipt and leaves the first unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "verification-hook",
+        "title": "Opt-in acceptance run after a passed verification (observe-only)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T03:33:41.778Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6513",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/factory-verification.ts",
+            "src/lib/cloister/__tests__/factory-verification.test.ts",
+            "src/lib/cloister/verification-worker.ts",
+            "src/lib/workspace-config.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-verification.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-verification.test.ts passes",
+            "lint:changed reports no errors",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Add acceptance?: { enabled?: boolean; timeout_seconds?: number } to ProjectVerificationConfig in src/lib/workspace-config.ts (before/after in PRD W5). Create src/lib/cloister/factory-verification.ts: resolveAcceptanceConfig (default disabled, 300 s, clamp 10-1800 s), runAcceptanceEvaluations (steps 1-8 in the PRD: disabled returns before any plan read, git or store access; remote-unsupported; no-plan; no-scenarios; unsupported-layout unless realpath(resolvePlanHome(workspacePath)) equals realpath(primary root) and no root is polyrepo; HEAD commit of the primary repo root; sweepStaleWorkDirs; manifest loaded like factory-cases-load.ts default deps; references in document order; unpinned → not-pinned; ACCEPTANCE_RUN_BUDGET_MS 20 min → budget-exhausted; one log line per result; never rejects) and runAcceptanceAfterVerification (only on outcome passed). In src/lib/cloister/verification-worker.ts call runAcceptanceAfterVerification(result, request) AFTER writeResult (so review is not delayed and the supervisor deadline cannot turn a pass into error), never in the catch branch. Do not edit verification-runner.ts. Write factory-verification.test.ts with the W5 cases using injected deps."
+        },
+        "items": [
+          {
+            "id": "verification-hook.ac1",
+            "title": "Given a project without verification.acceptance.enabled, when runAcceptanceEvaluations runs, then it returns status disabled and makes zero calls to readPlan, git, loadManifest and evaluate; a plan home that differs from the primary root returns unsupported-layout with zero evaluate calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verification-hook.ac2",
+            "title": "Given an enabled project whose plan has two pinned references and one unpinned reference, when runAcceptanceEvaluations runs, then evaluate is called three times in document order with the HEAD commit and the unpinned one carries resolution unknown/not-pinned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verification-hook.ac3",
+            "title": "Given now() advanced past ACCEPTANCE_RUN_BUDGET_MS after the first evaluation, then the next evaluate call carries forceUnknown reason budget-exhausted; timeout_seconds 5 clamps to 10000 ms, 5000 clamps to 1800000 ms and absent defaults to 300000 ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verification-hook.ac4",
+            "title": "runAcceptanceAfterVerification makes zero evaluation calls for outcomes failed, deferred, skipped and error, makes one run for passed, and resolves even when evaluate rejects; verification-worker.ts calls it after writeResult",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli",
+        "title": "pan acceptance run, list and replay",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T03:33:41.778Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6513",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/acceptance.ts",
+            "src/cli/commands/__tests__/acceptance.test.ts",
+            "src/cli/index.ts",
+            "scripts/slash-commands-curation.json",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/acceptance.test.ts",
+            "npm run lint:changed",
+            "bash scripts/lint-slash-commands.sh --from-source"
+          ],
+          "expected_outputs": [
+            "acceptance.test.ts passes",
+            "lint:changed reports no errors",
+            "lint-slash-commands reports the manifest in sync"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/cli/commands/acceptance.ts with registerAcceptanceCommands(program) modeled on registerReviewCommands (lazyAction): 'acceptance run <id>', 'acceptance list <id> [--json]', 'acceptance replay <id> <evaluationId>' with the exact messages, row formats and exit codes in PRD W6. Register it in src/cli/index.ts next to the other register calls. Add \"acceptance\": \"Lifecycle\" to scripts/slash-commands-curation.json categories, run node scripts/generate-slash-commands.mjs --from-source and commit packages/contracts/src/composer-commands.generated.ts. Write acceptance.test.ts mocking the lib modules."
+        },
+        "items": [
+          {
+            "id": "cli.ac1",
+            "title": "Given a project with acceptance disabled, when 'pan acceptance run PAN-1' runs, then it prints the verification.acceptance.enabled hint to stderr and exits 1; with an evaluated summary it prints one '<itemId>/<subItemId>  <outcome>  <reason>  <evaluationId>' line per result and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli.ac2",
+            "title": "'pan acceptance list PAN-1' prints receipts newest first with commit truncated to 8 characters, and with --json prints output that JSON.parse accepts as the receipts array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli.ac3",
+            "title": "'pan acceptance replay PAN-1 <id>' prints 'Replay refused: not-replayable' and exits 1 on refusal, and prints the new evaluation ID and evidence URI and exits 0 on success",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli.ac4",
+            "title": "bash scripts/lint-slash-commands.sh --from-source exits 0 with the regenerated composer-commands.generated.ts containing the acceptance commands",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document acceptance checks, receipts, replay and the opt-in key",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T03:33:41.778Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6513",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "features/issue-pipeline.mdx",
+            "features/planning.mdx",
+            "configuration/projects.mdx",
+            "docs/CONFIGURATION.md",
+            "changelog.d/6513.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git diff --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "git diff --check prints nothing",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W7 steps 1-7: add '## Independent acceptance checks (PAN-6513)' to docs/PIPELINE-GATES.md after the PAN-6512 section and replace its 'This check runs no scenario.' sentence with a link; add a user section with the worked example (manifest entry acceptance/dedupe.mjs, projects.yaml opt-in, pan acceptance list output with a pass row and a fail row showing retry actual '2 run(s), 0 rejected', a replay) to features/issue-pipeline.mdx; switch the features/planning.mdx example runner to tests/acceptance/checkout-guest.mjs, recompute its scenarioDigest with scenarioDigest() and link the new section; add verification.acceptance.enabled and timeout_seconds rows to configuration/projects.mdx and a YAML subsection to docs/CONFIGURATION.md; add changelog.d/6513.md per changelog.d/README.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/PIPELINE-GATES.md contains a section headed 'Independent acceptance checks (PAN-6513)' that lists the D-4 outcome reasons, the receipt store path <OVERDECK_HOME>/acceptance/receipts, the CLI verbs and the limitations, and the PAN-6512 section links to it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/issue-pipeline.mdx renders an 'Independent acceptance checks' section whose example list output shows actual '2 run(s), 0 rejected' for the mutated candidate, matching the runner.ac2 test result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "features/planning.mdx shows runner.path tests/acceptance/checkout-guest.mjs with a scenarioDigest equal to scenarioDigest() of the shown entry, and configuration/projects.mdx lists verification.acceptance.enabled (default false) and timeout_seconds (default 300, 10-1800)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/6513.md exists in the changelog.d/README.md format and git diff --check prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "receipts",
+        "to": "runner",
+        "type": "blocks"
+      },
+      {
+        "from": "fixtures",
+        "to": "runner",
+        "type": "blocks"
+      },
+      {
+        "from": "runner",
+        "to": "replay",
+        "type": "blocks"
+      },
+      {
+        "from": "runner",
+        "to": "verification-hook",
+        "type": "blocks"
+      },
+      {
+        "from": "replay",
+        "to": "cli",
+        "type": "blocks"
+      },
+      {
+        "from": "verification-hook",
+        "to": "cli",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

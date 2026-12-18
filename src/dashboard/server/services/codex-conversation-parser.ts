@@ -33,6 +33,8 @@
  *       - `reasoning` — chain-of-thought; Codex encrypts it, so it is skipped.
  */
 
+import { constants } from 'node:fs';
+import { open, type FileHandle } from 'node:fs/promises';
 import type { ChatMessage, CompactBoundary, WorkLogEntry } from '@overdeck/contracts';
 import type { ParseResult } from './conversation-service.js';
 import type { RecordLocation } from './conversation/types.js';
@@ -43,6 +45,7 @@ import {
   boundToolResultText,
   estimateMessageChars,
   estimateWorkLogEntryChars,
+  scrubImageDataUrls,
   TRANSCRIPT_ENTRY_MAX_RETAINED_CHARS,
   TRANSCRIPT_WINDOW_TARGET_CHARS,
 } from './conversation/tool-result-bounds.js';
@@ -420,3 +423,193 @@ export const CODEX_TAIL_CONTEXT_MARKER = '"type":"turn_context"';
 export const parseCodexConversationMessages = createIncrementalTranscriptReader(createCodexConversationAccumulator, {
   tailContextMarker: CODEX_TAIL_CONTEXT_MARKER,
 });
+
+/** PAN-6479: list-enrichment Codex activity reads this many tail bytes (never the 64 MiB chat-panel tail). */
+export const CODEX_ACTIVITY_TAIL_BYTES = 512 * 1024;
+/** PAN-6479: the one wider read when the 512 KiB window holds no recognized activity record. */
+export const CODEX_ACTIVITY_MAX_TAIL_BYTES = 4 * 1024 * 1024;
+
+/** PAN-6479: scalar Codex activity facts from a rollout tail. Holds no message text or tool output. */
+export interface CodexActivitySnapshot {
+  readonly mtimeMs: number;
+  readonly size: number;
+  /** Messages seen in the window (not the whole file). */
+  readonly messageCount: number;
+  /** `codex-user-@<offset>` / `codex-agent-@<offset>` — the same id the chat parser gives that record. */
+  readonly lastMessageId: string | null;
+  readonly lastMessageRole: 'user' | 'assistant' | null;
+  readonly lastMessageCreatedAt?: string;
+  readonly lastMessageSequence?: number;
+  /** Same meaning as ParseResult.lastTurnCompletedAt for the full parser. */
+  readonly lastTurnCompletedAt?: string;
+  readonly lastWorkCreatedAt?: string;
+  readonly lastWorkSequence?: number;
+  /** Label of the newest still-pending tool call ('Shell' for exec_command/shell with a command), else null. */
+  readonly currentTool: string | null;
+  /**
+   * PAN-6479 D13: true when even the 4 MiB window held no recognized activity record and did not reach
+   * byte 0 — the tail cannot tell an open turn from a finished one, so the caller must use the full parser.
+   */
+  readonly inconclusive: boolean;
+}
+
+interface CodexTailScan {
+  readonly snapshot: Omit<CodexActivitySnapshot, 'inconclusive'>;
+  readonly recognized: number;
+}
+
+/** Read bytes [from, to) of the file. Rejects when the file ends early (it shrank after stat). */
+async function readCodexRange(handle: Pick<FileHandle, 'read'>, from: number, to: number): Promise<Buffer> {
+  const buffer = Buffer.allocUnsafe(to - from);
+  let filled = 0;
+  while (filled < buffer.length) {
+    const { bytesRead } = await handle.read(buffer, filled, buffer.length - filled, from + filled);
+    if (bytesRead === 0) throw new Error('Codex rollout changed during activity read');
+    filled += bytesRead;
+  }
+  return buffer;
+}
+
+/**
+ * Scan `window`, which holds file bytes [from, from + window.length). When from > 0, window[0] is the
+ * probe byte (D14): the first kept line starts after the first newline, so a record starting at from + 1
+ * is kept and a record cut by the window edge is dropped.
+ */
+function scanCodexActivityWindow(window: Buffer, from: number, size: number, mtimeMs: number): CodexTailScan {
+  let pos = 0;
+  if (from > 0) {
+    const firstNewline = window.indexOf(10);
+    pos = firstNewline === -1 ? window.length : firstNewline + 1;
+  }
+
+  const pendingTools = new Map<string, { label: string; sequence: number }>();
+  let recognized = 0;
+  let messageCount = 0;
+  let lastMessageId: string | null = null;
+  let lastMessageRole: 'user' | 'assistant' | null = null;
+  let lastMessageCreatedAt: string | undefined;
+  let lastMessageSequence: number | undefined;
+  let lastTurnCompletedAt: string | undefined;
+  let lastWorkCreatedAt: string | undefined;
+  let lastWorkSequence: number | undefined;
+  const noteWork = (createdAt: string, offset: number): void => {
+    lastWorkCreatedAt = createdAt;
+    lastWorkSequence = offset;
+  };
+
+  while (pos < window.length) {
+    const newline = window.indexOf(10, pos);
+    const end = newline === -1 ? window.length : newline;
+    const offset = from + pos; // absolute byte offset of the record — same as the chat parser's location.offset
+    const line = window.subarray(pos, end);
+    pos = end + 1;
+    if (line.length === 0) continue;
+    let entry: CodexEntry;
+    try {
+      entry = JSON.parse(scrubImageDataUrls(line).toString('utf8')) as CodexEntry;
+    } catch {
+      continue; // includes an unterminated last line still being written
+    }
+    if (!entry || typeof entry !== 'object') continue;
+    const payload = entry.payload;
+    if (!payload || typeof payload !== 'object') continue;
+    const createdAt = entry.timestamp ?? new Date().toISOString(); // same fallback as the accumulator
+    const ptype = payload.type;
+
+    if (entry.type === 'event_msg') {
+      const message = readCodexRolloutMessage(entry);
+      if (message) {
+        recognized += 1;
+        const isUser = message.role === 'user';
+        messageCount += 1;
+        lastMessageId = `codex-${isUser ? 'user' : 'agent'}-@${offset}`;
+        lastMessageRole = message.role;
+        lastMessageCreatedAt = createdAt;
+        lastMessageSequence = offset;
+        lastTurnCompletedAt = isUser ? undefined : createdAt;
+      } else if (ptype === 'task_complete' || ptype === 'turn_aborted') {
+        recognized += 1;
+        lastTurnCompletedAt = createdAt;
+        pendingTools.clear(); // D7(a)
+        if (ptype === 'task_complete' && asErrorRecord(payload.error)) noteWork(createdAt, offset); // the "Turn failed" row
+      }
+      continue;
+    }
+
+    if (entry.type === 'response_item') {
+      if (ptype === 'function_call' || ptype === 'custom_tool_call') {
+        recognized += 1;
+        lastTurnCompletedAt = undefined;
+        const callId = typeof payload.call_id === 'string' ? payload.call_id : '';
+        const name = typeof payload.name === 'string' ? payload.name : 'tool';
+        const args = typeof payload.arguments === 'string'
+          ? payload.arguments
+          : payload.input != null ? JSON.stringify(payload.input) : '';
+        pendingTools.set(callId || `codex-tool-@${offset}`, {
+          label: extractCommand(name, args) ? 'Shell' : name,
+          sequence: offset,
+        });
+        noteWork(createdAt, offset);
+      } else if (ptype === 'function_call_output' || ptype === 'custom_tool_call_output') {
+        recognized += 1;
+        const callId = typeof payload.call_id === 'string' ? payload.call_id : '';
+        if (callId && pendingTools.has(callId)) {
+          pendingTools.delete(callId); // D7(b): cleared even when the output is empty
+        } else if (extractCodexToolOutput(payload.output).length > 0) {
+          noteWork(createdAt, offset); // unmatched output: a stand-alone work row in the chat parser
+        }
+      }
+    }
+  }
+
+  let currentTool: string | null = null;
+  let newest = -1;
+  for (const tool of pendingTools.values()) {
+    if (tool.sequence > newest) {
+      newest = tool.sequence;
+      currentTool = tool.label;
+    }
+  }
+  return {
+    recognized,
+    snapshot: {
+      mtimeMs, size, messageCount, lastMessageId, lastMessageRole, lastMessageCreatedAt,
+      lastMessageSequence, lastTurnCompletedAt, lastWorkCreatedAt, lastWorkSequence, currentTool,
+    },
+  };
+}
+
+/**
+ * PAN-6479: read the rollout's last 512 KiB (+1 probe byte); only when that holds no recognized record,
+ * read the preceding 3.5 MiB and scan the combined 4 MiB window. No byte is read twice (NFR-2).
+ * Exported so a test can wrap `handle.read` and count bytes.
+ */
+export async function readCodexActivityTail(
+  handle: Pick<FileHandle, 'read'>,
+  size: number,
+  mtimeMs: number,
+): Promise<CodexActivitySnapshot> {
+  const narrowFrom = Math.max(0, size - CODEX_ACTIVITY_TAIL_BYTES - 1);
+  const narrowBytes = await readCodexRange(handle, narrowFrom, size);
+  const narrow = scanCodexActivityWindow(narrowBytes, narrowFrom, size, mtimeMs);
+  if (narrow.recognized > 0 || narrowFrom === 0) return { ...narrow.snapshot, inconclusive: false };
+  const wideFrom = Math.max(0, size - CODEX_ACTIVITY_MAX_TAIL_BYTES - 1);
+  const window = Buffer.concat([await readCodexRange(handle, wideFrom, narrowFrom), narrowBytes]);
+  const wide = scanCodexActivityWindow(window, wideFrom, size, mtimeMs);
+  return { ...wide.snapshot, inconclusive: wide.recognized === 0 && wideFrom > 0 };
+}
+
+/**
+ * PAN-6479: Codex activity for list enrichment. Reads a bounded tail (readCodexActivityTail), scrubs
+ * and parses each complete line, and returns scalars only. Never touches the chat-panel reader cache.
+ */
+export async function parseCodexConversationActivity(sessionFile: string): Promise<CodexActivitySnapshot> {
+  const handle = await open(sessionFile, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const stats = await handle.stat();
+    if (!stats.isFile()) throw new Error(`${sessionFile} is not a regular file`);
+    return await readCodexActivityTail(handle, stats.size, stats.mtimeMs);
+  } finally {
+    await handle.close();
+  }
+}

@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-6057 WI-36: UAT screenshots of the usage-limit surfaces.
  *
@@ -149,8 +150,9 @@ test('ChatGPT workspace-cap card', async ({ page }) => {
 test('near-limit Needs-you row', async ({ page }) => {
   await install(page);
   await page.goto(`${dashboard.baseUrl}/activity`);
-  await page.getByRole('tab', { name: 'Needs you' }).click({ timeout: 30_000 });
-  await expect(page.getByTestId('plan-usage-alert-card').first()).toBeVisible({ timeout: 30_000 });
+  const activityTab = page.getByTestId('activity-feed-tab');
+  await activityTab.getByRole('tab', { name: 'Needs you' }).click({ timeout: 30_000 });
+  await expect(activityTab.getByTestId('plan-usage-alert-card').first()).toBeVisible({ timeout: 30_000 });
   await shot(page, '4-near-limit-needs-you');
 });
 

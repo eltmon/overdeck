@@ -8,6 +8,7 @@ import {
   ensureUatStack,
   teardownUatStack,
   probeUatStack,
+  uatComposeArgs,
   uatFrontendUrl,
   parseComposePs,
   lastErrorLine,
@@ -83,6 +84,13 @@ function makeDeps(options: {
     log: () => {},
   };
 }
+
+describe('uatComposeArgs (PAN-6449 uat-stack-profile.ac1)', () => {
+  it('includes --profile ui for every compose call', () => {
+    const args = uatComposeArgs('/ws/.devcontainer/docker-compose.yml', 'uat-foo');
+    expect(args).toEqual(['compose', '-f', '/ws/.devcontainer/docker-compose.yml', '-p', 'uat-foo', '--profile', 'ui']);
+  });
+});
 
 describe('ensureUatStack', () => {
   it('renders, composes up, records the stack, and returns the frontend URL', async () => {

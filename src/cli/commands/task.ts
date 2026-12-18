@@ -20,6 +20,7 @@ import { getProjectSync, resolveProjectFromIssueSync } from '../../lib/projects.
 import { computeWorkspaceRepoRoots, resolveProjectReposForIssue } from '../../lib/project-repos.js';
 import { getDispatchableItems } from '../../lib/xbrief/dag.js';
 import { readWorkspacePlanSync } from '../../lib/xbrief/io.js';
+import { workflowStageOfItem } from '../../lib/xbrief/factory-recipes.js';
 import {
   ItemNotVerifiable,
   markItemsDone,
@@ -221,7 +222,9 @@ export async function runTaskStatus(
   itemId: string,
   options: TaskOptions,
 ): Promise<void> {
-  const { issueId, planHome } = resolveTaskContext(issue);
+  const { issueId, planHome, doc } = resolveTaskContext(issue);
+  const stage = status === 'cancelled' ? workflowStageOfItem(doc, itemId) : null; // PAN-6516: a workflow stage cannot be skipped
+  if (stage) throw new Error(`${itemId} is the workflow's "${stage}" stage and cannot be cancelled. Complete it, or return the issue to planning to change the workflow.`);
   const lockPath = await taskStateLockPath(planHome);
   await withTaskStateLock(lockPath, async () => {
     setItemStatus(planHome, issueId, itemId, status);

@@ -9,7 +9,8 @@
  *   the mtime of `~/.overdeck/github-quota/last-rate-limited-event`.
  *
  * The pause gate never imports telemetry (NFR-8): telemetry subscribes with
- * `onGitHubRefusal` (dashboard boot and CLI start).
+ * `onGitHubRefusal` at dashboard boot. The CLI buffers refusals in
+ * `src/cli/cli-run.ts` and reports them when the command finishes (PAN-6443).
  */
 
 import { stat, utimes, writeFile, mkdir } from 'node:fs/promises';

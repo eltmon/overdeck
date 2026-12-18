@@ -3,9 +3,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { openDatabase } from '../../../../src/lib/database/driver.js';
 import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../../src/lib/overdeck/infra.js';
+import { getOverdeckDatabasePath } from '../../../../src/lib/overdeck/paths.js';
 import {
   createConversation,
   getConversationByName,
@@ -53,6 +55,29 @@ describe('conversation current locator (PAN-2652 W1)', () => {
     expect(getConversationByName('conv-a')?.claudeSessionId).toBe(A);
     setConversationClaudeSessionId('conv-a', B);
     expect(getConversationByName('conv-a')?.claudeSessionId).toBe(B);
+  });
+
+  it('reserves the writer before reading the current session during rotation', () => {
+    createConv();
+    const db = getOverdeckDatabase();
+    const other = openDatabase(getOverdeckDatabasePath());
+    other.pragma('busy_timeout = 0');
+    // Force another connection to write between the locator read and update.
+    const compete = vi.fn(() => other.exec("UPDATE conversations SET title = 'changed' WHERE name = 'conv-a'"));
+    const prepare = db.prepare.bind(db);
+    const spy = vi.spyOn(db, 'prepare').mockImplementation((sql) => {
+      if (sql.startsWith('UPDATE conversation_files')) expect(compete).toThrow(/locked|busy/i);
+      return prepare(sql);
+    });
+    try {
+      setConversationClaudeSessionId('conv-a', B);
+      expect(compete).toHaveBeenCalledOnce();
+      expect(getConversationByName('conv-a')?.claudeSessionId).toBe(B);
+      compete();
+    } finally {
+      spy.mockRestore();
+      other.close();
+    }
   });
 
   it('ac2: writing the same locator twice keeps one row and notifies once', () => {

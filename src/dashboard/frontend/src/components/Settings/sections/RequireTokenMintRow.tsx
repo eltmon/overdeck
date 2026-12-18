@@ -13,6 +13,7 @@ const REASON_TEXT: Record<string, string> = {
   'trusted-address': 'a trusted remote address',
   'paired-device': 'a paired device',
   'machine-link': 'a machine link',
+  'team-member': "a teammate's dashboard access",
 };
 
 /** `a paired device`, `a paired device and a machine link`, `a trusted remote address, a paired device and a machine link`. */

@@ -196,21 +196,6 @@ describe('browser partitions in the host (PAN-6044, D-3/D-4)', () => {
     expect((await Effect.runPromise((await harness.host()).listTabs({ includeHidden: true }))).tabs).toEqual([]);
   });
 
-  it('gates a cold partition launch under CPU pressure unless forced', async () => {
-    let saturated = false;
-    const harness = hostHarness({ engine: { cpuPressure: async () => ({ saturated }) } });
-    await openIn(harness, 'default');
-    saturated = true;
-    // A warm partition is never gated.
-    await openIn(harness, 'default');
-    const refused = await Effect.runPromise(
-      Effect.flip((await harness.host()).openTab({ owner: issue, profileId: 'p-1' })),
-    );
-    expect(refused).toMatchObject({ _tag: 'BrowserUnavailableError', reason: 'resource_pressure' });
-    const forced = await Effect.runPromise((await harness.host()).openTab({ owner: issue, profileId: 'p-1', force: true }));
-    expect(forced.profileId).toBe('p-1');
-  });
-
   it('lists and closes the tabs of one profile', async () => {
     const harness = hostHarness();
     await openIn(harness, 'p-1');

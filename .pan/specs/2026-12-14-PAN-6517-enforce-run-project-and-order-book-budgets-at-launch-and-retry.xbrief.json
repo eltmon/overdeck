@@ -1,0 +1,1245 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-14T09:41:22Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6517: Enforce run, project and order book budgets at launch and retry",
+    "updated": "2026-12-14T09:51:53.189Z"
+  },
+  "plan": {
+    "id": "pan-6517",
+    "title": "Enforce run, project and order book budgets at launch and retry",
+    "status": "running",
+    "uid": "497ccb15-09b5-4205-a1bf-5df0c9e4a49c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-14T09:41:22Z",
+    "updated": "2026-12-14T09:51:53.189Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6517",
+        "label": "PAN-6517",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6517/.pan/drafts/pan-6517.md",
+        "label": "PRD draft (.pan/drafts/pan-6517.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "budgets",
+      "costs",
+      "cloister",
+      "launch-gate",
+      "order-books",
+      "software-factory"
+    ],
+    "metadata": {
+      "sizeJustification": "Enforcement is only meaningful when every work-agent launch site (spawnClaimedAgent, resumeAgent, restartAgent, recoverAgent, performHandoff and the HTTP start route) checks the same ledger at once, and a pause is only recoverable when the operator can see it in Needs you and resume it through the audited door; a partial landing would either leave unchecked relaunch paths (false safety) or create pauses nobody can see or clear. The 15 items are small and mostly parallel; the file count comes from one-line call sites, their tests and five doc pages.",
+      "canonicalFilename": "2026-12-14-PAN-6517-enforce-run-project-and-order-book-budgets-at-launch-and-retry.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck's cost limits only warn: nothing stops a run, a project or an order book from relaunching work agents after it has spent its budget, used its time or exhausted its retries. PAN-6516 lets a workflow declare a per-run budget, but nothing enforces it.",
+      "Proposal": "Add an opt-in ([budgets] enforce = true) SQLite reservation ledger in overdeck.db. Every work-agent launch site (first launch, resume, restart, recovery, model handoff, and a preflight in the HTTP start route) checks the budget before it stops or launches anything, which in one BEGIN IMMEDIATE transaction checks run, project and active-book limits (spend, elapsed minutes, retries; settled and in-flight spend counted separately), and either reserves an attempt or records a hold. Holds show in Needs you and are lifted only by an operator's resume through a root-only route or pan cost resume, which writes grants and an append-only audit line. With enforcement off nothing changes.",
+      "NonGoals": "- Stopping, interrupting or messaging a running agent because of a budget; enforcement happens only at launch, resume, restart or retry\n- Checking review, test, slot, strike, knowledge or planning launches (their spend still counts)\n- Any change to checkCostLimits, [cost_limits], budgets.json / pan cost budget, the cost-bleed breaker or the usage-limit hold\n- An elapsed-time limit for a project scope\n- Coordinating reservations across linked machines; a remote host checks its own ledger\n- Starting the agent automatically when a hold is resumed\n- Editing budgets from the dashboard UI or MCP tools (update_order_book gains no budget field)\n- Changing what cost_events records or backfilling cost for unpriced models"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Enforcement connects at the work-agent launch sites (spawnClaimedAgent, resumeAgent, restartAgent, recoverAgent, performHandoff) and the HTTP start route; checkCostLimits stays untouched",
+        "rationale": "checkCostLimits is the warning-only periodic alert that runs after agents start; FR-2 requires its warnings unchanged, and the campaign PRD's AC-1 requires no change to warning-only mode."
+      },
+      {
+        "summary": "A global [budgets] enforce switch in cloister.toml, default off, with no default limits",
+        "rationale": "NFR-1 and 'preserve warning-only defaults'; a repo-committed workflow budget must not silently turn hard refusals on for an operator who never opted in (same no-default rule as cost_limits, PAN-2642)."
+      },
+      {
+        "summary": "Run limits come from the PAN-6516 workflow snapshot, project limits from a budget block in projects.yaml, book limits from settings.budget on the running order book",
+        "rationale": "PAN-6516 declared the run budget for this issue to enforce; projects.yaml is the operator-owned per-project file; the order book schema is where book settings live."
+      },
+      {
+        "summary": "A project scope has spend and retry limits per UTC day/week/month and no elapsed-time limit",
+        "rationale": "A project has no single start time, so elapsed time has no anchor; runs in a project are capped by the workflow policy max_minutes."
+      },
+      {
+        "summary": "Run and book limits are fixed at their first reservation and can later only get tighter; raising them needs an operator grant",
+        "rationale": "Work agents can edit the workspace plan and the repo's order book files, so a file edit must never loosen an enforced limit or clear a hold (NFR-3)."
+      },
+      {
+        "summary": "Holds are lifted only through POST /api/budgets/holds/:id/resume with a root credential, mirrored by pan cost resume; resume does not start the agent",
+        "rationale": "FR-2 requires an authorized, logged adjustment; the root-only rejectRequest pattern already guards MCP sign-in decisions; auto-starting would add a second launch path to the decision."
+      },
+      {
+        "summary": "The run key is the issue alone (run:<ISSUE-ID>), not the plan uid",
+        "rationale": "The work agent can edit its workspace plan; a key it could change would reset the run anchor, retries and holds. Re-planning therefore does not reset a run budget; an operator grant does."
+      },
+      {
+        "summary": "Operator launches are budget-checked too",
+        "rationale": "A hard limit that the Start button bypasses is not a limit; the operator lifts it with a logged grant, which keeps the audit trail complete."
+      },
+      {
+        "summary": "The route returns 409 with code budget-paused (not 403), and unattended callers stand down on it",
+        "rationale": "classifySpawnSkip maps 401/403 to unauthorized (a failure) and other 409s to a two-hour retry loop; a pause is neither."
+      },
+      {
+        "summary": "One issue with a sizeJustification instead of sibling issues",
+        "rationale": "Partial enforcement gives false safety and an invisible pause cannot be cleared; the work is decomposed into 15 small items, most of them parallel."
+      }
+    ],
+    "items": [
+      {
+        "id": "limits-contract",
+        "title": "Add the pure budget contract in factory-limits.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T09:41:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6517",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/cloister/factory-limits.ts",
+            "src/lib/cloister/__tests__/factory-limits.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-limits.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-limits.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "limits-store",
+            "limits-gate",
+            "book-budget",
+            "limits-acceptance"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 1 and decisions D-2, D-3, D-4, D-6, D-7 (steps 4-6), D-17. Create src/lib/cloister/factory-limits.ts with no I/O: the scope/metric/reason/admission types, strict parsers parseRunBudget, parseProjectBudget (period day|week|month required; max_usd > 0; max_retries integer >= 0; no max_minutes), parseBookBudget (max_usd > 0, max_minutes integer > 0, max_retries integer >= 0) returning { ok: true; limits } | { ok: false; field }, periodStart(period, now) in UTC (ISO week starts Monday 00:00 UTC), the scope-key builders run:<ISSUE>, project:<key>:<YYYY-MM-DD>, book:<key>:<bookId>, effectiveLimits(stored, current, grants) (per field the smaller of stored and current, absent-now keeps stored, plus grants), evaluateScope returning the D-7 step 4-6 reasons, and holdReasonText (D-17, dollars to two decimals). Module header documents D-2, D-6 and D-7. Create factory-limits.test.ts with a describe('limits contract') block. Do not edit src/lib/cloister/cost-monitor.ts."
+        },
+        "items": [
+          {
+            "id": "limits-contract.ac1",
+            "title": "Given parseProjectBudget, when it receives { period: 'week', max_usd: 50 } it returns ok with those limits, and when it receives max_minutes, an unknown key, a missing period or max_usd: 0 it returns ok: false naming the field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-contract.ac2",
+            "title": "Given periodStart('week', Sunday 2026-12-13T23:59Z) it returns 2026-12-07T00:00Z, and for Monday 2026-12-14T00:00Z it returns 2026-12-14T00:00Z",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-contract.ac3",
+            "title": "Given a stored max_usd of 10, a current value of 20 and one usd grant of 5, effectiveLimits returns max_usd 15; with current 8 it returns 13",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-contract.ac4",
+            "title": "Given settled 8, inFlight 0, estimate 2 and max_usd 10, evaluateScope returns no reason; with estimate 3 it returns spend-exhausted; with estimate 0 and settled 10 it returns spend-exhausted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-contract.ac5",
+            "title": "Given a scope with max_retries 1 and one retry used, evaluateScope on a retry returns retries-exhausted, and on a first launch returns no retries reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "limits-store",
+        "title": "Add the SQLite reservation ledger with reserveRun",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T09:41:22Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6517",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/cloister/factory-limits-store.ts",
+            "src/lib/cloister/__tests__/factory-limits-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-limits-store.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-limits-store.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "limits-gate",
+            "holds-routes",
+            "limits-acceptance"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 2 and decisions D-7, D-16, D-18. Create src/lib/cloister/factory-limits-store.ts: lazy CREATE TABLE IF NOT EXISTS of budget_scopes, budget_attempts, budget_holds, budget_grants with the D-16 DDL (pattern: src/lib/overdeck/bot-task-records.ts lines 126-148, WeakSet tableReady), using getOverdeckDatabase(). reserveRun(scopes, attempt, estimate, now, deps) runs D-7 steps 1-7 inside db.exec('BEGIN IMMEDIATE') ... COMMIT with ROLLBACK on throw (NOT db.transaction(), which issues a deferred BEGIN; see src/lib/database/conversation-embeddings-upgrade.ts line 49). LAUNCH_GRACE_MS = 5 * 60_000 applies only when settling OTHER runs' open attempts; a new reservation always supersedes and settles its own run's earlier open attempt (duplicate launches are already prevented by claimAgentStart, the pane-exists check and canResume). Run key is run:<ISSUE-ID> (no plan.uid); plan_uid is a column for reporting. preflightRun(...) runs steps 1, 3 read-only, 4 and 6, may insert holds, never inserts attempts. listOpenHolds, resolveHold(holdId, grants, by, now) inserting grants and resolving every unresolved hold on the scope key in one transaction, and the cost_events spend queries (UPPER(issue_id) = UPPER(?) AND ts >= ?; project: UPPER(issue_id) LIKE '<PREFIX>-%'). deps.readAgentStatus defaults to getAgentState imported from src/lib/agents/agent-state-read.js (the leaf; importing agent-state.js causes a lint:circular failure). All functions synchronous; no Effect wrapper exported. Tests use a temporary OVERDECK_HOME and vi.useFakeTimers()/vi.setSystemTime for time."
+        },
+        "items": [
+          {
+            "id": "limits-store.ac1",
+            "title": "Given an open attempt with $3 of cost_events recorded after it, the next reserveRun for that run settles it with settled_usd 3 and inserts attempt_no 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-store.ac2",
+            "title": "Given another run's open attempt reserved 1 minute ago whose agent state says stopped, reserveRun keeps its estimate in flight; after fake time passes LAUNCH_GRACE_MS it settles",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-store.ac3",
+            "title": "Given a scope whose spend is exhausted, three reserveRun calls insert exactly one unresolved budget_holds row for (scope, issue, reason) and zero budget_attempts rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-store.ac4",
+            "title": "Given a deps.readAgentStatus that throws inside the transaction, reserveRun rethrows and the database keeps no partial rows (ROLLBACK)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-store.ac5",
+            "title": "Given resolveHold with one usd grant, it inserts one budget_grants row and sets resolved_at on every unresolved hold of that scope key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "budgets-config",
+        "title": "Add the [budgets] switch and the project budget field",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:41:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6517",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/config.ts",
+            "src/lib/projects.ts",
+            "src/lib/cloister/__tests__/factory-limits-config.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-limits-config.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "factory-limits-config.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 3 and decision D-1. In src/lib/cloister/config.ts add `export interface BudgetsConfig { enforce?: boolean; reserve_usd?: number }` after CostLimitsConfig (line 289, doc comment: opt-in, no default, PAN-6517) and `budgets?: BudgetsConfig;` in CloisterConfig next to cost_limits (line 376). Add NO default object to DEFAULT_CLOISTER_CONFIG; add a comment next to the cost_limits comment (line 530): `// budgets: intentionally no default — enforcement is opt-in (PAN-6517).` In src/lib/projects.ts add `budget?: unknown; // PAN-6517: parsed by parseProjectBudget in cloister/factory-limits.ts` to ProjectConfig (lines 436-551). projects.ts must stay <= 1217 lines."
+        },
+        "items": [
+          {
+            "id": "budgets-config.ac1",
+            "title": "Given a cloister.toml containing [budgets] enforce = true and reserve_usd = 5, loadCloisterConfigSync returns budgets { enforce: true, reserve_usd: 5 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "budgets-config.ac2",
+            "title": "Given a cloister.toml without a [budgets] section, loadCloisterConfigSync returns budgets === undefined and cost_limits unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "budgets-config.ac3",
+            "title": "Given a projects.yaml project with a budget block, getProjectSync returns the raw budget object unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "book-budget",
+        "title": "Add the order book budget setting and pan orders set flags",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:41:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6517",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/orders.ts",
+            "src/lib/orders/writer.ts",
+            "src/cli/commands/orders-edit.ts",
+            "tests/unit/lib/orders/orders-writer.test.ts",
+            "tests/unit/cli/orders-edit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/orders-writer.test.ts tests/unit/cli/orders-edit.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "orders-writer.test.ts and orders-edit.test.ts pass",
+            "lint:changed reports no errors",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 4 and decision D-4. packages/contracts/src/orders.ts: export const OrderBookBudget = Schema.Struct({ max_usd: Schema.optional(Schema.Number), max_minutes: Schema.optional(Schema.Number), max_retries: Schema.optional(Schema.Number) }) plus the matching interface, and `budget: Schema.optional(OrderBookBudget)` in OrderBookSettings (lines 40-56); without it parseOrderBookJson drops the key. src/lib/orders/writer.ts setSettings (line 211): validate a present budget with parseBookBudget from src/lib/cloister/factory-limits.ts and throw `Invalid order book budget: <field>`; a patch with budget: undefined deletes the key; never store an empty object. src/cli/commands/orders-edit.ts `set <id>` (line 182): add --max-usd <n>, --max-minutes <n>, --max-retries <n> (merged into the existing budget) and --no-budget (removes it)."
+        },
+        "items": [
+          {
+            "id": "book-budget.ac1",
+            "title": "Given a book whose settings.budget is { max_usd: 150 }, writing and re-reading it with parseOrderBookJson preserves settings.budget.max_usd = 150",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "book-budget.ac2",
+            "title": "Given setSettings with budget { max_usd: 0 } or an unknown budget key, it rejects with an error starting 'Invalid order book budget'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "book-budget.ac3",
+            "title": "Given `pan orders set <id> --max-usd 150` then `--max-retries 3`, the book stores budget { max_usd: 150, max_retries: 3 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "book-budget.ac4",
+            "title": "Given `pan orders set <id> --no-budget`, the stored book has no settings.budget key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "limits-gate",
+        "title": "Add admitWorkLaunch, preflightWorkLaunch and budgetPreflightResponse",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-14T09:41:22Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6517",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/factory-limits-gate.ts",
+            "src/lib/cloister/__tests__/factory-limits-gate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-limits-gate.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-limits-gate.test.ts passes",
+            "lint:changed reports no errors",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "gate-spawn",
+            "gate-relaunch",
+            "route-preflight",
+            "limits-acceptance"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work items 5 and 8 (helper part) and decisions D-5, D-8, D-9, D-10, D-17. Create src/lib/cloister/factory-limits-gate.ts. admitWorkLaunch({ issueId, agentId, workspace, model }) and preflightWorkLaunch({ issueId, planDoc, workspace }): if loadCloisterConfigSync().budgets?.enforce !== true return allowed with no other I/O; otherwise gather the run budget (readWorkspacePlanSync(workspace) or the given planDoc, then readWorkflowPin from src/lib/xbrief/factory-recipes.ts; pin invalid or malformed budget => limits-unreadable), the project budget (resolveProjectFromIssueSync(issueId) in src/lib/projects.ts line 960 gives projectKey; parseProjectBudget on getProjectSync(projectKey)?.budget; an issue that resolves to no project has no project scope), the active book (listBooks; book.status === 'running' and items contain the issue; never call membership()), and call the store. Throw BudgetPausedError (holdIds, reasons, message per D-17) or BudgetLedgerUnavailableError (database error). Export budgetPreflightResponse({ issueId, planDoc, workspace }) returning null or { status: 409, body } with the D-10 body. Pricing check: getPricing(getProviderForModel(model).name, model) === null with any max_usd in scope and no unpriced grant => pricing-unknown; skipped when model is undefined."
+        },
+        "items": [
+          {
+            "id": "limits-gate.ac1",
+            "title": "Given budgets.enforce is unset, admitWorkLaunch returns allowed and overdeck.db has no budget_attempts table rows after the call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-gate.ac2",
+            "title": "Given enforce on and no workflow pin, no project budget and no running book budget, admitWorkLaunch returns allowed and inserts zero rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-gate.ac3",
+            "title": "Given a plan whose workflow pin snapshot has budget 'garbage', admitWorkLaunch throws BudgetPausedError with reason limits-unreadable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-gate.ac4",
+            "title": "Given an exhausted book scope, budgetPreflightResponse returns status 409 with body.code 'budget-paused' and the new hold id, and inserts no budget_attempts row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "limits-acceptance",
+        "title": "Add the AC-1 and AC-2 named budget tests",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:41:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6517",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/__tests__/factory-limits.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-limits.test.ts"
+          ],
+          "expected_outputs": [
+            "factory-limits.test.ts passes including 'limits applies the configured behavior' and 'limits preserves state on refusal or retry'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD Acceptance AC-1 and AC-2 and their 'How AC-x is exercised' paragraphs. In src/lib/cloister/__tests__/factory-limits.test.ts add test 'limits applies the configured behavior' and test 'limits preserves state on refusal or retry', exactly as named, driving admitWorkLaunch and resolveHold with a temporary OVERDECK_HOME, cloister.toml [budgets] enforce = true / reserve_usd = 2, a running order book with max_usd 10, inserted cost_events rows, vi.useFakeTimers() and vi.setSystemTime. Assert checkCostLimits (cost-monitor.ts) returns the same alerts with enforcement off before and after the calls."
+        },
+        "items": [
+          {
+            "id": "limits-acceptance.ac1",
+            "title": "Given a running book with max_usd 10, $8 spent and reserve_usd 2, two admitWorkLaunch calls for two book issues produce exactly one reserved and one BudgetPausedError with reason spend-exhausted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-acceptance.ac2",
+            "title": "Given $1 recorded for the reserved issue and a reopened database handle, retrying that issue creates attempt #2, settles attempt #1 with settled_usd 1, and the book's in-flight total equals one estimate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-acceptance.ac3",
+            "title": "Given a run with max_minutes 30, advancing fake time 30 minutes makes the next launch throw BudgetPausedError with reason time-exhausted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-acceptance.ac4",
+            "title": "Given a model for which getPricing returns null, a launch with a max_usd in scope throws with reason pricing-unknown and the same launch with no max_usd anywhere reserves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limits-acceptance.ac5",
+            "title": "Given a paused launch repeated three times, exactly one open hold, zero attempts and zero grants exist; after one resume one grant and one resolved hold exist and a repeated resume adds nothing; with enforce off the control path returns allowed and writes zero rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gate-spawn",
+        "title": "Check the budget in spawnClaimedAgent before the first launch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:41:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6517",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/spawn.ts",
+            "src/lib/agents/__tests__/budget-launch-gates.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/budget-launch-gates.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "budget-launch-gates.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 6 and decision D-9, before/after snippet for spawn.ts. In spawnClaimedAgent, directly after `const selectedModel = determineModel({ model: singleTierParams.model ?? options.model, role, spawnKey: modelSpawnKey });` (line 677) add exactly one statement: `if (role === 'work' && options.slotItemId === undefined) admitWorkLaunch({ issueId: options.issueId, agentId, workspace: options.workspace, model: selectedModel }); // PAN-6517` plus one import line. spawn.ts must stay <= 1089 lines (allowlist cap). Create budget-launch-gates.test.ts with describe('spawnClaimedAgent')."
+        },
+        "items": [
+          {
+            "id": "gate-spawn.ac1",
+            "title": "Given admitWorkLaunch is mocked to throw BudgetPausedError, spawnAgent for a work role rejects with that error and launchAgentPane is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-spawn.ac2",
+            "title": "Given a slot spawn (slotItemId set), spawnAgent never calls admitWorkLaunch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-spawn.ac3",
+            "title": "Given the change, `wc -l src/lib/agents/spawn.ts` prints at most 1089",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gate-relaunch",
+        "title": "Check the budget before resume, restart, recovery and model handoff",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:41:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6517",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/resume.ts",
+            "src/lib/agents/recovery.ts",
+            "src/lib/cloister/handoff.ts",
+            "src/lib/agents/__tests__/budget-launch-gates.test.ts",
+            "src/lib/cloister/__tests__/handoff-budget.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/budget-launch-gates.test.ts src/lib/cloister/__tests__/handoff-budget.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "budget-launch-gates.test.ts and handoff-budget.test.ts pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 7 and decision D-9. resume.ts: directly after the `if (resumeMessage.error) { ... }` block (lines 448-457) and before `const relaunchEffort = resolveRelaunchEffort(` (line 459), when resumeRole === 'work', call admitWorkLaunch and on BudgetPausedError `return { success: false, error: err.message }` (same shape as the resumeMessage.error path; before any launcher write or beginAgentLaunch). recovery.ts restartAgent (line 193): after effectiveModel is resolved and BEFORE `await stopRestartAgent(normalizedId);`, when (agentState.role ?? 'work') === 'work', on BudgetPausedError `return { success: false, error: err.message }` so the running agent is never stopped. recovery.ts recoverAgent (line 493): after the two `return { action: 'already-running', state };` returns (lines 555-561) and before `closeAgentPane(normalizedId)`, when (state.role ?? 'work') === 'work'; let BudgetPausedError throw. cloister/handoff.ts performHandoff: before `await Effect.runPromise(stopAgent(state.id));` (line 133), when the role is work, call preflightWorkLaunch and on refusal return the existing { success: false, ... } result shape with the refusal message without stopping. Do NOT edit messaging.ts: its relaunch fallback is unreachable while ALLOW_SESSION_ROTATION_ON_RESUME (src/lib/session-rotation.ts line 18) is false. Never call recordAgentFailure on a refusal."
+        },
+        "items": [
+          {
+            "id": "gate-relaunch.ac1",
+            "title": "Given admitWorkLaunch throws BudgetPausedError, resumeAgent for a stopped work agent returns { success: false, error } containing the budget message, writes no launcher, never calls launchAgentPane and leaves consecutiveFailures unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-relaunch.ac2",
+            "title": "Given admitWorkLaunch throws, restartAgent for a running work agent returns { success: false } and never calls the injected deps.stopAgent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-relaunch.ac3",
+            "title": "Given admitWorkLaunch throws, recoverAgent for a crashed work agent throws BudgetPausedError and never calls launchAgentPane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-relaunch.ac4",
+            "title": "Given preflightWorkLaunch refuses, performHandoff returns success: false and never calls stopAgent or spawnAgent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-relaunch.ac5",
+            "title": "Given a review agent is resumed, admitWorkLaunch is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-preflight",
+        "title": "Refuse a paused issue in the start route with HTTP 409",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:41:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6517",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/agents/spawn-issue.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "lint:changed reports no errors",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "acJustification": "The route has no unit-test harness; the behavior is tested through budgetPreflightResponse in limits-gate, so this wiring item needs only the placement and size criteria."
+        },
+        "narrative": {
+          "Action": "PRD work item 8 and decision D-10, before/after snippet for spawn-issue.ts. Directly after `if (workflowRefusal) return jsonResponse(workflowRefusal, { status: 403 });` (line 428) add: a one-line comment, `const budgetRefusal = budgetPreflightResponse({ issueId: String(issueId), planDoc, workspace: workspacePath });` and `if (budgetRefusal) return jsonResponse(budgetRefusal.body, { status: budgetRefusal.status });`, plus one import. workspacePath is declared at line 354. At most 6 added lines; the file must stay <= 1000 lines."
+        },
+        "items": [
+          {
+            "id": "route-preflight.ac1",
+            "title": "Given the diff, spawn-issue.ts calls budgetPreflightResponse after the workflowRefusal return and before resolveSpawnGuardrailRefusal, and returns its status (409) and body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-preflight.ac2",
+            "title": "Given the change, `wc -l src/dashboard/server/routes/agents/spawn-issue.ts` prints at most 966",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "handoff-stand-down",
+        "title": "Stand down unattended retries on a budget refusal",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:41:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6517",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/work-agent-start.ts",
+            "src/lib/cloister/deferred-handoff.ts",
+            "src/lib/overdeck/planning-promotion.ts",
+            "tests/unit/lib/start-gate-handoff.test.ts",
+            "src/lib/cloister/__tests__/deferred-handoff-budget.test.ts",
+            "src/lib/overdeck/__tests__/planning-promotion-workflow.test.ts",
+            "src/lib/overdeck/planning-handoff-journal.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/start-gate-handoff.test.ts src/lib/cloister/__tests__/deferred-handoff-budget.test.ts src/lib/overdeck/__tests__/planning-promotion-workflow.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "lint:changed reports no errors",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 9 and decision D-11. In classifySpawnSkip (work-agent-start.ts line 36), after the AGENT_START_IN_FLIGHT line, add `if (body['code'] === 'budget-paused') return 'budget-paused';` before the generic status === 409 line. Add 'budget-paused' to STAND_DOWN_SKIP_REASONS (deferred-handoff.ts line 218). In planning-promotion.ts classifyAutoSpawnSkip, change the existing line 352 to `if (body['code'] === 'workflow-approval-required' || body['code'] === 'budget-paused') return 'approval-required'; // PAN-6516, PAN-6517: an operator hold, not a failure` (zero added lines; the file is at 987 of a 997 cap). Checkpoint: edit planning-handoff-journal.ts (add 'budget-paused' to workAgentSkipReason, line 27) only if typecheck requires it."
+        },
+        "items": [
+          {
+            "id": "handoff-stand-down.ac1",
+            "title": "Given POST /api/agents answers 409 with code 'budget-paused', spawnWorkAgentThroughAgentsEndpoint reports skipReason 'budget-paused'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handoff-stand-down.ac2",
+            "title": "Given the post-planning auto-start receives 409 with code 'budget-paused', complete-planning journals outcome stood-down and records no planning.failed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handoff-stand-down.ac3",
+            "title": "Given a pending deferral whose retry is refused with 'budget-paused', retryDeferredHandoffs journals a stand-down and the next pass sends no further spawn request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "audit-log",
+        "title": "Add the append-only budget audit log",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:41:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6517",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/budget-audit.ts",
+            "src/lib/cloister/__tests__/budget-audit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/budget-audit.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "budget-audit.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD decision D-15. Create src/lib/cloister/budget-audit.ts modeled on src/lib/teams/team-audit.ts: appendBudgetAudit(entry) appends one JSON line to <OVERDECK_HOME>/logs/budget-audit.jsonl with fs/promises only, a strictly increasing seq assigned inside one serialized promise chain (read the highest seq once at first append), no rotation, rejects on a failed write without consuming the number. Fields: seq, at, event 'budget.resumed', holdId, scopeKey, issueId, reasons, add, allowUnpriced, reason (trimmed, at most 500 characters), by. Replace any od?_<hex> credential-looking substring in stored strings with [redacted]. readBudgetAudit() returns the parsed lines."
+        },
+        "items": [
+          {
+            "id": "audit-log.ac1",
+            "title": "Given two concurrent appendBudgetAudit calls, the file contains two lines with seq 1 and 2 in file order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "audit-log.ac2",
+            "title": "Given a reason of 700 characters containing an odt_ab12 token, the stored reason is 500 characters long and contains [redacted] instead of the token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "audit-log.ac3",
+            "title": "Given the logs directory is not writable, appendBudgetAudit rejects and a later successful append uses the next unused seq",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "holds-routes",
+        "title": "Add GET /api/budgets/holds and POST /api/budgets/holds/:id/resume",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:41:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6517",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/budgets.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/routes/__tests__/budgets.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/budgets.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "budgets.test.ts passes",
+            "lint:changed reports no errors",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 10 and decisions D-13, D-14. Create the Effect HTTP route layer src/dashboard/server/routes/budgets.ts: both routes refuse non-root credentials with 403 using the rejectRequest pattern of src/dashboard/server/routes/mcp-oauth-admin.ts lines 38-44 (only 'internal-token' or 'root-session' pass). GET lists listOpenHolds in the D-14 shape. POST validates the D-13 body (404 unknown hold, 409 resolved, 400 malformed or add-required), appends the audit line via appendBudgetAudit first (500 and no change if it fails), then calls resolveHold. by = 'operator:dashboard' for root-session, 'operator:cli' for internal-token. Wrap sync store calls with Effect.sync and the audit append with Effect.promise. Mount the layer in server.ts next to usageLimitHoldRouteLayer (line 596). Add both routes to route-scopes.ts with scope 'admin' and to no-loss-matrix.ts (GET READ, POST WRITE, door names the store function)."
+        },
+        "items": [
+          {
+            "id": "holds-routes.ac1",
+            "title": "Given a request carrying an agent token, GET /api/budgets/holds and POST /api/budgets/holds/:id/resume return 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "holds-routes.ac2",
+            "title": "Given a root credential and an open spend hold, POST with add.usd 5 and a reason returns 200, inserts one grant, resolves the hold and appends one audit line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "holds-routes.ac3",
+            "title": "Given a resolved hold, a second POST returns 409 and inserts no grant",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "holds-routes.ac4",
+            "title": "Given the audit append fails, POST returns 500 and the hold stays open with no grant",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "holds-routes.ac5",
+            "title": "Given a pricing-unknown hold, POST without allowUnpriced returns 400 add-required, and a limits-unreadable hold resolves with a body containing only reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cost-cli",
+        "title": "Add pan cost holds and pan cost resume",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:41:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6517",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/cost.ts",
+            "tests/unit/cli/cost-budget-holds.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/cost-budget-holds.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cost-budget-holds.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 11 and decision D-13. In src/cli/commands/cost.ts (710 lines) add `pan cost holds [--json]` (GET /api/budgets/holds; table of id, issue, scope, reason text with settled and in-flight spend in separate columns) and `pan cost resume <holdId> [--add-usd <n>] [--add-minutes <n>] [--add-retries <n>] [--allow-unpriced] --reason <text>` (POST /api/budgets/holds/:id/resume), both via callDashboard from src/cli/commands/dashboard-call.ts. resume exits 1 with 'Budget resumes are an operator decision; run this from your own terminal.' when process.env.OVERDECK_AGENT_ID is set. Existing `pan cost budget` subcommands are unchanged. No no-loss-matrix rows (it lists pan costs, not pan cost, verbs)."
+        },
+        "items": [
+          {
+            "id": "cost-cli.ac1",
+            "title": "Given OVERDECK_AGENT_ID is set, `pan cost resume h1 --add-usd 5 --reason x` exits 1 with the operator-decision message and makes no dashboard call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-cli.ac2",
+            "title": "Given a mocked dashboard, `pan cost resume h1 --add-usd 5 --reason 'more budget'` posts { add: { usd: 5 }, reason: 'more budget' } to /api/budgets/holds/h1/resume",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-cli.ac3",
+            "title": "Given a mocked dashboard returning one hold, `pan cost holds --json` prints that hold's JSON",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "needs-you-card",
+        "title": "Show budget holds in Needs you with a Resume action",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:41:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6517",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/useDecisions.ts",
+            "src/dashboard/frontend/src/components/BudgetHoldCard.tsx",
+            "src/dashboard/frontend/src/components/DecisionsPanel.tsx",
+            "src/dashboard/frontend/src/components/__tests__/BudgetHoldCard.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/__tests__/BudgetHoldCard.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "BudgetHoldCard.test.tsx passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 12 and decision D-19. useDecisions.ts: a budgetHold decision kind, polled every 5000 ms from GET /api/budgets/holds only when canSeeMcpSignIns (line 733) is true, one blocking row per hold (pattern: mcpSignInDecisions, line 391). New BudgetHoldCard.tsx (React, existing badge/button classes per the pan-style-guide skill, no new colors): issue, scope, D-17 reason text, settled and in-flight spend on separate lines, a numeric field for the matching metric prefilled with the amount that brings the scope back under its limit (rounded up), or an 'Allow unpriced model for this run' checkbox for pricing-unknown, a required reason field, and a Resume button posting the D-13 body; after success it shows 'Resumed. Start the issue again to continue.'. DecisionsPanel.tsx: render the card for d.budgetHold (pattern line 186). Add the test path to scripts/frontend-test-subset.txt so CI runs it. Checkpoint: if typecheck fails on an exhaustive kind switch in MobileNeedsYou.tsx or pendingInput.ts, add a read-only branch with the reason text."
+        },
+        "items": [
+          {
+            "id": "needs-you-card.ac1",
+            "title": "Given a spend hold with settled 8 and in-flight 2, the card renders 'Spent $8.00' and 'In flight $2.00' as separate lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-card.ac2",
+            "title": "Given an empty reason field, the Resume button is disabled; after typing a reason it is enabled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-card.ac3",
+            "title": "Given Resume is clicked with 5 in the dollars field, the card posts { add: { usd: 5 }, reason } to /api/budgets/holds/<id>/resume and then shows 'Resumed. Start the issue again to continue.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-card.ac4",
+            "title": "Given scripts/frontend-test-subset.txt, it contains the BudgetHoldCard.test.tsx path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document hard budgets in costs, pipeline gates and order books",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-14T09:41:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6517",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/costs.mdx",
+            "docs/PIPELINE-GATES.md",
+            "configuration/order-books.mdx",
+            "features/planning.mdx",
+            "changelog.d/pan-6517.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git diff --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "git diff --check prints nothing",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item 13 and AC-3. features/costs.mdx: new '## Hard budgets' after '## Cost limits' (line 258) with the D-2 table, the cloister.toml, projects.yaml and pan orders set examples, the worked example (book max_usd 10, reserve_usd 2, $8 spent: one launch reserves, the concurrent second pauses with 'spent $8.00 plus $2.00 in flight of $10.00', matching the limits-acceptance test), what Needs you shows, how to resume (card, pan cost resume), the disabled behavior, and the limitations listed in the PRD (including: re-planning does not reset a run, and a pricing-unknown pause from a dashboard Start shows only in Needs you); change 'A limit never stops or pauses an agent; it exists for visibility only.' to say [cost_limits] never pauses and link to Hard budgets. docs/PIPELINE-GATES.md: '## Budget holds at launch and retry (PAN-6517)' after '## Workflow templates at finalize and work start (PAN-6516)' (line 1618): the launch sites of PRD D-9 and the route preflight, the D-7 algorithm, the four tables, the 409 bodies, the stand-down rule, the resume door and the audit log path. configuration/order-books.mdx: a budget row in the settings table (line 191) and the pan orders set flags. features/planning.mdx line 271: link 'enforced by PAN-6517' to the costs page's Hard budgets section. changelog.d/pan-6517.md: one '#### New' bullet using &#36; for dollar signs."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given features/costs.mdx, it contains a '## Hard budgets' section whose worked example states 'spent $8.00 plus $2.00 in flight of $10.00', the value the limits-acceptance test asserts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given docs/PIPELINE-GATES.md, it contains '## Budget holds at launch and retry (PAN-6517)' naming spawnClaimedAgent, resumeAgent, restartAgent, recoverAgent, performHandoff and the 409 code 'budget-paused'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given configuration/order-books.mdx, its settings table lists budget with max_usd, max_minutes and max_retries and shows `pan orders set <id> --max-usd`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given changelog.d/pan-6517.md, it has exactly one '#### New' heading and `npm run lint:changed` and `git diff --check` report no errors",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "limits-contract",
+        "to": "limits-store",
+        "type": "blocks"
+      },
+      {
+        "from": "limits-contract",
+        "to": "book-budget",
+        "type": "blocks"
+      },
+      {
+        "from": "limits-contract",
+        "to": "limits-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "limits-store",
+        "to": "limits-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "budgets-config",
+        "to": "limits-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "book-budget",
+        "to": "limits-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "limits-gate",
+        "to": "limits-acceptance",
+        "type": "blocks"
+      },
+      {
+        "from": "limits-contract",
+        "to": "limits-acceptance",
+        "type": "blocks"
+      },
+      {
+        "from": "limits-gate",
+        "to": "gate-spawn",
+        "type": "blocks"
+      },
+      {
+        "from": "limits-gate",
+        "to": "gate-relaunch",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-spawn",
+        "to": "gate-relaunch",
+        "type": "blocks"
+      },
+      {
+        "from": "limits-gate",
+        "to": "route-preflight",
+        "type": "blocks"
+      },
+      {
+        "from": "limits-store",
+        "to": "holds-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "audit-log",
+        "to": "holds-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "limits-acceptance",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -362,6 +362,8 @@ The xBRIEF spec supports arbitrary `metadata` on items and child items. Overdeck
 | `metadata.inspectionDepth` | items | `"fast"` or `"deep"` — how closely the supervisor should read commits when `requiresInspection` is true |
 | `metadata.foundationFor` | items | `string[]` of downstream item IDs that build on this one; required and non-empty when `requiresInspection` is true (`quality-lint.ts` flags `requiresInspection: true` with no `foundationFor` entries) |
 | `metadata.kind` | child items | `"acceptance_criterion"` — marks a child item as an AC for the verification gate |
+| `metadata.scenario` | AC child items | Optional protected scenario ID from `.pan/scenarios.json` on the base branch (PAN-6512). Expected result, owner, criticality, environment and runner path are read from that manifest, never from the plan. See [PIPELINE-GATES.md](PIPELINE-GATES.md#protected-scenario-references-at-finalize-pan-6512) |
+| `metadata.scenarioDigest` | AC child items | `sha256:<hex>` pin of the scenario entry, stamped by finalize; never overwritten. Delete it to re-pin after the scenario changes |
 | `metadata.canonicalFilename` | plan | Preserves the immutable filename across re-finalizations |
 
 These extensions are NOT part of the xBRIEF core spec. We've opened a feature request to standardize them: **[deftai/xBRIEF#40](https://github.com/deftai/xBRIEF/issues/40)**, superseding the original #1 request with draft PR deftai/xBRIEF#41.

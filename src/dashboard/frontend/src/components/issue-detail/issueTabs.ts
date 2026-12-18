@@ -1,9 +1,9 @@
-export type IssueTabEntryId = 'session' | 'tasks' | 'plan' | 'changes' | 'activity' | 'decisions' | 'discussion' | 'skills' | 'overview';
-export type IssueTabView = 'conversation' | 'terminal' | 'map' | 'prd' | 'files' | 'checks' | 'artifacts' | 'feed' | 'history';
+export type IssueTabEntryId = 'session' | 'tasks' | 'plan' | 'changes' | 'activity' | 'decisions' | 'discussion' | 'team' | 'skills' | 'overview';
+export type IssueTabView = 'conversation' | 'terminal' | 'map' | 'prd' | 'files' | 'checks' | 'artifacts' | 'acceptance' | 'feed' | 'history';
 /** Canonical tab values: what onSelectTab emits and what a new link carries. */
 export type IssueTabValue =
-  | 'conversation' | 'terminal' | 'tasks' | 'plan' | 'prd' | 'files' | 'checks' | 'artifacts'
-  | 'activity' | 'history' | 'decisions' | 'discussion' | 'skills' | 'overview';
+  | 'conversation' | 'terminal' | 'tasks' | 'plan' | 'prd' | 'files' | 'checks' | 'artifacts' | 'acceptance'
+  | 'activity' | 'history' | 'decisions' | 'discussion' | 'team' | 'skills' | 'overview';
 
 // PAN-5253: one tab set. Ids are stable; labels and order are not.
 // PAN-6327 D-8: Overview (formerly Details) comes first.
@@ -16,6 +16,8 @@ export const ISSUE_DETAIL_TABS = [
   { id: 'activity', label: 'Activity' },
   { id: 'decisions', label: 'Decisions' },
   { id: 'discussion', label: 'Discussion' },
+  // PAN-6521: team notes, shown only for a project shared with a team.
+  { id: 'team', label: 'Team' },
   { id: 'skills', label: 'Skills' },
 ] as const;
 
@@ -36,11 +38,16 @@ const TAB_TABLE: Record<string, ResolvedIssueTab> = {
   code: at('changes', 'checks', 'checks'),
   checks: at('changes', 'checks', 'checks'),
   artifacts: at('changes', 'artifacts', 'artifacts'),
+  // PAN-6515 FR-5: /work/board?project=<key>&issue=<ID>&tab=acceptance opens Changes → Acceptance.
+  acceptance: at('changes', 'acceptance', 'acceptance'),
   activity: at('activity', 'feed', 'activity'),
   timeline: at('activity', 'feed', 'activity'),
   history: at('activity', 'history', 'history'),
   decisions: at('decisions', null, 'decisions'),
   discussion: at('discussion', null, 'discussion'),
+  // PAN-6521: /work/board?project=<key>&issue=<ID>&tab=team opens the Team tab (team notes).
+  team: at('team', null, 'team'),
+  notes: at('team', null, 'team'),
   skills: at('skills', null, 'skills'),
   overview: at('overview', null, 'overview'),
   costs: at('overview', null, 'overview'),
@@ -56,7 +63,7 @@ export function resolveIssueTab(raw: string | null | undefined): ResolvedIssueTa
 export const ISSUE_TAB_VIEWS: Partial<Record<IssueTabEntryId, ReadonlyArray<{ value: IssueTabValue; label: string }>>> = {
   session: [{ value: 'conversation', label: 'Conversation' }, { value: 'terminal', label: 'Terminal' }],
   plan: [{ value: 'plan', label: 'Map' }, { value: 'prd', label: 'PRD' }],
-  changes: [{ value: 'files', label: 'Files' }, { value: 'checks', label: 'Checks' }, { value: 'artifacts', label: 'Artifacts' }],
+  changes: [{ value: 'files', label: 'Files' }, { value: 'checks', label: 'Checks' }, { value: 'artifacts', label: 'Artifacts' }, { value: 'acceptance', label: 'Acceptance' }],
   activity: [{ value: 'activity', label: 'Feed' }, { value: 'history', label: 'Status history' }],
 };
 

@@ -3,19 +3,23 @@
  */
 import { createElement, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
 import type { NeedsYouItem } from '../../../lib/selectors/needsYou';
 import type { PendingInputSubject } from '../../../lib/store';
 import type { Decision } from '../../../lib/useDecisions';
 import { useAskUserQuestionUiStore } from '../../../lib/askUserQuestionUiStore';
+import { useAnswerDrafts } from '../../../lib/needsYou/answerDrafts';
 import { postPlanAction } from '../../../lib/planAction';
 import { respondToChannelPermission } from '../../../App/api';
+import { DecisionAnswer, queueItemKind } from '../../needsYou/DecisionAnswer';
 import { LoopQueueColumn, type LoopQueueColumnProps } from '../LoopQueueColumn';
 
 vi.mock('../../../lib/planAction', () => ({ postPlanAction: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../../../App/api', () => ({ respondToChannelPermission: vi.fn(async () => {}) }));
 vi.mock('../../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(async () => {}) }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 function subject(over: Partial<PendingInputSubject> = {}): PendingInputSubject {
   return { agentId: 'agent-pan-1', source: 'agent', issueId: 'PAN-1', kinds: [], permissionRequestIds: [], since: '2026-12-05T10:00:00.000Z', ...over };
@@ -62,6 +66,7 @@ function renderColumn(props: Partial<LoopQueueColumnProps> = {}) {
 
 beforeEach(() => {
   useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set(), resolvedPlanToolUseIds: new Set() });
+  useAnswerDrafts.setState({ questions: {}, plans: {} });
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })));
 });
 
@@ -175,5 +180,69 @@ describe('LoopQueueColumn', () => {
       <LoopQueueColumn items={[plan]} decisions={[]} focused selectedKey={plan.key} onSelect={vi.fn()} pick={null} focusReplyNonce={null} approveNonce={{ key: plan.key, nonce: 1 }} sendNonce={null} />,
     );
     await waitFor(() => expect(postPlanAction).toHaveBeenCalledWith({ kind: 'agent', id: 'agent-pan-2', action: 'approve-manual' }));
+  });
+
+  it('decision-answer-extract.ac2: keeps plan feedback across a remount after a refused send', async () => {
+    vi.mocked(postPlanAction).mockRejectedValueOnce(new Error('offline'));
+    const plan = planItem();
+    const { unmount } = renderColumn({ items: [plan] });
+
+    fireEvent.change(screen.getByLabelText('Ask for changes'), { target: { value: 'Split it' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    // The failed send leaves the row mounted here, but a remount (as the
+    // plan drops out of and back into the live Needs-you list) must not
+    // lose what the operator typed.
+    unmount();
+
+    renderColumn({ items: [plan] });
+    expect(screen.getByLabelText('Ask for changes')).toHaveValue('Split it');
+  });
+
+  it('decision-answer-extract.ac3: drops the keycap hint only when keyHints is false', () => {
+    const plan = planItem();
+    const permission = permissionItem();
+    const { container: defaultRender } = render(
+      <DecisionAnswer item={plan} decisions={[]} error={undefined} onError={vi.fn()} />,
+    );
+    expect(defaultRender.querySelector('.keycap')?.textContent).toBe('A');
+
+    const { container: noHints } = render(
+      <>
+        <DecisionAnswer item={plan} decisions={[]} error={undefined} onError={vi.fn()} keyHints={false} />
+        <DecisionAnswer item={permission} decisions={[]} error={undefined} onError={vi.fn()} keyHints={false} />
+      </>,
+    );
+    expect(noHints.querySelector('.keycap')).toBeNull();
+  });
+
+  it('DecisionAnswer (CodeRabbit): a second plan under the same strip key remounts with independent state', async () => {
+    const planA = planItem();
+    const { rerender } = render(<DecisionAnswer item={planA} decisions={[]} error={undefined} onError={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+    await waitFor(() => expect(postPlanAction).toHaveBeenCalledTimes(1));
+    // A successful send never resets `sending` on its own component instance.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Sending…' })).toBeDisabled());
+
+    const planB = planItem();
+    planB.subject = { ...planB.subject!, pendingProposedPlan: { toolUseId: 'plan-tool-b', askedAt: '2026-12-05T10:00:00.000Z', plan: '# Plan B' } };
+    rerender(<DecisionAnswer item={planB} decisions={[]} error={undefined} onError={vi.fn()} />);
+
+    expect(screen.getByRole('button', { name: /Approve/ })).not.toBeDisabled();
+  });
+
+  it('queueItemKind (CodeRabbit): a permission-blocked subject never resolves to question or plan', () => {
+    const planBlocked = planItem();
+    planBlocked.subject = { ...planBlocked.subject!, permissionView: 'terminal' };
+    expect(queueItemKind(planBlocked)).toBe('open');
+
+    const questionBlocked = questionItem();
+    questionBlocked.subject = { ...questionBlocked.subject!, permissionView: 'terminal' };
+    expect(queueItemKind(questionBlocked)).toBe('open');
+
+    // A real, unblocked plan or question is unaffected.
+    expect(queueItemKind(planItem())).toBe('plan');
+    expect(queueItemKind(questionItem())).toBe('question');
   });
 });

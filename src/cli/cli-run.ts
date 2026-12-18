@@ -1,0 +1,118 @@
+/**
+ * Runs the parsed CLI program and finishes telemetry after it (PAN-6443).
+ *
+ * The CLI entry never imports `./telemetry.js` statically: that module loads
+ * `posthog-node`, `effect` and the contracts barrel. This module imports only
+ * zero-import leaves, so the boot graph stays small, and loads telemetry once
+ * the command has finished (or inside `exitCli`).
+ *
+ * - Metadata invocations (`--version`, `-V`, `--help`, `-h`, `help`) run no
+ *   command action, launch no Claude Code and send no telemetry.
+ * - `pan vault` (PAN-2609 P-12) sends no telemetry but still flushes GitHub
+ *   quota ledger writes.
+ * - Every other invocation buffers GitHub refusals recorded during the command
+ *   and reports them, with `cli_command_run`, after the command.
+ */
+import { registerCliExitFinalizer } from './exit.js';
+import {
+  markCliExitingForProcess,
+  setAnalyticsClientTypeForProcess,
+  setCliTelemetryFlushForProcess,
+} from '../lib/telemetry/process-mode.js';
+import { onGitHubRefusal, type GitHubRefusalEvent } from '../lib/github-quota/refusal-listeners.js';
+
+export type CliInvocationKind = 'metadata' | 'vault' | 'command';
+
+const METADATA_TOKENS = new Set(['--version', '-V', '--help', '-h', 'help']);
+
+/**
+ * Refusals kept per command. The 10-minute cross-process throttle drops the rest
+ * anyway, and the cap keeps a long-running command from growing the buffer.
+ */
+const MAX_BUFFERED_REFUSALS = 5;
+
+export function classifyCliInvocation(argv: readonly string[]): CliInvocationKind {
+  const first = argv[2];
+  if (first !== undefined && METADATA_TOKENS.has(first)) return 'metadata';
+  if (first === 'vault') return 'vault';
+  return 'command';
+}
+
+type CliTelemetryModule = Pick<typeof import('./telemetry.js'), 'finishCliTelemetry'>;
+
+export interface RunCliDeps {
+  readonly parse: () => Promise<unknown>;
+  readonly argv?: readonly string[];
+  readonly now?: () => number;
+  readonly pinPermissionMode?: () => Promise<void>;
+  readonly loadTelemetry?: () => Promise<CliTelemetryModule>;
+  readonly flushLedger?: () => Promise<void>;
+}
+
+/** PAN-5151: decide the Claude permission default once per home before any verb can launch Claude Code. */
+async function pinPermissionModeOnce(): Promise<void> {
+  await import('../lib/claude-permission-mode-pin.js').then(async (m) => { const r = await m.pinClaudePermissionModeOnce(); if (r.notice) process.stderr.write(`${r.notice}\n`); }).catch(() => undefined);
+}
+
+async function flushLedgerWrites(): Promise<void> {
+  const { flushLedgerWrites: flush } = await import('../lib/github-quota/ledger.js');
+  await flush();
+}
+
+function once<A extends unknown[]>(run: (...args: A) => Promise<void>): (...args: A) => Promise<void> {
+  let pending: Promise<void> | undefined;
+  return (...args) => {
+    pending ??= run(...args);
+    return pending;
+  };
+}
+
+export async function runCli(deps: RunCliDeps): Promise<void> {
+  const argv = deps.argv ?? process.argv;
+  const now = deps.now ?? Date.now;
+  const pinPermissionMode = deps.pinPermissionMode ?? pinPermissionModeOnce;
+  const loadTelemetry = deps.loadTelemetry ?? (() => import('./telemetry.js'));
+  const flushLedger = deps.flushLedger ?? flushLedgerWrites;
+
+  setAnalyticsClientTypeForProcess('cli');
+  const kind = classifyCliInvocation(argv);
+
+  if (kind === 'metadata') {
+    registerCliExitFinalizer(async () => undefined);
+    await deps.parse();
+    return;
+  }
+
+  if (kind === 'vault') {
+    await pinPermissionMode();
+    const finish = once(() => flushLedger());
+    registerCliExitFinalizer(() => finish());
+    try {
+      await deps.parse();
+    } finally {
+      await finish();
+    }
+    return;
+  }
+
+  setCliTelemetryFlushForProcess('detached');
+  const refusals: GitHubRefusalEvent[] = [];
+  const unsubscribe = onGitHubRefusal((event) => {
+    if (refusals.length < MAX_BUFFERED_REFUSALS) refusals.push(event);
+  });
+  await pinPermissionMode();
+  const startedAt = now();
+  const finish = once(async (ok: boolean) => {
+    unsubscribe();
+    markCliExitingForProcess();
+    await (await loadTelemetry()).finishCliTelemetry({ ok, argv, startedAt, refusals });
+  });
+  registerCliExitFinalizer((code) => finish(code === 0));
+  try {
+    await deps.parse();
+    await finish(Number(process.exitCode ?? 0) === 0);
+  } catch (error) {
+    await finish(false);
+    throw error;
+  }
+}

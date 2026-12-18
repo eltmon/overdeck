@@ -6,7 +6,7 @@
  * shim (`buildGitGuardLines`) and `Overdeck-Conversation: <session name>`
  * from the conversation shim (`buildConversationShimLines`), both in
  * `src/lib/launcher-git-guard.ts`. `listAttributedCommits` reads those
- * trailers back from the commits reachable from `HEAD`.
+ * trailers back from the commits reachable from `HEAD` (or the caller's head sha).
  *
  * Merge commits are excluded: a merge's diff against its first parent shows
  * everything the merge brought in, not what the session wrote.
@@ -16,6 +16,8 @@
  */
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+
+import { resolveGitCommonDir } from './git-dir-fs.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -39,12 +41,15 @@ const DEFAULT_MAX_COUNT = 200;
 
 /**
  * PAN-5812: a commit's file list is an immutable fact of its full sha, so it is
- * cached without expiry; the trailer log is cached per `HEAD` sha, so an
- * unchanged `HEAD` runs no `git log`. Both caches are bounded, oldest evicted.
+ * cached without expiry, keyed by git common dir (PAN-6185) so every worktree
+ * of a repository shares one entry; the trailer log is cached per `HEAD` sha,
+ * so an unchanged `HEAD` runs no `git log`. Both caches are bounded, oldest
+ * evicted.
  */
 const COMMIT_FILES_CACHE_MAX = 4_096;
 const ATTRIBUTED_CACHE_MAX = 512;
-const FULL_SHA = /^[0-9a-f]{40}$/;
+const FULL_SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+const DIFF_TREE_ARGS = ['diff-tree', '--always', '--root', '-r', '-M', '-z', '--raw', '--numstat', '--format=%x1e%H'];
 const commitFilesCache = new Map<string, AttributedCommitFile[]>();
 const attributedCache = new Map<string, AttributedCommit[]>();
 
@@ -97,6 +102,8 @@ export async function listAttributedCommits(opts: {
   value: string;
   since?: string;
   maxCount?: number;
+  /** The caller's `HEAD` sha; skips `git rev-parse`. '' means the repository has no commits. */
+  head?: string;
 }): Promise<AttributedCommit[]> {
   const { repoPath, key, value } = opts;
   if (value.trim() === '') return [];
@@ -110,17 +117,25 @@ export async function listAttributedCommits(opts: {
   };
 
   let head: string;
-  try {
-    head = (await git(['rev-parse', '--verify', '--quiet', 'HEAD'])).trim();
-  } catch (error) {
-    // No HEAD: an empty repository returns []; anything that is not a repository rejects.
-    await git(['rev-parse', '--git-dir']).catch(() => {
-      throw error;
-    });
-    return [];
+  if (opts.head !== undefined) {
+    if (opts.head === '') return [];
+    head = opts.head;
+  } else {
+    try {
+      head = (await git(['rev-parse', '--verify', '--quiet', 'HEAD'])).trim();
+    } catch (error) {
+      // No HEAD: an empty repository returns []; anything that is not a repository rejects.
+      await git(['rev-parse', '--git-dir']).catch(() => {
+        throw error;
+      });
+      return [];
+    }
   }
 
-  const cacheKey = [repoPath, head, key, value, opts.since ?? '', opts.maxCount ?? DEFAULT_MAX_COUNT].join('\0');
+  // PAN-6185: `git log <head>` depends only on the objects, so worktrees of
+  // one repository at the same head share the entry.
+  const commonDir = await resolveGitCommonDir(repoPath);
+  const cacheKey = [commonDir, head, key, value, opts.since ?? '', opts.maxCount ?? DEFAULT_MAX_COUNT].join('\0');
   const cached = attributedCache.get(cacheKey);
   if (cached) return copyCommits(cached);
 
@@ -130,7 +145,7 @@ export async function listAttributedCommits(opts: {
   // colon, so the prefilter does too (`-i`); the exact value check stays below.
   const grep = `^${escapeRegExp(key)}[[:space:]]*:[[:space:]]*${escapeRegExp(value)}[[:space:]]*$`;
   const logArgs = [
-    'log', 'HEAD', '--no-merges', '--no-color', '-E', '-i', `--grep=${grep}`,
+    'log', head, '--no-merges', '--no-color', '-E', '-i', `--grep=${grep}`,
     ...(opts.since ? [`--since=${opts.since}`] : []),
     `--format=%H%x1f%s%x1f%aI%x1f%(trailers:key=${key},valueonly,separator=%x1d)`,
   ];
@@ -145,69 +160,110 @@ export async function listAttributedCommits(opts: {
     .filter((commit) => commit.trailers.includes(value))
     .slice(0, opts.maxCount ?? DEFAULT_MAX_COUNT);
 
-  const commits: AttributedCommit[] = [];
-  for (const { sha, subject, authoredAt } of matches) {
-    commits.push({ sha, subject, authoredAt, files: await listCommitFiles(git, repoPath, sha) });
-  }
+  const filesBySha = await listCommitFilesBatch(repoPath, matches.map((m) => m.sha));
+  const commits: AttributedCommit[] = matches.map(({ sha, subject, authoredAt }) => ({
+    sha, subject, authoredAt, files: filesBySha.get(sha) ?? [],
+  }));
   remember(attributedCache, ATTRIBUTED_CACHE_MAX, cacheKey, copyCommits(commits));
   return commits;
 }
 
-/** The files one commit changed (diff-tree against its first parent; root commits against the empty tree). */
+/**
+ * Parses `git diff-tree --always --root -r -M -z --raw --numstat --format=%x1e%H`
+ * output, one `\x1e<sha>\0` section per commit: raw records (`:<modes> <shas>
+ * <status>\0<path>\0`, or `\0<old>\0<new>\0` for a rename or copy), then
+ * numstat records (`<add>\t<del>\t<path>\0`, or `<add>\t<del>\t\0<old>\0<new>\0`).
+ * Files keep raw order; rename counts are keyed by the new path.
+ * @internal exported for tests.
+ */
+export function parseBatchedDiffTree(stdout: string): Map<string, AttributedCommitFile[]> {
+  const out = new Map<string, AttributedCommitFile[]>();
+  for (const chunk of stdout.split('\x1e')) {
+    if (chunk === '') continue;
+    const tokens = chunk.split('\0');
+    const sha = (tokens[0] ?? '').trim();
+    if (sha === '') continue;
+    const rawEntries: Array<{ path: string; status: AttributedCommitFile['status'] }> = [];
+    const counts = new Map<string, { additions: number; deletions: number }>();
+    for (let i = 1; i < tokens.length; i++) {
+      const token = tokens[i] ?? '';
+      const tok = token.startsWith('\n') ? token.slice(1) : token;
+      if (tok === '') continue;
+      if (tok.startsWith(':')) {
+        const statusRaw = tok.slice(tok.lastIndexOf(' ') + 1);
+        let path: string;
+        if (statusRaw.startsWith('R') || statusRaw.startsWith('C')) {
+          path = tokens[i + 2] ?? '';
+          i += 2;
+        } else {
+          path = tokens[i + 1] ?? '';
+          i += 1;
+        }
+        rawEntries.push({ path, status: toStatus(statusRaw) });
+      } else {
+        const [add = '', del = '', ...rest] = tok.split('\t');
+        let path = rest.join('\t');
+        if (path === '') {
+          path = tokens[i + 2] ?? '';
+          i += 2;
+        }
+        counts.set(path, { additions: toCount(add), deletions: toCount(del) });
+      }
+    }
+    out.set(sha, rawEntries.map(({ path, status }) => ({
+      path, status, ...(counts.get(path) ?? { additions: 0, deletions: 0 }),
+    })));
+  }
+  return out;
+}
+
+/** One `git diff-tree --stdin` over `shas`; rejects when git fails. */
+async function readCommitFilesBatch(repoPath: string, shas: readonly string[]): Promise<Map<string, AttributedCommitFile[]>> {
+  const run = execFileAsync('git', ['-C', repoPath, '-c', 'log.showSignature=false', ...DIFF_TREE_ARGS, '--stdin'], {
+    encoding: 'utf8',
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  run.child?.stdin?.end(`${shas.join('\n')}\n`);
+  const { stdout } = await run;
+  return parseBatchedDiffTree(stdout);
+}
+
+/**
+ * The files each full sha changed, from one `git diff-tree --stdin` for the shas not yet
+ * cached. Cached per (git common dir, sha), so every worktree of a repository shares
+ * one entry. A sha git printed nothing for (a missing object) maps to [] and is not cached.
+ */
+export async function listCommitFilesBatch(repoPath: string, shas: readonly string[]): Promise<Map<string, AttributedCommitFile[]>> {
+  const wanted = [...new Set(shas)].filter((sha) => FULL_SHA.test(sha));
+  const result = new Map<string, AttributedCommitFile[]>();
+  if (wanted.length === 0) return result;
+  const commonDir = await resolveGitCommonDir(repoPath);
+  const misses: string[] = [];
+  for (const sha of wanted) {
+    const cached = commitFilesCache.get(`${commonDir}\0${sha}`);
+    if (cached) result.set(sha, copyFiles(cached));
+    else misses.push(sha);
+  }
+  if (misses.length > 0) {
+    const read = await readCommitFilesBatch(repoPath, misses);
+    for (const sha of misses) {
+      const files = read.get(sha);
+      if (files) remember(commitFilesCache, COMMIT_FILES_CACHE_MAX, `${commonDir}\0${sha}`, copyFiles(files));
+      result.set(sha, files ?? []);
+    }
+  }
+  return new Map(wanted.map((sha) => [sha, result.get(sha) ?? []]));
+}
+
+/**
+ * The files one commit changed (diff-tree against its first parent; root commits against the empty tree).
+ * A full sha goes through the shared cache; any other ref (for example `HEAD`) is read every time.
+ */
 export async function listCommitFilesAt(repoPath: string, sha: string): Promise<AttributedCommitFile[]> {
-  const git = async (args: string[]): Promise<string> =>
-    (await execFileAsync('git', ['-C', repoPath, ...args], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })).stdout;
-  return listCommitFiles(git, repoPath, sha);
-}
-
-/** Cached by `(repoPath, sha)` for a full 40-hex sha only; any other ref is read every time (PAN-5812). */
-async function listCommitFiles(
-  git: (args: string[]) => Promise<string>,
-  repoPath: string,
-  sha: string,
-): Promise<AttributedCommitFile[]> {
-  const cacheKey = FULL_SHA.test(sha) ? `${repoPath}\0${sha}` : null;
-  const cached = cacheKey ? commitFilesCache.get(cacheKey) : undefined;
-  if (cached) return copyFiles(cached);
-  const files = await readCommitFiles(git, sha);
-  if (cacheKey) remember(commitFilesCache, COMMIT_FILES_CACHE_MAX, cacheKey, copyFiles(files));
-  return files;
-}
-
-async function readCommitFiles(git: (args: string[]) => Promise<string>, sha: string): Promise<AttributedCommitFile[]> {
-  const base = ['diff-tree', '--root', '-r', '-M', '-z', '--no-commit-id'];
-
-  // numstat: "<add>\t<del>\t<path>", or for a rename "<add>\t<del>\t" then <old>, <new>.
-  const counts = new Map<string, { additions: number; deletions: number }>();
-  const numFields = (await git([...base, '--numstat', sha])).split('\0');
-  for (let i = 0; i < numFields.length; i++) {
-    const field = numFields[i];
-    if (!field) continue;
-    const [add = '', del = '', ...rest] = field.split('\t');
-    let path = rest.join('\t');
-    if (path === '') {
-      path = numFields[i + 2] ?? '';
-      i += 2;
-    }
-    counts.set(path, { additions: toCount(add), deletions: toCount(del) });
-  }
-
-  // name-status: <status>, <path>; a rename status (R075) is followed by <old>, <new>.
-  const files: AttributedCommitFile[] = [];
-  const nameFields = (await git([...base, '--name-status', sha])).split('\0');
-  for (let i = 0; i < nameFields.length; i++) {
-    const status = nameFields[i];
-    if (!status) continue;
-    let path: string;
-    if (status.startsWith('R')) {
-      path = nameFields[i + 2] ?? '';
-      i += 2;
-    } else {
-      path = nameFields[i + 1] ?? '';
-      i += 1;
-    }
-    const count = counts.get(path) ?? { additions: 0, deletions: 0 };
-    files.push({ path, status: toStatus(status), ...count });
-  }
-  return files;
+  if (FULL_SHA.test(sha)) return (await listCommitFilesBatch(repoPath, [sha])).get(sha) ?? [];
+  const { stdout } = await execFileAsync('git', ['-C', repoPath, ...DIFF_TREE_ARGS, sha], {
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  return [...parseBatchedDiffTree(stdout).values()][0] ?? [];
 }

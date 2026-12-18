@@ -110,7 +110,7 @@ describe('chrome probe against real Chromium (PAN-6039, WI-4)', () => {
 
   async function openAndAttach(path: string, title: string) {
     const browser = await host();
-    const tab = await Effect.runPromise(browser.openTab({ owner: { kind: 'issue', issueId: 'PAN-6039' }, url: `${base}${path}`, force: true }));
+    const tab = await Effect.runPromise(browser.openTab({ owner: { kind: 'issue', issueId: 'PAN-6039' }, url: `${base}${path}` }));
     await vi.waitFor(
       async () => expect((await Effect.runPromise(browser.getTab(tab.tabId))).navStatus).toMatchObject({ _tag: 'Success', title }),
       { timeout: 20_000, interval: 100 },

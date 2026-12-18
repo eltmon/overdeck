@@ -44,6 +44,11 @@ describe('getFriendlyModelName', () => {
     expect(getFriendlyModelName('gpt-6.1-sol')).toBe('GPT-6.1 Sol');
   });
 
+  it('names GPT-6.3 Astra distinctly from GPT-6.2 Astra (PAN-6432)', () => {
+    expect(getFriendlyModelName('gpt-6.3-astra')).toBe('GPT-6.3 Astra');
+    expect(getFriendlyModelName('gpt-6.2-astra')).toBe('GPT-6.2 Astra');
+  });
+
   it('keeps GPT-6.1 Terra and GPT-5.6 Terra distinct (PAN-4633)', () => {
     expect(getFriendlyModelName('gpt-6.1-terra')).toBe('GPT-6.1 Terra');
     expect(getFriendlyModelName('gpt-5.6-terra')).toBe('GPT-5.6 Terra');

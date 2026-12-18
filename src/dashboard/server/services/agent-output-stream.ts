@@ -4,8 +4,9 @@ import type { AgentOutput } from '@overdeck/contracts'
 import type { EventStoreServiceShape } from './domain-services.js'
 import { retainAgentOutputInterest } from './agent-output-service.js'
 
+/** Event types the dashboard RPC streams never carry: per-agent output has its own stream; pipeline.journal is server-only (PAN-6439). */
 export function shouldBroadcastDashboardEvent(event: { type: string }): boolean {
-  return event.type !== 'agent.output_received'
+  return event.type !== 'agent.output_received' && event.type !== 'pipeline.journal'
 }
 
 /** Dedicated, scoped stream for one agent's ephemeral output. */

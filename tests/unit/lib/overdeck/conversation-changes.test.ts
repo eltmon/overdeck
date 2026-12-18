@@ -38,6 +38,7 @@ import type { ConversationChanges } from '@overdeck/contracts';
 
 import { seedWorkflowFixture, type SeedResult } from '../../../../scripts/dev/seed-workflow-fixture.js';
 import {
+  __setChangeTotalsForTests,
   getChangeTotals,
   getConversationChanges,
   resetConversationChangesCachesForTests,
@@ -428,6 +429,33 @@ describe('stampChangeTotals', () => {
     await release();
   });
 
+  it('refreshes long-idle ended, not-live and idle nested rows every 5 min, others every 30 s (PAN-6483)', async () => {
+    const base = clock;
+    const tenMinAgo = iso(base - 10 * 60_000);
+    const rows = [
+      { name: 'idle-live', lastActivityAt: tenMinAgo, sessionAlive: true },
+      { name: 'idle-dead', lastActivityAt: tenMinAgo, sessionAlive: false },
+      { name: 'idle-ended', lastActivityAt: tenMinAgo, endedAt: tenMinAgo },
+      { name: 'idle-child', lastActivityAt: tenMinAgo, parentConversationName: 'parent', isWorking: false },
+      { name: 'working-lane', lastActivityAt: tenMinAgo, laneKey: 'builder-2', isWorking: true },
+      { name: 'recent-ended', lastActivityAt: iso(base - 60_000), endedAt: iso(base - 30_000) },
+    ];
+    const totals = { files: 1, additions: 1, deletions: 0, uncommittedFiles: 0, commitsLocal: 0 };
+    for (const row of rows) __setChangeTotalsForTests(row.name, totals, base);
+
+    const { state, compute, release } = deferredCompute();
+    clock = base + 35_000;
+    stampChangeTotals(rows, deps(), compute);
+    await release();
+    expect([...state.calls].sort()).toEqual(['idle-live', 'recent-ended', 'working-lane']);
+
+    state.calls.length = 0;
+    clock = base + 300_000;
+    stampChangeTotals(rows, deps(), compute);
+    await release();
+    expect(state.calls).toEqual(expect.arrayContaining(['idle-dead', 'idle-ended', 'idle-child']));
+  });
+
   it('computes at most 20 rows per call with at most 2 running at once', async () => {
     const { state, compute, release } = deferredCompute();
     const rows = Array.from({ length: 30 }, (_, i) => ({ name: `bulk-${i}`, lastActivityAt: iso(clock) }));
@@ -438,5 +466,43 @@ describe('stampChangeTotals', () => {
 
     expect(state.calls).toHaveLength(20);
     expect(state.maxInFlight).toBeLessThanOrEqual(2);
+  });
+});
+
+// Runs last in the file: the HEAD test adds a commit to the fixture repository.
+describe('getConversationChanges warm path and main batch (PAN-6185)', () => {
+  it('answers a warm repeat call within 30 s with an equal body', async () => {
+    const first = body(await getConversationChanges('fixture-1', { scope: 'conversation' }, deps()));
+    clock += 10_000;
+    const second = body(await getConversationChanges('fixture-1', { scope: 'conversation' }, deps()));
+    expect(second).toEqual(first);
+  });
+
+  it("scope main reads each commit's files as git show --numstat reports them", async () => {
+    const changes = body(await getConversationChanges('fixture-1', { scope: 'main' }, deps()));
+    for (const sha of [seed.shas.trailer, seed.shas.preTrailer]) {
+      const expected = git(['show', '--numstat', '--format=', sha])
+        .split('\n')
+        .filter((line) => line !== '')
+        .map((line) => {
+          const [additions = '', deletions = '', path = ''] = line.split('\t');
+          return { path, additions: Number(additions), deletions: Number(deletions) };
+        });
+      const files = changes.commits.find((c) => c.sha === sha)?.files ?? [];
+      expect(expected.length).toBeGreaterThan(0);
+      expect(files.map(({ path, additions, deletions }) => ({ path, additions, deletions }))).toEqual(expected);
+    }
+  });
+
+  it('includes a commit that moved HEAD after a cached read, inside the 30 s window', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const first = body(await getConversationChanges('fixture-1', { scope: 'conversation' }, deps()));
+    git(['commit', '--quiet', '--allow-empty', '-m', 'feat: later fixture commit', '-m', 'Overdeck-Conversation: conv-fixture-1']);
+    const newSha = git(['rev-parse', 'HEAD']);
+    // The shared repo-state read lives 5 s (Date clock); the result cache lives 30 s (deps clock), untouched here.
+    vi.advanceTimersByTime(5_001);
+    const after = body(await getConversationChanges('fixture-1', { scope: 'conversation' }, deps()));
+    expect(first.commits.map((c) => c.sha)).not.toContain(newSha);
+    expect(after.commits.map((c) => c.sha)).toContain(newSha);
   });
 });

@@ -40,7 +40,43 @@ describe('shared transcript parser', () => {
     expect(mocks.job).toHaveBeenCalledWith('parseTranscriptSnapshot', {
       sessionFile: '/claude-a.jsonl',
       parser: 'claude-initial',
+      signature: '2:2:50:5',
     });
+  });
+
+  it('does not hand a request made after an append the result of a parse started before it (PAN-6558)', async () => {
+    // Coalesce the way runDashboardDbJob does: one in-flight promise per stringified payload.
+    const inFlight = new Map<string, Promise<unknown>>();
+    const resolvers = new Map<string, (value: unknown) => void>();
+    mocks.job.mockImplementation((_operation: string, payload: unknown) => {
+      const key = JSON.stringify(payload);
+      const existing = inFlight.get(key);
+      if (existing) return existing;
+      const promise = new Promise((resolve) => resolvers.set(key, resolve))
+        .finally(() => inFlight.delete(key));
+      inFlight.set(key, promise);
+      return promise;
+    });
+    const resultA = { messages: [], workLog: [], lastSequence: 1 };
+    const resultB = { messages: [], workLog: [], lastSequence: 2 };
+    const parse = sharedTranscriptParser('codex');
+
+    mocks.stat.mockResolvedValue({ dev: 12, ino: 12, size: 100, mtimeMs: 1 });
+    const a = parse('/appended.jsonl');
+    await vi.waitFor(() => expect(mocks.job).toHaveBeenCalledTimes(1));
+    mocks.stat.mockResolvedValue({ dev: 12, ino: 12, size: 200, mtimeMs: 2 });
+    const b = parse('/appended.jsonl');
+    await vi.waitFor(() => expect(mocks.job).toHaveBeenCalledTimes(2));
+
+    const [keyA, keyB] = [...resolvers.keys()];
+    resolvers.get(keyA)?.(resultA);
+    if (keyB) resolvers.get(keyB)?.(resultB);
+
+    expect(await a).toBe(resultA);
+    expect(await b).toBe(resultB);
+    expect(mocks.job).toHaveBeenCalledTimes(2);
+    expect(await parse('/appended.jsonl')).toBe(resultB);
+    expect(mocks.job).toHaveBeenCalledTimes(2);
   });
 
   it('shares one job between two concurrent claude-initial calls for the same file', async () => {

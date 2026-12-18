@@ -47,6 +47,8 @@ PAN-3917 cut the Flywheel page and its `pause`/`resume`/`abort`/`report`/`stats`
 | Report | `<planHome>/.pan/flywheel/report.md` | `readFlywheelReportFile()` |
 | Stats tab | Tracker issues labelled `substrate-improvement` (`gh issue list`, cached for 60 seconds) and merged PRs from `listRepoPullRequests`. | `computeSubstrateStats()` |
 
+The Flywheel row is the one conversation whose `name` keeps the `conv-` prefix (`name` and `tmux_session` are both `conv-flywheel`). `getConversationByTmuxSession` tries the exact name before the stripped name, so it resolves this row even if a conversation named `flywheel` also exists, and `self` verbs (`pan conv current`, `pan conv schedule add self`, `pan handoff self`) and per-conversation lookups (delivery harness, token row, hook memory identity) find it (PAN-6426).
+
 The flywheel works on the project that contains its conversation's `cwd`. When no flywheel conversation exists, it uses the dashboard's working directory. The **plan home** is `resolvePlanHome(projectRoot)`.
 
 When the status fetch fails, the page shows "Can't reach the server — retrying". It never shows `idle` for a failed read.

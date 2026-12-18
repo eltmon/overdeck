@@ -3,7 +3,11 @@
  *
  * The single read/write door for `${OVERDECK_HOME}/triggers.json`. A trigger is
  * a secret URL (`/hooks/<id>/<urlSecret>`) whose events either message one
- * existing conversation or start a new conversation in a project.
+ * existing conversation, start a new conversation in a project, or (PAN-6508)
+ * hand a Jira automation delivery to Jira delegation for one project. A Jira
+ * trigger names the label that starts work and the Jira users who may act; it
+ * takes no prompt template and no signature check. An older Overdeck refuses
+ * a file that holds a Jira trigger ("unexpected shape").
  *
  * The URL secret is 64 lowercase hex characters, returned once by
  * `createTrigger`; only its SHA-256 hex digest is stored. The optional signing
@@ -29,10 +33,23 @@ export const TRIGGERS_FILENAME = 'triggers.json';
 export const TRIGGER_ID_PREFIX = 'trg_';
 const NAME_PATTERN = /^[A-Za-z0-9 ._-]{1,64}$/;
 const SIGNING_SECRET_PATTERN = /^\S{8,256}$/;
+const JIRA_START_LABEL_PATTERN = /^[^\s]{1,64}$/;
+export const JIRA_ALLOWED_ACTORS_MAX = 50;
+
+/** Jira delegation for one Overdeck project (PAN-6508). */
+export interface JiraTriggerTarget {
+  kind: 'jira';
+  projectKey: string;
+  /** Adding this label starts the issue. */
+  startLabel: string;
+  /** Only these Jira users can act (accountId on Cloud, username on Data Center). Never empty. */
+  allowedActors: Array<{ id: string; name: string }>;
+}
 
 export type TriggerTarget =
   | { kind: 'conversation'; conversation: string }
-  | { kind: 'project'; projectKey: string; model?: string; harness?: string; effort?: string };
+  | { kind: 'project'; projectKey: string; model?: string; harness?: string; effort?: string }
+  | JiraTriggerTarget;
 
 export type TriggerVerifyKind = 'none' | 'github' | 'stripe';
 
@@ -92,9 +109,14 @@ export function hashUrlSecret(secret: string): string {
   return createHash('sha256').update(secret).digest('hex');
 }
 
+function copyTarget(target: TriggerTarget): TriggerTarget {
+  if (target.kind === 'jira') return { ...target, allowedActors: target.allowedActors.map((actor) => ({ ...actor })) };
+  return { ...target };
+}
+
 export function toPublicTrigger(record: TriggerRecord): PublicTrigger {
   const { secretHash: _hash, signingSecret, ...rest } = record;
-  return { ...rest, target: { ...rest.target }, signingSecretSet: signingSecret !== null };
+  return { ...rest, target: copyTarget(rest.target), signingSecretSet: signingSecret !== null };
 }
 
 function isOptionalString(value: unknown): boolean {
@@ -107,6 +129,17 @@ function isTarget(value: unknown): value is TriggerTarget {
   if (t.kind === 'conversation') return typeof t.conversation === 'string';
   if (t.kind === 'project') {
     return typeof t.projectKey === 'string' && isOptionalString(t.model) && isOptionalString(t.harness) && isOptionalString(t.effort);
+  }
+  if (t.kind === 'jira') {
+    return (
+      typeof t.projectKey === 'string' &&
+      typeof t.startLabel === 'string' &&
+      Array.isArray(t.allowedActors) &&
+      t.allowedActors.every(
+        (actor: unknown) =>
+          typeof actor === 'object' && actor !== null && typeof (actor as Record<string, unknown>).id === 'string' && typeof (actor as Record<string, unknown>).name === 'string',
+      )
+    );
   }
   return false;
 }
@@ -206,7 +239,26 @@ function normalizeTarget(target: TriggerTarget): TriggerTarget {
     }
     return normalized;
   }
-  throw new Error("Trigger target kind must be 'conversation' or 'project'");
+  if (target?.kind === 'jira') return normalizeJiraTarget(target);
+  throw new Error("Trigger target kind must be 'conversation', 'project' or 'jira'");
+}
+
+function normalizeJiraTarget(target: JiraTriggerTarget): JiraTriggerTarget {
+  const projectKey = typeof target.projectKey === 'string' ? target.projectKey.trim() : '';
+  if (!projectKey) throw new Error('Jira target needs a project key');
+  const startLabel = typeof target.startLabel === 'string' ? target.startLabel.trim() : '';
+  if (!JIRA_START_LABEL_PATTERN.test(startLabel)) throw new Error('Jira start label must be one word of 1-64 characters');
+  const actors = Array.isArray(target.allowedActors) ? target.allowedActors : [];
+  if (actors.length < 1 || actors.length > JIRA_ALLOWED_ACTORS_MAX) {
+    throw new Error(`A Jira trigger needs 1-${JIRA_ALLOWED_ACTORS_MAX} allowed Jira users`);
+  }
+  const allowedActors = actors.map((actor) => {
+    const id = typeof actor?.id === 'string' ? actor.id.trim() : '';
+    if (!id) throw new Error('Every allowed Jira user needs an id');
+    const name = typeof actor.name === 'string' && actor.name.trim() ? actor.name.trim() : id;
+    return { id, name };
+  });
+  return { kind: 'jira', projectKey, startLabel, allowedActors };
 }
 
 export async function createTrigger(input: CreateTriggerInput): Promise<CreatedTrigger> {
@@ -227,6 +279,9 @@ export async function createTrigger(input: CreateTriggerInput): Promise<CreatedT
     throw new Error("Verification must be 'none', 'github' or 'stripe'");
   }
   let signingSecret = input.signingSecret === undefined || input.signingSecret === '' ? null : input.signingSecret;
+  if (target.kind === 'jira' && (template !== null || verify !== 'none' || signingSecret !== null)) {
+    throw new Error('A Jira trigger takes no prompt template and no signature check');
+  }
   if (signingSecret !== null) validateSigningSecret(signingSecret);
   let generatedSigningSecret: string | null = null;
   if (verify === 'github' && signingSecret === null) {

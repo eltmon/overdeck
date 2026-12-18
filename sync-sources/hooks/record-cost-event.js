@@ -4,11 +4,12 @@ import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, 
 import { execFile, execFileSync } from "child_process";
 import { basename, dirname, join, resolve, sep } from "path";
 import { homedir, totalmem } from "os";
-import { appendFileSync as appendFileSync$1, closeSync as closeSync$1, existsSync as existsSync$1, mkdirSync as mkdirSync$1, openSync as openSync$1, readFileSync as readFileSync$1, readSync as readSync$1, readdirSync, renameSync, statSync as statSync$1, writeFileSync as writeFileSync$1 } from "node:fs";
+import { appendFileSync as appendFileSync$1, closeSync as closeSync$1, existsSync as existsSync$1, fstatSync as fstatSync$1, mkdirSync as mkdirSync$1, openSync as openSync$1, readFileSync as readFileSync$1, readSync as readSync$1, readdirSync, renameSync, statSync as statSync$1, writeFileSync as writeFileSync$1 } from "node:fs";
 import { basename as basename$1, dirname as dirname$1, isAbsolute, join as join$1, relative, resolve as resolve$1 } from "node:path";
 import { fileURLToPath } from "url";
 import { readFile } from "node:fs/promises";
-import { mkdir, writeFile } from "fs/promises";
+import { mkdir, readFile as readFile$1, writeFile } from "fs/promises";
+import { isMainThread } from "node:worker_threads";
 import { promisify } from "util";
 import { createHash } from "node:crypto";
 import { homedir as homedir$1 } from "node:os";
@@ -14932,6 +14933,10 @@ Struct({
 	completedAt: String$1,
 	status: optional(String$1),
 	files: ArraySchema(TurnDiffFileChange),
+	/** PAN-6483: the file count before `files` was capped; set only when capped. */
+	totalFiles: optional(Number$1),
+	/** PAN-6483: true when `files` holds only the first 50 changed files. */
+	filesTruncated: optional(Boolean$1),
 	checkpointRef: optional(String$1),
 	assistantMessageId: optional(String$1),
 	checkpointTurnCount: optional(Number$1)
@@ -16391,6 +16396,9 @@ const AgentTurnDiffCompletedEvent = Struct({
 			additions: optional(Number$1),
 			deletions: optional(Number$1)
 		})),
+		/** PAN-6483: `files` is capped at 50; these say how many there were and that the list is cut. */
+		totalFiles: optional(Number$1),
+		filesTruncated: optional(Boolean$1),
 		checkpointRef: optional(String$1),
 		assistantMessageId: optional(String$1),
 		checkpointTurnCount: optional(Number$1)
@@ -16567,6 +16575,17 @@ const PipelineVerificationFailedEvent = Struct({
 		workspaceId: optional(String$1),
 		failedCheck: optional(String$1),
 		message: optional(String$1)
+	})
+});
+/** A pipeline-journal entry projected into the event stream (server-only; never broadcast to the dashboard, PAN-6439). */
+const PipelineJournalEvent = Struct({
+	type: Literal("pipeline.journal"),
+	sequence: SequenceNumber,
+	timestamp: String$1,
+	payload: Struct({
+		issueId: IssueId,
+		workspaceId: optional(String$1),
+		entry: Unknown
 	})
 });
 /** New — issue lifecycle transition (single source: IssueLifecycle.transitionTo).
@@ -16863,17 +16882,23 @@ const IssuesSnapshotEvent = Struct({
 	timestamp: String$1,
 	payload: Struct({ issues: ArraySchema(Unknown) })
 });
-/** Complete changed rows since the initial snapshot; preserves tracker ordering. */
+/**
+* Complete changed rows since the initial snapshot, keyed by issue identifier
+* (PAN-6439): upserts, removed keys, the key order when it changed, and rows
+* with no usable key at their index. Preserves tracker ordering.
+*/
 const IssuesDeltaEvent = Struct({
 	type: Literal("issues.delta"),
 	sequence: SequenceNumber,
 	timestamp: String$1,
 	payload: Struct({
-		length: Number$1,
-		changes: ArraySchema(Struct({
+		upserts: ArraySchema(Unknown),
+		removed: ArraySchema(String$1),
+		order: optional(ArraySchema(String$1)),
+		unkeyed: optional(ArraySchema(Struct({
 			index: Number$1,
 			issue: Unknown
-		}))
+		})))
 	})
 });
 /** Replaces socket.io `issues:updated` */
@@ -16923,7 +16948,7 @@ const ActivityEntryEvent = Struct({
 		])),
 		command: optional(String$1),
 		message: String$1,
-		details: optional(String$1),
+		details: optional(Union([String$1, Record(String$1, Unknown)])),
 		output: optional(String$1),
 		issueId: optional(IssueId),
 		workspaceId: optional(String$1),
@@ -17119,6 +17144,7 @@ const DomainEvent = Union([
 	PipelineTestCompletedEvent,
 	PipelineVerificationStartedEvent,
 	PipelineVerificationFailedEvent,
+	PipelineJournalEvent,
 	IssueTransitionedEvent,
 	OperatorInterventionEvent,
 	LinearMcpAuthRequiredEvent,
@@ -18046,7 +18072,6 @@ const BrowserEngineFailureReason = Literals([
 	"missing_libraries",
 	"running_as_root",
 	"profile_in_use",
-	"resource_pressure",
 	"launch_failed",
 	"engine_installing"
 ]);
@@ -19836,6 +19861,11 @@ const OrderBookItem = Struct({
 	addedAt: String$1,
 	addedBy: String$1
 });
+const OrderBookBudget = Struct({
+	max_usd: optional(Number$1),
+	max_minutes: optional(Number$1),
+	max_retries: optional(Number$1)
+});
 Struct({
 	id: String$1,
 	name: String$1,
@@ -19846,7 +19876,8 @@ Struct({
 		posture: OrderBookPosture,
 		postureSetAt: optional(String$1),
 		postureSetBy: optional(String$1),
-		postureReason: optional(String$1)
+		postureReason: optional(String$1),
+		budget: optional(OrderBookBudget)
 	}),
 	items: ArraySchema(OrderBookItem),
 	runId: optional(String$1),
@@ -20198,6 +20229,7 @@ const ACP_CAPABILITIES = {
 	conversationSkillApply: null,
 	startupMenuStallSignal: false,
 	planAccountRoute: null,
+	servedModelProviders: null,
 	agentIsolation: "none"
 };
 const OPENCODE_CAPABILITIES = {
@@ -20229,6 +20261,7 @@ const OPENCODE_CAPABILITIES = {
 	conversationSkillApply: null,
 	startupMenuStallSignal: false,
 	planAccountRoute: null,
+	servedModelProviders: null,
 	agentIsolation: "none"
 };
 ({ ...OPENCODE_CAPABILITIES });
@@ -26692,6 +26725,14 @@ const DEFAULT_PRICING = [
 	},
 	{
 		provider: "openai",
+		model: "gpt-6.3-astra",
+		inputPer1k: .008,
+		outputPer1k: .04,
+		cacheReadPer1k: 4e-4,
+		currency: "USD"
+	},
+	{
+		provider: "openai",
 		model: "gpt-6.2-astra",
 		inputPer1k: .008,
 		outputPer1k: .04,
@@ -31507,49 +31548,73 @@ function isBindRecord(value) {
 	return !!value && typeof value === "object" && !Array.isArray(value) && !(value instanceof Uint8Array);
 }
 const DOLLAR_PARAM_PREFIX = "$";
-function normalizeNamedBindRecord(sql, record) {
+const NAMED_PARAM_RE = /([:@$])([A-Za-z0-9_]+)/g;
+/**
+* Every named placeholder in `sql`, extracted once per prepared statement (PAN-6436).
+* Maps each full placeholder (`@id`) to itself and each bare name (`id`) to its
+* placeholder, preferring `@` over `:` over `$` when one name has several prefixes.
+*/
+function extractNamedParamMap(sql) {
+	let map = null;
+	for (const match of sql.matchAll(NAMED_PARAM_RE)) {
+		const full = match[0];
+		const prefix = match[1];
+		const bare = match[2];
+		map ??= /* @__PURE__ */ new Map();
+		map.set(full, full);
+		const existing = map.get(bare);
+		if (!existing || prefix === "@" && existing[0] !== "@" || prefix === ":" && existing[0] === DOLLAR_PARAM_PREFIX) map.set(bare, full);
+	}
+	return map;
+}
+/**
+* Rewrite a named-bind record to the statement's placeholders. Keys with no
+* placeholder are dropped (a null map drops every key), because node:sqlite
+* rejects unknown named parameters. Returns the record itself when unchanged.
+*/
+function normalizeNamedBindRecord(paramMap, record) {
 	const normalized = {};
 	let changed = false;
-	for (const [key, value] of Object.entries(record)) {
-		if (/^[:@$]/.test(key)) {
-			if (sql.includes(key)) normalized[key] = value;
-			else changed = true;
-			continue;
-		}
-		const prefixedKey = [
-			`@${key}`,
-			`:${key}`,
-			`${DOLLAR_PARAM_PREFIX}${key}`
-		].find((candidate) => sql.includes(candidate));
-		if (!prefixedKey) {
+	for (const key in record) {
+		if (!Object.prototype.hasOwnProperty.call(record, key)) continue;
+		const mapped = paramMap?.get(key);
+		if (!mapped) {
 			changed = true;
 			continue;
 		}
-		normalized[prefixedKey] = value;
-		changed = true;
+		normalized[mapped] = record[key];
+		if (mapped !== key) changed = true;
 	}
 	return changed ? normalized : record;
 }
-function normalizeBindParams(sql, params) {
-	return (params.length === 1 && Array.isArray(params[0]) ? params[0] : params).map((param) => isBindRecord(param) ? normalizeNamedBindRecord(sql, param) : param);
+function normalizeBindParams(paramMap, params) {
+	const positional = params.length === 1 && Array.isArray(params[0]) ? params[0] : params;
+	let hasRecord = false;
+	for (const param of positional) if (isBindRecord(param)) {
+		hasRecord = true;
+		break;
+	}
+	if (!hasRecord) return positional;
+	return positional.map((param) => isBindRecord(param) ? normalizeNamedBindRecord(paramMap, param) : param);
 }
 function wrapStatement(sql, statement) {
+	const paramMap = extractNamedParamMap(sql);
 	return {
 		run: (...params) => {
 			validateBindParams(params);
-			return statement.run(...normalizeBindParams(sql, params));
+			return statement.run(...normalizeBindParams(paramMap, params));
 		},
 		get: (...params) => {
 			validateBindParams(params);
-			return statement.get(...normalizeBindParams(sql, params));
+			return statement.get(...normalizeBindParams(paramMap, params));
 		},
 		all: (...params) => {
 			validateBindParams(params);
-			return statement.all(...normalizeBindParams(sql, params));
+			return statement.all(...normalizeBindParams(paramMap, params));
 		},
 		iterate: (...params) => {
 			validateBindParams(params);
-			return statement.iterate(...normalizeBindParams(sql, params));
+			return statement.iterate(...normalizeBindParams(paramMap, params));
 		}
 	};
 }
@@ -31576,10 +31641,10 @@ function wrapDatabase(raw) {
 			if (options?.simple) return readFirstColumn(rows[0]);
 			return rows;
 		},
-		transaction: (fn) => {
+		transaction: (fn, mode) => {
 			return (...args) => {
 				if (transactionDepth === 0) {
-					raw.exec("BEGIN");
+					raw.exec(mode === "immediate" ? "BEGIN IMMEDIATE" : "BEGIN");
 					transactionDepth = 1;
 					let committed = false;
 					try {
@@ -31654,30 +31719,34 @@ function openDatabase(path, options = {}) {
 	const { DatabaseSync } = loadNodeSqlite();
 	return wrapDatabase(withBusyTimeout(new DatabaseSync(path, options)));
 }
-//#endregion
-//#region ../../src/lib/instance-name.ts
-/**
-* The per-home Overdeck instance name.
-*
-* Every terminal backend namespaces its server by it: tmux uses it as the
-* socket name (`tmux -L <instance>`), Herdr as the session name (and therefore
-* `~/.config/herdr/sessions/<instance>/herdr.sock`). `overdeck` belongs to the
-* default `~/.overdeck` home; any other home gets `overdeck-<sha1[0..8]>`.
-*
-* PAN-3673 established the rule for tmux: a derived per-home socket must never
-* take over the default one. fix10 extends it to Herdr, after a test process
-* serving a /tmp home selected the live `overdeck` session and spawned real
-* agents into it.
-*
-* Deliberately dependency-free (no config, no subprocess, no tmux import) so
-* both backends and the selector can read it without pulling each other in.
-*/
-/** The instance name the default `~/.overdeck` home owns. */
-const DEFAULT_INSTANCE_NAME = "overdeck";
-function managedInstanceName(home = getOverdeckHome()) {
-	const resolved = resolve$1(home);
-	if (resolved === resolve$1(join$1(homedir$1(), ".overdeck"))) return DEFAULT_INSTANCE_NAME;
-	return `${DEFAULT_INSTANCE_NAME}-${createHash("sha1").update(resolved).digest("hex").slice(0, 8)}`;
+/** Standard PRAGMAs for a long-lived SQLite connection (PAN-6436). Order matters: auto_vacuum before WAL. */
+function applyConnectionPragmas(db, options) {
+	if (options.readOnly) db.pragma("query_only = ON");
+	else {
+		if (options.incrementalAutoVacuum) db.pragma("auto_vacuum = INCREMENTAL");
+		db.pragma("journal_mode = WAL");
+		db.pragma("synchronous = NORMAL");
+		db.pragma("journal_size_limit = 67108864");
+	}
+	if (options.foreignKeys) db.pragma("foreign_keys = ON");
+	db.pragma(`cache_size = -${options.cacheSizeKiB}`);
+	db.pragma(`mmap_size = ${options.mmapSizeBytes}`);
+	db.pragma("temp_store = MEMORY");
+}
+/** A per-connection prepared-statement cache with FIFO eviction at `max` entries (PAN-6436). */
+function createStatementCache(db, max) {
+	const cache = /* @__PURE__ */ new Map();
+	return (sql) => {
+		const cached = cache.get(sql);
+		if (cached) return cached;
+		if (cache.size >= max) {
+			const oldest = cache.keys().next().value;
+			if (oldest !== void 0) cache.delete(oldest);
+		}
+		const statement = db.prepare(sql);
+		cache.set(sql, statement);
+		return statement;
+	};
 }
 //#endregion
 //#region ../../src/lib/config-yaml/schema.ts
@@ -33018,6 +33087,35 @@ const AUDITED_MODEL_ADDITIONS = {
 			"context-length": 95
 		},
 		notes: "OpenAI GPT-6.1 workhorse tier (October 26, 2026), below gpt-6.1-sol in the slot gpt-5.6-terra fills for GPT-5.6. Pinned to the 272K billing tier (CLIPROXY_GPT56_CONTEXT_WINDOW) — >272K input is billed 2x in / 1.5x out for the full request (PAN-3388). No [372k] variant. 1.05M marketing context. Codex under ChatGPT sign-in needs CLI 0.159.0+. The claude-code route through CLIProxy 7.3.16 was verified on 2026-11-11 (PAN-4634)."
+	},
+	"gpt-6.3-astra": {
+		model: "gpt-6.3-astra",
+		provider: "openai",
+		displayName: "GPT-6.3 Astra",
+		costPer1MTokens: 24,
+		contextWindow: CLIPROXY_GPT56_CONTEXT_WINDOW,
+		minTier: "plus",
+		effortLevels: [
+			"low",
+			"medium",
+			"high",
+			"xhigh",
+			"max"
+		],
+		skills: {
+			"code-generation": 99,
+			"code-review": 97,
+			debugging: 98,
+			planning: 98,
+			documentation: 95,
+			testing: 96,
+			security: 95,
+			performance: 95,
+			synthesis: 97,
+			speed: 55,
+			"context-length": 95
+		},
+		notes: "OpenAI GPT-6.3 flagship (December 11, 2026), successor to gpt-6.2-astra at the same API price. Pinned to the 272K billing tier (CLIPROXY_GPT56_CONTEXT_WINDOW) (PAN-3388). No [372k] variant. Codex under ChatGPT sign-in needs CLI 0.177.1+. Not served by CLIProxy 8.0.71 (checked 2026-12-11); use the Codex harness."
 	},
 	"gpt-6.2-astra": {
 		model: "gpt-6.2-astra",
@@ -35191,7 +35289,8 @@ const PROVIDERS = {
 			"gpt-6-rosalind",
 			"gpt-6-astra-law",
 			"gpt-6.2-astra",
-			"gpt-6.2-sol"
+			"gpt-6.2-sol",
+			"gpt-6.3-astra"
 		],
 		tierModels: {
 			opus: "gpt-5.6-sol",
@@ -35527,6 +35626,7 @@ function getProviderForModel(modelId) {
 		"claude-haiku-4-5"
 	].includes(modelId)) return PROVIDERS.anthropic;
 	if ([
+		"gpt-6.3-astra",
 		"gpt-6.2-astra",
 		"gpt-6.2-sol",
 		"gpt-6-astra",
@@ -35658,8 +35758,9 @@ function getProviderForModel(modelId) {
 * ChatGPT login answers 400, 0.159.0 succeeds. gpt-6.1-terra (PAN-4633,
 * measured 2026-10-26): 0.158.0 with a ChatGPT login answers 400
 * model_not_found, 0.159.0 succeeds. gpt-6.2-astra and gpt-6.2-sol (PAN-5522,
-* 2026-11-18): 0.170.0 is the version verified to list both. API-key auth
-* has no floor.
+* 2026-11-18): 0.170.0 is the version verified to list both. gpt-6.3-astra
+* (PAN-6432, measured 2026-12-11): `codex debug models` on 0.175.0, 0.176.0,
+* 0.176.1 and 0.177.0 does not list it; 0.177.1 does. API-key auth has no floor.
 */
 const CODEX_MODEL_MINIMUM_VERSIONS = {
 	"gpt-6-sol": "0.156.1",
@@ -35667,7 +35768,8 @@ const CODEX_MODEL_MINIMUM_VERSIONS = {
 	"gpt-6.1-sol": "0.159.0",
 	"gpt-6.1-terra": "0.159.0",
 	"gpt-6.2-astra": "0.170.0",
-	"gpt-6.2-sol": "0.170.0"
+	"gpt-6.2-sol": "0.170.0",
+	"gpt-6.3-astra": "0.177.1"
 };
 /** Copyable Codex CLI install/upgrade command; Overdeck never runs it. */
 const CODEX_CLI_INSTALL_COMMAND = "npm install -g @openai/codex";
@@ -35682,6 +35784,7 @@ function compareVersions(left, right) {
 }
 //#endregion
 //#region ../../src/lib/antigravity-models.ts
+/** Overdeck ids `agy acp` can serve, mapped to its `model` config value (PAN-5587 D8; Claude ids in sign-in mode, PAN-6468 D5). */
 const ANTIGRAVITY_MODEL_IDS = {
 	"gemini-4-argon": "gemini-4-argon",
 	"gemini-4-neon": "gemini-4-neon",
@@ -35689,7 +35792,9 @@ const ANTIGRAVITY_MODEL_IDS = {
 	"gemini-4-hydrogen": "gemini-4-hydrogen",
 	"gemini-3.8-flash": "gemini-3.8-flash",
 	"gemini-3.6-flash": "gemini-3.6-flash",
-	"gemini-3.1-pro-preview": "gemini-3.1-pro"
+	"gemini-3.1-pro-preview": "gemini-3.1-pro",
+	"claude-opus-5-5": "claude-opus-5-5",
+	"claude-sonnet-5-5": "claude-sonnet-5-5"
 };
 function isAntigravityModel(modelId) {
 	return Object.hasOwn(ANTIGRAVITY_MODEL_IDS, modelId);
@@ -35750,8 +35855,8 @@ const PRIME_AGENT_ANTHROPIC_SUBSCRIPTION_BLOCK = {
 	reason: "Claude Code subscription Terms of Service restrict Anthropic models to the Claude Code harness — Prime Agent cannot run Anthropic models under subscription auth. To proceed, switch the Anthropic provider to API-key auth, or pick a non-Anthropic model for Prime Agent."
 };
 PRIME_AGENT_ANTHROPIC_SUBSCRIPTION_BLOCK.reason;
-/** PAN-5587 D9: Antigravity runs only the Google ids its CLI serves. */
-const ANTIGRAVITY_MODEL_BLOCK_REASON = `Antigravity runs only the Gemini models its CLI serves: ${antigravityModelIds().join(", ")}. Select one of them, or another harness for this model.`;
+/** PAN-5587 D9, PAN-6468 D5: Antigravity runs only the ids its CLI can serve. */
+const ANTIGRAVITY_MODEL_BLOCK_REASON = `Antigravity runs only the models its CLI can serve: ${antigravityModelIds().join(", ")}. Select one of them, or another harness for this model.`;
 const ACP_KIMI_ONLY_BLOCK = {
 	allowed: false,
 	reason: "ACP currently supports the Kimi provider only. Pick a Kimi model or use the provider's supported harness."
@@ -36385,6 +36490,101 @@ function normalizeComputerUseConfig(raw, current) {
 	};
 }
 //#endregion
+//#region ../../src/lib/config-yaml/integrations.ts
+const DEFAULT_NORMALIZED_INTEGRATIONS = {
+	linear: { delegation: false },
+	github: {
+		repositories: [],
+		assignee: null
+	},
+	rally: {
+		delegation: false,
+		allowedUsers: []
+	}
+};
+/** A copy of `config` that shares no array with it (defaults and merges must not alias the default lists). */
+function cloneIntegrationsConfig(config) {
+	return {
+		linear: { ...config.linear },
+		github: {
+			...config.github,
+			repositories: [...config.github.repositories]
+		},
+		rally: {
+			...config.rally,
+			allowedUsers: [...config.rally.allowedUsers]
+		}
+	};
+}
+const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const LOGIN = /^[A-Za-z0-9-]{1,39}$/;
+/** The named provider block, or null when it is absent; anything but a mapping throws. */
+function blockOf(value, key) {
+	if (value === null || value === void 0) return null;
+	if (typeof value !== "object" || Array.isArray(value)) throw new Error(`config.yaml: ${key} must be a mapping`);
+	return value;
+}
+function linearOf(raw, current) {
+	const linear = blockOf(raw, "integrations.linear");
+	if (linear === null || linear.delegation === void 0) return current;
+	if (typeof linear.delegation !== "boolean") throw new Error(`config.yaml: integrations.linear.delegation must be true or false (got: ${String(linear.delegation)})`);
+	return { delegation: linear.delegation };
+}
+function githubOf(raw, current) {
+	const github = blockOf(raw, "integrations.github");
+	if (github === null) return current;
+	let { repositories, assignee } = current;
+	if (github.repositories !== void 0) {
+		const listed = github.repositories;
+		if (!Array.isArray(listed) || !listed.every((name) => typeof name === "string" && REPOSITORY.test(name))) throw new Error(`config.yaml: integrations.github.repositories must be a list of owner/repo names (got: ${JSON.stringify(listed)})`);
+		repositories = [...new Set(listed.map((name) => name.toLowerCase()))];
+	}
+	if (github.assignee !== void 0) {
+		if (github.assignee !== null && (typeof github.assignee !== "string" || !LOGIN.test(github.assignee))) throw new Error(`config.yaml: integrations.github.assignee must be a GitHub login or null (got: ${JSON.stringify(github.assignee)})`);
+		assignee = github.assignee;
+	}
+	return {
+		repositories,
+		assignee
+	};
+}
+function rallyOf(raw, current) {
+	const rally = blockOf(raw, "integrations.rally");
+	if (rally === null) return current;
+	let { delegation, allowedUsers } = current;
+	if (rally.delegation !== void 0) {
+		if (typeof rally.delegation !== "boolean") throw new Error(`config.yaml: integrations.rally.delegation must be true or false (got: ${String(rally.delegation)})`);
+		delegation = rally.delegation;
+	}
+	if (rally.allowed_users !== void 0) {
+		const listed = rally.allowed_users;
+		const ids = Array.isArray(listed) ? listed.map(rallyUserId) : null;
+		if (ids === null || ids.some((id) => id === null)) throw new Error(`config.yaml: integrations.rally.allowed_users must be a list of Rally user ObjectIDs (got: ${JSON.stringify(listed)})`);
+		allowedUsers = [...new Set(ids)];
+	}
+	return {
+		delegation,
+		allowedUsers
+	};
+}
+/** A Rally user ObjectID: a positive safe integer or a digit string; null for anything else. */
+function rallyUserId(value) {
+	if (typeof value === "number") return Number.isSafeInteger(value) && value > 0 ? String(value) : null;
+	if (typeof value !== "string") return null;
+	const trimmed = value.trim().replace(/^0+(?=\d)/, "");
+	return /^[1-9]\d*$/.test(trimmed) ? trimmed : null;
+}
+/** Fold one layer, each provider on its own; a block or value of the wrong shape throws at load, like `computer_use`. */
+function normalizeIntegrationsConfig(raw, current) {
+	const block = blockOf(raw, "integrations");
+	if (block === null) return current;
+	return {
+		linear: linearOf(block.linear, current.linear),
+		github: githubOf(block.github, current.github),
+		rally: rallyOf(block.rally, current.rally)
+	};
+}
+//#endregion
 //#region ../../src/lib/config-yaml/push-config.ts
 const PUSH_EVENT_KINDS = [
 	"question",
@@ -36565,6 +36765,7 @@ const DEFAULT_CONFIG = {
 	jev: { ...DEFAULT_NORMALIZED_JEV },
 	security: { semgrep: { ...DEFAULT_NORMALIZED_SECURITY.semgrep } },
 	computerUse: { ...DEFAULT_NORMALIZED_COMPUTER_USE },
+	integrations: cloneIntegrationsConfig(DEFAULT_NORMALIZED_INTEGRATIONS),
 	enabledProviders: new Set(["anthropic"]),
 	defaultConversationModel: "claude-sonnet-5-5",
 	statusReviewModel: "claude-sonnet-5-5",
@@ -37540,6 +37741,7 @@ function mergeConfigs(...configs) {
 		jev: { ...DEFAULT_CONFIG.jev },
 		security: { semgrep: { ...DEFAULT_CONFIG.security.semgrep } },
 		computerUse: { ...DEFAULT_CONFIG.computerUse },
+		integrations: cloneIntegrationsConfig(DEFAULT_CONFIG.integrations),
 		harnesses: { ...DEFAULT_CONFIG.harnesses },
 		enabledProviders: new Set(DEFAULT_CONFIG.enabledProviders),
 		providerHarnesses: { ...DEFAULT_CONFIG.providerHarnesses },
@@ -37712,6 +37914,12 @@ function mergeConfigs(...configs) {
 				if (google.auth) result.providerAuth.google = google.auth;
 				if (google.plan) result.providerPlan.google = google.plan;
 			} else if (providers.google !== void 0) explicitlyDisabled.add("google");
+			const rawGoogle = providers.google;
+			const antigravityAuth = typeof rawGoogle === "object" && rawGoogle !== null ? rawGoogle.antigravity_auth : void 0;
+			if (antigravityAuth !== void 0) {
+				if (antigravityAuth !== "google-sign-in" && antigravityAuth !== "api-key" && antigravityAuth !== "agent-platform") throw new Error("config.yaml: models.providers.google.antigravity_auth must be google-sign-in, api-key or agent-platform");
+				result.antigravityAuth = antigravityAuth;
+			}
 			for (const provider of KEY_ONLY_PROVIDERS) {
 				const normalized = normalizeProviderConfig(providers[provider], legacyKeys[provider]);
 				applyProviderHarness(result, provider, normalized.harness);
@@ -37740,6 +37948,7 @@ function mergeConfigs(...configs) {
 		result.jev = normalizeJevConfig(config.jev, result.jev);
 		result.security = normalizeSecurityConfig(config.security, result.security);
 		result.computerUse = normalizeComputerUseConfig(config.computer_use, result.computerUse);
+		result.integrations = normalizeIntegrationsConfig(config.integrations, result.integrations);
 		if (config.conversations?.compaction_model) result.conversations.compactionModel = resolveModelId(config.conversations.compaction_model);
 		if (config.conversations?.manual_compact_mode) result.conversations.manualCompactMode = config.conversations.manual_compact_mode;
 		if (config.conversations?.rich_compaction !== void 0) result.conversations.richCompaction = config.conversations.rich_compaction;
@@ -44658,13 +44867,14 @@ function stripProjectTtsEndpoint(config) {
 * PAN-4947 D-2: the same holds for `mcp.public` (public MCP through Tailscale Funnel).
 * PAN-5108 D13: and for `harnesses` (harness CLI auto-update is machine-wide).
 * PAN-5452: and for computer_use (desktop control is the operator's call), PAN-6037: and browser.
+* PAN-6147: and for integrations (whether a Linear user can start agents here is the operator's call).
 * PAN-6231: and for the keys that choose the program a launch runs or its permission mode:
 * `kimiCode.binaryPath`, `acp.kimi.binaryPath`, `ui.open_in_editor_command`,
 * `models.providers.<provider>.harness` and `claude`/`codex`/`acp` `permissionMode`.
 */
 function stripProjectSecurity(config) {
 	if (!config) return config;
-	const { security: _security, harnesses: _harnesses, computer_use: _computerUse, browser: _browser, ...stripped } = config;
+	const { security: _security, harnesses: _harnesses, computer_use: _computerUse, browser: _browser, integrations: _integrations, ...stripped } = config;
 	const rest = stripLaunchKeys(stripAgentIsolation(stripped));
 	if (rest.mcp?.public === void 0) return rest;
 	const { public: _public, ...mcp } = rest.mcp;
@@ -44740,6 +44950,14 @@ function loadGlobalConfig() {
 	return loadYamlFile(GLOBAL_CONFIG_PATH);
 }
 let configCache = null;
+/**
+* PAN-6441 FR-6: `loadConfigSync` runs on every `tmuxExecAsync`, and checking
+* the mtimes walks parent directories for `.git` and stats two files. Within
+* this window after a check, from the same cwd, the cached result is served
+* without re-checking. `clearConfigCache()` still invalidates at once. Off
+* under Vitest, where suites rewrite config.yaml between reads.
+*/
+let configStatCooldownMs = process.env.VITEST ? 0 : 1e3;
 function applyEnvironmentFallbacks(config, explicitlyDisabled) {
 	if (process.env.OPENAI_API_KEY && !config.apiKeys.openai) {
 		config.apiKeys.openai = process.env.OPENAI_API_KEY;
@@ -44828,11 +45046,19 @@ function getConfigMtimes() {
 * Never writes config.yaml.
 *
 * Results are cached in memory and invalidated when the underlying config
-* files change (checked via mtime).
+* files change (checked via mtime, at most once a second per cwd outside
+* tests; `clearConfigCache()` invalidates at once).
 */
 function loadConfigSync() {
+	const cwd = process.cwd();
+	const now = Date.now();
+	if (configCache && configCache.cwd === cwd && configStatCooldownMs > 0 && now - configCache.checkedAt < configStatCooldownMs) return configCache.result;
 	const mtimes = getConfigMtimes();
-	if (configCache && configCache.globalMtime === mtimes.global && configCache.projectMtime === mtimes.project) return configCache.result;
+	if (configCache && configCache.globalMtime === mtimes.global && configCache.projectMtime === mtimes.project) {
+		configCache.cwd = cwd;
+		configCache.checkedAt = now;
+		return configCache.result;
+	}
 	const globalConfig = loadGlobalConfig();
 	const { config, explicitlyDisabled } = mergeConfigs(loadProjectConfig(), globalConfig);
 	applyEnvironmentFallbacks(config, explicitlyDisabled);
@@ -44841,6 +45067,8 @@ function loadConfigSync() {
 	configCache = {
 		globalMtime: freshMtimes.global,
 		projectMtime: freshMtimes.project,
+		cwd,
+		checkedAt: now,
 		result
 	};
 	return result;
@@ -44948,6 +45176,310 @@ function buildPaneServerEnv(baseEnv = process.env) {
 }
 Object.fromEntries([...PROVIDER_ENV_KEYS].map((k) => [k, ""]));
 promisify$1(execFile$1);
+let generation = 0;
+/** Forget the cached inventory and any read in flight; the next caller reads the backend. */
+function invalidateLiveAgentInventoryCache() {
+	generation += 1;
+}
+//#endregion
+//#region ../../src/lib/instance-name.ts
+/**
+* The per-home Overdeck instance name.
+*
+* Every terminal backend namespaces its server by it: tmux uses it as the
+* socket name (`tmux -L <instance>`), Herdr as the session name (and therefore
+* `~/.config/herdr/sessions/<instance>/herdr.sock`). `overdeck` belongs to the
+* default `~/.overdeck` home; any other home gets `overdeck-<sha1[0..8]>`.
+*
+* PAN-3673 established the rule for tmux: a derived per-home socket must never
+* take over the default one. fix10 extends it to Herdr, after a test process
+* serving a /tmp home selected the live `overdeck` session and spawned real
+* agents into it.
+*
+* Deliberately dependency-free (no config, no subprocess, no tmux import) so
+* both backends and the selector can read it without pulling each other in.
+*/
+/** The instance name the default `~/.overdeck` home owns. */
+const DEFAULT_INSTANCE_NAME = "overdeck";
+function managedInstanceName(home = getOverdeckHome()) {
+	const resolved = resolve$1(home);
+	if (resolved === resolve$1(join$1(homedir$1(), ".overdeck"))) return DEFAULT_INSTANCE_NAME;
+	return `${DEFAULT_INSTANCE_NAME}-${createHash("sha1").update(resolved).digest("hex").slice(0, 8)}`;
+}
+//#endregion
+//#region ../../src/lib/tmux-managed-server.ts
+/**
+* The shared tmux server's preflight (PAN-1798), extracted from tmux.ts
+* (PAN-6441 FR-3).
+*
+* Before any `new-session`, Overdeck makes sure the server on the managed
+* socket lives in its own `overdeck-tmux-server` systemd user unit (never in
+* an agent's spawn scope), pins canonical HOME/OVERDECK_HOME in the server's
+* global env, and warns once per process when the live server was founded
+* dirty.
+*
+* Costs, per process:
+* - the founding diagnostic (`systemctl show` / `pgrep` plus two /proc reads)
+*   runs once, whether the server is clean or dirty;
+* - the global-env pins (six `tmux set-environment` calls) run at most once
+*   per 60 s per socket+home, and again right after a founding;
+* - the async variant never calls a sync subprocess, so `createSession` does
+*   not block the dashboard's event loop.
+*
+* tmux.ts re-exports the public symbols, so callers keep importing them from
+* there. This module imports nothing from tmux.ts.
+*/
+const execFileAsync$1 = promisify(execFile);
+const MANAGED_TMUX_SERVER_UNIT = "overdeck-tmux-server";
+const SERVER_ALIVE_POLL_MS = 50;
+const SERVER_ALIVE_TIMEOUT_MS = 5e3;
+/** How long a socket's global-env pins are trusted before the next spawn re-pins them. */
+const SANITIZE_TTL_MS = 6e4;
+const DEFAULT_MANAGED_TMUX_SOCKET = DEFAULT_INSTANCE_NAME;
+const TEST_ONLY_ENV_KEYS = [
+	"OVERDECK_FRONTEND_DIR",
+	"OVERDECK_TEST_HOME_ROOT",
+	"OVERDECK_TEST_REAL_HOME",
+	"OVERDECK_TEST_POLL_MS"
+];
+function getManagedTmuxConfigPath() {
+	return join(getOverdeckHome(), "tmux", "overdeck.tmux.conf");
+}
+/**
+* PAN-3673: a process whose OVERDECK_HOME is not the default home is a separate
+* Overdeck instance (an isolated verification dashboard, a scratch home). If it
+* drives the shared 'overdeck' socket, its PAN-1798 sanitizer pins race the real
+* stack's pins in the server global env, and whichever pinned last at the instant
+* of `new-session` wins — real sessions then capture the wrong OVERDECK_HOME
+* (PAN-3668 incident, 2026-08-13: the review orchestrator's app-server wrote its
+* socket under a /tmp home and the readiness check never saw it). Derive a
+* deterministic per-home socket instead so a non-default stack can never touch
+* the shared server. An explicit OVERDECK_TMUX_SOCKET_NAME still wins (per-test
+* isolation, PAN-1808).
+*/
+function getManagedTmuxSocketName() {
+	if (process.env.OVERDECK_TMUX_SOCKET_NAME) return process.env.OVERDECK_TMUX_SOCKET_NAME;
+	return managedInstanceName();
+}
+/** The founding diagnostic ran in this process (clean or dirty): never again. */
+let checkedManagedServerFounding = false;
+/** The socket+home whose global env was last pinned, and when. */
+let lastSanitized = null;
+/** One founding at a time per process: concurrent async spawns share it. */
+let foundingInFlight = null;
+/** True when the managed-server preflight must not run (test runners, explicit opt-out). */
+function preflightDisabled() {
+	if (process.env.OVERDECK_TMUX_MANAGED_SERVER_FORCE === "1") return false;
+	return process.env.OVERDECK_TMUX_NO_MANAGED_SERVER === "1" || Boolean(process.env.VITEST);
+}
+/** The HOME/OVERDECK_HOME the global env must carry on the current socket. */
+function pinnedGlobalEnv(cleanEnv) {
+	const sock = getManagedTmuxSocketName();
+	if (sock === DEFAULT_MANAGED_TMUX_SOCKET) return {
+		sock,
+		HOME: homedir(),
+		OVERDECK_HOME: getCanonicalOverdeckHome()
+	};
+	return {
+		sock,
+		HOME: cleanEnv.HOME ?? homedir(),
+		OVERDECK_HOME: getOverdeckHome()
+	};
+}
+/** True when this socket+home was not pinned in the last 60 s; records the pin it allows. */
+function shouldSanitizeNow(cleanEnv) {
+	const pinned = pinnedGlobalEnv(cleanEnv);
+	const key = `${pinned.sock}|${pinned.HOME}|${pinned.OVERDECK_HOME}`;
+	const now = Date.now();
+	if (lastSanitized && lastSanitized.key === key && now - lastSanitized.at < SANITIZE_TTL_MS) return false;
+	lastSanitized = {
+		key,
+		at: now
+	};
+	return true;
+}
+/** The global-env commands that pin canonical HOME/OVERDECK_HOME and strip test-only pollution. */
+function sanitizeCommands(cleanEnv) {
+	const pinned = pinnedGlobalEnv(cleanEnv);
+	const callerOverdeckHome = getOverdeckHome();
+	if (pinned.sock === DEFAULT_MANAGED_TMUX_SOCKET && resolve(callerOverdeckHome) !== resolve(pinned.OVERDECK_HOME)) console.warn(`[tmux] WARNING (PAN-3671): refusing to pin non-canonical OVERDECK_HOME '${callerOverdeckHome}' on shared socket '${pinned.sock}'. Set OVERDECK_TMUX_SOCKET_NAME to isolate this Overdeck instance.`);
+	return [
+		[
+			"-L",
+			pinned.sock,
+			"set-environment",
+			"-g",
+			"HOME",
+			pinned.HOME
+		],
+		[
+			"-L",
+			pinned.sock,
+			"set-environment",
+			"-g",
+			"OVERDECK_HOME",
+			pinned.OVERDECK_HOME
+		],
+		...TEST_ONLY_ENV_KEYS.map((key) => [
+			"-L",
+			pinned.sock,
+			"set-environment",
+			"-g",
+			"-u",
+			key
+		])
+	];
+}
+async function sanitizeManagedServerGlobalEnvAsync(cleanEnv) {
+	await Promise.allSettled(sanitizeCommands(cleanEnv).map((args) => execFileAsync$1("tmux", args)));
+}
+async function isManagedServerAliveAsync() {
+	try {
+		await execFileAsync$1("tmux", [
+			"-L",
+			getManagedTmuxSocketName(),
+			"list-sessions"
+		]);
+		return true;
+	} catch {
+		return false;
+	}
+}
+function firstPid(output) {
+	for (const line of output.split("\n")) {
+		const pid = Number.parseInt(line.trim(), 10);
+		if (Number.isInteger(pid) && pid > 0) return pid;
+	}
+}
+const MAIN_PID_ARGS = [
+	"--user",
+	"show",
+	"--property=MainPID",
+	"--value",
+	MANAGED_TMUX_SERVER_UNIT
+];
+const pgrepArgs = () => ["-f", `tmux -L ${getManagedTmuxSocketName()}`];
+async function findManagedServerPidNoBlock() {
+	for (const [file, args] of [["systemctl", MAIN_PID_ARGS], ["pgrep", pgrepArgs()]]) try {
+		const out = await execFileAsync$1(file, [...args], { encoding: "utf-8" });
+		const pid = firstPid(String(out?.stdout ?? ""));
+		if (pid !== void 0) return pid;
+	} catch {}
+}
+/**
+* PAN-1798: warn if the live shared server is still stuck inside a per-spawn
+* scope (servers founded before this fix, or by manual tmux use). Never auto-
+* restart — the operator must decide when to migrate off the live founder.
+*/
+function warnIfSpawnScope(pid, cgroup) {
+	if (!cgroup.includes("tmux-spawn-")) return;
+	console.warn(`[tmux] WARNING (PAN-1798): shared tmux server PID ${pid} lives in a per-spawn scope. Cgroup: ${cgroup.trim().replace(/\n/g, " ")}. Killing the founding session/agent may destroy the entire shared server. Restart Overdeck to migrate to the dedicated unit '${MANAGED_TMUX_SERVER_UNIT}'.`);
+}
+/**
+* PAN-1798: warn if the live shared server was founded implicitly by a client
+* `new-session` rather than by the dedicated `start-server` founding. A dirty
+* cmdline embeds the founding session name, so any cmdline-match teardown
+* (pkill -f, pgrep -f) can hit the server itself. Never auto-restart.
+*/
+function warnIfDirtyCmdline(pid, rawCmdline) {
+	const cmdline = rawCmdline.replace(/\0/g, " ").trim();
+	if (!cmdline.includes("new-session")) return;
+	console.warn(`[tmux] WARNING (PAN-1798): shared tmux server PID ${pid} has a dirty cmdline founded by a client new-session: ${cmdline.slice(0, 240)}. Conversation/agent teardown that matches cmdlines may destroy the entire shared server. Restart Overdeck to migrate to the dedicated unit '${MANAGED_TMUX_SERVER_UNIT}'.`);
+}
+async function readProcAsync(pid, file) {
+	try {
+		return await readFile$1(`/proc/${pid}/${file}`, "utf-8");
+	} catch {
+		return "";
+	}
+}
+async function checkFoundingOnceAsync() {
+	if (checkedManagedServerFounding) return;
+	checkedManagedServerFounding = true;
+	const pid = await findManagedServerPidNoBlock();
+	if (pid === void 0) return;
+	const [cgroup, cmdline] = await Promise.all([readProcAsync(pid, "cgroup"), readProcAsync(pid, "cmdline")]);
+	warnIfSpawnScope(pid, cgroup);
+	warnIfDirtyCmdline(pid, cmdline);
+}
+/** The founding commands, in fallback order: the dedicated unit, then setsid, then plain tmux. */
+function foundingPlan() {
+	const tmuxArgs = [
+		"-L",
+		getManagedTmuxSocketName(),
+		"-f",
+		getManagedTmuxConfigPath(),
+		"start-server"
+	];
+	return {
+		useManagedUnit: getManagedTmuxSocketName() === DEFAULT_MANAGED_TMUX_SOCKET,
+		systemdRun: [
+			"--user",
+			"--unit",
+			MANAGED_TMUX_SERVER_UNIT,
+			"--collect",
+			"--quiet",
+			"--service-type=forking",
+			"--property=ManagedOOMPreference=avoid",
+			"--property=OOMPolicy=continue",
+			"tmux",
+			...tmuxArgs
+		],
+		tmuxArgs
+	};
+}
+function warnNoSystemdScope() {
+	console.warn(`[tmux] WARNING (PAN-1798): could not start '${MANAGED_TMUX_SERVER_UNIT}' via systemd-run. Shared tmux server is running without systemd scope isolation; killing the founding process tree may still destroy the server.`);
+}
+async function foundManagedServerAsync(cleanEnv) {
+	const plan = foundingPlan();
+	lastSanitized = null;
+	let startedBySystemd = false;
+	if (plan.useManagedUnit) try {
+		await execFileAsync$1("systemd-run", plan.systemdRun, { env: cleanEnv });
+		startedBySystemd = true;
+	} catch {
+		startedBySystemd = false;
+	}
+	if (!startedBySystemd) {
+		try {
+			await execFileAsync$1("setsid", ["tmux", ...plan.tmuxArgs], { env: cleanEnv });
+		} catch {
+			await execFileAsync$1("tmux", plan.tmuxArgs, { env: cleanEnv });
+		}
+		if (plan.useManagedUnit) warnNoSystemdScope();
+	}
+	const deadline = Date.now() + SERVER_ALIVE_TIMEOUT_MS;
+	while (Date.now() < deadline) {
+		if (await isManagedServerAliveAsync()) {
+			const pid = await findManagedServerPidNoBlock();
+			if (pid !== void 0) warnIfSpawnScope(pid, await readProcAsync(pid, "cgroup"));
+			return;
+		}
+		await new Promise((resolveTimer) => setTimeout(resolveTimer, SERVER_ALIVE_POLL_MS));
+	}
+}
+/**
+* Async variant of {@link ensureOverdeckTmuxServerSync} for server-reachable
+* spawn paths (PAN-6441 FR-3): every probe, pin and founding step runs through
+* `execFile` and timers, never a sync subprocess. Concurrent callers in one
+* process share one founding.
+*/
+async function ensureOverdeckTmuxServerAsync(cleanEnv) {
+	if (preflightDisabled()) return;
+	if (await isManagedServerAliveAsync()) {
+		if (shouldSanitizeNow(cleanEnv)) await sanitizeManagedServerGlobalEnvAsync(cleanEnv);
+		await checkFoundingOnceAsync();
+		return;
+	}
+	if (!foundingInFlight) {
+		const run = foundManagedServerAsync(cleanEnv).finally(() => {
+			if (foundingInFlight === run) foundingInFlight = null;
+		});
+		foundingInFlight = run;
+	}
+	await foundingInFlight;
+}
 //#endregion
 //#region ../../src/lib/tmux.ts
 /**
@@ -44962,7 +45494,7 @@ promisify$1(execFile$1);
 * - `listSessionNamesSync` (async: `listSessionNames`): 9 sites in cli/commands/doctor.ts, cli/commands/pause.ts,
 *   cli/commands/swarm-status.ts, cli/commands/swarm.ts.
 * - `listSessionsSync` (async: `listSessions`): src/cli/commands/resources.ts:153, src/lib/agents/queries.ts:36,
-*   src/lib/hygiene.ts:51, src/lib/runtimes/ohmypi.ts:210, src/lib/tmux.ts:628,815.
+*   src/lib/hygiene.ts:51, src/lib/runtimes/ohmypi.ts:210, src/lib/tmux.ts:322,509.
 * - `sessionExistsSync` (async: `sessionExists`): 7 sites in cli/commands/answer.ts, lib/agents/liveness.ts,
 *   lib/agents/termination.ts, lib/runtimes/claude-code.ts.
 * Each of these blocks on a child process: never call one from src/dashboard/** or src/lib/cloister/** (FR-8).
@@ -44970,9 +45502,6 @@ promisify$1(execFile$1);
 * Do not add new synchronous callers; server-reachable code uses the async variants.
 */
 const execFileAsync = promisify(execFile);
-const MANAGED_TMUX_SERVER_UNIT = "overdeck-tmux-server";
-const SERVER_ALIVE_POLL_MS = 50;
-const SERVER_ALIVE_TIMEOUT_MS = 5e3;
 const MANAGED_TMUX_CONFIG_CONTENT = [
 	"# Overdeck-managed tmux config",
 	"# Keep this minimal and include only behavior Overdeck intentionally depends on.",
@@ -44992,275 +45521,8 @@ let tmuxContextPrepared = false;
 function getTmuxDir() {
 	return join(getOverdeckHome(), "tmux");
 }
-function getManagedTmuxConfigPath() {
-	return join(getTmuxDir(), "overdeck.tmux.conf");
-}
-const DEFAULT_MANAGED_TMUX_SOCKET = DEFAULT_INSTANCE_NAME;
-/**
-* PAN-3673: a process whose OVERDECK_HOME is not the default home is a separate
-* Overdeck instance (an isolated verification dashboard, a scratch home). If it
-* drives the shared 'overdeck' socket, its PAN-1798 sanitizer pins race the real
-* stack's pins in the server global env, and whichever pinned last at the instant
-* of `new-session` wins — real sessions then capture the wrong OVERDECK_HOME
-* (PAN-3668 incident, 2026-08-13: the review orchestrator's app-server wrote its
-* socket under a /tmp home and the readiness check never saw it). Derive a
-* deterministic per-home socket instead so a non-default stack can never touch
-* the shared server. An explicit OVERDECK_TMUX_SOCKET_NAME still wins (per-test
-* isolation, PAN-1808).
-*/
-function getManagedTmuxSocketName() {
-	if (process.env.OVERDECK_TMUX_SOCKET_NAME) return process.env.OVERDECK_TMUX_SOCKET_NAME;
-	return managedInstanceName();
-}
 async function ensureManagedTmuxDirAsync() {
 	await mkdir(getTmuxDir(), { recursive: true });
-}
-/**
-* True when a tmux server is already answering on the managed socket.
-* `list-sessions` exits 0 (possibly with empty output) on a live server and
-* fails with "no server running" / ENOENT when there is none.
-*/
-function isManagedServerAliveSync() {
-	try {
-		execFileSync("tmux", [
-			"-L",
-			getManagedTmuxSocketName(),
-			"list-sessions"
-		], { stdio: "ignore" });
-		return true;
-	} catch {
-		return false;
-	}
-}
-/**
-* PAN-1798: locate the shared tmux server PID. Prefer the dedicated unit's
-* MainPID when we manage it; fall back to pgrep so the founder guard still
-* fires on pre-fix or manually-founded servers.
-*/
-function findManagedServerPid() {
-	try {
-		const mainPidOut = execFileSync("systemctl", [
-			"--user",
-			"show",
-			"--property=MainPID",
-			"--value",
-			MANAGED_TMUX_SERVER_UNIT
-		], {
-			encoding: "utf-8",
-			stdio: [
-				"ignore",
-				"pipe",
-				"ignore"
-			]
-		}).trim();
-		const mainPid = Number.parseInt(mainPidOut, 10);
-		if (Number.isInteger(mainPid) && mainPid > 0) return mainPid;
-	} catch {}
-	try {
-		const pgrepOut = execFileSync("pgrep", ["-f", `tmux -L ${getManagedTmuxSocketName()}`], {
-			encoding: "utf-8",
-			stdio: [
-				"ignore",
-				"pipe",
-				"ignore"
-			]
-		}).trim();
-		for (const line of pgrepOut.split("\n")) {
-			const pid = Number.parseInt(line.trim(), 10);
-			if (Number.isInteger(pid) && pid > 0) return pid;
-		}
-	} catch {}
-}
-/**
-* PAN-1798: read the cgroup of the given PID. Returns empty string on failure.
-*/
-function readServerCgroupSync(pid) {
-	try {
-		return readFileSync(`/proc/${pid}/cgroup`, "utf-8");
-	} catch {
-		return "";
-	}
-}
-/**
-* PAN-1798: read /proc/<pid>/cmdline for the given PID. Returns empty string
-* on failure.
-*/
-function readServerCmdlineSync(pid) {
-	try {
-		return readFileSync(`/proc/${pid}/cmdline`, "utf-8").replace(/\0/g, " ").trim();
-	} catch {
-		return "";
-	}
-}
-/**
-* PAN-1798: warn if the live shared server is still stuck inside a per-spawn
-* scope (servers founded before this fix, or by manual tmux use). Never auto-
-* restart — the operator must decide when to migrate off the live founder.
-*/
-function warnIfServerInTmuxSpawnScopeSync() {
-	const pid = findManagedServerPid();
-	if (pid === void 0) return false;
-	const cgroup = readServerCgroupSync(pid);
-	if (!cgroup.includes("tmux-spawn-")) return false;
-	console.warn(`[tmux] WARNING (PAN-1798): shared tmux server PID ${pid} lives in a per-spawn scope. Cgroup: ${cgroup.trim().replace(/\n/g, " ")}. Killing the founding session/agent may destroy the entire shared server. Restart Overdeck to migrate to the dedicated unit '${MANAGED_TMUX_SERVER_UNIT}'.`);
-	return true;
-}
-/**
-* PAN-1798: warn if the live shared server was founded implicitly by a client
-* `new-session` rather than by the dedicated `start-server` founding. A dirty
-* cmdline embeds the founding session name, so any cmdline-match teardown
-* (pkill -f, pgrep -f) can hit the server itself. Never auto-restart.
-*/
-function warnIfServerCmdlineIsDirtySync() {
-	const pid = findManagedServerPid();
-	if (pid === void 0) return false;
-	const cmdline = readServerCmdlineSync(pid);
-	if (!cmdline.includes("new-session")) return false;
-	console.warn(`[tmux] WARNING (PAN-1798): shared tmux server PID ${pid} has a dirty cmdline founded by a client new-session: ${cmdline.slice(0, 240)}. Conversation/agent teardown that matches cmdlines may destroy the entire shared server. Restart Overdeck to migrate to the dedicated unit '${MANAGED_TMUX_SERVER_UNIT}'.`);
-	return true;
-}
-/**
-* PAN-1798: a tmux server founded implicitly by a client `new-session` (e.g. a
-* Playwright UAT, or any ad-hoc spawn that beats the managed founding to the
-* socket) captures that founding process's environment as the server's GLOBAL
-* environment. Every subsequent `new-session` inherits it — so a stray test's
-* `HOME=/tmp/pan-playwright-...` leaks into real conversation/agent sessions and
-* breaks Claude/Codex auth: they read a fresh `~/.claude.json` under the wrong
-* HOME and drop into the onboarding/login screen.
-*
-* Detecting this and only warning (the old behaviour) left the poison in place.
-* Since `ensureOverdeckTmuxServer*` runs before every `new-session`, always pin
-* canonical HOME/OVERDECK_HOME on the shared socket. Isolated sockets instead get
-* the caller's resolved values. Non-destructive: existing sessions keep their
-* captured env; only future sessions change.
-*/
-/** @internal Exported only for focused sanitizer tests. */
-function sanitizeManagedServerGlobalEnv(cleanEnv) {
-	const sock = getManagedTmuxSocketName();
-	const canonicalOverdeckHome = getCanonicalOverdeckHome();
-	const sharedSocket = sock === DEFAULT_MANAGED_TMUX_SOCKET;
-	const callerOverdeckHome = getOverdeckHome();
-	const pinnedEnv = sharedSocket ? {
-		HOME: homedir(),
-		OVERDECK_HOME: canonicalOverdeckHome
-	} : {
-		HOME: cleanEnv.HOME ?? homedir(),
-		OVERDECK_HOME: callerOverdeckHome
-	};
-	if (sharedSocket && resolve(callerOverdeckHome) !== resolve(canonicalOverdeckHome)) console.warn(`[tmux] WARNING (PAN-3671): refusing to pin non-canonical OVERDECK_HOME '${callerOverdeckHome}' on shared socket '${sock}'. Set OVERDECK_TMUX_SOCKET_NAME to isolate this Overdeck instance.`);
-	for (const key of ["HOME", "OVERDECK_HOME"]) {
-		const value = pinnedEnv[key];
-		try {
-			execFileSync("tmux", [
-				"-L",
-				sock,
-				"set-environment",
-				"-g",
-				key,
-				value
-			], { stdio: "ignore" });
-		} catch {}
-	}
-	for (const key of [
-		"OVERDECK_FRONTEND_DIR",
-		"OVERDECK_TEST_HOME_ROOT",
-		"OVERDECK_TEST_REAL_HOME",
-		"OVERDECK_TEST_POLL_MS"
-	]) try {
-		execFileSync("tmux", [
-			"-L",
-			sock,
-			"set-environment",
-			"-g",
-			"-u",
-			key
-		], { stdio: "ignore" });
-	} catch {}
-}
-/** PAN-1798: surface dirty-founding teardown hazards once per process, not per spawn. */
-let warnedManagedServerTmuxSpawnScope = false;
-let warnedManagedServerDirtyCmdline = false;
-/**
-* PAN-1798: ensure the shared tmux server is running in a dedicated, long-lived
-* systemd user service — never inside an agent/conversation spawn scope. The
-* service is created on demand; once running it outlives every client on the
-* socket so `pan kill` of any agent cannot take down the fleet.
-*
-* Must be invoked before any `new-session` and at `pan up` time. Waits for the
-* socket to answer before returning.
-*/
-function ensureOverdeckTmuxServerSync(cleanEnv) {
-	if (process.env.OVERDECK_TMUX_MANAGED_SERVER_FORCE !== "1") {
-		if (process.env.OVERDECK_TMUX_NO_MANAGED_SERVER === "1" || process.env.VITEST) return;
-	}
-	if (isManagedServerAliveSync()) {
-		sanitizeManagedServerGlobalEnv(cleanEnv);
-		if (!warnedManagedServerTmuxSpawnScope) warnedManagedServerTmuxSpawnScope = warnIfServerInTmuxSpawnScopeSync();
-		if (!warnedManagedServerDirtyCmdline) warnedManagedServerDirtyCmdline = warnIfServerCmdlineIsDirtySync();
-		return;
-	}
-	const args = [
-		"-L",
-		getManagedTmuxSocketName(),
-		"-f",
-		getManagedTmuxConfigPath(),
-		"start-server"
-	];
-	const useManagedUnit = getManagedTmuxSocketName() === DEFAULT_MANAGED_TMUX_SOCKET;
-	if (!(!useManagedUnit ? false : (() => {
-		try {
-			execFileSync("systemd-run", [
-				"--user",
-				"--unit",
-				MANAGED_TMUX_SERVER_UNIT,
-				"--collect",
-				"--quiet",
-				"--service-type=forking",
-				"--property=ManagedOOMPreference=avoid",
-				"--property=OOMPolicy=continue",
-				"tmux",
-				...args
-			], {
-				stdio: "ignore",
-				env: cleanEnv
-			});
-			return true;
-		} catch {
-			return false;
-		}
-	})())) {
-		let daemonized = false;
-		try {
-			execFileSync("setsid", ["tmux", ...args], {
-				stdio: "ignore",
-				env: cleanEnv
-			});
-			daemonized = true;
-		} catch {}
-		if (!daemonized) execFileSync("tmux", args, {
-			stdio: "ignore",
-			env: cleanEnv
-		});
-		if (useManagedUnit) console.warn(`[tmux] WARNING (PAN-1798): could not start '${MANAGED_TMUX_SERVER_UNIT}' via systemd-run. Shared tmux server is running without systemd scope isolation; killing the founding process tree may still destroy the server.`);
-	}
-	const deadline = Date.now() + SERVER_ALIVE_TIMEOUT_MS;
-	while (Date.now() < deadline) {
-		if (isManagedServerAliveSync()) {
-			warnIfServerInTmuxSpawnScopeSync();
-			return;
-		}
-		try {
-			execFileSync("sleep", [String(SERVER_ALIVE_POLL_MS / 1e3)], { stdio: "ignore" });
-		} catch {}
-	}
-}
-/**
-* Async variant of ensureOverdeckTmuxServerSync. Effect-spawn paths use this
-* so server preflight does not block the event loop. Founding itself is still
-* sync (it is rare, fast, and uses the same single path for both variants).
-*/
-async function ensureOverdeckTmuxServerAsync(cleanEnv) {
-	ensureOverdeckTmuxServerSync(cleanEnv);
 }
 async function reloadManagedTmuxConfigAsync() {
 	try {
@@ -45371,10 +45633,76 @@ const killSession = (name) => tryPromise({
 		"kill-session",
 		"-t",
 		exactSession(name)
-	], { encoding: "utf-8" }).then(() => void 0),
+	], { encoding: "utf-8" }).then(() => void 0).finally(invalidateLiveAgentInventoryCache),
 	catch: (cause) => toTmuxError("kill-session", cause)
 });
 const getAgentSessions = () => listSessions().pipe(map$1((sessions) => sessions.filter((s) => s.name.startsWith("agent-"))));
+//#endregion
+//#region ../../src/lib/overdeck/conversation-select.ts
+const LEGACY_CONVERSATION_SELECT = `
+  SELECT
+    c.rowid AS legacy_id,
+    c.id,
+    c.name,
+    c.cwd,
+    c.issue_id,
+    c.harness,
+    c.model,
+    c.effort,
+    c.title,
+    c.title_source,
+    c.created_at,
+    c.archived_at,
+    c.handoff_doc_path,
+    c.handoff_target_conv_id,
+    c.cleared_to_conv_id,
+    c.tmux_session,
+    c.status,
+    c.ended_at,
+    c.last_attached_at,
+    c.session_file,
+    c.total_cost,
+    c.total_tokens,
+    c.fork_status,
+    c.fork_error,
+    c.fork_retry_count,
+    c.fork_request,
+    c.fork_fallback_reason,
+    c.delivery_method,
+    c.spawn_error,
+    c.workspace_id,
+    c.project_key,
+    c.bare_context,
+    c.skip_claude_md,
+    c.skill_overrides,
+    c.parent_conversation_id,
+    p.rowid AS parent_legacy_id,
+    p.name AS parent_name,
+    (SELECT COUNT(*) FROM conversations child WHERE child.parent_conversation_id = c.id AND child.lane_key IS NULL) AS direct_successor_count,
+    c.original_parent_conversation_id,
+    c.original_parent_label,
+    original.rowid AS original_parent_legacy_id,
+    c.gauntlet_run,
+    c.lane_key,
+    c.lane_role,
+    b.rowid AS critic_of_legacy_id,
+    b.name AS critic_of_name,
+    c.origin,
+    c.vault_owner_label,
+    c.environment_id,
+    c.released_to,
+    (
+      SELECT cf.locator
+      FROM conversation_files cf
+      WHERE cf.conversation_id = c.id
+      ORDER BY (cf.harness = 'claude-code') DESC, cf.created_at DESC, cf.id DESC
+      LIMIT 1
+    ) AS claude_session_id
+  FROM conversations c
+  LEFT JOIN conversations original ON original.id = c.original_parent_conversation_id
+  LEFT JOIN conversations p ON p.id = c.parent_conversation_id
+  LEFT JOIN conversations b ON b.id = c.critic_of_conversation_id
+`;
 //#endregion
 //#region ../../src/lib/overdeck/conversation-started-by.ts
 /** D3: classify rows that predate `started_by`. Idempotent; never writes `operator`. */
@@ -45431,7 +45759,7 @@ const COST_ISSUE_ROLLUP_GRAIN_SELECT_SQL = `SELECT UPPER(issue_id) AS issue_key,
        COALESCE(SUM(input + output + cache_read + cache_write), 0) AS tokens, MAX(ts) AS last_ts
 FROM cost_events
 GROUP BY UPPER(issue_id), model, session_type, provider`;
-const CREATE_TABLE_SQL = `CREATE TABLE \`cost_issue_rollup\` (
+const CREATE_TABLE_SQL$2 = `CREATE TABLE \`cost_issue_rollup\` (
   \`issue_key\` text, \`model\` text, \`session_type\` text, \`provider\` text,
   \`calls\` integer NOT NULL DEFAULT 0, \`cost\` real NOT NULL DEFAULT 0,
   \`input\` integer NOT NULL DEFAULT 0, \`output\` integer NOT NULL DEFAULT 0,
@@ -45439,11 +45767,11 @@ const CREATE_TABLE_SQL = `CREATE TABLE \`cost_issue_rollup\` (
   \`tokens\` integer NOT NULL DEFAULT 0, \`last_ts\` integer NOT NULL
 )`;
 const CREATE_INDEX_SQL = "CREATE INDEX `cost_issue_rollup_key_idx_v1` ON `cost_issue_rollup` (`issue_key`, `model`, `session_type`, `provider`)";
-const BACKFILL_SQL = `INSERT INTO cost_issue_rollup (issue_key, model, session_type, provider, calls, cost,
+const BACKFILL_SQL$1 = `INSERT INTO cost_issue_rollup (issue_key, model, session_type, provider, calls, cost,
   input, output, cache_read, cache_write, tokens, last_ts)
 ${COST_ISSUE_ROLLUP_GRAIN_SELECT_SQL}`;
 /** Trigger names and DDL, in install order. */
-const ROLLUP_TRIGGERS_SQL = [{
+const ROLLUP_TRIGGERS_SQL$2 = [{
 	name: "cost_issue_rollup_ai_v1",
 	sql: `CREATE TRIGGER \`cost_issue_rollup_ai_v1\` AFTER INSERT ON \`cost_events\` BEGIN
   INSERT INTO cost_issue_rollup (issue_key, model, session_type, provider, last_ts)
@@ -45506,20 +45834,20 @@ ON \`cost_events\` BEGIN
 END`
 }];
 /** One `sqlite_master` read: is `cost_events` there, and does every v1 object exist? */
-function installState(db) {
+function installState$2(db) {
 	const names = ["cost_events", ...COST_ISSUE_ROLLUP_V1_OBJECTS];
 	const found = new Set(db.prepare(`SELECT name FROM sqlite_master WHERE name IN (${names.map(() => "?").join(", ")})`).all(...names).map((row) => row.name));
 	if (!found.has("cost_events")) return "no-cost-events";
 	return COST_ISSUE_ROLLUP_V1_OBJECTS.every((name) => found.has(name)) ? "installed" : "missing";
 }
 /** Drop any partial v1 objects, then create, backfill, and arm the triggers. */
-function installInTransaction(db) {
-	for (const trigger of ROLLUP_TRIGGERS_SQL) db.exec(`DROP TRIGGER IF EXISTS \`${trigger.name}\``);
+function installInTransaction$1(db) {
+	for (const trigger of ROLLUP_TRIGGERS_SQL$2) db.exec(`DROP TRIGGER IF EXISTS \`${trigger.name}\``);
 	db.exec(`DROP TABLE IF EXISTS \`${COST_ISSUE_ROLLUP_TABLE}\``);
-	db.exec(CREATE_TABLE_SQL);
+	db.exec(CREATE_TABLE_SQL$2);
 	db.exec(CREATE_INDEX_SQL);
-	db.exec(BACKFILL_SQL);
-	for (const trigger of ROLLUP_TRIGGERS_SQL) db.exec(trigger.sql);
+	db.exec(BACKFILL_SQL$1);
+	for (const trigger of ROLLUP_TRIGGERS_SQL$2) db.exec(trigger.sql);
 }
 /**
 * Install the rollup once. Returns true when it is installed, false when
@@ -45527,13 +45855,13 @@ function installInTransaction(db) {
 * An already-installed rollup costs one `sqlite_master` read and no write lock.
 */
 function ensureCostIssueRollup(db) {
-	const state = installState(db);
+	const state = installState$2(db);
 	if (state === "no-cost-events") return false;
 	if (state === "installed") return true;
 	try {
 		db.exec("BEGIN IMMEDIATE");
 		try {
-			if (installState(db) === "missing") installInTransaction(db);
+			if (installState$2(db) === "missing") installInTransaction$1(db);
 			db.exec("COMMIT");
 		} catch (error) {
 			db.exec("ROLLBACK");
@@ -45545,6 +45873,351 @@ function ensureCostIssueRollup(db) {
 		return false;
 	}
 }
+//#endregion
+//#region ../../src/lib/overdeck/cost-session-rollup.ts
+const COST_SESSION_ROLLUP_TABLE = "cost_session_rollup";
+/** Every object the v1 install creates; the install is complete only when all exist. */
+const COST_SESSION_ROLLUP_V1_OBJECTS = [
+	"cost_session_rollup",
+	"cost_session_rollup_ai_v1",
+	"cost_session_rollup_au_v1",
+	"cost_session_rollup_ad_v1"
+];
+/** The per-session aggregate over `cost_events`; backfill source and test oracle. */
+const COST_SESSION_ROLLUP_GRAIN_SELECT_SQL = `SELECT session_id,
+       COUNT(*) AS calls,
+       COALESCE(SUM(cost), 0) AS cost,
+       COALESCE(SUM(input + output + cache_read + cache_write), 0) AS tokens
+FROM cost_events
+WHERE session_id IS NOT NULL
+GROUP BY session_id`;
+const CREATE_TABLE_SQL$1 = `CREATE TABLE \`cost_session_rollup\` (
+  \`session_id\` text PRIMARY KEY NOT NULL,
+  \`calls\` integer NOT NULL DEFAULT 0,
+  \`cost\` real NOT NULL DEFAULT 0,
+  \`tokens\` integer NOT NULL DEFAULT 0
+)`;
+const BACKFILL_SQL = `INSERT INTO cost_session_rollup (session_id, calls, cost, tokens)
+${COST_SESSION_ROLLUP_GRAIN_SELECT_SQL}`;
+/** Trigger names and DDL, in install order. */
+const ROLLUP_TRIGGERS_SQL$1 = [
+	{
+		name: "cost_session_rollup_ai_v1",
+		sql: `CREATE TRIGGER \`cost_session_rollup_ai_v1\` AFTER INSERT ON \`cost_events\`
+WHEN NEW.session_id IS NOT NULL BEGIN
+  INSERT INTO cost_session_rollup (session_id, calls, cost, tokens)
+  VALUES (
+    NEW.session_id,
+    1,
+    COALESCE(NEW.cost, 0),
+    COALESCE(NEW.input + NEW.output + NEW.cache_read + NEW.cache_write, 0)
+  )
+  ON CONFLICT(session_id) DO UPDATE SET
+    calls = calls + 1,
+    cost = cost + excluded.cost,
+    tokens = tokens + excluded.tokens;
+END`
+	},
+	{
+		name: "cost_session_rollup_au_v1",
+		sql: `CREATE TRIGGER \`cost_session_rollup_au_v1\`
+AFTER UPDATE OF session_id, cost, input, output, cache_read, cache_write
+ON \`cost_events\` BEGIN
+  UPDATE cost_session_rollup SET
+    calls = calls - 1,
+    cost = cost - COALESCE(OLD.cost, 0),
+    tokens = tokens - COALESCE(OLD.input + OLD.output + OLD.cache_read + OLD.cache_write, 0)
+  WHERE OLD.session_id IS NOT NULL AND session_id = OLD.session_id;
+  DELETE FROM cost_session_rollup
+  WHERE OLD.session_id IS NOT NULL AND session_id = OLD.session_id AND calls <= 0;
+  INSERT INTO cost_session_rollup (session_id, calls, cost, tokens)
+  SELECT
+    NEW.session_id,
+    1,
+    COALESCE(NEW.cost, 0),
+    COALESCE(NEW.input + NEW.output + NEW.cache_read + NEW.cache_write, 0)
+  WHERE NEW.session_id IS NOT NULL
+  ON CONFLICT(session_id) DO UPDATE SET
+    calls = calls + 1,
+    cost = cost + excluded.cost,
+    tokens = tokens + excluded.tokens;
+END`
+	},
+	{
+		name: "cost_session_rollup_ad_v1",
+		sql: `CREATE TRIGGER \`cost_session_rollup_ad_v1\` AFTER DELETE ON \`cost_events\`
+WHEN OLD.session_id IS NOT NULL BEGIN
+  UPDATE cost_session_rollup SET
+    calls = calls - 1,
+    cost = cost - COALESCE(OLD.cost, 0),
+    tokens = tokens - COALESCE(OLD.input + OLD.output + OLD.cache_read + OLD.cache_write, 0)
+  WHERE session_id = OLD.session_id;
+  DELETE FROM cost_session_rollup
+  WHERE session_id = OLD.session_id AND calls <= 0;
+END`
+	}
+];
+/** One `sqlite_master` read: is `cost_events` there, and does every v1 object exist? */
+function installState$1(db) {
+	const names = ["cost_events", ...COST_SESSION_ROLLUP_V1_OBJECTS];
+	const found = new Set(db.prepare(`SELECT name FROM sqlite_master WHERE name IN (${names.map(() => "?").join(", ")})`).all(...names).map((row) => row.name));
+	if (!found.has("cost_events")) return "no-cost-events";
+	return COST_SESSION_ROLLUP_V1_OBJECTS.every((name) => found.has(name)) ? "installed" : "missing";
+}
+/** Drop any partial v1 objects, then create, backfill, and arm the triggers. */
+function installInTransaction(db) {
+	for (const trigger of ROLLUP_TRIGGERS_SQL$1) db.exec(`DROP TRIGGER IF EXISTS \`${trigger.name}\``);
+	db.exec(`DROP TABLE IF EXISTS \`${COST_SESSION_ROLLUP_TABLE}\``);
+	db.exec(CREATE_TABLE_SQL$1);
+	db.exec(BACKFILL_SQL);
+	for (const trigger of ROLLUP_TRIGGERS_SQL$1) db.exec(trigger.sql);
+}
+/**
+* Install the per-session rollup once. Returns true when it is installed, false
+* when `cost_events` is absent (silently) or the install failed (logged, e.g. a
+* read-only database). An already-installed rollup costs one `sqlite_master`
+* read and no write lock.
+*/
+function ensureCostSessionRollup(db) {
+	const state = installState$1(db);
+	if (state === "no-cost-events") return false;
+	if (state === "installed") return true;
+	try {
+		db.exec("BEGIN IMMEDIATE");
+		try {
+			if (installState$1(db) === "missing") installInTransaction(db);
+			db.exec("COMMIT");
+		} catch (error) {
+			db.exec("ROLLBACK");
+			throw error;
+		}
+		return true;
+	} catch (error) {
+		console.error(`[cost-session-rollup] install failed: ${error instanceof Error ? error.message : String(error)}`);
+		return false;
+	}
+}
+//#endregion
+//#region ../../src/lib/overdeck/cost-agent-rollup.ts
+/** JS mirror of `neumaierStep`, for folding raw `cost_events` rows one at a time. */
+function neumaierAdd(sum, err, x) {
+	const t = sum + x;
+	return Math.abs(sum) >= Math.abs(x) ? {
+		sum: t,
+		err: err + (sum - t + x)
+	} : {
+		sum: t,
+		err: err + (x - t + sum)
+	};
+}
+const COST_AGENT_ROLLUP_TABLE = "cost_agent_rollup";
+/** Every object the v1 install creates; the install is complete only when all exist. */
+const COST_AGENT_ROLLUP_V1_OBJECTS = [
+	"cost_agent_rollup",
+	"cost_agent_rollup_ai_v1",
+	"cost_agent_rollup_au_v1",
+	"cost_agent_rollup_ad_v1"
+];
+const CREATE_TABLE_SQL = `CREATE TABLE \`cost_agent_rollup\` (
+  \`agent_id\` text PRIMARY KEY NOT NULL,
+  \`calls\` integer NOT NULL DEFAULT 0,
+  \`billable_cost\` real NOT NULL DEFAULT 0,
+  \`billable_err\` real NOT NULL DEFAULT 0
+)`;
+/**
+* One row per matching `cost_events` row (not aggregated), in `id` order —
+* the same order the AFTER INSERT trigger would have seen them — so folding
+* these with `neumaierAdd` reproduces continuous trigger accumulation exactly.
+* `SNAPSHOT_PER_ROW_SQL` reads outside the write lock (ids at or below the
+* watermark); `DELTA_PER_ROW_SQL` reads the rows newer than it, under the lock.
+*/
+const PER_ROW_BILLABLE_SQL = `SELECT agent_id,
+       CASE WHEN source_file IS 'subscription-covered' THEN 0 ELSE COALESCE(cost, 0) END AS billable
+FROM cost_events
+WHERE agent_id IS NOT NULL AND`;
+const SNAPSHOT_PER_ROW_SQL = `${PER_ROW_BILLABLE_SQL} id <= ? ORDER BY id`;
+const DELTA_PER_ROW_SQL = `${PER_ROW_BILLABLE_SQL} id > ? ORDER BY id`;
+/** Fold every row `sql` returns (in `id` order) into `folds`, continuing each agent's running state. */
+function foldBillableRows(db, folds, sql, watermarkId) {
+	for (const row of db.prepare(sql).iterate(watermarkId)) {
+		const prev = folds.get(row.agent_id) ?? {
+			calls: 0,
+			sum: 0,
+			err: 0
+		};
+		const next = neumaierAdd(prev.sum, prev.err, row.billable);
+		folds.set(row.agent_id, {
+			calls: prev.calls + 1,
+			sum: next.sum,
+			err: next.err
+		});
+	}
+}
+/**
+* The paired SET-clause expressions for a Neumaier compensated add of `x` to
+* running sum `sum` with carried error `err`. Both expressions read the
+* pre-update values of `sum`/`err`, so they can be used together in one
+* UPDATE (or one ON CONFLICT DO UPDATE) statement. Pass a negated `x` to
+* subtract. `sum`/`err` are bare column references (the row being updated);
+* `x` is any SQL expression, including one referencing `excluded` or `NEW`.
+*/
+function neumaierStep(sum, err, x) {
+	const t = `(${sum} + (${x}))`;
+	return {
+		sum: t,
+		err: `${err} + (CASE WHEN ABS(${sum}) >= ABS(${x}) THEN ((${sum} - ${t}) + (${x})) ELSE (((${x}) - ${t}) + ${sum}) END)`
+	};
+}
+const BILLABLE_COST_EXPR = (prefix) => `CASE WHEN ${prefix}.source_file IS 'subscription-covered' THEN 0 ELSE COALESCE(${prefix}.cost, 0) END`;
+const aiAdd = neumaierStep("billable_cost", "billable_err", "excluded.billable_cost");
+const auSub = neumaierStep("billable_cost", "billable_err", `-(${BILLABLE_COST_EXPR("OLD")})`);
+const auAdd = neumaierStep("billable_cost", "billable_err", "excluded.billable_cost");
+const adSub = neumaierStep("billable_cost", "billable_err", `-(${BILLABLE_COST_EXPR("OLD")})`);
+const ROLLUP_TRIGGERS_SQL = [
+	{
+		name: "cost_agent_rollup_ai_v1",
+		sql: `CREATE TRIGGER \`cost_agent_rollup_ai_v1\` AFTER INSERT ON \`cost_events\`
+WHEN NEW.agent_id IS NOT NULL BEGIN
+  INSERT INTO cost_agent_rollup (agent_id, calls, billable_cost, billable_err)
+  VALUES (
+    NEW.agent_id,
+    1,
+    ${BILLABLE_COST_EXPR("NEW")},
+    0
+  )
+  ON CONFLICT(agent_id) DO UPDATE SET
+    calls = calls + 1,
+    billable_err = ${aiAdd.err},
+    billable_cost = ${aiAdd.sum};
+END`
+	},
+	{
+		name: "cost_agent_rollup_au_v1",
+		sql: `CREATE TRIGGER \`cost_agent_rollup_au_v1\`
+AFTER UPDATE OF agent_id, source_file, cost
+ON \`cost_events\` BEGIN
+  UPDATE cost_agent_rollup SET
+    calls = calls - 1,
+    billable_err = ${auSub.err},
+    billable_cost = ${auSub.sum}
+  WHERE OLD.agent_id IS NOT NULL AND agent_id = OLD.agent_id;
+  DELETE FROM cost_agent_rollup
+  WHERE OLD.agent_id IS NOT NULL AND agent_id = OLD.agent_id AND calls <= 0;
+  INSERT INTO cost_agent_rollup (agent_id, calls, billable_cost, billable_err)
+  SELECT
+    NEW.agent_id,
+    1,
+    ${BILLABLE_COST_EXPR("NEW")},
+    0
+  WHERE NEW.agent_id IS NOT NULL
+  ON CONFLICT(agent_id) DO UPDATE SET
+    calls = calls + 1,
+    billable_err = ${auAdd.err},
+    billable_cost = ${auAdd.sum};
+END`
+	},
+	{
+		name: "cost_agent_rollup_ad_v1",
+		sql: `CREATE TRIGGER \`cost_agent_rollup_ad_v1\` AFTER DELETE ON \`cost_events\`
+WHEN OLD.agent_id IS NOT NULL BEGIN
+  UPDATE cost_agent_rollup SET
+    calls = calls - 1,
+    billable_err = ${adSub.err},
+    billable_cost = ${adSub.sum}
+  WHERE agent_id = OLD.agent_id;
+  DELETE FROM cost_agent_rollup
+  WHERE agent_id = OLD.agent_id AND calls <= 0;
+END`
+	}
+];
+function installState(db) {
+	const names = ["cost_events", ...COST_AGENT_ROLLUP_V1_OBJECTS];
+	const found = new Set(db.prepare(`SELECT name FROM sqlite_master WHERE name IN (${names.map(() => "?").join(", ")})`).all(...names).map((row) => row.name));
+	if (!found.has("cost_events")) return "no-cost-events";
+	return COST_AGENT_ROLLUP_V1_OBJECTS.every((name) => found.has(name)) ? "installed" : "missing";
+}
+/**
+* PAN-6484: fold history in one read transaction, without the write lock.
+* Folding every row individually (rather than a grouped `SUM()`) is what lets
+* `installCostAgentRollup` continue the exact same compensated accumulation
+* for the rows newer than the watermark (see the module doc comment); it also
+* takes longer than a grouped `SUM()` on 2M+ rows, which is why it must not
+* run under `BEGIN IMMEDIATE`.
+*/
+function readCostAgentRollupSnapshot(db) {
+	db.exec("BEGIN");
+	try {
+		const watermarkId = db.prepare("SELECT COALESCE(MAX(id), 0) AS id FROM cost_events").get()?.id ?? 0;
+		const folds = /* @__PURE__ */ new Map();
+		foldBillableRows(db, folds, SNAPSHOT_PER_ROW_SQL, watermarkId);
+		db.exec("COMMIT");
+		return {
+			watermarkId,
+			folds
+		};
+	} catch (error) {
+		db.exec("ROLLBACK");
+		throw error;
+	}
+}
+/**
+* Continue the snapshot's fold with every row newer than its watermark, then
+* write the result. Runs inside BEGIN IMMEDIATE; holds the lock for about 8k
+* row inserts plus the (normally small) delta fold. Correct because no code
+* updates `agent_id`, `source_file` or `cost` of an existing `cost_events`
+* row or deletes one (only `issue_id` is updated, by
+* `reclassifyUnknownCostEvents`); a change to that rule needs a `_v2` install.
+*/
+function installCostAgentRollup(db, snapshot) {
+	for (const trigger of ROLLUP_TRIGGERS_SQL) db.exec(`DROP TRIGGER IF EXISTS \`${trigger.name}\``);
+	db.exec(`DROP TABLE IF EXISTS \`${COST_AGENT_ROLLUP_TABLE}\``);
+	db.exec(CREATE_TABLE_SQL);
+	foldBillableRows(db, snapshot.folds, DELTA_PER_ROW_SQL, snapshot.watermarkId);
+	const insert = db.prepare("INSERT INTO cost_agent_rollup (agent_id, calls, billable_cost, billable_err) VALUES (?, ?, ?, ?)");
+	for (const [agentId, fold] of snapshot.folds) insert.run(agentId, fold.calls, fold.sum, fold.err);
+	for (const trigger of ROLLUP_TRIGGERS_SQL) db.exec(trigger.sql);
+}
+/**
+* Install the per-agent rollup once. Returns true when installed, false when
+* `cost_events` is absent (silently) or install failed (logged).
+*/
+function ensureCostAgentRollup(db) {
+	const state = installState(db);
+	if (state === "no-cost-events") return false;
+	if (state === "installed") return true;
+	try {
+		const snapshot = readCostAgentRollupSnapshot(db);
+		db.exec("BEGIN IMMEDIATE");
+		try {
+			if (installState(db) === "missing") installCostAgentRollup(db, snapshot);
+			db.exec("COMMIT");
+		} catch (error) {
+			db.exec("ROLLBACK");
+			throw error;
+		}
+		return true;
+	} catch (error) {
+		console.error(`[cost-agent-rollup] install failed: ${error instanceof Error ? error.message : String(error)}`);
+		return false;
+	}
+}
+//#endregion
+//#region ../../src/lib/overdeck/performance-indexes.ts
+/**
+* Indexes for hot `overdeck.db` queries (PAN-6436). The same DDL is in
+* `drizzle/overdeck/0000_overdeck_init.sql` for fresh databases; this list is
+* the runtime top-up for existing ones, applied by `ensureRuntimeIndexesSync`
+* after `ensureWorkspaceTablesSync` (which creates `workspaces`).
+*
+* Imports nothing from `infra.ts`, which imports this module.
+*/
+const OVERDECK_PERFORMANCE_INDEX_DDL = [
+	"CREATE INDEX IF NOT EXISTS `conversations_tmux_session_idx` ON `conversations` (`tmux_session`) WHERE `tmux_session` IS NOT NULL",
+	"CREATE INDEX IF NOT EXISTS `idx_workspace_issue_active` ON `workspaces` (`issue_id`) WHERE `kind` = 'issue' AND `is_archived` = 0",
+	"CREATE INDEX IF NOT EXISTS `events_timestamp_idx` ON `events` (`timestamp`)",
+	"CREATE INDEX IF NOT EXISTS `events_type_seq_idx` ON `events` (`type`, `sequence`)",
+	"CREATE INDEX IF NOT EXISTS `event_idempotency_created_at_idx` ON `event_idempotency` (`created_at`)"
+];
 function scanJsonlLinesSync(path, options = {}) {
 	const startOffset = Math.max(0, options.startOffset ?? 0);
 	const startLine = Math.max(0, options.startLine ?? 0);
@@ -45604,33 +46277,335 @@ function scanJsonlLinesSync(path, options = {}) {
 /**
 * Cost archive dedup keys
 *
-* Pure key derivation for CostArchiveLive's in-memory dedup set, plus a
-* streaming loader that reads an existing archive without ever
-* materializing it as one string (PAN-6090).
+* Pure key derivation, a streaming loader that reads an existing archive
+* without ever materializing it as one string (PAN-6090), and the on-disk
+* archive key index CostArchiveLive dedups against (PAN-6437).
+*
+* The index (`archive-keys.db`, next to `events.jsonl`) is a cache derived
+* only from `events.jsonl`, never from `cost_events`: the archive must stay a
+* superset of `cost_events`, so a key known only to the DB must still be
+* archived. Its watermark is the end of the last newline-terminated line
+* already indexed plus the archive's identity: path, inode and a hash of its
+* first bytes. A deleted, truncated or replaced archive resets it. The head
+* hash catches a delete and recreate that reuses the inode number (ext4 hands
+* the freed number straight back); appends never change those bytes. Our own appends never move the watermark,
+* because other writers append to the same file without dedup.
+*
+* PAN-6461: `archive_generation` counts index resets. Every scan batch, every
+* watermark write and every recordAppended commits only while the generation it
+* started from is current, and the replacement check that clears the index runs
+* again under the write lock. A key on an unterminated last line is held in
+* memory only until the line is terminated. recordAppended grows an identity
+* recorded while the archive was empty, without moving the offset.
+* appendCostArchiveEvents starts every append on a line boundary and replays an
+* append whose generation changed before its keys were recorded.
 */
 function archiveKey(event) {
 	if (typeof event.requestId === "string" && event.requestId.length > 0) return `request:${event.requestId}`;
 	const source = typeof event.sourceFile === "string" ? event.sourceFile : typeof event.source === "string" ? event.source : null;
 	return source ? `source:${source}` : null;
 }
-/**
-* Archive keys already in the cost log, read line by line (PAN-6090).
-* Never readFileSync: the log is past V8's 512 MiB string cap.
-* Holds keys only, never line text. Malformed lines are skipped silently,
-* as CostArchiveLive always did.
-*/
-function loadCostArchiveKeys(path) {
-	const keys = /* @__PURE__ */ new Set();
-	scanJsonlLinesSync(path, {
-		includeTrailingLine: true,
-		visitor: (line) => {
-			try {
-				const key = archiveKey(JSON.parse(line));
-				if (key) keys.add(key);
-			} catch {}
+/** Sync attempts before giving up when other processes keep resetting the index (PAN-6461). */
+const MAX_SYNC_ATTEMPTS = 4;
+/** Thrown inside a transaction when another process reset the index, or a recheck changed the plan; sync() retries. */
+var ObsoleteArchiveGenerationError = class extends Error {
+	constructor() {
+		super("cost archive key index was reset by another process");
+		this.name = "ObsoleteArchiveGenerationError";
+	}
+};
+/** The key index file for an archive: `archive-keys.db` in the archive's directory. */
+function costArchiveKeyIndexPath(archivePath) {
+	return join$1(dirname$1(archivePath), "archive-keys.db");
+}
+/** Keys per INSERT transaction while scanning; the only in-memory key buffer. */
+const KEY_FLUSH_BATCH = 2e3;
+/** Bytes at the start of the archive whose hash identifies it. */
+const HEAD_BYTES = 4096;
+/** sha256 of the archive's first `length` bytes, or null when it is shorter than that. */
+function hashHead(archivePath, length) {
+	const buffer = Buffer.alloc(length);
+	const fd = openSync$1(archivePath, "r");
+	try {
+		let read = 0;
+		while (read < length) {
+			const n = readSync$1(fd, buffer, read, length - read, read);
+			if (n === 0) return null;
+			read += n;
 		}
-	});
-	return keys;
+	} finally {
+		closeSync$1(fd);
+	}
+	return createHash("sha256").update(buffer).digest("hex");
+}
+/** The identity of the archive as it is now: inode plus the hash of up to HEAD_BYTES that already exist. */
+function currentIdentity(archivePath, ino, size) {
+	const headLen = Math.min(HEAD_BYTES, size);
+	return {
+		ino: String(ino),
+		headLen,
+		head: hashHead(archivePath, headLen) ?? ""
+	};
+}
+/** True when the archive at `archivePath` is not the file the watermark describes. */
+function isReplaced(watermark, archivePath, ino, size) {
+	if (watermark.path !== archivePath || watermark.ino !== String(ino) || size < watermark.offset || size < watermark.head_len) return true;
+	return hashHead(archivePath, watermark.head_len) !== watermark.head;
+}
+function createCostArchiveKeyIndex(indexPath) {
+	mkdirSync$1(dirname$1(indexPath), { recursive: true });
+	const db = openDatabase(indexPath);
+	try {
+		applyConnectionPragmas(db, {
+			cacheSizeKiB: 2e3,
+			mmapSizeBytes: 0,
+			foreignKeys: false
+		});
+		db.exec(`
+      CREATE TABLE IF NOT EXISTS archive_keys (key TEXT PRIMARY KEY) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS archive_watermark (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        path TEXT NOT NULL,
+        ino TEXT NOT NULL,
+        head_len INTEGER NOT NULL,
+        head TEXT NOT NULL,
+        offset INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS archive_generation (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        gen INTEGER NOT NULL
+      );
+      INSERT OR IGNORE INTO archive_generation(id, gen) VALUES (1, 1);
+    `);
+	} catch (err) {
+		db.close();
+		throw err;
+	}
+	const insertKey = db.prepare("INSERT OR IGNORE INTO archive_keys(key) VALUES (?)");
+	const hasKey = db.prepare("SELECT 1 AS found FROM archive_keys WHERE key = ? LIMIT 1");
+	const insertIdentityStmt = db.prepare("INSERT OR IGNORE INTO archive_watermark(id, path, ino, head_len, head, offset) VALUES (1, ?, ?, ?, ?, 0)");
+	const upsertWatermarkStmt = db.prepare("INSERT OR REPLACE INTO archive_watermark(id, path, ino, head_len, head, offset) VALUES (1, ?, ?, ?, ?, ?)");
+	const readStateStmt = db.prepare(`SELECT g.gen AS gen, w.path AS path, w.ino AS ino, w.head_len AS head_len, w.head AS head, w.offset AS offset
+    FROM archive_generation g LEFT JOIN archive_watermark w ON w.id = 1 WHERE g.id = 1`);
+	const readGenStmt = db.prepare("SELECT gen FROM archive_generation WHERE id = 1");
+	const bumpGenStmt = db.prepare("UPDATE archive_generation SET gen = gen + 1 WHERE id = 1");
+	const readState = () => {
+		const row = readStateStmt.get();
+		if (row == null) throw new Error("archive_generation row missing");
+		return {
+			gen: row.gen,
+			watermark: row.path == null ? null : {
+				path: row.path,
+				ino: row.ino,
+				head_len: row.head_len,
+				head: row.head,
+				offset: row.offset
+			}
+		};
+	};
+	const updateHeadStmt = db.prepare("UPDATE archive_watermark SET head_len = ?, head = ? WHERE id = 1");
+	const currentGeneration = () => readGenStmt.get().gen;
+	const insertIdentity = (archivePath, identity) => {
+		insertIdentityStmt.run(archivePath, identity.ino, identity.headLen, identity.head);
+	};
+	const immediate = (fn) => {
+		db.exec("BEGIN IMMEDIATE");
+		try {
+			fn();
+			db.exec("COMMIT");
+		} catch (err) {
+			try {
+				db.exec("ROLLBACK");
+			} catch {}
+			throw err;
+		}
+	};
+	/** Drop every key and the watermark, and start a new generation. Call inside `immediate`. */
+	const clear = () => {
+		db.exec("DELETE FROM archive_keys; DELETE FROM archive_watermark;");
+		bumpGenStmt.run();
+	};
+	/** PAN-6461 (Finding 6): keys of an unterminated last line. Process-local, never stored; every sync attempt rebuilds it. */
+	const provisionalTailKeys = /* @__PURE__ */ new Set();
+	const scanProvisionalTail = (archivePath, startOffset) => {
+		scanJsonlLinesSync(archivePath, {
+			startOffset,
+			includeTrailingLine: true,
+			visitor: (line) => {
+				try {
+					const key = archiveKey(JSON.parse(line));
+					if (key) provisionalTailKeys.add(key);
+				} catch {}
+			}
+		});
+	};
+	/**
+	* Insert the keys of every newline-terminated parsable line from `startOffset`.
+	* Every commit (each KEY_FLUSH_BATCH and the final one, which also runs `finish`)
+	* first checks that the index generation is still `generation`; a reset by another
+	* process throws ObsoleteArchiveGenerationError and sync() starts over (PAN-6461, Finding 4).
+	*/
+	const scanKeys = (archivePath, startOffset, generation, finish) => {
+		const commit = (keys, byteOffset) => {
+			immediate(() => {
+				if (currentGeneration() !== generation) throw new ObsoleteArchiveGenerationError();
+				for (const key of keys) insertKey.run(key);
+				if (byteOffset !== void 0) finish(byteOffset);
+			});
+		};
+		let batch = [];
+		const result = scanJsonlLinesSync(archivePath, {
+			startOffset,
+			includeTrailingLine: false,
+			visitor: (line) => {
+				let key = null;
+				try {
+					key = archiveKey(JSON.parse(line));
+				} catch {}
+				if (key) batch.push(key);
+				if (batch.length >= KEY_FLUSH_BATCH) {
+					const keys = batch;
+					batch = [];
+					commit(keys);
+				}
+			}
+		});
+		commit(batch, result.byteOffset);
+		return result;
+	};
+	const syncOnce = (archivePath) => {
+		provisionalTailKeys.clear();
+		const st = statSync$1(archivePath, {
+			bigint: true,
+			throwIfNoEntry: false
+		});
+		if (!st) {
+			let generation = 0;
+			immediate(() => {
+				if (statSync$1(archivePath, { throwIfNoEntry: false })) throw new ObsoleteArchiveGenerationError();
+				clear();
+				generation = currentGeneration();
+			});
+			return {
+				path: archivePath,
+				generation
+			};
+		}
+		const size = Number(st.size);
+		const state = readState();
+		let generation = state.gen;
+		let start;
+		if (state.watermark == null) {
+			insertIdentity(archivePath, currentIdentity(archivePath, st.ino, size));
+			start = 0;
+		} else if (isReplaced(state.watermark, archivePath, st.ino, size)) {
+			immediate(() => {
+				const locked = readState();
+				const live = statSync$1(archivePath, {
+					bigint: true,
+					throwIfNoEntry: false
+				});
+				if (!live || live.ino !== st.ino || Number(live.size) < size) throw new ObsoleteArchiveGenerationError();
+				if (locked.watermark != null && !isReplaced(locked.watermark, archivePath, st.ino, size)) throw new ObsoleteArchiveGenerationError();
+				clear();
+				insertIdentity(archivePath, currentIdentity(archivePath, st.ino, size));
+				generation = currentGeneration();
+			});
+			start = 0;
+		} else start = state.watermark.offset;
+		if (start >= size) return {
+			path: archivePath,
+			generation
+		};
+		const result = scanKeys(archivePath, start, generation, (byteOffset) => {
+			const identity = currentIdentity(archivePath, st.ino, size);
+			upsertWatermarkStmt.run(archivePath, identity.ino, identity.headLen, identity.head, byteOffset);
+		});
+		if (result.byteOffset < size) scanProvisionalTail(archivePath, result.byteOffset);
+		return {
+			path: archivePath,
+			generation
+		};
+	};
+	return {
+		sync(archivePath) {
+			for (let attempt = 1;; attempt += 1) try {
+				return syncOnce(archivePath);
+			} catch (err) {
+				if (!(err instanceof ObsoleteArchiveGenerationError) || attempt >= MAX_SYNC_ATTEMPTS) throw err;
+			}
+		},
+		has(key) {
+			return provisionalTailKeys.has(key) || hasKey.get(key) != null;
+		},
+		recordAppended(archivePath, keys, expected) {
+			let committed = false;
+			immediate(() => {
+				const st = statSync$1(archivePath, {
+					bigint: true,
+					throwIfNoEntry: false
+				});
+				if (!st) return;
+				const size = Number(st.size);
+				const { gen, watermark } = readState();
+				if (expected && (expected.path !== archivePath || gen !== expected.generation)) return;
+				if (watermark != null && isReplaced(watermark, archivePath, st.ino, size)) return;
+				const identity = currentIdentity(archivePath, st.ino, size);
+				for (const key of keys) insertKey.run(key);
+				if (watermark == null) insertIdentity(archivePath, identity);
+				else if (watermark.head_len < identity.headLen) updateHeadStmt.run(identity.headLen, identity.head);
+				committed = true;
+			});
+			return committed;
+		},
+		close() {
+			db.close();
+		}
+	};
+}
+/** PAN-6461 (Finding 8): true when `archivePath` exists, is non-empty, and does not end with a newline. */
+function needsLeadingNewline(archivePath) {
+	let fd;
+	try {
+		fd = openSync$1(archivePath, "r");
+	} catch {
+		return false;
+	}
+	try {
+		const size = fstatSync$1(fd).size;
+		if (size === 0) return false;
+		const last = Buffer.alloc(1);
+		return readSync$1(fd, last, 0, 1, size - 1) === 1 && last[0] !== 10;
+	} finally {
+		closeSync$1(fd);
+	}
+}
+/**
+* Dedup `events` (already normalized with toCostArchiveEvent) against the archive
+* and append the new ones in one appendFileSync. Keys enter the index only after
+* the write succeeds. CostArchiveLive's appendMany (PAN-6461 moved it here).
+*/
+function appendCostArchiveEvents(index, archivePath, events) {
+	for (let attempt = 1; attempt <= MAX_SYNC_ATTEMPTS; attempt += 1) {
+		const token = index.sync(archivePath);
+		const lines = [];
+		const keys = [];
+		const batchKeys = /* @__PURE__ */ new Set();
+		for (const event of events) {
+			const key = archiveKey(event);
+			if (key && (batchKeys.has(key) || index.has(key))) continue;
+			if (key) {
+				batchKeys.add(key);
+				keys.push(key);
+			}
+			lines.push(JSON.stringify(event));
+		}
+		if (lines.length === 0) return;
+		mkdirSync$1(dirname$1(archivePath), { recursive: true });
+		appendFileSync$1(archivePath, `${needsLeadingNewline(archivePath) ? "\n" : ""}${lines.join("\n")}\n`, "utf8");
+		if (index.recordAppended(archivePath, keys, token)) return;
+	}
+	index.sync(archivePath);
 }
 //#endregion
 //#region ../../src/lib/overdeck/paths.ts
@@ -45650,8 +46625,8 @@ function getOverdeckDatabasePath() {
 /**
 * Runtime infrastructure for the canonical overdeck.db cache.
 * Schema top-ups tolerate idempotency errors, log unexpected failures without
-* blocking boot, and getOverdeckDatabaseSync follows them with a report-only
-* schema audit that warns about drift without mutating the database.
+* blocking later top-ups. Writable open validates the conversation projection
+* before caching; getOverdeckDatabaseSync also reports other schema drift.
 */
 const overdeckEvents = sqliteTable("events", {
 	sequence: integer("sequence").primaryKey({ autoIncrement: true }),
@@ -45662,6 +46637,11 @@ const overdeckEvents = sqliteTable("events", {
 const overdeckSchema = { events: overdeckEvents };
 var Db = class extends Service()("overdeck/Db") {};
 let overdeckDbSync = null;
+const OVERDECK_WRITE_PRAGMAS = {
+	foreignKeys: true,
+	mmapSizeBytes: 268435456,
+	incrementalAutoVacuum: true
+};
 let overdeckReadOnlyDbSync = null;
 function runOverdeckMigrationSync(db) {
 	if (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'events'`).get()) return;
@@ -45686,6 +46666,16 @@ function runSchemaTopUp(db, statement) {
 	}
 }
 /**
+* PAN-6519: append-only delivery measurement facts (`src/lib/cloister/delivery-facts.ts`).
+* The capture-start row is inserted once, when the table first exists on this machine;
+* `INSERT OR IGNORE` on its dedupe key keeps later top-ups from moving it.
+*/
+function ensureDeliveryFactsTableSync(db) {
+	runSchemaTopUp(db, "CREATE TABLE IF NOT EXISTS `delivery_facts` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `issue_id` text NOT NULL, `kind` text NOT NULL, `actor` text, `at` integer NOT NULL, `dedupe_key` text NOT NULL UNIQUE)");
+	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `delivery_facts_issue_idx` ON `delivery_facts` (`issue_id`, `at`)");
+	runSchemaTopUp(db, "INSERT OR IGNORE INTO `delivery_facts` (`issue_id`, `kind`, `actor`, `at`, `dedupe_key`) VALUES ('*', 'capture-started', NULL, CAST(strftime('%s','now') AS INTEGER) * 1000, 'capture-started')");
+}
+/**
 * Idempotent schema top-ups for databases created before a field/index existed
 * in the init migration. The init migration only runs on a fresh database.
 * PAN-2220: the conversation ledger-cost query joins cost_events on session_id;
@@ -45704,10 +46694,17 @@ function ensureRuntimeIndexesSync(db) {
 	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `cost_source_file_idx` ON `cost_events` (`source_file`)");
 	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `conv_files_locator_idx` ON `conversation_files` (`locator`)");
 	ensureCostIssueRollup(db);
+	ensureCostSessionRollup(db);
+	ensureCostAgentRollup(db);
 	runSchemaTopUp(db, "CREATE TABLE IF NOT EXISTS `cost_reconcile_file_state` (`path` text PRIMARY KEY NOT NULL, `mtime_ms` integer NOT NULL, `size` integer NOT NULL, `verdict` text NOT NULL)");
+	runSchemaTopUp(db, "ALTER TABLE `cost_reconcile_file_state` ADD COLUMN `inode` integer");
+	runSchemaTopUp(db, "ALTER TABLE `cost_reconcile_file_state` ADD COLUMN `byte_offset` integer");
+	runSchemaTopUp(db, "ALTER TABLE `cost_reconcile_file_state` ADD COLUMN `prefix_hash` text");
 	runSchemaTopUp(db, "CREATE TABLE IF NOT EXISTS `review_run_records` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `issue_id` text NOT NULL, `run_id` text NOT NULL, `kind` text NOT NULL, `mode` text, `anchor` text, `verdict` text, `unproven` text, `source` text NOT NULL, `recorded_at` integer NOT NULL)");
 	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `review_run_records_issue_idx` ON `review_run_records` (`issue_id`, `id`)");
+	ensureDeliveryFactsTableSync(db);
 	ensureWorkspaceTablesSync(db);
+	for (const ddl of OVERDECK_PERFORMANCE_INDEX_DDL) runSchemaTopUp(db, ddl);
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `project_key` text");
 	runSchemaTopUp(db, "ALTER TABLE `pending_auto_merges` ADD COLUMN `head_sha` text");
 	runSchemaTopUp(db, "ALTER TABLE `uat_generations` ADD COLUMN `status_reason` text");
@@ -45732,6 +46729,9 @@ function ensureRuntimeIndexesSync(db) {
 	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `idx_conversation_schedules_due` ON `conversation_schedules` (`enabled`, `next_run_at`)");
 	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `idx_conversation_schedules_conversation` ON `conversation_schedules` (`conversation_id`)");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `parent_conversation_id` text REFERENCES `conversations`(`id`)");
+	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `original_parent_conversation_id` text");
+	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `original_parent_label` text");
+	runSchemaTopUp(db, "CREATE INDEX IF NOT EXISTS `conversations_original_parent_idx` ON `conversations` (`original_parent_conversation_id`)");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `gauntlet_run` text");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `lane_key` text");
 	runSchemaTopUp(db, "ALTER TABLE `conversations` ADD COLUMN `lane_role` text");
@@ -45937,22 +46937,34 @@ function getOverdeckDatabase(dbPath = getOverdeckDatabasePath(), options = {}) {
 	const dir = dirname$1(dbPath);
 	if (!existsSync$1(dir)) mkdirSync$1(dir, { recursive: true });
 	const db = openDatabase(dbPath);
-	db.pragma("journal_mode = WAL");
-	db.pragma("foreign_keys = ON");
-	db.pragma("synchronous = NORMAL");
-	runOverdeckMigrationSync(db);
-	ensureRuntimeIndexesSync(db);
-	overdeckDbSync = {
-		path: dbPath,
-		db
-	};
-	return db;
+	try {
+		applyConnectionPragmas(db, {
+			...OVERDECK_WRITE_PRAGMAS,
+			cacheSizeKiB: isMainThread ? 64e3 : 16e3
+		});
+		runOverdeckMigrationSync(db);
+		ensureRuntimeIndexesSync(db);
+		db.prepare(`${LEGACY_CONVERSATION_SELECT} LIMIT 0`).all();
+		overdeckDbSync = {
+			path: dbPath,
+			db
+		};
+		return db;
+	} catch (error) {
+		db.close();
+		throw error;
+	}
 }
 function getOverdeckDatabaseReadOnlySync(dbPath) {
 	if (overdeckReadOnlyDbSync?.path === dbPath) return overdeckReadOnlyDbSync.db;
 	overdeckReadOnlyDbSync?.db.close();
 	const db = openDatabase(dbPath, { readOnly: true });
-	db.pragma("foreign_keys = ON");
+	applyConnectionPragmas(db, {
+		readOnly: true,
+		foreignKeys: true,
+		cacheSizeKiB: 32e3,
+		mmapSizeBytes: 268435456
+	});
 	overdeckReadOnlyDbSync = {
 		path: dbPath,
 		db
@@ -45963,8 +46975,9 @@ function rowValues(row) {
 	return row ? Object.values(row) : [];
 }
 function createDrizzleNodeSqliteDatabase(raw) {
+	const prepare = createStatementCache(raw, 256);
 	const callback = async (sql, params, method) => {
-		const statement = raw.prepare(sql);
+		const statement = prepare(sql);
 		if (method === "run") {
 			statement.run(params);
 			return { rows: [] };
@@ -45977,7 +46990,10 @@ function createDrizzleNodeSqliteDatabase(raw) {
 function makeDbLive(dbPath = getOverdeckDatabasePath()) {
 	return effect(Db, acquireRelease(sync(() => {
 		const raw = openDatabase(dbPath);
-		raw.exec("PRAGMA foreign_keys = ON");
+		applyConnectionPragmas(raw, {
+			...OVERDECK_WRITE_PRAGMAS,
+			cacheSizeKiB: 64e3
+		});
 		return raw;
 	}), (raw) => sync(() => raw.close())).pipe(map$1((raw) => Db.of({
 		q: createDrizzleNodeSqliteDatabase(raw),
@@ -46072,33 +47088,21 @@ function costArchivePath() {
 	return join$1(getOverdeckHome(), "costs", "events.jsonl");
 }
 succeed$1(CostArchive, CostArchive.of((() => {
-	let seen = null;
-	const loadSeen = () => {
-		if (seen) return seen;
-		const loaded = loadCostArchiveKeys(costArchivePath());
-		seen = loaded;
-		return loaded;
+	let opened = null;
+	const keyIndex = (path) => {
+		if (opened?.path === path) return opened.index;
+		opened?.index.close();
+		opened = null;
+		const index = createCostArchiveKeyIndex(costArchiveKeyIndexPath(path));
+		opened = {
+			path,
+			index
+		};
+		return index;
 	};
 	const appendMany = (events) => sync(() => {
-		const archiveSeen = loadSeen();
-		const lines = [];
-		const keys = [];
-		const batchKeys = /* @__PURE__ */ new Set();
-		for (const event of events) {
-			const normalized = toCostArchiveEvent(event);
-			const key = archiveKey(normalized);
-			if (key && (archiveSeen.has(key) || batchKeys.has(key))) continue;
-			if (key) {
-				batchKeys.add(key);
-				keys.push(key);
-			}
-			lines.push(JSON.stringify(normalized));
-		}
-		if (lines.length === 0) return;
 		const path = costArchivePath();
-		mkdirSync$1(dirname$1(path), { recursive: true });
-		appendFileSync$1(path, `${lines.join("\n")}\n`, "utf8");
-		for (const key of keys) archiveSeen.add(key);
+		appendCostArchiveEvents(keyIndex(path), path, events.map((event) => toCostArchiveEvent(event)));
 	});
 	return {
 		append: (event) => appendMany([event]),
@@ -46174,6 +47178,19 @@ function parseIssueId(issueId, projectConfig) {
 function extractPrefix(issueId) {
 	return parseIssueId(issueId)?.prefix ?? null;
 }
+let statCheckedAt = null;
+let statTtlOverride = null;
+/** 0 under Vitest unless a test opts in: tests rewrite projects.yaml between reads. */
+function projectsStatTtlMs() {
+	return statTtlOverride ?? (process.env.VITEST ? 0 : 2e3);
+}
+function projectsStatFresh(now) {
+	const ttl = projectsStatTtlMs();
+	return ttl > 0 && statCheckedAt !== null && now - statCheckedAt < ttl;
+}
+function markProjectsStatChecked(now) {
+	statCheckedAt = now;
+}
 //#endregion
 //#region ../../src/lib/projects.ts
 /**
@@ -46239,9 +47256,12 @@ let _projectsCache = null;
 /** PAN-5743: a YAML parse error quotes the file's lines, so only its code and position leave here. */
 const projectsParseMessage = (cause) => cause instanceof Error && !cause.name.startsWith("YAML") ? cause.message : configLoadErrorSummary(cause);
 function loadProjectsConfigSync() {
+	const now = Date.now();
+	if (_projectsCache && projectsStatFresh(now)) return _projectsCache.config;
 	if (!existsSync(PROJECTS_CONFIG_FILE)) return { projects: {} };
 	try {
 		const mtime = statSync(PROJECTS_CONFIG_FILE).mtimeMs;
+		markProjectsStatChecked(now);
 		if (_projectsCache && _projectsCache.mtime === mtime) return _projectsCache.config;
 		const config = (0, import_dist.parse)(readFileSync(PROJECTS_CONFIG_FILE, "utf-8")) || { projects: {} };
 		_projectsCache = {
@@ -46828,8 +47848,9 @@ const CLIPROXY_PORT = 8317;
 * `claude:*` and `codex:*` keys are plan accounts, whose usage a subscription
 * covers; `api` is pay-as-you-go; `unknown` means the recorder could not tell.
 * `native` is the harness's own login; `pool` is the local CLIProxy sidecar's
-* account pool. This module stays a leaf: it imports only the CLIProxy
-* endpoint constants.
+* account pool. `antigravity:native` is agy's Google sign-in (PAN-6434), a plan
+* account. This module stays a leaf: it imports only the CLIProxy endpoint
+* constants.
 */
 const CLIPROXY_HOST_PORTS = new Set([`127.0.0.1:${CLIPROXY_PORT}`, `localhost:${CLIPROXY_PORT}`]);
 function isCliproxyUrl(value) {

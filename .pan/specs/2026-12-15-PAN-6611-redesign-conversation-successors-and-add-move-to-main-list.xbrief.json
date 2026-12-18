@@ -1,0 +1,564 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-15T15:19:47Z",
+    "author": "agent:gpt-6-astra",
+    "description": "Executable plan for PAN-6611: recognizable successors and persistent detachment. Lowered from .pan/drafts/pan-6611.md.",
+    "updated": "2026-12-15T15:33:44.018Z"
+  },
+  "plan": {
+    "id": "pan-6611",
+    "title": "Redesign conversation successors and add Move to main list",
+    "status": "running",
+    "uid": "d5b5b6b2-12b3-484e-94d5-18b21b435e4a",
+    "author": "agent:gpt-6-astra",
+    "sequence": 5,
+    "created": "2026-12-15T15:19:47Z",
+    "updated": "2026-12-15T15:33:44.018Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6611",
+        "label": "PAN-6611",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6611.md",
+        "label": "Executable PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "successors",
+      "dashboard",
+      "accessibility"
+    ],
+    "metadata": {
+      "sizeJustification": "This one requested successor-organization feature crosses rendering, schema, preserved lane authority and close-out ancestry, the existing PATCH door, details, docs, and boundary tests. Detachment cannot safely ship separately from provenance and operational ancestry, and omitting bulk or browser proof would omit explicit issue requirements. The six vertical/reviewable items order only shared-file and output dependencies; they introduce no new route family, lifecycle service, or remote hierarchy protocol. The projected surface above 25 files is necessary to deliver the complete feature without an intermediate privilege-escalation endpoint.",
+      "canonicalFilename": "2026-12-15-PAN-6611-redesign-conversation-successors-and-add-move-to-main-list.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Successor groups are difficult to recognize, use cryptic numeric ancestry captions, and cannot be moved to the top-level list. The current parent relationship also controls lane privileges and lifecycle ancestry, so merely clearing it would be unsafe.",
+      "Proposal": "Use Impeccable and the existing dashboard style system for an interactive preview, then implement visible connector indentation, readable source labels, accessible disclosure, and a deterministic neutral Latest marker. Reuse the existing PATCH route for atomic single and direct-child bulk detach. Preserve original UUID/label provenance and operational ancestry, expose history in About, retain virtualization and metadata, and prove real persistence in an isolated browser.",
+      "NonGoals": "- No reparenting, merging, undo-detach, deleting, archiving, restarting, retitling, or transcript modification as part of detach.\n- No detachment of actual lane rows, privilege changes, lifecycle escape hatch, or mutation-authorization relaxation.\n- No new CLI command, endpoint path, event type, polling loop, or linked-machine successor-tree protocol.\n- No sibling-order, favorites, project, stored triage, or default-collapse policy changes beyond preserving selected-row visibility.\n- No broad list redesign, new fonts, theme-dependent markup, new React memoization, unrelated refactors, or file-size allowlist increases.\n- No production dashboard mutation, shared browser dependence, or live model invocation for tests."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use the incumbent visual system and a preview before production edits; no operator design approval is claimed.",
+        "rationale": "The issue explicitly requests Impeccable, and the repository already has a style guide and conversation-row design. Auto planning precludes waiting for interactive design choices."
+      },
+      {
+        "summary": "Use 18/36px capped indentation, neutral guides, readable immediate-source captions, and a Latest marker chosen from newest active, then nonfailed, then failed successors.",
+        "rationale": "The existing 14/28px indentation is present but not legible enough. A deterministic marker makes a useful continuation identifiable without adding a competing status color or changing ordering."
+      },
+      {
+        "summary": "Reuse PATCH /api/conversations/:name with operation detach or detach-successors and preserve the title-only path.",
+        "rationale": "This is the existing conversation mutation boundary and keeps origin checks, routing, and admin authorization without a new route contract."
+      },
+      {
+        "summary": "Capture non-FK original-parent UUID and label on first detach; retain raw UUID even if its source no longer exists.",
+        "rationale": "History must survive explicit source removal, while a provenance foreign key would break the existing vault-removal operation. Raw UUID distinguishes missing ancestry from a genuine root."
+      },
+      {
+        "summary": "Keep operational ancestry for lane standing and close-out; fail closed when original ancestry is missing or cyclic.",
+        "rationale": "Current parent is also an authority boundary. Detachment is organization, not a privilege or lifecycle change."
+      },
+      {
+        "summary": "Allow pending, held, failed, ended, archived, and lane-descended successors; reject actual lane rows and established read-only records.",
+        "rationale": "The issue says any successor, and fork completion/recovery does not rewrite the parent relationship. Existing vault/released write refusals still apply."
+      },
+      {
+        "summary": "Bulk detach is atomic and direct-child only, includes archived children, and uses server-derived directSuccessorCount for menu eligibility.",
+        "rationale": "The default list excludes archived rows, so client counting cannot expose archived-only groups. Indexed server counting preserves discoverability; prevalidation avoids partial changes and direct-only selection preserves grandchildren."
+      },
+      {
+        "summary": "Preserve stored filters and triage; top-level means within the existing applicable section.",
+        "rationale": "Moving a conversation must not silently unarchive it, change its project or favorites, or change its current triage value. Future auto-settle grouping naturally follows the new display hierarchy."
+      },
+      {
+        "summary": "Use native disclosure Enter/Space and existing shared menus, with explicit accessible labels and focus restoration.",
+        "rationale": "The list has no existing arrow-key tree navigation. Native controls preserve current keyboard behavior without an incomplete ARIA tree implementation."
+      },
+      {
+        "summary": "Use isolated built-dashboard fixtures for real browser persistence and before/after evidence.",
+        "rationale": "The live dashboard URL was blocked by the browser tool's control-plane policy. Production mutations and another agent's browser are not valid test substitutes."
+      }
+    ],
+    "items": [
+      {
+        "id": "design-preview",
+        "title": "Preview the successor interaction",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T15:19:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-6611",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "successor-tree"
+          ],
+          "files_scope": [
+            "docs/design/pan-6611-successors.html"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "parallelSafeReason": "The DAG orders every shared-file mutation and consumed output. Once predecessors finish, this item can run in an isolated slot alongside disjoint documentation work; no extra global serialization is required.",
+          "verify_commands": [
+            "git diff --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "No whitespace or changed-file lint errors",
+            "Inspected interactive preview at 240/264/320px in light and dark, with baseline actual-app screenshots saved before production edits"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Execute PRD work item 1 before production changes. Load the issue-enabled Impeccable pack and pan-style-guide; follow the incumbent-product operate path and read the nearest system-map primitive. Create docs/design/pan-6611-successors.html as a clearly labeled synthetic interactive preview using the real self-hosted fonts and semantic tokens. Include live/failed/ended successors, nested and lane rows, a selected collapsed child, long labels, disclosure, simulated detach, width and light/dark controls. Capture actual pre-change dashboard screenshots using the isolated fixture and retain them in session scratch for the final PR. Inspect PNGs yourself. Use the PRD's exact layout and preference rules; no operator sign-off is implied. If provider text cannot remain readable at 240px, put it on a compact metadata line rather than hiding it or shrinking below the existing 10px nested minimum. Record conformance deltas in the preview."
+        },
+        "items": [
+          {
+            "id": "design-preview.ac1",
+            "title": "Preview renders all specified successor, lane, selected-child, and long-label states at 240/264/320px with light/dark controls and no horizontal overflow.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-preview.ac2",
+            "title": "Disclosure expands and collapses, simulated detach produces a top-level row retaining source history, and saved baseline screenshots show the actual pre-change app rather than the mockup.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "successor-tree",
+        "title": "Render recognizable successor groups",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T15:19:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6611",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-tree.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/conversation-successors.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversation-tree.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "parallelSafeReason": "The DAG orders every shared-file mutation and consumed output. Once predecessors finish, this item can run in an isolated slot alongside disjoint documentation work; no extra global serialization is required.",
+          "verify_commands": [
+            "npm exec --prefix src/dashboard/frontend -- vitest run --root src/dashboard/frontend src/components/CommandDeck/__tests__/conversation-tree.test.ts src/components/CommandDeck/__tests__/ConversationList.test.tsx src/components/CommandDeck/__tests__/ConversationRow.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Named frontend cases assert readable ancestry, deterministic Latest selection, native keyboard disclosure, selected-child visibility, and bounded 300-row virtualization",
+            "Changed-file lint reports no new memoization, style, or file-size violation"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Execute PRD work item 2 using the preview. Add a successor variant distinct from compact lane rows, capped 18/36px connector indentation, human-readable immediate-source captions, and one neutral Latest marker per eligible displayed group. Choose newest active using existing isConversationActive, else newest nonfailed, else newest failed, then break ties by ID; exclude actual lane and critic rows. Retain status resolver, full accessible provider/source text, sibling sorting, group rank, filters, default collapse, and selected-child visibility. Use native disclosure with Enter/Space and explicit aria-expanded/name. Keep every child a separate measured virtual row with stable conv-<id> keys, appropriate estimates, and no new wrapper that mounts the entire group. Pass labels from the fetched list without per-row requests. Extend the existing comparator for new props but add no manual memoization. Extract replaced styles to the new focused CSS module rather than growing the giant module. Add the exact DOM/helper regression cases named in PRD item 2."
+        },
+        "items": [
+          {
+            "id": "successor-tree.ac1",
+            "title": "Given an expanded group, successors render capped 18/36px connector indentation, readable source links, one deterministic Latest marker, and model/harness text; actual lanes retain compact layout and failed/ended rows remain reachable.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "successor-tree.ac2",
+            "title": "When the disclosure is focused, Enter/Space toggles aria-expanded and descendants, while selected-child visibility, source navigation, Escape, and Cmd/Ctrl+Z behavior are preserved.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "successor-tree.ac3",
+            "title": "The 300-row fixture renders fewer than 40 conversation rows initially, scrolling reveals later rows, and reparenting fixtures produce no duplicate rows or virtual keys.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "detach-one",
+        "title": "Move one successor to the main list",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T15:19:47Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6611",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "detach-all",
+            "browser-verification"
+          ],
+          "files_scope": [
+            "drizzle/overdeck/0000_overdeck_init.sql",
+            "src/lib/overdeck/infra.ts",
+            "src/lib/overdeck/conversations.ts",
+            "src/lib/overdeck/conversation-detach.ts",
+            "src/lib/overdeck/conversation-replace.ts",
+            "src/lib/overdeck/__tests__/conversation-detach.test.ts",
+            "src/lib/lifecycle/handoff-successors.ts",
+            "tests/unit/lib/lifecycle/handoff-successors.test.ts",
+            "src/dashboard/server/routes/conversations.ts",
+            "tests/dashboard/conversations-patch.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/useConversationMutations.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.test.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationAboutDrawer.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ConversationAboutDrawer.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "parallelSafeReason": "The DAG orders every shared-file mutation and consumed output. Once predecessors finish, this item can run in an isolated slot alongside disjoint documentation work; no extra global serialization is required.",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-detach.test.ts tests/dashboard/conversations-patch.test.ts tests/unit/lib/lifecycle/handoff-successors.test.ts",
+            "npm exec --prefix src/dashboard/frontend -- vitest run --root src/dashboard/frontend src/components/CommandDeck/__tests__/ConversationList.test.tsx src/components/CommandDeck/__tests__/ConversationRow.test.tsx src/components/chat/__tests__/ConversationAboutDrawer.test.tsx",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Backend cases prove migration/reopen, field invariants, idempotence, permission-preserving historical ancestry, source retention/removal, and pending completion/recovery",
+            "Frontend cases prove both menu entry points, failure preservation, selected-row focus, and summary-independent provenance",
+            "Typecheck and changed-file lint exit zero without file-size cap changes"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Execute PRD work item 3 as one safe vertical slice. Add nullable original_parent_conversation_id TEXT without a foreign key plus original_parent_label and an original-parent index in initial schema and runtime top-ups. Map raw original UUID, resolved numeric original ID, and snapshot label through the existing shared SELECT. Implement operation detach in a focused conversation-detach door called by existing PATCH; validate operation presence separately from valid value, reject mixed/extra detach keys, preserve title-only behavior and current auth/origin checks. Transactionally check target write refusal, reject actual lane rows and corrupt ancestry, capture first provenance, and clear only current parent. Return success/changedNames/count with idempotent zero changes. Update effective-launcher ancestry to current parent else original UUID, throwing on missing/cyclic original history rather than falling back to root; update close-out candidate/root traversal conservatively; retain original-linked sources during name replacement. Keep explicit vault removal unchanged. Add the single action to the existing shared overflow/context menu, pending/error handling, post-success cache invalidation, stable selection/focus, and provenance in About independent of summary loading. Permit pending/held/failed/ended/archived and lane-descended successors, never mutate fork requests or runtime. Include all named migration, ancestry, retention, removal, fork-completion/recovery, title-PATCH and details tests from the PRD. Do not ship the endpoint before its operational safety changes."
+        },
+        "items": [
+          {
+            "id": "detach-one.ac1",
+            "title": "PATCH detach returns count 1, clears current parent and records first provenance while preserving ID/title/transcript/session/fork/triage fields; database reopen preserves it and a repeat returns count 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detach-one.ac2",
+            "title": "Missing target returns 404, invalid operation or mixed title returns 400, actual lane/released/vault writes return 409, and title-only behavior plus existing origin/authorization checks are preserved.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detach-one.ac3",
+            "title": "Detached lane successors preserve restricted standing; dangling/cyclic history rejects lane launch, close-out finds eligible detached descendants but preserves unknown roots, name replacement retains historical sources, and explicit source removal preserves the label.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detach-one.ac4",
+            "title": "Both menu entry points move writable successors to applicable top-level sections and preserve selection; failures preserve nesting, successful refetch restores the same row's focus, and About renders history even without a summary.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detach-one.ac5",
+            "title": "Controlled pending completion and recovery preserve the detached parent and original provenance; detachment produces no runtime restart, transcript write, title mutation, or new model call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "detach-all",
+        "title": "Detach a parent's direct successors",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T15:19:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6611",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversations.ts",
+            "src/lib/overdeck/conversation-detach.ts",
+            "src/lib/overdeck/__tests__/conversation-detach.test.ts",
+            "tests/dashboard/conversations-patch.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/useConversationMutations.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationRow.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "parallelSafeReason": "The DAG orders every shared-file mutation and consumed output. Once predecessors finish, this item can run in an isolated slot alongside disjoint documentation work; no extra global serialization is required.",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-detach.test.ts tests/dashboard/conversations-patch.test.ts",
+            "npm exec --prefix src/dashboard/frontend -- vitest run --root src/dashboard/frontend src/components/CommandDeck/__tests__/ConversationList.test.tsx src/components/CommandDeck/__tests__/ConversationRow.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Bulk cases prove direct-only archived-inclusive selection, grandchild/lane preservation, all-or-nothing refusal, and idempotent retry",
+            "Both menu entry points expose the bulk action on root and nested parents, and errors preserve the original group"
+          ],
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "FR-9",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Execute PRD work item 4 by extending the same PATCH operation door with detach-successors. In one transaction select current parent UUID children with lane_key IS NULL, including archived rows; validate target and every candidate before any write; retain each child's first provenance and clear only its current parent. Do not recurse. A true lane may be the bulk parent, but actual lane children remain attached. Return changed names/count, including zero on repeat. Add Detach all successors to the same menu used by overflow and context, including nested parents. Add directSuccessorCount to the shared mapped SELECT via an indexed correlated count of direct lane_key IS NULL children, including archived rows, and expose the optional frontend field. Determine menu eligibility from that server count, because listConversations excludes archived rows. Test archived-only parents without visible descendants. Keep disclosure counts scoped to displayed descendants and add no per-row requests; the transaction still owns the authoritative affected set. Describe direct/archived scope accessibly, reuse pending/error/refetch behavior, and add no confirmation modal or undo. Extend the named direct-child, mixed-read-only, retry, and nested-parent tests in the PRD."
+        },
+        "items": [
+          {
+            "id": "detach-all.ac1",
+            "title": "Bulk PATCH clears direct non-lane children including archived/pending/failed rows and returns their names/count, while grandchildren and actual lane rows preserve their immediate parents.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detach-all.ac2",
+            "title": "A read-only target or child returns 409 with no changed row; repeated/concurrent requests preserve first provenance and a completed repeat returns count 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detach-all.ac3",
+            "title": "Root and nested-parent overflow/context menus expose Detach all successors even for archived-only groups using the server count; success renders affected rows at top level in applicable sections and preserves the nested parent's own relationship.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "successor-docs",
+        "title": "Document successor organization",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-15T15:19:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6611",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "docs/FORKS.md",
+            "changelog.d/pan-6611.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "parallelSafeReason": "The DAG orders every shared-file mutation and consumed output. Once predecessors finish, this item can run in an isolated slot alongside disjoint documentation work; no extra global serialization is required.",
+          "verify_commands": [
+            "git diff --check",
+            "rg -n 'Move to main list|Detach all successors|Continued from|direct|archived' features/conversations.mdx",
+            "rg -n 'detach-successors|original_parent|changedNames' docs/FORKS.md",
+            "rg -n '6611' changelog.d/pan-6611.md"
+          ],
+          "expected_outputs": [
+            "User guide states exact actions, direct-only bulk scope, retained history, and unchanged content/runtime/filter behavior",
+            "Developer guide contains both PATCH examples and current-versus-original ancestry contract; changelog contains the issue link; diff has no whitespace errors"
+          ],
+          "traces": [
+            "FR-10",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Execute PRD work item 5 independently of implementation files: the PRD fixes the contract. Explain connected successor groups, count/disclosure, neutral Latest versus runtime status, both exact action labels, a direct-child/grandchild example, archived inclusion and lane exclusion, retained source note in About, and unchanged title/transcript/runtime/project/favorites/triage values. Replace docs/FORKS.md's old write-once current-parent and cryptic-caption claim with current nesting versus immutable historical ancestry, non-FK provenance behavior, both PATCH bodies and idempotent result shape, and fail-closed missing-source permissions. Add changelog.d/pan-6611.md using the fragment README and issue link. Do not change CLAUDE.md, global rules, or the top of changelog.mdx."
+        },
+        "items": [
+          {
+            "id": "successor-docs.ac1",
+            "title": "The user guide contains both exact action labels, a direct-child/grandchild example, the About history location, and explicit preservation of title, transcript, runtime, and applicable filters.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "successor-docs.ac2",
+            "title": "The developer guide contains both PATCH bodies, idempotent result shape, and current/original ancestry rules without claiming current parent is immutable; the changelog fragment contains the issue link and visible feature summary.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-verification",
+        "title": "Verify successor flows in an isolated browser",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-15T15:19:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-6611",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6611-successors.spec.ts",
+            "docs/design/pan-6611-*.png"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "parallelSafeReason": "The DAG orders every shared-file mutation and consumed output. Once predecessors finish, this item can run in an isolated slot alongside disjoint documentation work; no extra global serialization is required.",
+          "verify_commands": [
+            "npm run build",
+            "npm exec --prefix src/dashboard/frontend -- playwright test --config src/dashboard/frontend/playwright.config.ts src/dashboard/frontend/tests/pan-6611-successors.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Isolated Playwright assertions prove real PATCH persistence across reload and same-HOME server restart, accessible disclosure, both menu entry points, and selected-row focus",
+            "Inspected six-mode/width captures and actual before/after/detach evidence are available for the PR; Impeccable detector and visual critique have no unresolved blocking finding"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-9",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Execute PRD work item 6 with the existing isolated-dashboard fixture, built Node 22 dist, synthetic records, isolated HOME, a fresh port, and a fresh browser context/profile. Exercise actual single/bulk PATCH and reload/same-HOME server restart, comparing IDs/title/transcript identity and retained history. Test keyboard disclosure, overflow/context actions, failure preservation, source links, and focus after reparenting. Visual-only read overrides may represent live/pending states without spawning agents, but do not stub persistence requests. Capture 240/264/320px light and dark with long labels, failed/ended rows, lanes and selected-child states; inspect PNGs, compare with item 1's actual baseline, and include before/after screenshots in the PR. Run the loaded Impeccable detector on changed UI and resolve applicable findings; record the visual critique. The frontend runner auto-includes the new spec; do not add an exclusion or broad runner change. Use existing auth/setup in the isolated fixture, not another session's browser or production mutations."
+        },
+        "items": [
+          {
+            "id": "browser-verification.ac1",
+            "title": "Given isolated synthetic conversations, real single/bulk PATCH actions survive reload and same-HOME dashboard restart in an isolated browser, preserve title/transcript identity and history, and keep descendant/lane relationships as specified.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-verification.ac2",
+            "title": "Screenshots render connected indentation, clear count/disclosure, readable source/model labels, and one neutral Latest marker without clipped controls or horizontal overflow in all six width/mode combinations; PR evidence contains actual before/after app captures.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-verification.ac3",
+            "title": "Keyboard/menu checks preserve accessible state and moved-row focus; real HTTP requests reject malformed/missing/read-only targets with 400/404/409, invalid Origin with 403, and unauthorized callers with established 401/403 without writes; failed writes preserve the group and Impeccable/style review records no blocking finding.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "design-preview",
+        "to": "successor-tree",
+        "type": "blocks"
+      },
+      {
+        "from": "successor-tree",
+        "to": "detach-one",
+        "type": "blocks"
+      },
+      {
+        "from": "successor-tree",
+        "to": "detach-all",
+        "type": "blocks"
+      },
+      {
+        "from": "detach-one",
+        "to": "detach-all",
+        "type": "blocks"
+      },
+      {
+        "from": "detach-all",
+        "to": "browser-verification",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

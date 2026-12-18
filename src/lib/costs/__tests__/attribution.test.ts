@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   NO_ISSUE_BUCKETS,
   classifySessionBucket,
+  reclassifyUnknownCostEvents,
   type ConversationSessionLookup,
 } from '../attribution.js';
 import {
@@ -101,6 +102,60 @@ describe('findConversationForCostSession', () => {
     expect(classifySessionBucket({ sessionId: 'session-fw' }, findConversationForCostSession)).toBe(
       NO_ISSUE_BUCKETS.flywheel,
     );
+  });
+});
+
+describe('reclassifyUnknownCostEvents (PAN-6436)', () => {
+  let odb: OverdeckTestDb;
+
+  beforeEach(() => {
+    odb = setupOverdeckTestDb();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    teardownOverdeckTestDb(odb);
+  });
+
+  function insertCost(issueId: string, sessionId: string | null, requestId: string): void {
+    odb.raw()
+      .prepare(
+        `INSERT INTO cost_events (ts, issue_id, session_id, input, output, cache_read, cache_write, cost, request_id)
+         VALUES (1, ?, ?, 1, 1, 0, 0, 0.01, ?)`,
+      )
+      .run(issueId, sessionId, requestId);
+  }
+
+  it('updates every UNKNOWN row in one transaction and returns the count', () => {
+    seedConversation(odb, { id: 'conv-uuid-r', name: 'launch-video', tmuxSession: 'conv-launch-video', locator: 'known' });
+    insertCost('UNKNOWN', 'known', 'r1');
+    insertCost('UNKNOWN', 'known', 'r2');
+    insertCost('UNKNOWN', 'unmatched', 'r3');
+    insertCost('PAN-1', 'known', 'r4');
+    const execSpy = vi.spyOn(odb.raw(), 'exec');
+
+    expect(reclassifyUnknownCostEvents()).toEqual({ updated: 3 });
+
+    const execCalls = execSpy.mock.calls.map(([sql]) => sql);
+    expect(execCalls.filter((sql) => sql === 'BEGIN IMMEDIATE')).toHaveLength(1);
+    expect(execCalls.filter((sql) => sql === 'COMMIT')).toHaveLength(1);
+    const rows = odb.raw()
+      .prepare('SELECT request_id AS requestId, issue_id AS issueId FROM cost_events ORDER BY request_id')
+      .all<{ requestId: string; issueId: string }>();
+    expect(rows).toEqual([
+      { requestId: 'r1', issueId: NO_ISSUE_BUCKETS.conversations },
+      { requestId: 'r2', issueId: NO_ISSUE_BUCKETS.conversations },
+      { requestId: 'r3', issueId: NO_ISSUE_BUCKETS.unattributed },
+      { requestId: 'r4', issueId: 'PAN-1' },
+    ]);
+  });
+
+  it('returns { updated: 0 } and never begins a transaction when no row is UNKNOWN', () => {
+    insertCost('PAN-1', 'known', 'r1');
+    const execSpy = vi.spyOn(odb.raw(), 'exec');
+
+    expect(reclassifyUnknownCostEvents()).toEqual({ updated: 0 });
+    expect(execSpy.mock.calls.map(([sql]) => sql)).not.toContain('BEGIN IMMEDIATE');
   });
 });
 

@@ -95,6 +95,70 @@ Overdeck finds the installation that covers each repository by itself (`GET /rep
 
 A separate work GitHub account and GitHub Enterprise Server hosts are not supported yet ([#5154](https://github.com/eltmon/overdeck/issues/5154)).
 
+### Delegate from GitHub Issues
+
+Enable a repository only if everyone with **write or admin access** may start agents on this machine. Overdeck checks the sender's current access with GitHub for each request. Anyone who can read the issue can see the agent's questions and progress.
+
+1. Install your GitHub App on a repository that one Overdeck project tracks with GitHub Issues. Set the project's `github_repo` and issue prefix. Make sure the App sends signed webhooks to `POST /api/webhooks/github` on the primary dashboard.
+2. In the App's **Permissions & events**, set **Issues** to **Read and write** and subscribe to **Issues** and **Issue comment**. Have the installation owner approve the new permissions.
+3. Add the repository to the global file `~/.overdeck/config.yaml`. Project settings cannot grant access. The optional `assignee` is a GitHub user login. Omit it to accept mentions only.
+4. Run `pan doctor` and check the `GitHub delegation: acme/web` row. It reports missing projects, installations, permissions and events.
+
+```yaml
+integrations:
+  github:
+    repositories: [acme/web]
+    assignee: acme-overdeck
+```
+
+#### Delegate work and get progress from GitHub Issues
+
+Alice assigns `acme/web#42` to `acme-overdeck` and writes `@overdeck-agent please do this` in a new comment. Use your own App's slug after `@`. A mention in the opening issue body also works. With the prefix `WEB`, Overdeck starts `WEB-42` once through the usual planning and review process.
+
+Overdeck edits one status comment as work progresses. A public issue gets a dashboard link only for `localhost`, `127.0.0.1` or a host ending in `.localhost`. The link still requires dashboard access.
+
+```text
+**Overdeck** is working on WEB-42: in review.
+
+- Pull request: [#57](https://github.com/acme/web/pull/57)
+- Last request (alice): sent to the agent.
+
+[Open WEB-42 in Overdeck](https://overdeck.localhost/issues/WEB-42)
+
+Write `@overdeck-agent` and a message in a new comment to reach the agent, or `@overdeck-agent stop` to stop it.
+```
+
+For a single question, Overdeck posts a separate comment.
+
+```text
+@alice the agent working on WEB-42 has a question:
+
+> Which database should the store use?
+
+1. Postgres
+2. SQLite
+
+Reply in a new comment with `@overdeck-agent` and your answer.
+```
+
+Reply `@overdeck-agent 2` to choose SQLite. Only a reply created after the matching question appeared can answer it while it remains open. Other replies go to the agent as messages. Answer multiple questions together, tool permissions, plan approvals, `pan ask` decisions and Deft prompts in Overdeck. Merges also stay in Overdeck.
+
+Write `@overdeck-agent stop` to stop a run started from GitHub. The workspace and branch remain. A later mention can resume the agent. Paused or troubled agents keep their holds. A longer message like `@overdeck-agent stop using Redis` goes to the agent.
+
+When review and checks pass, Overdeck posts one result.
+
+```text
+@alice WEB-42 is ready: [#57](https://github.com/acme/web/pull/57) passed review and checks and is ready to merge.
+```
+
+If Overdeck first sees the result after merge, it posts the merged link instead. Closing the issue without merging only updates the status.
+
+#### Limits and recovery
+
+- Overdeck ignores edits, pull request comments, bot echoes and mentions inside quotes or code. If an agent comments with your own `gh` login, GitHub identifies you as the sender.
+- GitHub does not resend failed deliveries automatically. If the dashboard was offline or access could not be checked, mention Overdeck again in a new comment. You can also use **Redeliver** in the App's webhook history within 24 hours. Overdeck ignores events it already handled.
+- An absent or empty `repositories` list turns GitHub delegation off. Removing a repository stops updates to its issues. Existing runs continue in Overdeck.
+
 ### Issue Prefix
 
 A GitHub issue ID is the project's prefix followed by the issue number:
@@ -163,6 +227,55 @@ Overdeck tracks and updates Linear issue states:
 
 Reopening an issue moves it to the team's first unstarted state (usually **Todo**).
 
+## Delegation from other tools
+
+A request to Overdeck can come from a different tool than the one that holds the issue. The **provider** is the tool that sends the request, such as Linear or Slack. The **tracker** is where the issue lives, such as GitHub Issues or Linear. Overdeck keeps the two apart: who asked (the provider, its installation and the person) never decides which tracker the work belongs to.
+
+The connect service checks Linear events and seals them to your machine. Your dashboard verifies signed GitHub App events directly. The delegation contract turns it into one versioned command: `start`, `stop`, `steer`, `answer` or `progress`. The command names the tracker issue as its subject and keeps a reply address in the provider, so progress goes back where the request came from.
+
+### Worked example
+
+Someone in the Slack team `T1` mentions the Overdeck app in channel `C1` with a link to a GitHub issue:
+
+```text
+@Overdeck please fix https://github.com/acme/web/issues/42
+```
+
+The delegation contract decodes it as this command:
+
+```json
+{
+  "action": "start",
+  "provider": "slack",
+  "installationId": "T1",
+  "subject": { "tracker": "github", "ref": "acme/web#42", "url": "https://github.com/acme/web/issues/42" },
+  "sessionId": "C1-1700000000_000100",
+  "replyTo": { "kind": "slack-thread", "channel": "C1", "threadTs": "1700000000.000100" },
+  "text": "<@U0OVERDECK> please fix <https://github.com/acme/web/issues/42>"
+}
+```
+
+The request came from Slack, the issue lives in GitHub, and replies go to the Slack thread. The `text` is the message exactly as Slack sent it, with mentions as `<@U…>` and links in angle brackets. The `sessionId` names the thread: its channel and the time of its first message.
+
+A mention inside a thread is also a `start`, because people mention Overdeck in the middle of a conversation and expect it to read that thread; your machine decides whether work already runs there. A later reply in that thread without a mention is a `steer`, which carries the message text to the running work. A click on a button that Overdeck posted is an `answer`.
+
+### Limitations
+
+[Linear agent](/configuration/linear-agent), [GitHub Issues](#delegate-from-github-issues), [Rally discussions](#delegate-from-a-rally-discussion) and [Jira](#delegate-work-from-jira-with-status-and-comment-replies) support delegation. Rally works as described in its section: Overdeck reads `@overdeck start` from the work item's discussion and accepts no other command there. Linear and Slack events reach the connect service, and your machine receives each command, records it once and acknowledges it. The connect service can receive Slack mentions, direct messages and button clicks, but machines do not act on them yet ([PAN-6601](https://github.com/eltmon/overdeck/issues/6601)), and nothing can start a Slack install from Overdeck until [PAN-6603](https://github.com/eltmon/overdeck/issues/6603).
+
+### When it is off
+
+Overdeck ignores GitHub requests until you list the repository in `integrations.github.repositories`, and Jira requests until the project has a [Jira trigger](#delegate-work-from-jira-with-status-and-comment-replies). With Rally delegation off, Overdeck reads and posts nothing in Rally. Rally requests never appear in the recorded-request list: Overdeck answers them in the Rally discussion instead. With Linear delegation off, your machine records the request in **Settings → Anywhere → Integrations** and `pan integrations list`. See [Linear agent](/configuration/linear-agent#recorded-requests). The dashboard and `pan` commands still work with either integration off.
+
+### Recovery
+
+For GitHub, [retry the webhook or mention the App again](#limits-and-recovery). For Linear, use the steps below.
+
+- **Your machine was offline.** The connect service holds an event for 24 hours and sends it when the machine reconnects.
+- **The request was refused or expired.** Nothing ran. Delegate the issue again from the provider once the machine is online, or once the person is on the installation's allowlist.
+- **An event arrived twice.** A redelivered or retried event never runs twice, because your machine keeps a 48-hour record of the events it handled.
+- **The installation needs to reconnect.** Install Overdeck again from **Settings → Anywhere → Integrations**. The allowlist is kept. See [Reconnect](/configuration/linear-agent#reconnect).
+
 ## GitLab Issues
 
 GitLab issue tracking is not supported yet. GitLab works as a code host: set `gitlab_repo` and Overdeck opens and merges MRs. Sign in with `glab auth login` (or set `GITLAB_TOKEN`).
@@ -228,6 +341,89 @@ With this configuration:
 - `pan workspace create F29698` → resolves to your project
 - `pan workspace create US12345` → resolves to your project
 - `pan workspace create DE118304` → resolves to your project
+
+### Delegate from a Rally discussion
+
+Write `@overdeck start` in the discussion of a Rally work item, and Overdeck starts it like `pan start US100 --plan auto`. Overdeck answers in the same discussion: once when it starts, once per pull request, once each time it needs a person, once when the work is ready to merge, and once with the result.
+
+#### Setup
+
+1. Set `RALLY_API_KEY` and `RALLY_WORKSPACE` in `~/.overdeck.env`, as in [Rally Integration](#rally-integration). Overdeck reads the discussions with this key.
+2. Set `rally_project` on the Overdeck project that takes the work items. Overdeck starts a work item only when its Rally project is that project or one of its child projects.
+3. Turn delegation on and name the people who may start work, in the global file `~/.overdeck/config.yaml`. Project settings cannot grant access.
+
+```yaml
+integrations:
+  rally:
+    delegation: true
+    allowed_users: [123456789012]   # Rally user ObjectIDs
+```
+
+To find your own ObjectID, open `https://rally1.rallydev.com/slm/webservice/v2.0/user` while signed in to Rally and copy the `ObjectID` value. An empty list lets nobody start work.
+
+#### Delegate Rally work and return results to the work item
+
+Alice is in `allowed_users`. She writes this in the discussion of `US100`:
+
+```text
+@overdeck start
+```
+
+Within a minute Overdeck starts `US100` in the project `Enterprise Application` and posts:
+
+```html
+Overdeck started US100 in Enterprise Application. Updates appear here. <a href="https://overdeck.localhost/issues/US100">Open US100 in Overdeck</a>
+```
+
+Later posts look like this:
+
+```html
+<a href="https://github.com/acme/enterprise/pull/12">Pull request #12</a> is open for US100.
+US100 needs a person. Answer in Overdeck. <a href="https://overdeck.localhost/issues/US100">Open US100 in Overdeck</a>
+US100 passed review and checks and is ready to merge. <a href="https://overdeck.localhost/issues/US100">Open US100 in Overdeck</a>
+US100 is done. <a href="https://github.com/acme/enterprise/pull/12">Pull request #12</a> is merged.
+```
+
+The "needs a person" post never repeats the question, because everyone in the Rally project can read the discussion.
+
+#### Who can start work
+
+Only a person in `allowed_users` can start work, and only when Rally confirms who wrote the post. Overdeck checks that Rally sets a post's author itself and that clients cannot change it. If Rally does not confirm it, Overdeck starts nothing and answers:
+
+```html
+Overdeck did not start US100, because Rally does not confirm who wrote this post. Start it from the dashboard. <a href="https://overdeck.localhost/issues/US100">Open US100 in Overdeck</a>
+```
+
+Anyone else gets one answer and nothing starts:
+
+```html
+Overdeck did not start US100, because this Rally user may not start work on this machine. Someone with access can start it there. <a href="https://overdeck.localhost/issues/US100">Open US100 in Overdeck</a>
+```
+
+Stopping, answering questions, approving and merging stay in Overdeck. Any other `@overdeck` command gets a link to the dashboard:
+
+```html
+Overdeck only accepts "@overdeck start" here. Use Overdeck for anything else. <a href="https://overdeck.localhost/issues/US100">Open US100 in Overdeck</a>
+```
+
+#### Limitations
+
+- Overdeck reads the discussions every 60 seconds, so a start can take up to a minute.
+- Turn delegation on for one machine per Rally project. Two machines that read the same project would both start the work.
+- Anyone who can edit another person's post in Rally can change it before Overdeck reads it. Overdeck acts on a post once, so later edits change nothing.
+- The dashboard link opens only where that dashboard is reachable, and it still asks for the normal sign-in.
+- Rally ids such as `US100` cannot get through the pipeline yet ([#6605](https://github.com/eltmon/overdeck/issues/6605)). Until that lands, Overdeck answers every start with `Overdeck did not start US100, because this version cannot run Rally work items yet.` and starts nothing.
+
+#### When it is off
+
+With `integrations.rally.delegation` off, or without a Rally key or workspace, Overdeck reads and posts nothing in Rally. Posts written while it was off never run after you turn it on.
+
+#### Recovery
+
+- **The dashboard was offline.** After a restart Overdeck reads posts up to 24 hours old. Write `@overdeck start` again for an older request.
+- **Rally refused the API key.** Overdeck changes nothing and posts nothing until the key works again. A run that already started keeps running.
+- **The workspace changed.** Overdeck starts reading the new workspace from that moment. Earlier posts there never run.
+- **A start was refused.** Fix the cause, for example add the person to `allowed_users` or set `rally_project`, then write `@overdeck start` in a new post. Overdeck never acts on the same post twice.
 
 ### Rally Troubleshooting
 
@@ -361,9 +557,89 @@ A Jira write never blocks a merge, a close-out or `pan done`: network, authentic
 
 The same Jira email and API token that authenticate the tracker also sign agents into the [`atlassian` skill pack](/features/skill-packs#atlassian)'s Rovo MCP server. Run `pan skills pack add atlassian` and confirm the preview that lists the MCP server, then `pan skills set --pack atlassian on` (or `--project`/`--issue`) to turn it on; Jira and Confluence tools then reach Claude Code and Codex agents. See [Pack MCP servers](/configuration/mcp#pack-mcp-servers).
 
+### Delegate work from Jira with status and comment replies
+
+A Jira trigger lets people hand Jira issues to Overdeck from Jira. Adding a label to an issue starts it, a comment that starts with `/overdeck` stops it or writes to the agent, and Overdeck reports progress, questions and the result as Jira comments. Each project opts in with its own trigger. Without one, Overdeck never reads Jira for delegation, and polling, status writes and pull request links work as before.
+
+Only the Jira users you name can act. Overdeck never trusts the request itself: a Jira automation rule sends only the issue key and the comment id, and Overdeck reads the label change or the comment back from the project's own Jira site to learn who made it, when, and what it says.
+
+1. Create the trigger on the primary dashboard's machine. `--allow` takes `me` (the account that owns the Jira token), an account id (a username on Data Center), a name or an email; repeat it for each person.
+
+   ```bash
+   pan triggers add web-jira --jira-project web --allow me --allow "Dana Kim"
+   ```
+
+   It prints the trigger URL once and the two rules below with that URL filled in. Publish `/hooks` with [Tailscale Funnel](/configuration/triggers#publish-with-tailscale-funnel), or add `--inbox` to hold deliveries while this machine is off.
+2. In the Jira project, open **Project settings → Automation** and create two rules. Each uses the action **Send web request** with the printed URL, method `POST`, header `Content-Type: application/json` and web request body **Custom data**. Mark the URL as hidden where Jira offers it.
+
+| Rule | Jira trigger | Condition | Web request body |
+| --- | --- | --- | --- |
+| Overdeck: start | Field value changed (field: Labels) | Labels contains `overdeck` | `{"v":1,"event":"label","issue":"{{issue.key}}"}` |
+| Overdeck: comments | Work item commented | `{{comment.body}}` starts with `/overdeck` | `{"v":1,"event":"comment","issue":"{{issue.key}}","comment":"{{comment.id}}"}` |
+
+Use your own start label in the first condition when you passed `--start-label`.
+
+#### Worked example
+
+Dana adds the label `overdeck` to `ACME-12`. Overdeck reads the change from Jira, sees that Dana made it, runs `pan start ACME-12 --plan auto` and writes its status comment. The agent asks "Which database?" with the options Postgres and SQLite, and Overdeck posts the question as a comment. Dana comments `/overdeck 1`, and the agent gets Postgres as its answer. After review and checks pass, Overdeck comments that ACME-12 is ready to merge, and after the merge that it is done. The run goes through the usual planning, review and test pipeline, with the configured roles and every human hold.
+
+Overdeck keeps one status comment per run and edits it in place without notifying anyone:
+
+```text
+**[Overdeck]** is working on ACME-12: in review.
+
+- Pull request: [#57](https://github.com/acme/web/pull/57)
+- Last request (Dana Kim): answer sent to the agent.
+
+[Open ACME-12 in Overdeck](https://box.tail1234.ts.net/issues/ACME-12). Stop with `/overdeck stop`, or write to the agent with `/overdeck <message>`.
+
+`Overdeck status 3b1f0c1d-…`
+```
+
+A question and the result are new comments, so Jira notifies the issue's watchers. Every comment Overdeck writes starts with `**[Overdeck]**` and ends with a marker line, so Overdeck never reads its own comments as commands. The dashboard link uses the first `https` trusted address that is not a local host, else `DASHBOARD_URL`; the page needs sign-in.
+
+#### Comment commands
+
+A command comment starts with `/overdeck` or `overdeck:`, in any case.
+
+| Comment | What Overdeck does |
+| --- | --- |
+| `/overdeck start` | Starts the issue, resumes a stopped agent, or joins the agent that already runs. Adding the start label does the same. |
+| `/overdeck stop` | Stops the run started from Jira (`pan kill`). The workspace and branch remain. A stop written before the current run started stops nothing. |
+| `/overdeck <message>` | Answers the question Overdeck posted on this issue (`/overdeck 1` picks option 1), or sends the message to the agent. |
+| `/overdeck` | Shows the commands in the status comment. |
+| `/overdeck approve`, `approve plan`, `reject`, `reject plan`, `merge`, `deploy` | Nothing runs. Plan approvals, merges and deploys happen in the dashboard. |
+
+A comment can answer only an AskUserQuestion with exactly one question that Overdeck posted on that issue. `pan ask` decisions, permission prompts, plan approvals and menus stay in the dashboard.
+
+#### Who can act
+
+A request from someone who is not on the trigger's list, an unsupported command, or an issue key that another Overdeck project owns runs nothing. Overdeck records it in **Settings → Anywhere → Integrations** and `pan integrations list` as "Recorded; nothing ran. Open the issue in the dashboard", and the status comment says why. To change the people or the label, remove the trigger with `pan triggers remove` and add a new one.
+
+An event Overdeck cannot prove does nothing and writes nothing to Jira: a missing comment or label change, an issue that moved to another key, a comment edited by someone else, or an event older than 24 hours and 5 minutes. The HTTP answer names the reason and the dashboard link.
+
+#### Limitations
+
+- One Jira credential serves every Jira site Overdeck uses.
+- Only project keys made of letters work.
+- Comments, plan titles and questions are visible to everyone who can see the issue. Do not use this on service desk projects.
+- Overdeck often writes with your own Jira account. Anything that comments with Overdeck's Jira account counts as that account, an agent with Jira tools included, and can answer the agent's own question. Use a separate Jira account for Overdeck and leave it off `--allow` when that matters; `pan triggers add` warns when the token's owner is allowed.
+- The Funnel URL does not queue. If this machine is off when Jira sends, the request is lost. Use `--inbox`, or remove and add the label again.
+- Editing a comment does not send it again. Write a new comment.
+- Data Center delegation is coded like Cloud but has not been tested against a live Data Center server.
+- A Jira trigger accepts at most 120 deliveries per hour.
+
+#### When it is off and recovery
+
+- **Off.** A project with no Jira trigger is never delegated from Jira. Removing the trigger turns delegation off at once: its URL answers `404`, Overdeck stops updating that project's Jira comments, and runs that already started continue in Overdeck.
+- **The machine was off.** With `--inbox`, the directory holds each delivery for 24 hours. Without it, remove and add the label again, or write the command again.
+- **Jira did not answer.** Overdeck answers `503` and claims nothing, so the inbox retries and the next delivery runs.
+- **A rule fired twice.** Overdeck keeps a 48-hour record of the Jira events it handled, so the same label change or comment never runs twice, also after a dashboard restart.
+- **A peer dashboard.** Only the primary dashboard runs Jira delegation; a peer answers `503`.
+
 ### Limits
 
-- Jira issues are polled every 120 seconds, on the same cadence as Rally. There are no Jira webhooks yet.
+- Jira issues are polled every 120 seconds, on the same cadence as Rally. Delegation from Jira uses automation rules that call a [Jira trigger](#delegate-work-from-jira-with-status-and-comment-replies); Overdeck does not subscribe to Jira webhooks.
 - Jira Service Management, sprints and boards are not supported.
 - Authentication is an API token (Cloud) or a personal access token (Data Center); OAuth is not supported.
 - Project keys must be 1 to 10 letters; keys with digits or underscores (`AB2`, `MY_PROJ`) are not supported.
@@ -428,7 +704,7 @@ When shadow mode applies, `pan start` records the issue as in progress in Overde
 
 The dashboard shows issues from all configured trackers:
 
-- **Board** (`/board`) displays issues by status
+- **Board** (`/work/board`, a tab of Work) displays issues by status
 - Filter by project and cycle on the **Board**
 - **Create workspaces** from any tracker
 - **Spawn agents** regardless of tracker source

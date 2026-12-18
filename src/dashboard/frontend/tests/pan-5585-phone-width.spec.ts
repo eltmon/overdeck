@@ -1,3 +1,4 @@
+// playwright-ci: exclude not run in CI before PAN-6567; see this file's header for its setup
 /**
  * PAN-5585 — the phone-width conversation page, proved end to end on a real
  * WebKit iPhone viewport: the Agents rail opens as an overlay instead of
@@ -24,6 +25,7 @@ import path, { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { devices, expect, test, type Page } from '@playwright/test';
+import { fetchForRoute } from './fixtures/route-teardown.js';
 import { claudeProjectDir, claudeProjectsRoot } from '../../../lib/runtimes/storage/claude-code.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 
@@ -70,8 +72,9 @@ async function patchLiveSession(page: Page): Promise<void> {
   const patch = (row: unknown): unknown =>
     row && typeof row === 'object' && (row as { name?: string }).name === 'fixture-1' ? { ...row, sessionAlive: true } : row;
   await page.route(/\/api\/conversations(\/fixture-1)?(\?.*)?$/, async (route) => {
-    const response = await route.fetch();
-    const body: unknown = await response.json().catch(() => null);
+    const fetched = await fetchForRoute(route, (response) => response.json().catch(() => null));
+    if (!fetched) return;
+    const { response, body } = fetched;
     if (body === null) return route.fulfill({ response });
     const json = Array.isArray(body) ? body.map(patch) : patch(body);
     return route.fulfill({ response, json });
@@ -165,6 +168,10 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await dashboard?.stop();
   if (tmp) rmSync(tmp, { recursive: true, force: true });
+});
+
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('rail opens over the timeline at 393 and 360 px', async ({ page }) => {

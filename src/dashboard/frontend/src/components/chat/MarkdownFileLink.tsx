@@ -20,7 +20,7 @@ import { ensureSyntaxTheme, highlight, syntaxThemeName } from '../../lib/syntaxT
 import { useTheme } from '../../hooks/useTheme';
 import { useColorTheme } from '../../hooks/useColorTheme';
 import type { MarkdownFileLinkMeta } from '../../markdown-links';
-import { useStageDeck } from '../Stage/StageDeckContext';
+import { useStageDeckActions } from '../Stage/StageDeckContext';
 import { useCitationTarget } from '../../lib/composerCitations';
 import { usePickerPosition } from './usePickerPosition';
 import { diffTargetOf, diffTargetsOf } from '../dock/changes-model';
@@ -217,7 +217,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   const label = displayLabel({ filePath, targetPath, displayPath, basename, line, column });
   const isMarkdown = isMarkdownPath(filePath);
   const canOpenInBrowser = isBrowserRenderablePath(filePath);
-  const deck = useStageDeck();
+  const deck = useStageDeckActions();
   const citeTarget = useCitationTarget();
   const containerRef = useRef<HTMLSpanElement>(null);
   const requestIdRef = useRef(0);

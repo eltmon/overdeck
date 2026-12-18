@@ -1,0 +1,21 @@
+plan-digest: b30d07edc12a44ca12eab4c73f798f5b1262608632d91f1baa93b2d1327a7b7c
+
+## blocks-the-design: Stale memberships leave live sockets open
+
+The PRD says a snapshot older than 90 seconds fails closed ([.pan/drafts/pan-630.md](/home/eltmon/Projects/overdeck/workspaces/feature-pan-630/.pan/drafts/pan-630.md), lines 42–44), but D-4 explicitly keeps the old snapshot on an unreachable account service and closes connections only after a successful refresh detects a changed role or link (line 52). The `membership-sync` item follows that rule. Existing WebSocket and SSE authorization happens at connection time, and `endStreamOnDeviceRevocation` waits for `closeDeviceConnections` ([device-connections.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-630/src/dashboard/server/device-connections.ts), lines 59–75). Thus a terminal or event stream opened before the outage continues after 90 seconds while new requests get 503. Close all member connections for the org when its snapshot becomes stale, and test an already-open stream and terminal across the 90-second boundary.
+
+## blocks-the-design: The event test requires a type the stream rejects
+
+The `member-events` item requires reusing `matchesFilter` and its AC1 expects an `agent.status_changed` frame; the PRD repeats that at line 219. `matchesFilter` rejects every type outside `PUBLIC_CATALOG` ([events.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-630/src/dashboard/server/routes/events.ts), lines 33–48 and 72–74), which excludes `agent.status_changed`. Use an existing public, issue-scoped type such as `agent.started` for the filtering acceptance test, or explicitly add and review `agent.status_changed` in the public catalog.
+
+## blocks-the-design: Refusal paths can put credentials in the audit log
+
+The `member-fence` item sends a refused request's method and decoded pathname to `appendTeamAudit`, while the PRD forbids audit lines containing `odk_` or `odp_` ([.pan/drafts/pan-630.md](/home/eltmon/Projects/overdeck/workspaces/feature-pan-630/.pan/drafts/pan-630.md), lines 73 and 211). The gate's pathname parser preserves arbitrary decoded path segments ([route-scopes.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-630/src/dashboard/server/route-scopes.ts), lines 551–580). A member request to `/api/odk_<token>` will be refused and then record that token in `path`. Redact credential-shaped strings before appending any request path, and add a refused-path test containing both credential prefixes.
+
+## sharpens-framing: A revoked token cannot produce an attributed denial
+
+The PRD's access-matrix AC-2 says a request with a revoked credential appends one `denied` line ([.pan/drafts/pan-630.md](/home/eltmon/Projects/overdeck/workspaces/feature-pan-630/.pan/drafts/pan-630.md), line 226), but the draft xBRIEF's `access-matrix` ACs omit it. `verifyAccessToken` returns `{ ok: false }` for revoked records ([access-tokens.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-630/src/lib/access-tokens.ts), lines 601–618); the dashboard resolver then returns no principal ([dashboard-auth.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-630/src/dashboard/server/routes/dashboard-auth.ts), lines 227–229), and the gate answers 401 before the member fence ([remote-request-gate.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-630/src/dashboard/server/remote-request-gate.ts), lines 231–250). Align the PRD and xBRIEF: treat the revocation lifecycle line plus a subsequent unattributed 401 as the expected behavior, or specify a separate safe tombstone lookup if the denied line is required.
+
+## sharpens-framing: Browser verification is absent from the xBRIEF
+
+FR-3 requires keyboard, 390 px and 1440 px, light and dark, and loading, empty and denied checks ([.pan/drafts/pan-630.md](/home/eltmon/Projects/overdeck/workspaces/feature-pan-630/.pan/drafts/pan-630.md), line 35). PRD AC-15 and its Browser verification section require isolated Playwright screenshots and Tab checks (lines 231 and 237–239). The draft xBRIEF's `ui-access-panel` and `ui-member-page` items list only Vitest, lint and type checks; neither includes AC-15 or a browser verification item. Add the specified Playwright pass as an acceptance criterion with screenshots before the plan is marked complete.

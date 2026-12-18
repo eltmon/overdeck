@@ -8,8 +8,10 @@
  *
  * Resolution order:
  *   1. `OVERDECK_AGENT_ID` — the launcher exports this for every non-Docker
- *      claude-code conversation, set to the tmux session name (`conv-<name>`).
- *      We resolve the live conversation on that session.
+ *      claude-code conversation, set to the tmux session name, usually
+ *      `conv-<name>`. The Flywheel's row keeps the prefix in its own name
+ *      (`conv-flywheel`); `getConversationByTmuxSession` resolves both
+ *      (PAN-6426). We resolve the live conversation on that session.
  *   2. tmux fallback — read the current session name via `display-message` (the
  *      inherited `$TMUX` points at the managed socket from inside a pane).
  *

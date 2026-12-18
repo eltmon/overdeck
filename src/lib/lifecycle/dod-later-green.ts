@@ -1,10 +1,13 @@
 /**
- * PAN-3202 / PAN-4618: the later-green-default-branch-run fallback evidence
- * form for DoD row 6 (main verification). Split out of dod-gate.ts to keep it
- * under the file-size guard (never raise `scripts/file-size-allowlist.txt`).
+ * PAN-3202 / PAN-4618 / PAN-5663: the later-green-default-branch-run fallback
+ * evidence form for DoD row 6 (main verification), serving both the named
+ * required-check-list mode and the all-checks mode. Split out of dod-gate.ts
+ * to keep it under the file-size guard (never raise
+ * `scripts/file-size-allowlist.txt`).
  */
 import type { CommitCheckRuns } from '../overdeck/pull-requests.js';
 import type { LifecycleContext } from './types.js';
+import { allChecksGreen, allChecksPrimaryObserved, MAIN_VERIFY_SETTING_HINT, ranCheckNames } from './dod-main-verify-checks.js';
 
 /**
  * PAN-3202: how many CI-bearing default-branch heads above the merge commit are
@@ -48,15 +51,33 @@ export function hasRequiredChecksGreen(checks: CommitCheckRuns, required: string
   return outcome.missing.length === 0 && outcome.unsuccessful.length === 0;
 }
 
+/** PAN-5663: how row 6 judges one commit — a named required list, or all-checks mode. */
+export type MainVerifyRule =
+  | { mode: 'named'; required: string[] }
+  | { mode: 'all'; ranOnMerge: string[] };
+
+/** The commit carries a CI run this rule can judge; otherwise it is skipped for free. */
+export function carriesCiRun(checks: CommitCheckRuns, rule: MainVerifyRule): boolean {
+  return rule.mode === 'named'
+    ? requiredChecksOutcome(checks, rule.required).missing.length === 0
+    : ranCheckNames(checks).length > 0 && rule.ranOnMerge.every(name => checks.names.includes(name));
+}
+
+export function ruleGreen(checks: CommitCheckRuns, rule: MainVerifyRule): boolean {
+  return rule.mode === 'named' ? hasRequiredChecksGreen(checks, rule.required) : allChecksGreen(checks);
+}
+
 export interface LaterGreenDeps {
   readCheckRuns: (ctx: LifecycleContext, commit: string) => Promise<CommitCheckRuns>;
   readContainingDefaultBranchCommits: (ctx: LifecycleContext, mergeCommit: string) => Promise<string[]>;
+  /** PAN-6591: a green candidate counts only when this resolves true; absent = no provenance check. */
+  confirmMainProvenance?: (ctx: LifecycleContext, mergeCommit: string, sha: string) => Promise<boolean>;
 }
 
 export async function findLaterGreenDefaultBranchRun(
   ctx: LifecycleContext,
   mergeCommit: string,
-  required: string[],
+  rule: MainVerifyRule,
   deps: LaterGreenDeps,
 ): Promise<{ run: { sha: string; total: number } | null; note: string }> {
   let candidates: string[];
@@ -68,15 +89,20 @@ export async function findLaterGreenDefaultBranchRun(
   }
 
   let probed = 0;
+  let unproven = 0;
   for (const sha of candidates.slice(0, LATER_GREEN_SCAN_LIMIT)) {
     if (probed >= LATER_GREEN_CANDIDATE_LIMIT) break;
     try {
       const checks = await deps.readCheckRuns(ctx, sha);
       // PAN-4618: a commit missing a required check carries no CI run (a
       // bookkeeping push) and is no evidence either way — skip it for free.
-      if (requiredChecksOutcome(checks, required).missing.length > 0) continue;
+      if (!carriesCiRun(checks, rule)) continue;
       probed += 1;
-      if (hasRequiredChecksGreen(checks, required)) {
+      if (ruleGreen(checks, rule)) {
+        if (deps.confirmMainProvenance && !(await deps.confirmMainProvenance(ctx, mergeCommit, sha))) {
+          unproven += 1;
+          continue;
+        }
         return { run: { sha, total: checks.total }, note: '' };
       }
     } catch (error) {
@@ -84,10 +110,35 @@ export async function findLaterGreenDefaultBranchRun(
       return { run: null, note: `later-run evidence unavailable: ${message}` };
     }
   }
+  const unprovenNote = unproven > 0 ? `; ${unproven} green candidate(s) skipped: not CI-tested as a push to main` : '';
   return {
     run: null,
-    note: candidates.length === 0
+    note: (candidates.length === 0
       ? 'no later default-branch commit contains the merge'
-      : `no green CI run among the ${probed} newest default-branch commit(s) with a CI run containing the merge`,
+      : `no green CI run among the ${probed} newest default-branch commit(s) with a CI run containing the merge`) + unprovenNote,
   };
+}
+
+/** PAN-5663: row 6 with no required list — every check run on the merge commit counts. */
+export async function evaluateAllChecksMainVerify(
+  ctx: LifecycleContext,
+  mergeCommit: string,
+  checks: CommitCheckRuns,
+  deps: LaterGreenDeps,
+): Promise<{ status: 'pass' | 'miss'; observed: string }> {
+  if (allChecksGreen(checks)) {
+    return {
+      status: 'pass',
+      observed: `no main_verify_required_checks set; all ${checks.total} check run(s) on ${mergeCommit} passed (${checks.successful.length} successful)`,
+    };
+  }
+  const primary = allChecksPrimaryObserved(checks, mergeCommit);
+  const later = await findLaterGreenDefaultBranchRun(ctx, mergeCommit, { mode: 'all', ranOnMerge: ranCheckNames(checks) }, deps);
+  if (later.run) {
+    return {
+      status: 'pass',
+      observed: `${primary}; verified on main by later green CI run ${later.run.sha} containing the merge (every check run passed)`,
+    };
+  }
+  return { status: 'miss', observed: `${primary}; ${later.note}; ${MAIN_VERIFY_SETTING_HINT}` };
 }

@@ -1,0 +1,9 @@
+plan-digest: 24f0a3855d8b69eacae860f7c32adb50e4456f7aaa148d9b60d5e48be6157efc
+
+## blocks-the-design: HEAD alone does not prove a Git repository
+
+The PRD's `findGitToplevel` implementation in `.pan/drafts/pan-6483.md` (work item 1) returns a directory as soon as `readGitDirs` finds `.git` and `stat(<gitDir>/HEAD).isFile()` succeeds. `src/lib/git/git-dir-fs.ts`, lines 42–57, shows that `readGitDirs` only checks the `.git` entry or pointer. I re-ran the proposed equivalence check with a temporary working tree whose `.git` contained a regular `HEAD` and `config` but no `objects` or `refs`: `git rev-parse --show-toplevel` exited 128 with `fatal: not a git repository`. The planned helper would return that directory, so `repoRootForDir` and the checkpoint guard can still spawn Git under an invalid `.git`. The same check passed after I added `objects`, `refs/heads`, and `refs/tags` directories to the temporary fixture. Require enough Git directory structure to reject the HEAD-only case, including the linked worktree's common directory, and add that case to `git-dir-fs.test.ts` alongside the existing missing-HEAD test.
+
+## blocks-the-design: Diff panel's summary type omits the truncation flag
+
+`src/dashboard/frontend/src/components/DiffPanel.tsx`, line 31, imports `TurnDiffSummary` from `src/dashboard/frontend/src/components/chat/chat-types.ts`, lines 221–229. That interface has no `filesTruncated` or `totalFiles`. Work item 7 updates only `packages/contracts/src/types.ts`, lines 416–425, while work item 9 reads `selectedTurn?.filesTruncated` in `DiffPanel.tsx`. Following the xBRIEF as written therefore fails frontend typechecking, and the new on-demand behavior cannot ship. Add both optional fields to the frontend `TurnDiffSummary` interface (or replace it with the contracts type), and include that file in work item 9's scope and verification.

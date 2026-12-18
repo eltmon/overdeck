@@ -423,6 +423,8 @@ Overdeck never resumes sessions by itself after an unclean restart: a host reboo
 
 Sessions that were paused, held or stopped on purpose are not offered; the dialog lists them under "not listed" with the reason. A session you already resumed by hand drops out of the offer.
 
+This includes a shutdown after which the machine stayed off for a while. If you stopped Overdeck yourself (`pan down`, `pan restart` or `pan reload`) more than 10 minutes before the reboot, nothing is offered.
+
 ### Agent keeps failing
 
 Run `pan show MIN-123` to read the issue's derived state, the agent's work

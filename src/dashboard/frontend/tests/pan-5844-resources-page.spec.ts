@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import type { ResourcesSnapshot } from '../src/types';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 
 test.setTimeout(120_000);
 
@@ -188,8 +189,9 @@ async function installFixtures(page: Page, theme: 'broadsheet' | 'ledger' = 'bro
   // Resources is gated behind the experimental-features flag, and a fresh
   // temp home starts with it off. Pass the real response through with it on.
   await page.route('**/api/settings', async (route) => {
-    const response = await route.fetch();
-    const json = await response.json();
+    const fetched = await fetchForRoute(route, (response) => response.json());
+    if (!fetched) return;
+    const { response, body: json } = fetched;
     await route.fulfill({
       response,
       json: { ...json, experimental: { ...json.experimental, experimentalFeatures: true }, ui: { ...json.ui, theme } },
@@ -257,7 +259,7 @@ test.describe('PAN-5844 Resources page defects', () => {
     mkdirSync(path.dirname(SCREENSHOT_PATH), { recursive: true });
     await page.screenshot({ path: SCREENSHOT_PATH, fullPage: true });
 
-    await context.close();
+    await closeContextQuietly(context);
   });
 });
 
@@ -300,7 +302,7 @@ test.describe('PAN-5929 Resources fonts follow the theme', () => {
       mkdirSync(path.dirname(screenshotPath), { recursive: true });
       await page.screenshot({ path: screenshotPath, fullPage: true });
 
-      await context.close();
+      await closeContextQuietly(context);
     });
   }
 });

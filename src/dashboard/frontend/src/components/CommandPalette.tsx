@@ -245,15 +245,17 @@ async function callApi(path: string, method = 'POST'): Promise<void> {
   }
 }
 
+// PAN-6444: unmounts on close, so cache at module level — reopening is instant, no repeat GET.
+let panCommandsPromise: Promise<PanCommandEntry[]> | null = null;
 async function fetchPanCommands(): Promise<PanCommandEntry[]> {
-  try {
-    const res = await fetch('/api/palette/commands');
-    if (!res.ok) return [];
-    const data = await res.json() as { commands?: PanCommandEntry[] };
-    return Array.isArray(data.commands) ? data.commands : [];
-  } catch {
-    return [];
-  }
+  panCommandsPromise ??= fetchPanCommandsNow().catch(() => { panCommandsPromise = null; return []; });
+  return panCommandsPromise;
+}
+async function fetchPanCommandsNow(): Promise<PanCommandEntry[]> {
+  const res = await fetch('/api/palette/commands');
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json() as { commands?: PanCommandEntry[] };
+  return Array.isArray(data.commands) ? data.commands : [];
 }
 
 /** PAN-1990: workspace-registry rows for the Workspaces switcher section. */
@@ -419,8 +421,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
     try { localStorage.setItem(PALETTE_CONVERSATIONS_ORIGIN_KEY, next); } catch { /* ignore */ }
   };
 
-  // Reset query when opened, and lazy-load the pan command catalog the first
-  // time the palette is shown. Workspaces are re-fetched every open — most-
+  // Reset query when opened. Workspaces are re-fetched every open — most-
   // recent-first ordering depends on lastAccessedAt, which changes often.
   useEffect(() => {
     if (!isOpen) return;
@@ -428,11 +429,13 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
     setSearchResults(EMPTY_SEARCH);
     setSearchError(null);
     setScope(initialScope);
-    if (panCommands.length === 0) {
-      void fetchPanCommands().then(setPanCommands);
-    }
     void fetchWorkspaceRegistry().then(setWorkspaceRows);
-  }, [isOpen, initialScope, panCommands.length]);
+  }, [isOpen, initialScope]);
+
+  useEffect(() => {
+    if (!isOpen || panCommands.length > 0) return;
+    void fetchPanCommands().then(setPanCommands);
+  }, [isOpen, panCommands.length]);
 
   // Fan out to the unified search endpoint as the user types.
   useEffect(() => {
@@ -516,9 +519,9 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
       onSelect: () => openNewConversationDialog(),
     },
     { // PAN-6143: the Loop page
-      id: 'open-loop', label: 'Open Loop', icon: Repeat, group: 'Actions',
+      id: 'open-loop', label: 'Open Work: Loop', icon: Repeat, group: 'Actions',
       description: 'Issues, the Needs-you queue and pull requests across all projects',
-      keywords: ['loop', 'queue', 'issues', 'prs', 'pull requests', 'needs you'],
+      keywords: ['loop', 'queue', 'issues', 'prs', 'pull requests', 'needs you', 'work'],
       onSelect: () => onNavigate('loop'),
     },
     { // PAN-3964: the Flywheel page
@@ -604,11 +607,11 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
     },
     {
       id: 'open-kanban',
-      label: 'Go to Kanban Board',
+      label: 'Open Work: Board',
       description: 'View issues and agent status',
       icon: FolderOpen,
       group: 'Navigation',
-      keywords: ['board', 'issues', 'home'],
+      keywords: ['board', 'issues', 'home', 'work'],
       onSelect: () => onNavigate('kanban'),
     },
     {

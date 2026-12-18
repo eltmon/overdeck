@@ -277,7 +277,7 @@ pan orders start my-order-book
 | `pan orders remove <id> <issue>` | Removes an issue from an order book | `--project <key>` |
 | `pan orders move <id> <issue>` | Moves an issue within or between lanes | `--lane A\|B`, `--order <n>` (one-based position in the target lane), `--project <key>` |
 | `pan orders rename <id> <name>` | Renames an order book | `--project <key>` |
-| `pan orders set <id>` | Changes the parallel limit or extra instructions file | `--parallel <n>` (1 to 8), `--brief <path>` (a `.md` path), `--no-brief` (clear it), `--project <key>` |
+| `pan orders set <id>` | Changes the parallel limit, extra instructions file or hard budget | `--parallel <n>` (1 to 8), `--brief <path>` (a `.md` path), `--no-brief` (clear it), `--max-usd <n>`, `--max-minutes <n>`, `--max-retries <n>` (merged into the book's budget, [Hard budgets](/features/costs#hard-budgets)), `--no-budget` (remove it), `--project <key>` |
 | `pan orders pause <id>` | Pauses new pickup | `--reason <text>`, `--project <key>` |
 | `pan orders resume <id>` | Resumes pickup | `--reason <text>`, `--project <key>` |
 | `pan orders item <id> <issue>` | Changes an issue's prerequisites, re-verify, or plan-at-pickup requirement | `--prereqs <issues>` (`""` clears the list), `--reverify`/`--no-reverify`, `--plan-at-pickup`/`--no-plan-at-pickup`, `--project <key>` |

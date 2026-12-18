@@ -33,7 +33,7 @@ There is no second path to any operation.
 | `get_plan_usage` | Reads plan usage: 5-hour, weekly and model-scoped limits, resets and credits for the Claude and Codex accounts ([Plan usage](/features/usage)). Account emails are left out. Makes no model call. | `read:state` |
 | `list_conversations` | Lists recent conversations with status, harness, model and pending input. `limit` 1 to 200, default 50. | `read:conversations` |
 | `search_conversations` | Searches conversations by title and content. `query`, `limit` 1 to 50, default 20. | `read:conversations` |
-| `read_conversation` | Reads one conversation's messages. Pass a page cursor as `before` for older messages, with an optional `limit` of 1 to 500 rows. | `read:conversations` |
+| `read_conversation` | Reads one conversation's messages in chronological order. `conversation` is the name, the numeric id from a `/conv/<id>` dashboard link, or `@<machine>/<name>`. `limit` (1 to 200) returns only the newest rows on the first read, where a row is one message or one run of tool calls; pass the returned `window.cursor` as `before` for older rows. | `read:conversations` |
 | `send_message` | Sends a message to a running conversation. | `tell` (`operate` includes it) |
 | `start_conversation` | Starts a conversation with a first message. Optional `projectKey`, `model`, `harness`, `effort`, `issueId`, `machine` (a label, environment id or `auto`), `needs`. | `operate` |
 | `start_worker` | Starts a registered worker on an issue that has a workspace on the chosen machine. `issueId`, `prompt`, optional `model`, `harness`, `effort`, `readOnly`, `name`, `machine`, `needs`. | `operate` |
@@ -1131,7 +1131,9 @@ One MCP URL reaches every machine this one is linked to (see
 - `list_conversations` and `search_conversations` include linked machines' conversations.
   A conversation on another machine is named `@<label|environment-id>/<name>`; pass that
   name to `read_conversation`, `send_message`, the `answer_*` tools, and `schedule_message`,
-  `schedule_recurring`, `list_scheduled`, `update_scheduled` and `delete_scheduled`.
+  `schedule_recurring`, `list_scheduled`, `update_scheduled` and `delete_scheduled`. A local
+  conversation can also be named by the numeric id shown in its `/conv/<id>` dashboard link
+  when calling `read_conversation`.
 - `start_conversation`, `start_worker` and `start_issue` take `machine`, and so do the
   agent tools `delegate_task` and `lane_start`: omit it for this machine, give a
   linked machine's label or environment id, or `auto` to place the work by load. With

@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Effect, Layer } from 'effect';
@@ -35,7 +35,7 @@ describe('CostWriter.reconcile — prime-agent (PAN-3668 WI-19)', () => {
     teardownOverdeckTestDb(odb);
   });
 
-  it('imports each assistant usage once and a second run imports 0', async () => {
+  it('imports each assistant usage once; the second run cache-skips the unchanged file', async () => {
     const agentDir = join(odb.home, 'agents', 'agent-pan-3668');
     mkdirSync(join(agentDir, 'prime-sessions'), { recursive: true });
     writeFileSync(join(agentDir, 'state.json'), JSON.stringify({ issueId: 'PAN-3668', role: 'work', harness: 'prime-agent' }));
@@ -58,7 +58,10 @@ describe('CostWriter.reconcile — prime-agent (PAN-3668 WI-19)', () => {
     });
 
     const second = await Effect.runPromise(CostWriter.use((w) => w.reconcile({ source: 'prime-agent' })).pipe(Effect.provide(layer)));
-    expect(second).toMatchObject({ imported: 0, eventsImported: 0, duplicatesSkipped: 2 });
+    // PAN-6442: prime-agent reconcile persists verdicts and reports cacheSkipped on the second run.
+    expect(second).toMatchObject({ imported: 0, eventsImported: 0, duplicatesSkipped: 0, cacheSkipped: 1 });
+    expect(odb.raw().prepare('SELECT path, byte_offset FROM cost_reconcile_file_state').all())
+      .toEqual([{ path: sessionFile, byte_offset: statSync(sessionFile).size }]);
     expect(odb.raw().prepare('SELECT COUNT(*) AS n FROM cost_events').get()).toEqual({ n: 2 });
   });
 
@@ -74,5 +77,19 @@ describe('CostWriter.reconcile — prime-agent (PAN-3668 WI-19)', () => {
     const rows = odb.raw().prepare('SELECT effort FROM cost_events ORDER BY id').all() as Array<{ effort: string | null }>;
     expect(rows).toHaveLength(2);
     expect(rows.every((row) => row.effort === 'medium')).toBe(true);
+  });
+
+  it('a dry run writes no file-state row', async () => {
+    const agentDir = join(odb.home, 'agents', 'agent-pan-3668');
+    mkdirSync(join(agentDir, 'prime-sessions'), { recursive: true });
+    copyFileSync(FIXTURE, join(agentDir, 'prime-sessions', '01a0e000.jsonl'));
+    const layer = makeWriterLayer(odb);
+
+    const result = await Effect.runPromise(
+      CostWriter.use((w) => w.reconcile({ source: 'prime-agent', dryRun: true })).pipe(Effect.provide(layer)),
+    );
+
+    expect(result).toMatchObject({ cacheSkipped: 0, sessionsScanned: 1 });
+    expect(odb.raw().prepare('SELECT COUNT(*) AS n FROM cost_reconcile_file_state').get()).toEqual({ n: 0 });
   });
 });

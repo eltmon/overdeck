@@ -118,3 +118,54 @@ describe('DiffPanel zero-turn file lists (PAN-4501)', () => {
     expect(screen.queryByText('No completed turns yet.')).not.toBeInTheDocument();
   });
 });
+
+describe('DiffPanel truncated turn file list (PAN-6483)', () => {
+  const file = (i: number) => ({ path: `f${i}.ts`, kind: 'modified', additions: 1, deletions: 0 });
+
+  beforeEach(() => {
+    globalThis.fetch = vi.fn();
+  });
+
+  it('fetches ?filesOnly=1 for a turn whose summary was capped and lists every file', async () => {
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (url: string) => ({
+      ok: true,
+      json: async () => (url.includes('filesOnly=1')
+        ? { agentId: 'agent-1', turnId: 't1', fromTurnId: 't0', files: Array.from({ length: 60 }, (_, i) => file(i)) }
+        : { files: [], diff: '' }),
+    }) as Response);
+
+    renderPanel({
+      diffUrlPrefix: undefined,
+      turnDiffSummaries: [{
+        turnId: 't1',
+        completedAt: '2026-12-13T00:00:00.000Z',
+        files: Array.from({ length: 50 }, (_, i) => file(i)),
+        totalFiles: 60,
+        filesTruncated: true,
+      }],
+    });
+
+    fireEvent.click(await screen.findByTitle('t1'));
+
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith('/api/agents/agent-1/diffs/t1?filesOnly=1'));
+    expect(await screen.findByText('f59.ts')).toBeInTheDocument();
+  });
+
+  it('makes no turn fetch for a summary that was not capped', async () => {
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: true,
+      json: async () => ({ files: [], diff: '' }),
+    } as Response);
+
+    renderPanel({
+      diffUrlPrefix: undefined,
+      turnDiffSummaries: [{ turnId: 't1', completedAt: '2026-12-13T00:00:00.000Z', files: [file(0), file(1)] }],
+    });
+
+    fireEvent.click(await screen.findByTitle('t1'));
+
+    expect(await screen.findByText('f1.ts')).toBeInTheDocument();
+    const urls = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.map(([url]) => String(url));
+    expect(urls.some((url) => url.startsWith('/api/agents/agent-1/diffs/t1'))).toBe(false);
+  });
+});

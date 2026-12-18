@@ -5,7 +5,10 @@
  * trusted caller (internal token, root session, or a loopback peer) gets the
  * root `overdeck_session` cookie plus the CSRF token. A paired device gets the
  * CSRF token and a refreshed `overdeck_device` cookie, and never the root
- * session cookie (FR-16), so revoking the device still cuts it off.
+ * session cookie (FR-16), so revoking the device still cuts it off. A
+ * teammate's member credential (PAN-630 D-21) is answered exactly like a
+ * device, before the loopback mint is ever considered: a member reaching the
+ * mint from a loopback peer (a local reverse proxy) never gets the root cookie.
  */
 import { Effect, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
@@ -92,6 +95,19 @@ export const dashboardSessionRouteLayer = HttpRouter.add(
         'Cache-Control',
         'no-store',
       );
+    }
+    // PAN-630 D-21: a member answers like a device and never falls through to the root-cookie mint below.
+    if (credential?.kind === 'member') {
+      const memberToken = dashboardDeviceTokenFromHeaders(headers);
+      if (!memberToken) {
+        return HttpServerResponse.setHeader(jsonResponse({ error: 'Unauthorized' }, { status: 401 }), 'Cache-Control', 'no-store');
+      }
+      const response = HttpServerResponse.setHeader(
+        jsonResponse({ ok: true, csrfToken: dashboardCsrfToken() }),
+        'Set-Cookie',
+        dashboardDeviceCookieHeader(memberToken, { secure: isHttpsRequest(request) }),
+      );
+      return allowDashboardSessionCors(HttpServerResponse.setHeader(response, 'Cache-Control', 'no-store'), request);
     }
     const deviceToken = credential?.kind === 'device' ? dashboardDeviceTokenFromHeaders(headers) : undefined;
     if (deviceToken) {

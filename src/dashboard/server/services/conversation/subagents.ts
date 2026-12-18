@@ -303,23 +303,126 @@ export interface SubagentListPoller {
   stop: () => void;
 }
 
+interface SubagentSubscriber {
+  pendingToolUseIds: () => ReadonlySet<string>;
+  emit: (event: ConversationEvent) => void;
+  lastSerialized: string | null;
+}
+
+interface SharedSubagentPoller {
+  subscribers: Set<SubagentSubscriber>;
+  interval: ReturnType<typeof setInterval>;
+  refresh: () => Promise<void>;
+  last: { subagents: SubagentSummary[]; serialized: string } | null;
+}
+
+/** PAN-6440: one poller per transcript, shared by every open view of it. */
+const sharedSubagentPollers = new Map<string, SharedSubagentPoller>();
+
+/** Test seam: stop every shared poller and forget them. */
+export function _resetSharedSubagentPollersForTests(): void {
+  for (const poller of sharedSubagentPollers.values()) clearInterval(poller.interval);
+  sharedSubagentPollers.clear();
+}
+
+/**
+ * The shared poller scans once for all its subscribers. It passes the union of their pending
+ * tool-use ids, because every subscriber reads the same transcript. Runs are chained one at a
+ * time, and at most one run waits queued: a `refresh()` while one is queued returns that run, so
+ * N tabs reacting to one transcript change cause at most one extra scan.
+ */
+function createSharedSubagentPoller(sessionFile: string): SharedSubagentPoller {
+  const scanTaskNotifications = createTaskNotificationScanner(sessionFile);
+  let chain = Promise.resolve();
+  let queued: Promise<void> | null = null;
+  const run = async (poller: SharedSubagentPoller): Promise<void> => {
+    if (poller.subscribers.size === 0) return;
+    const pending = new Set<string>();
+    for (const subscriber of poller.subscribers) for (const id of subscriber.pendingToolUseIds()) pending.add(id);
+    const subagents = await listSubagentSummaries(sessionFile, pending, await scanTaskNotifications());
+    const serialized = JSON.stringify(subagents);
+    poller.last = { subagents, serialized };
+    for (const subscriber of poller.subscribers) {
+      if (subscriber.lastSerialized === serialized) continue;
+      subscriber.lastSerialized = serialized;
+      subscriber.emit({ kind: 'subagents', subagents });
+    }
+  };
+  const poller: SharedSubagentPoller = {
+    subscribers: new Set(),
+    interval: setInterval(() => void poller.refresh(), 2_000),
+    last: null,
+    refresh: () => {
+      if (queued) return queued;
+      const next: Promise<void> = chain.then(() => {
+        if (queued === next) queued = null;
+        return run(poller);
+      }).catch((error) => {
+        console.warn(`[conversation-subagents] Failed to refresh ${sessionFile}:`, error);
+      });
+      queued = next;
+      chain = next;
+      return next;
+    },
+  };
+  return poller;
+}
+
+/**
+ * Poll a transcript's subagent list and emit it whenever it changes. Without `list`, callers on
+ * the same `sessionFile` share one poller (PAN-6440); a joiner gets the last list at once. With a
+ * custom `list` (a closure that cannot be compared), the caller gets a dedicated poller.
+ */
 export async function startSubagentListPolling(
   sessionFile: string,
   pendingToolUseIds: () => ReadonlySet<string>,
   emit: (event: ConversationEvent) => void,
   list?: () => Promise<SubagentSummary[]>,
 ): Promise<SubagentListPoller> {
+  if (list) return startDedicatedSubagentListPolling(emit, list, sessionFile);
+
+  // Join synchronously, before any await: a dashboard reload resubscribes every tab in one tick.
+  const subscriber: SubagentSubscriber = { pendingToolUseIds, emit, lastSerialized: null };
+  let poller = sharedSubagentPollers.get(sessionFile);
+  if (!poller) {
+    poller = createSharedSubagentPoller(sessionFile);
+    poller.subscribers.add(subscriber);
+    sharedSubagentPollers.set(sessionFile, poller);
+    await poller.refresh();
+  } else {
+    poller.subscribers.add(subscriber);
+    if (poller.last) {
+      subscriber.lastSerialized = poller.last.serialized;
+      emit({ kind: 'subagents', subagents: poller.last.subagents });
+    } else {
+      await poller.refresh();
+    }
+  }
+  const shared = poller;
+  return {
+    refresh: () => shared.refresh(),
+    stop: () => {
+      if (!shared.subscribers.delete(subscriber)) return;
+      if (shared.subscribers.size > 0) return;
+      clearInterval(shared.interval);
+      if (sharedSubagentPollers.get(sessionFile) === shared) sharedSubagentPollers.delete(sessionFile);
+    },
+  };
+}
+
+async function startDedicatedSubagentListPolling(
+  emit: (event: ConversationEvent) => void,
+  list: () => Promise<SubagentSummary[]>,
+  sessionFile: string,
+): Promise<SubagentListPoller> {
   let stopped = false;
   let lastSerialized: string | null = null;
   let refreshChain = Promise.resolve();
-  const scanTaskNotifications = createTaskNotificationScanner(sessionFile);
 
   const refresh = (): Promise<void> => {
     refreshChain = refreshChain.then(async () => {
       if (stopped) return;
-      const subagents = list
-        ? await list()
-        : await listSubagentSummaries(sessionFile, pendingToolUseIds(), await scanTaskNotifications());
+      const subagents = await list();
       if (stopped) return;
       const serialized = JSON.stringify(subagents);
       if (serialized === lastSerialized) return;
