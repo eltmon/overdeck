@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6669",
   "created": "2026-12-18T22:56:58.874Z",
-  "updated": "2026-12-18T23:07:14.614Z",
+  "updated": "2026-12-18T23:07:15.959Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "pkg-git-range.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T23:07:14.614Z"
+    },
+    "pkg-append-attributes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-18T23:07:15.959Z"
     }
   }
 }
