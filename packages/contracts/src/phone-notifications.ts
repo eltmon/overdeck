@@ -55,6 +55,30 @@ export function parsePhoneNotificationPreferences(value: unknown): PhoneNotifica
   return { v: 1, pause, muted }
 }
 
+/** What a phone puts in a prefs box for one machine (PAN-5022 D-3, D-4). */
+export interface PhonePrefsRelayPlaintext {
+  readonly v: 1
+  readonly clientId: string
+  readonly environmentId: string
+  readonly revision: number
+  readonly prefs: PhoneNotificationPreferences
+}
+
+const RELAY_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
+/** Null unless `v === 1`, `clientId` and `environmentId` are lowercase UUID v4 strings, `revision` is a safe integer ≥ 1 and `prefs` parses; never throws. */
+export function parsePhonePrefsRelayPlaintext(value: unknown): PhonePrefsRelayPlaintext | null {
+  if (!isPlainObject(value)) return null
+  if (value.v !== 1) return null
+  const { clientId, environmentId, revision } = value
+  if (typeof clientId !== "string" || !RELAY_UUID_RE.test(clientId)) return null
+  if (typeof environmentId !== "string" || !RELAY_UUID_RE.test(environmentId)) return null
+  if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) return null
+  const prefs = parsePhoneNotificationPreferences(value.prefs)
+  if (prefs === null) return null
+  return { v: 1, clientId, environmentId, revision, prefs }
+}
+
 /** Whether a notification of `category` may go to a phone with `prefs` at `nowMs` (D-3). */
 export function notificationAllowed(
   prefs: PhoneNotificationPreferences | null,
