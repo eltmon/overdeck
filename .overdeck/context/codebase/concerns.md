@@ -1107,6 +1107,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   The flag only stops the next guarded call: a command already running when the timeout fires can
   still finish and read the retry's `process.env`. Real isolation needs the in-flight work to
   finish before shared env state is reused, or a separate process per attempt.
+- **Import-time background work fails green suites** (PAN-6497) — a dashboard route or service
+  module that starts async work at module scope runs that work in every test that imports it. Any
+  console call it makes after the test file ends leaves Vitest's `onUserConsoleLog` RPC pending and
+  fails the shard with `EnvironmentTeardownError`. `routes/conversations.ts` used to start the
+  conversation model backfill this way. Boot work starts from `main.ts` or a `start*()` service it
+  calls (`startConversationSweeps()` runs the backfill) (`docs/TESTING.md`).
 - **Herdr restore residue escaped the residue reaper** (PAN-5842 planning) — a Herdr restore recreates
   every saved pane as a bare shell and drops every workspace and pane token. `herdr-residue-reaper.ts`
   only considered workspaces with an `issue` token and always kept a workspace's last pane, so a
