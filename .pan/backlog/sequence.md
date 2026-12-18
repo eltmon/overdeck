@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T16:43:42.773470Z · model: claude-opus-5-5 · open: 835_
+_Last sequenced: 2026-12-18T17:44:09.227053Z · model: claude-opus-5-5 · open: 835_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -10,10 +10,10 @@ _Last sequenced: 2026-12-18T16:43:42.773470Z · model: claude-opus-5-5 · open: 
 | 1 | PAN-6656 | S | medium | ok |  |  | overdeck install says jq 'will auto-install' but never installs it; install jq like Herdr/ttyd and report honestly, doctor too. |
 | 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
 | 1 | PAN-6670 | M | medium | ok |  |  | Drag divider between transcript and composer to resize the composer; persisted height, keyboard resize, none at phone width. |
+| 1 | PAN-6679 | S | medium | ok |  |  | Pages deploy of the public spend report fails intermittently with no retry or alert; page went 12 days stale. In pipeline. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
-| 9 | PAN-6497 | S | high | ok |  |  | Vitest worker console-RPC teardown error fails PR test shards after all tests pass; third stray source since #3815/#3669. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
@@ -863,6 +863,10 @@ New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; a well-specified conversation UI feature with five checkable acceptance criteria.
 
+### PAN-6679 (rank 1)
+
+New in-pipeline issue pinned at rank 1 like other in-flight work; scoped workflow fix (retry, build-stamp check, failure issue) with clear acceptance criteria.
+
 ### PAN-6131 (rank 8)
 
 New substrate issue ranked in the critical tier: since agent isolation went live, work agents on SSH remotes cannot push, which stops the pipeline for every MYN repo; the body gives a clear forwarded-push fix and acceptance tests.
@@ -874,10 +878,6 @@ Rank held but condition set to needs-refinement and score lowered: PAN-6134 merg
 ### PAN-6476 (rank 9)
 
 Its prerequisite PAN-6177 merged (PR #6489, phase and whole-collection bounds), so the leaf-read timeouts here are now the remaining work for a spawn gate that cannot hang; rank 9 kept, dependency dropped.
-
-### PAN-6497 (rank 9)
-
-New CI flake that turns green PR test shards red, which bounces PRs back as verification feedback and slows every merge; it takes rank 9, freed by the closed PAN-6482, because a reliable CI suite is pipeline substrate and the fix is a scoped scaffolding change with clear acceptance.
 
 ### PAN-3522 (rank 10)
 
@@ -1170,7 +1170,7 @@ New substrate issue: small change that removes an admission wait from about 17% 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T16:43:42.773470Z",
+  "generatedAt": "2026-12-18T17:44:09.227053Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 835,
@@ -1242,6 +1242,19 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6679",
+      "rank": 1,
+      "size": "S",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Pages deploy of the public spend report fails intermittently with no retry or alert; page went 12 days stale. In pipeline.",
+      "rationale": "New in-pipeline issue pinned at rank 1 like other in-flight work; scoped workflow fix (retry, build-stamp check, failure issue) with clear acceptance criteria.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-6131",
       "rank": 8,
       "size": "M",
@@ -1277,19 +1290,6 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "dependsOn": [],
       "why": "Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts.",
       "rationale": "Its prerequisite PAN-6177 merged (PR #6489, phase and whole-collection bounds), so the leaf-read timeouts here are now the remaining work for a spawn gate that cannot hang; rank 9 kept, dependency dropped.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6497",
-      "rank": 9,
-      "size": "S",
-      "importance": "high",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Vitest worker console-RPC teardown error fails PR test shards after all tests pass; third stray source since #3815/#3669.",
-      "rationale": "New CI flake that turns green PR test shards red, which bounces PRs back as verification feedback and slows every merge; it takes rank 9, freed by the closed PAN-6482, because a reliable CI suite is pipeline substrate and the fix is a scoped scaffolding change with clear acceptance.",
       "gate": "auto",
       "planning": "auto"
     },
