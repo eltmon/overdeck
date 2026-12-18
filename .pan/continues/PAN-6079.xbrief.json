@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6079",
   "created": "2026-12-18T15:01:41.407Z",
-  "updated": "2026-12-18T15:27:45.529Z",
+  "updated": "2026-12-18T15:27:47.037Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "setup-hooks-built-bundles.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T15:27:45.528Z"
+    },
+    "doctor-missing-bundles": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6079",
+      "claimedAt": "2026-12-18T15:27:47.037Z"
     }
   }
 }
