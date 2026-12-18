@@ -1,6 +1,6 @@
 # @overdeck/timelapse
 
-An interactive, Gource-style timelapse of a git repository that runs in the browser. Directories grow as a force-laid-out tree and files appear, glow and disappear as the history plays. You can play, pause, scrub, zoom, pan and focus a directory. The package has three parts:
+An interactive, Gource-style timelapse of a git repository that runs in the browser. Directories grow as a force-laid-out tree and files appear, glow and disappear as the history plays. Directories glow softly, edges take the color of the files below them, the larger directories are labelled, and milestones appear as captions at the bottom. You can play, pause, scrub, zoom, pan and focus a directory. The package has three parts:
 
 - a DOM-only browser core with a `mount()` API, drawn with WebGL2;
 - a Node data builder that reads `git log` into the timelapse data format;
@@ -79,7 +79,8 @@ From a bundler, import it instead: `import { mount } from '@overdeck/timelapse';
 | `onSelectDirectory` | | `(path)` when a directory is clicked. The player then focuses it unless the callback returns `false`. |
 | `onSeek` | | `(t)` after a user scrub, a milestone click or `controller.seek`. |
 | `onTrackClick` | | `(point, track)` when a track point is clicked on the strip above the timeline. |
-| `debug` | `false` | Sets `window.__tl` to the controller and `window.__tlDebug` to test hooks (`directoryScreenPos`, `fileScreenPos`, `drawAndRead`). |
+| `wheelZoom` | `'modifier'` | `'modifier'`: a plain wheel scrolls the page until the player is clicked or focused; Ctrl or ⌘ + wheel always zooms, and a hint says so. `'always'`: every wheel zooms (the standalone page uses this). |
+| `debug` | `false` | Sets `window.__tl` to the controller and `window.__tlDebug` to test hooks (`directoryScreenPos`, `fileScreenPos`, `drawAndRead`, `frameCounts`, `labels`, `captions`). |
 
 ### Controller
 
@@ -114,7 +115,7 @@ Each token comes from `options.theme`, then the host element's CSS custom proper
 | `text` | `--tl-text` | `#e8e8f0` |
 | `mutedText` | `--tl-muted-text` | `#8a8a9a` |
 | `accent` | `--tl-accent` | `#6366f1` |
-| `edge` | `--tl-edge` | `rgba(232,232,240,0.18)` |
+| `edge` | `--tl-edge` | `rgba(232,232,240,0.18)`: the edge color for directories with no files to take a color from |
 | `directory` | `--tl-directory` | `#8a8a9a` |
 | `fontFamily` | `--tl-font-family` | `'Inter', system-ui, sans-serif` |
 | `monoFontFamily` | `--tl-mono-font-family` | `'JetBrains Mono', ui-monospace, monospace` |
@@ -133,11 +134,11 @@ While focus is inside the player:
 | Home / End | Jump to the start / end |
 | Escape | Reset the view |
 
-With a mouse or touch screen: drag to pan, use the wheel or pinch to zoom, double-click to zoom in, and click a directory to focus it. Every control is a labelled native button or input reachable by Tab, and the timeline slider announces the month.
+With a mouse or touch screen: drag to pan, pinch, or Ctrl/⌘ + wheel, to zoom; after you click the player, the wheel alone zooms. A plain wheel scrolls the page until the player is clicked. On a touch screen, a one-finger swipe scrolls the page until you tap the player. Double-click to zoom in, and click a directory to focus it. Every control is a labelled native button or input reachable by Tab, and the timeline slider announces the month.
 
 ## Browser support
 
-The player needs WebGL2, which every current desktop and mobile browser has. Without it, the player shows the `messages.noWebGL` text and draws nothing. The IIFE bundle is about 53 kB minified.
+The player needs WebGL2, which every current desktop and mobile browser has. Without it, the player shows the `messages.noWebGL` text and draws nothing. The IIFE bundle is about 62 kB minified.
 
 ## Data format
 
