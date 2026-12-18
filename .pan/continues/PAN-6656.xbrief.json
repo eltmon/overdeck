@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6656",
   "created": "2026-12-18T15:09:04.120Z",
-  "updated": "2026-12-18T15:20:21.787Z",
+  "updated": "2026-12-18T15:20:30.082Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "jq-core.ac5": {
       "status": "completed",
       "doneAt": "2026-12-18T15:20:21.786Z"
+    },
+    "install-step": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6656",
+      "claimedAt": "2026-12-18T15:20:30.082Z"
     }
   }
 }
