@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4733",
   "created": "2026-12-18T19:49:24.296Z",
-  "updated": "2026-12-18T19:59:44.635Z",
+  "updated": "2026-12-18T19:59:47.145Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "move-title-bar-spec.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T19:59:44.635Z"
+    },
+    "move-timelapse-specs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4733",
+      "claimedAt": "2026-12-18T19:59:47.145Z"
     }
   }
 }
