@@ -9,6 +9,7 @@ on:
       - '.github/workflows/pages.yml'
       - 'scripts/pages-stamp-build.sh'
       - 'scripts/pages-verify-build.sh'
+      - 'scripts/pages-report-failure.sh'
   workflow_dispatch:
 
 permissions:
@@ -81,3 +82,25 @@ jobs:
         env:
           PAGE_URL: ${{ steps.deploy1.outputs.page_url || steps.deploy2.outputs.page_url || steps.deploy3.outputs.page_url }}
         run: bash scripts/pages-verify-build.sh "${PAGE_URL}token-spend-report/" "$GITHUB_SHA"
+
+  report-failure:
+    needs: deploy
+    # PAN-6679: not failure(): a job that hits timeout-minutes may report
+    # `cancelled`, which failure() skips. !cancelled() still skips a run that
+    # was cancelled as a whole (by hand, or a superseded pending run).
+    if: ${{ !cancelled() && needs.deploy.result != 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Open or update the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DEPLOY_SHA: ${{ github.sha }}
+        run: bash scripts/pages-report-failure.sh

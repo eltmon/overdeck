@@ -106,4 +106,40 @@ describe('pages workflow deploy retry', () => {
     expect(paths).toContain('scripts/pages-stamp-build.sh');
     expect(paths).toContain('scripts/pages-verify-build.sh');
   });
+
+  it('declares the report-failure job needing deploy, gated on not-cancelled and not-success', async () => {
+    const parsed = await loadWorkflow();
+    const job = parsed.jobs['report-failure'];
+
+    expect(job).toBeDefined();
+    expect(job.needs).toBe('deploy');
+    expect(job.if).toBe("${{ !cancelled() && needs.deploy.result != 'success' }}");
+    expect(job.permissions).toEqual({ contents: 'read', issues: 'write' });
+  });
+
+  it("runs pages-report-failure.sh as report-failure's last step with GH_TOKEN, GH_REPO, RUN_URL and DEPLOY_SHA", async () => {
+    const parsed = await loadWorkflow();
+    const steps = parsed.jobs['report-failure'].steps;
+    const lastStep = steps.at(-1);
+
+    expect(lastStep?.run).toContain('bash scripts/pages-report-failure.sh');
+    expect(lastStep?.env?.GH_TOKEN).toBe('${{ github.token }}');
+    expect(lastStep?.env?.GH_REPO).toBe('${{ github.repository }}');
+    expect(lastStep?.env?.RUN_URL).toBe('${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}');
+    expect(lastStep?.env?.DEPLOY_SHA).toBe('${{ github.sha }}');
+  });
+
+  it('lists pages-report-failure.sh in on.push.paths and never interpolates ${{ }} inside a run: string', async () => {
+    const parsed = await loadWorkflow();
+    const paths: string[] = parsed.on.push.paths;
+    expect(paths).toContain('scripts/pages-report-failure.sh');
+
+    for (const job of Object.values<any>(parsed.jobs)) {
+      for (const step of job.steps) {
+        if (typeof step.run === 'string') {
+          expect(step.run).not.toContain('${{');
+        }
+      }
+    }
+  });
 });
