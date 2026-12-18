@@ -1,15 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T17:44:09.227053Z · model: claude-opus-5-5 · open: 835_
+_Last sequenced: 2026-12-18T18:20:21.707084Z · model: claude-opus-5-5 · open: 833_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
-| 1 | PAN-6650 | M | medium | ok |  |  | Always-visible TTS control in dashboard chrome: one-click mute, volume, settings link, merged daemon-health state; phone width too. |
 | 1 | PAN-6656 | S | medium | ok |  |  | overdeck install says jq 'will auto-install' but never installs it; install jq like Herdr/ttyd and report honestly, doctor too. |
 | 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
-| 1 | PAN-6670 | M | medium | ok |  |  | Drag divider between transcript and composer to resize the composer; persisted height, keyboard resize, none at phone width. |
 | 1 | PAN-6679 | S | medium | ok |  |  | Pages deploy of the public spend report fails intermittently with no retry or alert; page went 12 days stale. In pipeline. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -23,7 +21,6 @@ _Last sequenced: 2026-12-18T17:44:09.227053Z · model: claude-opus-5-5 · open: 
 | 10 | PAN-6579 | XS | high | ok |  |  | oauth-service eviction test (51 real file-store writes) times out at 5 s on CI. Covered by PAN-6580; take alone only if 6580 stalls. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
-| 11 | PAN-6079 | M | critical | ok |  |  | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 12 | PAN-6341 | S | high | ok |  |  | Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round. |
@@ -493,6 +490,7 @@ _Last sequenced: 2026-12-18T17:44:09.227053Z · model: claude-opus-5-5 · open: 
 | 422 | PAN-3890 | S | medium | ok |  |  | opencode provider stream errors (rate limit) are invisible in the feed and never retried; first message dies silently |
 | 424 | PAN-5028 | M | medium | ok |  |  | list_pending_input loses a conversation's AskUserQuestion after the PAN-1520 deny hook, contrary to the existing test's contract. |
 | 425 | PAN-5386 | XS | medium | ok |  |  | CodeRabbit follow-up for PAN-5361 (PR #5373): 1 Major finding, baseline burst can hide an idle regression in bare-host smoke |
+| 425 | PAN-6682 | S | medium | needs-refinement |  |  | Needs-You can drop an unanswered hook-denied AskUserQuestion past the 512 KB tail; fix direction undecided. |
 | 426 | PAN-1673 | S | medium | ok |  |  | Regression: pi + gpt-5.5 fails with 'No API key for provider: openai-codex' (worked previously) |
 | 427 | PAN-5227 | S | medium | ok |  |  | Closed-issue reaper re-checks every issue's state every 60 s, spending ~25% of the GitHub App REST bucket while idle. |
 | 428 | PAN-5439 | L | medium | ok |  |  | React Compiler burn-down for explorer, God View, conversations, workspace, project: 40 skips, 132 memo sites. |
@@ -847,10 +845,6 @@ _Last sequenced: 2026-12-18T17:44:09.227053Z · model: claude-opus-5-5 · open: 
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
 
-### PAN-6650 (rank 1)
-
-New in-pipeline issue (planning) with no prior rank, so it is pinned at rank 1; a well-specified UI feature with eight acceptance criteria.
-
 ### PAN-6656 (rank 1)
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; a small, well-specified install bug that matches the operator rule that Overdeck installs what its features need.
@@ -858,10 +852,6 @@ New in-pipeline issue with no prior rank, so it is pinned at rank 1; a small, we
 ### PAN-6663 (rank 1)
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.
-
-### PAN-6670 (rank 1)
-
-New in-pipeline issue with no prior rank, so it is pinned at rank 1; a well-specified conversation UI feature with five checkable acceptance criteria.
 
 ### PAN-6679 (rank 1)
 
@@ -914,10 +904,6 @@ New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadyS
 ### PAN-6062 (rank 11)
 
 New substrate-improvement issue split from in-pipeline PAN-5925; it fixes the earlier, silent half of the same post-restart review stall, so it ranks beside PAN-5925 at 11 as critical pipeline-recovery work.
-
-### PAN-6079 (rank 11)
-
-Rank kept; its dependency PAN-5879 closed when #6078 merged the stale cost-hook bundle fix and CI bundle check, so it is now unblocked.
 
 ### PAN-4733 (rank 12)
 
@@ -1163,6 +1149,18 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 
 New substrate issue: small change that removes an admission wait from about 17% of verifications.
 
+### PAN-6116 (rank 19)
+
+New substrate issue: typecheck lanes are the largest local CPU and memory consumer, and reruns are common, so a small change has broad effect.
+
+### PAN-6128 (rank 19)
+
+New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-5970): large conversations show "Couldn't load history" under load, and the fix is self-contained with clear acceptance.
+
+### PAN-4551 (rank 20)
+
+Moves 705 importing files off a four-month-old beta onto the supported line, which is substrate hardening. PAN-4527, PAN-4531 and PAN-4540 closed on 2026-10-24, so it now waits only on PAN-4534 (in pipeline); rank holds at 14.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1170,10 +1168,10 @@ New substrate issue: small change that removes an admission wait from about 17% 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T17:44:09.227053Z",
+  "generatedAt": "2026-12-18T18:20:21.707084Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 835,
+  "openCount": 833,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1188,19 +1186,6 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
-    },
-    {
-      "issue": "PAN-6650",
-      "rank": 1,
-      "size": "M",
-      "importance": "medium",
-      "score": 50,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Always-visible TTS control in dashboard chrome: one-click mute, volume, settings link, merged daemon-health state; phone width too.",
-      "rationale": "New in-pipeline issue (planning) with no prior rank, so it is pinned at rank 1; a well-specified UI feature with eight acceptance criteria.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-6656",
@@ -1225,19 +1210,6 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "dependsOn": [],
       "why": "PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6670",
-      "rank": 1,
-      "size": "M",
-      "importance": "medium",
-      "score": 50,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Drag divider between transcript and composer to resize the composer; persisted height, keyboard resize, none at phone width.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a well-specified conversation UI feature with five checkable acceptance criteria.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1407,19 +1379,6 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "dependsOn": [],
       "why": "Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line.",
       "rationale": "New substrate-improvement issue split from in-pipeline PAN-5925; it fixes the earlier, silent half of the same post-restart review stall, so it ranks beside PAN-5925 at 11 as critical pipeline-recovery work.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6079",
-      "rank": 11,
-      "size": "M",
-      "importance": "critical",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically.",
-      "rationale": "Rank kept; its dependency PAN-5879 closed when #6078 merged the stale cost-hook bundle fix and CI bundle check, so it is now unblocked.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7449,6 +7408,19 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6682",
+      "rank": 425,
+      "size": "S",
+      "importance": "medium",
+      "score": 55,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Needs-You can drop an unanswered hook-denied AskUserQuestion past the 512 KB tail; fix direction undecided.",
+      "rationale": "New issue found while planning in-pipeline PAN-5028; placed beside it because both lose pending questions from Needs-You, but its fix (chunked backward read or an out-of-transcript record) is not chosen yet.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1673",
       "rank": 426,
       "size": "S",
@@ -12419,6 +12391,13 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "confidence": 0.8
     },
     {
+      "from": "PAN-5028",
+      "to": "PAN-6682",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-5201",
       "to": "PAN-5202",
       "type": "unblocks",
@@ -12746,13 +12725,6 @@ New substrate issue: small change that removes an admission wait from about 17% 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6079",
-      "to": "PAN-6341",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
     },
     {
       "from": "PAN-6089",
