@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T19:36:05.772579Z · model: claude-opus-5-5 · open: 830_
+_Last sequenced: 2026-12-18T19:54:08.680505Z · model: claude-opus-5-5 · open: 831_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -244,6 +244,7 @@ _Last sequenced: 2026-12-18T19:36:05.772579Z · model: claude-opus-5-5 · open: 
 | 140 | PAN-6027 | S | medium | ok |  |  | Handoff document records the installed package dir as the source cwd instead of the conversation's project directory. |
 | 140 | PAN-6072 | M | medium | needs-refinement |  |  | deriveState calls a live planner or planning-only commits 'working', filling Work lane and in-flight slots; contract decision needed. |
 | 140 | PAN-6652 | S | medium | ok |  |  | pan project add on a git worktree fails at mkdir .git/hooks (.git is a file), leaving setup half done; use git rev-parse --git-path. |
+| 140 | PAN-6689 | S | medium | ok |  |  | Split from PAN-5625: say once, at registration or first pan done, that a project with no CI workflow never auto-merges. |
 | 141 | PAN-3498 | S | high | ok |  |  | write-sequence pins in-pipeline ranks without renumbering, so the persisted sequence carries duplicate ranks and gaps. |
 | 142 | PAN-3496 | XS | high | ok |  |  | A review convoy member blocked on an operator AskUserQuestion about review depth; review agents must decide and record, not ask. |
 | 143 | PAN-3081 | S | high | ok |  |  | The agent git guard is PATH-based and an agent stripped it unprompted to get past a false block; a control the agent can remove isn't one. |
@@ -1165,10 +1166,10 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T19:36:05.772579Z",
+  "generatedAt": "2026-12-18T19:54:08.680505Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 830,
+  "openCount": 831,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -4285,6 +4286,19 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
       "dependsOn": [],
       "why": "pan project add on a git worktree fails at mkdir .git/hooks (.git is a file), leaving setup half done; use git rev-parse --git-path.",
       "rationale": "New bug: a worktree has a .git file, so setup stops at the hooks step; the fix and its shared-hooks caveat are stated, with medium impact on worktree users.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6689",
+      "rank": 140,
+      "size": "S",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Split from PAN-5625: say once, at registration or first pan done, that a project with no CI workflow never auto-merges.",
+      "rationale": "New issue split out of PAN-5625 ask 3; a small onboarding bug that saves operators from a silent no-merge state, ranked beside the similar project-add bug PAN-6652.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12463,6 +12477,13 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-5625",
+      "to": "PAN-6689",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
     },
     {
       "from": "PAN-5632",
