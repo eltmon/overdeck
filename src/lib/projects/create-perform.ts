@@ -30,6 +30,7 @@ import { promisify } from 'util';
 import { getProjectSync, listProjectsSync, type ProjectConfig } from '../projects.js';
 import { registerProjectFromPath } from '../project-registration.js';
 import { installGitHooksForRepo } from '../git-hooks.js';
+import { readGitDirs } from '../git/git-dir-fs.js';
 import { ensureProjectLayer } from '../context-layers/index.js';
 import { resolveWorkspaceCreateIntent, performWorkspaceCreate } from '../workspaces/create.js';
 import { getMainWorkspace } from '../workspaces/resolver.js';
@@ -118,23 +119,24 @@ function buildExtras(intent: ResolvedProjectIntent): ProjectRegistrationExtras {
 }
 
 /**
- * Add the workspaces directory to `.git/info/exclude`, idempotently (D-8).
+ * Add the workspaces directory to the repository's `info/exclude`, idempotently (D-8).
  *
  * Never the tracked `.gitignore`: a freshly cloned repository must not come back
- * dirty because Overdeck decided to edit a file the project owns. A `.git` file
- * means a linked worktree, whose gitdir lives elsewhere; rather than improvise a
- * second resolver for it, skip.
+ * dirty because Overdeck decided to edit a file the project owns. The file lives in
+ * the common git dir, which is where git reads it for every worktree, so a linked
+ * worktree's line also applies to its main checkout (PAN-6652).
  */
 async function excludeWorkspacesDir(root: string, dir: string): Promise<void> {
-  const gitDir = join(root, '.git');
+  const dirs = await readGitDirs(root);
+  if (!dirs) return; // No readable .git, skip
   try {
-    const gitStats = await stat(gitDir);
-    if (!gitStats.isDirectory()) return;
+    // A `.git` file pointing at a pruned worktree: never recreate its git dir.
+    if (!(await stat(dirs.commonDir)).isDirectory()) return;
   } catch {
-    return; // No .git, skip
+    return;
   }
 
-  const infoDir = join(gitDir, 'info');
+  const infoDir = join(dirs.commonDir, 'info');
   const excludeFile = join(infoDir, 'exclude');
 
   try {
