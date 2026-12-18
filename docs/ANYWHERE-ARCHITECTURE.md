@@ -1342,14 +1342,21 @@ and rows released to this machine are left out; linked rows are named
 `linked-conversation-proxy.ts` forwards `/api/conversations/@<machine>/<name>[/…]` to the
 owner's `/api/conversations/<name>[/…]` over the link (`linkForward`, bodies up to
 32 MiB), so every existing frontend call works for a linked row. It acts only on requests
-the remote request gate admits; the prefix needs `admin`, so a machine credential
-arriving over a channel cannot hop on. The actor is `operator` for the browser and for
-operator CLIs (`x-overdeck-sender`), else the agent. `/ws/linked/<env>/rpc` and
-`/ws/linked/<env>/terminal` (`ws-linked.ts`) relay the browser's WebSocket handshake to
-the owner's `/ws/rpc` or `/ws/terminal` with the link token and no Origin, then pipe
-bytes. The owner's scope table decides what is allowed; the remote-control routes
-(messages, approvals, stop, abort, switch model, compact, resume, attachments, tool
-bodies, diffs, image upload) carry `read:conversations`, `tell`, `approve` or `operate`.
+the remote request gate admits; an unlisted prefix path needs `admin`, so a machine
+credential arriving over a channel cannot hop on (an `odk_` token's own scopes reach the
+same surfaces on a linked machine, D-4651-17). PAN-4887: a paired phone's own channel is
+not a chained hop, so it is admitted too; the owner sees it forwarded as `operator` with
+its scopes (minus `admin`) as `x-overdeck-link-ceiling`, and a phone with no usable scope
+is refused 403 `insufficient_scope` before the proxy ever forwards. The actor is
+`operator` for the browser, for operator CLIs (`x-overdeck-sender`) and for a phone, else
+the agent. `/ws/linked/<env>/rpc` and `/ws/linked/<env>/terminal` (`ws-linked.ts`) relay
+the browser's WebSocket handshake to the owner's `/ws/rpc` or `/ws/terminal` with the link
+token and no Origin, then pipe bytes; PAN-4887: `/rpc` also admits a phone with
+`read:conversations` over its own channel the same way, forwarding the same ceiling, but
+`/terminal` and every other channel caller still get the no-chained-hops refusal. The
+owner's scope table decides what is allowed; the remote-control routes (messages,
+approvals, stop, abort, switch model, compact, resume, attachments, tool bodies, diffs,
+image upload) carry `read:conversations`, `tell`, `approve` or `operate`.
 
 A loopback browser request passes the remote gate without a credential, and the owner
 sees every forwarded write as the operator, so the proxy refuses a write (any method but
@@ -1533,10 +1540,9 @@ supervisor state is not `revoked`, and whose failure's `lastAttemptAt` is at mos
 old (`UNREACHABLE_FRESH_MS`). It deliberately does not filter on `offline`, so a flapping
 link's row does not blink; a machine that is switched off stops producing failed attempts
 and its row expires. A machine that goes offline without a failed fetch still adds no rows
-and no error. The route refuses every channel caller except a paired phone (credential
-`kind: 'phone'`), which gets `{ machines: [], unreachable }`: the phone cannot open other
-machines' rows (the linked-conversation proxy refuses channel callers), and the list holds
-only this machine's link labels and failure reasons.
+and no error. PAN-4887: a paired phone (credential `kind: 'phone'`) is admitted to the
+same whole answer as a browser, `{ machines, unreachable }`; every other channel caller
+(a linked machine, a connector) is still refused.
 
 `GET /api/needs-you` (`read:conversations`, PAN-4944) serves this machine's feed to any
 token, with agent question and permission-request ids; `GET /api/machines/needs-you` stays
@@ -1546,8 +1552,9 @@ machine-credential only and unchanged.
 
 `requiredScopeFor` judges `/api/conversations/@<machine>/<rest>` by `/api/conversations/<rest>`,
 so a token's scopes reach linked conversations; the proxy refuses any channel caller first
-(403 `no-chained-hops`). For an `odk_` token the proxy forwards actor `operator` with
-`x-overdeck-link-ceiling` set to the token's own scopes (from the resolved credential,
+(403 `no-chained-hops`), except a paired phone's own channel (PAN-4887), which is not a
+chained hop. For an `odk_` token, or a phone, the proxy forwards actor `operator` with
+`x-overdeck-link-ceiling` set to the credential's own scopes (from the resolved credential,
 never a header), so the owner applies exactly what the operator granted. The MCP tools use
 `GET /api/fleet/machines`, `/api/fleet/search` and the fleet spawn routes; settings stay
 unreachable (machine tokens never carry `admin`).

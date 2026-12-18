@@ -1,7 +1,7 @@
 /**
- * PAN-5111 WI-9 (D-10, D-12): fleet Needs-You lists linked machines this machine
- * could not fetch Needs-You from, and a paired phone reaches that list (only)
- * through its link channel.
+ * PAN-5111 WI-9 (D-10) / PAN-4887: fleet Needs-You lists linked machines this
+ * machine could not fetch Needs-You from, and a paired phone, reaching this
+ * machine only through its link channel, gets the whole answer.
  */
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -146,7 +146,7 @@ describe('GET /api/fleet/needs-you through a channel (PAN-5111 D-12)', () => {
     return { status: response.status, body: JSON.parse(text) as Record<string, unknown> };
   }
 
-  it('gives a paired phone the unreachable list and no machine rows', async () => {
+  it('gives a paired phone the machine rows and the unreachable list (PAN-4887)', async () => {
     const { token } = await createAccessToken({
       name: 'phone:pixel',
       kind: 'phone',
@@ -157,7 +157,7 @@ describe('GET /api/fleet/needs-you through a channel (PAN-5111 D-12)', () => {
     expect(await call(token, PHONE_KEY)).toEqual({
       status: 200,
       body: {
-        machines: [],
+        machines: [{ environmentId: 'env-air', label: 'Edwards-MacBook-Air.local', conversations: [{ name: 'conv-q' }], agents: [] }],
         unreachable: [{ environmentId: 'env-air', label: 'Edwards-MacBook-Air.local', since: failure(5).since, reason: 'Secure channel did not open within 10000 ms' }],
       },
     });
@@ -173,6 +173,21 @@ describe('GET /api/fleet/needs-you through a channel (PAN-5111 D-12)', () => {
       access: 'operator',
     });
     expect(await call(token, MACHINE_KEY)).toEqual({
+      status: 403,
+      body: { error: 'a linked machine cannot use the fleet routes here' },
+    });
+  });
+
+  it('still refuses a connector', async () => {
+    const CONNECTOR_KEY = 'e3'.repeat(32);
+    const { token } = await createAccessToken({
+      name: 'connector:bot',
+      kind: 'connector',
+      scopes: ['read:conversations'],
+      connectorKey: CONNECTOR_KEY,
+      clientId: '55555555-5555-4555-8555-555555555555',
+    });
+    expect(await call(token, CONNECTOR_KEY)).toEqual({
       status: 403,
       body: { error: 'a linked machine cannot use the fleet routes here' },
     });

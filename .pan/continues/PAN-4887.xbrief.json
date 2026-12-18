@@ -1,0 +1,141 @@
+{
+  "version": "1",
+  "issueId": "PAN-4887",
+  "created": "2026-12-18T14:22:15.863Z",
+  "updated": "2026-12-18T14:59:52.677Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "fleet-needs-you-phone": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4887",
+      "claimedAt": "2026-12-18T14:22:15.863Z",
+      "doneAt": "2026-12-18T14:28:27.830Z"
+    },
+    "fleet-needs-you-phone.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:28:27.830Z"
+    },
+    "fleet-needs-you-phone.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:28:27.830Z"
+    },
+    "fleet-needs-you-phone.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:28:27.830Z"
+    },
+    "fleet-needs-you-phone.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:28:27.830Z"
+    },
+    "proxy-phone-forward": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4887",
+      "claimedAt": "2026-12-18T14:28:44.975Z",
+      "doneAt": "2026-12-18T14:36:19.079Z"
+    },
+    "proxy-phone-forward.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:36:19.079Z"
+    },
+    "proxy-phone-forward.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:36:19.079Z"
+    },
+    "proxy-phone-forward.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:36:19.079Z"
+    },
+    "proxy-phone-forward.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:36:19.079Z"
+    },
+    "proxy-phone-admission": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4887",
+      "claimedAt": "2026-12-18T14:36:26.459Z",
+      "doneAt": "2026-12-18T14:43:40.789Z"
+    },
+    "proxy-phone-admission.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:43:40.789Z"
+    },
+    "proxy-phone-admission.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:43:40.789Z"
+    },
+    "proxy-phone-admission.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:43:40.789Z"
+    },
+    "proxy-phone-admission.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:43:40.789Z"
+    },
+    "proxy-phone-admission.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:43:40.789Z"
+    },
+    "ws-linked-phone-rpc": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4887",
+      "claimedAt": "2026-12-18T14:43:48.106Z",
+      "doneAt": "2026-12-18T14:52:07.646Z"
+    },
+    "ws-linked-phone-rpc.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:52:07.646Z"
+    },
+    "ws-linked-phone-rpc.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:52:07.646Z"
+    },
+    "ws-linked-phone-rpc.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:52:07.646Z"
+    },
+    "ws-linked-phone-rpc.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:52:07.646Z"
+    },
+    "phone-surface-table-c": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4887",
+      "claimedAt": "2026-12-18T14:52:21.021Z",
+      "doneAt": "2026-12-18T14:57:11.086Z"
+    },
+    "phone-surface-table-c.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:57:11.086Z"
+    },
+    "phone-surface-table-c.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:57:11.086Z"
+    },
+    "docs-phone-linked-reach": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4887",
+      "claimedAt": "2026-12-18T14:57:14.677Z",
+      "doneAt": "2026-12-18T14:59:52.676Z"
+    },
+    "docs-phone-linked-reach.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:59:52.676Z"
+    },
+    "docs-phone-linked-reach.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:59:52.676Z"
+    },
+    "docs-phone-linked-reach.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:59:52.676Z"
+    },
+    "docs-phone-linked-reach.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:59:52.676Z"
+    }
+  }
+}
