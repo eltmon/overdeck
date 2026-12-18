@@ -4,17 +4,17 @@
     "created": "2026-12-18T14:24:48Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5566: Permission mode text says Auto blocks destructive tool calls; the auto-approve hook approves all of them",
-    "updated": "2026-12-18T14:26:21.462Z"
+    "updated": "2026-12-18T14:26:52.163Z"
   },
   "plan": {
     "id": "pan-5566",
     "title": "Permission mode text says Auto blocks destructive tool calls; the auto-approve hook approves all of them",
-    "status": "proposed",
+    "status": "running",
     "uid": "77ba44bf-a18b-4fb1-b9b8-fa01c990d6bb",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T14:24:48Z",
-    "updated": "2026-12-18T14:26:21.462Z",
+    "updated": "2026-12-18T14:26:52.163Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5566",
@@ -383,5 +383,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
