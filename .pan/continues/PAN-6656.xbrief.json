@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6656",
   "created": "2026-12-18T15:09:04.120Z",
-  "updated": "2026-12-18T15:43:18.082Z",
+  "updated": "2026-12-18T15:43:21.955Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,6 +110,11 @@
     "hooks-provision.ac2": {
       "status": "completed",
       "doneAt": "2026-12-18T15:43:18.082Z"
+    },
+    "doctor-jq": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6656",
+      "claimedAt": "2026-12-18T15:43:21.955Z"
     }
   }
 }
