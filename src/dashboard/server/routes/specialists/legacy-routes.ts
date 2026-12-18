@@ -16,6 +16,7 @@ import { EventStoreService } from '../../services/domain-services.js';
 import { validateAgentRuntimeEventAuth } from '../agents.js';
 import { refuseAgentAutoComplete } from '../self-or-internal.js';
 import { httpHandler } from '../http-handler.js';
+import { syncBranchSteps } from '../workspaces/merge-agent-sync-steps.js';
 import { killSession } from '../../../../lib/tmux.js';
 import {
   _serverManagedMerges,
@@ -380,7 +381,7 @@ const postSpecialistsDoneRoute = HttpRouter.add(
             // because messageAgent would resume it.
             if (!isConfirmedDead(await isAlive(workAgentId)) && getAgentState(workAgentId)?.status !== 'stopped') {
               // Agent is running — send rebase instructions directly
-              const rebaseMsg = `MERGE CONFLICT: The merge-agent could not rebase your branch onto main due to conflicts. Please fix this now:\n\n1. git fetch origin main\n2. git rebase origin/main\n3. Resolve any conflicts (git add <file> && git rebase --continue)\n4. git push --force-with-lease\n5. Resubmit: curl -s -X POST http://localhost:3011/api/review/${normalizedIssueId}/request -H "Content-Type: application/json" -d "{}"\n\nConflict details: ${notes}`;
+              const rebaseMsg = `MERGE CONFLICT: The merge-agent could not rebase your branch onto main due to conflicts. Please fix this now:\n\n${syncBranchSteps(normalizedIssueId, 'main')}\n\nThen resubmit: curl -s -X POST http://localhost:3011/api/review/${normalizedIssueId}/request -H "Content-Type: application/json" -d "{}"\n\nConflict details: ${notes}`;
               await messageAgent(workAgentId, rebaseMsg);
               console.log(`[specialists/done] Sent rebase instructions to ${workAgentId}`);
             } else {

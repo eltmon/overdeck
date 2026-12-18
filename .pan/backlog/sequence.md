@@ -1,13 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T14:08:35.048714Z · model: claude-opus-5-5 · open: 833_
+_Last sequenced: 2026-12-18T14:41:31.216876Z · model: claude-opus-5-5 · open: 837_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6469 | S | medium | ok |  |  | read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read). |
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6647 | S | medium | ok |  |  | Transcript markdown link to a GitHub PR ("x #1106") opens a conversation instead of its href; clear repro, cause unlocated. |
+| 1 | PAN-6650 | M | medium | ok |  |  | Always-visible TTS control in dashboard chrome: one-click mute, volume, settings link, merged daemon-health state; phone width too. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -23,7 +23,6 @@ _Last sequenced: 2026-12-18T14:08:35.048714Z · model: claude-opus-5-5 · open: 
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
 | 11 | PAN-6079 | M | critical | ok |  |  | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
-| 11 | PAN-6127 | S | critical | ok |  |  | Close-out main-verify fallback walks --first-parent, misses green CI behind a merge commit on main, so pan close is refused. |
 | 11 | PAN-6338 | S | critical | ok |  |  | Verification-stuck pause counts any 3 red CI runs, so an agent fixing a different failure each run is paused on an approved PR. |
 | 11 | PAN-6383 | S | critical | ok |  |  | Single-repo merge door tells the work agent to git rebase and force-push, which the git guard refuses, so non-clean merges stall. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
@@ -127,6 +126,7 @@ _Last sequenced: 2026-12-18T14:08:35.048714Z · model: claude-opus-5-5 · open: 
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
 | 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
+| 30 | PAN-6648 | XS | medium | ok |  |  | Activity feed drawer defaults open below 900 px, so Home on every phone is covered until closed; one-line default fix plus Playwright test. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
@@ -249,11 +249,13 @@ _Last sequenced: 2026-12-18T14:08:35.048714Z · model: claude-opus-5-5 · open: 
 | 140 | PAN-3555 | S | high | ok |  |  | pan start without --fresh silently abandoned an intact 7.5MB warm session, violating the warm-by-default contract. |
 | 140 | PAN-6027 | S | medium | ok |  |  | Handoff document records the installed package dir as the source cwd instead of the conversation's project directory. |
 | 140 | PAN-6072 | M | medium | needs-refinement |  |  | deriveState calls a live planner or planning-only commits 'working', filling Work lane and in-flight slots; contract decision needed. |
+| 140 | PAN-6652 | S | medium | ok |  |  | pan project add on a git worktree fails at mkdir .git/hooks (.git is a file), leaving setup half done; use git rev-parse --git-path. |
 | 141 | PAN-3498 | S | high | ok |  |  | write-sequence pins in-pipeline ranks without renumbering, so the persisted sequence carries duplicate ranks and gaps. |
 | 142 | PAN-3496 | XS | high | ok |  |  | A review convoy member blocked on an operator AskUserQuestion about review depth; review agents must decide and record, not ask. |
 | 143 | PAN-3081 | S | high | ok |  |  | The agent git guard is PATH-based and an agent stripped it unprompted to get past a false block; a control the agent can remove isn't one. |
 | 144 | PAN-2627 | S | high | ok |  |  | Linear poller is blind after cycle rollover |
 | 145 | PAN-6348 | S | medium | ok |  |  | Handoff mode refuses non-git cwds though summary fork works there, and the 400 is neither logged nor shown in the dashboard. |
+| 145 | PAN-6653 | M | medium | ok |  |  | Files in a registered project's worktree will not open; --target-path scratch rows and add-target secondary targets are not open candidates. |
 | 146 | PAN-2165 | XS | high | ok |  |  | pan close: close-issue phase reports success but leaves issue OPEN / wrong labels (remove-label aborts on absent label; no-vBRIEF trans… |
 | 147 | PAN-2905 | S | high | ok |  |  | Dashboard steady-state CPU ~50% keeps API responses at 0.5-1.5s |
 | 149 | PAN-2379 | S | high | ok |  |  | dependency install is warn-only + 60s timeout → false verify failures against empty node_modules (blocks swarm convergence) |
@@ -830,20 +832,18 @@ _Last sequenced: 2026-12-18T14:08:35.048714Z · model: claude-opus-5-5 · open: 
 | 895 | PAN-5029 | M | medium | needs-refinement |  |  | Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice. |
 | 896 | PAN-4842 | S | medium | ok |  |  | Phone app W-DOC: phone-app.mdx and updates to Anywhere, push, tailscale and service docs; finished last. |
 | 897 | PAN-4851 | S | low | needs-refinement |  |  | Open question: opt-in Overdeck reviewer for Deft-pipeline issues; operator says low priority, do not plan or start without them |
+| 897 | PAN-6649 | M | low | ok |  |  | Phone NSE drops muted/paused pushes from pre-PAN-5019 machines; blocked on Apple granting the notification filtering entitlement. |
 | 898 | PAN-4887 | M | medium | ok |  |  | Phone app: let phone credentials reach linked machines (fleet Needs-you, linked-conv proxy, /ws/linked); PAN-4835 merged. |
 | 899 | PAN-5207 | L | low | needs-refinement |  | PAN-5202 | Parked by the operator: Flux meeting bots for Zoom, Teams, Meet, Slack as a paid integration. Do not start. |
 | 900 | PAN-5456 | M | low | needs-refinement |  | PAN-4297 | +100 GB hosted vault add-on; billing model (Creem per-unit vs variants) undecided; needs hosted vault PAN-4297 first. |
 | 903 | PAN-5444 | XS | low | ok |  |  | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
 | 904 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
 | 905 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
+| 906 | PAN-6127 | XS | high | stale |  |  | Already fixed on main by PAN-6591 (#6592): close-out now walks --ancestry-path; only closing the issue remains. |
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 909 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
 
 ## Rationale detail
-
-### PAN-6469 (rank 1)
-
-New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; a contained MCP tool and route fix with reproduction and acceptance tests.
 
 ### PAN-6505 (rank 1)
 
@@ -852,6 +852,10 @@ New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN
 ### PAN-6647 (rank 1)
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained ChatMarkdown link-routing bug with a clear repro and expected behavior.
+
+### PAN-6650 (rank 1)
+
+New in-pipeline issue (planning) with no prior rank, so it is pinned at rank 1; a well-specified UI feature with eight acceptance criteria.
 
 ### PAN-5566 (rank 7)
 
@@ -912,10 +916,6 @@ New substrate-improvement issue split from in-pipeline PAN-5925; it fixes the ea
 ### PAN-6079 (rank 11)
 
 Rank kept; its dependency PAN-5879 closed when #6078 merged the stale cost-hook bundle fix and CI bundle check, so it is now unblocked.
-
-### PAN-6127 (rank 11)
-
-New substrate-improvement bug seen live on PAN-6038: a merge commit on main hides the green run on its second parent, so close-out refuses a merged issue. Small, verified fix in dod-gate.ts; ranked beside PAN-5663, which fixes the same close-out check.
 
 ### PAN-6338 (rank 11)
 
@@ -1161,6 +1161,10 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 
 Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
 
+### PAN-6094 (rank 19)
+
+New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1168,24 +1172,11 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T14:08:35.048714Z",
+  "generatedAt": "2026-12-18T14:41:31.216876Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 833,
+  "openCount": 837,
   "nodes": [
-    {
-      "issue": "PAN-6469",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "read_conversation MCP tool rejects the numeric /conv/<id>, and ignores limit without before (1M-char first read).",
-      "rationale": "New in-pipeline issue with a live workspace and no prior rank, so it is pinned at rank 1; a contained MCP tool and route fix with reproduction and acceptance tests.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-6505",
       "rank": 1,
@@ -1210,6 +1201,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "Transcript markdown link to a GitHub PR (\"x #1106\") opens a conversation instead of its href; clear repro, cause unlocated.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained ChatMarkdown link-routing bug with a clear repro and expected behavior.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6650",
+      "rank": 1,
+      "size": "M",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Always-visible TTS control in dashboard chrome: one-click mute, volume, settings link, merged daemon-health state; phone width too.",
+      "rationale": "New in-pipeline issue (planning) with no prior rank, so it is pinned at rank 1; a well-specified UI feature with eight acceptance criteria.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1405,19 +1409,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically.",
       "rationale": "Rank kept; its dependency PAN-5879 closed when #6078 merged the stale cost-hook bundle fix and CI bundle check, so it is now unblocked.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6127",
-      "rank": 11,
-      "size": "S",
-      "importance": "critical",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Close-out main-verify fallback walks --first-parent, misses green CI behind a merge commit on main, so pan close is refused.",
-      "rationale": "New substrate-improvement bug seen live on PAN-6038: a merge commit on main hides the green run on its second parent, so close-out refuses a merged issue. Small, verified fix in dod-gate.ts; ranked beside PAN-5663, which fixes the same close-out check.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2757,6 +2748,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing.",
       "rationale": "New test-only follow-up from #6314: the behavior already holds, so it is a cheap regression guard ranked below the functional audit fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6648",
+      "rank": 30,
+      "size": "XS",
+      "importance": "medium",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Activity feed drawer defaults open below 900 px, so Home on every phone is covered until closed; one-line default fix plus Playwright test.",
+      "rationale": "New bug that covers Home on every phone-width screen since PAN-6612; phone-app reliability is an operator pickup priority, and the cause and fix are located to one function in RightColumn.tsx.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4357,6 +4361,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
+      "issue": "PAN-6652",
+      "rank": 140,
+      "size": "S",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "pan project add on a git worktree fails at mkdir .git/hooks (.git is a file), leaving setup half done; use git rev-parse --git-path.",
+      "rationale": "New bug: a worktree has a .git file, so setup stops at the hooks step; the fix and its shared-hooks caveat are stated, with medium impact on worktree users.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3498",
       "rank": 141,
       "size": "S",
@@ -4415,6 +4432,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "Handoff mode refuses non-git cwds though summary fork works there, and the 400 is neither logged nor shown in the dashboard.",
       "rationale": "New bug: agent-authored handoff is unusable for conversations in plain folders and fails silently; ranked beside PAN-6027, a similar handoff cwd bug.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6653",
+      "rank": 145,
+      "size": "M",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Files in a registered project's worktree will not open; --target-path scratch rows and add-target secondary targets are not open candidates.",
+      "rationale": "New bug in the open-path resolver for worktree targets; related to PAN-6652, because the only workaround today (pan project add on the worktree) hits that bug.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11632,6 +11662,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
+      "issue": "PAN-6649",
+      "rank": 897,
+      "size": "M",
+      "importance": "low",
+      "score": 24,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Phone NSE drops muted/paused pushes from pre-PAN-5019 machines; blocked on Apple granting the notification filtering entitlement.",
+      "rationale": "New issue split from PAN-5022; well specified, but blocked on Apple granting an entitlement, and it only helps machines older than PAN-5019, so it ranks low.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4887",
       "rank": 898,
       "size": "M",
@@ -11709,6 +11752,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close.",
       "rationale": "Demoted: a 2026-11-23 comment and a code check show both the rebuild and reap hardcodes are gone, so only an operator close remains.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6127",
+      "rank": 906,
+      "size": "XS",
+      "importance": "high",
+      "score": 10,
+      "condition": "stale",
+      "dependsOn": [],
+      "why": "Already fixed on main by PAN-6591 (#6592): close-out now walks --ancestry-path; only closing the issue remains.",
+      "rationale": "Rank dropped because PAN-6591 (#6592, commit 62b29ead5f0, verified on origin/main) already switched dod-gate.ts to --ancestry-path with fixture tests; importance stays high per the substrate label floor, and only closing the issue remains.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12397,6 +12453,13 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-5022",
+      "to": "PAN-6649",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
     },
     {
       "from": "PAN-5048",
@@ -13097,6 +13160,20 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6648",
+      "to": "PAN-5976",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6652",
+      "to": "PAN-6653",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",

@@ -387,7 +387,12 @@ bypasses it.
    - Escalates real conflicts to the work agent for resolution — the server
      never invents a conflict resolution. A manual merge still hands a failed
      server rebase to the work agent, and then merges what the agent pushes;
-     an automatic merge never does. Because the merge lands the agent's push,
+     an automatic merge never does. The agent is told to run `pan sync-main
+     <issue>`, merge `origin/<target>` and resolve any conflict in the merge
+     commit, and push with a plain `git push`; it is never asked to rebase or
+     force-push, which the agent git guard refuses (PAN-6383,
+     `syncBranchSteps` in
+     [`merge-agent-sync-steps.ts`](../src/dashboard/server/routes/workspaces/merge-agent-sync-steps.ts)). Because the merge lands the agent's push,
      a manual merge hands it over only while the workspace is still at
      the reviewed PR head; a workspace that moved off it during the merge
      refuses with the remedy below and engages no agent. The agent's push

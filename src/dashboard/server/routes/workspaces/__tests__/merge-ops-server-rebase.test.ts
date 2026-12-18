@@ -367,6 +367,12 @@ describe('triggerMerge server rebase escalation', () => {
     // PAN-5776: the server rebase is pinned to the reviewed head; a conflict still goes to the agent.
     expect(mocks.rebaseFeatureBranch).toHaveBeenCalledWith(expect.any(String), 'feature/pan-3110', 'main', 'PAN-3110', { expectedHead: HEAD_SHA });
     expect(mocks.messageAgent).toHaveBeenCalledWith('agent-pan-3110', expect.stringContaining('MERGE REQUESTED'));
+    // PAN-6383: the agent git guard refuses `git rebase` and force pushes, so the request names `pan sync-main` and a plain push.
+    const request = String(mocks.messageAgent.mock.calls.find(([agentId]) => agentId === 'agent-pan-3110')?.[1]);
+    expect(request).toContain('pan sync-main PAN-3110');
+    expect(request).toContain('git merge origin/main');
+    expect(request).toContain('git push origin HEAD');
+    expect(request).not.toMatch(/git rebase origin|rebase --continue|force-with-lease/);
     expect(result).toEqual(expect.objectContaining({ success: false }));
     expect(result).not.toHaveProperty('retryable');
     expect(mocks.setMergeRun).toHaveBeenCalledWith('PAN-3110', expect.objectContaining({ phase: 'failed' }));
