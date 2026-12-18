@@ -10,4 +10,6 @@ Operator, relayed by conversation 20261216-7392 on 2026-12-16: the phone app has
 
 **Why:** the phone issues (PAN-4887, PAN-5022, PAN-5048, PAN-5892, PAN-5976) had no plan, no released label and no book, so the Flywheel never picked them.
 
+On 2026-12-18 the operator asked why the phone work had not started and said to get everything going: an operator priority message is the go-ahead, so queue and start the book yourself instead of leaving it as a draft for them.
+
 **How to apply:** when choosing between pickable items, take phone-app issues first; file new phone bugs into the phone order book; tell the operator when a phone issue is stuck on a missing go-ahead.
