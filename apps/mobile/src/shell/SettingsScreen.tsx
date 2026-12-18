@@ -39,7 +39,7 @@ export interface NotificationsSetting {
   onResume(): void;
   onToggleCategory(category: PhoneNotificationCategory, on: boolean): void;
   /** Machines that have not received the current prefs: label plus status. */
-  unsynced: ReadonlyArray<{ label: string; status: 'pending' | 'outdated' | 'failed' }>;
+  unsynced: ReadonlyArray<{ label: string; status: 'relayed' | 'pending' | 'outdated' | 'failed' }>;
 }
 
 interface SettingsScreenProps {
