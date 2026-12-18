@@ -8,13 +8,18 @@ description: Install one machine's dashboard on a phone over Tailscale and answe
 Overdeck runs on a phone in two ways. The browser phone view is a small version of the
 dashboard at `/m`: you install it from the phone's browser to the home screen, and it
 reaches one machine at that machine's Tailscale HTTPS address. The Overdeck app for iPhone
-and Android is still in testing (see below) and reaches your machines through overdeck.ai,
+and Android is still in testing and reaches your machines through overdeck.ai,
 with no Tailscale. Both show what needs you, your conversations and the pipeline, answer
 agent questions, and sign in with their own pairing, never with the machine's root token.
 
+<Note>
+Using the Overdeck app? Start at [The Overdeck app](/configuration/phone-app). This page covers
+the browser phone view and the phone screens both share.
+</Note>
+
 ## Before you start (browser phone view)
 
-- **Tailscale Serve with HTTPS on the machine.** A phone app needs an
+- **Tailscale Serve with HTTPS on the machine.** The browser phone view needs an
   `https://` address. Select **Set up Tailscale** in Settings → Anywhere (or run
   `pan tailscale setup`) to turn on HTTPS access through Tailscale Serve, so the
   machine is reachable at an address such as `https://desk.tailnet.ts.net`.
@@ -52,6 +57,8 @@ needed for the app. In the Overdeck app's Settings, **Paired machines** has its 
 **Forget**, which removes a machine from the phone only; to remove the phone from the
 machine, use Settings → Anywhere there.
 
+For the app's own steps, see [Pair a machine](/configuration/phone-app#pair-a-machine).
+
 ### Browser on the phone
 
 The dialog has four steps:
@@ -60,7 +67,7 @@ The dialog has four steps:
    and sign in with the same account as the machine.
 2. **Choose this machine's address.** The list offers only trusted `https://`
    addresses that other devices can reach. To add one, type it and select
-   **Add**. An `http://` address is refused, because a phone app needs HTTPS.
+   **Add**. An `http://` address is refused, because the browser phone view needs HTTPS.
 3. **Require a token to sign in.** The dialog checks the setting. While it is
    off, step 4 stays hidden. Select **Open the setting**, turn it on, then
    select **Check again**.
@@ -70,7 +77,7 @@ The dialog has four steps:
 
 ## Android
 
-Scan the pairing code with the camera. Chrome opens the phone app and pairs
+Scan the pairing code with the camera. Chrome opens the browser phone view and pairs
 it. Then select **Install app** in the banner below the header to add it to the home
 screen.
 
@@ -179,17 +186,12 @@ machine's list, Needs you shows
 `Can't reach <machine>; it may have items waiting.` Open that machine from the
 machine list to see its items.
 
-The phone app's service worker only shows notifications. It never stores
+The browser phone view's service worker only shows notifications. It never stores
 pages, so the phone always shows the current state of the machine.
 
 ## Appearance
 
-In the Overdeck app, open **Settings** and choose
-**System**, **Light** or **Dark** under **Appearance**. **System** follows the
-phone's light or dark setting and changes with it. The choice is stored on the
-phone only and stays after you close the app or switch machines. Signing out
-resets it to System. The lock-screen Live Activity and notifications follow the
-phone's own appearance.
+For the Overdeck app, see [Appearance](/configuration/phone-app#appearance).
 
 In the browser phone view (`/m`), tap the gear in the header and choose
 **System**, **Light** or **Dark**. The choice is stored in this browser only,
@@ -209,18 +211,7 @@ below the header. You can dismiss the banner; both controls stay in Settings
 
 ## Diagnostics
 
-When the machine you open has anonymous telemetry on, the Overdeck app sends anonymous diagnostics to PostHog so the
-maintainers can fix what is actually failing: failed API routes and their
-HTTP status (exact for common codes, otherwise the status class), your
-phone's link health (failures, drops, and recoveries),
-and app crashes without their messages. Events carry the machine's anonymous
-install id, the platform, and the app version, never conversation content,
-names, labels, URLs, or your GitHub identity. See
-[Anonymous telemetry](/configuration/telemetry) for the full list of what is
-and is not sent.
-
-Turning telemetry off in the machine's **Settings → Telemetry** reaches the
-phone the next time it successfully connects to that machine.
+The Overdeck app's anonymous diagnostics are described in [Diagnostics](/configuration/phone-app#diagnostics).
 
 ## Remove a phone
 

@@ -389,6 +389,35 @@ turns `require_token_mint` on by itself; YAML `false` cannot turn it off while r
 exists (D-4645-12). The toggle distrusts forwarded requests only: a browser on the machine
 itself still signs in with no token (PAN-5344). A plain-HTTP browser on another device gets the "Use HTTPS" page (D-4645-13).
 
+## Phone app (PAN-4823)
+
+The Overdeck app (`apps/mobile`, Capacitor 8) is a client of this channel, not a machine. Four
+mechanisms make it work; each has its own section or document.
+
+1. **Client role.** The phone opens the directory socket with `hello-client` and its account token
+   in the `overdeck.bearer.<token>` subprotocol (`DirectoryWebClient`, "Phone side" above). The
+   directory keeps phones in its `clients` table, at most 5 per account, outside the machine
+   limit, and routes phone↔machine `signal` frames (`docs/CONNECT-SERVICE.md`, "Clients: phones
+   and connectors").
+2. **Pairing.** The machine's Set up a phone dialog shows
+   `ai.overdeck.app:/pair#v=1&e=<environmentId>&k=<machineKeyHex>&c=<odp_code>`
+   (`SetUpPhoneAppPanel.tsx`). The phone dials `rtc://<environmentId>`, opens a pairing-mode
+   (`Noise_XXpsk0`) channel with the code, and calls `POST /api/phones/exchange`, which the
+   pairing channel allowlist admits (`PAIRING_CHANNEL_ALLOWLIST`, `remote-request-gate.ts`). The
+   phone refuses the result unless the descriptor's machine key equals `k`. Later connections use
+   link mode (`Noise_IK`).
+3. **Phone credential.** The exchange mints a `kind: 'phone'` record bound to the phone's link
+   key ("Phone credentials" below; `docs/DASHBOARD-AUTH.md`).
+4. **Push path.** The machine's native provider (`src/lib/push/native-provider.ts`,
+   `docs/DASHBOARD-ARCHITECTURE.md` "Native provider (PAN-4843)") seals each notification with
+   `crypto_box_seal` to the phone's push key and sends a `push` frame to the directory, which
+   forwards the ciphertext to APNs or FCM (`docs/CONNECT-SERVICE.md`, "Phone push (PAN-4830)").
+   The iOS Notification Service Extension or the Android `OverdeckMessagingService` opens it on
+   the phone (`apps/mobile/README.md`). The Live Activity is the one exception: it carries two
+   counts in the clear ("Phone Live Activity" below).
+
+User documentation: `configuration/phone-app.mdx`.
+
 ## Phone credentials (PAN-4835)
 
 The phone app's machine-side identity is a `kind: 'phone'` access-token

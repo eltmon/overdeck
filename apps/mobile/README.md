@@ -6,7 +6,8 @@ machines through the overdeck.ai directory and an end-to-end encrypted channel, 
 Tailscale. Bundle id `ai.overdeck.app`, display name "Overdeck".
 
 Design: [PAN-4837 PRD](../../.pan/drafts/PAN-4837.md) (this app) and the epic
-[PAN-4823 PRD](../../.pan/drafts/pan-4823.md). User documentation is PAN-4842.
+[PAN-4823 PRD](../../.pan/drafts/pan-4823.md). User documentation:
+[The Overdeck app](../../configuration/phone-app.mdx).
 
 ## Layout
 
