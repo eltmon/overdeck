@@ -1,0 +1,522 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T14:19:21Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-4887: Phone app: reach linked machines through the paired machine (fleet Needs-you, linked-conversation proxy, /ws/linked)",
+    "updated": "2026-12-18T14:21:37.516Z"
+  },
+  "plan": {
+    "id": "pan-4887",
+    "title": "Phone app: reach linked machines through the paired machine (fleet Needs-you, linked-conversation proxy, /ws/linked)",
+    "status": "proposed",
+    "uid": "c5462a0d-252c-42c3-b613-8dab4117bc7f",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T14:19:21Z",
+    "updated": "2026-12-18T14:21:37.516Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4887",
+        "label": "PAN-4887",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-4887.md",
+        "label": "PRD",
+        "type": "document"
+      },
+      {
+        "uri": ".pan/drafts/pan-4823.md",
+        "label": "Epic PRD (FR-5, D-3)",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "anywhere",
+      "phone",
+      "auth",
+      "linked-machines",
+      "security"
+    ],
+    "narratives": {
+      "Problem": "The phone app reaches its paired machine only through a link-mode secure channel, so it is a channel caller. Three server sites refuse every channel caller to enforce the no-chained-hops rule (PAN-4651 D-4651-17): GET /api/fleet/needs-you (whose PAN-5111 phone branch answers machines: [] only), the linked-conversation proxy's chainedHopRefusal, and the /ws/linked/:env/rpc upgrade (which also needs admin). So the phone cannot see or open anything on a linked machine, against epic pan-4823 FR-5 and D-3.",
+      "Proposal": "Admit a phone credential (resolved channel-aware, so it cannot be forged) at the three sites, acting as the operator with its own scopes (minus admin) as the forwarded x-overdeck-link-ceiling, like an odk_ token. Machine and connector channel callers stay refused. Fleet Needs-you gives the phone the full { machines, unreachable }. The proxy forwards a phone with actor operator and its ceiling, refuses an empty ceiling, and admits its writes by credential kind. /ws/linked/:env/rpc admits a phone with read:conversations (new WS_LINKED_RPC_PHONE_SCOPE in route-scopes.ts) and sends its ceiling to the owner; the terminal pipe stays refused. Docs and a changelog entry describe the new reach. Full detail, before/after code and test cases: .pan/drafts/PAN-4887.md (WI-1 to WI-6).",
+      "NonGoals": "- No change to refuseFleetRequest or its 403 body, and no phone access to any other fleet route (/api/fleet/search, /api/fleet/issues/:id/activity, /api/machines/versions, /api/machines/update, fleet work, settings, usage, projects)\n- No phone access to /ws/linked/:env/terminal\n- No machine or connector channel credential gains linked reach on any of the three sites\n- No owner-side (linked machine) code change: the owner still sees the paired machine's machine credential with a ceiling\n- No frontend, mobile shell or anywhere-channel package change\n- No answering a linked machine's agent questions from the phone (it stays 'Answer on the desktop')\n- No change to how an odk_ token with an empty ceiling is forwarded\n- No new HTTP route, no route-scope row, no no-loss matrix row"
+    },
+    "autoDecisions": [
+      {
+        "summary": "/ws/linked/:env/rpc requires read:conversations for a phone (constant WS_LINKED_RPC_PHONE_SCOPE in route-scopes.ts).",
+        "rationale": "The issue leaves this open. The pipe streams a linked conversation (pan.subscribeConversationMessages, granted by read:conversations); read:events alone has no business on another machine's conversation stream; route-scopes.ts is the scope authority."
+      },
+      {
+        "summary": "/ws/linked/:env/terminal keeps refusing every channel caller, phone included.",
+        "rationale": "The phone shows no terminals (MobileConversations passes noTerminal; configuration/phone.mdx says so) and the issue scopes only the rpc pipe."
+      },
+      {
+        "summary": "Fleet Needs-you keeps its existing 403 body for machine/connector callers; no 'no-chained-hops' code is added to refuseFleetRequest.",
+        "rationale": "refuseFleetRequest has ~25 callers and exact-body tests; the no-chained-hops code exists only on the proxy and lanes. The issue's 'no-chained-hops on all three' is read as 'still refused with 403 on all three'."
+      },
+      {
+        "summary": "A phone forwards as actor operator with its scopes minus admin as the ceiling; its x-overdeck-sender header is ignored.",
+        "rationale": "The issue says 'as the operator, with its own scopes as the forwarded ceiling (like an odk_ token)'; ignoring the sender keeps a phone from choosing an agent actor."
+      },
+      {
+        "summary": "A phone whose ceiling would be empty is refused 403 insufficient_scope and never forwarded.",
+        "rationale": "linkActorHeaders drops an empty ceiling and the owner reads a missing header as no ceiling, which would give the phone the link token's full scopes. Defense in depth; the gate already makes it unreachable."
+      },
+      {
+        "summary": "crossSiteWriteRefusal gains an optional channel parameter and admits kind 'phone' explicitly.",
+        "rationale": "Mirrors rejectUnsafeDashboardMutationRequest (PAN-4823 D-4); removes reliance on the phone never sending an Origin. The other caller (routes/conversations.ts) is unchanged."
+      },
+      {
+        "summary": "No extra revocation wiring for the /ws/linked pipe.",
+        "rationale": "Revoking a phone destroys every channel bound to its phoneKey within 5 s; the pipe's client socket lives in that channel, and joinSockets closes both ends."
+      },
+      {
+        "summary": "No frontend change.",
+        "rationale": "useDecisions already merges fleet machine rows, MobileNeedsYou labels them, linkedConversation.ts already opens /ws/linked, and the phone's channel shims route every /ws/ path."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Six small items across three server files, their tests and four doc files; well under the file and subsystem limits.",
+      "canonicalFilename": "2026-12-18-PAN-4887-phone-app-reach-linked-machines-through-the-paired-machine-fleet-needs-you-linked-conversation-proxy-ws-linked.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "fleet-needs-you-phone",
+        "title": "Fleet Needs-you gives a phone channel caller the full machines and unreachable answer",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:19:21Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-4887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/fleet-awareness.ts",
+            "src/dashboard/server/__tests__/fleet-needs-you-unreachable.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/fleet-needs-you-unreachable.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "fleet-needs-you-unreachable.test.ts passes, including the renamed phone test and the new connector test",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/dashboard/server/routes/fleet-awareness.ts replace the needsYouRoute body (lines 197-213): compute `const phone = viaChannel && resolveRequestCredential(request)?.kind === 'phone';`, call `refuseFleetRequest(viaChannel && !phone, () => rejectUnauthorizedDashboardRequest(request))`, and answer `buildFleetNeedsYou()` whole for everyone admitted. Delete the PAN-5111 D-12 branch that answered `{ machines: [], unreachable }`. Rewrite the module header's phone sentence (lines 11-14). In fleet-needs-you-unreachable.test.ts rename the phone test to 'gives a paired phone the machine rows and the unreachable list (PAN-4887)' and expect machines: [{ environmentId: 'env-air', label: 'Edwards-MacBook-Air.local', conversations: [{ name: 'conv-q' }], agents: [] }] plus the unchanged unreachable row; keep 'still refuses a linked machine' unchanged; add 'still refuses a connector' (connector token, key 'e3'.repeat(32), clientId '55555555-5555-4555-8555-555555555555') expecting 403 { error: 'a linked machine cannot use the fleet routes here' }. Do not change refuseFleetRequest in machines-fleet.ts."
+        },
+        "items": [
+          {
+            "id": "fleet-needs-you-phone.ac1",
+            "title": "Given a phone credential in its own link channel, when it calls GET /api/fleet/needs-you, then the route returns 200 with the linked machine's row (conversations [{ name: 'conv-q' }]) in machines and the env-air entry in unreachable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fleet-needs-you-phone.ac2",
+            "title": "Given a machine credential in its link channel, when it calls GET /api/fleet/needs-you, then the route rejects it with 403 and body { error: 'a linked machine cannot use the fleet routes here' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fleet-needs-you-phone.ac3",
+            "title": "Given a connector credential in its link channel, when it calls GET /api/fleet/needs-you, then the route rejects it with 403 and the same body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fleet-needs-you-phone.ac4",
+            "title": "The diff leaves refuseFleetRequest in src/dashboard/server/routes/machines-fleet.ts unchanged and fleet-awareness.ts no longer contains the string 'machines: [], unreachable'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "proxy-phone-forward",
+        "title": "Linked-conversation forward sends a phone as the operator with its scopes as the ceiling",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:19:21Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-4887",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "proxy-phone-admission"
+          ],
+          "files_scope": [
+            "src/dashboard/server/linked-conversation-proxy.ts",
+            "src/dashboard/server/__tests__/linked-conversation-proxy-phone.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/linked-conversation-proxy-phone.test.ts src/dashboard/server/__tests__/linked-conversation-proxy-token.test.ts src/dashboard/server/__tests__/linked-conversation-proxy-agent-token.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "linked-conversation-proxy-phone.test.ts (new) passes its four forward cases",
+            "linked-conversation-proxy-token.test.ts and linked-conversation-proxy-agent-token.test.ts still pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In forwardLinkedConversationRequest (src/dashboard/server/linked-conversation-proxy.ts lines 193-204): treat a credential of kind 'token' OR 'phone' as scoped, so tokenCeiling = its scopes minus 'admin'; if the credential is a phone and that ceiling is empty, return 403 { error: 'this phone has no scopes it can use on a linked machine', code: 'insufficient_scope' } without calling deps.forward; actor = tokenLinkActor for a token, the literal 'operator' for a phone (input.sender ignored), else actorForSender(input.sender). Exact before/after code is in the PRD. Update the comment at lines 197-199. Create src/dashboard/server/__tests__/linked-conversation-proxy-phone.test.ts modelled on linked-conversation-proxy-token.test.ts (direct calls, injected deps, DESK link) with four cases: GET messages forwards actor operator + ceiling [...PHONE_TOKEN_SCOPES]; POST message with sender 'agent-pan-1' still forwards actor operator, the same ceiling and the same body bytes; a phone with scopes ['read:conversations'] forwards ceiling ['read:conversations']; a phone with scopes [] answers 403 insufficient_scope and forward is never called. Do not touch chainedHopRefusal or the middleware in this item."
+        },
+        "items": [
+          {
+            "id": "proxy-phone-forward.ac1",
+            "title": "Given a phone credential with PHONE_TOKEN_SCOPES, when forwardLinkedConversationRequest forwards GET …/messages, then deps.forward receives actor 'operator' and ceiling equal to PHONE_TOKEN_SCOPES in order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proxy-phone-forward.ac2",
+            "title": "Given a phone credential and sender 'agent-pan-1', when a POST …/message is forwarded, then deps.forward receives actor 'operator' (not { agentId }) and the request body bytes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proxy-phone-forward.ac3",
+            "title": "Given a phone credential with scopes [], when forwardLinkedConversationRequest runs, then it returns 403 with code 'insufficient_scope' and deps.forward is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proxy-phone-forward.ac4",
+            "title": "Given an odk_ token credential or a root-session credential, when forwarded, then the existing token tests still pass: a token forwards its scopes as the ceiling and a root session forwards no ceiling property",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "proxy-phone-admission",
+        "title": "Proxy middleware admits a phone channel caller and keeps refusing machine and connector callers",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:19:21Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-4887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/linked-conversation-proxy.ts",
+            "src/dashboard/server/__tests__/linked-conversation-proxy-phone.test.ts",
+            "src/dashboard/server/__tests__/linked-conversation-proxy-token.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/linked-conversation-proxy-phone.test.ts src/dashboard/server/__tests__/linked-conversation-proxy-token.test.ts src/dashboard/server/__tests__/linked-conversation-proxy-csrf.test.ts src/dashboard/server/__tests__/linked-conversation-proxy.test.ts src/dashboard/server/__tests__/linked-conversation-proxy-agent-token.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "linked-conversation-proxy-phone.test.ts passes its middleware cases (phone read, phone send, phone missing tell, machine refused, connector refused)",
+            "linked-conversation-proxy-csrf.test.ts, linked-conversation-proxy.test.ts, linked-conversation-proxy-token.test.ts and linked-conversation-proxy-agent-token.test.ts still pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In src/dashboard/server/linked-conversation-proxy.ts: (1) chainedHopRefusal(channel, credential: DashboardCredential | null = null) returns null when channel is null OR credential?.kind === 'phone', else the existing 403 { code: 'no-chained-hops', … }; (2) crossSiteWriteRefusal(headers, method, channel: ChannelMarker | null = null) resolves the credential with resolveDashboardCredential(headers, channel) and also admits kind 'phone' (leave the caller in routes/conversations.ts:375 untouched); (3) in linkedConversationProxyLayer read `const channel = channelOfRequest(request); const credential = resolveRequestCredential(request);` once, pass them to chainedHopRefusal and crossSiteWriteRefusal, and pass `credential` to forwardLinkedConversationRequest; (4) update the module header (lines 14-20) as the PRD says. Add the middleware describe to linked-conversation-proxy-phone.test.ts: compose Layer.mergeAll(remoteRequestGateLayer, linkedConversationProxyLayer, fallthrough) as linked-conversation-proxy-csrf.test.ts:61 does; vi.mock ../channel-peer.js (channelOfRequest), ../../../lib/anywhere/link-store.js (getLink → DESK for 'desk'/'env-desk'), ../../../lib/anywhere/link-client.js (linkForward vi.fn answering 200 {\"ok\":true}) and ../../../lib/activity-logger.js; mint real phone/machine/connector tokens with createAccessToken in a temp OVERDECK_HOME (keys 'a1'.repeat(32), 'd2'.repeat(32), 'e3'.repeat(32); second phone key 'b1'.repeat(32), clientId '66666666-6666-4666-8666-666666666666', scopes ['read:conversations'] only). Cases per PRD WI-3 step 5. Extend the ac28 chainedHopRefusal unit test in linked-conversation-proxy-token.test.ts per PRD WI-3 step 6."
+        },
+        "items": [
+          {
+            "id": "proxy-phone-admission.ac1",
+            "title": "Given a phone token in its link channel, when it sends GET /api/conversations/@desk/conv-a/messages?limit=75 through the gate and proxy, then it returns 200 and linkForward is called with ('env-desk', path '/api/conversations/conv-a/messages?limit=75', actor 'operator', ceiling PHONE_TOKEN_SCOPES)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proxy-phone-admission.ac2",
+            "title": "Given the same phone, when it POSTs {\"message\":\"hi\"} as application/json with no Origin to …/@desk/conv-a/message, then it returns 200 and linkForward receives method POST with that body and the phone ceiling",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proxy-phone-admission.ac3",
+            "title": "Given a phone holding only read:conversations, when it POSTs …/message, then the gate rejects it with 403 and linkForward is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proxy-phone-admission.ac4",
+            "title": "Given a machine token or a connector token in its link channel, when it sends GET …/@desk/conv-a/messages, then the proxy rejects it with 403 code 'no-chained-hops' and linkForward is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proxy-phone-admission.ac5",
+            "title": "chainedHopRefusal returns null for (null) and for (link marker, phone credential), and returns a 403 response for (link marker) alone and for (link marker, machine or connector credential)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ws-linked-phone-rpc",
+        "title": "/ws/linked/:env/rpc admits a phone with read:conversations and forwards its ceiling to the owner",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:19:21Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-4887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/ws-linked.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/route-auth-policy.ts",
+            "src/dashboard/server/__tests__/ws-linked.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/ws-linked.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ws-linked.test.ts passes, including the four new phone/machine cases and the no-ceiling assertion for a browser",
+            "route-auth-policy.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. (1) route-scopes.ts: after WS_RPC_UPGRADE_SCOPES (line 550) export `WS_LINKED_RPC_PHONE_SCOPE: AccessTokenScope = 'read:conversations'` with a PAN-4887 D-1 JSDoc. (2) ws-linked.ts: LinkedWebSocketDeps.authorize takes (request, channel, requiredScope) and the default calls authorizeDashboardUpgrade(request.headers, request.method ?? 'GET', requiredScope, channel); ownerUpgradeRequest(request, kind, token, ceiling = null) adds an `x-overdeck-link-ceiling: <scopes joined by ','>` line (LINK_CEILING_HEADER) when ceiling is non-empty; relayUpgrade: no channel → authorize(request, null, 'admin'); channel → refuse 403 CHAINED_HOP_REFUSAL unless kind is 'rpc', then authorize(request, channel, WS_LINKED_RPC_PHONE_SCOPE) and return its status on failure, refuse 403 CHAINED_HOP_REFUSAL unless credential.kind === 'phone', set ceiling = phone scopes minus 'admin' (403 if empty), and write ownerUpgradeRequest(request, kind, link.token, ceiling). CHAINED_HOP_REFUSAL is the existing 'Forbidden: a linked machine cannot reach a third machine'. Update the module header. (3) route-auth-policy.ts:83 guard text per PRD. (4) ws-linked.test.ts: add the four cases in PRD WI-4 step 7 and assert the browser relay test's owner upgrade has no x-overdeck-link-ceiling header."
+        },
+        "items": [
+          {
+            "id": "ws-linked-phone-rpc.ac1",
+            "title": "Given a phone credential over a link channel with read:conversations, when it opens /ws/linked/env-desk/rpc, then the socket opens, a sent frame echoes back as 'owner:…', and the owner's upgrade request carries x-overdeck-link-ceiling equal to PHONE_TOKEN_SCOPES joined by ',' and x-overdeck-link-actor 'operator'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ws-linked-phone-rpc.ac2",
+            "title": "Given the same phone, when it opens /ws/linked/env-desk/terminal?session=conv-x, then the upgrade is rejected with 403 and openLinkSocket is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ws-linked-phone-rpc.ac3",
+            "title": "Given a machine credential over a link channel, when it opens /ws/linked/env-desk/rpc, then the upgrade is rejected with 403 and openLinkSocket is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ws-linked-phone-rpc.ac4",
+            "title": "Given a browser on this machine (no channel, admin credential), when it opens /ws/linked/env-desk/rpc, then frames relay as before and the owner's upgrade request has no x-overdeck-link-ceiling header",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-surface-table-c",
+        "title": "Phone scope inventory asserts table C (linked-machine reach)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:19:21Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-4887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/__tests__/route-scopes-phone.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/route-scopes-phone.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "route-scopes-phone.test.ts passes, including the two new table-C tests",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In src/dashboard/server/__tests__/route-scopes-phone.test.ts: rewrite the header lines 3-6 so table C is 'the linked-machine reach the phone now has through its paired machine (PAN-4887)'; add PHONE_LINKED_HTTP rows ['GET','/api/fleet/needs-you'], ['GET','/api/conversations/@desk/c1/messages'], ['POST','/api/conversations/@desk/c1/message'], ['GET','/api/conversations/@desk/c1/tool-body/t1'], ['POST','/api/conversations/@desk/c1/abort']; add a test that each resolves via requiredScopeFor to a non-admin scope PHONE_TOKEN_SCOPES satisfies; add a test that WS_LINKED_RPC_PHONE_SCOPE (import from ../route-scopes.js) is 'read:conversations', is in WS_RPC_UPGRADE_SCOPES, and is satisfied by PHONE_TOKEN_SCOPES."
+        },
+        "items": [
+          {
+            "id": "phone-surface-table-c.ac1",
+            "title": "Given the five table-C requests, when requiredScopeFor resolves each, then every scope returned is not 'admin' and scopeSatisfies(PHONE_TOKEN_SCOPES, scope) returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-surface-table-c.ac2",
+            "title": "The test asserts WS_LINKED_RPC_PHONE_SCOPE equals 'read:conversations', appears in WS_RPC_UPGRADE_SCOPES, and scopeSatisfies(PHONE_TOKEN_SCOPES, WS_LINKED_RPC_PHONE_SCOPE) returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-phone-linked-reach",
+        "title": "Docs and changelog describe the phone's reach to linked machines",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:19:21Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-4887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-AUTH.md",
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            "configuration/phone.mdx",
+            "changelog.d/pan-4887.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c 'Out of scope (PAN-4887)' docs/DASHBOARD-AUTH.md || true",
+            "grep -c 'machines: \\[\\], unreachable' docs/ANYWHERE-ARCHITECTURE.md || true"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no errors for changelog.d/pan-4887.md",
+            "both grep counts print 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6, with the exact wording given there. docs/DASHBOARD-AUTH.md lines 1418-1421: replace the 'Out of scope (PAN-4887)' bullet with a 'Linked machines (PAN-4887)' bullet (fleet Needs-you full answer for a phone; proxy forwards a phone as operator with its scopes as x-overdeck-link-ceiling, empty ceiling refused 403 insufficient_scope; /ws/linked/:env/rpc admits a phone with read:conversations and forwards the ceiling; terminal and other fleet routes still refuse a phone; machine and connector callers stay refused; the owner sees a machine credential so no third hop). docs/ANYWHERE-ARCHITECTURE.md: lines 1316-1323 (proxy scope and phone exception, plus the /ws/linked rpc phone sentence), lines 1507-1510 (phone gets { machines, unreachable }), lines 1519-1520 (phone exception to no-chained-hops). configuration/phone.mdx: after line 127 add the Overdeck app Needs-you sentence about linked machines' items marked 'on <machine>'; after line 141 add that the app opens linked conversations through the paired machine with the access given at pairing. Create changelog.d/pan-4887.md with the '#### Improved' entry from the PRD. No em dashes in added lines of phone.mdx or the changelog."
+        },
+        "items": [
+          {
+            "id": "docs-phone-linked-reach.ac1",
+            "title": "docs/DASHBOARD-AUTH.md contains a bullet starting '**Linked machines (PAN-4887).**' that names /api/fleet/needs-you, the @<env> proxy with x-overdeck-link-ceiling, and /ws/linked/:env/rpc with read:conversations, and grep finds 0 occurrences of 'Out of scope (PAN-4887)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-phone-linked-reach.ac2",
+            "title": "Given docs/ANYWHERE-ARCHITECTURE.md after the change, when grep searches it, then it returns 0 matches for 'machines: [], unreachable' and the fleet Needs-you paragraph renders the sentence that a paired phone gets { machines, unreachable }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-phone-linked-reach.ac3",
+            "title": "configuration/phone.mdx renders a sentence saying the Overdeck app's Needs you lists items waiting on linked machines marked 'on <machine>', and no added line contains an em dash",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-phone-linked-reach.ac4",
+            "title": "changelog.d/pan-4887.md exists with one '#### Improved' bullet linking #4887, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "proxy-phone-forward",
+        "to": "proxy-phone-admission",
+        "type": "blocks"
+      },
+      {
+        "from": "ws-linked-phone-rpc",
+        "to": "phone-surface-table-c",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
