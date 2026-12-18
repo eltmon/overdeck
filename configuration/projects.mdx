@@ -114,7 +114,8 @@ cloned repository does not come back dirty. If you want the exclusion shared
 with your team, add it to `.gitignore` yourself. Creating an issue workspace
 does append any missing Overdeck runtime entries (`.pan/events/`,
 `.pan/review/`, `.pan/prompts/`, `.pan/test/` and `.claude/skills/`) to the
-project's `.gitignore`.
+project's `.gitignore`. For a linked worktree the file is the main checkout's
+`.git/info/exclude`, which git reads for every worktree.
 
 Single-repo issue workspaces also hide the files Overdeck copies into
 `.claude/` (skills, Overdeck's `pan-*.md` agents, `settings.json`,
@@ -784,8 +785,8 @@ When you register a project (`pan project add`, `pan project clone`, or the dash
 1. Writes the project to `projects.yaml` with the tracker, repository slug, issue prefix and default branch it detected.
 2. Seeds the project's context layer, `.overdeck/context/project.md`, when it does not exist yet. See [Context Layers](/configuration/context-layers).
 3. Pre-trusts the project directory for Claude Code.
-4. Installs Overdeck's git hooks, when the folder is a Git repository.
-5. Adds the workspaces directory (`workspaces/` by default) to `.git/info/exclude`.
+4. Installs Overdeck's git hooks, when the folder is a Git repository. A linked worktree (made by `git worktree add`) gets none: it shares its main checkout's hooks directory, and the branch guard only acts in a main checkout. `pan project add` says so with a `Git hooks: not installed` line.
+5. Adds the workspaces directory (`workspaces/` by default) to the repository's `info/exclude`. For a linked worktree that file belongs to the main checkout's `.git`, so the line applies there too.
 6. Creates the project's main workspace.
 
 If setup stops after step 1, `pan project finish-setup <key>` runs steps 2 to 6 again without cloning or registering twice.

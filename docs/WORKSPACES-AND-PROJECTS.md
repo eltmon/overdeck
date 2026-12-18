@@ -319,6 +319,15 @@ repository is on disk. The repair is `pan project finish-setup <key>` or
 `POST /api/projects/:key/finish-setup` — never a second clone, which would
 either duplicate the repository or hit the duplicate guard forever.
 
+**Linked worktrees (PAN-6652).** A project root may be a linked worktree, whose `.git` is a
+`gitdir:` file. `finishProjectSetup` reads the layout with `readGitDirs`
+(`src/lib/git/git-dir-fs.ts`, no child process). It installs no hooks there, because the
+worktree shares the main checkout's hooks dir and the `post-checkout` guard exits early in
+a linked worktree; installing would only change the main checkout. The result carries
+`sharedHooksDir`, which the CLI prints. core.hooksPath is not followed: Overdeck installs
+into `<gitDir>/hooks`, never into a directory a hook manager such as husky owns. The
+`workspaces/` exclude line goes into the common dir's `info/exclude`.
+
 ### Cleanup ownership
 
 A clone target is claimed with a non-recursive `mkdir`, and its identity is
