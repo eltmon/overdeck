@@ -1,0 +1,259 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T19:38:33Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6341: pan done contract gates miss the dashboard route guards and the hook bundle check, which caught most browser PRs only in CI",
+    "updated": "2026-12-18T19:43:10.890Z"
+  },
+  "plan": {
+    "id": "pan-6341",
+    "title": "pan done contract gates miss the dashboard route guards and the hook bundle check, which caught most browser PRs only in CI",
+    "status": "proposed",
+    "uid": "c692c750-513d-421f-b2ff-14e85d13ba2a",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T19:38:33Z",
+    "updated": "2026-12-18T19:43:10.890Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6341",
+        "label": "PAN-6341",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "pan-done",
+      "contract-gates",
+      "dashboard-routes",
+      "pipeline-gates"
+    ],
+    "narratives": {
+      "Problem": "During the browser parity run, the isolated-agent fence, link fence and route auth policy tests failed PRs #6269, #6278 and #6296 only in CI, because no contract gate in scripts/contract-gates.json runs them before pan done pushes. The issue's other two asks (route-scopes.test.ts and the hook-bundles check) have since landed as the http-route-lists (PAN-6343) and hook-bundles (PAN-6419, PAN-6079) rows.",
+      "Proposal": "Append one row, dashboard-route-guards, to scripts/contract-gates.json. It runs the three uncovered tests (isolated-agent-fence, link-fence, route-auth-policy) when a branch touches any file those tests read: src/dashboard/server/routes/** (nested modules too, because route-auth-policy.test.ts builds every route makeRoutesLayer registers), server.ts, ws-*.ts, route-scopes.ts, route-auth-policy.ts, remote-request-gate.ts, public-mcp-funnel.ts, linked-conversation-proxy.ts, both fence modules, the raw-listener modules channel-listener.ts and relay-ingress-guard.ts, src/lib/access-tokens.ts, and the test files. The hint names the literal lists to edit (ISOLATED_ROUTE_CLASS, EXPECT_EXACT, LINK_AGENT_ROUTE_CLASS, UNGATED_ROUTE_POLICIES, RAW_NODE_HANDLERS). Cover it in tests/unit/contract-gates-table.test.ts, document it (and the already-missing playwright-ci-specs row) in docs/PIPELINE-GATES.md and CLAUDE.md, and add changelog.d/pan-6341.md. Exact JSON, test code and doc text are in .pan/drafts/PAN-6341.md.",
+      "NonGoals": "- Changing the hook-bundles row or widening it to packages/contracts/src/** (PAN-6419 and PAN-6079 already shipped it; the table test asserts contracts files match no gate)\n- Adding route-scopes.test.ts to the new row (it already runs under http-route-lists)\n- Changing src/lib/work/contract-gates.ts, compileGlob, or the logic of any route guard test\n- Gating team-member-fence.test.ts or the route-scopes-*.test.ts siblings\n- Making the fence tests see routes that have no ROUTE_SCOPES row (those need admin; CI has the same scope)\n- Making the no-loss scanner recursive (PAN-6344)\n- Running contract gates after the rebase onto main"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Leave the hook-bundles row unchanged.",
+        "rationale": "The row already exists (PAN-6419) and PAN-6079 made the bundles build output, which is the issue's own expiry condition for that ask; widening it to packages/contracts/src/** would contradict the existing table test, which asserts contracts files match no gate."
+      },
+      {
+        "summary": "The new row's command runs three tests, not the four the issue lists.",
+        "rationale": "route-scopes.test.ts already runs under the http-route-lists row (PAN-6343); running it twice in one pan done adds time and catches nothing more."
+      },
+      {
+        "summary": "Use src/dashboard/server/routes/** (nested) instead of http-route-lists' top-level routes/*.ts.",
+        "rationale": "route-auth-policy.test.ts builds every route makeRoutesLayer registers, including nested modules such as routes/agents/*.ts and routes/misc/meta.ts, so a nested route change can turn it red."
+      },
+      {
+        "summary": "Accept that route unit-test changes under routes/__tests__/ also trigger the row.",
+        "rationale": "The glob language has no negation; the three tests take about 21 s, while a missed route change costs a CI round, which is what this issue removes."
+      },
+      {
+        "summary": "Append the row last in gates.",
+        "rationale": "Keeps every existing row's position, so only the table-test assertions that match the new row's paths change."
+      },
+      {
+        "summary": "Also add the missing playwright-ci-specs row to the PIPELINE-GATES.md table and make the count nine.",
+        "rationale": "The doc section is already one row behind the JSON; the same edit touches that table and count line, so leaving it stale would keep the section wrong."
+      }
+    ],
+    "items": [
+      {
+        "id": "contract-gate-row",
+        "title": "Add the dashboard-route-guards row to scripts/contract-gates.json with its table-test coverage",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T19:38:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6341",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/contract-gates.json",
+            "tests/unit/contract-gates-table.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/contract-gates-table.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "contract-gates-table.test.ts passes, including the new PAN-6341 mapping and refusal cases",
+            "the row's own command (3 test files) exits 0",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-6341.md exactly, in ONE commit (the table test asserts the exact row list, so either file alone leaves it red). Step 0: after syncing main, list the current row ids with node -e \"console.log(require('./scripts/contract-gates.json').gates.map(g=>g.id))\"; if main gained rows, keep the new row last and include those rows in every expected array. Step 1: append the dashboard-route-guards object (id, description, 17 paths, command, hint copied verbatim from the PRD) as the last element of gates in scripts/contract-gates.json; change nothing else. Step 2 in tests/unit/contract-gates-table.test.ts: (a) rename the first case to 'exactly the nine overdeck rows' (use the actual count if Step 0 found more rows) and append 'dashboard-route-guards' to its id array; (b) in the PAN-6343 case, append 'dashboard-route-guards' to the expected arrays for src/dashboard/server/route-scopes.ts, routes/browser-agent.ts, routes/__tests__/usage.test.ts, routes/agents/index.ts and server.ts, and add the one-sentence PAN-6341 comment; (c) add the mapping case 'maps dashboard route-guard inputs to dashboard-route-guards (PAN-6341)' with the exact assertions in the PRD (nested routes/misc/meta.ts, ws-rpc.ts, the twelve server files (including channel-listener.ts and relay-ingress-guard.ts), src/lib/access-tokens.ts alone, team-member-fence.ts and services/team-membership.ts excluded, the five historical PR route files, command contains the three test files and not route-scopes.test.ts, hint contains ISOLATED_ROUTE_CLASS, EXPECT_EXACT, LINK_AGENT_ROUTE_CLASS, UNGATED_ROUTE_POLICIES, RAW_NODE_HANDLERS); (d) add the refusal case modelled on the existing hook-bundles refusal test, with changedFiles ['src/dashboard/server/routes/misc/meta.ts'], a stubbed runGates returning delivery-no-loss-audit passed and dashboard-route-guards failed with output \"AssertionError: expected [ 'POST /api/widgets' ] to deeply equal []\". No .skip/.only/skipIf, no timers, no real subprocess, no reads of .ts source files."
+        },
+        "items": [
+          {
+            "id": "contract-gate-row.ac1",
+            "title": "Given the branch, when scripts/contract-gates.json is parsed, then it returns nine rows (more if main gained rows, per WI-1 Step 0) ending in dashboard-route-guards, and git diff origin/main -- scripts/contract-gates.json shows only lines added after the last pre-existing row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-gate-row.ac2",
+            "title": "Given changed file src/dashboard/server/routes/misc/meta.ts, when matchContractGates runs on the real table, then it returns exactly ['delivery-no-loss-audit', 'dashboard-route-guards'], and src/lib/access-tokens.ts returns exactly ['dashboard-route-guards'] (asserted in tests/unit/contract-gates-table.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-gate-row.ac3",
+            "title": "Given a failing dashboard-route-guards result for a nested route change, when runContractGateCheck runs, then the failure lines contain 'Contract gate failed: dashboard-route-guards', 'Triggered by: src/dashboard/server/routes/misc/meta.ts', 'Fix: A new or changed dashboard route' and the test output, and no delivery-no-loss-audit failure block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-gate-row.ac4",
+            "title": "Running the row's command string verbatim from the repo root exits 0 on the branch, and npx vitest run tests/unit/contract-gates-table.test.ts exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-pipeline-gates",
+        "title": "Document the dashboard-route-guards row in docs/PIPELINE-GATES.md and CLAUDE.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:38:33Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6341",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "CLAUDE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n \"current rows\" docs/PIPELINE-GATES.md",
+            "grep -n \"dashboard-route-guards\\|playwright-ci-specs\" docs/PIPELINE-GATES.md",
+            "grep -n \"dashboard route guards\" CLAUDE.md",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the Contract gates section's count line names the same number of rows as scripts/contract-gates.json (nine at planning time)",
+            "the section table has a dashboard-route-guards row and a playwright-ci-specs row",
+            "CLAUDE.md line 30 contains 'dashboard route guards'",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-6341.md exactly. In docs/PIPELINE-GATES.md section 'Contract gates in `pan done` (PAN-6299)': (1) extend the intro surface list with 'the dashboard route guards' and 'the Playwright CI spec markers'; (2) change 'The overdeck repo's seven current rows:' to the actual JSON row count ('nine current rows:' at planning time); (3) after the cli-help-stubs table row add the playwright-ci-specs row and then the dashboard-route-guards row, text verbatim from the PRD; (4) after the paragraph starting '`hook-bundles` matches only the hooks' own inputs' add the PRD's dashboard-route-guards paragraph (nested routes/**, fence tests iterate ROUTE_SCOPES, route-scopes.test.ts only under http-route-lists). In CLAUDE.md line 30 insert 'dashboard route guards, ' after 'HTTP route lists, ' in the contract-check parenthetical; change nothing else."
+        },
+        "items": [
+          {
+            "id": "docs-pipeline-gates.ac1",
+            "title": "Given the branch, the Contract gates section's count line returns the same number as the rows in scripts/contract-gates.json, and the table renders a dashboard-route-guards row whose fix column contains ISOLATED_ROUTE_CLASS, LINK_AGENT_ROUTE_CLASS and UNGATED_ROUTE_POLICIES",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-pipeline-gates.ac2",
+            "title": "The same table renders a playwright-ci-specs row whose command column is 'npx vitest run tests/unit/scripts/run-playwright-ci.test.ts', so the table renders one row per id in scripts/contract-gates.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-pipeline-gates.ac3",
+            "title": "grep -n 'dashboard route guards' CLAUDE.md returns line 30, and git diff origin/main -- CLAUDE.md changes only that line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changelog-entry",
+        "title": "Add changelog.d/pan-6341.md",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-18T19:38:33Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6341",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-6341.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0 with changelog.d/pan-6341.md present"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Create changelog.d/pan-6341.md with the exact content in WI-3 of .pan/drafts/PAN-6341.md: an '#### Improved' heading and one bullet starting '- **`pan done` checks the dashboard route guards before it pushes:**' ending with the ([#6341](https://github.com/eltmon/overdeck/issues/6341)) link. Do not edit changelog.mdx."
+        },
+        "items": [
+          {
+            "id": "changelog-entry.ac1",
+            "title": "Given the branch, changelog.d/pan-6341.md contains exactly one '#### Improved' heading and one bullet that links https://github.com/eltmon/overdeck/issues/6341",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changelog-entry.ac2",
+            "title": "npm run lint:docs exits 0 with the new file present, and git diff origin/main -- changelog.mdx is empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-6341-pan-done-contract-gates-miss-the-dashboard-route-guards-and-the-hook-bundle-check-which-caught-most-browser-prs-only-in-ci.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
