@@ -128,6 +128,8 @@ export interface PrFacts {
    * as if that author were untrusted, so the verdict is unknown, not absent).
    */
   error?: string;
+  /** PAN-6710: `error` is only that unknown verdict; the PR's URL, state and head were read. */
+  verdictUnknown?: true;
 }
 
 export { listFailedChecks, listFailedTestChecks, type FailedCheck } from './check-failures.js';
@@ -647,7 +649,7 @@ export async function gitHubPrFacts(issueId: string, view: IssuePullRequestData,
   const pr = await withCommentAuthorKinds(view, deps, gaps);
   const facts = gitHubFacts(issueId, pr, await trustedAuthorsFor(pr, deps, gaps), await markerApproversFor(pr, deps, gaps));
   const error = identityGapError(pr, facts, gaps);
-  return error ? { ...facts, error } : facts;
+  return error ? { ...facts, error, verdictUnknown: true } : facts;
 }
 async function readPrFacts(issueId: string, deps: PrFactsDeps, options: PrFactsOptions = {}): Promise<PrFacts> {
   const fetchGitHubPr = deps.fetchGitHubPr ?? fetchIssuePullRequest;

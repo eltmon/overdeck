@@ -96,6 +96,7 @@ describe('getPrFacts — an identity outage leaves a bot marker unknown (PAN-671
     expect(loginsMock).toHaveBeenCalledWith({ requireComplete: true });
     expect(facts.approved).toBe(false);
     expect(facts.error).toContain('missing: bot');
+    expect(facts.verdictUnknown).toBe(true);
     expect(evaluateMergeReadiness(facts, { requireApprovalAtHead: true })).toEqual({ ready: false, reason: facts.error });
   });
 
@@ -157,18 +158,6 @@ describe('getPrFacts — an identity outage leaves a bot marker unknown (PAN-671
     expect(facts.merged).toBe(true);
     expect(facts.error).toBeUndefined();
   });
-
-  it('never caches an unknown answer', async () => {
-    const pr = prFixture({ comments: [botComment(APPROVE)] });
-    resetPrFactsCache();
-    const fetchGitHubPr = vi.fn(async () => ({ issueId: 'PAN-6710', pr }));
-    const deps: PrFactsDeps = { fetchGitHubPr, appBotLogin: async () => BOT, readAuthorKinds: authorKinds(BOT_KIND) };
-    expect((await getPrFacts('PAN-6710', deps)).error).toBeTruthy();
-    loginsMock.mockImplementation(async () => ['eltmon', BOT]);
-    const second = await getPrFacts('PAN-6710', deps);
-    expect(second.error).toBeUndefined();
-    expect(second.approved).toBe(true);
-  });
 });
 
 describe('the ready set holds on an identity outage (PAN-6710, rule C3)', () => {
@@ -192,5 +181,35 @@ describe('the ready set holds on an identity outage (PAN-6710, rule C3)', () => 
       }),
     })).rejects.toBeInstanceOf(ReadySetUnavailableError);
     expect(standingApproval).not.toHaveBeenCalled();
+  });
+
+  it('keeps no unknown answer: the next tick reads again and admits the PR once the identity reads', async () => {
+    _resetReadySetCacheForTests();
+    const row: GhPrRow = {
+      number: 6710, url: URL, state: 'OPEN', title: 'PR 6710', headRefName: 'feature/pan-6710', headRefOid: HEAD,
+      isDraft: false, mergeable: 'MERGEABLE', reviewDecision: '', mergedAt: null,
+      statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'SUCCESS' }],
+    };
+    let outage = true;
+    const green = [{ __typename: 'CheckRun', name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS' }];
+    const fetchPr = vi.fn(async (issueId: string) => ({ issueId, pr: prFixture({ comments: [botComment(APPROVE)], statusCheckRollup: green }) }));
+    const deps = {
+      projectConfig: () => null,
+      forgeOf: () => 'github' as const,
+      listPullRequests: async () => [row],
+      githubPrFacts: (issueId: string) => readGitHubMemberReadyFacts(issueId, URL, {
+        fetchPr,
+        appBotLogin: async () => BOT,
+        overdeckLogins: async () => ['eltmon', BOT],
+        readAuthorKinds: async (ids: readonly string[]) => {
+          if (outage) throw new Error('graphql 502');
+          return authorKinds(BOT_KIND)(ids);
+        },
+      }),
+    };
+    await expect(listReadyIssuesForProject('/repos/overdeck', deps)).rejects.toBeInstanceOf(ReadySetUnavailableError);
+    outage = false;
+    await expect(listReadyIssuesForProject('/repos/overdeck', deps)).resolves.toEqual([{ issueId: 'PAN-6710', title: 'PR 6710', pr: 6710 }]);
+    expect(fetchPr).toHaveBeenCalledTimes(2);
   });
 });

@@ -137,7 +137,8 @@ async function postPolyrepoReviewVerdict(
   const members: Array<{ url: string; facts: PrFacts }> = [];
   for (const { target, artifact } of found) {
     const facts = await readMemberMrFacts(issueId, target.sourceBranch, artifact.url);
-    if (facts.error) return { ok: false, url: artifact.url, reason: facts.error };
+    // PAN-6710: an unknown earlier verdict leaves `approved` false, so this posts again rather than refusing.
+    if (facts.error && !facts.verdictUnknown) return { ok: false, url: artifact.url, reason: facts.error };
     members.push({ url: artifact.url, facts });
   }
   let last: Awaited<ReturnType<typeof postReviewVerdict>> | null = null;
