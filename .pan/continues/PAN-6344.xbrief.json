@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6344",
   "created": "2026-12-18T22:21:25.667Z",
-  "updated": "2026-12-18T22:24:56.717Z",
+  "updated": "2026-12-18T22:30:04.243Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,26 @@
       "doneAt": "2026-12-18T22:24:48.052Z"
     },
     "matrix-rows-nested": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6344",
-      "claimedAt": "2026-12-18T22:24:56.716Z"
+      "claimedAt": "2026-12-18T22:24:56.716Z",
+      "doneAt": "2026-12-18T22:30:04.242Z"
+    },
+    "matrix-rows-nested.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:30:04.242Z"
+    },
+    "matrix-rows-nested.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:30:04.242Z"
+    },
+    "matrix-rows-nested.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:30:04.242Z"
+    },
+    "matrix-rows-nested.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:30:04.242Z"
     }
   }
 }
