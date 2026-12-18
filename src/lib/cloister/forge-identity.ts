@@ -66,6 +66,24 @@ export function isOverdeckIdentity(author: ForgeAuthor | null | undefined, trust
   return false;
 }
 
+/** Which of Overdeck's two identity reads ({@link readOverdeckLogins}) failed. */
+export type OverdeckIdentityKind = 'user' | 'bot';
+
+/**
+ * Thrown by {@link defaultOverdeckLogins} with `requireComplete: true` when
+ * either identity read failed: `logins` is what was read regardless, `missing`
+ * names which read(s) failed.
+ */
+export class OverdeckLoginsIncompleteError extends Error {
+  constructor(
+    readonly logins: readonly string[],
+    readonly missing: readonly OverdeckIdentityKind[],
+  ) {
+    super(`Overdeck identity read incomplete: missing ${missing.join(', ')}`);
+    this.name = 'OverdeckLoginsIncompleteError';
+  }
+}
+
 /**
  * The logins Overdeck posts verdicts as: the authenticated `gh` user and, when
  * the GitHub App is configured, its bot (`<slug>[bot]`, resolved from the App,
@@ -73,11 +91,11 @@ export function isOverdeckIdentity(author: ForgeAuthor | null | undefined, trust
  * missing either (gh unreachable, the App's slug unreadable) is not cached,
  * so the next read tries again.
  */
-let overdeckLoginsPromise: Promise<{ logins: readonly string[]; complete: boolean }> | null = null;
+let overdeckLoginsPromise: Promise<{ logins: readonly string[]; missing: readonly OverdeckIdentityKind[] }> | null = null;
 
-async function readOverdeckLogins(): Promise<{ logins: readonly string[]; complete: boolean }> {
+async function readOverdeckLogins(): Promise<{ logins: readonly string[]; missing: readonly OverdeckIdentityKind[] }> {
   const logins: string[] = [];
-  let complete = true;
+  const missing: OverdeckIdentityKind[] = [];
   try {
     const { stdout } = await execFileAsync('gh', ['api', 'user', '--jq', '.login'], {
       encoding: 'utf-8', timeout: 15_000,
@@ -85,7 +103,7 @@ async function readOverdeckLogins(): Promise<{ logins: readonly string[]; comple
     if (stdout.trim()) logins.push(stdout.trim());
   } catch {
     // Not authenticated as a user (or offline): association alone decides.
-    complete = false;
+    missing.push('user');
   }
   try {
     const { resolveAppBotLogin } = await import('../github-app.js');
@@ -93,15 +111,20 @@ async function readOverdeckLogins(): Promise<{ logins: readonly string[]; comple
     if (bot) logins.push(bot);
   } catch {
     // The App is configured but its bot login is unknown: trust no bot.
-    complete = false;
+    missing.push('bot');
   }
-  return { logins, complete };
+  return { logins, missing };
 }
 
-export async function defaultOverdeckLogins(): Promise<readonly string[]> {
+export async function defaultOverdeckLogins(
+  options: { requireComplete?: boolean } = {},
+): Promise<readonly string[]> {
   overdeckLoginsPromise ??= readOverdeckLogins();
-  const { logins, complete } = await overdeckLoginsPromise;
-  if (!complete) overdeckLoginsPromise = null;
+  const { logins, missing } = await overdeckLoginsPromise;
+  if (missing.length > 0) overdeckLoginsPromise = null;
+  if (options.requireComplete && missing.length > 0) {
+    throw new OverdeckLoginsIncompleteError(logins, missing);
+  }
   return logins;
 }
 
