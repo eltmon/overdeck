@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T19:54:08.680505Z · model: claude-opus-5-5 · open: 831_
+_Last sequenced: 2026-12-18T20:24:20.594332Z · model: claude-opus-5-5 · open: 832_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -106,6 +106,7 @@ _Last sequenced: 2026-12-18T19:54:08.680505Z · model: claude-opus-5-5 · open: 
 | 24 | PAN-6205 | S | high | ok |  |  | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
 | 24 | PAN-6301 | S | high | ok |  |  | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
 | 24 | PAN-6302 | XS | high | ok |  |  | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
+| 24 | PAN-6692 | M | high | ok |  |  | Isolated agent can steer host git: config rename detaches the ro mount; pan done follows the agent-writable .git file. |
 | 25 | PAN-6561 | XS | high | ok |  |  | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
 | 25 | PAN-6586 | M | high | ok |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
 | 25 | PAN-6587 | M | high | ok |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
@@ -487,7 +488,6 @@ _Last sequenced: 2026-12-18T19:54:08.680505Z · model: claude-opus-5-5 · open: 
 | 421 | PAN-5862 | M | medium | ok |  |  | Stamp started_by on the remaining conversation creation doors and make startOrigin required. PAN-5849 merged; unblocked. |
 | 421 | PAN-5919 | XS | medium | ok |  |  | Backlog page order-book membership reads a promotedIssues Set that only grows; derive it from /api/orders data. |
 | 422 | PAN-3890 | S | medium | ok |  |  | opencode provider stream errors (rate limit) are invisible in the feed and never retried; first message dies silently |
-| 424 | PAN-5028 | M | medium | ok |  |  | list_pending_input loses a conversation's AskUserQuestion after the PAN-1520 deny hook, contrary to the existing test's contract. |
 | 425 | PAN-5386 | XS | medium | ok |  |  | CodeRabbit follow-up for PAN-5361 (PR #5373): 1 Major finding, baseline burst can hide an idle regression in bare-host smoke |
 | 425 | PAN-6682 | S | medium | needs-refinement |  |  | Needs-You can drop an unanswered hook-denied AskUserQuestion past the 512 KB tail; fix direction undecided. |
 | 426 | PAN-1673 | S | medium | ok |  |  | Regression: pi + gpt-5.5 fails with 'No API key for provider: openai-codex' (worked previously) |
@@ -522,6 +522,7 @@ _Last sequenced: 2026-12-18T19:54:08.680505Z · model: claude-opus-5-5 · open: 
 | 455 | PAN-6166 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6144 PR #6163: plan-run name mismatch, journal read failure hiding turn-end item. |
 | 455 | PAN-6216 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6212 reconciler fix: eventsImported undercount, oversized unterminated last line unreported. |
 | 455 | PAN-6323 | S | medium | ok |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
+| 455 | PAN-6694 | XS | medium | ok |  |  | 1 Minor CodeRabbit finding on merged PAN-5625 PR #6690: ready-set.ts should preserve standing-review lookup failures. |
 | 456 | PAN-5560 | S | medium | ok |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
 | 456 | PAN-5903 | M | medium | ok |  |  | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
 | 457 | PAN-2976 | L | medium | ok |  |  | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
@@ -1166,10 +1167,10 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T19:54:08.680505Z",
+  "generatedAt": "2026-12-18T20:24:20.594332Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 831,
+  "openCount": 832,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -2482,6 +2483,19 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
       "dependsOn": [],
       "why": "Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened.",
       "rationale": "New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is non-blocking, so it joins the small-hardening band at 24.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6692",
+      "rank": 24,
+      "size": "M",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Isolated agent can steer host git: config rename detaches the ro mount; pan done follows the agent-writable .git file.",
+      "rationale": "New substrate-improvement security issue found while fixing PAN-6131: two concrete escapes from the isolation sandbox into host git, each with a stated acceptance test. Ranked with the other isolation-fence hardening items (PAN-6301, PAN-6302); isolation stays off by default, so it sits below the live merge and push blockers.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7368,19 +7382,6 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
       "planning": "auto"
     },
     {
-      "issue": "PAN-5028",
-      "rank": 424,
-      "size": "M",
-      "importance": "medium",
-      "score": 64,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "list_pending_input loses a conversation's AskUserQuestion after the PAN-1520 deny hook, contrary to the existing test's contract.",
-      "rationale": "Rank kept; hosted bots and the phone rely on this list. PAN-5048 (a likely shared root cause) closed, so check whether its fix also covers this before starting.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5386",
       "rank": 425,
       "size": "XS",
@@ -7802,6 +7803,19 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
       "dependsOn": [],
       "why": "7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers.",
       "rationale": "New follow-up ranked with the other minor CodeRabbit leftovers: all seven findings are Minor and advisory, though two touch plan-finalize PRD lookup.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6694",
+      "rank": 455,
+      "size": "XS",
+      "importance": "medium",
+      "score": 44,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "1 Minor CodeRabbit finding on merged PAN-5625 PR #6690: ready-set.ts should preserve standing-review lookup failures.",
+      "rationale": "New single-finding CodeRabbit follow-up on the merge-train fix; placed with other small advisory follow-ups.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12353,13 +12367,6 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
       "confidence": 0.5
     },
     {
-      "from": "PAN-5028",
-      "to": "PAN-6682",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-5201",
       "to": "PAN-5202",
       "type": "unblocks",
@@ -12484,6 +12491,13 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-5625",
+      "to": "PAN-6694",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
     },
     {
       "from": "PAN-5632",
@@ -12780,6 +12794,13 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
       "confidence": 0.85
     },
     {
+      "from": "PAN-6131",
+      "to": "PAN-6692",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
       "from": "PAN-6133",
       "to": "PAN-6131",
       "type": "informs",
@@ -13072,6 +13093,13 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
+    },
+    {
+      "from": "PAN-6692",
+      "to": "PAN-6132",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-750",
