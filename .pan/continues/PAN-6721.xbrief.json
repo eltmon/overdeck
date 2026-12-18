@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6721",
+  "created": "2026-12-18T23:17:52.872Z",
+  "updated": "2026-12-18T23:17:52.872Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "zero-repo-url-accept": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6721",
+      "claimedAt": "2026-12-18T23:17:52.872Z"
+    }
+  }
+}
