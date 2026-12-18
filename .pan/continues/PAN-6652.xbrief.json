@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6652",
   "created": "2026-12-18T22:34:22.860Z",
-  "updated": "2026-12-18T22:53:58.376Z",
+  "updated": "2026-12-18T22:54:03.337Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "registration-worktree.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T22:53:58.375Z"
+    },
+    "finish-setup-worktree-hooks": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6652",
+      "claimedAt": "2026-12-18T22:54:03.337Z"
     }
   }
 }
