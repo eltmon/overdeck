@@ -1176,5 +1176,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `src/lib/overdeck/conversation-reads.ts` omits `status` on success, so a check for `status === 200` never
   matches. `pendingConversations()` in `services/needs-you-feed.ts` made that mistake, so
   `buildNeedsYou().conversations` was always empty until PAN-6440 fixed it. Test success as `status === undefined`.
+- **Unknown conversation liveness is not an empty list** (PAN-5048) — `listLiveConversationSessions()`
+  returns `null` when Herdr does not answer. A reader that turns it into `[]` drops every pending
+  conversation question; the pending-input feed answers 503 `liveness-unknown`, and `buildNeedsYou()`
+  keeps its last successful list.
 
 <!-- last-verified: 2026-11-04 -->

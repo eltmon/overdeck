@@ -2509,7 +2509,10 @@ one dispatcher from four sources:
 2. The conversation pending-input feed (`getConversationsPendingInputFeed`),
    scanned every 5 s, but only while a push target exists (a Web Push
    subscription, a ready ntfy topic, or a phone with a push key while the
-   directory is online). With no target nothing is scanned.
+   directory is online). With no target nothing is scanned. When the
+   terminal backend does not answer the liveness read, the feed returns
+   503 `liveness-unknown` instead of an empty list, and the scan observes
+   nothing, so no pushed question reads as departed (PAN-5048).
 3. The wake path. The AskUserQuestion PreToolUse hook's
    `ask_user_question_blocked` heartbeat (`routes/agents/runtime-events.ts`)
    and a waiting `conversation.permission_changed` event call
