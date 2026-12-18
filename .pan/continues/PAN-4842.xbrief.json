@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4842",
   "created": "2026-12-18T14:28:41.754Z",
-  "updated": "2026-12-18T14:43:25.455Z",
+  "updated": "2026-12-18T14:45:48.730Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,9 +98,22 @@
       "doneAt": "2026-12-18T14:43:19.832Z"
     },
     "arch-phone-overview": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-4842",
-      "claimedAt": "2026-12-18T14:43:25.454Z"
+      "claimedAt": "2026-12-18T14:43:25.454Z",
+      "doneAt": "2026-12-18T14:45:48.730Z"
+    },
+    "arch-phone-overview.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:45:48.730Z"
+    },
+    "arch-phone-overview.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:45:48.730Z"
+    },
+    "arch-phone-overview.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:45:48.730Z"
     }
   }
 }
