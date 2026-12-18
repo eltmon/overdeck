@@ -35,3 +35,4 @@ sync-sources/skills/conv-lookup/SKILL.md  # where pre-rename sessions live
 sync-sources/skills/conv-lookup/scripts/conv-find.py  # finds pre-rename sessions
 docs/overdeck-db-erd-notes.md        # the legacy database in the ERD notes
 docs/token-spend-report/index.html   # the published spend report's history
+.overdeck/memory/rename-panopticon-to-overdeck.md  # the project memory that tells agents to finish the rename
