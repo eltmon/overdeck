@@ -4,17 +4,17 @@
     "created": "2026-12-18T22:25:42Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6687: Needs-you entries raised from the reviewer's CLI process are dropped (no activity store)",
-    "updated": "2026-12-18T22:31:04.564Z"
+    "updated": "2026-12-18T22:31:37.723Z"
   },
   "plan": {
     "id": "pan-6687",
     "title": "Needs-you entries raised from the reviewer's CLI process are dropped (no activity store)",
-    "status": "proposed",
+    "status": "running",
     "uid": "218df29f-7476-46d5-bf1b-0aaf891732df",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T22:25:42Z",
-    "updated": "2026-12-18T22:31:04.564Z",
+    "updated": "2026-12-18T22:31:37.723Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6687",
@@ -338,5 +338,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
