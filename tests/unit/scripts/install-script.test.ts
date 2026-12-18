@@ -5,7 +5,18 @@ import { spawnSync } from 'node:child_process';
 
 import { describe, expect, it } from 'vitest';
 
+import { JQ_ASSETS, JQ_VERSION } from '../../../src/lib/prereqs/jq.js';
+
 const installer = join(process.cwd(), 'scripts', 'install.sh');
+
+/** Parses `JQ_VERSION=`, and each `JQ_ASSET=`/`JQ_SHA256=` pair, out of install.sh's jq case. */
+function parseJqPins(script: string): { version: string | null; assets: { asset: string; sha256: string }[] } {
+  const version = /JQ_VERSION=(\S+)/.exec(script)?.[1] ?? null;
+  const assets: { asset: string; sha256: string }[] = [];
+  const assetRe = /JQ_ASSET=(\S+)\s+JQ_SHA256=([0-9a-f]{64})/g;
+  for (const match of script.matchAll(assetRe)) assets.push({ asset: match[1], sha256: match[2] });
+  return { version, assets };
+}
 
 async function fakeInstall(nodeMajor: number) {
   const root = await mkdtemp(join(tmpdir(), 'overdeck-install-test-'));
@@ -63,6 +74,18 @@ describe('install.sh', () => {
     expect(script).toContain('jq-macos-arm64');
     expect(script).toContain('checksum verification failed');
     expect(script).toContain('mv "$JQ_TMP" "$BIN_DIR/jq"');
+  });
+
+  it('pins the same jq version and asset checksums as src/lib/prereqs/jq.ts (PAN-6656)', async () => {
+    const script = await readFile(installer, 'utf8');
+    const { version, assets } = parseJqPins(script);
+
+    expect(version).toBe(JQ_VERSION);
+    expect(assets.sort((a, b) => a.asset.localeCompare(b.asset))).toEqual(
+      Object.values(JQ_ASSETS)
+        .map((pin) => ({ ...pin }))
+        .sort((a, b) => a.asset.localeCompare(b.asset)),
+    );
   });
 
   it('installs Overdeck into a user-owned prefix without sudo', async () => {
