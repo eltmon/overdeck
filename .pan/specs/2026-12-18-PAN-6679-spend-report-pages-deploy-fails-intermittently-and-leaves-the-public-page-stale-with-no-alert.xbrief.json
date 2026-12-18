@@ -4,17 +4,17 @@
     "created": "2026-12-18T17:31:12Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6679: Spend report Pages deploy fails intermittently and leaves the public page stale with no alert",
-    "updated": "2026-12-18T17:36:37.669Z"
+    "updated": "2026-12-18T17:37:01.121Z"
   },
   "plan": {
     "id": "pan-6679",
     "title": "Spend report Pages deploy fails intermittently and leaves the public page stale with no alert",
-    "status": "proposed",
+    "status": "running",
     "uid": "12510ddd-c754-441a-b8e3-c982f0753ffd",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T17:31:12Z",
-    "updated": "2026-12-18T17:36:37.669Z",
+    "updated": "2026-12-18T17:37:01.121Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6679",
@@ -585,5 +585,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
