@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6656",
   "created": "2026-12-18T15:09:04.120Z",
-  "updated": "2026-12-18T15:43:21.955Z",
+  "updated": "2026-12-18T15:47:21.688Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,9 +112,26 @@
       "doneAt": "2026-12-18T15:43:18.082Z"
     },
     "doctor-jq": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6656",
-      "claimedAt": "2026-12-18T15:43:21.955Z"
+      "claimedAt": "2026-12-18T15:43:21.955Z",
+      "doneAt": "2026-12-18T15:47:21.688Z"
+    },
+    "doctor-jq.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:47:21.688Z"
+    },
+    "doctor-jq.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:47:21.688Z"
+    },
+    "doctor-jq.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:47:21.688Z"
+    },
+    "doctor-jq.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:47:21.688Z"
     }
   }
 }
