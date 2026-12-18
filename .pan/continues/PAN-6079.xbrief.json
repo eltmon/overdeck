@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6079",
   "created": "2026-12-18T15:01:41.407Z",
-  "updated": "2026-12-18T15:45:25.611Z",
+  "updated": "2026-12-18T15:45:27.613Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -168,6 +168,11 @@
     "desktop-stage-hook-bundles.ac2": {
       "status": "completed",
       "doneAt": "2026-12-18T15:45:25.610Z"
+    },
+    "contract-gate-narrow": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6079",
+      "claimedAt": "2026-12-18T15:45:27.613Z"
     }
   }
 }
