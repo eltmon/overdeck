@@ -9,6 +9,8 @@ import { dirname, join } from 'node:path';
  * none of the variables (GIT_DIR, ...) that could point it at the workspace.
  */
 export class TempRepo {
+  /** The author and committer email of every test commit. */
+  static readonly EMAIL = 'author@example.invalid';
   readonly dir: string;
   private time: number;
 
@@ -27,9 +29,9 @@ export class TempRepo {
       GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
       GIT_CONFIG_NOSYSTEM: '1',
       GIT_AUTHOR_NAME: 'Test Author',
-      GIT_AUTHOR_EMAIL: 'author@example.invalid',
+      GIT_AUTHOR_EMAIL: TempRepo.EMAIL,
       GIT_COMMITTER_NAME: 'Test Author',
-      GIT_COMMITTER_EMAIL: 'author@example.invalid',
+      GIT_COMMITTER_EMAIL: TempRepo.EMAIL,
       GIT_AUTHOR_DATE: date,
       GIT_COMMITTER_DATE: date,
     };
@@ -49,7 +51,7 @@ export class TempRepo {
   commit(message: string, options: { seconds?: number; author?: string } = {}): string {
     this.time += options.seconds ?? 60;
     this.git('add', '-A');
-    const authorArgs = options.author ? ['--author', `${options.author} <author@example.invalid>`] : [];
+    const authorArgs = options.author ? ['--author', `${options.author} <${TempRepo.EMAIL}>`] : [];
     this.git('commit', '-q', '--allow-empty', '-m', message, ...authorArgs);
     return this.git('rev-parse', 'HEAD').trim();
   }

@@ -28,7 +28,7 @@ const BODY = 'line one\nline two\nline three\nline four\nline five\n';
 describe('readGitEvents', () => {
   it('reads add, modify, delete and rename events, including spaces and non-ASCII paths', async () => {
     const repo = newRepo();
-    repo.write('a b.txt', BODY);
+    repo.write('dir/a b.ts', BODY);
     repo.write('é/ünï.ts', BODY);
     repo.write('gone.md', BODY);
     const c1 = repo.commit('add');
@@ -37,7 +37,7 @@ describe('readGitEvents', () => {
     repo.git('rm', '-q', 'gone.md');
     const c2 = repo.commit('modify and delete');
     const t2 = repo.now;
-    repo.git('mv', 'a b.txt', 'c d.txt');
+    repo.git('mv', 'dir/a b.ts', 'dir/c d.ts');
     const c3 = repo.commit('rename');
     const t3 = repo.now;
 
@@ -46,13 +46,13 @@ describe('readGitEvents', () => {
     expect(result.refDate).toBe(t3);
     const author = 'Test Author';
     expect(result.events).toEqual([
-      { t: t1, path: 'a b.txt', action: 'A', commit: c1, author },
+      { t: t1, path: 'dir/a b.ts', action: 'A', commit: c1, author },
       { t: t1, path: 'gone.md', action: 'A', commit: c1, author },
       { t: t1, path: 'é/ünï.ts', action: 'A', commit: c1, author },
       { t: t2, path: 'gone.md', action: 'D', commit: c2, author },
       { t: t2, path: 'é/ünï.ts', action: 'M', commit: c2, author },
-      { t: t3, path: 'a b.txt', action: 'D', commit: c3, author },
-      { t: t3, path: 'c d.txt', action: 'A', commit: c3, author },
+      { t: t3, path: 'dir/a b.ts', action: 'D', commit: c3, author },
+      { t: t3, path: 'dir/c d.ts', action: 'A', commit: c3, author },
     ]);
   });
 
@@ -65,14 +65,16 @@ describe('readGitEvents', () => {
     expect(events.map((e) => e.path)).toEqual(['src/a.ts']);
   });
 
-  it('applies the author map', async () => {
+  it('applies the author map and never returns an email', async () => {
     const repo = newRepo();
     repo.write('a.txt', 'a');
-    repo.commit('one', { author: 'old name' });
+    repo.commit('one', { author: 'Test Person' });
     repo.write('b.txt', 'b');
     repo.commit('two', { author: 'Someone Else' });
-    const { events } = await readGitEvents({ repo: repo.dir, authorMap: { 'old name': 'New Name' } });
-    expect(events.map((e) => e.author)).toEqual(['New Name', 'Someone Else']);
+    const { events } = await readGitEvents({ repo: repo.dir, authorMap: { 'Test Person': 'Handle' } });
+    expect(events.map((e) => e.author)).toEqual(['Handle', 'Someone Else']);
+    expect(JSON.stringify(events)).not.toContain('@');
+    expect(JSON.stringify(events)).not.toContain(TempRepo.EMAIL);
   });
 
   it('reads history only up to the given ref', async () => {
