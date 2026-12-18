@@ -4,17 +4,17 @@
     "created": "2026-12-18T19:43:17Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-4733: Move browser e2e specs out of the default Vitest shards into a gating test-e2e lane; root-cause and un-quarantine the title-bar spec",
-    "updated": "2026-12-18T19:48:34.509Z"
+    "updated": "2026-12-18T19:48:55.945Z"
   },
   "plan": {
     "id": "pan-4733",
     "title": "Move browser e2e specs out of the default Vitest shards into a gating test-e2e lane; root-cause and un-quarantine the title-bar spec",
-    "status": "proposed",
+    "status": "running",
     "uid": "de03b331-840f-4ae0-9288-bbe0a94f3013",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T19:43:17Z",
-    "updated": "2026-12-18T19:48:34.509Z",
+    "updated": "2026-12-18T19:48:55.945Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/4733",
@@ -661,5 +661,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
