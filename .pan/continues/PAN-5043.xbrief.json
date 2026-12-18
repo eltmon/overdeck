@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5043",
   "created": "2026-12-18T14:37:24.372Z",
-  "updated": "2026-12-18T14:58:50.459Z",
+  "updated": "2026-12-18T14:59:49.883Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "machine.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T14:58:50.458Z"
+    },
+    "seal-tap-keys": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5043",
+      "claimedAt": "2026-12-18T14:59:49.883Z"
     }
   }
 }
