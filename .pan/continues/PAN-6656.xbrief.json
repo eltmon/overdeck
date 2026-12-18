@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6656",
   "created": "2026-12-18T15:09:04.120Z",
-  "updated": "2026-12-18T15:39:00.509Z",
+  "updated": "2026-12-18T15:39:05.496Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "registry-delegate.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T15:39:00.509Z"
+    },
+    "hooks-provision": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6656",
+      "claimedAt": "2026-12-18T15:39:05.496Z"
     }
   }
 }
