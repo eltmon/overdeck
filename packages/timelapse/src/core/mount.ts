@@ -103,6 +103,8 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
   let captionStart = -1;
   let frameTimes: number[] = [];
   let playElapsed = 0;
+  /** D34: playback clock, wall ms × speed, advancing only while playing. Glow age is measured on it. */
+  let playClockMs = 0;
   const listeners = new Map<PlayerEvent, Set<() => void>>();
   const emit = (event: PlayerEvent): void => {
     for (const listener of listeners.get(event) ?? []) listener();
@@ -147,7 +149,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
       edges: scene.edges(1 / camera.scale),
       dirs: scene.dirs(),
       files,
-      glow: scene.glow(state.t, !reducedMotion),
+      glow: scene.glow(playClockMs, !reducedMotion),
     });
   };
 
@@ -194,11 +196,11 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     for (const path of changes.added) {
       layout.addFile(path);
       scene.recolor(path, state.colorBy);
-      scene.touch(path, timeline.alive.get(path)?.lastTouchedT ?? t);
+      scene.touch(path, playClockMs);
     }
     for (const path of changes.touched) {
       scene.recolor(path, state.colorBy);
-      scene.touch(path, timeline.alive.get(path)?.lastTouchedT ?? t);
+      scene.touch(path, playClockMs);
     }
     if (changes.added.length + changes.removed.length + changes.touched.length > 0) layoutAwake = true;
     if (state.focusPath !== null && layout.directoryIndexOf(state.focusPath) === -1) {
@@ -227,7 +229,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     layout.rebuild(timeline.alive.keys());
     layoutAwake = layout.maxSpeed > 0;
     scene.recolorAll(state.colorBy);
-    scene.resetRecent(t);
+    scene.resetRecent(t, secondsPerDay, playClockMs);
     if (state.focusPath !== null && layout.directoryIndexOf(state.focusPath) === -1) {
       state.focusPath = null;
       if (camera.mode === 'focus') camera.mode = 'auto';
@@ -248,6 +250,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     const dt = lastNow === 0 ? 1000 / 60 : Math.min(now - lastNow, MAX_FRAME_MS);
     lastNow = now;
     if (state.playing) {
+      playClockMs += dt * state.speed;
       const next = advance(state, dt, timeline.nextEventT, { secondsPerDay, endT: timeline.endT });
       stepTo(next, now);
       frameTimes.push(dt);
@@ -336,7 +339,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
         layout.rebuild(timeline.alive.keys());
         layoutAwake = layout.maxSpeed > 0;
         scene.recolorAll(state.colorBy);
-        scene.resetRecent(state.t);
+        scene.resetRecent(state.t, secondsPerDay, playClockMs);
       }
       if (timeline.endT > oldEnd && endedByPlay) {
         state.playing = true;

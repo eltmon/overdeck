@@ -1,7 +1,12 @@
 /**
  * Turns the timeline and layout into renderer batches: per-file colors
  * (recomputed only for changed files), the glow of recently touched files
- * (D16), and the interleaved vertex arrays. Buffers are reused.
+ * (PAN-6688 D34), and the interleaved vertex arrays. Buffers are reused.
+ *
+ * Glow age is measured on the playback clock (wall ms × speed, advancing
+ * only while playing), so the glow freezes while paused. A seek seeds it from
+ * each file's history age, so the picture at a given t does not depend on
+ * the clock.
  *
  * Directory tints (PAN-6688 D31): each directory slot keeps counts of its own
  * alive files' color keys, updated incrementally by recolor() and
@@ -19,8 +24,12 @@ import type { Attributes } from './schema.js';
 import { DEFAULT_THEME, parseColorOr, type ThemeTokens } from './theme.js';
 import type { Timeline } from './timeline.js';
 
-/** D16: a file glows for 3 history days after a change. */
-export const GLOW_SECONDS = 3 * 86_400;
+/** D34: a file glows for GLOW_MS of playback clock after a change. */
+export const GLOW_MS = 2500;
+/** D34: at most this many glow sprites per frame, newest first. */
+export const MAX_GLOW = 2000;
+const GLOW_ALPHA = 0.9;
+const GLOW_WHITE_MIX = 0.35;
 const FILE_SIZE = 0.9;
 const DIR_SIZE = 1.4;
 /** D33: per-directory bloom sprites. */
@@ -183,17 +192,25 @@ export class Scene {
     for (const path of this.timeline.alive.keys()) this.recolor(path, colorBy);
   }
 
-  /** Marks a file as just changed, so it glows. */
-  touch(path: string, t: number): void {
+  /** Marks a file as just changed at playback clock `clockMs`, so it glows. */
+  touch(path: string, clockMs: number): void {
     this.recent.delete(path);
-    this.recent.set(path, t);
+    this.recent.set(path, clockMs);
   }
 
-  /** Rebuilds the glow set from the alive files (after a seek or rebuild). */
-  resetRecent(t: number): void {
+  /**
+   * D34: rebuilds the glow set from the alive files after a seek or rebuild.
+   * A file changed less than GLOW_MS of playback ago at 1x is seeded as if it
+   * had been touched that long before `clockMs`.
+   */
+  resetRecent(t: number, secondsPerDay: number, clockMs: number): void {
     this.recent.clear();
+    const msPerHistorySecond = (secondsPerDay * 1000) / 86_400;
     const touched: Array<[string, number]> = [];
-    for (const [path, state] of this.timeline.alive) if (t - state.lastTouchedT < GLOW_SECONDS) touched.push([path, state.lastTouchedT]);
+    for (const [path, state] of this.timeline.alive) {
+      const ageMs = (t - state.lastTouchedT) * msPerHistorySecond;
+      if (ageMs < GLOW_MS) touched.push([path, clockMs - ageMs]);
+    }
     touched.sort((a, b) => a[1] - b[1]);
     for (const [path, at] of touched) this.recent.set(path, at);
   }
@@ -321,29 +338,41 @@ export class Scene {
     return { data: out, count: edgeCount * VERTICES_PER_EDGE };
   }
 
-  /** Additive glow for files touched in the last GLOW_SECONDS of history; drops expired entries. Call after files(). */
-  glow(t: number, enabled: boolean): PointBatch {
-    const batch: PointBatch = { data: this.glowData, count: 0, minPx: 5, maxPx: 27, additive: true };
+  /**
+   * D34: additive glow for files touched less than GLOW_MS of playback clock
+   * before `clockMs`, at most MAX_GLOW sprites (the newest), in the file color
+   * mixed 35% toward white. Drops expired entries. Call after files().
+   */
+  glow(clockMs: number, enabled: boolean): PointBatch {
+    const batch: PointBatch = { data: this.glowData, count: 0, minPx: 8, maxPx: 24, additive: true };
     if (!enabled) return batch;
-    const positions = this.positions;
-    this.glowData = growTo(this.glowData, this.recent.size * POINT_STRIDE);
-    batch.data = this.glowData;
+    let visible = 0;
     for (const [path, at] of this.recent) {
-      const alpha = 1 - (t - at) / GLOW_SECONDS;
-      const slot = this.layout.fileIndexOf(path);
-      if (alpha <= 0 || slot === -1) {
-        this.recent.delete(path);
+      const age = clockMs - at;
+      if (age >= GLOW_MS || this.layout.fileIndexOf(path) === -1) this.recent.delete(path);
+      else if (age >= 0) visible += 1;
+    }
+    const positions = this.positions;
+    this.glowData = growTo(this.glowData, Math.min(visible, MAX_GLOW) * POINT_STRIDE);
+    batch.data = this.glowData;
+    // `recent` is ordered oldest first; skip the oldest so the newest MAX_GLOW remain.
+    let skip = Math.max(0, visible - MAX_GLOW);
+    for (const [path, at] of this.recent) {
+      const age = clockMs - at;
+      if (age < 0) continue; // touched after clockMs; not yet visible
+      if (skip > 0) {
+        skip -= 1;
         continue;
       }
-      if (alpha > 1) continue; // touched after t (a seek went back); not yet visible
+      const slot = this.layout.fileIndexOf(path);
       const o = batch.count * POINT_STRIDE;
       batch.data[o] = positions[slot * 2];
       batch.data[o + 1] = positions[slot * 2 + 1];
-      batch.data[o + 2] = FILE_SIZE * 3;
-      batch.data[o + 3] = this.colors[slot * 3];
-      batch.data[o + 4] = this.colors[slot * 3 + 1];
-      batch.data[o + 5] = this.colors[slot * 3 + 2];
-      batch.data[o + 6] = alpha * 0.9;
+      batch.data[o + 2] = FILE_SIZE * 6;
+      batch.data[o + 3] = this.colors[slot * 3] + (1 - this.colors[slot * 3]) * GLOW_WHITE_MIX;
+      batch.data[o + 4] = this.colors[slot * 3 + 1] + (1 - this.colors[slot * 3 + 1]) * GLOW_WHITE_MIX;
+      batch.data[o + 5] = this.colors[slot * 3 + 2] + (1 - this.colors[slot * 3 + 2]) * GLOW_WHITE_MIX;
+      batch.data[o + 6] = GLOW_ALPHA * (1 - age / GLOW_MS);
       batch.count += 1;
     }
     return batch;

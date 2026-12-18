@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { colorForKey } from '../core/colors.js';
 import { Layout, NODE_RADIUS } from '../core/layout.js';
 import { LINE_STRIDE, POINT_STRIDE } from '../core/renderer.js';
-import { BLOOM_ALPHA, BLOOM_FILL_BUDGET, BLOOM_MAX_PX, BLOOM_MIN_PX, EDGE_PX, Scene } from '../core/scene.js';
+import { BLOOM_ALPHA, BLOOM_FILL_BUDGET, BLOOM_MAX_PX, BLOOM_MIN_PX, EDGE_PX, GLOW_MS, MAX_GLOW, Scene } from '../core/scene.js';
 import type { TimelapseEvent } from '../core/schema.js';
 import { DEFAULT_THEME, parseColorOr } from '../core/theme.js';
 import { Timeline } from '../core/timeline.js';
@@ -271,5 +271,71 @@ describe('Scene bloom (PAN-6688 D33)', () => {
     const { scene } = bigScene();
     const batch = scene.bloom({ scale: 0.05, dpr: 1 });
     for (let i = 0; i < batch.count; i++) expect(batch.data[i * POINT_STRIDE + 2] * 0.05).toBeCloseTo(BLOOM_MIN_PX, 3);
+  });
+});
+
+describe('Scene glow on the playback clock (PAN-6688 D34)', () => {
+  /** Files spread over the last few history days before endT, so a seek seeds some glow. */
+  function glowScene(fileCount = 40): { scene: Scene; layout: Layout; timeline: Timeline } {
+    const events: TimelapseEvent[] = [];
+    for (let i = 0; i < fileCount; i++) events.push({ t: 100_000 + i * 600, path: `s${i % 5}/f${i}.ts`, action: 'A' });
+    const timeline = new Timeline(events);
+    timeline.seek(timeline.endT);
+    const layout = new Layout();
+    layout.rebuild(timeline.alive.keys(), 5);
+    const scene = new Scene(timeline, layout, DEFAULT_THEME, undefined);
+    scene.recolorAll('extension');
+    scene.files();
+    return { scene, layout, timeline };
+  }
+
+  const alphas = (batch: { data: Float32Array; count: number }): number[] =>
+    Array.from({ length: batch.count }, (_, i) => batch.data[i * POINT_STRIDE + 6]);
+
+  it('seeds the glow on seek independently of the clock', () => {
+    const { scene, timeline } = glowScene();
+    scene.resetRecent(timeline.endT, 0.3, 0);
+    const a = alphas(scene.glow(0, true));
+    scene.resetRecent(timeline.endT, 0.3, 123_456);
+    const b = alphas(scene.glow(123_456, true));
+    expect(a.length).toBeGreaterThan(0);
+    expect(b.length).toBe(a.length);
+    a.forEach((alpha, i) => expect(b[i]).toBeCloseTo(alpha, 6));
+  });
+
+  it('fades a touched file over GLOW_MS and freezes while the clock stands still', () => {
+    const { scene, layout } = glowScene(1);
+    scene.resetRecent(0, 0.3, 0); // nothing seeded: t 0 is before every change
+    const path = layout.filePath(0);
+    scene.touch(path, 0);
+    expect(alphas(scene.glow(0, true))).toEqual([expect.closeTo(0.9, 6)]);
+    const first = alphas(scene.glow(1250, true));
+    expect(first).toEqual([expect.closeTo(0.45, 6)]);
+    expect(alphas(scene.glow(1250, true))).toEqual(first);
+    expect(scene.glow(GLOW_MS, true).count).toBe(0);
+  });
+
+  it('draws the sprite at 8-24 px in the file color mixed 35% toward white', () => {
+    const { scene, layout } = glowScene(1);
+    scene.resetRecent(0, 0.3, 0);
+    scene.touch(layout.filePath(0), 0);
+    const batch = scene.glow(0, true);
+    expect([batch.minPx, batch.maxPx, batch.additive]).toEqual([8, 24, true]);
+    const color = scene.fileColor(0);
+    for (let c = 0; c < 3; c++) expect(batch.data[3 + c]).toBeCloseTo(color[c] + (1 - color[c]) * 0.35, 5);
+  });
+
+  it('caps the glow at MAX_GLOW sprites, the newest ones, and draws none when disabled', () => {
+    const { scene, layout } = glowScene(MAX_GLOW + 300);
+    scene.resetRecent(0, 0.3, 0);
+    for (let slot = 0; slot < layout.fileCapacity; slot++) scene.touch(layout.filePath(slot), slot * 0.5);
+    const clock = (layout.fileCapacity - 1) * 0.5;
+    const batch = scene.glow(clock, true);
+    expect(batch.count).toBe(MAX_GLOW);
+    const values = alphas(batch);
+    // Newest first in age means the smallest alpha drawn belongs to the oldest kept touch.
+    const oldestKept = layout.fileCapacity - MAX_GLOW;
+    expect(Math.min(...values)).toBeCloseTo(0.9 * (1 - (clock - oldestKept * 0.5) / GLOW_MS), 5);
+    expect(scene.glow(clock, false).count).toBe(0);
   });
 });
