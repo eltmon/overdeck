@@ -4,17 +4,17 @@
     "created": "2026-12-18T14:23:19Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6647: Transcript: markdown link to a GitHub PR (\"x #1106\") opens a conversation instead of the PR",
-    "updated": "2026-12-18T14:29:42.137Z"
+    "updated": "2026-12-18T14:30:23.976Z"
   },
   "plan": {
     "id": "pan-6647",
     "title": "Transcript: markdown link to a GitHub PR (\"x #1106\") opens a conversation instead of the PR",
-    "status": "proposed",
+    "status": "running",
     "uid": "eecbb245-30fc-4bcc-818d-3ed00fa85439",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T14:23:19Z",
-    "updated": "2026-12-18T14:29:42.137Z",
+    "updated": "2026-12-18T14:30:23.976Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6647",
@@ -290,5 +290,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
