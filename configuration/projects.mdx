@@ -216,6 +216,9 @@ pan project remove myproject
 # Add a secondary target path (--primary makes it the primary target)
 pan project add-target <project> --path <p> [--primary]
 
+# Remove a target (the directory need not exist; --primary is required for the primary target)
+pan project remove-target <project> --path <p> [--primary]
+
 # Rename a project
 pan project rename <key> <newName>
 
@@ -226,6 +229,8 @@ pan project rename myn "Mind Your Now"
 pan project rename-key <oldKey> <newKey> --dry-run
 pan project rename-key <oldKey> <newKey>
 ```
+
+`pan project list` lists each project's targets and marks a target whose directory no longer exists with ✗ and the command that drops it; `pan doctor` reports the same under **Project Targets**. Neither removes anything automatically — a stale row stays until you run `pan project remove-target`.
 
 The registration key is the stable identifier stored as the project's YAML map key. It is derived when the project is registered. To change it, run `pan project rename-key <oldKey> <newKey>` with the dashboard stopped (`pan down`): it moves every store keyed by the key (database rows, the memory home, triggers, machine records and more), records the old key in `former_keys`, and redirects old dashboard URLs to the new key. Run it with `--dry-run` first to see what would move. Record locks left behind by a process that is no longer running do not block the rename: the dry run lists each as a `stale lock:` line, and the real run removes it. A lock held by a running process stops the rename and names the issue and process id. The new key uses lower-case letters, digits, `-` and `_`. The display name is the human-facing label shown throughout Overdeck; it can be renamed, but it cannot match another project's registration key or display name, ignoring letter case.
 
