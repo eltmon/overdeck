@@ -23,6 +23,9 @@ function resolvePackageDir(specifier: string): string {
   if (specifier === '@overdeck/contracts') {
     return path.resolve(__dirname, '../../../packages/contracts');
   }
+  if (specifier === '@overdeck/timelapse') {
+    return path.resolve(__dirname, '../../../packages/timelapse');
+  }
   try {
     return path.dirname(resolvePackage(`${specifier}/package.json`));
   } catch {
@@ -118,6 +121,7 @@ export default defineConfig({
     alias: {
       '@': path.resolve(__dirname, './src'),
       '@overdeck/contracts': path.resolve(__dirname, '../../../packages/contracts/src/index.ts'),
+      '@overdeck/timelapse': path.resolve(__dirname, '../../../packages/timelapse/src/core/index.ts'),
     },
   },
 });
