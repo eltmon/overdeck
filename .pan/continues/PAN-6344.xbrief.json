@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6344",
   "created": "2026-12-18T22:21:25.667Z",
-  "updated": "2026-12-18T22:24:48.053Z",
+  "updated": "2026-12-18T22:24:56.717Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "telemetry-route-areas.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T22:24:48.052Z"
+    },
+    "matrix-rows-nested": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6344",
+      "claimedAt": "2026-12-18T22:24:56.716Z"
     }
   }
 }
