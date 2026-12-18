@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6679",
   "created": "2026-12-18T17:37:26.299Z",
-  "updated": "2026-12-18T17:56:21.459Z",
+  "updated": "2026-12-18T17:56:25.107Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "workflow-failure-job.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T17:56:21.459Z"
+    },
+    "docs-token-spend-report": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6679",
+      "claimedAt": "2026-12-18T17:56:25.106Z"
     }
   }
 }
