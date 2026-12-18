@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6079",
   "created": "2026-12-18T15:01:41.407Z",
-  "updated": "2026-12-18T15:43:02.944Z",
+  "updated": "2026-12-18T15:45:25.611Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -156,9 +156,18 @@
       "doneAt": "2026-12-18T15:43:01.040Z"
     },
     "desktop-stage-hook-bundles": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6079",
-      "claimedAt": "2026-12-18T15:43:02.944Z"
+      "claimedAt": "2026-12-18T15:43:02.944Z",
+      "doneAt": "2026-12-18T15:45:25.610Z"
+    },
+    "desktop-stage-hook-bundles.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:45:25.610Z"
+    },
+    "desktop-stage-hook-bundles.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:45:25.610Z"
     }
   }
 }
