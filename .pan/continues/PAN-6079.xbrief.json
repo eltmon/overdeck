@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6079",
+  "created": "2026-12-18T15:01:41.407Z",
+  "updated": "2026-12-18T15:01:41.407Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "hook-bundle-resolver": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6079",
+      "claimedAt": "2026-12-18T15:01:41.407Z"
+    }
+  }
+}
