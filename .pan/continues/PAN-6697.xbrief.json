@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6697",
   "created": "2026-12-18T22:36:05.530Z",
-  "updated": "2026-12-18T22:46:18.706Z",
+  "updated": "2026-12-18T22:46:22.987Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "stale-targets-helper.ac5": {
       "status": "completed",
       "doneAt": "2026-12-18T22:46:18.706Z"
+    },
+    "cli-remove-target-command": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6697",
+      "claimedAt": "2026-12-18T22:46:22.987Z"
     }
   }
 }
