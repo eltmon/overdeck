@@ -422,12 +422,19 @@ the PR head is the test gate**:
   from the same per-run artifacts. The local count is per head — every commit
   resets it — and CI runs once per head, so CI failures are also counted
   across heads: `readCiTestFailureStreak` counts consecutive heads whose CI
-  test job failed, back to the last head whose test job passed. The attempt
-  number is the larger of the two. The stuck pause
-  (`escalateVerificationStuck`) fires on the third consecutive red head, or
-  by the local rule on the per-head count (a second failure of the same check
-  at one head). The stuck notice itself never lifts that pause (#4019): while
-  the whole-issue agent holds it, the verification feedback door (local gate
+  test job failed, back to the last head whose test job passed. Since PAN-6338
+  each red CI record lists its failing test checks (`ciFailedChecks`: the
+  counted FAILURE/ERROR checks, without an aggregate check such as `test` when
+  a job it needs failed with it). The count also stops at the first earlier
+  red head that shares no failing check with the current one, so an agent that
+  fixes one failure and meets a different one starts again at attempt 1. A
+  record with no check names (no per-check detail, or written before PAN-6338)
+  counts as the same failure. The attempt number is the larger of the two
+  counts. The stuck pause (`escalateVerificationStuck`) fires on the third
+  consecutive red head failing on the same check, or by the local rule on
+  the per-head count (a second failure of the same check at one head). The
+  stuck notice itself never lifts that pause (#4019): while the whole-issue
+  agent holds it, the verification feedback door (local gate
   and CI test gate) skips the resurrection ladder, a still-live pane gets the
   notice queued to its mail (a paused agent is never resumed to receive a
   message), and a needs-you says the agent is waiting for the operator. The
