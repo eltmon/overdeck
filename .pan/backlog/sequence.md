@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T14:41:31.216876Z · model: claude-opus-5-5 · open: 837_
+_Last sequenced: 2026-12-18T15:10:02.404242Z · model: claude-opus-5-5 · open: 840_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -8,6 +8,7 @@ _Last sequenced: 2026-12-18T14:41:31.216876Z · model: claude-opus-5-5 · open: 
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6647 | S | medium | ok |  |  | Transcript markdown link to a GitHub PR ("x #1106") opens a conversation instead of its href; clear repro, cause unlocated. |
 | 1 | PAN-6650 | M | medium | ok |  |  | Always-visible TTS control in dashboard chrome: one-click mute, volume, settings link, merged daemon-health state; phone width too. |
+| 1 | PAN-6656 | S | medium | ok |  |  | overdeck install says jq 'will auto-install' but never installs it; install jq like Herdr/ttyd and report honestly, doctor too. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -607,6 +608,7 @@ _Last sequenced: 2026-12-18T14:41:31.216876Z · model: claude-opus-5-5 · open: 
 | 543 | PAN-2442 | M | medium | ok |  |  | Agent Client Protocol (ACP) as Overdeck's structured control plane |
 | 544 | PAN-2409 | M | medium | ok |  |  | enforce the workspace boundary |
 | 545 | PAN-5145 | S | medium | ok |  |  | CLIProxy oauth-model-alias hides gpt-6-sol, gpt-5.6-terra and gpt-5.6-luna by their own ids on claude-code. |
+| 545 | PAN-6657 | L | medium | needs-refinement |  |  | Repo-keyed /open links so shared maps and docs open code in each viewer's own Overdeck; entry point (URL handler vs redirect) undecided. |
 | 546 | PAN-5201 | XL | medium | ok |  |  | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
 | 547 | PAN-2392 | M | medium | needs-refinement |  |  | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
 | 548 | PAN-2335 | XS | medium | ok |  |  | chore: review the full open backlog for junk/stale/nonsensical issues |
@@ -660,6 +662,7 @@ _Last sequenced: 2026-12-18T14:41:31.216876Z · model: claude-opus-5-5 · open: 
 | 615 | PAN-1443 | M | low | stale |  |  | Specs live directly under .pan/specs now; only check that no stale legacy files remain under docs/prds/ |
 | 616 | PAN-1442 | M | medium | ok |  |  | Follow-up to PAN-829: voice-sampler.html cleanup in pan-tts repo |
 | 618 | PAN-1223 | M | medium | ok |  |  | Auto-update for users in the field (npm + desktop binaries) |
+| 618 | PAN-6658 | XL | medium | needs-refinement |  | PAN-6657 | Architecture-map impact overlay (made/in progress/proposed) plus pan map impact; new map format and renderer, large and speculative. |
 | 619 | PAN-1165 | M | medium | ok |  |  | Lightweight review path for small/trivial PRs |
 | 620 | PAN-1151 | XS | medium | ok |  |  | Anthropic Enterprise auth: distinguish from consumer subscription for Pi+Anthropic harness gating |
 | 621 | PAN-4360 | S | medium | ok |  |  | Add pan claude upgrade and offer the Claude Code upgrade in pan install / pan sync; PAN-4359 has closed |
@@ -856,6 +859,10 @@ New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained
 ### PAN-6650 (rank 1)
 
 New in-pipeline issue (planning) with no prior rank, so it is pinned at rank 1; a well-specified UI feature with eight acceptance criteria.
+
+### PAN-6656 (rank 1)
+
+New in-pipeline issue with no prior rank, so it is pinned at rank 1; a small, well-specified install bug that matches the operator rule that Overdeck installs what its features need.
 
 ### PAN-5566 (rank 7)
 
@@ -1161,10 +1168,6 @@ PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-vol
 
 Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
 
-### PAN-6094 (rank 19)
-
-New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1172,10 +1175,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T14:41:31.216876Z",
+  "generatedAt": "2026-12-18T15:10:02.404242Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 837,
+  "openCount": 840,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1214,6 +1217,19 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "dependsOn": [],
       "why": "Always-visible TTS control in dashboard chrome: one-click mute, volume, settings link, merged daemon-health state; phone width too.",
       "rationale": "New in-pipeline issue (planning) with no prior rank, so it is pinned at rank 1; a well-specified UI feature with eight acceptance criteria.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6656",
+      "rank": 1,
+      "size": "S",
+      "importance": "medium",
+      "score": 55,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "overdeck install says jq 'will auto-install' but never installs it; install jq like Herdr/ttyd and report honestly, doctor too.",
+      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a small, well-specified install bug that matches the operator rule that Overdeck installs what its features need.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -8885,6 +8901,19 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "planning": "auto"
     },
     {
+      "issue": "PAN-6657",
+      "rank": 545,
+      "size": "L",
+      "importance": "medium",
+      "score": 44,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Repo-keyed /open links so shared maps and docs open code in each viewer's own Overdeck; entry point (URL handler vs redirect) undecided.",
+      "rationale": "New enhancement with clear acceptance, but the stable public entry point is left open (URL handler or hosted redirect), so it needs a decision before planning; sits with other medium enhancements and after the worktree open bug PAN-6653.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5201",
       "rank": 546,
       "size": "XL",
@@ -9540,6 +9569,21 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "why": "Auto-update for users in the field (npm + desktop binaries)",
       "gate": "auto",
       "planning": "interactive"
+    },
+    {
+      "issue": "PAN-6658",
+      "rank": 618,
+      "size": "XL",
+      "importance": "medium",
+      "score": 36,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6657"
+      ],
+      "why": "Architecture-map impact overlay (made/in progress/proposed) plus pan map impact; new map format and renderer, large and speculative.",
+      "rationale": "New, large enhancement that introduces a map format, renderer, impact sources and a CLI verb; it reuses the portable links from PAN-6657, so it ranks after that issue among speculative medium features.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-1165",
@@ -13172,6 +13216,20 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "from": "PAN-6652",
       "to": "PAN-6653",
       "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6653",
+      "to": "PAN-6657",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-6657",
+      "to": "PAN-6658",
+      "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.6
     },
