@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6653",
   "created": "2026-12-18T22:40:34.614Z",
-  "updated": "2026-12-18T22:45:29.395Z",
+  "updated": "2026-12-18T22:45:42.574Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "path-root-target-rule.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T22:45:29.394Z"
+    },
+    "server-target-root": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6653",
+      "claimedAt": "2026-12-18T22:45:42.573Z"
     }
   }
 }
