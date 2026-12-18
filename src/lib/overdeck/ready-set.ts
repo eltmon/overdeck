@@ -10,7 +10,9 @@
  *
  * Three project shapes (PAN-3657, FR-8):
  *   - **GitHub monorepo**: the cached open `gh pr list` rows, judged on the
- *     row itself (review decision, check rollup, mergeability). Unchanged.
+ *     row itself (review decision, check rollup, mergeability). A row with no
+ *     review decision at all (a repo without branch protection) is judged by
+ *     the PR's own facts instead, like a polyrepo GitHub member (PAN-5625).
  *   - **GitLab monorepo**: the cached MR listing (every open MR, recent merged). It has
  *     no approval and no pipeline (GitLab's list endpoint omits `approved` and
  *     `head_pipeline`), so each open, non-draft, conflict-free MR is judged by
@@ -46,6 +48,7 @@ import {
   prFromGhRow,
   readRepoMergeRequests,
   type GlabMrRow,
+  type LoadedPr,
 } from './derived-issue-state.js';
 import { type GhPrRow, readOpenRepoPullRequests, readRepoPullRequests } from './pr-listing.js';
 import {
@@ -152,36 +155,46 @@ async function defaultGithubPrFacts(issueId: string, row: GhPrRow): Promise<PrFa
   return readGitHubMemberReadyFacts(issueId, row.url ?? '');
 }
 
+/**
+ * Whether one open GitHub PR row is ready. The listing rules a row out, and
+ * rules it in on a forge decision. With no decision (PAN-5638: no branch
+ * protection, so a self-authored PR's verdict is a marker comment) the PR's
+ * own facts decide, cached per PR head. A failed facts read throws.
+ */
+async function githubRowReady(
+  repoPath: string,
+  issueId: string,
+  row: GhPrRow,
+  pr: LoadedPr,
+  deps: ReadySetDeps,
+): Promise<boolean> {
+  if (row.isDraft || pr.checks !== 'green' || pr.mergeable !== true) return false;
+  if (pr.reviewState === 'approved') return true;
+  if (pr.reviewState === 'changes-requested') return false;
+  const key = `${repoPath}|${pr.number}|${row.headRefOid ?? ''}`;
+  const facts = await githubPrFactsCache(key, () => (deps.githubPrFacts ?? defaultGithubPrFacts)(issueId, row));
+  // An unread approval is never an approval (C3): the set is unknown.
+  if (facts.error) throw new ReadySetUnavailableError(repoPath, facts.error);
+  // A push between the listing and the read: judge the new head next tick.
+  if (facts.headSha && row.headRefOid && facts.headSha.toLowerCase() !== row.headRefOid.toLowerCase()) return false;
+  // The facts read runs after the listing; require checks and mergeability
+  // on the fresh read too, the same condition the listing gate above and
+  // the GitLab path below both require (FR-9).
+  return facts.open && !facts.draft && !facts.changesRequested && facts.approved
+    && facts.checks === 'green' && facts.mergeable === true;
+}
+
 async function githubRows(repo: ReadySetRepo, deps: ReadySetDeps, scope: 'open' | 'all'): Promise<IssueRow[]> {
   const read = scope === 'open'
     ? deps.readOpenPullRequests ?? readOpenRepoPullRequests
     : deps.readAllPullRequests ?? readRepoPullRequests;
   const rows = await read(repo.repoPath);
   if (rows === null) throw new ReadySetUnavailableError(repo.repoPath, 'the GitHub PR listing could not be read');
-  const readFacts = deps.githubPrFacts ?? defaultGithubPrFacts;
   return rows.flatMap((row) => {
     const issueId = issueIdForBranch(row.headRefName, repo.branchPrefix);
     const pr = issueId ? prFromGhRow(row) : null;
     if (!issueId || !pr) return [];
-    const ready = async (): Promise<boolean> => {
-      // The listing rules a row out, and rules it in on a forge decision.
-      if (row.isDraft || pr.checks !== 'green' || pr.mergeable !== true) return false;
-      if (pr.reviewState === 'approved') return true;
-      if (pr.reviewState === 'changes-requested') return false;
-      // PAN-5638: without branch protection GitHub reports no decision, and a
-      // self-authored PR's verdict is a marker comment. Read the PR's own facts.
-      const key = `${repo.repoPath}|${pr.number}|${row.headRefOid ?? ''}`;
-      const facts = await githubPrFactsCache(key, () => readFacts(issueId, row));
-      // An unread approval is never an approval (C3): the set is unknown.
-      if (facts.error) throw new ReadySetUnavailableError(repo.repoPath, facts.error);
-      // A push between the listing and the read: judge the new head next tick.
-      if (facts.headSha && row.headRefOid && facts.headSha.toLowerCase() !== row.headRefOid.toLowerCase()) return false;
-      // The facts read runs after the listing; require checks and mergeability
-      // on the fresh read too, the same condition the listing gate above and
-      // the GitLab path below both require (FR-9).
-      return facts.open && !facts.draft && !facts.changesRequested && facts.approved
-        && facts.checks === 'green' && facts.mergeable === true;
-    };
+    const ready = () => githubRowReady(repo.repoPath, issueId, row, pr, deps);
     return [{ issueId, title: row.title ?? null, number: pr.number, merged: pr.merged, ready }];
   });
 }
@@ -245,7 +258,15 @@ export async function listReadyIssuesForProject(
     // issues held for UAT. The auto-merge scheduler never runs the gate for a
     // held issue, so the gate's cached answer would empty the train; it keeps
     // the forge's own decision. It merges nothing: every merge asks the gate.
-    if (pr.reviewState !== 'approved' || pr.checks !== 'green' || pr.mergeable !== true) continue;
+    // PAN-5625: a repo without branch protection reports no decision at all,
+    // so a marker-approved PR never entered the set while the board and the
+    // auto-merge scheduler (which read its facts) held it for a batch that
+    // never came. Only such a row costs a facts read; a protected repo's
+    // REVIEW_REQUIRED row does not.
+    const isReady = (row.reviewDecision ?? '') === ''
+      ? await githubRowReady(projectPath, issueId, row, pr, deps)
+      : pr.reviewState === 'approved' && pr.checks === 'green' && pr.mergeable === true;
+    if (!isReady) continue;
     ready.push({ issueId, title: row.title ?? issueId, pr: pr.number });
   }
   return ready;
