@@ -1,0 +1,415 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T22:16:37Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6344: No-loss matrix scanner skips nested route modules (24 routes have no matrix row)",
+    "updated": "2026-12-18T22:20:41.286Z"
+  },
+  "plan": {
+    "id": "pan-6344",
+    "title": "No-loss matrix scanner skips nested route modules (24 routes have no matrix row)",
+    "status": "proposed",
+    "uid": "9f6d6ed3-dcb3-4ac5-954a-f75b26bde00c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T22:16:37Z",
+    "updated": "2026-12-18T22:20:41.286Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6344",
+        "label": "PAN-6344",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "no-loss-matrix",
+      "contract-gates",
+      "dashboard-routes",
+      "telemetry",
+      "tests"
+    ],
+    "narratives": {
+      "Problem": "enumerateHttpRoutes in tests/unit/lib/overdeck/no-loss-matrix.test.ts reads only the top-level files of src/dashboard/server/routes/, so routes in nested route modules (agents/, misc/, resources/, specialists/, workspaces/) need no matrix row and nothing fails. 24 live nested routes have no row at 03c331a8aee. The http-route-lists contract gate has the same blind spot (routes/*.ts only).",
+      "Proposal": "Add the three new route areas to telemetry, add the 24 matrix rows, then make the scanner recursive (skipping __tests__/ and *.test.ts) with a temp-dir fixture test. Independently widen http-route-lists with one routes/<dir>/*.ts pattern per subdirectory (gate globs have no negation) plus a table test that fails when a routes/ subdirectory is uncovered, and update docs/PIPELINE-GATES.md and the codebase-map conventions. Full detail: .pan/drafts/PAN-6344.md.",
+      "NonGoals": "- No ROUTE_SCOPES rows, scope, fence or auth changes for the 24 routes\n- No change to compileGlob, matchContractGates or any glob semantics\n- No change to any other contract-gate row\n- No change to route handlers, BEADS_REMOVAL_NO_LOSS_MATRIX, HEALTH_NO_LOSS_MATRIX or RPC enumeration\n- No changelog.d entry (internal test and gate tooling only)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Widen the gate with five explicit routes/<dir>/*.ts patterns plus a subdirectory-coverage table test, not a matcher change.",
+        "rationale": "compileGlob has no negation, braces or classes; every wildcard that reaches nested files also reaches routes/__tests__/, which the issue AC forbids. Explicit patterns plus a ratchet test meet both ACs without touching the matcher shared with xBRIEF files_scope overlap checks."
+      },
+      {
+        "summary": "Each matrix row mirrors the disposition of its nearest sibling row (resources/workspaces Docker ops OUT_OF_SCOPE, prereqs OUT_OF_SCOPE, pane-choice RELOCATE, agent restart WRITE, release READ).",
+        "rationale": "The issue asks for \"a disposition and door\" without naming them; docs/RELEASING.md says to mirror the nearest sibling route."
+      },
+      {
+        "summary": "Order items telemetry areas -> matrix rows -> recursive scanner; gate and docs items run in parallel.",
+        "rationale": "Each item must leave the tree green: unused areas and unscanned rows fail nothing, while the recursive scanner is red until the rows exist."
+      },
+      {
+        "summary": "No changelog entry.",
+        "rationale": "Only test and pre-push-gate tooling changes; no user-facing behavior."
+      },
+      {
+        "summary": "remote-request-gate.test.ts needs no edit; it is a verify command on the rows item.",
+        "rationale": "remote-request-gate.ts has no exemption for any of the 24 and none is on REMOTE_GATE_ALLOWLIST, so each new surface returns the expected 401."
+      }
+    ],
+    "items": [
+      {
+        "id": "telemetry-route-areas",
+        "title": "Add diagnostics, prerequisites and sync-status to the telemetry client route areas",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:16:37Z",
+        "metadata": {
+          "issueLabel": "pan-6344",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/telemetry-docs.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "telemetry-docs.test.ts passes",
+            "telemetry-client-route.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-3",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In TELEMETRY_CLIENT_ROUTE_AREAS (packages/contracts/src/telemetry.ts, const at line 521) insert \"diagnostics\" between \"devices\" and \"diffs\", \"prerequisites\" between \"prereqs\" and \"project-mappings\", and \"sync-status\" between \"specialists\" and \"system\". Insert the same three backticked values at the same positions in the client_route_area row of docs/TELEMETRY.md (line 204). Both files change in one commit or telemetry-docs.test.ts fails."
+        },
+        "items": [
+          {
+            "id": "telemetry-route-areas.ac1",
+            "title": "Given the change, when telemetry-docs.test.ts and telemetry-client-route.test.ts run, then both pass.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "telemetry-route-areas.ac2",
+            "title": "TELEMETRY_CLIENT_ROUTE_AREAS contains \"diagnostics\" directly after \"devices\", \"prerequisites\" directly after \"prereqs\", and \"sync-status\" directly after \"specialists\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "telemetry-route-areas.ac3",
+            "title": "The client_route_area row of docs/TELEMETRY.md contains `diagnostics`, `prerequisites` and `sync-status` at the same three positions as the contract list, so telemetry-docs.test.ts passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "matrix-rows-nested",
+        "title": "Add NO_LOSS_MATRIX rows for the 24 nested-module routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:16:37Z",
+        "metadata": {
+          "issueLabel": "pan-6344",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "test",
+          "requiresInspection": false,
+          "files_scope": [
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts src/dashboard/server/__tests__/route-scopes.test.ts src/dashboard/server/__tests__/remote-request-gate.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all four named test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Paste the 24-row block from .pan/drafts/PAN-6344.md WI-2 verbatim, immediately before the ]; that closes NO_LOSS_MATRIX (the line after the POST /api/claude-code/upgrade row). Do not touch BEADS_REMOVAL_NO_LOSS_MATRIX or HEALTH_NO_LOSS_MATRIX and do not reorder existing rows."
+        },
+        "items": [
+          {
+            "id": "matrix-rows-nested.ac1",
+            "title": "NO_LOSS_MATRIX contains exactly one row for each of the 24 surfaces listed in the PRD, each with the disposition and door the PRD gives; the duplicate-surface test passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "matrix-rows-nested.ac2",
+            "title": "Given the new rows, when telemetry-client-route.test.ts runs, then it passes (every new /api/<area> segment is a client_route_area).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "matrix-rows-nested.ac3",
+            "title": "Given the new rows, when remote-request-gate.test.ts runs, then each new surface returns 401 from a LAN peer with no credential and the test passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "matrix-rows-nested.ac4",
+            "title": "Given the new rows, when route-scopes.test.ts and no-loss-matrix.test.ts run, then each passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scanner-recursive",
+        "title": "Make the no-loss scanner walk nested route modules",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:16:37Z",
+        "metadata": {
+          "issueLabel": "pan-6344",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "test",
+          "requiresInspection": false,
+          "files_scope": [
+            "tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "bash scripts/lint-source-introspection.sh",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "no-loss-matrix.test.ts passes including the two new PAN-6344 tests",
+            "lint-source-introspection.sh exits 0",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add listRouteSourceFiles(dir) (recursive readdirSync withFileTypes, skip directories named __tests__ and files ending .test.ts) and give enumerateHttpRoutes a routesDir parameter defaulting to ROUTES_DIR that reads listRouteSourceFiles(routesDir). Keep every .ts string literal outside readFileSync arguments. Update the header comment. Add the two tests from the PRD (live nested route found; temp-dir fixture). Implementation checkpoint: if the live scan reports a nested miss not in the WI-2 block, add a row mirroring its nearest sibling (and a telemetry area if the segment is new) in this item; never weaken an assertion. no-loss-matrix.ts is in files_scope only for that checkpoint."
+        },
+        "items": [
+          {
+            "id": "scanner-recursive.ac1",
+            "title": "Given the recursive scanner, when the AC1/AC2 HTTP route test runs, then it passes, and removing any one PAN-6344 row makes it fail naming that surface.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scanner-recursive.ac2",
+            "title": "enumerateHttpRoutes() returns a set that includes POST /api/agents/:id/lifecycle (a route defined only in routes/agents/lifecycle.ts).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scanner-recursive.ac3",
+            "title": "Given a temp directory with top.ts, nested/deep.ts, nested/deep.test.ts and __tests__/x.test.ts, enumerateHttpRoutes(root) returns exactly GET /api/fixture-top and POST /api/fixture-nested.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scanner-recursive.ac4",
+            "title": "bash scripts/lint-source-introspection.sh exits 0 with no new entry for no-loss-matrix.test.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gate-widen-nested",
+        "title": "Widen the http-route-lists contract gate to nested route modules",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:16:37Z",
+        "metadata": {
+          "issueLabel": "pan-6344",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "infra",
+          "requiresInspection": false,
+          "files_scope": [
+            "scripts/contract-gates.json",
+            "tests/unit/contract-gates-table.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/contract-gates-table.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "contract-gates-table.test.ts passes including the new subdirectory-coverage test",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In scripts/contract-gates.json row http-route-lists keep \"src/dashboard/server/routes/*.ts\" and add one \"src/dashboard/server/routes/<dir>/*.ts\" path for each of agents, misc, resources, specialists, workspaces; update description and hint as the PRD gives. In tests/unit/contract-gates-table.test.ts update the three expectations that flip (routes/agents/index.ts, routes/misc/meta.ts, and the runContractGateCheck test for misc/meta.ts), add the routes/workspaces/__tests__ negative assertion, and add the subdirectory-coverage test. Do not change compileGlob or matchContractGates."
+        },
+        "items": [
+          {
+            "id": "gate-widen-nested.ac1",
+            "title": "matchContractGates returns [http-route-lists, delivery-no-loss-audit, dashboard-route-guards] for src/dashboard/server/routes/misc/meta.ts and for routes/agents/index.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-widen-nested.ac2",
+            "title": "matchContractGates returns [delivery-no-loss-audit, dashboard-route-guards], without http-route-lists, for routes/__tests__/usage.test.ts and routes/workspaces/__tests__/uat-stack-actions.test.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-widen-nested.ac3",
+            "title": "The new subdirectory-coverage test lists every non-__tests__ directory under src/dashboard/server/routes/ and passes; removing any one routes/<dir>/*.ts path from the row makes it fail naming that directory.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-widen-nested.ac4",
+            "title": "Given a changed routes/misc/meta.ts, when runContractGateCheck runs, then it sends gates [http-route-lists, delivery-no-loss-audit, dashboard-route-guards] and returns only the dashboard-route-guards failure.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-nested-scanner",
+        "title": "Document the recursive scanner and the widened gate",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:16:37Z",
+        "metadata": {
+          "issueLabel": "pan-6344",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "trivial",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            ".overdeck/context/codebase/conventions.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:last-verified",
+            "! grep -q \"top level only\" docs/PIPELINE-GATES.md",
+            "! grep -q \"reads only top-level\" .overdeck/context/codebase/conventions.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:last-verified exits 0",
+            "grep -n \"top level only\" docs/PIPELINE-GATES.md prints nothing",
+            "grep -n \"reads only top-level\" .overdeck/context/codebase/conventions.md prints nothing"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In docs/PIPELINE-GATES.md rewrite the http-route-lists row trigger and fix cells (line ~2809) and the dashboard-route-guards paragraph (lines ~2825-2830) with the text the PRD gives. In .overdeck/context/codebase/conventions.md lines 138-139 replace \"the scanner reads only top-level files in src/dashboard/server/routes/\" with the recursive description; leave its last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-nested-scanner.ac1",
+            "title": "grep -n \"top level only\" docs/PIPELINE-GATES.md prints nothing, and the http-route-lists row names the five routes/<dir>/*.ts patterns and says __tests__/ never triggers it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-nested-scanner.ac2",
+            "title": "The paragraph after the gate table in docs/PIPELINE-GATES.md states that a new routes/ subdirectory needs its own pattern and that tests/unit/contract-gates-table.test.ts fails until it has one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-nested-scanner.ac3",
+            "title": "grep -n \"reads only top-level\" .overdeck/context/codebase/conventions.md prints nothing, the line names tests/unit/lib/overdeck/no-loss-matrix.test.ts as reading nested modules, and the file keeps exactly one last-verified line dated 2026-11-03.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "telemetry-route-areas",
+        "to": "matrix-rows-nested",
+        "type": "blocks"
+      },
+      {
+        "from": "matrix-rows-nested",
+        "to": "scanner-recursive",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-6344-no-loss-matrix-scanner-skips-nested-route-modules-24-routes-have-no-matrix-row.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
