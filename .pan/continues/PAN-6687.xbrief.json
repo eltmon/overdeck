@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6687",
   "created": "2026-12-18T22:32:15.622Z",
-  "updated": "2026-12-18T22:32:15.622Z",
+  "updated": "2026-12-18T22:39:00.888Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "portable-needs-you-emit": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6687",
-      "claimedAt": "2026-12-18T22:32:15.622Z"
+      "claimedAt": "2026-12-18T22:32:15.622Z",
+      "doneAt": "2026-12-18T22:39:00.888Z"
+    },
+    "portable-needs-you-emit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:39:00.888Z"
+    },
+    "portable-needs-you-emit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:39:00.888Z"
+    },
+    "portable-needs-you-emit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:39:00.888Z"
+    },
+    "portable-needs-you-emit.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:39:00.888Z"
     }
   }
 }
