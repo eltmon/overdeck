@@ -5,6 +5,7 @@
  * what is missing instead of silently returning a partial list (PAN-6694).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { withAuthorKinds } from '../forge-identity.js';
 
 const childProcess = vi.hoisted(() => ({
   execFile: vi.fn(),
@@ -71,5 +72,25 @@ describe('defaultOverdeckLogins', () => {
     githubApp.resolveAppBotLogin.mockResolvedValue('overdeck-agent[bot]');
     const { defaultOverdeckLogins } = await import('../forge-identity.js');
     await expect(defaultOverdeckLogins({ requireComplete: true })).resolves.toEqual(['eltmon', 'overdeck-agent[bot]']);
+  });
+});
+
+describe('withAuthorKinds', () => {
+  const item = { id: 'node1', author: { login: 'someone' } };
+
+  it('resolves the input items unchanged when readAuthorKinds rejects and strict is not set', async () => {
+    const readAuthorKinds = vi.fn().mockRejectedValue(new Error('graphql 502'));
+    await expect(withAuthorKinds([item], () => true, readAuthorKinds)).resolves.toEqual([item]);
+  });
+
+  it('rejects with the read failure when strict is set', async () => {
+    const readAuthorKinds = vi.fn().mockRejectedValue(new Error('graphql 502'));
+    await expect(withAuthorKinds([item], () => true, readAuthorKinds, { strict: true })).rejects.toThrow('graphql 502');
+  });
+
+  it('resolves the items without calling readAuthorKinds when strict is set but nothing needs typing', async () => {
+    const readAuthorKinds = vi.fn();
+    await expect(withAuthorKinds([item], () => false, readAuthorKinds, { strict: true })).resolves.toEqual([item]);
+    expect(readAuthorKinds).not.toHaveBeenCalled();
   });
 });

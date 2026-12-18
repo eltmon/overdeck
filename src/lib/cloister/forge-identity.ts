@@ -165,12 +165,14 @@ export async function defaultReadAuthorKinds(nodeIds: readonly string[]): Promis
 /**
  * #4066 review (R3-2): type the authors `needsKind` picks, by node id. Only
  * a typed author whose login is the one `gh` reported is taken. A failed read
- * leaves the authors untyped, and an untyped author is no Overdeck identity.
+ * leaves the authors untyped, and an untyped author is no Overdeck identity —
+ * unless `options.strict`, which rethrows the read's failure instead.
  */
 export async function withAuthorKinds<T extends { id?: string | null; author?: ForgeAuthor | null }>(
   items: readonly T[],
   needsKind: (item: T) => boolean,
   readAuthorKinds: ReadAuthorKinds,
+  options: { strict?: boolean } = {},
 ): Promise<T[]> {
   const ids = [...new Set(items
     .filter((item) => item.id && !item.author?.__typename && needsKind(item))
@@ -179,7 +181,8 @@ export async function withAuthorKinds<T extends { id?: string | null; author?: F
   let kinds: ReadonlyMap<string, ForgeAuthor>;
   try {
     kinds = await readAuthorKinds(ids);
-  } catch {
+  } catch (cause) {
+    if (options.strict) throw cause;
     return [...items];
   }
   return items.map((item) => {
