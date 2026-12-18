@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5892",
   "created": "2026-12-18T14:25:47.906Z",
-  "updated": "2026-12-18T14:51:42.606Z",
+  "updated": "2026-12-18T14:51:52.043Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -122,6 +122,11 @@
     "docs-app-release.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T14:51:42.605Z"
+    },
+    "docs-user-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5892",
+      "claimedAt": "2026-12-18T14:51:52.043Z"
     }
   }
 }
