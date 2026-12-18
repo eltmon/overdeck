@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5022",
   "created": "2026-12-18T14:30:47.250Z",
-  "updated": "2026-12-18T15:26:58.609Z",
+  "updated": "2026-12-18T15:27:03.554Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "directory-reducer-wiring.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T15:26:58.608Z"
+    },
+    "directory-relay-e2e": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5022",
+      "claimedAt": "2026-12-18T15:27:03.554Z"
     }
   }
 }
