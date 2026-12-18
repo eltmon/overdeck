@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T23:46:12.297254Z · model: claude-opus-5-5 · open: 844_
+_Last sequenced: 2026-12-18T23:51:25.153529Z · model: claude-opus-5-5 · open: 843_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -117,7 +117,6 @@ _Last sequenced: 2026-12-18T23:46:12.297254Z · model: claude-opus-5-5 · open: 
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
 | 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
-| 30 | PAN-6648 | XS | medium | ok |  |  | Activity feed drawer defaults open below 900 px, so Home on every phone is covered until closed; one-line default fix plus Playwright test. |
 | 30 | PAN-6714 | S | medium | ok |  |  | Composer toolbar truncates the model, thinking and send-mode values at ~560 px; needs priority collapse, overflow menu and tooltips. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
@@ -1179,10 +1178,10 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T23:46:12.297254Z",
+  "generatedAt": "2026-12-18T23:51:25.153529Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 844,
+  "openCount": 843,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -2638,19 +2637,6 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
       "dependsOn": [],
       "why": "Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing.",
       "rationale": "New test-only follow-up from #6314: the behavior already holds, so it is a cheap regression guard ranked below the functional audit fixes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6648",
-      "rank": 30,
-      "size": "XS",
-      "importance": "medium",
-      "score": 64,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Activity feed drawer defaults open below 900 px, so Home on every phone is covered until closed; one-line default fix plus Playwright test.",
-      "rationale": "New bug that covers Home on every phone-width screen since PAN-6612; phone-app reliability is an operator pickup priority, and the cause and fix are located to one function in RightColumn.tsx.",
       "gate": "auto",
       "planning": "auto"
     },
