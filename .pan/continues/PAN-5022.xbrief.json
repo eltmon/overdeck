@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5022",
   "created": "2026-12-18T14:30:47.250Z",
-  "updated": "2026-12-18T14:41:30.949Z",
+  "updated": "2026-12-18T14:41:37.553Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "contract-frames.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T14:41:30.948Z"
+    },
+    "contract-plaintext": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5022",
+      "claimedAt": "2026-12-18T14:41:37.553Z"
     }
   }
 }
