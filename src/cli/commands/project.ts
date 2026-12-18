@@ -15,7 +15,8 @@ import {
   getIssuePrefix,
 } from '../../lib/projects.js';
 import { registerProjectFromPath, installGitHooksInDir, DuplicateProjectError } from '../../lib/project-registration.js';
-import { addProjectTarget, upsertProjectFromConfig } from '../../lib/workspaces/writer.js';
+import { addProjectTarget, removeProjectTarget, upsertProjectFromConfig } from '../../lib/workspaces/writer.js';
+import { listProjectTargets } from '../../lib/workspaces/resolver.js';
 import {
   resolveProjectCreateIntent,
   toPublicProjectIntent,
@@ -669,6 +670,57 @@ export async function projectAddTargetCommand(key: string, options: AddTargetOpt
   console.log(chalk.green(`✓ Added target '${targetPath}' to project '${key}'${options.primary ? ' (primary)' : ''}`));
 }
 
+interface RemoveTargetOptions {
+  path?: string;
+  primary?: boolean;
+}
+
+export async function projectRemoveTargetCommand(key: string, options: RemoveTargetOptions): Promise<void> {
+  if (!options.path) {
+    console.error(chalk.red('--path is required'));
+    return exitCli(1);
+  }
+
+  const config = getProjectSync(key);
+  if (!config) {
+    console.error(chalk.red(`No project registered with key '${key}'`));
+    return exitCli(1);
+  }
+
+  const targetPath = resolve(options.path);
+  const targets = listProjectTargets(key);
+  const row = targets.find((t) => t.path === targetPath);
+
+  if (!row) {
+    if (targetPath === resolve(config.path)) {
+      console.error(
+        chalk.red(`'${targetPath}' is the project path, not a secondary target; use 'pan project remove ${key}' to remove the project itself`),
+      );
+      return exitCli(1);
+    }
+    if (targets.length === 0) {
+      console.error(chalk.red(`Project '${key}' has no registered targets`));
+    } else {
+      console.error(
+        chalk.red(`'${targetPath}' is not a registered target of project '${key}'. Registered target paths: ${targets.map((t) => t.path).join(', ')}`),
+      );
+    }
+    return exitCli(1);
+  }
+
+  if (row.isPrimary && !options.primary) {
+    console.error(chalk.red(`'${targetPath}' is the primary target of project '${key}'; rerun with --primary to remove it`));
+    return exitCli(1);
+  }
+
+  if (!removeProjectTarget(key, targetPath)) {
+    console.error(chalk.red(`'${targetPath}' is not a registered target of project '${key}'`));
+    return exitCli(1);
+  }
+
+  console.log(chalk.green(`✓ Removed target '${targetPath}' from project '${key}'${row.isPrimary ? ' (was primary)' : ''}`));
+}
+
 export function registerProjectCommands(command: Command): void {
   command
     .command('add <path>')
@@ -737,4 +789,11 @@ export function registerProjectCommands(command: Command): void {
     .option('--path <path>', 'Target path to add')
     .option('--primary', 'Make this the primary target (demotes any existing primary)')
     .action(projectAddTargetCommand);
+
+  command
+    .command('remove-target <project>')
+    .description('Remove a secondary target path from a registered project')
+    .option('--path <path>', 'Target path to remove (need not exist on disk)')
+    .option('--primary', 'Allow removing the primary target (the project is left with no primary target)')
+    .action(projectRemoveTargetCommand);
 }

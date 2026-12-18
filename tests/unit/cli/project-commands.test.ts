@@ -39,6 +39,7 @@ vi.mock('../../../src/lib/projects/create-perform.js', () => ({
 
 import {
   projectAddTargetCommand,
+  projectRemoveTargetCommand,
   projectAddCommand,
   projectCloneCommand,
   projectFinishSetupCommand,
@@ -424,6 +425,60 @@ describe('pan project add-target (PAN-1990)', () => {
     } finally {
       vi.restoreAllMocks();
     }
+  });
+});
+
+describe('pan project remove-target (PAN-6697)', () => {
+  it('removes a target by path without exiting, leaving the other targets', async () => {
+    await projectAddTargetCommand('test-project', { path: '/repo/gone' });
+    await projectAddTargetCommand('test-project', { path: '/repo/keep' });
+
+    await projectRemoveTargetCommand('test-project', { path: '/repo/gone' });
+
+    const targets = listProjectTargets('test-project');
+    expect(targets).toHaveLength(1);
+    expect(targets[0].path).toBe('/repo/keep');
+  });
+
+  it('exits 1 for an unregistered project key', async () => {
+    mockGetProjectSync.mockReturnValue(null);
+    await expectExit(1, () => projectRemoveTargetCommand('missing-project', { path: '/repo/x' }));
+  });
+
+  it('exits 1 when --path is missing', async () => {
+    await expectExit(1, () => projectRemoveTargetCommand('test-project', {}));
+  });
+
+  it('exits 1 for an unregistered path and lists the registered target paths, deleting nothing', async () => {
+    await projectAddTargetCommand('test-project', { path: '/repo/known' });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await expectExit(1, () => projectRemoveTargetCommand('test-project', { path: '/repo/unknown' }));
+      expect(errorSpy.mock.calls.some((args) => String(args[0]).includes('/repo/known'))).toBe(true);
+    } finally {
+      errorSpy.mockRestore();
+    }
+    expect(listProjectTargets('test-project')).toHaveLength(1);
+  });
+
+  it('exits 1 naming pan project remove when --path matches the project path with no target row', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await expectExit(1, () => projectRemoveTargetCommand('test-project', { path: projectRoot }));
+      expect(errorSpy.mock.calls.some((args) => String(args[0]).includes('pan project remove test-project'))).toBe(true);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('keeps the primary row without --primary, and removes it with --primary', async () => {
+    await projectAddTargetCommand('test-project', { path: '/repo/primary', primary: true });
+
+    await expectExit(1, () => projectRemoveTargetCommand('test-project', { path: '/repo/primary' }));
+    expect(listProjectTargets('test-project')).toHaveLength(1);
+
+    await projectRemoveTargetCommand('test-project', { path: '/repo/primary', primary: true });
+    expect(listProjectTargets('test-project')).toHaveLength(0);
   });
 });
 
