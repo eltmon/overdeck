@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6648",
   "created": "2026-12-18T22:23:27.563Z",
-  "updated": "2026-12-18T22:38:10.737Z",
+  "updated": "2026-12-18T22:41:26.511Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -72,9 +72,18 @@
       "doneAt": "2026-12-18T22:38:05.045Z"
     },
     "repair-6612-drawer-test": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6648",
-      "claimedAt": "2026-12-18T22:38:10.736Z"
+      "claimedAt": "2026-12-18T22:38:10.736Z",
+      "doneAt": "2026-12-18T22:41:26.510Z"
+    },
+    "repair-6612-drawer-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:41:26.510Z"
+    },
+    "repair-6612-drawer-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:41:26.510Z"
     }
   }
 }
