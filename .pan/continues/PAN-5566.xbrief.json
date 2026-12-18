@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5566",
   "created": "2026-12-18T14:27:10.977Z",
-  "updated": "2026-12-18T14:33:17.818Z",
+  "updated": "2026-12-18T14:33:39.354Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "settings-auto-text.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T14:33:17.818Z"
+    },
+    "cli-yolo-help": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5566",
+      "claimedAt": "2026-12-18T14:33:39.354Z"
     }
   }
 }
