@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T14:39:37.934615Z · model: claude-opus-5-5 · open: 837_
+_Last sequenced: 2026-12-18T14:41:31.216876Z · model: claude-opus-5-5 · open: 837_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -839,7 +839,7 @@ _Last sequenced: 2026-12-18T14:39:37.934615Z · model: claude-opus-5-5 · open: 
 | 903 | PAN-5444 | XS | low | ok |  |  | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
 | 904 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
 | 905 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
-| 906 | PAN-6127 | XS | low | stale |  |  | Already fixed on main by PAN-6591 (#6592): close-out now walks --ancestry-path; only closing the issue remains. |
+| 906 | PAN-6127 | XS | high | stale |  |  | Already fixed on main by PAN-6591 (#6592): close-out now walks --ancestry-path; only closing the issue remains. |
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 909 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
 
@@ -1172,7 +1172,7 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T14:39:37.934615Z",
+  "generatedAt": "2026-12-18T14:41:31.216876Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 837,
@@ -4369,6 +4369,7 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "condition": "ok",
       "dependsOn": [],
       "why": "pan project add on a git worktree fails at mkdir .git/hooks (.git is a file), leaving setup half done; use git rev-parse --git-path.",
+      "rationale": "New bug: a worktree has a .git file, so setup stops at the hooks step; the fix and its shared-hooks caveat are stated, with medium impact on worktree users.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4443,6 +4444,7 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "condition": "ok",
       "dependsOn": [],
       "why": "Files in a registered project's worktree will not open; --target-path scratch rows and add-target secondary targets are not open candidates.",
+      "rationale": "New bug in the open-path resolver for worktree targets; related to PAN-6652, because the only workaround today (pan project add on the worktree) hits that bug.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11668,6 +11670,7 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "condition": "ok",
       "dependsOn": [],
       "why": "Phone NSE drops muted/paused pushes from pre-PAN-5019 machines; blocked on Apple granting the notification filtering entitlement.",
+      "rationale": "New issue split from PAN-5022; well specified, but blocked on Apple granting an entitlement, and it only helps machines older than PAN-5019, so it ranks low.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11756,12 +11759,12 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "issue": "PAN-6127",
       "rank": 906,
       "size": "XS",
-      "importance": "low",
+      "importance": "high",
       "score": 10,
       "condition": "stale",
       "dependsOn": [],
       "why": "Already fixed on main by PAN-6591 (#6592): close-out now walks --ancestry-path; only closing the issue remains.",
-      "rationale": "Rank dropped because a 2026-12-18 comment shows PAN-6591 (#6592, merged 2026-12-14) shipped the exact fix with fixture tests, so no work remains.",
+      "rationale": "Rank dropped because PAN-6591 (#6592, commit 62b29ead5f0, verified on origin/main) already switched dod-gate.ts to --ancestry-path with fixture tests; importance stays high per the substrate label floor, and only closing the issue remains.",
       "gate": "auto",
       "planning": "auto"
     },
