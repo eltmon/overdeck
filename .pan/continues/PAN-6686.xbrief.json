@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6686",
   "created": "2026-12-18T22:46:45.495Z",
-  "updated": "2026-12-18T23:38:52.668Z",
+  "updated": "2026-12-18T23:39:40.135Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "packed-envelope.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T23:38:52.668Z"
+    },
+    "wall-clock-stats": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6686",
+      "claimedAt": "2026-12-18T23:39:40.135Z"
     }
   }
 }
