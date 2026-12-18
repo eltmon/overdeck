@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4842",
   "created": "2026-12-18T14:28:41.754Z",
-  "updated": "2026-12-18T14:40:16.751Z",
+  "updated": "2026-12-18T14:40:20.661Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "anywhere-pricing.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T14:40:16.751Z"
+    },
+    "push-tailscale-links": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4842",
+      "claimedAt": "2026-12-18T14:40:20.660Z"
     }
   }
 }
