@@ -1,0 +1,460 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T22:34:17Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6672: Release: publish @overdeck/timelapse to npm",
+    "updated": "2026-12-18T22:40:14.326Z"
+  },
+  "plan": {
+    "id": "pan-6672",
+    "title": "Release: publish @overdeck/timelapse to npm",
+    "status": "proposed",
+    "uid": "1a45fa85-ffd3-4cfc-8b82-a26c7e441a3e",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T22:34:17Z",
+    "updated": "2026-12-18T22:40:14.326Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6672",
+        "label": "PAN-6672",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6668",
+        "label": "PAN-6668",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6403",
+        "label": "PAN-6403",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "release",
+      "npm",
+      "timelapse",
+      "ci"
+    ],
+    "metadata": {
+      "sizeJustification": "Fourteen small files across ten path roots, but one inseparable release-wiring change: release.yml, the pan release bump, the publish build and the release docs must name the same new package together, and each piece mirrors the existing @overdeck/okf wiring (PAN-6403) line for line. Splitting it would ship a release that publishes a package it never version-checks or documents.",
+      "canonicalFilename": "2026-12-18-PAN-6672-release-publish-overdeck-timelapse-to-npm.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "@overdeck/timelapse (packages/timelapse, PAN-6668) is built but never published, so `npx @overdeck/timelapse build <repo> --out <dir>` does not work. The release workflow, the version guard, the pan release bump and the docs know only core, contracts, desktop and okf.",
+      "Proposal": "Follow the @overdeck/okf precedent (PAN-6403): a publish build with a size budget, required-files check, version check and a packed-CLI smoke (prepublishOnly for the manual bootstrap; checks-only in the root build), a release.yml publish step with --skip-unpublished plus the shared wait step and version guard, the pan release bump/stage/restore, and RELEASING.md bootstrap docs for the operator. Full detail: .pan/drafts/PAN-6672.md.",
+      "NonGoals": "- Performing the npm bootstrap publish or configuring the Trusted Publisher (operator only)\n- Widening scripts/lint-dist-externals.mjs to scan .mjs files\n- Changing scripts/npm-publish-retry-safe.sh or the core, contracts, desktop or okf publish paths\n- Hand-editing the packages/timelapse version or bun.lock (the release command bumps both)\n- Changing timelapse player, data builder or CLI behavior\n- Adding the timelapse publish checks to the root pretest script\n- Raising the 1 MiB / 4 MiB size budget without an operator decision"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Leave packages/timelapse at version 0.1.0 in this PR",
+        "rationale": "pan release bumps it to the release version and its bun install refreshes bun.lock; a hand edit would also need a lockfile edit and gains nothing."
+      },
+      {
+        "summary": "Add prepublishOnly to packages/timelapse, as okf has",
+        "rationale": "The operator bootstrap is a manual npm publish, dist/ is not committed, and npm never replaces a published version; prepublishOnly guarantees the bootstrap ships a built, checked package."
+      },
+      {
+        "summary": "Root build runs build:publish with --skip-build",
+        "rationale": "The root build already runs build:timelapse; a second tsdown run (clean: true) would delete dist/ mid-build. CI publishes with --ignore-scripts, so the root build is the only place the checks run before a release."
+      },
+      {
+        "summary": "Size budget 1 MiB packed / 4 MiB unpacked, with an implementation checkpoint",
+        "rationale": "No dist/ exists at planning time to measure; ~250 kB of TS source should pack far below 0.5 MB, and the budget exists to catch an accidental files change. Over budget means stop and pan ask, never a self-raised limit."
+      },
+      {
+        "summary": "The full publish build (not the root build) runs the packed CLI on a temporary repo",
+        "rationale": "Issue AC2 can only be proven after a real publish; running the extracted tarball bin is the closest in-PR evidence. It runs only without --skip-build because the root build also runs on the Windows/macOS desktop runners on the release path, and tests/e2e/timelapse-cli.spec.ts already covers the CLI in CI."
+      },
+      {
+        "summary": "Issue AC1/AC2 become post-merge operator checks; plan ACs use in-PR evidence",
+        "rationale": "A real publish needs a release tag and the one-time bootstrap, which only the operator can do."
+      },
+      {
+        "summary": "Publish timelapse after okf, and fix the stale \"all three package.json files\" guard message",
+        "rationale": "Newly added packages publish last so a skip never sits between established packages; the guard message has been wrong since okf was added."
+      }
+    ],
+    "items": [
+      {
+        "id": "timelapse-publish-build",
+        "title": "Add the @overdeck/timelapse publish build with a size budget and packed-CLI smoke",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:34:17Z",
+        "metadata": {
+          "issueLabel": "pan-6672",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "infra",
+          "files_scope": [
+            "packages/timelapse/scripts/package-policy.mjs",
+            "packages/timelapse/scripts/build-for-publish.mjs",
+            "packages/timelapse/package.json",
+            "tests/unit/scripts/timelapse-package-policy.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/timelapse-package-policy.test.ts",
+            "npm --prefix ./packages/timelapse run build:publish",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-package-policy.test.ts passes",
+            "build:publish exits 0 and prints \"[timelapse build] @overdeck/timelapse 0.1.0 ready.\"",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/PAN-6672.md). Create packages/timelapse/scripts/package-policy.mjs (MAX_PACKED_BYTES = 1 MiB, MAX_UNPACKED_BYTES = 4 MiB, REQUIRED_FILES list from PRD D6, checkTimelapsePackSize with the same never-throws/fail-closed contract as packages/okf/scripts/package-policy.mjs, findMissingPackFiles over an npm pack --json entry). Create packages/timelapse/scripts/build-for-publish.mjs modelled on packages/okf/scripts/build-for-publish.mjs: tsdown unless --skip-build; fail if dist/cli.js missing; scripts/lint-dist-externals.mjs --root <pkg>; npm pack --dry-run --json --ignore-scripts size + required-files check; bin --version equals package version; packed-CLI smoke ONLY when --skip-build is absent (pack real tarball to a mkdtemp folder with npm_config_dry_run deleted from the child env, tar -xzf with cwd=<tmp> and relative paths, hermetic one-commit git repo per temp-repo.ts env, run extracted bin build <repo> --out <site>, require non-empty timelapse.json and index.html, rmSync temp in finally). npm.cmd + shell on Windows. Add build:publish and prepublishOnly (\"node scripts/build-for-publish.mjs\") to packages/timelapse/package.json; leave files and version unchanged. Add tests/unit/scripts/timelapse-package-policy.test.ts modelled on tests/unit/scripts/desktop-package-policy.test.ts (no file reads). Checkpoint D8: run build:publish once, put the printed sizes in the commit body; if over budget never raise it, pan ask instead."
+        },
+        "items": [
+          {
+            "id": "timelapse-publish-build.ac1",
+            "title": "Given a built packages/timelapse, when `npm run build:publish` runs in that folder, then it exits 0, prints the tarball and unpacked sizes against the 1.0 MB / 4.0 MB limits, and prints `[timelapse build] @overdeck/timelapse 0.1.0 ready.`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timelapse-publish-build.ac2",
+            "title": "When run without --skip-build, the packed-CLI smoke extracts the real `npm pack` tarball, runs its `bin/overdeck-timelapse.mjs build` on a one-commit temporary repo, and exits non-zero unless both `timelapse.json` and `index.html` are written non-empty; its temporary folders are removed in a finally block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timelapse-publish-build.ac3",
+            "title": "`npx vitest run tests/unit/scripts/timelapse-package-policy.test.ts` passes: checkTimelapsePackSize accepts sizes exactly at the limits, rejects one byte over either limit and rejects `{}`; findMissingPackFiles returns exactly `['dist/timelapse.global.js']` when only that path is absent and returns every required file when `files` is missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timelapse-publish-build.ac4",
+            "title": "`packages/timelapse/package.json` contains `build:publish` and `prepublishOnly` both set to `node scripts/build-for-publish.mjs`, and preserves `version` `0.1.0` and its existing `files` array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "root-build-timelapse-checks",
+        "title": "Run the timelapse publish checks in the root build after build:okf-package",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:34:17Z",
+        "metadata": {
+          "issueLabel": "pan-6672",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "infra",
+          "files_scope": [
+            "package.json",
+            "scripts/build-post-cli.mjs"
+          ],
+          "verify_commands": [
+            "npm run build:timelapse",
+            "npm run build:timelapse-package",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "build:timelapse-package exits 0 and prints the ready line without tsdown build output",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add root package.json script \"build:timelapse-package\": \"npm --prefix ./packages/timelapse run build:publish -- --skip-build\" after build:okf-package (line 106). In scripts/build-post-cli.mjs add `await runTask('build:timelapse-package');` with a PAN-6672 comment directly after `await runTask('build:okf-package');` (line 89). Do not touch pretest. Do not add a test that reads build-post-cli.mjs (lint:source-introspection)."
+        },
+        "items": [
+          {
+            "id": "root-build-timelapse-checks.ac1",
+            "title": "Given `npm run build:timelapse` has run, when `npm run build:timelapse-package` runs at the repo root, then it exits 0 and prints the `[timelapse build]` ready line without running tsdown or the packed-CLI smoke",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "root-build-timelapse-checks.ac2",
+            "title": "`scripts/build-post-cli.mjs` contains `runTask('build:timelapse-package')` immediately after `runTask('build:okf-package')`, and the root `pretest` script preserves its current value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-workflow-timelapse",
+        "title": "Publish, wait for and version-check @overdeck/timelapse in release.yml",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:34:17Z",
+        "metadata": {
+          "issueLabel": "pan-6672",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "infra",
+          "files_scope": [
+            ".github/workflows/release.yml",
+            "tests/unit/scripts/release-workflow.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/release-workflow.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "release-workflow.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In .github/workflows/release.yml: add timelapse_v and its mismatch block to the \"Verify tag matches pan release stable output\" step and change the pass message to \"matches every released package.json file\"; add a \"Publish timelapse to npm\" step (NPM_TAG env, --skip-unpublished packages/timelapse) right after \"Publish okf viewer to npm\"; append packages/timelapse to the --mode wait line and change the comment to \"one wait for every package\". Update tests/unit/scripts/release-workflow.test.ts: new expectation row, publishStepNames entry, wait string, renamed \"waits for every package ...\" test, and a new classify-guard test; reuse the single existing readFile of release.yml so the readFile count does not grow. Push over SSH if an HTTPS push is refused for missing workflow scope."
+        },
+        "items": [
+          {
+            "id": "release-workflow-timelapse.ac1",
+            "title": "release.yml contains a step named `Publish timelapse to npm` after `Publish okf viewer to npm` whose run line calls `scripts/npm-publish-retry-safe.sh --mode publish --state-dir \"$RUNNER_TEMP/npm-publish-state\" --tag \"$NPM_TAG\" --skip-unpublished packages/timelapse`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-workflow-timelapse.ac2",
+            "title": "The final step `Wait for npm to make the packages installable` contains `\"$TGZ\" packages/contracts apps/desktop packages/okf packages/timelapse` in its --mode wait line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-workflow-timelapse.ac3",
+            "title": "The version guard reads `./packages/timelapse/package.json`, emits `packages/timelapse/package.json version is ...` and sets fail=1 on a mismatch, and its pass message says `matches every released package.json file`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-workflow-timelapse.ac4",
+            "title": "`npx vitest run tests/unit/scripts/release-workflow.test.ts` passes with assertions for the timelapse publish step, the wait string and the version guard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-command-timelapse",
+        "title": "Bump, stage and restore packages/timelapse/package.json in pan release",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:34:17Z",
+        "metadata": {
+          "issueLabel": "pan-6672",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "files_scope": [
+            "src/cli/commands/release.ts",
+            "tests/cli/commands/release-notes-grouping.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/cli/commands/release-notes-grouping.test.ts tests/cli/commands/release-command-parsing.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "release-notes-grouping.test.ts and release-command-parsing.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In src/cli/commands/release.ts: add `timelapse: join(repoRoot, 'packages', 'timelapse', 'package.json')` to resolveReleaseManifestPaths after okf; add readTimelapsePackageJson/writeTimelapsePackageJson mirroring the okf pair; bump the timelapse version after the okf bump and before `corePinsStamped = true`; add `packages/timelapse/package.json` after `packages/okf/package.json` in both the `git add` (line 749) and the rollback `git restore` (line 785). Add the timelapse key to the toEqual expectation in tests/cli/commands/release-notes-grouping.test.ts (lines 76-81)."
+        },
+        "items": [
+          {
+            "id": "release-command-timelapse.ac1",
+            "title": "`resolveReleaseManifestPaths('/tmp/release-checkout')` returns a `timelapse` key equal to `/tmp/release-checkout/packages/timelapse/package.json`, and `npx vitest run tests/cli/commands/release-notes-grouping.test.ts` passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-command-timelapse.ac2",
+            "title": "The release create flow persists the resolved version into `packages/timelapse/package.json` before the core pins are stamped, and the rollback path restores it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-command-timelapse.ac3",
+            "title": "`grep -c 'packages/timelapse/package.json' src/cli/commands/release.ts` prints 2: the release commit `git add` stages it and the rollback `git restore` restores it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-releasing-timelapse",
+        "title": "Document @overdeck/timelapse publishing and its one-time bootstrap in RELEASING.md and the pan-release skill",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:34:17Z",
+        "metadata": {
+          "issueLabel": "pan-6672",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "files_scope": [
+            "docs/RELEASING.md",
+            "sync-sources/skills/pan-release/SKILL.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:skills"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:skills exits 0"
+          ],
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. docs/RELEASING.md: line 172 names @overdeck/timelapse and \"five publish steps\"; line 215 \"Five packages\"; add the @overdeck/timelapse table row; add `( cd packages/timelapse && npm publish )` to the bootstrap commands and \"set on all five\"; add the PAN-6672 added-later paragraph after the okf one (line 255) giving the bootstrap sequence: pan release stable, push main not the tag, manual publish as an org member, Trusted Publisher (eltmon / overdeck / release.yml, Allow npm publish checked), wait for npm view, push the tag. sync-sources/skills/pan-release/SKILL.md lines 108-118: list @overdeck/timelapse, say okf and timelapse are each skipped until their bootstrap, \"publish every package first\"."
+        },
+        "items": [
+          {
+            "id": "docs-releasing-timelapse.ac1",
+            "title": "`docs/RELEASING.md` contains `( cd packages/timelapse && npm publish )`, a package-table row for `@overdeck/timelapse`, and the phrase `Five packages publish together`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-releasing-timelapse.ac2",
+            "title": "`docs/RELEASING.md` contains a PAN-6672 paragraph that names `--skip-unpublished` for timelapse and lists the operator bootstrap steps: manual publish, Trusted Publisher with workflow `release.yml` and Allow npm publish, then `npm view @overdeck/timelapse@X.Y.Z version` before the tag push",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-releasing-timelapse.ac3",
+            "title": "`sync-sources/skills/pan-release/SKILL.md` contains `@overdeck/timelapse` among the published packages and no longer contains `publish all four packages`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-readme-changelog-timelapse",
+        "title": "Tell users to run the timelapse CLI with npx in the package README and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:34:17Z",
+        "metadata": {
+          "issueLabel": "pan-6672",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "trivial",
+          "kind": "docs",
+          "files_scope": [
+            "packages/timelapse/README.md",
+            "changelog.d/pan-6672.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0 with changelog.d/pan-6672.md present"
+          ],
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. packages/timelapse/README.md Install section (line 13): replace the \"not on npm yet\" paragraph with `npx @overdeck/timelapse build <repo> --out <dir>` (or npm i -g then overdeck-timelapse build), note it publishes with each Overdeck release, keep the checkout fallback `node packages/timelapse/bin/overdeck-timelapse.mjs build <repo> --out <dir>` after `npm run build:timelapse`, keep \"Node 22 or later is required.\" Create changelog.d/pan-6672.md with the exact #### New bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-readme-changelog-timelapse.ac1",
+            "title": "`packages/timelapse/README.md` contains `npx @overdeck/timelapse build` and no longer contains `not on npm yet`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-readme-changelog-timelapse.ac2",
+            "title": "`changelog.d/pan-6672.md` exists with a `#### New` heading and one bullet linking issue #6672, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "timelapse-publish-build",
+        "to": "root-build-timelapse-checks",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
