@@ -1,0 +1,1230 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T14:25:47Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5022: Phone app: deliver notification preferences to unreachable machines through the directory",
+    "updated": "2026-12-18T14:29:44.855Z"
+  },
+  "plan": {
+    "id": "pan-5022",
+    "title": "Phone app: deliver notification preferences to unreachable machines through the directory, and drop muted pushes on the phone",
+    "status": "proposed",
+    "uid": "1d065605-dfec-464c-aba9-ce71a27f1414",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T14:25:47Z",
+    "updated": "2026-12-18T14:29:44.855Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5022",
+        "label": "PAN-5022",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5019",
+        "label": "PAN-5019",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6649",
+        "label": "PAN-6649 (split-out NSE fallback)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "phone-app",
+      "connect-service",
+      "push",
+      "notifications",
+      "anywhere"
+    ],
+    "metadata": {
+      "sizeJustification": "One wire protocol across three runtimes: the phone stores a box at the directory, the directory holds and delivers it, the machine opens and acknowledges it. No slice is user-observable alone (a directory row nobody consumes, or a consumer nobody feeds), and the issue's acceptance is end to end. The surface spans contracts, services/connect, anywhere-channel, src/lib, src/dashboard, apps/mobile, tests and docs because each end of the protocol lives in a different package; the unrelated NSE fallback was split out as PAN-6649 to keep the rest inseparable.",
+      "canonicalFilename": "2026-12-18-PAN-5022-phone-app-deliver-notification-preferences-to-unreachable-machines-through-the-directory-and-drop-muted-pushes-on-the-phone.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "PAN-5019 delivers the phone's notification preferences to a machine only in the pairing exchange and over a link channel PUT. A machine the phone cannot reach (offline at the time of the change, or a failing link channel) keeps its old copy, so a paused or muted phone keeps getting notifications from it.",
+      "Proposal": "The phone encrypts its prefs to each paired machine (crypto_box from its link key for that machine to the machine key) and stores the box at the overdeck.ai directory, one row per phone and machine. The directory delivers it at once to an online machine and on hello to an offline one. The machine authenticates the box against its active phone records, applies it through the PAN-5019 store with a revision guard, and acknowledges it; the directory deletes the row and tells the phone, which stops listing the machine as unsent.",
+      "NonGoals": "- The iOS Notification Service Extension fallback and Apple's filtering entitlement (split to PAN-6649).\n- Bumping CONNECT_PROTOCOL_VERSION.\n- A time limit on held rows.\n- Relaying anything other than notification preferences (push keys, sign-out, Live Activity).\n- Changing the pairing exchange, Web Push, ntfy, the machine's push.events config or the Live Activity.\n- Android notification preferences (PAN-4840).\n- Showing held rows on the overdeck.ai account page or in the machine's dashboard.\n- Deploying the connect Worker (operator step after merge).\n- Putting a bearer token inside the relay box."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split the Notification Service Extension fallback (issue item 2 and its acceptance line) into sibling issue PAN-6649.",
+        "rationale": "It shares no code with the relay, is blocked on Apple granting com.apple.developer.usernotifications.filtering, and no CI lane builds the iOS app or runs Swift tests, so its acceptance cannot be met or verified in this pipeline run."
+      },
+      {
+        "summary": "Use an authenticated crypto_box from the phone's per-machine link key instead of the anonymous crypto_box_seal the issue names.",
+        "rationale": "An anonymous sealed box can be forged by anyone who knows the machine public key, which the directory publishes; the link-key box keeps the two-factor binding a phone credential has today and keeps bearer tokens out of directory storage."
+      },
+      {
+        "summary": "Keep the PAN-5019 link PUT and add a revision field to it; the machine store skips stale revisions from the same token.",
+        "rationale": "Machines on the PAN-5019 version only understand the PUT, and a held box can arrive after a newer PUT."
+      },
+      {
+        "summary": "Directory holds one row per phone and machine until a matching ack, with no time limit; 2,048-character boxes; 60 stores per account per minute.",
+        "rationale": "Older machines ignore the new frame, so the row must survive until they upgrade; the row count is bounded by 5 phones times the machines."
+      },
+      {
+        "summary": "The phone learns application from prefs-applied and from prefsHeld in welcome-client, and shows a new 'relayed' status line.",
+        "rationale": "Without it Settings would show 'Not yet sent' forever for a machine reached only through the relay."
+      }
+    ],
+    "items": [
+      {
+        "id": "contract-frames",
+        "title": "Add the prefs relay frames and limits to the connect contract",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:25:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5022",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/connect.ts",
+            "packages/contracts/src/__tests__/connect.test.ts",
+            "services/connect/src/directory-state.ts",
+            "services/connect/src/client-state.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/connect.test.ts",
+            "npm run typecheck:contracts",
+            "npm run typecheck:connect",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "connect.test.ts passes",
+            "typecheck:contracts, typecheck:connect and typecheck exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "connect-protocol",
+            "directory-prefs-state",
+            "machine-relay-client",
+            "phone-directory-prefs-held",
+            "phone-sync-relay"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-5022.md WI-1. Add PREFS_BOX_MAX_CHARS=2048, PREFS_STORE_RATE_PER_MINUTE=60, PrefsHeld, PrefsStoreError; frames prefs-store (client), prefs-stored and prefs-applied (to client), optional prefsHeld on welcome-client, prefs-event (to machine), prefs-ack (machine). Do not change CONNECT_PROTOCOL_VERSION. Add log-only placeholder cases (outcome 'unsupported') for prefs-ack in directory-state.ts frame() and prefs-store in client-state.ts clientFrame() so typecheck:connect stays green; directory-reducer-wiring replaces them."
+        },
+        "items": [
+          {
+            "id": "contract-frames.ac1",
+            "title": "Given connect.test.ts runs, then it asserts PREFS_BOX_MAX_CHARS === 2048 and PREFS_STORE_RATE_PER_MINUTE === 60 and passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-frames.ac2",
+            "title": "Given connect.ts after the change, CONNECT_PROTOCOL_VERSION still equals 1 and connect.test.ts asserts it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-frames.ac3",
+            "title": "ClientToDirectoryFrame accepts { type: 'prefs-store', requestId, to, revision, box } and MachineToDirectoryFrame accepts { type: 'prefs-ack', id, clientId }; npm run typecheck:contracts exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-frames.ac4",
+            "title": "Given log-only cases for prefs-ack in frame() and prefs-store in clientFrame() that log outcome 'unsupported', npm run typecheck:connect and npm run typecheck exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "contract-plaintext",
+        "title": "Add the relay plaintext type and its parser to phone-notifications",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:25:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/phone-notifications.ts",
+            "packages/contracts/src/__tests__/phone-notifications.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/phone-notifications.test.ts",
+            "npm run typecheck:contracts"
+          ],
+          "expected_outputs": [
+            "phone-notifications.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-5022.md WI-2. Add PhonePrefsRelayPlaintext { v: 1, clientId, environmentId, revision, prefs } and parsePhonePrefsRelayPlaintext(value), which returns null for anything invalid and never throws."
+        },
+        "items": [
+          {
+            "id": "contract-plaintext.ac1",
+            "title": "Given a valid relay plaintext object, parsePhonePrefsRelayPlaintext returns an equal object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-plaintext.ac2",
+            "title": "Given v: 2, revision 0, revision 1.5, an uppercase UUID, or invalid prefs, the parser returns null in phone-notifications.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-plaintext.ac3",
+            "title": "Given a non-object input such as a string or null, the parser returns null without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "box-crypto",
+        "title": "Add the authenticated prefs box on the phone side and its opener on the machine",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:25:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/anywhere-channel/src/box.ts",
+            "packages/anywhere-channel/src/types/sodium-universal.d.ts",
+            "packages/anywhere-channel/src/index.ts",
+            "packages/anywhere-channel/package.json",
+            "bun.lock",
+            "src/lib/anywhere/sealed-box.ts",
+            "packages/anywhere-channel/src/__tests__/box.test.ts",
+            "tests/unit/lib/anywhere/prefs-box-interop.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/anywhere-channel/src/__tests__/box.test.ts tests/unit/lib/anywhere/prefs-box-interop.test.ts",
+            "npm run typecheck:anywhere-channel"
+          ],
+          "expected_outputs": [
+            "box.test.ts and prefs-box-interop.test.ts pass",
+            "typecheck:anywhere-channel exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-5022.md WI-3. boxTo and openBox in anywhere-channel over sodium-universal 5.0.1 (new direct dependency with an ambient d.ts); openBoxFrom in src/lib/anywhere/sealed-box.ts over sodium-native. Format: nonce(24) || crypto_box_easy(message, nonce, recipientPublicKey, senderSecretKey)."
+        },
+        "items": [
+          {
+            "id": "box-crypto.ac1",
+            "title": "Given boxTo output from anywhere-channel, openBoxFrom on the machine returns the original message and the box is exactly 40 bytes longer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "box-crypto.ac2",
+            "title": "Given a box with one flipped byte at index 0, 23, 24 or last, or opened with another sender key, openBoxFrom returns null without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "box-crypto.ac3",
+            "title": "Given boxTo is called twice with the same message, the two outputs differ, and boxTo throws for a 31-byte key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "box-crypto.ac4",
+            "title": "packages/anywhere-channel/package.json lists sodium-universal 5.0.1 and npm run typecheck:anywhere-channel exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connect-protocol",
+        "title": "Decode prefs-store and prefs-ack in the directory protocol",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:25:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/protocol.ts",
+            "tests/unit/services/connect/protocol-prefs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/protocol-prefs.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "protocol-prefs.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-5022.md WI-4. Client case prefs-store and machine case prefs-ack, each rebuilt from its known keys only."
+        },
+        "items": [
+          {
+            "id": "connect-protocol.ac1",
+            "title": "Given a well-formed prefs-store on a client socket, decodeFrame returns it with only requestId, to, revision and box",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-protocol.ac2",
+            "title": "Given revision 0, revision '1', a 2052-character box, a box of length 5 or an uppercase requestId, decodeFrame returns bad_frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-protocol.ac3",
+            "title": "Given a prefs-ack on a client socket or a prefs-store on a machine socket, decodeFrame returns bad_frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "directory-prefs-state",
+        "title": "Add held-prefs state, its reducer module and its storage to the directory",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:25:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/prefs-state.ts",
+            "services/connect/src/directory-state.ts",
+            "services/connect/src/directory-store.ts",
+            "services/connect/src/directory.ts",
+            "services/connect/src/account-view.ts",
+            "tests/unit/services/connect/prefs-state.test.ts",
+            "tests/unit/services/connect/directory-state.test.ts",
+            "tests/unit/services/connect/client-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/prefs-state.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "prefs-state.test.ts passes",
+            "typecheck:connect exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5"
+          ],
+          "parallelSafeReason": "Its only file overlaps (directory-state.ts and two connect test files) are with contract-frames and directory-reducer-wiring, both ordered by blocks edges; nothing else in its wave touches services/connect."
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-5022.md WI-5. HeldPrefsRow, DirectoryState.heldPrefs and prefsWindow, three effect kinds (put-held-prefs, delete-held-prefs, put-prefs-window); prefs-state.ts exports prefsStoreAnswer, prefsAckAnswer, heldPrefsSends, prefsHeldOf, withoutClientPrefs, withoutMachinePrefs and imports only types from directory-state.ts. Storage in the same commit: held_prefs table in SCHEMA, upsert/delete/window SQL, loadDirectory reads held_prefs and prefs_window, execute() order rows and cases, delete-client and delete-machine also delete held_prefs rows, ACCOUNT_TABLES lists held_prefs. Fix DirectoryState literals in connect tests that typecheck reports."
+        },
+        "items": [
+          {
+            "id": "directory-prefs-state.ac1",
+            "title": "Given a store for an offline machine, prefsStoreAnswer holds one row and sends prefs-stored ok with no prefs-event; for an online machine it also sends prefs-event to that machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "directory-prefs-state.ac2",
+            "title": "Given a second store for the same phone and machine, the state holds one row with the new id and revision",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "directory-prefs-state.ac3",
+            "title": "Given a connector client, an unknown machine, or a 61st store in one UTC minute, the phone receives prefs-stored with not_a_phone, unknown_machine or rate_limited, and the next minute accepts a store",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "directory-prefs-state.ac4",
+            "title": "Given an ack whose id matches, the row is deleted and prefs-applied with the row's revision is sent to the phone; an ack with an older id keeps the row and logs stale_ack",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "directory-prefs-state.ac5",
+            "title": "No log effect produced in prefs-state.test.ts contains the box string, SCHEMA and ACCOUNT_TABLES include held_prefs, and npm run typecheck:connect exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "directory-reducer-wiring",
+        "title": "Wire held prefs into the machine and phone reducers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:25:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/directory-state.ts",
+            "services/connect/src/client-state.ts",
+            "tests/unit/services/connect/directory-state.test.ts",
+            "tests/unit/services/connect/client-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/directory-state.test.ts tests/unit/services/connect/client-state.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "directory-state.test.ts and client-state.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-5022.md WI-6. Replace the WI-1 placeholders. hello sends heldPrefsSends after inbox-deliver; frame() handles prefs-ack; forget and remove-machine drop the machine's rows; welcome-client carries prefsHeld; clientFrame handles prefs-store; forget-client drops the phone's rows."
+        },
+        "items": [
+          {
+            "id": "directory-reducer-wiring.ac1",
+            "title": "Given two rows held for a machine and one for another, that machine's hello sends exactly two prefs-event frames to self after welcome",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "directory-reducer-wiring.ac2",
+            "title": "Given a phone with held rows, its welcome-client lists prefsHeld for its own rows only, and an empty array when it has none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "directory-reducer-wiring.ac3",
+            "title": "Given forget, remove-machine or forget-client, the next state holds no rows for that machine or phone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "directory-relay-e2e",
+        "title": "Prove the relay end to end on real workerd",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:25:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-5022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/services/connect/miniflare.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/services/connect/miniflare.test.ts"
+          ],
+          "expected_outputs": [
+            "miniflare.test.ts passes including the new relay cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-5022.md WI-7. Add the end-to-end miniflare cases with the file's existing helpers."
+        },
+        "items": [
+          {
+            "id": "directory-relay-e2e.ac1",
+            "title": "Given a phone stores prefs-store for an offline machine on real workerd, the machine's later connect receives prefs-event with the same box right after welcome",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "directory-relay-e2e.ac2",
+            "title": "Given the machine sends prefs-ack with that id, the phone socket receives prefs-applied with from and revision, and a new phone socket's welcome-client has prefsHeld: []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "directory-relay-e2e.ac3",
+            "title": "Given a held row, POST /delete-account leaves no held row: a fresh phone welcome-client shows prefsHeld: []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "machine-store-guard",
+        "title": "Add the revision guard to the machine phone-preferences store",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:25:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/push/phone-preferences-store.ts",
+            "tests/unit/lib/push/phone-preferences-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/push/phone-preferences-store.test.ts"
+          ],
+          "expected_outputs": [
+            "phone-preferences-store.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-5022.md WI-8. setPhoneNotificationPreferences(clientId, prefs, source?) returns 'stored' | 'stale'; the file gains a top-level sources map keyed by clientId; a write with the stored tokenId and a revision <= the stored one is stale."
+        },
+        "items": [
+          {
+            "id": "machine-store-guard.ac1",
+            "title": "Given a stored source { tokenId: 't1', revision: 3 }, a write with { 't1', 2 } or { 't1', 3 } returns 'stale' and the stored prefs are unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-store-guard.ac2",
+            "title": "Given a stored source for t1, a write with { 't2', 1 } returns 'stored', and a write without a source stores and clears the source",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-store-guard.ac3",
+            "title": "Given a PAN-5019 file with no sources key, the store loads it and accepts a sourced write",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "machine-relay-handler",
+        "title": "Open, authenticate and apply a relayed prefs box on the machine",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:25:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5022",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/push/phone-prefs-relay.ts",
+            "tests/unit/lib/push/phone-prefs-relay.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/push/phone-prefs-relay.test.ts"
+          ],
+          "expected_outputs": [
+            "phone-prefs-relay.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "machine-relay-client"
+          ],
+          "parallelSafeReason": "It adds a new module and test file that no other item edits; its inputs (contract-plaintext, box-crypto, machine-store-guard) arrive through blocks edges."
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-5022.md WI-9. applyRelayedPrefs(frame, deps) tries openBoxFrom with each active phone record of the frame's clientId; checks plaintext clientId, environmentId and scope tell; stores with { tokenId: record.id, revision }. shouldAck is false only for 'failed'. defaultRelayDeps fills refreshTokens, activePhones and store."
+        },
+        "items": [
+          {
+            "id": "machine-relay-handler.ac1",
+            "title": "Given a box made with the link secret key of an active phone record holding scope tell, applyRelayedPrefs stores the prefs with { tokenId: record.id, revision } and returns stored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-relay-handler.ac2",
+            "title": "Given a box from a key no active record holds, or from a revoked record, applyRelayedPrefs returns rejected unknown_sender and stores nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-relay-handler.ac3",
+            "title": "Given plaintext naming another machine, another clientId, or a record without tell, applyRelayedPrefs returns rejected wrong_machine, wrong_client or no_scope",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-relay-handler.ac4",
+            "title": "Given store throws, applyRelayedPrefs returns failed and shouldAck returns false; for stale shouldAck returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "machine-relay-client",
+        "title": "Consume prefs-event frames on the machine and acknowledge them",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:25:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/phone-prefs-relay-client.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "src/dashboard/server/services/__tests__/phone-prefs-relay-client.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/phone-prefs-relay-client.test.ts"
+          ],
+          "expected_outputs": [
+            "phone-prefs-relay-client.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-5022.md WI-10. PhonePrefsRelayClient copies InboxClient: a promise queue over prefs-event, applyRelayedPrefs, prefs-ack when shouldAck. anywhere-boot.ts starts it next to the inbox client and stops it in the stop path."
+        },
+        "items": [
+          {
+            "id": "machine-relay-client.ac1",
+            "title": "Given a prefs-event whose outcome is stored or rejected, the client sends exactly one prefs-ack with the frame's id and clientId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-relay-client.ac2",
+            "title": "Given a prefs-event whose outcome is failed, the client sends no frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-relay-client.ac3",
+            "title": "Given two prefs-event frames, the client handles them in arrival order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "put-revision",
+        "title": "Accept an optional revision in the notification-preferences PUT",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:25:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/phones.ts",
+            "src/dashboard/server/__tests__/phones-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/phones-routes.test.ts"
+          ],
+          "expected_outputs": [
+            "phones-routes.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-5022.md WI-11. handlePhonesNotificationPreferences passes { tokenId: credential.tokenId, revision } when the body's revision is a safe integer >= 1, and answers { ok: true } for stored and stale."
+        },
+        "items": [
+          {
+            "id": "put-revision.ac1",
+            "title": "Given a PUT with revision 4 then one with revision 3 from the same phone, both answer 200 and the stored prefs are the first body's",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "put-revision.ac2",
+            "title": "Given a PUT without revision, the route stores the prefs and answers 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-directory-prefs-held",
+        "title": "Expose prefsHeld from welcome-client on the phone's directory client",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:25:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/anywhere-channel/src/directory-web.ts",
+            "packages/anywhere-channel/src/__tests__/directory-web.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/anywhere-channel/src/__tests__/directory-web.test.ts",
+            "npm run typecheck:anywhere-channel"
+          ],
+          "expected_outputs": [
+            "directory-web.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-5022.md WI-12. DirectoryWebClient stores prefsHeld from welcome-client (null when absent) and resets it in stop()."
+        },
+        "items": [
+          {
+            "id": "phone-directory-prefs-held.ac1",
+            "title": "Given a welcome-client with prefsHeld: [], the prefsHeld getter returns []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-directory-prefs-held.ac2",
+            "title": "Given a welcome-client without prefsHeld, the getter returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-directory-prefs-held.ac3",
+            "title": "Given stop() after a welcome, the getter returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-relayed-record",
+        "title": "Record each machine's relayed revision on the phone",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:25:47Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-5022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/notificationPrefs.ts",
+            "apps/mobile/src/shell/__tests__/notificationPrefs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix apps/mobile test -- src/shell/__tests__/notificationPrefs.test.ts",
+            "npm run typecheck:mobile"
+          ],
+          "expected_outputs": [
+            "notificationPrefs.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-5022.md WI-13. NOTIFICATION_PREFS_RELAYED_KEY, relayedRevision and markRelayed, mirroring syncedRevision and markSynced; markRelayed never lowers a stored value."
+        },
+        "items": [
+          {
+            "id": "phone-relayed-record.ac1",
+            "title": "Given markRelayed(env, 3), relayedRevision(env) returns 3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-relayed-record.ac2",
+            "title": "Given a stored 5, markRelayed(env, 4) leaves relayedRevision(env) at 5",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-relayed-record.ac3",
+            "title": "Given corrupt storage, relayedRevision returns 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-sync-relay",
+        "title": "Relay prefs through the directory in the phone's prefs sync",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:25:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-5022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/notificationPrefsSync.ts",
+            "apps/mobile/src/shell/ShellApp.tsx",
+            "apps/mobile/src/shell/__tests__/notificationPrefsSync.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix apps/mobile test -- src/shell/__tests__/notificationPrefsSync.test.ts",
+            "npm run typecheck:mobile"
+          ],
+          "expected_outputs": [
+            "notificationPrefsSync.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Its ShellApp.tsx overlap with phone-settings-relayed is ordered by a blocks edge; no other item in its wave touches apps/mobile."
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-5022.md WI-14. Status 'relayed'; deps gain clientId and directory send/on/prefsHeld; relayBox builds the box; relay pass for machines below the current revision (online or not) when prefsHeld !== null; reconcile on welcome; prefs-applied marks synced; the PUT body carries revision; ShellApp passes clientId: identity.clientId so typecheck:mobile stays green; fake timers for the 10 s bound and 60 s back-off."
+        },
+        "items": [
+          {
+            "id": "phone-sync-relay.ac1",
+            "title": "Given an offline paired machine and a directory with prefsHeld: [], a prefs change sends one prefs-store, no PUT, and prefs-stored ok makes the status relayed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-sync-relay.ac2",
+            "title": "Given prefs-applied for that machine, or a welcome whose prefsHeld lacks it, the status becomes synced; a welcome listing it at the relayed revision keeps relayed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-sync-relay.ac3",
+            "title": "Given prefsHeld === null or revision 0, no prefs-store is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-sync-relay.ac4",
+            "title": "Given rate_limited, no second prefs-store is sent within 60 s and one is sent after 60 s; unknown_machine is not retried until the prefs change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-sync-relay.ac5",
+            "title": "The prefs-store box opens with openBox using the machine secret key and the link public key, its plaintext names the clientId, machine and revision, and the PUT body carries revision",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-settings-relayed",
+        "title": "Show the relayed status line in the phone's Settings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:25:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/SettingsScreen.tsx",
+            "apps/mobile/src/shell/ShellApp.tsx",
+            "apps/mobile/src/shell/__tests__/SettingsScreen.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix apps/mobile test -- src/shell/__tests__/SettingsScreen.test.tsx",
+            "npm run typecheck:mobile"
+          ],
+          "expected_outputs": [
+            "SettingsScreen.test.tsx passes",
+            "typecheck:mobile exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-5022.md WI-15. unsynced status union adds 'relayed' with the line `Saved at overdeck.ai. <label> applies it when it connects.`; ShellApp widens its useState status type (phone-sync-relay already passes clientId)."
+        },
+        "items": [
+          {
+            "id": "phone-settings-relayed.ac1",
+            "title": "Given a machine with status relayed, Settings renders exactly 'Saved at overdeck.ai. <label> applies it when it connects.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-settings-relayed.ac2",
+            "title": "Given status pending, Settings still renders 'Not yet sent to <label>.' and npm run typecheck:mobile exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-relay",
+        "title": "Document the prefs relay for operators and developers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:25:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md",
+            "configuration/push-notifications.mdx",
+            "apps/mobile/README.md",
+            "apps/mobile/ACCEPTANCE.md",
+            "docs/DASHBOARD-AUTH.md",
+            "changelog.d/PAN-5022.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-5022.md WI-16. Exact sections and sentences per file are listed in the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-relay.ac1",
+            "title": "docs/CONNECT-SERVICE.md contains a '## Phone notification preferences relay (PAN-5022)' section naming prefs-store, prefs-stored, prefs-event, prefs-ack and prefs-applied, and a Prefs relay bullet under ## Limits stating 2,048 characters and 60 per minute",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-relay.ac2",
+            "title": "configuration/push-notifications.mdx no longer says a machine must be reachable by the phone to get a change, and states that an offline machine gets the change from overdeck.ai when it next connects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-relay.ac3",
+            "title": "apps/mobile/ACCEPTANCE.md contains a '## PAN-5022 preferences relay' section with the offline-machine device check, and changelog.d/PAN-5022.md exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-relay.ac4",
+            "title": "docs/DASHBOARD-AUTH.md contains a sentence naming the optional integer revision body field of PUT /api/phones/self/notification-preferences and a sentence stating that a relayed box is accepted only when it opens with an active phone record's phoneKey that holds scope tell",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contract-frames",
+        "to": "connect-protocol",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-frames",
+        "to": "directory-prefs-state",
+        "type": "blocks"
+      },
+      {
+        "from": "directory-prefs-state",
+        "to": "directory-reducer-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-frames",
+        "to": "directory-reducer-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "directory-reducer-wiring",
+        "to": "directory-relay-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-protocol",
+        "to": "directory-relay-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-plaintext",
+        "to": "machine-relay-handler",
+        "type": "blocks"
+      },
+      {
+        "from": "box-crypto",
+        "to": "machine-relay-handler",
+        "type": "blocks"
+      },
+      {
+        "from": "machine-store-guard",
+        "to": "machine-relay-handler",
+        "type": "blocks"
+      },
+      {
+        "from": "machine-store-guard",
+        "to": "put-revision",
+        "type": "blocks"
+      },
+      {
+        "from": "machine-relay-handler",
+        "to": "machine-relay-client",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-frames",
+        "to": "machine-relay-client",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-frames",
+        "to": "phone-directory-prefs-held",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-relayed-record",
+        "to": "phone-sync-relay",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-directory-prefs-held",
+        "to": "phone-sync-relay",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-plaintext",
+        "to": "phone-sync-relay",
+        "type": "blocks"
+      },
+      {
+        "from": "box-crypto",
+        "to": "phone-sync-relay",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-frames",
+        "to": "phone-sync-relay",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-sync-relay",
+        "to": "phone-settings-relayed",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-frames",
+        "to": "docs-relay",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
