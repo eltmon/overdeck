@@ -140,8 +140,16 @@ per request — a stdio server serves one caller for its whole life.
   mount, so the running agent could then write the shared `config` (probed with bubblewrap, 2026-12-18; the same
   holds for any host git that writes `config` while an isolated agent runs). `markItemsDone` falls back to
   `refs/remotes/origin/<branch>` when the branch has no upstream. The dashboard's
-  `GIT_CONFIG_*` guard keeps workspace hooks from running. Residual: `pan done`'s own rebase-and-push
-  (`rebase-helper.ts`) still runs git in the workspace directory, so it reads the workspace's `.git` file.
+  `GIT_CONFIG_*` guard keeps workspace hooks from running.
+- **`pan done` rebase-and-push (PAN-6692).** `rebaseAndPushRepos` (`src/lib/rebase-helper.ts`) resolves each
+  repository's git dir with the same `trustedGitDir` and runs every git command (fetch, rebase, conflict
+  resolution, abort, merge fallback, push) with `GIT_DIR` set to it and `GIT_WORK_TREE` set to the workspace
+  repository, so a replaced `.git` file is never read. The file is mounted read-only, but in a polyrepo workspace
+  the agent can rename its repository directory and create a new `.git` beside the moved mount (probed with
+  bubblewrap, 2026-12-18). A workspace repository that is not a worktree of the registered checkout is refused
+  before any git runs. Residual ([#6702](https://github.com/eltmon/overdeck/issues/6702)): `pan sync-main` and
+  `pan done`'s preflight, artifact commit and PR steps still run git through the workspace's `.git` file, and
+  host git that writes a repository's `config` while an isolated agent runs is not yet audited.
 - **Token fence.** `isolatedAgentFence` (`src/dashboard/server/isolated-agent-fence.ts`) runs beside
   `linkActorFence` in the remote request gate and the `/ws/terminal` upgrade. While isolation is on, an
   isolated-role token (or an agent token with no role) is refused on `/ws/terminal` and `/ws/forward`, on
