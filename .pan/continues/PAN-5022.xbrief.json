@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5022",
   "created": "2026-12-18T14:30:47.250Z",
-  "updated": "2026-12-18T15:45:26.850Z",
+  "updated": "2026-12-18T15:45:31.985Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -258,6 +258,11 @@
     "phone-relayed-record.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T15:45:26.849Z"
+    },
+    "phone-sync-relay": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5022",
+      "claimedAt": "2026-12-18T15:45:31.984Z"
     }
   }
 }
