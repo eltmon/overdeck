@@ -1,0 +1,294 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T14:23:19Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6647: Transcript: markdown link to a GitHub PR (\"x #1106\") opens a conversation instead of the PR",
+    "updated": "2026-12-18T14:29:42.137Z"
+  },
+  "plan": {
+    "id": "pan-6647",
+    "title": "Transcript: markdown link to a GitHub PR (\"x #1106\") opens a conversation instead of the PR",
+    "status": "proposed",
+    "uid": "eecbb245-30fc-4bcc-818d-3ed00fa85439",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T14:23:19Z",
+    "updated": "2026-12-18T14:29:42.137Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6647",
+        "label": "PAN-6647",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6647.md",
+        "label": "PRD draft (.pan/drafts/pan-6647.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6647#issuecomment-7843122968",
+        "label": "Planning findings and reporter questions",
+        "type": "comment"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "transcript",
+      "browser",
+      "links",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "A transcript link click calls event.preventDefault() and then `void routeBrowserLink(...)` with no error handling (TranscriptPullRequestLink.tsx). routeBrowserLink awaits listOwnerTabs (GET /api/browser/tabs) and, with a Browser pane already open, openBrowserTab (POST /api/browser/tabs) without a try. Both throw on any non-2xx response, such as 409 tab_limit_reached, 503 browser_unavailable, 400 invalid_url, 500 browser_operation_failed, a 403 for a credential without the admin scope, or a network error. Failure injection on 0.96.6 showed a dead click: the conversation stays the active tab at /conv/<id>, an open pane keeps showing the previous page, and no toast or tab appears. This symptom was produced by failure injection; it was not reproduced as reported on the reporter's macOS machine. Rendering is already correct: the anchor keeps its GitHub href under both renderers, even when a conversation with the same number exists.",
+      "Proposal": "In lib/browserLinkRouting.ts, wrap the Overdeck-browser branch of routeBrowserLink in try/catch. On any throw, call a new deps.reportFallback(url, reason), whose default is a sonner toast.warning with an 'Open link' action. Then open the link's own URL with deps.openSystem (errors swallowed) and resolve true. The fix covers transcript links and terminal links (terminalWebLinks.ts) in one place. Add regression tests that pin the issue's Expected: an explicit markdown link keeps its href, and `#N` / `repo #N` text never becomes a conversation reference. Document both behaviours in features/browser.mdx and features/conversations.mdx, and add changelog.d/pan-6647.md.",
+      "NonGoals": "- Changing the slow-success window, where the conversation stays active while a new tab opens in an existing Browser pane (measured about 2.3 s locally; bounded by the engine start plus the 15 s NAVIGATION_TIMEOUT_MS navigation commit in src/lib/browser/tab-page.ts)\n- Changing the no-pane failure path, which already renders 'The browser request failed (…)' with Try again inside the pane\n- Changing conversation-reference patterns in lib/conversationReferences.ts or remarkConversationReferences.ts (already inert for this text)\n- Editing TranscriptLink, PullRequestLinkMenu, the phone MobileBrowserLinkContext branch, /api/browser/tabs route scopes or any server route\n- Changing routeBrowserLink's success paths, the 'system' target path or the no-deck path\n- Adding new manual memoization (useMemo, useCallback, memo)\n- Changing openDesktopWebLink / lib/desktopWebLinks.ts. When the desktop app is the OS default browser, the fallback's shell.openExternal returns the URL to the app, and a second failure only logs console.warn (the fallback toast has already appeared)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Treat the dead click on routing failure as the cause, inferred rather than reproduced on the reporter's macOS machine",
+        "rationale": "Rendering and the happy-path click were verified correct on 0.96.6 (jsdom probe under both renderers, plus live headless Chromium clicks). Failure injection reproduced exactly the reported symptom: the user is left on /conv/<id> with nothing opened. The Jira contrast and macOS specifics remain open; questions are posted on the issue and do not block this fix."
+      },
+      {
+        "summary": "Any throw in the Overdeck branch falls back to the system browser; a failed tab list is not treated as 'no tabs, continue'",
+        "rationale": "The same causes (403 admin scope, 503 browser_unavailable) that fail the list request fail the open-tab request next, so a single predictable rule is simpler and never leaves a dead click."
+      },
+      {
+        "summary": "Put the fallback inside routeBrowserLink, not in TranscriptLink",
+        "rationale": "terminalWebLinks.ts has the same `void routeBrowserLink(...)` shape, so one change fixes both callers without editing the component."
+      },
+      {
+        "summary": "Report via toast before opening, and give the toast an 'Open link' action",
+        "rationale": "window.open after awaited requests can be blocked as a popup, especially in Safari, and the desktop bridge can throw. Showing the toast first guarantees a visible message, and the action gives the user a fresh gesture to open the link."
+      },
+      {
+        "summary": "Pin the issue's Expected with regression tests instead of hardening conversation-reference detection",
+        "rationale": "A probe showed detection is already inert for `[x #1106](github…)`, `x #1106` and `#1106`. Tests keep it that way; code changes there would be speculative."
+      }
+    ],
+    "items": [
+      {
+        "id": "router-fallback",
+        "title": "routeBrowserLink falls back to the system browser with a warning when the Overdeck branch throws",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:23:19Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6647",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/browserLinkRouting.ts",
+            "src/dashboard/frontend/src/lib/browserLinkRouting.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/browserLinkRouting.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "browserLinkRouting.test.ts passes, including the five new PAN-6647 tests and the unedited existing tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. In src/dashboard/frontend/src/lib/browserLinkRouting.ts: import { toast } from 'sonner'. Add `readonly reportFallback: (url: string, reason: string) => void` to BrowserLinkRoutingDeps. Add a default `reportFallback` that calls toast.warning(`Couldn't open the link in Overdeck's browser: ${reason}. Opened it in the system browser.`, { duration: 8000, action: { label: 'Open link', onClick: () => void openSystem(url) } }), and add it to DEFAULT_DEPS. Move the code after the `if (target === 'system') {…}` block, from `const tabs = await deps.listOwnerTabs(input.owner)` through the final `return true`, unchanged into a private `async function openInOverdeckBrowser(url, input, deck, deps): Promise<boolean>`, with `input.deck` replaced by `deck`. Call it inside try { return await openInOverdeckBrowser(url, input, input.deck, deps) } catch (error) { deps.reportFallback(url, error instanceof Error ? error.message : String(error)); await deps.openSystem(url).catch(() => undefined); return true }. Mention PAN-6647 in the module header. Keep the file's style (no semicolons, single quotes). In browserLinkRouting.test.ts, add reportFallback: vi.fn() to deps in beforeEach and add the five tests named in PRD WI-1 step 6, including the DEFAULT_DEPS behaviour test with sonner mocked through vi.hoisted toastMocks (warning, success, error, info), fetch stubbed and window.open spied. TranscriptPullRequestLink.tsx and terminalWebLinks.ts are NOT edited."
+        },
+        "items": [
+          {
+            "id": "router-fallback.ac1",
+            "title": "Given deps.listOwnerTabs rejects with Error('The browser request failed (500).') and a deck is present, when routeBrowserLink runs for an https URL with modifiers {shift:false, mod:false}, then it calls reportFallback(url, 'The browser request failed (500).') once and openSystem(url) once, never calls openBrowserBeside, and resolves true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "router-fallback.ac2",
+            "title": "Given the owner already has a Browser pane with browserTabId 'shown' and deps.openBrowserTab rejects, when routeBrowserLink runs, then it calls reportFallback and openSystem with the URL and the pane's browserTabId remains 'shown'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "router-fallback.ac3",
+            "title": "Given listOwnerTabs and openSystem both reject, when routeBrowserLink is awaited, then the promise resolves true (never rejects) and reportFallback was called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "router-fallback.ac4",
+            "title": "Given the default mocks succeed, when routeBrowserLink opens a link in Overdeck's browser, then reportFallback is not called and every pre-existing browserLinkRouting.test.ts case passes without edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "router-fallback.ac5",
+            "title": "Given DEFAULT_DEPS (no deps argument), sonner mocked, fetch answering /api/browser/settings with {openLinksIn:'overdeck'} and /api/browser/tabs?conversation=conv-links with 500, and window.open spied, when routeBrowserLink runs for 'https://example.test/pr/1', then toast.warning is called once with text starting \"Couldn't open the link in Overdeck's browser: The browser request failed (500).\" and action.label 'Open link', window.open is called with ('https://example.test/pr/1', '_blank', 'noopener,noreferrer'), and invoking action.onClick calls window.open again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "explicit-link-regressions",
+        "title": "Regression tests: explicit markdown links and #N text never become conversation links",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:23:19Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6647",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/__tests__/conversationReferences.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/ChatMarkdown.conversation-links.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/conversationReferences.test.ts src/components/chat/__tests__/ChatMarkdown.conversation-links.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversationReferences.test.ts and ChatMarkdown.conversation-links.test.tsx pass with the new PAN-6647 cases under useStreamdown=false and useStreamdown=true",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. This item is test-only. In conversationReferences.test.ts, add describe('PAN-6647: PR-style numbers are not conversation references'): splitConversationReferences('x #1106') and ('see #1106 now') each return a single segment with no key; collectConversationReferenceKeys('the ticket and [x #1106](https://github.com/octocat/x/pull/1106) cite') returns []; parseConversationReference('#1106') returns null. In ChatMarkdown.conversation-links.test.tsx, inside the existing describe.each([false, true]), add describe('PAN-6647 explicit links keep their href') with three cases using LISTED id 3904: (1) '[x #3904](https://github.com/octocat/x/pull/3904)' renders a link named 'x #3904' with that GitHub href, no data-conversation-id, and no fetch of '/api/conversations'; (2) 'see [conv 3904 notes](https://github.com/octocat/x/pull/12)' fetches '/api/conversations' (wait for it), yet the link named 'conv 3904 notes' keeps href https://github.com/octocat/x/pull/12 with no data-conversation-id; (3) 'merged in x #3904 and #3904' renders zero links. If any new test fails, do not change production code silently: report the contradiction with pan tell, because planning verified this behaviour already holds."
+        },
+        "items": [
+          {
+            "id": "explicit-link-regressions.ac1",
+            "title": "Given the text 'x #1106' or 'see #1106 now', when splitConversationReferences runs, then it returns exactly one segment with no key, and parseConversationReference('#1106') returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explicit-link-regressions.ac2",
+            "title": "Given markdown '[x #3904](https://github.com/octocat/x/pull/3904)' in a transcript where conversation 3904 exists, when ChatMarkdown renders under either renderer, then the link named 'x #3904' has href https://github.com/octocat/x/pull/3904, has no data-conversation-id attribute, and no request to /api/conversations is made",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explicit-link-regressions.ac3",
+            "title": "Given markdown 'see [conv 3904 notes](https://github.com/octocat/x/pull/12)', when ChatMarkdown renders and the conversation list resolves 3904, then the link named 'conv 3904 notes' keeps href https://github.com/octocat/x/pull/12 with no data-conversation-id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explicit-link-regressions.ac4",
+            "title": "Given plain text 'merged in x #3904 and #3904' in a transcript, when ChatMarkdown renders under either renderer, then it renders zero links",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the system-browser fallback and the explicit-link guarantee, and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:23:19Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6647",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/browser.mdx",
+            "features/conversations.mdx",
+            "changelog.d/pan-6647.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"Open link\" features/browser.mdx",
+            "grep -n \"repo #1106\" features/conversations.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "each grep prints exactly one matching line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3 verbatim. (1) features/browser.mdx, section '## Opening links in the browser': append after the sentence ending 'opens an Overdeck-browser link in a background tab.': \"If Overdeck's browser can't take the link (the browser engine is unavailable, or your sign-in can't use the browser), the link opens in the system browser instead and a notice says why. Its **Open link** button opens the link again if your browser blocked the new tab.\" (2) features/conversations.mdx, section '### Conversation links': append to the first paragraph after 'The conversation currently being viewed is never turned into a link.': \"A Markdown link you or an agent wrote keeps its own target: `[x #1106](https://github.com/…/pull/1106)` always opens that pull request, and `#1106` or `repo #1106` on its own never names a conversation.\" (3) Create changelog.d/pan-6647.md with a '#### Fixed' heading and one bullet: '- **Transcript links no longer fail silently:** when Overdeck's browser can't open a link from a conversation or terminal, the link now opens in the system browser with a notice, instead of leaving you on the conversation with nothing opened. ([#6647](https://github.com/eltmon/overdeck/issues/6647))'."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "features/browser.mdx '## Opening links in the browser' states that a link Overdeck's browser can't take opens in the system browser with a notice whose **Open link** button opens it again (grep -n \"Open link\" features/browser.mdx returns one line in that section)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "features/conversations.mdx '### Conversation links' states that an authored Markdown link keeps its own target and that `#1106` or `repo #1106` never names a conversation (grep -n \"repo #1106\" features/conversations.mdx returns one line)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-6647.md exists with exactly one '#### Fixed' heading and one bullet linking https://github.com/eltmon/overdeck/issues/6647, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-6647-transcript-markdown-link-to-a-github-pr-x-1106-opens-a-conversation-instead-of-the-pr.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
