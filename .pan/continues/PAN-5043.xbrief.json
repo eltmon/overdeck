@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5043",
   "created": "2026-12-18T14:37:24.372Z",
-  "updated": "2026-12-18T19:33:40.584Z",
+  "updated": "2026-12-18T19:42:51.181Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -204,9 +204,26 @@
       "doneAt": "2026-12-18T15:45:20.364Z"
     },
     "host-evidence": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5043",
-      "claimedAt": "2026-12-18T19:33:40.583Z"
+      "claimedAt": "2026-12-18T19:33:40.583Z",
+      "doneAt": "2026-12-18T19:42:51.180Z"
+    },
+    "host-evidence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T19:42:51.180Z"
+    },
+    "host-evidence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T19:42:51.180Z"
+    },
+    "host-evidence.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T19:42:51.180Z"
+    },
+    "host-evidence.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T19:42:51.180Z"
     }
   }
 }
