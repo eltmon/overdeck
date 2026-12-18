@@ -842,7 +842,10 @@ door that does not exist; a real record read door would be a separate change.
   go through `conversation-pull-request-commands.ts`, which parses the ref
   (`packages/contracts/src/pull-request-ref.ts`, shared with the dashboard: PR/MR URL, `#42`, `owner/repo#42`) and refuses a
   repository not configured for the conversation's project
-  (`foreign_repository`). The dashboard routes
+  (`foreign_repository`). The check is skipped when no repository resolves at all
+  (PAN-6721): a full PR/MR URL is accepted outright, and a short ref returns
+  `invalid_ref` naming the resolved project key and its `github_repo`/`gitlab_repo`
+  setting, or that the conversation has no project and no origin remote. The dashboard routes
   (`GET/POST/DELETE /api/conversations/:name/pull-requests`, the DELETE takes
   `?ref=`) and `pan conv link-pr`/`unlink-pr`/`prs` both call it. An unlink always
   sets `dismissed_at` rather than deleting, so the sweep cannot re-add the PR. A
