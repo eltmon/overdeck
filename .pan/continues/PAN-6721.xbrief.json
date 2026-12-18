@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6721",
   "created": "2026-12-18T23:17:52.872Z",
-  "updated": "2026-12-18T23:31:45.890Z",
+  "updated": "2026-12-18T23:38:12.779Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,9 +46,18 @@
       "doneAt": "2026-12-18T23:31:37.484Z"
     },
     "toast-server-message-pin": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6721",
-      "claimedAt": "2026-12-18T23:31:45.890Z"
+      "claimedAt": "2026-12-18T23:31:45.890Z",
+      "doneAt": "2026-12-18T23:38:12.778Z"
+    },
+    "toast-server-message-pin.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:38:12.778Z"
+    },
+    "toast-server-message-pin.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:38:12.778Z"
     }
   }
 }
