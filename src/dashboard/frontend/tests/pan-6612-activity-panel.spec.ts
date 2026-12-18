@@ -123,6 +123,10 @@ test('uses a viewport-fitting drawer below 900 px and retains the Activity page'
   const column = page.getByTestId('right-column');
   const overlay = page.getByTestId('right-column-overlay');
   await expect(page.getByText(MESSAGE)).toBeVisible({ timeout: 20_000 });
+  // PAN-6648: with no saved preference the feed starts closed in drawer mode.
+  await expect(column).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Toggle activity feed' })).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('button', { name: 'Toggle activity feed' }).click();
   await expect(column).toBeVisible();
   await expect(overlay).toBeVisible();
   await expect(page.getByTestId('right-column-resize')).toHaveCount(0);
