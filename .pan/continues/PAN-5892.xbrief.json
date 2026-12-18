@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5892",
   "created": "2026-12-18T14:25:47.906Z",
-  "updated": "2026-12-18T14:30:38.473Z",
+  "updated": "2026-12-18T14:41:49.008Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,34 @@
       "doneAt": "2026-12-18T14:30:21.846Z"
     },
     "settings-opens-account-page": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5892",
-      "claimedAt": "2026-12-18T14:30:38.472Z"
+      "claimedAt": "2026-12-18T14:30:38.472Z",
+      "doneAt": "2026-12-18T14:41:49.007Z"
+    },
+    "settings-opens-account-page.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:41:49.007Z"
+    },
+    "settings-opens-account-page.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:41:49.007Z"
+    },
+    "settings-opens-account-page.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:41:49.007Z"
+    },
+    "settings-opens-account-page.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:41:49.007Z"
+    },
+    "settings-opens-account-page.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:41:49.007Z"
+    },
+    "settings-opens-account-page.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:41:49.007Z"
     }
   }
 }
