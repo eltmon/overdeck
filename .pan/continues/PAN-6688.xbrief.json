@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6688",
   "created": "2026-12-18T19:32:24.191Z",
-  "updated": "2026-12-18T20:01:46.069Z",
+  "updated": "2026-12-18T20:02:14.274Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,22 @@
     "caption-stack.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T20:01:46.068Z"
+    },
+    "report-stage": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:02:14.273Z"
+    },
+    "report-stage.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:02:14.273Z"
+    },
+    "report-stage.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:02:14.273Z"
+    },
+    "report-stage.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:02:14.273Z"
     }
   }
 }
