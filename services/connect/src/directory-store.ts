@@ -8,7 +8,7 @@
 import { isConnectPlan } from '../../../packages/contracts/src/connect.ts';
 import type { ConnectPlan, DirectoryEndpoint } from '../../../packages/contracts/src/connect.ts';
 import type { ActivityRegistration, ActivityReport } from './activity-state.ts';
-import type { ApprovalRow, ClientRow, DirectoryEffect, DirectoryState, MachineRow } from './directory-state.ts';
+import type { ApprovalRow, ClientRow, DirectoryEffect, DirectoryState, HeldPrefsRow, MachineRow } from './directory-state.ts';
 import type { PushWindow } from './push-state.ts';
 import type { PushRegistration } from './push/config.ts';
 import type { RelayUsage } from './relay-meter.ts';
@@ -68,6 +68,16 @@ export const SCHEMA = [
   )`,
   // PAN-5701: successful TURN credential mints per device, for the cap in turn-mints.ts.
   `CREATE TABLE IF NOT EXISTS turn_mints (device_id TEXT NOT NULL, at INTEGER NOT NULL)`,
+  // PAN-5022: one prefs box per (phone, machine), held until the machine acknowledges it.
+  `CREATE TABLE IF NOT EXISTS held_prefs (
+    client_id TEXT NOT NULL,
+    environment_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    box TEXT NOT NULL,
+    stored_at INTEGER NOT NULL,
+    PRIMARY KEY (client_id, environment_id)
+  )`,
 ];
 
 /** The `clients` upsert. It never writes the push columns, so a re-registering phone keeps them (D-13). */
@@ -99,6 +109,21 @@ export const PUT_ACTIVITY_REPORT_SQL = `INSERT INTO activity_reports (client_id,
 
 /** The Live Activity rate-limit window, a JSON `{ minute, count }` in `meta`, apart from `push_window`. */
 export const PUT_ACTIVITY_WINDOW_SQL = `INSERT INTO meta (key, value) VALUES ('activity_window', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`;
+
+/** PAN-5022: a phone's held prefs box for one machine, replaced on every `prefs-store`. */
+export const PUT_HELD_PREFS_SQL = `INSERT INTO held_prefs (client_id, environment_id, id, revision, box, stored_at)
+  VALUES (?, ?, ?, ?, ?, ?)
+  ON CONFLICT(client_id, environment_id) DO UPDATE SET id = excluded.id, revision = excluded.revision,
+    box = excluded.box, stored_at = excluded.stored_at`;
+
+export const DELETE_HELD_PREFS_SQL = 'DELETE FROM held_prefs WHERE client_id = ? AND environment_id = ?';
+
+/** The `prefs-store` rate-limit window (PAN-5022 D-10), a JSON `{ minute, count }` in `meta`. */
+export const PUT_PREFS_WINDOW_SQL = `INSERT INTO meta (key, value) VALUES ('prefs_window', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`;
+
+/** The held prefs rows a phone or a machine leaves behind when it is forgotten (PAN-5022 D-6). */
+export const DELETE_CLIENT_HELD_PREFS_SQL = 'DELETE FROM held_prefs WHERE client_id = ?';
+export const DELETE_MACHINE_HELD_PREFS_SQL = 'DELETE FROM held_prefs WHERE environment_id = ?';
 
 /** The rows a phone or a machine leaves behind when it is forgotten. */
 export const DELETE_CLIENT_ACTIVITY_ROWS_SQL = [DELETE_CLIENT_ACTIVITY_SQL, 'DELETE FROM activity_reports WHERE client_id = ?'];
@@ -158,6 +183,16 @@ function activityOf(r: ClientActivitySqlRow | undefined): ActivityRegistration |
   return { token: r.token, apsEnvironment: r.aps_environment === 'sandbox' ? 'sandbox' : 'production', lastPushed };
 }
 
+interface HeldPrefsSqlRow {
+  client_id: string;
+  environment_id: string;
+  id: string;
+  revision: number;
+  box: string;
+  stored_at: number;
+  [key: string]: SqlStorageValue;
+}
+
 interface ClientSqlRow {
   client_id: string;
   label: string;
@@ -205,7 +240,7 @@ function pushOf(r: ClientSqlRow): PushRegistration | null {
   return null;
 }
 
-/** A stored rate window (`push_window` or `activity_window`), or null when it is absent, not JSON or the wrong shape. */
+/** A stored rate window (`push_window`, `activity_window` or `prefs_window`), or null when it is absent, not JSON or the wrong shape. */
 function pushWindowOf(raw: string | undefined): PushWindow | null {
   if (raw === undefined) return null;
   let value: unknown;
@@ -284,6 +319,18 @@ export function loadDirectory(sql: SqlStorage): DirectoryState {
       reportedAt: r.reported_at,
     }));
   const activityWindowRow = sql.exec<{ value: string }>(`SELECT value FROM meta WHERE key = 'activity_window'`).toArray()[0];
+  const heldPrefs = sql
+    .exec<HeldPrefsSqlRow>('SELECT * FROM held_prefs ORDER BY stored_at, client_id, environment_id')
+    .toArray()
+    .map((r): HeldPrefsRow => ({
+      clientId: r.client_id,
+      environmentId: r.environment_id,
+      id: r.id,
+      revision: r.revision,
+      box: r.box,
+      storedAt: r.stored_at,
+    }));
+  const prefsWindowRow = sql.exec<{ value: string }>(`SELECT value FROM meta WHERE key = 'prefs_window'`).toArray()[0];
   return {
     plan,
     machines,
@@ -293,5 +340,7 @@ export function loadDirectory(sql: SqlStorage): DirectoryState {
     pushWindow: pushWindowOf(windowRow?.value),
     activityReports,
     activityWindow: pushWindowOf(activityWindowRow?.value),
+    heldPrefs,
+    prefsWindow: pushWindowOf(prefsWindowRow?.value),
   };
 }
