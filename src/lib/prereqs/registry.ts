@@ -15,6 +15,7 @@ import { Effect } from "effect";
 import { detectPlatform } from "../platform.js";
 import { loadConfigSync } from "../config-yaml.js";
 import { findExecutableOnPath } from "../pan-cli-shim.js";
+import { ensureJqInstalled, jqAvailable, jqUsable, probeJq } from "./jq.js";
 import { ensureSemgrepInstalled, managedSemgrepPath, readSemgrepVersion, SEMGREP_VERSION } from "../semgrep/install.js";
 import { hostTerminalBackendName } from "../terminal-backends/select.js";
 import type { TerminalBackendName } from "../terminal-backends/types.js";
@@ -167,6 +168,7 @@ export async function isToolInstalled(tool: PrereqTool): Promise<boolean> {
     // The managed binary is ~/.overdeck/bin/semgrep, not a PATH entry.
     return (await readSemgrepVersion(managedSemgrepPath())) === SEMGREP_VERSION;
   }
+  if (tool === "jq") return jqAvailable(await probeJq());
   return checkCommand(tool);
 }
 
@@ -244,12 +246,11 @@ export async function ensureHostTools(deps: EnsureHostToolsDeps = {}): Promise<v
         ? chalk.red(`  ✗ Failed to install ${label}: ${result.message}`)
         : chalk.yellow(`  ⚠ Failed to install ${label}: ${result.message}`),
     );
-    const manual = await getManualInstallHint(tool);
-    const context =
-      tool === "jq"
-        ? " — the Claude Code hooks (auto-approve, live status, cost tracking) need it."
-        : "";
-    console.error(chalk.dim(`  Install manually: ${manual}${context}`));
+    // PAN-6656: the jq result message already carries its fix; only tmux needs this line.
+    if (tool === "tmux") {
+      const manual = await getManualInstallHint(tool);
+      console.error(chalk.dim(`  Install manually: ${manual}`));
+    }
     if (fatal) process.exit(1);
   }
 }
@@ -324,14 +325,8 @@ async function installMkcert(): Promise<InstallResult> {
 }
 
 async function installJq(): Promise<InstallResult> {
-  const plat = await Effect.runPromise(detectPlatform());
-  if (plat === "darwin") {
-    if (!brewOnPath()) throw brewMissingError("jq");
-    await execAsync("brew install jq", { timeout: 120000 });
-  } else {
-    await installLinuxPackage("jq");
-  }
-  return { tool: "jq", success: true, message: "jq installed" };
+  const outcome = await ensureJqInstalled();
+  return { tool: "jq", success: jqUsable(outcome), message: outcome.fix ? `${outcome.message} — ${outcome.fix}` : outcome.message };
 }
 
 async function installOx(): Promise<InstallResult> {
