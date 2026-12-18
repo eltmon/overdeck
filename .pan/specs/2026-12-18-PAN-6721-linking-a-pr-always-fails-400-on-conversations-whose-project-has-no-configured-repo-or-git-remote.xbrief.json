@@ -1,0 +1,315 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T23:15:45Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6721: Linking a PR always fails (400) on conversations whose project has no configured repo or git remote",
+    "updated": "2026-12-18T23:17:08.362Z"
+  },
+  "plan": {
+    "id": "pan-6721",
+    "title": "Linking a PR always fails (400) on conversations whose project has no configured repo or git remote",
+    "status": "proposed",
+    "uid": "f47d9182-149a-4a4b-a6a2-baa6008b866c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T23:15:45Z",
+    "updated": "2026-12-18T23:17:08.362Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6721",
+        "label": "PAN-6721",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6721.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "pull-requests",
+      "dashboard",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "parseForConversation() in src/lib/overdeck/conversation-pull-request-commands.ts refuses every ref on a conversation whose resolved repository list is empty (project without github_repo/gitlab_repo, no GitHub/GitLab origin remote, no workspace.repos). A short ref (#42) fails invalid_ref without naming the setting to fix, and a full PR URL fails foreign_repository '(configured: none)' because isConfiguredPullRequestRepo(parsed, []) is always false. No PR can be linked from the dashboard, pan conv link-pr, or the MCP link_pull_request tool, which all share linkPullRequestToConversation().",
+      "Proposal": "Skip the foreign-repository check when zero repositories resolve, so a full PR/MR URL links (201). Keep short refs refused on zero-repo conversations, but make the invalid_ref message name the project key and the github_repo/gitlab_repo setting in projects.yaml. resolveConversationPullRequestRepos() additionally returns projectKey for that message. The dashboard already shows the server's error text in every link path, so the frontend gets a pinning test only. Docs (features/conversations.mdx, docs/DASHBOARD-ARCHITECTURE.md, the pan-conversations skill) and a changelog fragment state the new rule. Full detail and exact strings: .pan/drafts/PAN-6721.md.",
+      "NonGoals": "- No defaulting a short ref's host to github.com (or any forge) on a zero-repo conversation; #42 and owner/repo#42 stay invalid_ref there\n- No dashboard editor for github_repo / gitlab_repo\n- No change to repoFromRemoteUrl() host detection\n- No change to the unlink path, the branch-detection sweep, or created links\n- No new error code, HTTP route, or packages/contracts change\n- No change to frontend component code (error text already flows through)\n- A conversation with at least one configured repository must keep refusing other repositories' URLs with foreign_repository"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Zero resolved repos ⇒ skip the foreign_repository check for full URL refs.",
+        "rationale": "The issue's suggested fix 1; with an empty list the check can only refuse, and foreign_repository exists to catch typos against a known repo set."
+      },
+      {
+        "summary": "Short refs (#42, !42, owner/repo#42) stay invalid_ref on zero-repo conversations; no host defaulting.",
+        "rationale": "Issue AC 2 requires #42 to keep failing; guessing github.com could link a PR on the wrong forge."
+      },
+      {
+        "summary": "Point to the github_repo setting in the server message, not in frontend code.",
+        "rationale": "All three UI link paths (row menu toast, Pull requests dialog, transcript Attach PR) already display data.error verbatim, so one server string reaches dashboard, CLI and MCP at once."
+      },
+      {
+        "summary": "Message names projects.yaml and the project key, since no dashboard surface edits github_repo.",
+        "rationale": "github_repo is only set in ~/.overdeck/projects.yaml (configuration/projects.mdx); ProjectHome/HomeComposerProjectChip only read it."
+      },
+      {
+        "summary": "Frontend work is a pinning test in useConversationMutations.pull-requests.test.tsx, no component change.",
+        "rationale": "Existing code already satisfies 'toast shows the server's explanation'; a test locks it."
+      }
+    ],
+    "items": [
+      {
+        "id": "zero-repo-url-accept",
+        "title": "Accept a full PR/MR URL when a conversation resolves zero repositories",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T23:15:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6721",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-pull-request-commands.ts",
+            "src/lib/overdeck/__tests__/conversation-pull-request-commands.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-pull-request-commands.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-pull-request-commands.test.ts passes including the two new PAN-6721 zero-repo URL tests and the existing 'refuses a foreign repository and never stores it' test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In parseForConversation (grep 'async function parseForConversation('), change `if (!isConfiguredPullRequestRepo(parsed, repos))` to `if (repos.length > 0 && !isConfiguredPullRequestRepo(parsed, repos))` with a one-line PAN-6721 comment. Update the module header (grep 'A ref is accepted only when its repository is configured') to say that with no resolvable repository a full PR/MR URL is accepted and a short ref is still refused. Tests in the existing test file: add a 'norepo' project (name 'No Repo', path TEST_HOME/projects/norepo as NO_REPO_PATH, no github_repo) to the beforeAll projects.yaml fixture and mkdir it; add test 'links a full PR URL on a conversation whose project has no repository (PAN-6721)' (cwd join(NO_REPO_PATH,'x'), ref https://github.com/someone/else/pull/7 → 201, number 7, repository someone/else, source manual, one stored link, emitOnlyMock called once); add test 'links a full GitLab MR URL on a conversation outside every project with no origin (PAN-6721)' (cwd OTHER_CWD, ref https://gitlab.example.com/group/app/-/merge_requests/3 → 201, url equals that canonical URL). Leave the existing foreign_repository test unchanged."
+        },
+        "items": [
+          {
+            "id": "zero-repo-url-accept.ac1",
+            "title": "Given a conversation in project 'norepo' with no github_repo and no origin, when linkPullRequestToConversation is called with https://github.com/someone/else/pull/7, then it returns ok:true status 201 and listConversationPullRequests returns exactly one link with number 7",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zero-repo-url-accept.ac2",
+            "title": "Given a conversation with cwd outside every project and no origin remote, when a GitLab MR URL https://gitlab.example.com/group/app/-/merge_requests/3 is linked, then it returns status 201 with url https://gitlab.example.com/group/app/-/merge_requests/3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zero-repo-url-accept.ac3",
+            "title": "Given a conversation in the overdeck project (github_repo eltmon/overdeck), when https://github.com/someone/else/pull/1 is linked, then it still returns 400 with code foreign_repository and persists no link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "short-ref-setting-message",
+        "title": "Name the project and its github_repo setting when #42 cannot resolve",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:15:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6721",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-pull-request-commands.ts",
+            "src/lib/overdeck/__tests__/conversation-pull-request-commands.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-pull-request-commands.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-pull-request-commands.test.ts passes including the two new PAN-6721 #42 message tests and the projectKey assertions",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 (exact before/after in the PRD). Rewrite private conversationProject() to return { key, project } | null: conv.projectKey via getProjectSync when it resolves, else findContainingProject(loadProjectsConfigSync().projects, conv.cwd) from '../projects/path-containment.js'. resolveConversationPullRequestRepos returns { repos, project, projectKey: string | null }; drop the findProjectByPath import if unused. In parseForConversation keep the short-ref regex /^[\\w./-]*[#!]\\d+$/ and replace the zero-repo message with exactly: with key → `Cannot resolve \"<ref>\": project \"<key>\" has no repository configured. Set github_repo or gitlab_repo for it in projects.yaml, or paste the full pull request URL.`; without → `Cannot resolve \"<ref>\": this conversation has no project and its working directory has no GitHub or GitLab origin remote. Paste the full pull request URL.` Tests: existing resolveConversationPullRequestRepos tests also assert projectKey 'overdeck' and null; new tests 'refuses #42 on a project with no repository and names the github_repo setting (PAN-6721)' and 'refuses #42 outside every project with the no-project message (PAN-6721)' assert status 400, code invalid_ref, the exact error string, and no stored link."
+        },
+        "items": [
+          {
+            "id": "short-ref-setting-message.ac1",
+            "title": "Given a conversation in project 'norepo' with no repositories, when '#42' is linked, then the result is 400 invalid_ref whose error equals 'Cannot resolve \"#42\": project \"norepo\" has no repository configured. Set github_repo or gitlab_repo for it in projects.yaml, or paste the full pull request URL.' and no link persists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-ref-setting-message.ac2",
+            "title": "Given a conversation outside every project with no origin, when '#42' is linked, then the result is 400 invalid_ref whose error equals 'Cannot resolve \"#42\": this conversation has no project and its working directory has no GitHub or GitLab origin remote. Paste the full pull request URL.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-ref-setting-message.ac3",
+            "title": "resolveConversationPullRequestRepos returns projectKey 'overdeck' for a cwd under the overdeck project and projectKey null for OTHER_CWD",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "toast-server-message-pin",
+        "title": "Pin the link toast to the server's no-repository explanation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:15:45Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6721",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/useConversationMutations.pull-requests.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/useConversationMutations.pull-requests.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "useConversationMutations.pull-requests.test.tsx passes including 'shows the server explanation when the conversation has no repository (PAN-6721)'",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Test only; no component change. After the existing 'shows the API error (for example a foreign repository)' test, add 'shows the server explanation when the conversation has no repository (PAN-6721)': fetchMock resolves a 400 Response with body { error: 'Cannot resolve \"#42\": project \"norepo\" has no repository configured. Set github_repo or gitlab_repo for it in projects.yaml, or paste the full pull request URL.', code: 'invalid_ref' }; call linkPullRequest({ name: 'conv-a', ref: '#42' }); waitFor toast.error called with that exact string; assert toast.error was not called with 'Failed to link pull request'."
+        },
+        "items": [
+          {
+            "id": "toast-server-message-pin.ac1",
+            "title": "Given the link route answers 400 with the no-repository invalid_ref error body, when linkPullRequest runs, then toast.error receives that error string verbatim",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toast-server-message-pin.ac2",
+            "title": "Given the same 400 response, when linkPullRequest runs, then toast.error never receives the fallback string 'Failed to link pull request'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-zero-repo-rule",
+        "title": "Document the zero-repository link rule and add the changelog fragment",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:15:45Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6721",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "sync-sources/skills/pan-conversations/SKILL.md",
+            "changelog.d/pan-6721.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0 with changelog.d/pan-6721.md present",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 (exact sentences in the PRD). features/conversations.mdx Rules bullet (grep 'Only a repository configured for the conversation's project can be linked:'): append that when none of these resolves, any full PR/MR URL is accepted, and #42 then fails with a message naming the project and the github_repo setting in ~/.overdeck/projects.yaml. docs/DASHBOARD-ARCHITECTURE.md (grep '(`foreign_repository`). The dashboard routes'): add that the check is skipped when no repository resolves (PAN-6721) and a short ref returns invalid_ref naming the project key and github_repo/gitlab_repo. sync-sources/skills/pan-conversations/SKILL.md (grep 'Only a repository'): after '(`#42` = that repo).' add 'With no configured repository, a full PR URL is accepted and `#42` is refused.' Keep the skill frontmatter unchanged. Create changelog.d/pan-6721.md with the '#### Fixed' bullet given in the PRD, linking https://github.com/eltmon/overdeck/issues/6721."
+        },
+        "items": [
+          {
+            "id": "docs-zero-repo-rule.ac1",
+            "title": "features/conversations.mdx Rules section states that a full pull request or merge request URL is accepted when no repository resolves, and names github_repo in ~/.overdeck/projects.yaml as the fix for #42",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-zero-repo-rule.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md and sync-sources/skills/pan-conversations/SKILL.md each contain a sentence stating the foreign-repository check is skipped (a full URL is accepted) when no repository is configured",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-zero-repo-rule.ac3",
+            "title": "changelog.d/pan-6721.md exists with a '#### Fixed' heading and a bullet linking https://github.com/eltmon/overdeck/issues/6721, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "zero-repo-url-accept",
+        "to": "short-ref-setting-message",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-6721-linking-a-pr-always-fails-400-on-conversations-whose-project-has-no-configured-repo-or-git-remote.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
