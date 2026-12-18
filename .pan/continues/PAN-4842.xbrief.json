@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4842",
   "created": "2026-12-18T14:28:41.754Z",
-  "updated": "2026-12-18T14:45:48.730Z",
+  "updated": "2026-12-18T14:45:52.469Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,6 +114,11 @@
     "arch-phone-overview.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T14:45:48.730Z"
+    },
+    "pan2350-revision": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4842",
+      "claimedAt": "2026-12-18T14:45:52.468Z"
     }
   }
 }
