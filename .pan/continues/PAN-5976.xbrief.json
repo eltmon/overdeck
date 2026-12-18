@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5976",
   "created": "2026-12-18T14:26:42.781Z",
-  "updated": "2026-12-18T14:32:51.076Z",
+  "updated": "2026-12-18T14:32:58.148Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "pickers-row.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T14:32:51.075Z"
+    },
+    "phone-width-spec": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5976",
+      "claimedAt": "2026-12-18T14:32:58.148Z"
     }
   }
 }
