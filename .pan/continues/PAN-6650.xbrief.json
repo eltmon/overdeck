@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6650",
   "created": "2026-12-18T14:45:39.250Z",
-  "updated": "2026-12-18T15:01:30.104Z",
+  "updated": "2026-12-18T15:01:34.761Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "daemon-client.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T15:01:30.103Z"
+    },
+    "mute-store-and-playback": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6650",
+      "claimedAt": "2026-12-18T15:01:34.760Z"
     }
   }
 }
