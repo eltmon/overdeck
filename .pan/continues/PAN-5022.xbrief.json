@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5022",
   "created": "2026-12-18T14:30:47.250Z",
-  "updated": "2026-12-18T14:43:02.077Z",
+  "updated": "2026-12-18T14:59:49.325Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,9 +50,26 @@
       "doneAt": "2026-12-18T14:42:57.394Z"
     },
     "box-crypto": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5022",
-      "claimedAt": "2026-12-18T14:43:02.077Z"
+      "claimedAt": "2026-12-18T14:43:02.077Z",
+      "doneAt": "2026-12-18T14:59:49.324Z"
+    },
+    "box-crypto.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:59:49.324Z"
+    },
+    "box-crypto.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:59:49.324Z"
+    },
+    "box-crypto.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:59:49.324Z"
+    },
+    "box-crypto.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:59:49.324Z"
     }
   }
 }
