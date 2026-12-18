@@ -1,0 +1,400 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T22:20:15Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6648: Activity feed drawer opens over Home by default on phone-width screens",
+    "updated": "2026-12-18T22:22:19.744Z"
+  },
+  "plan": {
+    "id": "pan-6648",
+    "title": "Activity feed drawer opens over Home by default on phone-width screens",
+    "status": "proposed",
+    "uid": "970df5c9-c207-4df2-bd0f-6a74a25abdf0",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T22:20:15Z",
+    "updated": "2026-12-18T22:22:19.744Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6648",
+        "label": "PAN-6648",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "activity-feed",
+      "mobile",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "readSessionFeedSidebarOpen() in src/dashboard/frontend/src/components/frame/RightColumn.tsx treats any open-key value other than 'false' (including absent) as open. Below 900 px the feed renders as a fixed drawer with a full-screen overlay, so on a fresh phone profile the feed covers Home and every page until the user closes it.",
+      "Proposal": "Change only readSessionFeedSidebarOpen(): a saved 'true' or 'false' wins at every width; otherwise (absent, unrecognized, or storage throws) return !isDrawer(), so the feed starts closed below 900 px and open at 900 px and wider. App.tsx keeps calling it once as its useState initializer and is not edited. Prove it with RightColumn and App unit tests, a new 390x844 Playwright spec, a repair of the PAN-6612 899 px Playwright test that relied on the old default, and doc and changelog updates.",
+      "NonGoals": "- Re-evaluating the default when the viewport crosses 900 px after load\n- Writing the computed default to localStorage\n- Changing drawer layout, overlay, width, resize or close behavior\n- Editing App.tsx, AppChrome.tsx or SessionFeedSidebar\n- Editing the Playwright specs that already seed the open key to 'false'\n- Changing the /activity page or the left-column navigation drawer"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix inside readSessionFeedSidebarOpen() in RightColumn.tsx; leave App.tsx untouched",
+        "rationale": "App.tsx already seeds its state from this function once at mount, and isDrawer() lives in the same file, so one function change fixes every page with the smallest diff."
+      },
+      {
+        "summary": "An unrecognized stored value counts as no saved preference and follows the width default (replaces PAN-6612 FR-2's 'unrecognized defaults to true')",
+        "rationale": "App.tsx only ever writes 'true' or 'false'; the issue says a saved choice wins, and any other string is not a choice the user made."
+      },
+      {
+        "summary": "When localStorage throws, use the width default instead of true",
+        "rationale": "Without storage there is no saved choice, so the same no-preference rule applies; covering a phone screen is the bug being fixed."
+      },
+      {
+        "summary": "The default is read once at mount and not re-evaluated on breakpoint changes",
+        "rationale": "The issue asks that the feed start closed in drawer mode; live re-evaluation would add state to App.tsx and change behavior the issue did not ask for."
+      },
+      {
+        "summary": "Put the 390x844 proof in a new spec file and repair the PAN-6612 899 px test in its own item",
+        "rationale": "CI runs every Playwright spec without an exclude marker, and the PAN-6612 drawer test expects the feed open at 899 px with no saved key, so it must change; separate files keep the items parallel-safe."
+      }
+    ],
+    "items": [
+      {
+        "id": "width-default",
+        "title": "Start the activity feed closed in drawer mode when no preference is saved",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:20:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-6648",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/RightColumn.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/RightColumn.test.tsx"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/frame/__tests__/RightColumn.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "RightColumn.test.tsx: all tests pass, including the PAN-6648 readSessionFeedSidebarOpen table",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6648.md WI-1. Rewrite readSessionFeedSidebarOpen() in src/dashboard/frontend/src/components/frame/RightColumn.tsx exactly as the PRD 'After' snippet: read the open key inside try/catch (catch leaves it null), return true for 'true', false for 'false', otherwise return !isDrawer(). Do not touch isDrawer, subscribeDrawer, DRAWER_QUERY or App.tsx. In RightColumn.test.tsx: clear SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY in beforeEach, add the 8-row it.each table [stored, narrow, expected] from the PRD using setNarrow, add a no-write case, and extend the storage-throws test so narrow returns false."
+        },
+        "items": [
+          {
+            "id": "width-default.ac1",
+            "title": "Given no open key and a narrow (drawer) viewport, readSessionFeedSidebarOpen() returns false; given no open key and a wide viewport it returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "width-default.ac2",
+            "title": "Given the open key 'true' at a narrow viewport it returns true, and given 'false' at a wide viewport it returns false (a saved choice wins at every width)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "width-default.ac3",
+            "title": "Given an unrecognized stored value such as 'yes', or localStorage.getItem throwing, it falls back to the width default (false when narrow, true when wide)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "width-default.ac4",
+            "title": "When readSessionFeedSidebarOpen() runs with no open key, localStorage still contains no overdeck.ui.sessionFeedSidebarOpen entry (the default is never persisted)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "app-drawer-default-test",
+        "title": "Prove at App level that the toggle starts unpressed below 900 px",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:20:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-6648",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "test",
+          "files_scope": [
+            "src/dashboard/frontend/src/App.test.tsx"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/App.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "App.test.tsx: the two new PAN-6648 tests and all existing 'App activity feed column (PAN-6612)' tests pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In describe('App activity feed column (PAN-6612)') of src/dashboard/frontend/src/App.test.tsx add Test A and Test B using vi.spyOn(window, 'matchMedia') with the PRD's mock shape (matches only for '(max-width: 899px)') and mockRestore() in finally. Do not change existing expectations. Implementation checkpoint: if the existing wide-default test fails after width-default lands, add a wide matchMedia spy in that describe's beforeEach/afterEach as the PRD states."
+        },
+        "items": [
+          {
+            "id": "app-drawer-default-test.ac1",
+            "title": "Given a narrow matchMedia and no open key, when App renders, the Toggle activity feed button shows aria-pressed='false' and no right-column or right-column-overlay renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "app-drawer-default-test.ac2",
+            "title": "Given a narrow matchMedia and the open key 'true', when App renders, the right-column-overlay renders and the toggle shows aria-pressed='true'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "app-drawer-default-test.ac3",
+            "title": "The existing 'shows the History control and feed on %s' cases still pass with aria-pressed='true' at happy-dom's default wide window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-width-browser-proof",
+        "title": "Add a 390 x 844 Playwright spec for the closed-by-default drawer",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:20:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "issueLabel": "pan-6648",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "test",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6648-feed-drawer-default.spec.ts"
+          ],
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6648-feed-drawer-default.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6648-feed-drawer-default.spec.ts: 4 tests pass (simple closed, advanced closed, saved true opens, toggle opens)",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Create src/dashboard/frontend/tests/pan-6648-feed-drawer-default.spec.ts with no playwright-ci exclude marker, copying the isolated-dashboard scaffolding and route mocks from tests/pan-5976-home-phone-width.spec.ts but never seeding the open key to 'false'. Each context is 390x844, isMobile, deviceScaleFactor 2, hasTouch. Cases: Simple and Advanced fresh profile on / (closed), saved 'true' (open), and a toggle click (opens and saves 'true'). Wait for the Home heading and the visible topbar-activity-feed before asserting absence."
+        },
+        "items": [
+          {
+            "id": "phone-width-browser-proof.ac1",
+            "title": "Given a fresh profile at 390x844 in Simple mode, when Home renders, right-column-overlay and right-column have count 0 and topbar-activity-feed shows aria-pressed='false'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-width-browser-proof.ac2",
+            "title": "Given a fresh profile at 390x844 in Advanced mode, the same assertions hold and the open key returns null from localStorage",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-width-browser-proof.ac3",
+            "title": "Given the open key 'true' at 390x844, Home renders a visible right-column-overlay and the toggle shows aria-pressed='true'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-width-browser-proof.ac4",
+            "title": "When the user clicks topbar-activity-feed on a fresh 390x844 profile, the drawer opens with its overlay and the open key persists as 'true'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "repair-6612-drawer-test",
+        "title": "Open the PAN-6612 899 px drawer test explicitly instead of relying on the old default",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:20:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-6648",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "test",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6612-activity-panel.spec.ts"
+          ],
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6612-activity-panel.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6612-activity-panel.spec.ts: both tests pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. In src/dashboard/frontend/tests/pan-6612-activity-panel.spec.ts, test 'uses a viewport-fitting drawer below 900 px and retains the Activity page': replace the two initial column/overlay visibility assertions with the PRD 'After' block (assert column count 0 and aria-pressed='false', click Toggle activity feed, then assert column and overlay visible). Leave the rest of that test and the whole 1440 px test unchanged."
+        },
+        "items": [
+          {
+            "id": "repair-6612-drawer-test.ac1",
+            "title": "Given no open key at 899x800, the drawer test first asserts right-column has count 0 and the toggle shows aria-pressed='false', then opens it with the toggle and the overlay renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repair-6612-drawer-test.ac2",
+            "title": "The 1440 px test still passes without edits, proving the feed still defaults to open on wide screens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-feed-default",
+        "title": "Document the width-dependent activity feed default and add the changelog entry",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:20:15Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "issueLabel": "pan-6648",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "docs",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/MISSION-CONTROL.md",
+            "features/mission-control.mdx",
+            "changelog.d/pan-6648.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "git diff --check"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "git diff --check prints nothing"
+          ],
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5 exactly: replace the '(missing or invalid means open)' parenthetical at docs/DASHBOARD-ARCHITECTURE.md line 2354, add the stated sentence after the open-state sentence in docs/MISSION-CONTROL.md line 13 and features/mission-control.mdx line 165, and create changelog.d/pan-6648.md with the PRD's #### Fixed bullet."
+        },
+        "items": [
+          {
+            "id": "docs-feed-default.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md no longer contains 'missing or invalid means open' and states that with no saved value the panel defaults to closed below 900 px and open at 900 px and wider",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-feed-default.ac2",
+            "title": "docs/MISSION-CONTROL.md and features/mission-control.mdx each contain a sentence that says the panel starts closed below 900 px (narrower screens) until the user opens or closes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-feed-default.ac3",
+            "title": "changelog.d/pan-6648.md contains a '#### Fixed' heading with one bullet linking issue 6648, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "width-default",
+        "to": "app-drawer-default-test",
+        "type": "blocks"
+      },
+      {
+        "from": "width-default",
+        "to": "phone-width-browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "width-default",
+        "to": "repair-6612-drawer-test",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-6648-activity-feed-drawer-opens-over-home-by-default-on-phone-width-screens.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
