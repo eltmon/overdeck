@@ -1,0 +1,984 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T14:26:40Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5043: Commit the phone-app iOS Simulator test harness (local overdeck.ai stand-in + rig steps)",
+    "updated": "2026-12-18T14:34:43.458Z"
+  },
+  "plan": {
+    "id": "pan-5043",
+    "title": "Commit the phone-app iOS Simulator test harness (local overdeck.ai stand-in + rig steps)",
+    "status": "proposed",
+    "uid": "fee3951f-c1c6-49a0-ac8e-9a2fb0fa4372",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T14:26:40Z",
+    "updated": "2026-12-18T14:34:43.458Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5043",
+        "label": "PAN-5043",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5043.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "phone-app",
+      "ios-simulator",
+      "anywhere",
+      "test-harness",
+      "developer-tooling"
+    ],
+    "narratives": {
+      "Problem": "The operator requires phone-app changes to be proven on the Mac rig's iOS Simulator before any device test, but the Simulator cannot complete a GitHub sign-in. The local overdeck.ai stand-in that solved this (PAN-5018, PAN-4841) was written by hand twice and exists only in old agent transcripts, with known defects (a test home linked to the operator's ~/.config, a hand-written pair-link file, a pre-PAN-5700 AccountRpc stub, hard-coded rig addresses).",
+      "Proposal": "Commit the harness under scripts/anywhere/ as six phone-sim-* scripts: a pure, unit-tested lib; a stack (real services/connect Worker in Miniflare on 8790 with a self-verifying AccountRpc stub that binds per-sign-in phone tokens to their client id, plus a Node account stub on 8791 for /auth/start, /oauth/token, DELETE /v1/devices/* and a /pair that mints a fresh pair link from the running test machine); an isolated, reaper-safe test machine (own HOME/OVERDECK_HOME, branch dist via a serve.js symlink, stamped only below MIN_PAN_VERSION); a host-only self-check; a rig script (tunnel, build, sim, launch, pair, push, delete) and a step script (one idb action, screenshot, new [anywhere]/[overdeck] lines). Add --tap-keys to seal-apns.mjs, document the procedure in apps/mobile/README.md and the developer docs, and record host evidence (and, with the operator's OK, a rig run) in apps/mobile/acceptance/PAN-5043.md.",
+      "NonGoals": "- No CI job runs the harness (it needs the rig).\n- No product code changes: nothing under src/, apps/mobile/src/, apps/mobile/ios/, apps/mobile/android/, services/ or packages/.\n- No change to scripts/anywhere/directory-smoke.mjs.\n- No relay, STUN or TURN in the stand-in; the direct route only.\n- No real APNs/FCM delivery and no Live Activity push updates.\n- No Android emulator harness.\n- No stub for DELETE /v1/account or the /account page (404).\n- No pan CLI verb for the harness.\n- No new sections in apps/mobile/ACCEPTANCE.md and no changelog.d entry.\n- No symlink from the test home to any operator file (~/.config, ~/.claude, ~/.gitconfig)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split the harness into six scripts under scripts/anywhere/ with a phone-sim- prefix; the issue's step.sh is phone-sim-step.sh.",
+        "rationale": "The issue names phone-sim-stack.mjs; one prefix keeps the harness findable, a separate lib makes the logic unit-testable like linear-live-check-lib.mjs, and separate stack/machine processes let the machine be frozen or rebuilt while the directory runs (as the PAN-5018 run did)."
+      },
+      {
+        "summary": "Stamp package.json only when the branch version is below MIN_PAN_VERSION (read from apps/mobile/src/shell/config.ts); otherwise run dist in place.",
+        "rationale": "The issue says 'at or above MIN_PAN_VERSION'; today 0.96.6 >= 0.74.0, so copying 408 MB of dist every start is waste, but older branches or a future minimum bump still get the stamp."
+      },
+      {
+        "summary": "Phone tokens are per sign-in, bound to the client id through the PKCE challenge, and self-verifying (odd_ + client id hex + checksum).",
+        "rationale": "Since PAN-5700 the directory refuses a hello for a client the token was not minted for; the originals predate that. A self-verifying token keeps the AccountRpc stub stateless, survives stack restarts, and matches production binding."
+      },
+      {
+        "summary": "/pair mints a fresh pairing credential from the running test machine on each request instead of serving a hand-written file.",
+        "rationale": "Pairing codes are one-time; the issue asks for 'the current pair link', and minting on demand removes the manual curl step from both earlier runs."
+      },
+      {
+        "summary": "Add OVERDECK_ANYWHERE_SUPERVISOR=1 (and OVERDECK_NO_RESUME=1, OVERDECK_TELEMETRY=0) to the test machine environment.",
+        "rationale": "boot-gates.ts makes a peer dashboard (OVERDECK_DISABLE_DEACON=1) host machine links only with OVERDECK_ANYWHERE_SUPERVISOR=1; both earlier runs and directory-smoke set these."
+      },
+      {
+        "summary": "The test home survives machine restarts by default; --fresh wipes it.",
+        "rationale": "The machine key and the phone's pairing live there; wiping on every restart would force a re-pair after each rebuild."
+      },
+      {
+        "summary": "Launch the test machine through <PHONE_SIM_DIR>/serve.js, a symlink to dist/dashboard/server.js.",
+        "rationale": "The host orphan reaper kills any node command line containing dist/dashboard/server.js after 120 s; two-machine-smoke.mjs and the PAN-5018 run use the same symlink pattern."
+      },
+      {
+        "summary": "Evidence goes in apps/mobile/acceptance/PAN-5043.md; no changelog.d entry.",
+        "rationale": "apps/mobile/README.md forbids new ACCEPTANCE.md sections; the harness is developer tooling nobody outside development notices."
+      },
+      {
+        "summary": "The rig run is an implementation checkpoint: one pan ask for the operator's OK, with a recorded 'not run' fallback.",
+        "rationale": "The rig is the operator's machine (machine memory: ask before using it) and may be asleep; the host self-check proves the stand-in either way."
+      },
+      {
+        "summary": "Shell scripts are tested by running them (--dry-run output, or fake ssh/scp on PATH), never by reading their text.",
+        "rationale": "The source-introspection lint rejects tests that grep source; build-ios-on-rig.sh already establishes --dry-run printing '+ <cmd>'."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-5043-commit-the-phone-app-ios-simulator-test-harness-local-overdeck-ai-stand-in-rig-steps.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "lib",
+        "title": "Add phone-sim-lib.mjs with the stand-in's constants and pure helpers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:26:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5043",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/anywhere/phone-sim-lib.mjs",
+            "tests/unit/scripts/phone-sim-lib.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/phone-sim-lib.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "phone-sim-lib.test.ts: 13 tests pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "stack",
+            "machine",
+            "check"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/PAN-5043.md). Create scripts/anywhere/phone-sim-lib.mjs exporting exactly the constants and functions listed in WI-1: ports 8790/8791/3061, MACHINE_ENVIRONMENT_ID 50430000-0000-4000-8000-000000005043, MACHINE_TOKEN, phoneSimPaths (PHONE_SIM_DIR override), assertResettable, phoneTokenFor/verifyPhoneToken (D-3 token format: odd_ + client id hex (32) + first 32 hex of sha256('phone-sim:'+that hex); verifyPhoneToken self-contained, crypto.subtle only, no module-scope references), accountRpcStubSource (embeds verifyPhoneToken.toString()), createAccountStub({pairLink}) with the /auth/start, /oauth/token (PKCE S256 challenge -> client id map), DELETE /v1/devices/*, /pair and 404 routes, buildPairLink, compareVersions, readMinPanVersion, planMachineVersion, machineEnv, machineHomeFiles. Write tests/unit/scripts/phone-sim-lib.test.ts with the thirteen named tests in WI-1; import @overdeck/contracts buildPhonePairLink/parsePhonePairLink to pin the pair-link format. Tests import the module; they never read script text."
+        },
+        "items": [
+          {
+            "id": "lib.ac1",
+            "title": "Given a client id, when phoneTokenFor(id) is verified by verifyPhoneToken, then it returns { environmentId: id, deviceId: 'd-phone-<first 8 hex>' } and the token matches /^odd_[0-9a-f]{64}$/; a token with one changed hex digit, MACHINE_TOKEN and odd_ + 64 zeros each return null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lib.ac2",
+            "title": "Given createAccountStub, when GET /auth/start carries redirect_uri=ai.overdeck.app:/oauth/callback, state=s1, a code_challenge and environment_id, then it returns 302 with Location ai.overdeck.app:/oauth/callback?code=stub&state=s1; a missing state, a foreign redirect_uri, a missing code_challenge or an environment_id that is not a lowercase UUID v4 returns 400 invalid_request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lib.ac3",
+            "title": "Given a recorded S256 challenge, when POST /oauth/token posts grant_type=authorization_code, code=stub, the redirect_uri and the matching code_verifier, then it returns 200 with an access_token that verifyPhoneToken binds to the environment_id sent to /auth/start; an unknown verifier or a code other than stub returns 400 invalid_grant.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lib.ac4",
+            "title": "DELETE /v1/devices/<id> returns 204, DELETE /v1/account returns 404, and GET /pair returns 302 to the pairLink() value or 503 when pairLink() resolves null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lib.ac5",
+            "title": "buildPairLink(x) equals @overdeck/contracts buildPhonePairLink(x); planMachineVersion stamps 0.73.1 against 0.74.0 and does not stamp 0.74.0 or 0.96.6; machineEnv removes OVERDECK_INTERNAL_TOKEN/OVERDECK_AGENT_ID/OVERDECK_DASHBOARD_SPAWNED_BY/DASHBOARD_URL/HOST from the base and sets OVERDECK_DISABLE_DEACON=1, OVERDECK_ANYWHERE_SUPERVISOR=1, OVERDECK_ANYWHERE_DEBUG=1; assertResettable('/home/x') throws.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stack",
+        "title": "Add phone-sim-stack.mjs: the connect Worker in Miniflare plus the account stub",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:26:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-5043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/anywhere/phone-sim-stack.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check scripts/anywhere/phone-sim-stack.mjs",
+            "mkdir -p .tmp && bash -c 'trap \"kill $(jobs -p) 2>/dev/null\" EXIT; node scripts/anywhere/phone-sim-stack.mjs > .tmp/phone-sim-stack.out 2>&1 & for i in $(seq 1 120); do grep -q \"^STACK \" .tmp/phone-sim-stack.out && break; sleep 1; done; grep \"^STACK \" .tmp/phone-sim-stack.out; curl -s http://127.0.0.1:8790/healthz; curl -s -o /dev/null -w \"%{http_code}\\n\" http://127.0.0.1:8791/pair'",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the STACK line prints within 120 s",
+            "healthz body contains \"ok\":true",
+            "/pair prints 503 while no test machine runs",
+            "the stack process exits 0 after kill"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-2",
+            "NFR-5"
+          ],
+          "readinessReason": "Binds host-wide ports 8790/8791/3061 and needs the workspace dist/; must not run in a parallel slot."
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create scripts/anywhere/phone-sim-stack.mjs: preflight wrangler and free ports 8790/8791; reset bundle and directory-state through assertResettable; bundle services/connect with wrangler deploy --dry-run; start Miniflare on 127.0.0.1:8790 with the config shape of tests/integration/services/connect/miniflare-linear.test.ts (DIRECTORY, INSTALLS, ACCOUNT -> account-stub/AccountRpc, PUBLIC_BASE_URL=http://127.0.0.1:8790, STUN_URLS='', exports AccountDirectory and IntegrationInstall) and the account-stub worker from accountRpcStubSource(); check /healthz; serve createAccountStub on 127.0.0.1:8791 whose pairLink mints a credential from the test machine (POST /api/pairing/credentials with x-overdeck-internal-token from <PHONE_SIM_DIR>/home/.overdeck/internal-token, GET /api/environment, buildPairLink); log '<time> account <METHOD> <path> -> <status>' without query strings or bodies; print the STACK line; stop Miniflare and the server on SIGINT/SIGTERM."
+        },
+        "items": [
+          {
+            "id": "stack.ac1",
+            "title": "Given the stack is running, when curl -s http://127.0.0.1:8790/healthz runs, then the body contains \"ok\":true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stack.ac2",
+            "title": "Given the stack is running, when curl requests /auth/start?redirect_uri=ai.overdeck.app:/oauth/callback&state=x&code_challenge=c&environment_id=50430000-0000-4000-8000-00000000c0de with -w '%{http_code} %{redirect_url}', then it prints 302 ai.overdeck.app:/oauth/callback?code=stub&state=x.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stack.ac3",
+            "title": "Given no test machine on port 3061, when GET http://127.0.0.1:8791/pair runs, then it returns 503 with the text test machine not running on 127.0.0.1:3061.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stack.ac4",
+            "title": "When the stack receives SIGINT, then it disposes Miniflare and closes port 8791, and ss -ltn shows neither 8790 nor 8791 listening afterwards.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "machine",
+        "title": "Add phone-sim-machine.mjs: the isolated, reaper-safe test machine",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:26:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-5043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/anywhere/phone-sim-machine.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check scripts/anywhere/phone-sim-machine.mjs",
+            "npm run build",
+            "mkdir -p .tmp && bash -c 'trap \"kill $(jobs -p) 2>/dev/null\" EXIT; node scripts/anywhere/phone-sim-stack.mjs > .tmp/phone-sim-stack.out 2>&1 & for i in $(seq 1 120); do grep -q \"^STACK \" .tmp/phone-sim-stack.out && break; sleep 1; done; grep \"^STACK \" .tmp/phone-sim-stack.out; node scripts/anywhere/phone-sim-machine.mjs --fresh > .tmp/phone-sim-machine.out 2>&1 & for i in $(seq 1 150); do grep -q \"^MACHINE \" .tmp/phone-sim-machine.out && break; sleep 1; done; grep \"^MACHINE \" .tmp/phone-sim-machine.out; ps -o args= -p $(cat .tmp/phone-sim/machine.pid); find .tmp/phone-sim/home -maxdepth 2 -type l; curl -s -H \"x-overdeck-internal-token: $(cat .tmp/phone-sim/home/.overdeck/internal-token)\" http://127.0.0.1:3061/api/agents'",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the MACHINE line prints with port=3061",
+            "ps args name .tmp/phone-sim/serve.js, not dist/dashboard/server.js",
+            "find prints no symlink",
+            "/api/agents returns an empty list",
+            ".tmp/phone-sim/machine.log contains [anywhere] directory online"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-7",
+            "NFR-3",
+            "NFR-5"
+          ],
+          "readinessReason": "Binds host-wide ports 8790/8791/3061 and needs the workspace dist/; must not run in a parallel slot."
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Create scripts/anywhere/phone-sim-machine.mjs: preflight dist/dashboard/server.js and free port 3061; planMachineVersion(root package.json version, readMinPanVersion(apps/mobile/src/shell/config.ts)) and, only when stamping, copy dist to <PHONE_SIM_DIR>/app/dist with a stamped app/package.json; point the symlink <PHONE_SIM_DIR>/serve.js at the chosen dist/dashboard/server.js; keep an existing home unless --fresh (assertResettable), write account.json (0600) and config.yaml every start and environment-id.json only when absent (machineHomeFiles); never symlink any operator file into the home; spawn process.execPath serve.js with machineEnv, cwd = home, output appended to machine.log, pid to machine.pid; wait for GET /api/environment (90 s) and for '[anywhere] directory online' (30 s, warn only); print the MACHINE line; stop the child on SIGINT/SIGTERM. Implementation checkpoint: after boot, GET http://127.0.0.1:3061/api/agents with header x-overdeck-internal-token (from <PHONE_SIM_DIR>/home/.overdeck/internal-token) must return no agents. If the isolated home cannot boot or lists agents, add 'terminal:\\n  backend: tmux' to the written config.yaml and print 'terminal fallback: tmux'; the host-evidence item records which outcome happened."
+        },
+        "items": [
+          {
+            "id": "machine.ac1",
+            "title": "Given npm run build and the stack running, when phone-sim-machine.mjs --fresh starts, then it prints MACHINE pid=<pid> port=3061 and .tmp/phone-sim/machine.log contains '[anywhere] directory online'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine.ac2",
+            "title": "When ps -o args= -p $(cat .tmp/phone-sim/machine.pid) runs, then the output names .tmp/phone-sim/serve.js and does not contain dist/dashboard/server.js.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine.ac3",
+            "title": "When find .tmp/phone-sim/home -maxdepth 2 -type l runs, then it prints nothing; GET /api/agents with the test home's internal token returns an empty agent list; and GET http://127.0.0.1:3061/api/environment returns environmentId 50430000-0000-4000-8000-000000005043.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine.ac4",
+            "title": "Given an existing home, when the machine restarts without --fresh, then environment-id.json and the machine key are preserved and the same environmentId is reported.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "check",
+        "title": "Add phone-sim-check.mjs: host-only self-check of the stand-in",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:26:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-5043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/anywhere/phone-sim-check.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check scripts/anywhere/phone-sim-check.mjs",
+            "mkdir -p .tmp && bash -c 'trap \"kill $(jobs -p) 2>/dev/null\" EXIT; node scripts/anywhere/phone-sim-stack.mjs > .tmp/phone-sim-stack.out 2>&1 & for i in $(seq 1 120); do grep -q \"^STACK \" .tmp/phone-sim-stack.out && break; sleep 1; done; grep \"^STACK \" .tmp/phone-sim-stack.out; node scripts/anywhere/phone-sim-machine.mjs --fresh > .tmp/phone-sim-machine.out 2>&1 & for i in $(seq 1 150); do grep -q \"^MACHINE \" .tmp/phone-sim-machine.out && break; sleep 1; done; grep \"^MACHINE \" .tmp/phone-sim-machine.out; node scripts/anywhere/phone-sim-check.mjs'",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "check prints ok healthz, ok auth-start, ok token, ok hello-client and skip machine",
+            "check exits 0 with the OK line"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-8",
+            "NFR-2"
+          ],
+          "readinessReason": "Binds host-wide ports 8790/8791/3061 and needs the workspace dist/; must not run in a parallel slot."
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Create scripts/anywhere/phone-sim-check.mjs that probes a running stack: healthz; /auth/start with the fixed check client id 50430000-0000-4000-8000-00000000c0de, a random state and a random verifier (redirect: 'manual'); /oauth/token; a ws socket (root node_modules 'ws') to ws://127.0.0.1:8790/v1/directory with subprotocol 'overdeck.bearer.' + token sending hello-client (platform ios, label phone-sim-check) until welcome-client; when http://127.0.0.1:3061/api/environment answers, the welcome-client machines list shows 50430000-0000-4000-8000-000000005043 online and /pair 302s to ai.overdeck.app:/pair#v=1&e=50430000-...&k=<64 hex>&c=odp_<64 hex>, else print 'skip machine: test machine not running'. Print 'ok <name>: <detail>' or 'FAILED at <name>: <why>' (exit 1); never print a full token or code (cut to 8 chars); end with 'OK: phone-sim stand-in answers like overdeck.ai'."
+        },
+        "items": [
+          {
+            "id": "check.ac1",
+            "title": "Given the stack and the test machine running, when node scripts/anywhere/phone-sim-check.mjs runs, then it prints ok for healthz, auth-start, token, hello-client and machine and exits 0 with 'OK: phone-sim stand-in answers like overdeck.ai'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check.ac2",
+            "title": "Given the stack running and no test machine, when the check runs, then it prints 'skip machine: test machine not running' and exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check.ac3",
+            "title": "Given the stack is stopped, when the check runs, then it prints 'FAILED at healthz' and exits 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check.ac4",
+            "title": "When the check runs twice against one stack, then the second hello-client is still welcomed (the fixed client id reuses one client row), and no output line contains a 64-hex token or odp_ code in full.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "seal-tap-keys",
+        "title": "Add --tap-keys to seal-apns.mjs for the Simulator tap-from-closed check",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:26:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/fixtures/phone-push/seal-apns.mjs",
+            "tests/unit/lib/push/phone-push-fixture.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/push/phone-push-fixture.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "phone-push-fixture.test.ts passes including the new tapKeys test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In tests/fixtures/phone-push/seal-apns.mjs add a tapKeys option (default false) to apnsFixture that returns the fixture plus top-level machine and url equal to the sealed payload's (what PushContent.apply writes after decrypting; simctl push skips the NSE), and a --tap-keys boolean CLI flag; update the header comment and usage line. Add the test 'adds the extension's machine and url keys only with tapKeys' to tests/unit/lib/push/phone-push-fixture.test.ts. The default output stays byte-for-byte the same shape."
+        },
+        "items": [
+          {
+            "id": "seal-tap-keys.ac1",
+            "title": "Given apnsFixture({ ..., machine: 'env-x', url: '/m/needs-you', tapKeys: true }), then the result has top-level machine 'env-x' and url '/m/needs-you' and s still opens to a payload with the same machine and url.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seal-tap-keys.ac2",
+            "title": "Given apnsFixture without tapKeys, then the result has no top-level machine or url key (the existing 'builds a simctl payload' test still passes).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seal-tap-keys.ac3",
+            "title": "When node tests/fixtures/phone-push/seal-apns.mjs --key <hex> --title t --body b --machine m --url /m --tap-keys runs, then the printed JSON has top-level machine m and url /m.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rig-script",
+        "title": "Add phone-sim-rig.sh for the tunnel, build, Simulator, pair and push on the rig",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:26:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-5043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/anywhere/phone-sim-rig.sh",
+            "tests/unit/scripts/phone-sim-rig.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash -n scripts/anywhere/phone-sim-rig.sh",
+            "npx vitest run tests/unit/scripts/phone-sim-rig.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "bash -n exits 0",
+            "phone-sim-rig.test.ts: 4 tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Create executable scripts/anywhere/phone-sim-rig.sh <tunnel|build|sim|launch|pair|push|delete> --rig <user@host> [--key <path>] [--device <type>] [--dry-run] [--title/--body/--url for push], in the style of apps/mobile/scripts/build-ios-on-rig.sh (usage + exit 2, run() printing '+ <cmd>', --dry-run runs nothing, the Package.swift package loop and rsync). Rig folder ~/overdeck-phone-sim only; Simulator 'overdeck-phone-sim' with its UDID in ~/overdeck-phone-sim/udid; every remote command prefixes PATH=/opt/homebrew/bin:$HOME/Library/Python/3.9/bin. Subcommand behavior exactly as WI-6 lists (build bakes VITE_OVERDECK_ACCOUNT_URL=http://127.0.0.1:8791, VITE_OVERDECK_DIRECTORY_URL=http://127.0.0.1:8790, VITE_OVERDECK_DEBUG_ERRORS=1; launch uses SIMCTL_CHILD_NSUnbufferedIO=YES and --stdout; push reads the '[OverdeckKeys] push public key' log line, seals with --tap-keys --machine 50430000-0000-4000-8000-000000005043 into $PHONE_SIM_DIR/push.apns and scps it to ~/overdeck-phone-sim/push.apns, and then stops: the terminate, simctl push and banner tap run as one phone-sim-step.sh rig step so the tap lands while the banner shows). No rm -rf of variable paths. Write tests/unit/scripts/phone-sim-rig.test.ts with the four WI-6 tests, running the script via spawnSync('bash') in --dry-run."
+        },
+        "items": [
+          {
+            "id": "rig-script.ac1",
+            "title": "When phone-sim-rig.sh tunnel runs without --rig, then it exits 2 and stderr names --rig.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rig-script.ac2",
+            "title": "When tunnel --rig me@rig --dry-run runs, then it prints one '+ ssh' line containing -R 8790:127.0.0.1:8790, -R 8791:127.0.0.1:8791 and me@rig.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rig-script.ac3",
+            "title": "When build --rig me@rig --dry-run runs, then it prints the three VITE_OVERDECK_* values for 127.0.0.1:8791/8790 and DEBUG_ERRORS=1, and every rsync target is under me@rig:overdeck-phone-sim/ and none under overdeck-mobile/.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rig-script.ac4",
+            "title": "When push --rig me@rig --dry-run runs, then it prints a seal-apns.mjs command with --tap-keys and --machine 50430000-0000-4000-8000-000000005043 and an scp to me@rig:overdeck-phone-sim/push.apns, and prints no simctl push line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "step-script",
+        "title": "Add phone-sim-step.sh: one Simulator action with screenshot and log deltas",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:26:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-5043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/anywhere/phone-sim-step.sh",
+            "tests/unit/scripts/phone-sim-step.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash -n scripts/anywhere/phone-sim-step.sh",
+            "npx vitest run tests/unit/scripts/phone-sim-step.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "bash -n exits 0",
+            "phone-sim-step.test.ts: 4 tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Create executable scripts/anywhere/phone-sim-step.sh <name> ui <idb ui args...> | rig '<command>' | none, with PHONE_SIM_RIG (required), PHONE_SIM_KEY (default ~/.ssh/gauntlet_air), PHONE_SIM_WAIT (default 8) and PHONE_SIM_DIR. Name must match ^[a-z0-9][a-z0-9-]*$ else exit 2. Count machine.log lines before; one ssh call runs the action (idb ui <args> --udid $U), sleeps, screenshots to ~/overdeck-phone-sim/step.png and prints the new app-stdout lines containing [overdeck], [error] or [warn] (cut to 220 chars); scp the screenshot to $PHONE_SIM_DIR/steps/<NN>-<name>.png (NN = existing png count + 1, two digits); append and print the '## <UTC> <NN>-<name>' / 'machine:' (new [anywhere] lines only) / 'phone:' block to $PHONE_SIM_DIR/steps.md. Write tests/unit/scripts/phone-sim-step.test.ts with the four WI-7 tests using fake ssh/scp executables first on PATH and PHONE_SIM_WAIT=0."
+        },
+        "items": [
+          {
+            "id": "step-script.ac1",
+            "title": "Given machine.log has lines before the step and the fake ssh appends '[anywhere] rtc offer from ...' plus an unrelated line during it, when the step runs, then steps.md contains the [anywhere] line under machine: and neither the unrelated line nor any pre-step line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "step-script.ac2",
+            "title": "When two steps named open and close run, then $PHONE_SIM_DIR/steps/01-open.png and 02-close.png exist.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "step-script.ac3",
+            "title": "When phone-sim-step.sh open ui tap 70 130 runs, then the ssh command it sent contains 'idb ui tap 70 130 --udid'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "step-script.ac4",
+            "title": "When phone-sim-step.sh ../x none runs, then it exits 2 and writes nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-readme",
+        "title": "Document the stand-in procedure in apps/mobile/README.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:26:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/README.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n '^## Test against a local overdeck.ai in the iOS Simulator' apps/mobile/README.md",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the heading is found once",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Add '## Test against a local overdeck.ai in the iOS Simulator' directly after '## Run in the iOS Simulator' in apps/mobile/README.md, covering the five parts WI-8 lists: why (no GitHub sign-in on the Simulator; direct route only), one-time prerequisites (bun install, npm run build, the operator's OK for the rig), the ordered run (stack, machine, check, rig tunnel/sim/build/sim/launch, sign-in, pair via Safari and /pair, open, background/foreground, after sign-in a step tapping Allow on the notification prompt, then push (seal and copy) and, from the machine list, one step: rig 'xcrun simctl terminate $U ai.overdeck.app; sleep 1; xcrun simctl push $U ai.overdeck.app ~/overdeck-phone-sim/push.apns; sleep 1.5; idb ui tap --udid $U 201 70' for tap from closed) with each command in a code block, where evidence lands and that it goes in acceptance/PAN-<n>.md, and the traps (127.0.0.1 not localhost; simctl openurl rewrites ai.overdeck.app:/x; simctl push skips the extension so --tap-keys and placeholder banner text; serve.js symlink because of the 120 s orphan reaper; never link ~/.config into the test home; kill -STOP $(cat .tmp/phone-sim/machine.pid) for freeze checks). Add [--tap-keys] to step 5's seal-apns.mjs command in 'Run in the iOS Simulator' with one sentence pointing to the new section."
+        },
+        "items": [
+          {
+            "id": "docs-readme.ac1",
+            "title": "apps/mobile/README.md contains the heading '## Test against a local overdeck.ai in the iOS Simulator' between '## Run in the iOS Simulator' and '## Environment variables'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-readme.ac2",
+            "title": "The new README section contains a runnable command for each of phone-sim-stack.mjs, phone-sim-machine.mjs, phone-sim-check.mjs, phone-sim-rig.sh, phone-sim-step.sh and seal-apns.mjs --tap-keys.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-readme.ac3",
+            "title": "The new README section contains the four traps: 127.0.0.1 not localhost, simctl openurl rewriting ai.overdeck.app:/x to ai.overdeck.app:///x, simctl push not running the Notification Service Extension, and the orphan reaper killing a dist/dashboard/server.js command line after 120 s.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-readme.ac4",
+            "title": "Step 5 of '## Run in the iOS Simulator' shows seal-apns.mjs with [--tap-keys] and links to the new section.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-readme.ac5",
+            "title": "The README section shows the tap-from-closed check as one phone-sim-step.sh rig step that runs terminate, simctl push and the banner tap together, from the machine list after the Allow-notifications tap.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-dev",
+        "title": "Point the developer docs and codebase map at the phone stand-in",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:26:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'The phone Simulator stand-in (PAN-5043)' docs/ANYWHERE-ARCHITECTURE.md",
+            "grep -n 'scripts/anywhere/phone-sim-' .overdeck/context/codebase/architecture.md",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "each grep finds its line",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. In docs/ANYWHERE-ARCHITECTURE.md add '## The phone Simulator stand-in (PAN-5043)' directly after the '## Running the directory smoke' section (6-10 lines: the stack's two processes and ports 8790/8791, the per-sign-in bound phone token, the reaper-safe test machine on 3061, phone-sim-check.mjs as the host-only check, and a link to the apps/mobile/README.md section). In .overdeck/context/codebase/architecture.md append 'Simulator stand-in harness: scripts/anywhere/phone-sim-* (PAN-5043).' to the apps/mobile/ row; leave its last-verified line unchanged. docs/CONNECT-SERVICE.md is not touched: its paragraph already links the directory-smoke section, which the new section follows."
+        },
+        "items": [
+          {
+            "id": "docs-dev.ac1",
+            "title": "docs/ANYWHERE-ARCHITECTURE.md contains the heading '## The phone Simulator stand-in (PAN-5043)' after '## Running the directory smoke', naming ports 8790 and 8791 and phone-sim-check.mjs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-dev.ac2",
+            "title": ".overdeck/context/codebase/architecture.md's apps/mobile/ row contains scripts/anywhere/phone-sim-* and the file still contains exactly one <!-- last-verified: --> line with its previous date.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "host-evidence",
+        "title": "Run the stand-in on the host and record it in acceptance/PAN-5043.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:26:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/acceptance/PAN-5043.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n '^## Host run' apps/mobile/acceptance/PAN-5043.md",
+            "grep -n 'OK: phone-sim stand-in answers like overdeck.ai' apps/mobile/acceptance/PAN-5043.md"
+          ],
+          "expected_outputs": [
+            "both greps find their lines"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-1"
+          ],
+          "readinessReason": "Binds host-wide ports 8790/8791/3061 and needs the workspace dist/; must not run in a parallel slot."
+        },
+        "narrative": {
+          "Action": "PRD WI-10. After npm run build: start phone-sim-stack.mjs and phone-sim-machine.mjs --fresh in the background, run phone-sim-check.mjs, restart the machine without --fresh and confirm the same environment id and '[anywhere] directory online', then stop both (SIGTERM). Create apps/mobile/acceptance/PAN-5043.md with '## Host run (<date>)': the commit sha, the check's full output, the machine's 'directory online (plan tester, 1 machines)' line, the version line (as built or stamped), the restart result and the WI-3 terminal-backend checkpoint result. No secrets in the file (the scripts print none)."
+        },
+        "items": [
+          {
+            "id": "host-evidence.ac1",
+            "title": "apps/mobile/acceptance/PAN-5043.md contains '## Host run' with the check output ending 'OK: phone-sim stand-in answers like overdeck.ai' and ok lines for healthz, auth-start, token, hello-client and machine.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-evidence.ac2",
+            "title": "The section records the machine log line containing 'directory online (plan tester, 1 machines)' and the version line printed by phone-sim-machine.mjs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-evidence.ac3",
+            "title": "The section records that a restart without --fresh reported environmentId 50430000-0000-4000-8000-000000005043 again, and the terminal-backend checkpoint outcome (no agents listed, or the tmux fallback applied).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-evidence.ac4",
+            "title": "When git diff --name-only origin/main...HEAD runs at the end, then it prints no path under src/, apps/mobile/src/, apps/mobile/ios/, apps/mobile/android/, services/ or packages/, and no changelog.d/ file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rig-run",
+        "title": "Simulator run on the Mac rig (implementation checkpoint with fallback)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:26:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-5043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/acceptance/PAN-5043.md",
+            "apps/mobile/acceptance/pan-5043-*.png",
+            "apps/mobile/README.md",
+            "scripts/anywhere/phone-sim-rig.sh",
+            "scripts/anywhere/phone-sim-step.sh"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "grep -nE '^## Simulator run( \\(|: not run)' apps/mobile/acceptance/PAN-5043.md"
+          ],
+          "expected_outputs": [
+            "the grep finds the Simulator run section"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. First probe: ssh -o BatchMode=yes -o ConnectTimeout=10 -i ~/.ssh/gauntlet_air eltmon@192.168.1.83 true (DHCP; also try the address in machine memory mac-rig-safari-testing). If the rig does not answer, add '## Simulator run: not run' with 'rig unreachable at <UTC time>' to apps/mobile/acceptance/PAN-5043.md without asking. If it answers, ask once: pan ask PAN-5043 \"May I use the Mac rig now for PAN-5043's Simulator run?\" --option \"Use the rig now\" --option \"Skip the rig run\" with --context saying what runs there (Simulator overdeck-phone-sim, Debug build in ~/overdeck-phone-sim, deleted after) and what skipping costs, then wait for the answer (every other item is done by now). 'Skip the rig run', a withdrawn ask or an error answer all mean: add '## Simulator run: not run' with the reason. On 'Use the rig now': follow the new README section exactly (sign in, allow notifications, pair, open the machine twice, background/foreground once, tap from closed), fix the README or scripts in this branch wherever the run shows them wrong, add '## Simulator run (<date>)' with a step table (step, screenshot, phone on screen, machine [anywhere] lines, phone [overdeck] lines) and screenshots saved as apps/mobile/acceptance/pan-5043-<NN>-<name>.png, run phone-sim-rig.sh delete, paste the output of ssh <rig> 'xcrun simctl list devices | grep -c overdeck-phone-sim' (expected 0) into the section, and stop the tunnel, stack and machine."
+        },
+        "items": [
+          {
+            "id": "rig-run.ac1",
+            "title": "apps/mobile/acceptance/PAN-5043.md contains either '## Simulator run (<date>)' or '## Simulator run: not run' with a reason (rig unreachable, operator chose skip, or no answer) and a UTC time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rig-run.ac2",
+            "title": "When the run happened, the section's table has rows for sign-in, pair, open machine, background/foreground and tap from closed, each with a linked apps/mobile/acceptance/pan-5043-<NN>-<name>.png that exists in the tree.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rig-run.ac3",
+            "title": "When the run happened, the tap-from-closed row records a new machine '[anywhere] rtc offer from' line, and the section records the post-delete output of xcrun simctl list devices | grep -c overdeck-phone-sim as 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "lib",
+        "to": "stack",
+        "type": "blocks"
+      },
+      {
+        "from": "lib",
+        "to": "machine",
+        "type": "blocks"
+      },
+      {
+        "from": "lib",
+        "to": "check",
+        "type": "blocks"
+      },
+      {
+        "from": "stack",
+        "to": "check",
+        "type": "blocks"
+      },
+      {
+        "from": "machine",
+        "to": "check",
+        "type": "blocks"
+      },
+      {
+        "from": "seal-tap-keys",
+        "to": "rig-script",
+        "type": "blocks"
+      },
+      {
+        "from": "stack",
+        "to": "docs-readme",
+        "type": "blocks"
+      },
+      {
+        "from": "machine",
+        "to": "docs-readme",
+        "type": "blocks"
+      },
+      {
+        "from": "check",
+        "to": "docs-readme",
+        "type": "blocks"
+      },
+      {
+        "from": "seal-tap-keys",
+        "to": "docs-readme",
+        "type": "blocks"
+      },
+      {
+        "from": "rig-script",
+        "to": "docs-readme",
+        "type": "blocks"
+      },
+      {
+        "from": "step-script",
+        "to": "docs-readme",
+        "type": "blocks"
+      },
+      {
+        "from": "stack",
+        "to": "docs-dev",
+        "type": "blocks"
+      },
+      {
+        "from": "machine",
+        "to": "docs-dev",
+        "type": "blocks"
+      },
+      {
+        "from": "check",
+        "to": "docs-dev",
+        "type": "blocks"
+      },
+      {
+        "from": "stack",
+        "to": "host-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "machine",
+        "to": "host-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "check",
+        "to": "host-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "host-evidence",
+        "to": "rig-run",
+        "type": "blocks"
+      },
+      {
+        "from": "rig-script",
+        "to": "rig-run",
+        "type": "blocks"
+      },
+      {
+        "from": "step-script",
+        "to": "rig-run",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-readme",
+        "to": "rig-run",
+        "type": "blocks"
+      },
+      {
+        "from": "stack",
+        "to": "machine",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
