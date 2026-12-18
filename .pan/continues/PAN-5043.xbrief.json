@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5043",
   "created": "2026-12-18T14:37:24.372Z",
-  "updated": "2026-12-18T15:06:02.554Z",
+  "updated": "2026-12-18T15:09:01.150Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "seal-tap-keys.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T15:06:02.553Z"
+    },
+    "step-script": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5043",
+      "claimedAt": "2026-12-18T15:09:01.150Z"
     }
   }
 }
