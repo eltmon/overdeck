@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6079",
   "created": "2026-12-18T15:01:41.407Z",
-  "updated": "2026-12-18T16:10:59.681Z",
+  "updated": "2026-12-18T16:11:00.710Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -318,6 +318,11 @@
     "docs-hook-bundles.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T16:10:59.680Z"
+    },
+    "docs-effort-pricing-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6079",
+      "claimedAt": "2026-12-18T16:11:00.710Z"
     }
   }
 }
