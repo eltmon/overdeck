@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6679",
   "created": "2026-12-18T17:37:26.299Z",
-  "updated": "2026-12-18T17:44:36.846Z",
+  "updated": "2026-12-18T17:44:41.059Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "verify-script.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T17:44:36.845Z"
+    },
+    "failure-report-script": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6679",
+      "claimedAt": "2026-12-18T17:44:41.058Z"
     }
   }
 }
