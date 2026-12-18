@@ -20,6 +20,7 @@ import { ShutdownBanner } from '../components/ShutdownBanner';
 import { ShutdownSystemControl } from '../components/ShutdownDialog';
 import { HealthSection, SystemHealthPill } from '../components/SystemHealthPill';
 import { StaleBuildChip } from '../components/StaleBuildChip';
+import { TtsControl } from '../components/tts/TtsControl';
 import { ConversationSearchIndexingIndicator } from '../components/conversation-search-indexing/ConversationSearchIndexingIndicator';
 import type { Tab } from '../components/Header';
 import { useTheme } from '../hooks/useTheme';
@@ -164,6 +165,8 @@ export function AppChrome({
               <ShutdownSystemControl />
             </HealthSection>
           </SystemHealthPill>
+          {/* PAN-6650: always-visible TTS mute, volume and settings. */}
+          <TtsControl />
           <ThemeToggleButton />
           <button
             type="button"

@@ -31,6 +31,7 @@ vi.mock('../components/StaleBuildChip', () => ({ StaleBuildChip: marker('mock-st
 vi.mock('../components/conversation-search-indexing/ConversationSearchIndexingIndicator', () => ({ ConversationSearchIndexingIndicator: marker('mock-indexing') }));
 vi.mock('../components/GitHubQuotaPill', () => ({ GitHubQuotaSection: marker('mock-quota-section') }));
 vi.mock('../components/CloisterStatusBar', () => ({ CloisterStatusBar: marker('mock-cloister') }));
+vi.mock('../components/tts/TtsControl', () => ({ TtsControl: marker('mock-tts-control') }));
 vi.mock('../components/SystemHealthPill', () => ({
   SystemHealthPill: ({ children }: { children?: ReactNode }) => <div data-testid="mock-health-dot">{children}</div>,
   HealthSection: ({ title, children }: { title: string; children: ReactNode }) => (
@@ -118,6 +119,15 @@ describe('AppChrome top bar (PAN-5292)', () => {
     renderChrome();
     const order = domOrder('mock-agents-menu', 'mock-needs-you', 'mock-resume-offer', 'mock-health-dot', 'topbar-theme');
     expect(order.every((index) => index >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it('renders the TTS control in the top bar between the health dot and the theme toggle, at every width (PAN-6650)', () => {
+    renderChrome();
+    const topbar = screen.getByTestId('topbar');
+    expect(within(topbar).getByTestId('mock-tts-control')).toBeInTheDocument();
+    expect(within(screen.getByTestId('topbar-exception-chips')).queryByTestId('mock-tts-control')).toBeNull();
+    const order = domOrder('mock-health-dot', 'mock-tts-control', 'topbar-theme');
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
