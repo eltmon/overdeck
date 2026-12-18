@@ -1,0 +1,895 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T23:36:50.583Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6712: pan map generate: draft an architecture map from a project's packages, imports and message topics",
+    "updated": "2026-12-18T23:37:03.272Z"
+  },
+  "plan": {
+    "id": "pan-6712",
+    "title": "pan map generate: draft an architecture map from a project's packages, imports and message topics",
+    "status": "proposed",
+    "uid": "9df8bde3-b37a-4c9c-b798-73aab629eb67",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T23:36:50.583Z",
+    "updated": "2026-12-18T23:37:03.272Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6712",
+        "label": "PAN-6712",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6658",
+        "label": "PAN-6658 (hard dependency: map format, validator, store, pan map CLI)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "cli",
+      "arch-map",
+      "pan-map"
+    ],
+    "metadata": {
+      "sizeJustification": "The plan names 24 files. The subsystem count reaches 7 only because the quality lint counts each top-level doc path (features/architecture-maps.mdx, cli/pipeline-commands.mdx, changelog.d/pan-6712.md, .overdeck/context) as its own subsystem; the code lives in src/lib/arch-map/generate and src/cli/commands plus two regenerated manifests. Splitting the docs into a sibling issue would ship the command undocumented, which the PRD rules forbid.",
+      "canonicalFilename": "2026-12-18-PAN-6712-pan-map-generate-draft-an-architecture-map-from-a-project-s-packages-imports-and-message-topics.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "PAN-6658 lets an operator or agent write an architecture map and project changes onto it, but someone has to write the map by hand. Overdeck knows each project's repos and can read their build files and sources, so it can draft the map: one box per package or repo with correct globs, and edges from imports, build dependencies and message topics. HARD DEPENDENCY: every module this builds on (packages/contracts/src/arch-map.ts, src/lib/arch-map/{validate,match,store}.ts, src/cli/commands/map.ts) comes from PAN-6658, which is not merged yet; work cannot start until it is on main.",
+      "Proposal": "Add src/lib/arch-map/generate/: tracked-file reads (git ls-files), layout detectors for npm/bun/yarn/pnpm workspaces, Gradle and Maven, a box builder with cover globs that keep nested packages out of their parent box, an import-edge rule (JS/TS specifiers plus Gradle/Maven declared dependencies), a literal-only topic-edge rule (STOMP, Kafka, JMS; verified on Mind Your Now strings), and generateArchMap composing them deterministically. Add pan map generate (src/cli/commands/map-generate.ts) registered in PAN-6658's map.ts, which validates with validateArchMap before writing <planHome>/.pan/maps/<name>.map.json (or --out), refuses to overwrite without --force, supports --dry-run, --no-imports and --no-topics, and never commits. Full detail: .pan/drafts/PAN-6712.md.",
+      "NonGoals": "- Reading Java/Kotlin import statements, or Python, Go, Rust/Cargo, .NET or other layouts\n- Gradle includeFlat, projectDir overrides or includeBuild; Maven modules added by profiles\n- Topics held in variables, constants, config files or template literals with ${; RabbitMQ exchange/routing semantics; @MessageMapping client-to-server destinations\n- Merging a generated map into an existing hand-edited map (--force replaces the file)\n- Committing or pushing the generated map, fetching remotes, or scanning a workspace checkout instead of the primary checkout\n- Any dashboard route or UI (PAN-6711)\n- Editing PAN-6658 modules (validate.ts, match.ts, store.ts, impact engine, contracts arch-map.ts) beyond the one registration line in src/cli/commands/map.ts and the map group description\n- Reimplementing any PAN-6658 module if PAN-6658 is not merged (stop and pan ask instead)\n- Grouping boxes by directory or layout inside a single repo; edge weights"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Treat PAN-6658 as a hard prerequisite and stop with pan ask if it is not on main",
+        "rationale": "The issue says PAN-6658 defines the format and validator; reimplementing them here would fork the format and conflict with PAN-6658's files."
+      },
+      {
+        "summary": "Scan each configured repo's primary checkout using git-tracked files only",
+        "rationale": "Matches PAN-6658 D-13; Overdeck's own repo has gitignored workspaces/ and node_modules/ full of package.json copies that a filesystem walk would turn into fake packages."
+      },
+      {
+        "summary": "Add a root box for files outside every package, with cover globs that exclude nested package dirs",
+        "rationale": "Most Overdeck code (src/lib, src/cli) is in no workspace package; the map format has no negation, so a ** root box would double-count every package. The acceptance \"one box per workspace package\" still holds: the extra box is the root, not a package."
+      },
+      {
+        "summary": "Every configured repo gets at least one box, including readonly, symlink, missing or unreadable ones",
+        "rationale": "The issue acceptance requires at least one box per configured repo; an unreadable repo gets a ** box plus a warning instead of failing the run."
+      },
+      {
+        "summary": "Import edges: JS/TS import specifiers (bare package names and relative paths across package boundaries); JVM edges from Gradle project() and Maven sibling dependencies, not Java imports",
+        "rationale": "JS specifiers name packages directly; Java imports name Java packages that do not map to build modules by a stated rule, while build files declare module dependencies exactly."
+      },
+      {
+        "summary": "Topic edges from a fixed table of literal-only producer/consumer patterns (STOMP convertAndSend/convertAndSendToUser/@SendTo/@SendToUser/subscribe, Kafka @KafkaListener/kafka*.send/KafkaJS, JMS @JmsListener) with /user normalization",
+        "rationale": "The issue asks for topics \"where they can be found by a stated, testable rule\"; the table is testable per row and produces a real api -> fe edge on Mind Your Now, the one polyrepo checked."
+      },
+      {
+        "summary": "Default map name architecture, write target per PAN-6658 D-3 plan home, --force to overwrite, --dry-run to print, never commit",
+        "rationale": "architecture is PAN-6658's default map name; not committing leaves review of the draft to the operator, like any hand-written map."
+      },
+      {
+        "summary": "Edges on by default with --no-imports and --no-topics to turn them off",
+        "rationale": "The issue calls edges optional; flags keep the default useful while allowing a boxes-only draft."
+      },
+      {
+        "summary": "Set plan.metadata.sizeJustification for the 7-subsystem count",
+        "rationale": "Four of the seven counted subsystems are single documentation files; the code surface is two directories."
+      }
+    ],
+    "items": [
+      {
+        "id": "gen-foundation",
+        "title": "Add the generator types and tracked-file reads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:36:50.583Z",
+        "metadata": {
+          "issueLabel": "pan-6712",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "foundationFor": [
+            "layout-js",
+            "layout-gradle",
+            "layout-maven",
+            "edges-imports",
+            "edges-topics",
+            "boxes",
+            "generate"
+          ],
+          "files_scope": [
+            "src/lib/arch-map/generate/types.ts",
+            "src/lib/arch-map/generate/repo-files.ts",
+            "src/lib/arch-map/generate/__tests__/repo-files.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/arch-map/generate/__tests__/repo-files.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "repo-files.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Before starting: PAN-6658 must be on main (see PRD \"Hard dependency\"); if src/lib/arch-map/validate.ts is missing after pan sync-main, run pan ask and stop. Implement PRD WI-1 (.pan/drafts/PAN-6712.md): create types.ts with exactly the quoted types and constants (LayoutKind, DetectedPackage, DetectedDependency, LayoutResult, ReadText, RepoScan, BoxRef, BoxOf, GeneratedEdge, MAX_SCANNED_FILES_PER_REPO=20000, MAX_SOURCE_BYTES=1 MiB, MAX_READS_IN_FLIGHT=16) and repo-files.ts with listTrackedFiles (async execFile git -C <dir> -c core.quotePath=false ls-files -z --cached; null on any failure; sorted), makeReadText (rejects .. segments and absolute paths, stat then readFile, null when missing or > 1 MiB), isTestPath (Glossary rule) and the JS/JVM extension lists. No execSync. Tests use the fixtureEnv pattern from tests/unit/lib/overdeck/project-changes.test.ts lines 20-33."
+        },
+        "items": [
+          {
+            "id": "gen-foundation.ac1",
+            "title": "Given a fixture repo with a gitignored node_modules/x/package.json and an untracked file, listTrackedFiles returns the committed and staged files and omits both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gen-foundation.ac2",
+            "title": "listTrackedFiles returns null for a missing directory and for a plain directory that is not a git repo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gen-foundation.ac3",
+            "title": "makeReadText returns null for ../x, for a missing file and for a file over 1 MiB, and returns the text of a small tracked file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gen-foundation.ac4",
+            "title": "isTestPath returns true for src/__tests__/a.ts, tests/x.ts, a.test.tsx and b.spec.mjs and false for src/latest.ts and src/testing/a.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "layout-js",
+        "title": "Detect npm, bun, yarn and pnpm workspace packages",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:36:50.583Z",
+        "metadata": {
+          "issueLabel": "pan-6712",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/arch-map/generate/layout-js.ts",
+            "src/lib/arch-map/generate/__tests__/layout-js.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/arch-map/generate/__tests__/layout-js.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "layout-js.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-2: detectJsLayout(files, readText) and readRootPackageName(text). Patterns from root package.json workspaces (array, or object with packages array) and pnpm-workspace.yaml packages (parse with the yaml package), normalized (strip ./ and trailing /), ! negations; members are dirnames of tracked package.json files (excluding the root) matched with globToRegExp from src/lib/arch-map/match.ts (PAN-6658; checkpoint the name). Name from the member package.json name, else the basename. Layout pnpm-workspaces only when only the pnpm file matched. dependencies always []. Invalid JSON/YAML adds the PRD warning text."
+        },
+        "items": [
+          {
+            "id": "layout-js.ac1",
+            "title": "Given root package.json workspaces [\"packages/*\"], detectJsLayout returns packages/a and packages/b with the names from their package.json files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-js.ac2",
+            "title": "Given workspaces {\"packages\": [\"packages/contracts\", \"src/dashboard/server\"]}, detectJsLayout returns exactly those two dirs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-js.ac3",
+            "title": "Given a !packages/legacy pattern, detectJsLayout returns no packages/legacy member, and returns a member without a name field named by its directory basename",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-js.ac4",
+            "title": "Given only a pnpm-workspace.yaml listing apps/*, detectJsLayout returns apps/web with layout pnpm-workspaces",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-js.ac5",
+            "title": "An invalid root package.json returns no packages and exactly one warning naming package.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "layout-gradle",
+        "title": "Detect Gradle subprojects and their project dependencies",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:36:50.583Z",
+        "metadata": {
+          "issueLabel": "pan-6712",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/arch-map/generate/layout-jvm.ts",
+            "src/lib/arch-map/generate/__tests__/layout-jvm.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/arch-map/generate/__tests__/layout-jvm.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "layout-jvm.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-3: create layout-jvm.ts with detectGradleLayout(files, readText). Settings file settings.gradle.kts else settings.gradle; include literals from /\\binclude\\s*\\(?([^\\n)]*)/g; dir = path without leading : with : replaced by /; keep only dirs with tracked files (else the D-5 warning); dependencies from project(...) in <dir>/build.gradle.kts or build.gradle naming another detected subproject. Create layout-jvm.test.ts with the Gradle cases."
+        },
+        "items": [
+          {
+            "id": "layout-gradle.ac1",
+            "title": "Given settings.gradle with include ':app', ':lib:core', detectGradleLayout returns dirs app and lib/core named app and lib:core with layout gradle",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-gradle.ac2",
+            "title": "Given settings.gradle.kts with include(\":app\"), detectGradleLayout returns app",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-gradle.ac3",
+            "title": "Given app/build.gradle containing implementation project(':lib:core'), the result contains the dependency app -> lib/core, and project(':missing') adds none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-gradle.ac4",
+            "title": "An include naming a directory with no tracked files returns no package for it and one warning naming the directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "layout-maven",
+        "title": "Detect Maven modules and their sibling dependencies",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:36:50.583Z",
+        "metadata": {
+          "issueLabel": "pan-6712",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/arch-map/generate/layout-jvm.ts",
+            "src/lib/arch-map/generate/__tests__/layout-jvm.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/arch-map/generate/__tests__/layout-jvm.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "layout-jvm.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-4 in the same files as layout-gradle: detectMavenLayout(files, readText) and pomArtifactId(text). Follow <modules><module> from the root pom.xml recursively to depth 5, skipping modules that leave the repo (warning); artifactId after removing parent/dependencies/dependencyManagement/build/profiles blocks; dependencies where a module pom <dependency> artifactId equals another module artifactId. Add the Maven tests to layout-jvm.test.ts."
+        },
+        "items": [
+          {
+            "id": "layout-maven.ac1",
+            "title": "Given a root pom with modules core and web where web depends on the artifactId of core, detectMavenLayout returns both modules and the dependency web -> core",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-maven.ac2",
+            "title": "Given a nested aggregator services/pom.xml with module billing, detectMavenLayout returns services/billing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-maven.ac3",
+            "title": "pomArtifactId returns the project artifactId and ignores the artifactId inside <parent>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-maven.ac4",
+            "title": "A single-module pom with no <modules> returns no packages, and a module ../outside is skipped with one warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "edges-imports",
+        "title": "Find import specifiers and resolve them to boxes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:36:50.583Z",
+        "metadata": {
+          "issueLabel": "pan-6712",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/arch-map/generate/edges-imports.ts",
+            "src/lib/arch-map/generate/__tests__/edges-imports.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/arch-map/generate/__tests__/edges-imports.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "edges-imports.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-5 (rule D-10): pure findImportSpecifiers(text) using the quoted regex, and importTarget(specifier, fromPath, repo, names, boxOf): relative specifiers resolve with posix.normalize(posix.join(dirname, spec)) and are ignored when they leave the repo; bare specifiers match a package name exactly or as name + \"/\" prefix, longest name first. Tests build a fake BoxOf; no file IO."
+        },
+        "items": [
+          {
+            "id": "edges-imports.ac1",
+            "title": "findImportSpecifiers returns the specifiers of import-from, side-effect import, export-from, dynamic import() and require() forms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "edges-imports.ac2",
+            "title": "importTarget resolves '@overdeck/contracts/telemetry-cli-verbs' to the @overdeck/contracts box, and with names @a/b and @a/b-extra resolves '@a/b-extra/x' to the @a/b-extra box",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "edges-imports.ac3",
+            "title": "importTarget resolves '../../packages/contracts/src/x' from src/lib/a.ts to the contracts box",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "edges-imports.ac4",
+            "title": "importTarget returns null for 'react' and for '../../../x' from a/b.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "edges-topics",
+        "title": "Find message-topic uses and build topic edges",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:36:50.583Z",
+        "metadata": {
+          "issueLabel": "pan-6712",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "complex",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/arch-map/generate/edges-topics.ts",
+            "src/lib/arch-map/generate/__tests__/edges-topics.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/arch-map/generate/__tests__/edges-topics.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "edges-topics.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-6 (rule D-11): findTopicUses(text, lang) implementing exactly rules P1-P6 and C1-C3 over string literals only (template literals with ${ ignored), with the /user prefix for convertAndSendToUser and @SendToUser; topicEdges(uses) builds producer->consumer edges for different boxes and merges labels per (from, to): one topic => \"topic <T>\", several => \"topics <T1>, <T2>\" sorted, over 120 chars => \"<n> topics\". Use the exact Mind Your Now strings quoted in the PRD in tests. Add one test per rule plus the listed negatives."
+        },
+        "items": [
+          {
+            "id": "edges-topics.ac1",
+            "title": "Given messagingTemplate.convertAndSendToUser(userId, \"/queue/notifications\", message), findTopicUses returns a producer use of /user/queue/notifications",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "edges-topics.ac2",
+            "title": "Given subscribe({ topic: '/user/queue/notifications', onMessage: handleMessage }) across lines, findTopicUses returns a consumer use of /user/queue/notifications",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "edges-topics.ac3",
+            "title": "findTopicUses returns nothing for convertAndSend(destination, message), for a subscribe template literal containing ${, and for emailClient.send(\"hello\")",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "edges-topics.ac4",
+            "title": "Given a producer in box api and a consumer in box fe for one topic, topicEdges returns one edge api -> fe labelled topic /user/queue/notifications, and returns no edge when both uses are in the same box",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "edges-topics.ac5",
+            "title": "Given two topics between one box pair, topicEdges returns one edge labelled topics a, b",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "boxes",
+        "title": "Build boxes, cover globs and groups from repo scans",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:36:50.583Z",
+        "metadata": {
+          "issueLabel": "pan-6712",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "complex",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/arch-map/generate/boxes.ts",
+            "src/lib/arch-map/generate/__tests__/boxes.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/arch-map/generate/__tests__/boxes.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "boxes.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-7 (decisions D-6, D-7, D-8, D-9): slugBoxId, coverGlobs (root ** when nothing nested; otherwise walk only ancestors of package dirs, emitting one <D>/* (or * at the root) per walked directory that holds files directly and <C>/** for other child dirs; skip .pan and .overdeck at the root; skip dirs with glob characters or backslash and globs over 256 chars with a warning; null past 200 globs and fall back to <dir>/** with a warning), buildBoxes (root box first then packages sorted by dir; ids with -2/-3 collision suffixes; polyrepo groups per repo; files null => one ** box plus warning; throw past 500 boxes), and makeBoxResolver (longest dir prefix in the repo, else the root ref). Box and group types come from @overdeck/contracts (PAN-6658 WI-1)."
+        },
+        "items": [
+          {
+            "id": "boxes.ac1",
+            "title": "slugBoxId returns overdeck-contracts for @overdeck/contracts and box for __, and cuts a 100-character name to 64 characters",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boxes.ac2",
+            "title": "Given tracked README.md, src/index.ts, src/lib/x.ts and packages packages/a and src/dashboard/server, coverGlobs returns exactly [\"*\", \"src/*\", \"src/lib/**\"] for the root",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boxes.ac3",
+            "title": "Given a polyrepo with repo fe (no packages) and repo api (files null), buildBoxes returns boxes fe and api each with globs [\"**\"], their repo key and their group, plus one warning naming api",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boxes.ac4",
+            "title": "Given two packages whose names slug to the same id, buildBoxes returns ids x and x-2, and given 501 packages it throws an error naming the 500-box limit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boxes.ac5",
+            "title": "makeBoxResolver resolves src/dashboard/server/a.ts to the server box and src/lib/a.ts to the root box",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "generate",
+        "title": "Compose generateArchMap from layouts, boxes and edges",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:36:50.583Z",
+        "metadata": {
+          "issueLabel": "pan-6712",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "complex",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/arch-map/generate/generate.ts",
+            "src/lib/arch-map/generate/__tests__/generate.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/arch-map/generate/__tests__/generate.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "generate.test.ts passes",
+            "lint:changed exits 0",
+            "typecheck exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-8: generateArchMap(request) runs the per-repo scans (at most 4 repos in flight), merges detectors per D-5, builds boxes, adds depends-on edges from build dependencies, scans tracked non-test JS/JVM sources (cap 20000 per repo with warning, 16 reads in flight) for import and topic edges according to the imports/topics flags, dedupes and sorts edges, caps at 2000 with a warning, and returns the map in the D-9 key order with the D-13 title and description. Each generate.test.ts scenario also asserts validateArchMap(map, { repoKeys }) returns ok: true."
+        },
+        "items": [
+          {
+            "id": "generate.ac1",
+            "title": "Given a bun-workspaces fixture with packages/a (@demo/a) and packages/b (@demo/b) where packages/b imports @demo/a, the map contains exactly one kind package box per workspace package, a root box labelled demo (root) with globs exactly [\"*\", \"src/**\"], and the edge demo-b -> demo-a labelled imports",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "generate.ac2",
+            "title": "Given a polyrepo with fe and api fixtures holding the exact Mind Your Now subscribe and convertAndSendToUser strings and a missing docs directory, the map contains groups fe, api and docs, at least one box per repo with its repo key, the edge api -> fe labelled topic /user/queue/notifications, and one warning naming docs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "generate.ac3",
+            "title": "Given imports false and topics false, the map contains no edges key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "generate.ac4",
+            "title": "Given the same fixture twice, generateArchMap returns byte-identical JSON.stringify output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-generate",
+        "title": "Add the pan map generate command",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:36:50.583Z",
+        "metadata": {
+          "issueLabel": "pan-6712",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "files_scope": [
+            "src/cli/commands/map-generate.ts",
+            "src/cli/commands/__tests__/map-generate.test.ts",
+            "src/cli/commands/map.ts",
+            "src/cli/command-groups.ts",
+            "src/cli/command-group-help-stubs.generated.ts",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/map-generate.test.ts",
+            "npx tsx scripts/generate-cli-help-stubs.ts --check",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "map-generate.test.ts passes",
+            "help stub check exits 0",
+            "slash-command manifest check exits 0",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-9: map-generate.ts with registerMapGenerateCommand(map) and runMapGenerate(options) (project via resolveMapProject from PAN-6658 map.ts; --name checked against ARCH_MAP_NAME; repos via resolveConfiguredRepos(..., \"map-0\"); generateArchMap; validateArchMap before any write; --dry-run prints JSON; target per D-12 with the exact refusal text; atomic tmp+rename write; never commits). Add one registerMapGenerateCommand(map) call in registerMapCommands in src/cli/commands/map.ts (no other edit to map.ts: if resolveMapProject or a plan-home helper is not exported, reimplement the resolution in map-generate.ts per the PRD), change the map group description in src/cli/command-groups.ts to the D-15 text, then regenerate src/cli/command-group-help-stubs.generated.ts (npx tsx scripts/generate-cli-help-stubs.ts) and packages/contracts/src/composer-commands.generated.ts (node scripts/generate-slash-commands.mjs --from-source) and commit both."
+        },
+        "items": [
+          {
+            "id": "cli-generate.ac1",
+            "title": "Given a bun-workspaces fixture project and no --out, runMapGenerate({ project }) returns 0 and creates <project>/.pan/maps/architecture.map.json (the .pan/maps directory did not exist) that validateArchMap accepts with one package box per workspace member",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-generate.ac2",
+            "title": "Given a mocked config with workspace.repos fe (frontend) and api (api), the written map contains groups fe and api, every path set carries fe or api, and validateArchMap with repoKeys [fe, api] accepts it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-generate.ac3",
+            "title": "When the target exists and --force is absent, runMapGenerate returns 1, prints \"exists; pass --force to overwrite it\" and preserves the file bytes; with --force it returns 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-generate.ac4",
+            "title": "Given --dry-run, runMapGenerate prints the map JSON to stdout and creates no file; given --out <tmp>/m.json it writes there; given --name Bad_Name it returns 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-generate.ac5",
+            "title": "npx tsx scripts/generate-cli-help-stubs.ts --check and bash scripts/lint-slash-commands.sh --from-source each exits 0, and the regenerated manifest contains pan map generate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document pan map generate and its rules",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:36:50.583Z",
+        "metadata": {
+          "issueLabel": "pan-6712",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "docs",
+          "files_scope": [
+            "features/architecture-maps.mdx",
+            "cli/pipeline-commands.mdx",
+            "changelog.d/pan-6712.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Before starting: PAN-6658 must be on main (see PRD \"Hard dependency\"); if src/lib/arch-map/validate.ts is missing after pan sync-main, run pan ask and stop. Implement PRD WI-10: in features/architecture-maps.mdx (created by PAN-6658) replace the \"generation comes in PAN-6712\" sentence with a ## Generating a map section (flags, primary-checkout tracked files, box rules, import rule, topic rule table P1-P6 and C1-C3, literal-only limit, the 500/2000/20000/1 MiB limits, written but not committed, --force); add pan map generate with its seven flags and two examples to the ## pan map section of cli/pipeline-commands.mdx; add changelog.d/pan-6712.md with the #### New bullet; append the generate/ note to the src/lib/arch-map/ row of .overdeck/context/codebase/architecture.md without changing its last-verified line."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/architecture-maps.mdx contains a ## Generating a map section that lists rules P1-P6 and C1-C3 and the --force refusal, and no longer contains the sentence saying generation comes in PAN-6712",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "cli/pipeline-commands.mdx contains pan map generate with --name, --out, --force, --dry-run, --no-imports and --no-topics",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6712.md contains a #### New bullet naming pan map generate, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "gen-foundation",
+        "to": "layout-js",
+        "type": "blocks"
+      },
+      {
+        "from": "gen-foundation",
+        "to": "layout-gradle",
+        "type": "blocks"
+      },
+      {
+        "from": "gen-foundation",
+        "to": "edges-imports",
+        "type": "blocks"
+      },
+      {
+        "from": "gen-foundation",
+        "to": "edges-topics",
+        "type": "blocks"
+      },
+      {
+        "from": "gen-foundation",
+        "to": "boxes",
+        "type": "blocks"
+      },
+      {
+        "from": "layout-gradle",
+        "to": "layout-maven",
+        "type": "blocks"
+      },
+      {
+        "from": "layout-js",
+        "to": "generate",
+        "type": "blocks"
+      },
+      {
+        "from": "layout-maven",
+        "to": "generate",
+        "type": "blocks"
+      },
+      {
+        "from": "edges-imports",
+        "to": "generate",
+        "type": "blocks"
+      },
+      {
+        "from": "edges-topics",
+        "to": "generate",
+        "type": "blocks"
+      },
+      {
+        "from": "boxes",
+        "to": "generate",
+        "type": "blocks"
+      },
+      {
+        "from": "generate",
+        "to": "cli-generate",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
