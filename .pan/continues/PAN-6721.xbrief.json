@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6721",
   "created": "2026-12-18T23:17:52.872Z",
-  "updated": "2026-12-18T23:31:37.484Z",
+  "updated": "2026-12-18T23:31:45.890Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "short-ref-setting-message.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T23:31:37.484Z"
+    },
+    "toast-server-message-pin": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6721",
+      "claimedAt": "2026-12-18T23:31:45.890Z"
     }
   }
 }
