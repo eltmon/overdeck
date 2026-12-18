@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6344",
   "created": "2026-12-18T22:21:25.667Z",
-  "updated": "2026-12-18T22:45:59.261Z",
+  "updated": "2026-12-18T22:46:05.294Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,6 +92,11 @@
     "gate-widen-nested.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T22:45:59.260Z"
+    },
+    "docs-nested-scanner": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6344",
+      "claimedAt": "2026-12-18T22:46:05.293Z"
     }
   }
 }
