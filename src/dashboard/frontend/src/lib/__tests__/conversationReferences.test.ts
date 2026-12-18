@@ -130,3 +130,20 @@ describe('collectConversationReferenceKeys (PAN-5339 ref-patterns.ac4)', () => {
     expect(collectConversationReferenceKeys(markdown, 2)).toEqual(['3904', '3905']);
   });
 });
+
+// PAN-6647: a PR-style "x #1106" or bare "#1106" is never mistaken for a conversation reference.
+describe('PAN-6647: PR-style numbers are not conversation references', () => {
+  it.each(['x #1106', 'see #1106 now'])('yields a single unkeyed segment for %s', (text) => {
+    const segments = splitConversationReferences(text);
+    expect(segments).toEqual([{ text }]);
+  });
+
+  it('finds no candidate key in a markdown link to a GitHub pull request', () => {
+    const markdown = 'the ticket and [x #1106](https://github.com/octocat/x/pull/1106) cite';
+    expect(collectConversationReferenceKeys(markdown)).toEqual([]);
+  });
+
+  it('does not parse a bare #1106 as a reference', () => {
+    expect(parseConversationReference('#1106')).toBeNull();
+  });
+});
