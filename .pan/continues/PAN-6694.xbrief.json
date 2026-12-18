@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6694",
+  "created": "2026-12-18T23:23:00.728Z",
+  "updated": "2026-12-18T23:23:00.728Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "extract-forge-approval-module": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6694",
+      "claimedAt": "2026-12-18T23:23:00.728Z"
+    }
+  }
+}
