@@ -18,7 +18,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from 'playwrig
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { createRecordingLogger, createViteCacheDir, pdfjsAssetsAlias, removeViteCacheDir } from './fixtures/vite-harness.js';
+import { createRecordingLogger, createViteCacheDir, pdfjsAssetsAlias, removeViteCacheDir } from '../fixtures/vite-harness.js';
 
 type ViteDevServer = {
   listen: () => Promise<void> | void;
