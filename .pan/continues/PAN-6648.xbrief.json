@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6648",
   "created": "2026-12-18T22:23:27.563Z",
-  "updated": "2026-12-18T22:41:26.511Z",
+  "updated": "2026-12-18T22:41:32.590Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,6 +84,11 @@
     "repair-6612-drawer-test.ac2": {
       "status": "completed",
       "doneAt": "2026-12-18T22:41:26.510Z"
+    },
+    "docs-feed-default": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6648",
+      "claimedAt": "2026-12-18T22:41:32.590Z"
     }
   }
 }
