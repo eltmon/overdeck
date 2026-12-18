@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5022",
   "created": "2026-12-18T14:30:47.250Z",
-  "updated": "2026-12-18T15:42:45.834Z",
+  "updated": "2026-12-18T15:42:51.599Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -222,6 +222,11 @@
     "put-revision.ac2": {
       "status": "completed",
       "doneAt": "2026-12-18T15:42:45.833Z"
+    },
+    "phone-directory-prefs-held": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5022",
+      "claimedAt": "2026-12-18T15:42:51.599Z"
     }
   }
 }
