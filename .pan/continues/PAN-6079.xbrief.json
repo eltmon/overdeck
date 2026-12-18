@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6079",
   "created": "2026-12-18T15:01:41.407Z",
-  "updated": "2026-12-18T16:04:20.974Z",
+  "updated": "2026-12-18T16:08:15.849Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -284,9 +284,18 @@
       "doneAt": "2026-12-18T16:04:19.642Z"
     },
     "trailer-shim-guard": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6079",
-      "claimedAt": "2026-12-18T16:04:20.974Z"
+      "claimedAt": "2026-12-18T16:04:20.974Z",
+      "doneAt": "2026-12-18T16:08:15.848Z"
+    },
+    "trailer-shim-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:08:15.848Z"
+    },
+    "trailer-shim-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:08:15.848Z"
     }
   }
 }
