@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5022",
   "created": "2026-12-18T14:30:47.250Z",
-  "updated": "2026-12-18T15:07:18.713Z",
+  "updated": "2026-12-18T15:07:22.895Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "connect-protocol.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T15:07:18.713Z"
+    },
+    "directory-prefs-state": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5022",
+      "claimedAt": "2026-12-18T15:07:22.895Z"
     }
   }
 }
