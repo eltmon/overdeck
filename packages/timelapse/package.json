@@ -1,0 +1,48 @@
+{
+  "name": "@overdeck/timelapse",
+  "version": "0.1.0",
+  "description": "Interactive, Gource-style codebase timelapse player and git data builder",
+  "type": "module",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eltmon/overdeck.git",
+    "directory": "packages/timelapse"
+  },
+  "bin": {
+    "overdeck-timelapse": "./bin/overdeck-timelapse.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./node": {
+      "types": "./dist/node.d.mts",
+      "import": "./dist/node.mjs"
+    },
+    "./timelapse.global.js": "./dist/timelapse.global.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "README.md",
+    "SCHEMA.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "tsdown": "^0.21.10",
+    "typescript": "catalog:"
+  }
+}

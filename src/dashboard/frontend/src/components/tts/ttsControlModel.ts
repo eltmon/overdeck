@@ -1,5 +1,5 @@
 /**
- * ttsControl.ts — data, state rules and the hook behind the top-bar TTS control (PAN-6650).
+ * ttsControlModel.ts — data, state rules and the hook behind the top-bar TTS control (PAN-6650).
  *
  * Mute and volume are machine-wide server state (D1): the audio plays only on the host, so one
  * speaker has one mute. `GET /api/tts/control` reports mute, volume, speaking and daemon state;

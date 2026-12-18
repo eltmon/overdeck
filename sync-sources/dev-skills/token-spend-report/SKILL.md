@@ -34,7 +34,7 @@ Overdeck token spend report published at
 - Keep the archival note that the pre-rebrand era, Feb 2025 through Jun 2026
   with 734,117 calls and about $54k spend, was deliberately not imported.
 - Do not combine with a legacy SQLite database or any pre-rebrand live cost file.
-- Do not regenerate videos unless the user explicitly asks.
+- Do not regenerate videos unless the user explicitly asks. Regenerate the live timelapse data (`timelapse/data.json`) on every report refresh.
 
 ## Pre-Flight
 
@@ -163,6 +163,44 @@ python3 -m http.server 8765
 
 Open `http://localhost:8765/docs/token-spend-report/`, check every chart, and
 confirm there are no console errors.
+
+## Codebase Timelapse Data
+
+The Codebase Timelapse section has the Gource video and an "Explore it live"
+view: the `@overdeck/timelapse` player (`packages/timelapse/`) reading a
+committed snapshot of the git history. Regenerate the snapshot on every report
+refresh:
+
+```bash
+git fetch origin main
+node scripts/token-report/build-timelapse.mjs --ref origin/main
+```
+
+It builds the package, reads `origin/main`'s first-parent history, and writes
+`docs/token-spend-report/timelapse/data.json` (packed) and
+`docs/token-spend-report/timelapse/player.js` (the IIFE bundle). Commit both.
+
+- `docs/token-spend-report/gource-captions.txt` feeds both the video's
+  captions and the player's milestones, one `<epoch-seconds>|<label>` per line.
+- Authors are names only. The script shows `Edward Becker`, `eltmon` and
+  `exe.dev user` as `Eltmon`, as the video does, and the agent bot's
+  pre-rename name as `overdeck-agent[bot]`.
+- It excludes `node_modules/`, `dist/`, `build/`, `coverage/`, `.tmp/`,
+  `*.min.js`, `*.map` and its own `docs/token-spend-report/timelapse/` output.
+- It exits 1 when the replayed history does not end at the ref's tree, when
+  gzipped `data.json` exceeds 3,000,000 bytes or `player.js` exceeds 150,000
+  bytes, or when an unmapped author alias or an email-shaped string remains.
+- The same ref writes the same bytes. Rerun it at the `meta.ref` inside
+  `data.json` to confirm a committed snapshot is current: `git status
+  --porcelain docs/token-spend-report/timelapse/` must stay empty.
+
+After a change to `packages/timelapse/`, rerun the script so `player.js` is not
+stale. To check the player, run the frame-rate measurement and the screenshots:
+
+```bash
+node scripts/token-report/measure-timelapse-fps.mjs   # full history at 1x; bar: 55 fps average
+node scripts/token-report/shoot-timelapse.mjs --out <dir>   # 25/60/100% at 1280x720 and 390x844
+```
 
 ## Publish
 

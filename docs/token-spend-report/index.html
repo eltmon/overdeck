@@ -106,6 +106,15 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);line-
 .video-container video{width:100%;height:100%;object-fit:cover}
 .video-placeholder{text-align:center;padding:60px}
 .video-placeholder-icon{font-size:4rem;margin-bottom:16px;opacity:.5}
+.live-timelapse{position:relative;margin-top:32px;padding:24px;border-radius:20px;background:var(--surface-2);border:1px solid rgba(255,255,255,.08)}
+.live-timelapse h3{font-size:1.25rem;margin-bottom:8px}
+.live-timelapse p{color:var(--text-muted);margin-bottom:16px}
+.live-timelapse-load{font:inherit;font-weight:600;color:#fff;background:var(--gradient-1);border:0;border-radius:10px;padding:12px 22px;cursor:pointer}
+.live-timelapse-load:disabled{opacity:.7;cursor:progress}
+.live-timelapse-load:focus-visible{outline:2px solid var(--accent-3);outline-offset:3px}
+.live-timelapse-stage{width:100%;aspect-ratio:16/9;min-height:420px;border-radius:12px;overflow:hidden}
+.live-timelapse-tooltip{position:absolute;z-index:5;max-width:min(80%,520px);padding:6px 10px;border-radius:6px;background:var(--surface);border:1px solid rgba(255,255,255,.12);font-family:'JetBrains Mono',monospace;font-size:.8rem;color:var(--text);pointer-events:none;word-break:break-all}
+@media(max-width:768px){.live-timelapse{padding:16px}.live-timelapse-stage{aspect-ratio:auto;min-height:520px;height:520px}}
 
 /* Shoutout */
 .shoutout{text-align:center;padding:80px 40px;border-radius:24px;background:linear-gradient(135deg,rgba(99,102,241,.08),rgba(139,92,246,.08),rgba(6,182,212,.08));border:1px solid rgba(99,102,241,.15);margin-top:48px}
@@ -642,6 +651,13 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);line-
 </video>
 </div>
 <p style="text-align:center;color:var(--text-muted);font-size:.85rem;margin-top:16px">Generated with Gource + ffmpeg &middot; 60fps &middot; 1024x768</p>
+<div class="live-timelapse animate-in" id="live-timelapse">
+<h3>Explore it live</h3>
+<p>Play, pause, scrub and zoom through the same history in your browser. Click a folder to focus it.</p>
+<button type="button" class="live-timelapse-load" id="live-timelapse-load">Explore it live</button>
+<div class="live-timelapse-stage" id="live-timelapse-stage" hidden></div>
+<div class="live-timelapse-tooltip" id="live-timelapse-tooltip" role="status" hidden></div>
+</div>
 </div>
 </section>
 
@@ -969,6 +985,68 @@ const observer = new IntersectionObserver((entries) => {
 
 document.querySelectorAll('.animate-in').forEach(el => observer.observe(el));
 document.querySelectorAll('.hero-stat-value[data-count]').forEach(animateCounter);
+</script>
+<script>
+// Live codebase timelapse (PAN-6668): nothing under timelapse/ loads until the button is clicked.
+// A separate script element, so it still runs when the chart script above fails (for example, a blocked CDN).
+(() => {
+  const box = document.getElementById('live-timelapse');
+  const button = document.getElementById('live-timelapse-load');
+  const stage = document.getElementById('live-timelapse-stage');
+  const tooltip = document.getElementById('live-timelapse-tooltip');
+  if (!box || !button || !stage || !tooltip) return;
+  let hideTimer = 0;
+  const hideTooltip = () => {
+    clearTimeout(hideTimer);
+    tooltip.hidden = true;
+  };
+  const showTooltip = (path, info) => {
+    tooltip.textContent = path;
+    tooltip.hidden = false;
+    const left = Math.max(8, Math.min(stage.offsetLeft + info.x + 12, box.clientWidth - tooltip.offsetWidth - 8));
+    tooltip.style.left = left + 'px';
+    tooltip.style.top = stage.offsetTop + info.y + 12 + 'px';
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(hideTooltip, 4000);
+  };
+  const loadPlayer = () =>
+    window.OverdeckTimelapse
+      ? Promise.resolve()
+      : new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'timelapse/player.js';
+          script.onload = () => resolve();
+          script.onerror = () => {
+            script.remove();
+            reject(new Error('Could not load timelapse/player.js'));
+          };
+          document.head.appendChild(script);
+        });
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    button.textContent = 'Loading…';
+    try {
+      await loadPlayer();
+      const response = await fetch('timelapse/data.json');
+      if (!response.ok) throw new Error('timelapse/data.json: HTTP ' + response.status);
+      const data = await response.json();
+      button.hidden = true;
+      stage.hidden = false;
+      window.OverdeckTimelapse.mount(stage, data, {
+        theme: { fontFamily: "'Inter', sans-serif", monoFontFamily: "'JetBrains Mono', monospace", accent: '#6366f1', background: '#0a0a0f' },
+        onSelectFile: showTooltip,
+        debug: new URLSearchParams(location.search).get('debug') === '1',
+      });
+      stage.addEventListener('pointerdown', hideTooltip);
+    } catch (error) {
+      console.error(error);
+      stage.hidden = true;
+      button.hidden = false;
+      button.disabled = false;
+      button.textContent = 'Could not load the live view. Try again.';
+    }
+  });
+})();
 </script>
 </body>
 </html>

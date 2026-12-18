@@ -23,6 +23,9 @@ const EXCLUDED_DOC_PREFIXES = [
   'docs/research/',
   'docs/FLYWHEEL-STATE.md',
   'docs/OKF-LANDSCAPE.md',
+  // PAN-6668: the spend report's timelapse snapshot lists every file path in the
+  // repository's history, including the deleted Beads services; it is a record, not a dependency.
+  'docs/token-spend-report/timelapse/',
 ];
 
 interface Finding {

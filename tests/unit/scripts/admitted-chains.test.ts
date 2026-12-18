@@ -20,6 +20,7 @@ const TYPECHECK_LANES = [
   'npm run typecheck:anywhere-channel',
   'npm run typecheck:mobile',
   'npm run typecheck:okf',
+  'npm run typecheck:timelapse', // PAN-6668
 ];
 
 describe('admitted chains (PAN-5617)', () => {

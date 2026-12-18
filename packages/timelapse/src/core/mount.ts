@@ -1,0 +1,457 @@
+/**
+ * mount(): wires the timeline, layout, camera, scene and WebGL2 renderer into
+ * a requestAnimationFrame loop and returns the controller.
+ *
+ * - Only this module reads the clock (the rAF timestamp); the model takes
+ *   time as an argument (D4).
+ * - seek(t) is a cold rebuild: replay, cold layout settle, camera snap, one
+ *   synchronous draw (D3, D25).
+ * - Playback pauses at the end of history; appendEvents past the end resumes
+ *   it when the player ended by playing (D24).
+ * - The loop idles when nothing moves; requestFrame() wakes it.
+ */
+
+import { Camera } from './camera.js';
+import { legendFor, type LegendEntry } from './colors.js';
+import type { MountOptions, PlayerContext, PlayerEvent, PlayerState, PlayerStats, TimelapseController } from './context.js';
+import { attachControls } from './controls.js';
+import { buildPlayerDom } from './dom.js';
+import { attachGestures } from './gestures.js';
+import { Layout } from './layout.js';
+import { monthIndex, monthLabel } from './months.js';
+import { attachOverlays } from './overlays.js';
+import { isPacked, unpack, type PackedTimelapseData } from './packed.js';
+import { advance } from './playback.js';
+import { attachRail } from './rail.js';
+import { createRenderer } from './renderer.js';
+import { Scene } from './scene.js';
+import { TimelapseDataError, validateTimelapseData, type Milestone, type TimelapseData, type TimelapseEvent } from './schema.js';
+import { DEFAULT_THEME, parseColorOr, resolveTheme } from './theme.js';
+import { Timeline, milestonesCrossed } from './timeline.js';
+
+export type { MountOptions, PlayerContext, PlayerEvent, PlayerState, PlayerStats, SelectFileInfo, TimelapseController } from './context.js';
+
+export const DEFAULT_SPEEDS = [0.5, 1, 2, 4];
+export const DEFAULT_NO_WEBGL = 'This view needs WebGL2. Watch the video above instead.';
+const CAPTION_MS = 4000;
+const CAPTION_FADE_MS = 500;
+const MAX_FRAME_MS = 250;
+
+/** Unpacks the packed form, then validates; throws TimelapseDataError on invalid data. */
+export function normalizeData(input: TimelapseData | PackedTimelapseData): TimelapseData {
+  let data: unknown = input;
+  if (isPacked(input)) {
+    try {
+      data = unpack(input);
+    } catch (error) {
+      throw new TimelapseDataError([{ path: 'commits', message: error instanceof Error ? error.message : String(error) }]);
+    }
+  }
+  const result = validateTimelapseData(data);
+  if (!result.ok) throw new TimelapseDataError(result.errors);
+  return result.data;
+}
+
+function fnv1aHex(bytes: Uint8Array): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < bytes.length; i++) {
+    hash ^= bytes[i];
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+/** "Animated map of N files in M directories, <first month> to <last month>.", counting what exists at the end of history. */
+function defaultDescription(timeline: Timeline): string {
+  const end = new Timeline(timeline.events);
+  end.seek(end.endT);
+  const dirs = new Set<string>();
+  for (const path of end.alive.keys()) {
+    for (let slash = path.indexOf('/'); slash !== -1; slash = path.indexOf('/', slash + 1)) dirs.add(path.slice(0, slash));
+  }
+  return `Animated map of ${end.alive.size} files in ${dirs.size} directories, ${monthLabel(timeline.firstT)} to ${monthLabel(timeline.endT)}.`;
+}
+
+export function mount(element: HTMLElement, input: TimelapseData | PackedTimelapseData, options: MountOptions = {}): TimelapseController {
+  const data = normalizeData(input);
+  const view = element.ownerDocument.defaultView;
+  const computed = view?.getComputedStyle(element);
+  const theme = resolveTheme(options.theme, (name) => computed?.getPropertyValue(name) ?? '');
+  const reducedMotion = view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const dom = buildPlayerDom(element, theme);
+  const timeline = new Timeline(data.events);
+  const layout = new Layout();
+  const camera = new Camera();
+  const scene = new Scene(timeline, layout, theme, data.attributes);
+  const milestones: Milestone[] = [...(data.milestones ?? [])].sort((a, b) => a.t - b.t);
+  const secondsPerDay = options.secondsPerDay ?? 0.3;
+  const background = parseColorOr(theme.background, DEFAULT_THEME.background);
+  const state: PlayerState = {
+    t: timeline.firstT,
+    playing: false,
+    speed: options.speed ?? 1,
+    colorBy: options.colorBy ?? 'extension',
+    focusPath: null,
+    reducedMotion,
+  };
+  let endedByPlay = false;
+  let destroyed = false;
+  let rafId = 0;
+  let lastNow = 0;
+  let layoutAwake = false;
+  let shownMonth = Number.NaN;
+  let captionStart = -1;
+  let frameTimes: number[] = [];
+  let playElapsed = 0;
+  const listeners = new Map<PlayerEvent, Set<() => void>>();
+  const emit = (event: PlayerEvent): void => {
+    for (const listener of listeners.get(event) ?? []) listener();
+  };
+
+  dom.description.textContent = options.description ?? defaultDescription(timeline);
+  const renderer = createRenderer(dom.canvas);
+  const showMessage = (text: string | null): void => {
+    dom.message.hidden = text === null;
+    dom.message.textContent = text ?? '';
+  };
+  if (!renderer) showMessage(options.messages?.noWebGL ?? DEFAULT_NO_WEBGL);
+
+  const dpr = (): number => Math.min(view?.devicePixelRatio ?? 1, 2);
+  const measure = (): void => {
+    const rect = dom.stage.getBoundingClientRect();
+    camera.setViewport(rect.width, rect.height);
+    renderer?.resize(rect.width, rect.height, dpr());
+  };
+
+  const targetBounds = () => {
+    if (state.focusPath !== null && layout.directoryIndexOf(state.focusPath) !== -1) return layout.bounds(state.focusPath);
+    return layout.bounds();
+  };
+
+  const syncAttributes = (): void => {
+    const mode = camera.mode;
+    const scale = camera.scale.toFixed(3);
+    if (dom.root.dataset.cameraMode !== mode) dom.root.dataset.cameraMode = mode;
+    if (dom.root.dataset.cameraScale !== scale) dom.root.dataset.cameraScale = scale;
+  };
+
+  const draw = (): void => {
+    if (!renderer || renderer.lost) return;
+    const files = scene.files();
+    renderer.draw({
+      camera,
+      dpr: dpr(),
+      background,
+      edges: scene.edges(),
+      dirs: scene.dirs(),
+      files,
+      glow: scene.glow(state.t, !reducedMotion),
+    });
+  };
+
+  const updateMonth = (fade: boolean): void => {
+    const index = monthIndex(state.t);
+    if (index === shownMonth) return;
+    shownMonth = index;
+    dom.month.textContent = monthLabel(state.t);
+    dom.month.classList.remove('tl-fade');
+    if (fade && !reducedMotion) {
+      void dom.month.offsetWidth; // restart the CSS animation
+      dom.month.classList.add('tl-fade');
+    }
+  };
+
+  const clearCaption = (): void => {
+    captionStart = -1;
+    dom.caption.textContent = '';
+    dom.caption.style.opacity = '0';
+  };
+
+  /** D15: a caption shows for 4 wall seconds and fades over the last 0.5 s. Returns true while visible. */
+  const updateCaption = (now: number): boolean => {
+    if (captionStart < 0) return false;
+    const age = now - captionStart;
+    if (age >= CAPTION_MS) {
+      clearCaption();
+      return false;
+    }
+    const opacity = age > CAPTION_MS - CAPTION_FADE_MS && !reducedMotion ? (CAPTION_MS - age) / CAPTION_FADE_MS : 1;
+    dom.caption.style.opacity = opacity.toFixed(3);
+    return true;
+  };
+
+  /** Applies history up to `t` incrementally (forward playback). */
+  const stepTo = (t: number, now: number): void => {
+    const prevT = state.t;
+    const changes = timeline.applyUntil(t);
+    state.t = t;
+    for (const path of changes.removed) layout.removeFile(path);
+    for (const path of changes.added) {
+      layout.addFile(path);
+      scene.recolor(path, state.colorBy);
+      scene.touch(path, timeline.alive.get(path)?.lastTouchedT ?? t);
+    }
+    for (const path of changes.touched) {
+      scene.recolor(path, state.colorBy);
+      scene.touch(path, timeline.alive.get(path)?.lastTouchedT ?? t);
+    }
+    if (changes.added.length + changes.removed.length + changes.touched.length > 0) layoutAwake = true;
+    if (state.focusPath !== null && layout.directoryIndexOf(state.focusPath) === -1) {
+      state.focusPath = null;
+      if (camera.mode === 'focus') camera.mode = 'auto';
+    }
+    const crossed = milestonesCrossed(prevT, t, milestones);
+    if (crossed.length > 0) {
+      dom.caption.textContent = crossed[crossed.length - 1].label;
+      dom.caption.style.opacity = '1';
+      captionStart = now;
+    }
+    updateMonth(true);
+  };
+
+  const resetStats = (): void => {
+    frameTimes = [];
+    playElapsed = 0;
+  };
+
+  /** Cold rebuild at `t` (D3), camera snap and one synchronous draw (D25). */
+  const seekInternal = (target: number): void => {
+    const t = Math.min(Math.max(target, timeline.firstT), timeline.endT);
+    timeline.seek(t);
+    state.t = t;
+    layout.rebuild(timeline.alive.keys());
+    layoutAwake = layout.maxSpeed > 0;
+    scene.recolorAll(state.colorBy);
+    scene.resetRecent(t);
+    if (state.focusPath !== null && layout.directoryIndexOf(state.focusPath) === -1) {
+      state.focusPath = null;
+      if (camera.mode === 'focus') camera.mode = 'auto';
+    }
+    if (camera.mode !== 'user') camera.snap(targetBounds());
+    clearCaption();
+    updateMonth(false);
+    resetStats();
+    syncAttributes();
+    draw();
+    emit('seek');
+    if (layoutAwake) requestFrame();
+  };
+
+  const frame = (now: number): void => {
+    rafId = 0;
+    if (destroyed) return;
+    const dt = lastNow === 0 ? 1000 / 60 : Math.min(now - lastNow, MAX_FRAME_MS);
+    lastNow = now;
+    if (state.playing) {
+      const next = advance(state, dt, timeline.nextEventT, { secondsPerDay, endT: timeline.endT });
+      stepTo(next, now);
+      frameTimes.push(dt);
+      playElapsed += dt;
+      if (state.t >= timeline.endT) {
+        state.playing = false;
+        endedByPlay = true;
+        emit('state');
+      }
+    }
+    if (layoutAwake) {
+      layout.tick();
+      layoutAwake = layout.maxSpeed > 0;
+    }
+    const cameraMoved = camera.update(dt, targetBounds());
+    draw();
+    syncAttributes();
+    const captionVisible = updateCaption(now);
+    emit('frame');
+    if (state.playing || layoutAwake || cameraMoved || captionVisible) requestFrame();
+    else lastNow = 0;
+  };
+
+  function requestFrame(): void {
+    if (!renderer || destroyed || rafId !== 0 || !view) return;
+    rafId = view.requestAnimationFrame(frame);
+  }
+
+  const controller: TimelapseController = {
+    play() {
+      if (destroyed) return;
+      if (state.t >= timeline.endT) seekInternal(timeline.firstT);
+      state.playing = true;
+      endedByPlay = false;
+      emit('state');
+      requestFrame();
+    },
+    pause() {
+      if (destroyed) return;
+      state.playing = false;
+      endedByPlay = false;
+      emit('state');
+    },
+    seek(t) {
+      if (destroyed) return;
+      endedByPlay = false;
+      seekInternal(t);
+      options.onSeek?.(state.t);
+    },
+    setSpeed(x) {
+      if (destroyed || !(x > 0)) return;
+      state.speed = x;
+      emit('state');
+    },
+    focus(path) {
+      if (destroyed) return;
+      if (path === null) {
+        state.focusPath = null;
+        camera.mode = 'auto';
+      } else if (layout.directoryIndexOf(path) !== -1) {
+        state.focusPath = path;
+        camera.mode = 'focus';
+      } else {
+        return;
+      }
+      syncAttributes();
+      emit('state');
+      requestFrame();
+    },
+    setColorBy(key) {
+      if (destroyed) return;
+      state.colorBy = key;
+      scene.recolorAll(key);
+      draw();
+      emit('state');
+      requestFrame();
+    },
+    appendEvents(events: TimelapseEvent[]) {
+      if (destroyed || events.length === 0) return;
+      const sorted = [...events].sort((a, b) => a.t - b.t);
+      const check = validateTimelapseData({ schemaVersion: 1, events: sorted });
+      if (!check.ok) throw new TimelapseDataError(check.errors);
+      const oldEnd = timeline.endT;
+      const { rebuilt } = timeline.append(sorted);
+      if (rebuilt) {
+        layout.rebuild(timeline.alive.keys());
+        layoutAwake = layout.maxSpeed > 0;
+        scene.recolorAll(state.colorBy);
+        scene.resetRecent(state.t);
+      }
+      if (timeline.endT > oldEnd && endedByPlay) {
+        state.playing = true;
+        endedByPlay = false;
+        emit('state');
+      }
+      emit('data');
+      draw();
+      requestFrame();
+    },
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      if (rafId !== 0) view?.cancelAnimationFrame(rafId);
+      resizeObserver?.disconnect();
+      for (const detach of detachers) detach();
+      listeners.clear();
+      renderer?.destroy();
+      dom.root.remove();
+      if (options.debug && view) {
+        const globals = view as unknown as Record<string, unknown>;
+        if (globals.__tl === controller) {
+          delete globals.__tl;
+          delete globals.__tlDebug;
+        }
+      }
+    },
+    getStats(): PlayerStats {
+      const sorted = [...frameTimes].sort((a, b) => a - b);
+      const p95 = sorted.length === 0 ? 0 : sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))];
+      return { frames: frameTimes.length, elapsedMs: playElapsed, p95FrameMs: p95, playing: state.playing, t: state.t, endT: timeline.endT };
+    },
+    getLegend(): LegendEntry[] {
+      const files = [...timeline.alive].map(([path, s]) => ({ path, lastAuthor: s.lastAuthor, lastCommit: s.lastCommit }));
+      return legendFor(files, state.colorBy, data.attributes, theme);
+    },
+  };
+
+  const ctx: PlayerContext = {
+    controller,
+    timeline,
+    layout,
+    camera,
+    canvas: dom.canvas,
+    dom,
+    options,
+    theme,
+    data,
+    speeds: options.speeds ?? DEFAULT_SPEEDS,
+    state,
+    requestFrame,
+    on(event, listener) {
+      let set = listeners.get(event);
+      if (!set) listeners.set(event, (set = new Set()));
+      set.add(listener);
+      return () => set.delete(listener);
+    },
+  };
+
+  renderer?.onContextChange((lost) => {
+    if (lost) {
+      state.playing = false;
+      endedByPlay = false;
+      showMessage(options.messages?.noWebGL ?? DEFAULT_NO_WEBGL);
+      emit('state');
+    } else {
+      showMessage(null);
+      measure();
+      draw();
+    }
+  });
+
+  measure();
+  const ResizeObserverCtor = view?.ResizeObserver;
+  const resizeObserver = ResizeObserverCtor
+    ? new ResizeObserverCtor(() => {
+        if (destroyed) return;
+        measure();
+        if (camera.mode !== 'user') camera.snap(targetBounds());
+        syncAttributes();
+        draw();
+        emit('resize');
+      })
+    : undefined;
+  resizeObserver?.observe(dom.stage);
+
+  const detachers = [attachControls(ctx), attachGestures(ctx), attachRail(ctx), attachOverlays(ctx)];
+
+  if (options.debug && view) {
+    const globals = view as unknown as Record<string, unknown>;
+    const screenPos = (wx: number, wy: number) => camera.worldToScreen(wx, wy);
+    globals.__tl = controller;
+    globals.__tlDebug = {
+      directoryScreenPos(path: string) {
+        const slot = layout.directoryIndexOf(path);
+        if (slot === -1) return null;
+        const positions = layout.directoryPositions();
+        return screenPos(positions[slot * 2], positions[slot * 2 + 1]);
+      },
+      fileScreenPos(path: string) {
+        const slot = layout.fileIndexOf(path);
+        if (slot === -1) return null;
+        const positions = layout.filePositions();
+        return screenPos(positions[slot * 2], positions[slot * 2 + 1]);
+      },
+      drawAndRead() {
+        if (!renderer) return { nonBackgroundPixels: 0, hash: '' };
+        draw();
+        const pixels = renderer.readPixels();
+        const bg = background.map((v) => Math.round(v * 255));
+        let nonBackground = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i] !== bg[0] || pixels[i + 1] !== bg[1] || pixels[i + 2] !== bg[2]) nonBackground += 1;
+        }
+        return { nonBackgroundPixels: nonBackground, hash: fnv1aHex(pixels) };
+      },
+    };
+  }
+
+  seekInternal(timeline.firstT);
+  if ((options.autoplay ?? true) && !reducedMotion) controller.play();
+  return controller;
+}
