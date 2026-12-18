@@ -87,6 +87,16 @@ describe('ExplorerContextMenu', () => {
     expect(item('Copy relative path')).toBeInTheDocument()
   })
 
+  it('renders no git actions on a target root, but still renders them on an issue root (PAN-6653)', () => {
+    renderMenu({ rootId: 'target:overdeck:%2Fa%2Fb', rootKind: 'target' })
+    expect(screen.queryByRole('menuitem', { name: 'Stage' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Unstage' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Discard changes' })).toBeNull()
+    cleanup()
+    renderMenu({ rootId: 'issue:PAN-1', rootKind: 'issue' })
+    expect(item('Stage')).toBeInTheDocument()
+  })
+
   it('stages a changed file and enables Unstage only for staged changes', async () => {
     const props = renderMenu()
     expect(item('Unstage')).toHaveAttribute('data-disabled')
