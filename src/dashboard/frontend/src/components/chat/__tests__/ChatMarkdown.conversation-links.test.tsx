@@ -182,4 +182,39 @@ describe.each([false, true])('ChatMarkdown conversation links (PAN-5339, useStre
       expect(fetchMock).not.toHaveBeenCalled();
     });
   });
+
+  // PAN-6647: an authored Markdown link keeps its own href, even when its text or destination
+  // looks like a conversation reference.
+  describe('PAN-6647 explicit links keep their href', () => {
+    it('keeps a GitHub PR link whose text is "x #3904" untouched, with no conversation fetch', async () => {
+      renderMarkdown(<ChatMarkdown text="[x #3904](https://github.com/octocat/x/pull/3904)" />, { streamdownRenderer: useStreamdown });
+
+      const link = await screen.findByRole('link', { name: 'x #3904' });
+      expect(link).toHaveAttribute('href', 'https://github.com/octocat/x/pull/3904');
+      expect(link).not.toHaveAttribute('data-conversation-id');
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('keeps a link whose own text names conversation 3904 pointed at a PR, even once 3904 resolves', async () => {
+      renderMarkdown(
+        <ChatMarkdown text="see [conv 3904 notes](https://github.com/octocat/x/pull/12)" />,
+        { streamdownRenderer: useStreamdown },
+      );
+
+      await waitFor(() => {
+        const urls = fetchMock.mock.calls.map(([url]) => String(url));
+        expect(urls).toContain('/api/conversations');
+      });
+      const link = screen.getByRole('link', { name: 'conv 3904 notes' });
+      expect(link).toHaveAttribute('href', 'https://github.com/octocat/x/pull/12');
+      expect(link).not.toHaveAttribute('data-conversation-id');
+    });
+
+    it('renders zero links for plain PR-style text that is not a Markdown link', async () => {
+      renderMarkdown(<ChatMarkdown text="merged in x #3904 and #3904" />, { streamdownRenderer: useStreamdown });
+
+      await waitFor(() => expect(screen.getByText(/merged in x #3904 and #3904/)).toBeInTheDocument());
+      expect(screen.queryAllByRole('link')).toHaveLength(0);
+    });
+  });
 });

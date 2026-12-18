@@ -1262,6 +1262,8 @@ tooltip is the conversation's title, or its name when it has none. Fenced
 code never links, and a name the dashboard can't resolve (or hasn't resolved
 yet) stays plain text; archived conversations still resolve and link. The
 conversation currently being viewed is never turned into a link.
+A Markdown link you or an agent wrote keeps its own target: `[x #1106](https://github.com/…/pull/1106)`
+always opens that pull request, and `#1106` or `repo #1106` on its own never names a conversation.
 
 A plain click opens the conversation in the dashboard, the same way clicking
 its row in the left column does, with no page reload. Ctrl/Cmd-click,

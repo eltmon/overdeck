@@ -1,9 +1,12 @@
 /**
  * Routes transcript and terminal web links into Overdeck's browser or the system browser (PAN-6039,
- * D-17), and links the OS opens with the desktop app as the default browser (PAN-6050 D-17).
+ * D-17), and links the OS opens with the desktop app as the default browser (PAN-6050 D-17). A
+ * failure in the Overdeck branch falls back to the system browser with a warning toast (PAN-6647)
+ * instead of leaving the click dead.
  */
 import type { BrowserOpenLinksIn, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts'
 
+import { toast } from 'sonner'
 import { sameBrowserTabOwner } from '@overdeck/contracts'
 import { listOwnerTabs, openBrowserTab } from './browserTabsApi'
 import { usePanesStore, type WorkspacePane } from './panesStore'
@@ -26,6 +29,7 @@ export interface BrowserLinkRoutingDeps {
   readonly listOwnerTabs: (owner: BrowserTabOwner) => Promise<readonly BrowserTabSnapshot[]>
   readonly openBrowserTab: (input: { readonly owner: BrowserTabOwner; readonly url?: string }) => Promise<BrowserTabSnapshot>
   readonly openSystem: (url: string) => Promise<void>
+  readonly reportFallback: (url: string, reason: string) => void
 }
 
 const tabUrl = (tab: BrowserTabSnapshot): string | null => (tab.navStatus._tag === 'Idle' ? null : tab.navStatus.url)
@@ -55,7 +59,14 @@ async function openSystem(url: string): Promise<void> {
   else window.open(url, '_blank', 'noopener,noreferrer')
 }
 
-const DEFAULT_DEPS: BrowserLinkRoutingDeps = { readOpenLinksIn, listOwnerTabs, openBrowserTab, openSystem }
+function reportFallback(url: string, reason: string): void {
+  toast.warning(`Couldn't open the link in Overdeck's browser: ${reason}. Opened it in the system browser.`, {
+    duration: 8000,
+    action: { label: 'Open link', onClick: () => void openSystem(url) },
+  })
+}
+
+const DEFAULT_DEPS: BrowserLinkRoutingDeps = { readOpenLinksIn, listOwnerTabs, openBrowserTab, openSystem, reportFallback }
 
 /** The deck's browser pane that shows `owner`'s tabs (not a pinned-tab pane), if any. */
 export function ownerPane(deckKey: string, owner: BrowserTabOwner): WorkspacePane | undefined {
@@ -83,18 +94,33 @@ export async function routeBrowserLink(
     return true
   }
 
+  try {
+    return await openInOverdeckBrowser(url, input, input.deck, deps)
+  } catch (error) {
+    deps.reportFallback(url, error instanceof Error ? error.message : String(error))
+    await deps.openSystem(url).catch(() => undefined)
+    return true
+  }
+}
+
+async function openInOverdeckBrowser(
+  url: string,
+  input: BrowserLinkRoutingInput,
+  deck: BrowserLinkDeck,
+  deps: BrowserLinkRoutingDeps,
+): Promise<boolean> {
   const tabs = await deps.listOwnerTabs(input.owner)
   const existing = tabs.find((tab) => normalizedUrl(tabUrl(tab) ?? '') === url)
-  let pane = ownerPane(input.deck.deckKey, input.owner)
+  let pane = ownerPane(deck.deckKey, input.owner)
   if (existing) {
     if (!pane) {
-      const paneId = input.deck.openBrowserBeside({ owner: input.owner })
-      pane = (usePanesStore.getState().panesByWorkspace[input.deck.deckKey] ?? []).find((candidate) => candidate.paneId === paneId)
+      const paneId = deck.openBrowserBeside({ owner: input.owner })
+      pane = (usePanesStore.getState().panesByWorkspace[deck.deckKey] ?? []).find((candidate) => candidate.paneId === paneId)
     }
     if (pane) {
-      usePanesStore.getState().updatePane(input.deck.deckKey, pane.paneId, { browserTabId: existing.tabId })
-      input.deck.revealPane?.(pane.paneId)
-      usePanesStore.getState().setActivePane(input.deck.deckKey, pane.paneId)
+      usePanesStore.getState().updatePane(deck.deckKey, pane.paneId, { browserTabId: existing.tabId })
+      deck.revealPane?.(pane.paneId)
+      usePanesStore.getState().setActivePane(deck.deckKey, pane.paneId)
     }
     return true
   }
@@ -102,14 +128,14 @@ export async function routeBrowserLink(
   if (pane) {
     const opened = await deps.openBrowserTab({ owner: input.owner, url })
     if (!input.modifiers.mod) {
-      usePanesStore.getState().updatePane(input.deck.deckKey, pane.paneId, { browserTabId: opened.tabId })
-      input.deck.revealPane?.(pane.paneId)
-      usePanesStore.getState().setActivePane(input.deck.deckKey, pane.paneId)
+      usePanesStore.getState().updatePane(deck.deckKey, pane.paneId, { browserTabId: opened.tabId })
+      deck.revealPane?.(pane.paneId)
+      usePanesStore.getState().setActivePane(deck.deckKey, pane.paneId)
     }
     return true
   }
 
-  input.deck.openBrowserBeside({ owner: input.owner, url })
+  deck.openBrowserBeside({ owner: input.owner, url })
   return true
 }
 
