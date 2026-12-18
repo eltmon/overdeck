@@ -57,7 +57,10 @@ vi.mock('../../../lib/cloister/pipeline-journal.js', () => ({ appendPipelineEntr
 vi.mock('../../../lib/overdeck/issue-projects.js', () => ({
   getIssueWorkspacePath: vi.fn(() => '/projects/myn/workspaces/feature-min-1144'),
 }));
-vi.mock('../../../lib/activity-logger.js', () => ({ emitActivityEntry: vi.fn() }));
+vi.mock('../../../lib/activity-logger.js', () => ({
+  emitActivityEntry: vi.fn(),
+  emitActivityEntryOncePortable: vi.fn(async () => 'appended'),
+}));
 vi.mock('node:fs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node:fs')>()),
   existsSync: vi.fn(() => true),
@@ -239,12 +242,15 @@ describe('specialists done review: GitLab polyrepo (PAN-5614)', () => {
         const { warn } = await recordReview('review', 'blocked');
 
         expect(mocks.deliverReviewVerdictFeedback).not.toHaveBeenCalled();
-        expect(warn).toContain('does not report the rejection yet');
+        expect(warn).toContain('does not report the rejection');
+        // PAN-5819: a GitHub member has no approval to revoke, so the operator is told only to forward the review.
+        expect(warn).toContain('Forward the review to the work agent.');
+        expect(warn).not.toContain('revoke');
         // PAN-6190: the untold agent is journaled, so the board shows it.
         expect(mocks.appendPipelineEntry).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
           type: 'feedback.undelivered',
           source: 'pan-specialists-done',
-          data: expect.objectContaining({ kind: 'review', reason: expect.stringContaining('did not report the rejection yet') }),
+          data: expect.objectContaining({ kind: 'review', reason: expect.stringContaining('the forge does not report the rejection') }),
         }));
       });
     });

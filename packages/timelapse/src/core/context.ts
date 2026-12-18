@@ -1,0 +1,107 @@
+/**
+ * Public mount types, and the PlayerContext that mount() hands to the
+ * controls, gestures, rail and overlays modules. Types only.
+ */
+
+import type { Camera } from './camera.js';
+import type { LegendEntry } from './colors.js';
+import type { PlayerDom } from './dom.js';
+import type { Layout } from './layout.js';
+import type { TimelapseData, TimelapseEvent, Track, TrackPoint } from './schema.js';
+import type { ThemeTokens } from './theme.js';
+import type { Timeline } from './timeline.js';
+
+export interface SelectFileInfo {
+  /** CSS pixels relative to the canvas. */
+  x: number;
+  y: number;
+  lastTouchedT: number;
+  lastCommit?: string;
+  lastAuthor?: string;
+}
+
+export interface MountOptions {
+  theme?: Partial<ThemeTokens>;
+  /** Default true; forced false under prefers-reduced-motion. */
+  autoplay?: boolean;
+  /** Default 1. */
+  speed?: number;
+  /** Default [0.5, 1, 2, 4]. */
+  speeds?: number[];
+  /** Wall seconds per history day at 1x; default 0.3. */
+  secondsPerDay?: number;
+  /** Default 'extension'. */
+  colorBy?: string;
+  /** Screen-reader text; default generated from the data. */
+  description?: string;
+  messages?: { noWebGL?: string };
+  onSelectFile?(path: string, info: SelectFileInfo): void;
+  /** Return false to suppress the built-in focus. */
+  onSelectDirectory?(path: string): boolean | void;
+  /** Fired on user scrub, milestone click and controller.seek. */
+  onSeek?(t: number): void;
+  onTrackClick?(point: TrackPoint, track: Track): void;
+  /** Exposes window.__tl (the controller) and window.__tlDebug test hooks. */
+  debug?: boolean;
+}
+
+export interface PlayerStats {
+  /** Frames drawn while playing since the last seek. */
+  frames: number;
+  /** Wall milliseconds spent playing since the last seek. */
+  elapsedMs: number;
+  /** 95th-percentile frame time while playing, milliseconds. */
+  p95FrameMs: number;
+  playing: boolean;
+  t: number;
+  endT: number;
+}
+
+export interface TimelapseController {
+  play(): void;
+  pause(): void;
+  seek(t: number): void;
+  setSpeed(x: number): void;
+  focus(path: string | null): void;
+  setColorBy(key: string): void;
+  appendEvents(events: TimelapseEvent[]): void;
+  destroy(): void;
+  getStats(): PlayerStats;
+  getLegend(): LegendEntry[];
+}
+
+export interface PlayerState {
+  t: number;
+  playing: boolean;
+  speed: number;
+  colorBy: string;
+  focusPath: string | null;
+  reducedMotion: boolean;
+}
+
+/**
+ * Events the player emits to its modules:
+ * - 'frame' after each drawn frame;
+ * - 'seek' after a seek (user or internal);
+ * - 'data' after appendEvents (endT may have grown);
+ * - 'state' after play, pause, speed, focus or colorBy changes;
+ * - 'resize' after the stage size changes.
+ */
+export type PlayerEvent = 'frame' | 'seek' | 'data' | 'state' | 'resize';
+
+export interface PlayerContext {
+  controller: TimelapseController;
+  timeline: Timeline;
+  layout: Layout;
+  camera: Camera;
+  canvas: HTMLCanvasElement;
+  dom: PlayerDom;
+  options: MountOptions;
+  theme: ThemeTokens;
+  data: TimelapseData;
+  speeds: number[];
+  state: Readonly<PlayerState>;
+  /** Schedules one animation frame (a no-op without WebGL2 or after destroy). */
+  requestFrame(): void;
+  on(event: PlayerEvent, listener: () => void): () => void;
+}

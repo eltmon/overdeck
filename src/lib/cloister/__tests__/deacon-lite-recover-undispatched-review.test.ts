@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   requestReviewThroughRoute: vi.fn(),
   notifyPipeline: vi.fn(),
   emitActivityEntry: vi.fn(),
+  getAgentState: vi.fn(),
 }));
 
 vi.mock('../../terminal-backends/inventory.js', () => ({ liveAgentInventory: mocks.liveAgentInventory }));
@@ -30,6 +31,10 @@ vi.mock('../../workspaces/resolver.js', () => ({ listWorkspaces: mocks.listWorks
 vi.mock('../../agents/agent-state.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../agents/agent-state.js')>()),
   getIssuePause: mocks.getIssuePause,
+}));
+vi.mock('../../agents/agent-state-read.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../agents/agent-state-read.js')>()),
+  getAgentState: mocks.getAgentState,
 }));
 vi.mock('../verification-worker-supervisor.js', () => ({ isVerificationWorkerActive: mocks.isVerificationWorkerActive }));
 vi.mock('../verified-head.js', () => ({ readPrimaryHead8: mocks.readPrimaryHead8 }));
@@ -68,6 +73,11 @@ function passedTail(minutesAgo = 10, overrides: { source?: string; head?: string
   }]);
 }
 
+/** A reviewer state whose dispatch stamp is `minutesAgo` before NOW. */
+function reviewerDispatched(minutesAgo: number) {
+  mocks.getAgentState.mockReturnValue({ reviewDispatchedAt: new Date(NOW - minutesAgo * MINUTE).toISOString() });
+}
+
 function oneWorkspace() {
   return [{ id: 'ws1', issueId: 'PAN-4221', path: workspace }];
 }
@@ -85,6 +95,7 @@ beforeEach(() => {
   mocks.readPrimaryHead8.mockResolvedValue(HEAD);
   mocks.resolveReviewMode.mockReturnValue('quick');
   mocks.requestReviewThroughRoute.mockResolvedValue({ requested: true });
+  mocks.getAgentState.mockReturnValue(null);
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -168,6 +179,7 @@ describe('recoverUndispatchedReviews', () => {
 
   it('never calls the route while the agent-<issue>-review parent pane is live', async () => {
     passedTail(10);
+    reviewerDispatched(9);
     mocks.liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [{ agentId: 'agent-pan-4221-review' }] });
 
     expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
@@ -176,10 +188,63 @@ describe('recoverUndispatchedReviews', () => {
 
   it('never calls the route while a sub-reviewer lane pane is live', async () => {
     passedTail(10);
+    reviewerDispatched(9);
     mocks.liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [{ agentId: 'agent-pan-4221-review-security' }] });
 
     expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
     expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+  });
+
+  // PAN-6062: a dashboard restart during the review dispatch's resume left a
+  // live reviewer pane whose state still carried the previous cycle's stamp
+  // (or none), and no recovery owned it: this routine skipped the live pane
+  // and recoverSilentReviewers needs a current stamp.
+  it('re-requests the review when the live parent pane was dispatched before the tail', async () => {
+    journal([{ type: 'review.resume-declined', minutesAgo: 10, source: 'verification-adoption', data: { reason: 'x', head: HEAD } }]);
+    reviewerDispatched(60);
+    mocks.liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [{ agentId: 'agent-pan-4221-review' }] });
+
+    expect(await recoverUndispatchedReviews(NOW)).toHaveLength(1);
+    expect(mocks.getAgentState).toHaveBeenCalledWith('agent-pan-4221-review');
+    expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-requests the review when the live parent pane has no dispatch stamp', async () => {
+    passedTail(10);
+    mocks.getAgentState.mockReturnValue({});
+    mocks.liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [{ agentId: 'agent-pan-4221-review' }] });
+
+    expect(await recoverUndispatchedReviews(NOW)).toHaveLength(1);
+    expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats a live pane whose state cannot be read as the live review', async () => {
+    passedTail(10);
+    mocks.getAgentState.mockImplementation(() => { throw new Error('EACCES'); });
+    mocks.liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [{ agentId: 'agent-pan-4221-review' }] });
+
+    expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
+    expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+  });
+
+  // PAN-6062: the stall was undiagnosable because every gate skipped silently.
+  it('logs which gate left an aged tail alone, once per tail', async () => {
+    passedTail(10);
+    reviewerDispatched(9);
+    mocks.liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [{ agentId: 'agent-pan-4221-review' }] });
+    const log = vi.mocked(console.log);
+
+    await recoverUndispatchedReviews(NOW);
+    await recoverUndispatchedReviews(NOW + MINUTE);
+
+    const skips = log.mock.calls.filter(([line]) => String(line).startsWith('[deacon-lite] PAN-4221:'));
+    expect(skips).toEqual([[expect.stringContaining('reviewer pane agent-pan-4221-review is live')]]);
+
+    // A different gate on the same tail is logged too.
+    mocks.liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [] });
+    mocks.readPrimaryHead8.mockResolvedValue('deadbeef');
+    await recoverUndispatchedReviews(NOW + 2 * MINUTE);
+    expect(log).toHaveBeenLastCalledWith(expect.stringContaining('the primary head is deadbeef, not the verified abc12345'));
   });
 
   it('never calls the route while a verification worker is active', async () => {

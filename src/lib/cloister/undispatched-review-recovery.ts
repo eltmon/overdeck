@@ -14,12 +14,17 @@
  * review and is recovered the same way. PAN-5925: the re-request carries the
  * internal token, so the door lets it past the issue's own uncommitted
  * continue file (and nothing else), and a refusal is announced once per tail.
- * See docs/PIPELINE-GATES.md.
+ * PAN-6062: a live review pane counts only if its dispatch stamp
+ * (`reviewDispatchedAt`) is at or after the tail. A dispatch interrupted
+ * before the stamp leaves a pane that no recovery owned, so it no longer
+ * blocks this routine; and every gate that leaves an aged tail alone logs
+ * why, once per tail. See docs/PIPELINE-GATES.md.
  */
 import { existsSync } from 'node:fs';
 
 import { emitActivityEntry } from '../activity-logger.js';
 import { getIssuePause } from '../agents/agent-state.js';
+import { getAgentState } from '../agents/agent-state-read.js';
 import { liveAgentInventory } from '../terminal-backends/inventory.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
 import type { DeaconTickContext } from './deacon-tick-context.js';
@@ -40,12 +45,43 @@ const loggedAttemptCapReached = new Set<string>();
  * counts it; announcing once per tail keeps it from repeating silently.
  */
 const announcedRefusalTail = new Map<string, string>();
+/**
+ * PAN-6062: `<issue>|<tail at>|<gate>` keys of skips already logged, so each
+ * gate that leaves an aged tail alone says so once per tail, not every tick.
+ */
+const loggedSkips = new Set<string>();
 
 /** Test seam: clear the per-issue cooldown and cap-warning state between test cases. */
 export function __resetUndispatchedReviewStateForTests(): void {
   lastUndispatchedRecoveryAt.clear();
   loggedAttemptCapReached.clear();
   announcedRefusalTail.clear();
+  loggedSkips.clear();
+}
+
+function logSkip(issueId: string, tailAt: string, gate: string, detail: string): void {
+  const key = `${issueId}|${tailAt}|${gate}`;
+  if (loggedSkips.has(key)) return;
+  loggedSkips.add(key);
+  console.log(`[deacon-lite] ${issueId}: undispatched review tail from ${tailAt} left alone — ${detail}`);
+}
+
+/**
+ * PAN-6062: a live reviewer pane is the review in progress only when its
+ * dispatch stamp is at or after the tail. The dispatch stamps the state after
+ * the pane is launched, so a dispatch interrupted in between (a dashboard
+ * restart mid-resume) leaves a pane with no stamp or an older cycle's stamp,
+ * and nothing else recovers it: `recoverSilentReviewers` needs a current one.
+ */
+function dispatchedForTail(agentId: string, tailAtMs: number): boolean {
+  let stamp: string | undefined;
+  try {
+    stamp = getAgentState(agentId)?.reviewDispatchedAt;
+  } catch {
+    return true; // An unreadable state file is indeterminate: treat the pane as the live review.
+  }
+  const stampMs = stamp ? Date.parse(stamp) : Number.NaN;
+  return Number.isFinite(stampMs) && stampMs >= tailAtMs;
 }
 
 /**
@@ -69,7 +105,7 @@ function deaconLiteRequestAttempts(workspacePath: string): number {
  * Re-request a review for every workspace whose journal tail is a
  * `request-review` `verification.passed` with nobody left to dispatch it:
  * no active verification worker, no live `agent-<issue>-review` parent or
- * `agent-<issue>-review-*` lane, the issue unpaused, review mode not `none`,
+ * `agent-<issue>-review-*` lane dispatched since the tail, the issue unpaused, review mode not `none`,
  * and the primary repo's current head still matching the head the pass
  * stamped. `requestReviewThroughRoute` re-verifies against current main and
  * journals `review.requested` itself, so this routine does not.
@@ -105,19 +141,34 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
     if (lastRecovery !== undefined && now - lastRecovery < UNDISPATCHED_REVIEW_COOLDOWN_MS) continue;
 
     const head = last.data?.['head'];
-    if (typeof head !== 'string' || head.length === 0) continue;
+    if (typeof head !== 'string' || head.length === 0) {
+      logSkip(issueId, last.at, 'head', 'the tail names no verified head');
+      continue;
+    }
 
-    if (isVerificationWorkerActive(issueId)) continue;
+    if (isVerificationWorkerActive(issueId)) {
+      logSkip(issueId, last.at, 'worker', 'a verification worker is still active');
+      continue;
+    }
 
     // A live parent (quick mode writes no `review.dispatched`, so the tail
     // stays `verification.passed` for a healthy quick reviewer's whole life)
-    // or any live sub-reviewer lane means the review is not actually
-    // undispatched.
+    // or any live sub-reviewer lane dispatched since the tail means the
+    // review is not actually undispatched.
     const parentId = `agent-${issueId.toLowerCase()}-review`;
     const reviewerPrefix = `${parentId}-`;
-    if (livePaneIds.some((agentId) => agentId === parentId || agentId.startsWith(reviewerPrefix))) continue;
+    const liveReviewer = livePaneIds.find((agentId) =>
+      (agentId === parentId || agentId.startsWith(reviewerPrefix)) && dispatchedForTail(agentId, at));
+    if (liveReviewer) {
+      logSkip(issueId, last.at, 'reviewer', `reviewer pane ${liveReviewer} is live and was dispatched after the tail`);
+      continue;
+    }
 
-    if (getIssuePause(issueId).status !== 'unpaused') continue;
+    const pause = getIssuePause(issueId);
+    if (pause.status !== 'unpaused') {
+      logSkip(issueId, last.at, 'pause', `the issue is ${pause.status}`);
+      continue;
+    }
 
     const attempts = deaconLiteRequestAttempts(workspace.path);
     if (attempts >= UNDISPATCHED_REVIEW_ATTEMPT_CAP) {
@@ -131,12 +182,18 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
     }
 
     const { resolveReviewMode } = await import('./review-agent.js');
-    if (resolveReviewMode(issueId) === 'none') continue;
+    if (resolveReviewMode(issueId) === 'none') {
+      logSkip(issueId, last.at, 'mode', 'review mode is none');
+      continue;
+    }
 
     // The wrapper-repo HEAD never matches on polyrepo; compare the same
     // primary-repo sha the runner stamped `data.head` with (verified-head.ts).
     const verifiedHead8 = await readPrimaryHead8(issueId, workspace.path);
-    if (verifiedHead8 !== head) continue;
+    if (verifiedHead8 !== head) {
+      logSkip(issueId, last.at, 'head-moved', `the primary head is ${verifiedHead8 ?? 'unreadable'}, not the verified ${head}`);
+      continue;
+    }
 
     // The cooldown starts BEFORE the request so a refused or unreachable
     // route is not retried every tick.

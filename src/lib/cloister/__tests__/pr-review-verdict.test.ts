@@ -262,3 +262,65 @@ describe('postReviewVerdict — pinned head (PAN-4801)', () => {
     );
   });
 });
+
+describe('postReviewVerdict — GitLab rejection of an approved MR (PAN-5819)', () => {
+  const MR = 'https://gitlab.com/eltmon/mind-your-now-frontend/-/merge_requests/112';
+  const glFacts = (overrides: Partial<PrFacts> = {}): PrFacts => ({
+    ...emptyPrFacts('MIN-1161'),
+    forge: 'gitlab',
+    exists: true,
+    open: true,
+    url: MR,
+    number: 112,
+    ...overrides,
+  });
+  const note = ['mr', 'note', '112', '-R', 'eltmon/mind-your-now-frontend', '-m', 'blocked'];
+  const revoke = ['mr', 'revoke', '112', '-R', 'eltmon/mind-your-now-frontend'];
+
+  it('posts the note and revokes the earlier approval, so the MR reads as rejected', async () => {
+    const runGlab = vi.fn(async () => {});
+    const result = await postReviewVerdict(
+      { issueId: 'MIN-1161', verdict: 'request-changes', body: 'blocked', facts: glFacts({ approved: true }) },
+      { runGlab },
+    );
+
+    expect(result).toEqual({ posted: true, forge: 'gitlab', url: MR, verdict: 'request-changes' });
+    expect(runGlab.mock.calls).toEqual([[note], [revoke]]);
+  });
+
+  it('revokes nothing on an MR nobody approved', async () => {
+    const runGlab = vi.fn(async () => {});
+    await postReviewVerdict(
+      { issueId: 'MIN-1161', verdict: 'request-changes', body: 'blocked', facts: glFacts({ approved: false }) },
+      { runGlab },
+    );
+
+    expect(runGlab.mock.calls).toEqual([[note]]);
+  });
+
+  it('keeps the posted verdict when the revoke fails, such as on another approver\'s approval', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const runGlab = vi.fn(async (args: string[]) => {
+      if (args[1] === 'revoke') throw new Error('glab: 404 Not Found');
+    });
+    const result = await postReviewVerdict(
+      { issueId: 'MIN-1161', verdict: 'request-changes', body: 'blocked', facts: glFacts({ approved: true }) },
+      { runGlab },
+    );
+
+    expect(result).toMatchObject({ posted: true, verdict: 'request-changes' });
+    expect(vi.mocked(console.warn).mock.calls.map((c) => String(c[0])).join('\n'))
+      .toContain(`Could not revoke the approval on ${MR}: glab: 404 Not Found`);
+    vi.mocked(console.warn).mockRestore();
+  });
+
+  it('approves without revoking anything', async () => {
+    const runGlab = vi.fn(async () => {});
+    await postReviewVerdict(
+      { issueId: 'MIN-1161', verdict: 'approve', body: 'ok', facts: glFacts({ approved: true }) },
+      { runGlab },
+    );
+
+    expect(runGlab.mock.calls.map((c) => c[0][1])).toEqual(['note', 'approve']);
+  });
+});

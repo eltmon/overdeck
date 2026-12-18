@@ -1,0 +1,11 @@
+{
+  "fps": 59.9,
+  "p95FrameMs": 16.8,
+  "frames": 4943,
+  "seconds": 82.5,
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "chromium": "153.0.8010.12"
+}

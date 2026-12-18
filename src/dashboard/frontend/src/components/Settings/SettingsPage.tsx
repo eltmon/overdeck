@@ -39,7 +39,7 @@ import { BackgroundAiSection } from './sections/BackgroundAiSection';
 import { TerminalSection } from './sections/TerminalSection';
 import { BrowserSection } from './sections/BrowserSection';
 import { TtsConfigurationSection } from './sections/TtsConfigurationSection';
-import { TTS_CONTROL_CHANGED_EVENT } from '../tts/ttsControl';
+import { TTS_CONTROL_CHANGED_EVENT } from '../tts/ttsControlModel';
 import { TrackerKeysSection } from './sections/TrackerKeysSection';
 import { GitHubIdentitiesSection } from './sections/GitHubIdentitiesSection';
 import { AppearanceSection } from './sections/AppearanceSection';

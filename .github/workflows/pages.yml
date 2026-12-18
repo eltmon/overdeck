@@ -7,12 +7,13 @@ on:
     paths:
       - 'docs/token-spend-report/**'
       - '.github/workflows/pages.yml'
+      - 'scripts/pages-stamp-build.sh'
+      - 'scripts/pages-verify-build.sh'
+      - 'scripts/pages-report-failure.sh'
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -20,10 +21,15 @@ concurrency:
 
 jobs:
   deploy:
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deploy1.outputs.page_url || steps.deploy2.outputs.page_url || steps.deploy3.outputs.page_url }}
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -32,6 +38,7 @@ jobs:
         run: |
           mkdir -p _site
           cp -r docs/token-spend-report _site/
+          bash scripts/pages-stamp-build.sh _site/token-spend-report/index.html "$GITHUB_SHA"
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
@@ -43,6 +50,57 @@ jobs:
         with:
           path: _site
 
-      - name: Deploy to GitHub Pages
-        id: deployment
+      # PAN-6679: deploy-pages fails transiently (artifact API lag,
+      # "Deployment failed, try again later"). Retry up to 3 attempts, 30 s
+      # apart, against the same uploaded artifact. Gates read `outcome`,
+      # because `conclusion` is success under continue-on-error.
+      - name: Deploy to GitHub Pages (attempt 1)
+        id: deploy1
+        continue-on-error: true
         uses: actions/deploy-pages@v4
+
+      - name: Wait before deploy attempt 2
+        if: steps.deploy1.outcome == 'failure'
+        run: sleep 30
+
+      - name: Deploy to GitHub Pages (attempt 2)
+        id: deploy2
+        if: steps.deploy1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      - name: Wait before deploy attempt 3
+        if: steps.deploy2.outcome == 'failure'
+        run: sleep 30
+
+      - name: Deploy to GitHub Pages (attempt 3)
+        id: deploy3
+        if: steps.deploy2.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+
+      - name: Verify the live report serves this build
+        env:
+          PAGE_URL: ${{ steps.deploy1.outputs.page_url || steps.deploy2.outputs.page_url || steps.deploy3.outputs.page_url }}
+        run: bash scripts/pages-verify-build.sh "${PAGE_URL}token-spend-report/" "$GITHUB_SHA"
+
+  report-failure:
+    needs: deploy
+    # PAN-6679: not failure(): a job that hits timeout-minutes may report
+    # `cancelled`, which failure() skips. !cancelled() still skips a run that
+    # was cancelled as a whole (by hand, or a superseded pending run).
+    if: ${{ !cancelled() && needs.deploy.result != 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Open or update the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DEPLOY_SHA: ${{ github.sha }}
+        run: bash scripts/pages-report-failure.sh

@@ -1,0 +1,93 @@
+/**
+ * PAN-6668 WI-12: host overlays in headless Chromium: a markers track click,
+ * the color-by legend, and appendEvents resuming playback at the live edge
+ * (D24). This is the surface PAN-6669 builds on, tested without the report.
+ *
+ * Run: npx vitest run --configLoader runner tests/e2e/timelapse-overlays.spec.ts
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { chromium, type Browser, type Page } from 'playwright';
+import { CHROMIUM_ARGS, FIXTURE_MODELS, serveHarness, type Harness } from './fixtures/timelapse-harness.js';
+
+let browser: Browser;
+let harness: Harness;
+
+beforeAll(async () => {
+  harness = await serveHarness();
+  browser = await chromium.launch({ args: CHROMIUM_ARGS });
+}, 120_000);
+
+afterAll(async () => {
+  await browser?.close();
+  await harness?.close();
+});
+
+async function mounted(extra: Record<string, unknown> = {}): Promise<Page> {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await page.goto(harness.url);
+  await page.evaluate((options) => {
+    const w = window as unknown as Record<string, any>;
+    w.trackClicks = [];
+    w.controller = w.OverdeckTimelapse.mount(document.getElementById('app'), w.fixture, {
+      autoplay: false,
+      debug: true,
+      onTrackClick: (point: unknown, track: { id: string }) => w.trackClicks.push({ point, trackId: track.id }),
+      ...options,
+    });
+  }, extra);
+  return page;
+}
+
+describe('timelapse host overlays (PAN-6668 WI-12)', { timeout: 60_000 }, () => {
+  it('calls onTrackClick with the clicked markers point and its track', async () => {
+    const page = await mounted();
+    const box = await page.locator('canvas.tl-strip').boundingBox();
+    if (!box) throw new Error('no track strip');
+    const target = await page.evaluate((width) => {
+      const w = window as unknown as Record<string, any>;
+      const first = w.fixture.events[0].t;
+      const end = w.controller.getStats().endT;
+      const point = w.fixture.tracks[0].points[1];
+      return { x: 6 + (width - 12) * ((point.t - first) / (end - first)), point };
+    }, box.width);
+    await page.mouse.click(box.x + target.x + 2, box.y + box.height / 2);
+    const clicks = await page.evaluate(() => (window as any).trackClicks);
+    expect(clicks).toEqual([{ point: target.point, trackId: 'releases' }]);
+    await page.mouse.move(box.x + target.x, box.y + box.height / 2);
+    await expect(page.locator('.tl-strip-tooltip').textContent()).resolves.toContain('v0.2');
+    await page.close();
+  });
+
+  it('shows the model legend for setColorBy("model") and hides it for extension', async () => {
+    const page = await mounted();
+    await page.evaluate(() => (window as any).controller.seek((window as any).controller.getStats().endT));
+    const legend = page.locator('ul.tl-legend');
+    expect(await legend.isVisible()).toBe(false);
+    await page.evaluate(() => (window as any).controller.setColorBy('model'));
+    expect(await legend.isVisible()).toBe(true);
+    const labels = await legend.locator('li').allTextContents();
+    expect([...labels].sort()).toEqual([...FIXTURE_MODELS].sort());
+    await page.evaluate(() => (window as any).controller.setColorBy('extension'));
+    expect(await legend.isVisible()).toBe(false);
+    await page.close();
+  });
+
+  it('resumes playback when appendEvents extends history after the player ended', async () => {
+    const page = await mounted({ secondsPerDay: 0.02 });
+    await page.evaluate(() => (window as any).controller.play());
+    await page.waitForFunction(() => !(window as any).controller.getStats().playing, undefined, { timeout: 30_000 });
+    // Append and read the stats in one task: at this playback rate the new events
+    // play out in a fraction of a second, so a later read could see the player ended again.
+    const { oldEnd, after } = await page.evaluate(() => {
+      const w = window as unknown as Record<string, any>;
+      const end = w.controller.getStats().endT;
+      const events = Array.from({ length: 10 }, (_, i) => ({ t: end + (i + 1) * 86_400, path: `live/new-${i}.ts`, action: 'A', commit: `live${i}` }));
+      w.controller.appendEvents(events);
+      return { oldEnd: end, after: w.controller.getStats() };
+    });
+    expect(after.endT).toBeGreaterThan(oldEnd);
+    expect(after.playing).toBe(true);
+    await page.waitForFunction((end) => (window as any).controller.getStats().t > end, oldEnd);
+    await page.close();
+  });
+});

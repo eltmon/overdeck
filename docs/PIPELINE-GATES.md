@@ -1057,7 +1057,8 @@ worker already ran:
   and skips exactly one file: the issue's own continue file,
   `.pan/continues/<ISSUE>.xbrief.json` (`overdeckContinueFilePath` in
   `cloister/bookkeeping-paths.ts`). Overdeck writes it itself — `resumeAgent`
-  appends a `resume` entry, the reviewer's own resume included — and no
+  appends a `resume` entry when it resumes the work agent (since PAN-6062 a
+  reviewer or other specialist resume no longer writes it) — and no
   reviewer reads it: the review manifest, reviewer prompts and plan lookups read
   `.pan/specs`, never `.pan/continues`. The one reader is the test agent, whose
   prompt (`test-agent-queue.ts`) points it at this file for checklist state.
@@ -4125,10 +4126,16 @@ belongs to the merge door; the entry is at least 5 minutes old
 (`UNDISPATCHED_REVIEW_MIN_AGE_MS`) — past a normal push-and-dispatch, so a runner
 still mid-push is not mistaken for dead; no verification worker is active for the
 issue (`isVerificationWorkerActive`); no pane equal to `agent-<issue>-review` or
-starting with `agent-<issue>-review-` is live — the parent counts, not just the
-sub-reviewer lanes, because quick mode (the default) writes no
-`review.dispatched`, so a healthy quick reviewer's tail stays
-`verification.passed` for its whole life; the issue is unpaused
+starting with `agent-<issue>-review-` is live with a dispatch stamp
+(`reviewDispatchedAt` in its `state.json`) at or after the tail — the parent
+counts, not just the sub-reviewer lanes, because quick mode (the default) writes
+no `review.dispatched`, so a healthy quick reviewer's tail stays
+`verification.passed` for its whole life. A live pane with no stamp, or with an
+older cycle's stamp, does not count (PAN-6062): the review dispatch stamps the
+state only after it launches or resumes the pane, so a dashboard restart in
+between leaves a pane nothing else recovers (`recoverSilentReviewers` needs the
+current run's stamp), and PAN-6033 sat 42 minutes that way on 2026-12-05. An
+unreadable `state.json` counts as live. The issue is unpaused
 (`getIssuePause`); review mode is not `none`; and the primary repo's current
 head, read fresh through `verified-head.ts`'s `readPrimaryHead8`, still matches
 the head the pass stamped. A per-issue hourly cooldown
@@ -4141,7 +4148,12 @@ A request the route refuses (a dirty tree, for example) journals nothing, so
 the cap never counts it; since PAN-5925 the first refusal for a given journal
 tail is announced once, as a `warn` activity entry and a deacon.log action
 line, instead of repeating hourly as a console line only. An unreachable
-dashboard is transient and is not announced. Recovery goes through the same guarded route `rerequestHaltedReview` uses
+dashboard is transient and is not announced. Every gate after the age check
+that leaves an aged tail alone (no `data.head`, an active worker, a live
+dispatched reviewer, a pause, review mode `none`, a moved head) logs one
+`[deacon-lite] <issue>: undispatched review tail from <at> left alone — <why>`
+line per gate per tail (PAN-6062), so a stalled tail is diagnosable from
+deacon.log. Recovery goes through the same guarded route `rerequestHaltedReview` uses
 (`requestReviewThroughRoute`, source `deacon-lite`), never a skip-verification
 door: the route re-verifies against current main and journals
 `review.requested` itself, which moves the tail and makes the recovery
@@ -4157,8 +4169,8 @@ never ran. `agent-pan-4383-review` (quick mode) was dispatched on 2026-09-29,
 wrote no transcript and no `review.md`, and sat idle for about 21 hours. Quick
 mode writes no `review.dispatched`, so the journal tail stayed
 `verification.passed`: `recoverStalledReviews` skips every `verification.*`
-tail, and `recoverUndispatchedReviews` skips any issue with a live review pane.
-Convoy lanes had the same hole. The routine reads each review agent's
+tail, and `recoverUndispatchedReviews` skips any issue with a live review pane
+dispatched since its tail. Convoy lanes had the same hole. The routine reads each review agent's
 `state.json` and acts on a reviewer only when all of these hold:
 
 - Its `reviewDispatchedAt` is at least `roles.review.stallMinutes` old (default
