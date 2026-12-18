@@ -1,0 +1,825 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T23:30:07Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6703: Branch review view: open a base...head diff for a project branch without a conversation (and a pan command for it)",
+    "updated": "2026-12-18T23:37:14.710Z"
+  },
+  "plan": {
+    "id": "pan-6703",
+    "title": "Branch review view: open a base...head diff for a project branch without a conversation (and a pan command for it)",
+    "status": "proposed",
+    "uid": "36365993-2cfb-470b-9e16-6be0a5e0b27a",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T23:30:07Z",
+    "updated": "2026-12-18T23:37:14.710Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6703",
+        "label": "PAN-6703",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "diffs",
+      "dashboard",
+      "cli",
+      "code-review"
+    ],
+    "metadata": {
+      "sizeJustification": "One user-facing feature: the /review page, its ready-to-PR list and the pan review-branch verb share one library module (src/lib/diffs/branch-review.ts) and one URL contract (branchReviewPath). The verb only opens the page, so neither ships usefully alone. The subsystem count comes from the repo layout (lib, server, frontend, cli, contracts, tests, docs, changelog), and each item is small and independently reviewable (PRD Decision D13).",
+      "canonicalFilename": "2026-12-18-PAN-6703-branch-review-view-open-a-base-head-diff-for-a-project-branch-without-a-conversation-and-a-pan-command-for-it.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Reviewing a local branch PR-style before pushing needs a hand-built /popout/diff URL with an unrelated conversation's diff source (prefix); without it the page shows 'Missing diff source.'. There is no list of local branches ready to become pull requests and no CLI verb to open one.",
+      "Proposal": "Add a standalone /review page (project and repo pickers, a ready-to-PR list of local branches ahead of their base with stack-parent detection and upstream status, and DiffPanel in a new compareOnly mode) with a stable URL built by branchReviewPath in @overdeck/contracts; two GET routes under /api/diffs (branches, review-repos) backed by src/lib/diffs/branch-review.ts; a 'Review branches in <project>' item in the project switcher; and pan review-branch <repo> <head> [--base] that validates locally, prints the URL and opens it in the browser.",
+      "NonGoals": "- Review notes or comments on the branch review page\n- Creating, pushing or opening pull requests\n- A command-palette action (CommandPalette.tsx is at its file-size cap)\n- Changing /popout/diff or the conversation diff window\n- Phone (/m) or linked-machine (Anywhere) access to the page or the new routes\n- New ROUTE_SCOPES rows, or isolated-agent token access to the new routes\n- Remote-only branches in the ready-to-PR list (only refs/heads/*)\n- Delivering the review window through a dashboard UI command (window.open needs a user gesture)\n- A wrapper skill for pan review-branch, or any mention of it in sync-sources/skills/pan-review/SKILL.md\n- Telemetry changes (TELEMETRY_CLI_VERBS, client routes)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Verb is `pan review-branch <repo> <head> [--base <ref>]`, a top-level verb, not `pan open --diff` or a `pan review` subcommand",
+        "rationale": "The issue names it first; every `pan review` subcommand acts on a pipeline issue id, so a branch verb there would confuse the group."
+      },
+      {
+        "summary": "The view is a standalone route /review (no dashboard chrome), not a dashboard tab",
+        "rationale": "Matches the 'one window per branch' use case and the existing /popout/* pattern; a Tab would also touch TAB_PATHS, Header and the closed dashboard_tab telemetry domain."
+      },
+      {
+        "summary": "Default base = configured PR target / default branch, else origin/HEAD target, else main, else master; origin/<n> preferred over local <n>",
+        "rationale": "A pull request targets the remote branch; projects that configure pr_target (e.g. qa) review against it."
+      },
+      {
+        "summary": "Stacked branches are detected as the nearest other local branch whose tip is among the head's own commits (rev-list --topo-order, capped at 1000)",
+        "rationale": "Git stores no parent branch; this rule is deterministic, cheap (one rev-list per branch) and matches how stacked branches are built."
+      },
+      {
+        "summary": "pan review-branch validates and resolves locally through the same library functions and never calls the dashboard",
+        "rationale": "Avoids the admin-only route scope for agent tokens and works when an agent runs it; opening the browser is best-effort and the URL is always printed."
+      },
+      {
+        "summary": "Only entry point inside the dashboard is the project switcher menu; no command-palette action",
+        "rationale": "CommandPalette.tsx is exactly at its file-size cap (1124) and agents may not raise caps."
+      },
+      {
+        "summary": "Default compare mode is three-dot for the page and the CLI",
+        "rationale": "Three-dot is what a pull request shows, which is the stated use case."
+      },
+      {
+        "summary": "The page lists every review repo of the selected project in its own section (no repo picker); clicking a row selects repo, head and base together",
+        "rationale": "The issue's case spans several repos in one project, and the issue asks for every local branch ahead of its base in a project."
+      },
+      {
+        "summary": "Ready-to-PR list examines the 200 most recently committed local branches with at most 8 concurrent git processes",
+        "rationale": "Linked worktrees share refs, so large projects have hundreds of feature branches; a cap keeps the route fast and bounded."
+      }
+    ],
+    "items": [
+      {
+        "id": "contracts-branch-review",
+        "title": "Contracts: branch review types and branchReviewPath URL builder",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:30:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6703",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/branch-review.ts",
+            "packages/contracts/src/index.ts",
+            "tests/unit/contracts/branch-review.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/contracts/branch-review.test.ts",
+            "npm run build:contracts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "branch-review.test.ts passes",
+            "build:contracts completes and packages/contracts/dist exports branchReviewPath",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ],
+          "foundationFor": [
+            "review-base-lib",
+            "branch-review-lib",
+            "branch-review-routes",
+            "branch-review-page",
+            "project-switcher-review-entry",
+            "review-branch-cli"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create packages/contracts/src/branch-review.ts exactly as the PRD snippet shows: BRANCH_REVIEW_PATHNAME='/review', BranchReviewMode, ReviewBranchUpstream, ReviewBranch, ReviewBranchesResponse, ReviewRepo, ReviewReposResponse and branchReviewPath(). Export it from packages/contracts/src/index.ts with `export * from \"./branch-review\"` (double quotes, no extension, like its neighbors). Write tests/unit/contracts/branch-review.test.ts, then run npm run build:contracts so later items import the rebuilt package. ReviewBranch includes aheadOfBase (commits ahead of base)."
+        },
+        "items": [
+          {
+            "id": "contracts-branch-review.ac1",
+            "title": "Given {repo:'/r',head:'feat/x',base:'main',mode:'three-dot'}, branchReviewPath returns exactly '/review?repo=%2Fr&diffBase=main&diffHead=feat%2Fx&diffMode=three-dot'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-branch-review.ac2",
+            "title": "Given {project:'p'} only, branchReviewPath returns '/review?project=p'; given {}, it returns '/review'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-branch-review.ac3",
+            "title": "Given empty-string fields, branchReviewPath omits those keys from the query",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-branch-review.ac4",
+            "title": "The @overdeck/contracts barrel exports BRANCH_REVIEW_PATHNAME and branchReviewPath: importing them from '@overdeck/contracts' in the test returns '/review' and a function",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "review-base-lib",
+        "title": "Library: default base rule, configured PR target and review repos",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:30:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6703",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/diffs/review-base.ts",
+            "src/lib/diffs/__tests__/review-base.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/diffs/__tests__/review-base.test.ts src/lib/diffs/__tests__/compare.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "review-base.test.ts and compare.test.ts pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2a and Decision D3. Create src/lib/diffs/review-base.ts with exported runGit/gitOrEmpty (copied shapes from compare.ts, execFile argument arrays only; compare.ts unchanged), resolveDefaultBase(repoRoot, configured) (cfg, origin/HEAD target, main, master; origin/<n> before <n>; validateRefShape on every candidate), configuredBaseFor(repoRoot) (repo.pr_target ?? workspace.pr_target ?? repo.default_branch ?? workspace.default_branch for an exact polyrepo member; workspace-level fields for the project root or paths inside it or its workspaces dir; else null) and listReviewRepos() (monorepo => one repo '.', polyrepo => one per workspace.repos member; realpath'd, missing paths skipped). Write the five PRD tests in src/lib/diffs/__tests__/review-base.test.ts with real temp repos like compare.test.ts."
+        },
+        "items": [
+          {
+            "id": "review-base-lib.ac1",
+            "title": "Given both refs/remotes/origin/main and main exist, resolveDefaultBase returns ref 'origin/main' with its sha",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-base-lib.ac2",
+            "title": "Given configured 'develop' and a develop branch, resolveDefaultBase returns 'develop' ahead of main; given no configured name, origin/HEAD, main or master, it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-base-lib.ac3",
+            "title": "Given a polyrepo member with pr_target 'qa', configuredBaseFor(memberPath) returns 'qa'; given the project root with workspace.default_branch 'trunk', it returns 'trunk'; given an unregistered path, it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-base-lib.ac4",
+            "title": "Given a monorepo project and a two-member polyrepo project, listReviewRepos returns one repo named '.' for the first and both member names and absolute paths for the second",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "branch-review-lib",
+        "title": "Library: stack-parent detection and the ready-to-PR branch list",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:30:07Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6703",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/diffs/branch-review.ts",
+            "src/lib/diffs/__tests__/branch-review.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/diffs/__tests__/branch-review.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "branch-review.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "branch-review-routes",
+            "review-branch-cli"
+          ],
+          "parallelSafeReason": "Touches only its own new files (branch-review.ts and its test); after review-base-lib lands it shares no file with any other item."
+        },
+        "narrative": {
+          "Action": "PRD WI-2b with Decisions D4 (A = `git rev-list --topo-order --max-count=1001 h ^b`; stack parent = other local branch whose sha is in A and differs from h, lowest index wins, ties by name; aheadOfBase = parent index, else ahead), D5 (201 newest refs/heads via one for-each-ref, keep 200, truncated flag, exclude the base's local branch, ahead>0 only, at most 8 concurrent git processes) and D6 (upstream:track parsing). Create src/lib/diffs/branch-review.ts importing runGit, gitOrEmpty and resolveDefaultBase from ./review-base.js, exporting findStackParent, parseUpstreamTrack, listReviewBranches and reviewBaseFor. Write the six PRD tests in src/lib/diffs/__tests__/branch-review.test.ts."
+        },
+        "items": [
+          {
+            "id": "branch-review-lib.ac1",
+            "title": "Given main -> feat-a (2 commits) -> feat-b (1 more), listReviewBranches returns feat-b with parent 'feat-a', base 'feat-a', ahead 3, aheadOfBase 1, and feat-a with parent null, base 'main', ahead 2, aheadOfBase 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-review-lib.ac2",
+            "title": "Given a branch at main's sha and the local main itself, listReviewBranches excludes both; given no default base, it returns defaultBase null and branches []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-review-lib.ac3",
+            "title": "Given track strings '', '[ahead 2]', '[behind 1]', '[ahead 2, behind 1]' and '[gone]', parseUpstreamTrack returns the matching ahead/behind/gone values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-review-lib.ac4",
+            "title": "reviewBaseFor('feat-b') returns {ref:'feat-a',stackedOn:'feat-a'} and a SHA head returns {ref:'main',stackedOn:null}; findStackParent breaks a same-sha tie by name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "branch-review-routes",
+        "title": "Server: GET /api/diffs/branches and GET /api/diffs/review-repos",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:30:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6703",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/diff-compare.ts",
+            "tests/unit/dashboard/server/routes/diff-compare.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/routes/diff-compare.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "diff-compare.test.ts, no-loss-matrix.test.ts, route-scopes.test.ts and telemetry-client-route.test.ts pass",
+            "isolated-agent-fence, link-fence and route-auth-policy tests pass unchanged",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and Decision D8. In src/dashboard/server/routes/diff-compare.ts extend DiffCompareRouteDependencies with listReviewRepos and configuredBaseFor (both from src/lib/diffs/review-base.ts; listReviewBranches from src/lib/diffs/branch-review.ts), add the two GET routes (validateOrigin check, resolveCompareRepo with allowedRoots for repo, same try/catch 500 shape), write each HttpRouter.add with method and path as its first two string arguments, and merge them into the layer. Add the two RELOCATE 'Diffs domain' rows after line 171 of tests/unit/lib/overdeck/no-loss-matrix.ts. Do not add ROUTE_SCOPES rows. Extend tests/unit/dashboard/server/routes/diff-compare.test.ts."
+        },
+        "items": [
+          {
+            "id": "branch-review-routes.ac1",
+            "title": "Given an allowed temp repo with a stacked branch, GET /api/diffs/branches?repo=<path> returns 200 with that branch's parent and ahead count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-review-routes.ac2",
+            "title": "Given a repo path outside every allowed root, GET /api/diffs/branches returns 400 with code REPO_NOT_ALLOWED and starts no git process",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-review-routes.ac3",
+            "title": "GET /api/diffs/review-repos returns 200 with the injected listReviewRepos result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-review-routes.ac4",
+            "title": "no-loss-matrix.test.ts passes with rows 'GET /api/diffs/branches' and 'GET /api/diffs/review-repos', and route-scopes.ts gains no row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "diffpanel-compare-only",
+        "title": "DiffPanel compareOnly mode and onCompareChange callback",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:30:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6703",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/DiffPanel.tsx",
+            "src/dashboard/frontend/src/components/__tests__/DiffPanel.compare.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/__tests__/DiffPanel.compare.test.tsx src/dashboard/frontend/src/components/__tests__/DiffPanel.test.tsx src/dashboard/frontend/src/components/__tests__/DiffPanel.preview.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "DiffPanel.compare.test.tsx, DiffPanel.test.tsx and DiffPanel.preview.test.tsx pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-5",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 and Decisions D2, D7. In DiffPanel.tsx add props compareOnly and onCompareChange; readDiffParamsFromUrl(compareOnly) parses the URL with diff='1' and diffTurnId='compare' forced when compareOnly, at all three call sites; add `const compareMode = diffMode ?? (compareOnly ? 'three-dot' : 'two-dot')` and use it at the three places that read `diffMode ?? 'two-dot'`; selectCompare calls onCompareChange after writeParams; when compareOnly the header renders an empty `min-w-0 flex-1` div instead of the turn strip and omits the pop-out button. Add the four PRD tests to DiffPanel.compare.test.tsx and add `src/components/__tests__/DiffPanel.compare.test.tsx` to scripts/frontend-test-subset.txt in sorted position. No useMemo/useCallback/memo added."
+        },
+        "items": [
+          {
+            "id": "diffpanel-compare-only.ac1",
+            "title": "Given compareOnly and a URL '?diffBase=main&diffHead=feat' with no diff or diffTurnId keys, DiffPanel fetches /api/diffs/compare with base=main, head=feat and mode=three-dot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "diffpanel-compare-only.ac2",
+            "title": "Given compareOnly, DiffPanel renders no 'All turns', 'vs main' or 'Compare…' button and no 'Open diff in new window' button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "diffpanel-compare-only.ac3",
+            "title": "Given compareOnly, applying new refs in the compare bar calls onCompareChange with those refs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "diffpanel-compare-only.ac4",
+            "title": "Given compareOnly is not set, a compare URL without diffMode still fetches mode=two-dot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "diffpanel-compare-only.ac5",
+            "title": "scripts/frontend-test-subset.txt contains src/components/__tests__/DiffPanel.compare.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "branch-review-page",
+        "title": "Branch review page at /review with per-repo ready-to-PR lists",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:30:07Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6703",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/review/BranchReviewPage.tsx",
+            "src/dashboard/frontend/src/components/review/BranchReviewList.tsx",
+            "src/dashboard/frontend/src/components/review/__tests__/BranchReviewPage.test.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/review/__tests__/BranchReviewPage.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "BranchReviewPage.test.tsx passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-5",
+            "NFR-6"
+          ],
+          "parallelSafeReason": "Touches only new components/review/* files plus App.tsx and scripts/frontend-test-subset.txt; the subset-file overlap with diffpanel-compare-only is serialized by the blocks edge."
+        },
+        "narrative": {
+          "Action": "PRD WI-5 and Decisions D1, D5, D6, D12, D14. Create components/review/BranchReviewPage.tsx (default export) and BranchReviewList.tsx exactly as the PRD specifies: the URL is the only selection state (useState(readSearch) plus a popstate listener; navigate = pushState(branchReviewPath(next)) + dispatch PopStateEvent('popstate')); project, repos and activeRepo are derived during render, never set in an effect; header with title and project select; one list section per review repo (headings only when more than one, plus an 'Other: <path>' section for a URL repo outside the project) fed by GET /api/diffs/branches per repo with the PRD's error/empty/truncated texts; one filter input above 8 branches; rows show '<aheadOfBase>[+] commit(s) ahead of <base>', 'stacked on <parent>' and the upstream text, aria-current on the selected row, and an 'Open <name> in new window' button using window.open(branchReviewPath(...)); DiffPanel mode='sheet' compareOnly keyed by activeRepo inside DiffWorkerPoolProvider. Register /review in App.tsx with a lazy import beside MobileApp, matched before /popout/pane via BRANCH_REVIEW_PATHNAME. Write the five PRD tests and add src/components/review/__tests__/BranchReviewPage.test.tsx to scripts/frontend-test-subset.txt. Follow the pan-style-guide skill; no useMemo/useCallback/memo."
+        },
+        "items": [
+          {
+            "id": "branch-review-page.ac1",
+            "title": "Given '?project=p' and a branches response with feat-b stacked on feat-a (aheadOfBase 1, no upstream), the row renders '1 commit ahead of feat-a', 'stacked on feat-a' and 'not pushed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-review-page.ac2",
+            "title": "Given a row click, the page pushes a URL with repo, diffHead=<name>, diffBase=<branch.base> and diffMode=three-dot, the panel fetches /api/diffs/compare for those refs, and the compare bar's base and head inputs show those refs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-review-page.ac3",
+            "title": "Given a project with two review repos, the page renders two section headings and requests /api/diffs/branches once per repo path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-review-page.ac4",
+            "title": "Given a branches response with defaultBase null, the section renders the 'No base branch found' text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-review-page.ac5",
+            "title": "Given a click on a row's 'Open <name> in new window' button, window.open receives that branch's branchReviewPath({project,repo,head,base,mode:'three-dot'}) URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-switcher-review-entry",
+        "title": "Project switcher menu item: Review branches in <project>",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:30:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6703",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/ProjectSwitcher.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectSwitcher.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/frame/__tests__/ProjectSwitcher.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ProjectSwitcher.test.tsx passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 and Decision D11. In ProjectSwitcher.tsx, after the New workspace button and only when `selected` is set, add a role='menuitem' button with data-testid='project-switcher-review-branches', the GitCompare lucide icon and label `Review branches in ${selected.name}…`; on click close the menu and window.open(branchReviewPath({ project: selected.key }), '_blank', 'width=1200,height=850'). Update the header comment. Extend ProjectSwitcher.test.tsx. Do not edit CommandPalette.tsx."
+        },
+        "items": [
+          {
+            "id": "project-switcher-review-entry.ac1",
+            "title": "Given a selected project with key 'alpha', the menu renders 'Review branches in Alpha…' and clicking it calls window.open with '/review?project=alpha'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-switcher-review-entry.ac2",
+            "title": "Given All projects or No project is selected, the menu renders no project-switcher-review-branches item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-switcher-review-entry.ac3",
+            "title": "git diff origin/main --stat shows no change to src/dashboard/frontend/src/components/CommandPalette.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "review-branch-cli",
+        "title": "pan review-branch <repo> <head> CLI verb",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:30:07Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6703",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/review-branch.ts",
+            "src/cli/index.ts",
+            "tests/unit/cli/review-branch-command.test.ts",
+            "scripts/slash-commands-curation.json",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/review-branch-command.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "review-branch-command.test.ts passes",
+            "lint-slash-commands reports the manifest is current",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-1",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "Touches only its own command file, its test, src/cli/index.ts, the slash-command curation and the generated manifest; no other item edits those files."
+        },
+        "narrative": {
+          "Action": "PRD WI-7 and Decisions D9, D10. Create src/cli/commands/review-branch.ts with runReviewBranch(repo, head, options, deps) and reviewBranchCommand, following the nine PRD steps (repo argument resolution: path, project key, key/repo; resolveCompareRepo with resolveAllowedDiffRoots; validateRefShape+resolveCommit; reviewBaseFor (branch-review.ts) with configuredBaseFor (review-base.ts) when --base is absent; parseCompareMode default three-dot; compareRefs file count; URL = dashboardUrl + branchReviewPath; text or --json output; best-effort openBrowser unless --no-open). The CLI never calls the dashboard. Register the verb in src/cli/index.ts right after the pan open block using the PRD snippet. Add \"review-branch\": \"Observation\" to scripts/slash-commands-curation.json categories, run `node scripts/generate-slash-commands.mjs --from-source` and commit the regenerated packages/contracts/src/composer-commands.generated.ts. Do not mention pan review-branch in sync-sources/skills/pan-review/SKILL.md."
+        },
+        "items": [
+          {
+            "id": "review-branch-cli.ac1",
+            "title": "Given a temp repo main -> feat-a -> feat-b, `runReviewBranch(repo, 'feat-b', {open:false})` prints a URL whose diffBase is feat-a and diffMode is three-dot, and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-branch-cli.ac2",
+            "title": "Given --base main, the printed URL's diffBase is main and the output names no stack parent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-branch-cli.ac3",
+            "title": "Given an unknown head ref, the command prints the UNKNOWN_REF error text and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-branch-cli.ac4",
+            "title": "Given --no-open, openBrowser is never called; given an openBrowser that throws, the command still prints the URL and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-branch-cli.ac5",
+            "title": "Given a project key whose config lists two repos, the command exits 1 with a message naming both repos",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "branch-review-docs",
+        "title": "Document the branch review page, routes and pan review-branch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:30:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6703",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/branch-review.mdx",
+            "docs.json",
+            "docs/SKILLS-CONVENTION.md",
+            "sync-sources/skills/pan/SKILL.md",
+            "changelog.d/pan-6703.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-9",
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Update docs/DASHBOARD-ARCHITECTURE.md section 'Diff compare and ignore-whitespace (PAN-4503)' with the two new routes and their response shapes, the D3 base rule, the D4 stack-parent rule and a 'Branch review page (PAN-6703)' paragraph (route /review, compareOnly, branchReviewPath, URL keys). Write features/branch-review.mdx (title 'Branch review') covering the page, the three ways to open it, list fields, stacked branches, CLI flags with the two PRD examples, and that Markdown Preview, Open file and review notes are unavailable there; add \"features/branch-review\" to docs.json right after \"features/open-in-overdeck\". Add the `pan review-branch` row to the 'Verbs that don't get wrapped' table in docs/SKILLS-CONVENTION.md. Add the `pan review-branch <repo> <head>` line after `pan open <target>` in sync-sources/skills/pan/SKILL.md. Write changelog.d/pan-6703.md with one '#### New' bullet."
+        },
+        "items": [
+          {
+            "id": "branch-review-docs.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains GET /api/diffs/branches and GET /api/diffs/review-repos with their response fields, the default-base and stack-parent rules, and a 'Branch review page (PAN-6703)' paragraph naming /review, compareOnly and branchReviewPath",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-review-docs.ac2",
+            "title": "features/branch-review.mdx contains `pan review-branch` with --base, --mode, --no-open and --json, and docs.json contains features/branch-review right after features/open-in-overdeck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-review-docs.ac3",
+            "title": "docs/SKILLS-CONVENTION.md's exclusion table contains a `pan review-branch` row, and sync-sources/skills/pan/SKILL.md contains `pan review-branch <repo> <head>` on the line after `pan open <target>`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-review-docs.ac4",
+            "title": "changelog.d/pan-6703.md contains a '#### New' heading with one bullet and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contracts-branch-review",
+        "to": "review-base-lib",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-branch-review",
+        "to": "branch-review-lib",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-branch-review",
+        "to": "branch-review-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-branch-review",
+        "to": "branch-review-page",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-branch-review",
+        "to": "project-switcher-review-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-branch-review",
+        "to": "review-branch-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "review-base-lib",
+        "to": "branch-review-lib",
+        "type": "blocks"
+      },
+      {
+        "from": "review-base-lib",
+        "to": "branch-review-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "review-base-lib",
+        "to": "review-branch-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "branch-review-lib",
+        "to": "branch-review-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "branch-review-lib",
+        "to": "review-branch-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "diffpanel-compare-only",
+        "to": "branch-review-page",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
