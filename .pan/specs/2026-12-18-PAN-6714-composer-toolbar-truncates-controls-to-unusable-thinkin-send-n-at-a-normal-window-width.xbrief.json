@@ -1,0 +1,702 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T23:30:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6714: Composer toolbar truncates controls to unusable (\"Thinkin…\", \"Send: n…\") at a normal window width",
+    "updated": "2026-12-18T23:28:24.598Z"
+  },
+  "plan": {
+    "id": "pan-6714",
+    "title": "Composer toolbar truncates controls to unusable (\"Thinkin…\", \"Send: n…\") at a normal window width",
+    "status": "proposed",
+    "uid": "1f11c99a-d145-4d9a-9aa2-d4cb1d5b1107",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T23:30:00Z",
+    "updated": "2026-12-18T23:28:24.598Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6714",
+        "label": "PAN-6714",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6714.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "composer",
+      "responsive",
+      "container-queries",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "At a 1700 px window with both side panels open the conversation composer card is about 560 px wide. The model, Thinking and Send pickers shrink and ellipsize ('Claude Opus 5.5 (…', 'Thinkin…', 'Send: n…') because .pickerContainer/.pickerBtn/.pickerLabel allow shrink with text-overflow: ellipsis, while the plan-usage readout keeps its full width. Nothing collapses, wraps or overflows, and the tooltips on Thinking, Send and the readout do not carry the value.",
+      "Proposal": "Make the conversation composer card a CSS size container (conversation-composer) and collapse by card width in priority order, reusing the PAN-6168 dual-label pattern: below 720 px the readout shows only its gauge and the model shows its short name; below 600 px Thinking and Send show icon + value; below 480 px they move into a new '…' overflow panel that shows their full labels. Controls never shrink and the toolbar wraps as a last resort, so no value is ever cut mid-word. Every control's tooltip names the control and its value. A CI Playwright spec proves the 560 px case and sweeps every tier. Docs and changelog describe the behavior. Full detail: .pan/drafts/PAN-6714.md.",
+      "NonGoals": "- No change to the Home composer (HomeComposer.tsx, .homeComposerCard, .homeCollapsibleSlot, its PAN-6168 tiers).\n- No JS width measurement, ResizeObserver or priority-plus menu; collapse is CSS container queries only.\n- The model picker never moves into the overflow menu; the model-drift chip and Pi's Compact button are not collapsed (the safety wrap covers them).\n- No change to picker dropdown contents, model catalog labels, effort/send semantics or what any control posts.\n- No Playwright fixture for the three-column deck layout; the popout at a 560 px card reproduces the case.\n- No file-size allowlist raise."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Collapse with CSS container queries on the conversation composer card at 720 / 600 / 480 px card width.",
+        "rationale": "Follows the PAN-6168 Home composer precedent (both labels rendered, CSS picks one), keeps logic out of JS, and reacts to the card width that side panels change. Width estimates put the 560 px default row at ~424 of 544 px; the Playwright sweep is the arbiter with a stated fallback."
+      },
+      {
+        "summary": "Include the '…' overflow tier for Thinking and Send, plus a flex-wrap safety net.",
+        "rationale": "The issue's Expected lists the overflow step and its Acceptance accepts 'in an overflow menu that does'; the wrap guarantees 'never truncate mid-word' for content the tiers did not anticipate (Pi chip, drift chip, long values)."
+      },
+      {
+        "summary": "Keep the model picker in the row; only Thinking and Send overflow.",
+        "rationale": "The model picker's dropdown is the large two-panel picker and the model is the first control users scan; its short name is narrow enough to stay."
+      },
+      {
+        "summary": "Reuse the existing shortModelLabel ('Claude Opus 5.5 (1M context)' -> 'Opus 5.5'), moved to the leaf lib/model-names.ts.",
+        "rationale": "The issue asks for the model's short name and the New conversation button already uses this rule; moving it avoids a chat/ModelPicker <-> frame/newConversationSummary import cycle."
+      },
+      {
+        "summary": "Prove the 560 px case with the standalone popout sized to a 560 px card, not the full three-column deck.",
+        "rationale": "The container query depends only on the card width, and the pan-6223 popout fixture already runs isolated in CI."
+      },
+      {
+        "summary": "Hide the usage readout's text first (gauge icon stays, tooltip carries the numbers).",
+        "rationale": "The issue states this priority explicitly: usage text first."
+      },
+      {
+        "summary": "Put the size container on a new wrapper around the toolbar, not on the composer card.",
+        "rationale": "A size container is the containing block for position: fixed descendants, and the editor's /, $ and @ menus are fixed and not portaled; keeping them outside the container avoids touching TriggerMenu."
+      },
+      {
+        "summary": "Accept short-name collisions such as GPT-5.6 Sol 272K vs 372K in a narrow composer.",
+        "rationale": "The tooltip and dropdown keep the full label, and a started conversation's model cannot change."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One toolbar and one stylesheet: every item edits ComposerToolbar.tsx and command-deck.module.css and the tiers only make sense together (the issue's acceptance is the whole collapse order at one width). The file count comes from per-control tests, two CSS-only regression specs and four doc files, not from extra subsystems; splitting into sibling issues would serialize the same two files across PRs.",
+      "canonicalFilename": "2026-12-18-PAN-6714-composer-toolbar-truncates-controls-to-unusable-thinkin-send-n-at-a-normal-window-width.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "composer-container-slots",
+        "title": "Put the conversation composer toolbar in a size container with slots, an end group and a safety wrap",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T23:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6714",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ComposerFooter.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerToolbar.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerFooter.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/ComposerFooter.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ComposerFooter.test.tsx passes including the new card/slot assertions",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "readout-collapse-title",
+            "thinking-send-compact",
+            "model-short-name",
+            "overflow-menu",
+            "width-spec"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/PAN-6714.md). ComposerFooter.tsx line 654: add only data-testid=\"conversation-composer-card\" to the composerBox div (no class, no container on the card: a size container is the containing block for fixed descendants and the editor's / $ @ TriggerMenu is position: fixed and not portaled). ComposerToolbar.tsx: wrap the toolbar row in <div className={styles.composerToolbarContainer} data-testid=\"composer-toolbar-container\">; wrap the model picker block, EffortPicker and SendModeMenu in composerToolbarSlot + composerModelSlot/composerEffortSlot/composerSendSlot divs (test ids composer-model-slot/composer-effort-slot/composer-send-slot); replace the composerToolbarSpacer div and the controls after it with <div className={styles.composerToolbarEnd} data-testid=\"composer-toolbar-end\"> holding a composerReadoutSlot div (composer-readout-slot) around LimitsReadout, then ContextWindowMeter, mic and send in today's order. Remove the .composerToolbarSpacer rule only if git grep shows no other user. Append the PRD's CSS block after the PAN-6168 '@container home-composer (max-width: 739px)' rule: .composerToolbarContainer { container: conversation-composer / inline-size }, .composerToolbarContainer .composerToolbar { flex-wrap: wrap; row-gap: 4px }, .composerToolbarSlot { display:flex; align-items:center; min-width:0; max-width:100% }, .composerToolbarEnd { display:flex; align-items:center; margin-left:auto; flex-shrink:0 }. Do not touch HomeComposer.tsx or any .homeComposerCard/.homeCollapsibleSlot rule. CSS rules are verified by the diff and the width-spec item, never by a test that reads the CSS file."
+        },
+        "items": [
+          {
+            "id": "composer-container-slots.ac1",
+            "title": "Given ComposerFooter renders a conversation, when the card mounts, then the composerBox div carries data-testid=\"conversation-composer-card\" and no container class, so the editor's TriggerMenu has no size-container ancestor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-container-slots.ac2",
+            "title": "Given a claude-code conversation with context usage, when the toolbar renders, then composer-toolbar-container (class composerToolbarContainer) wraps the toolbar and composer-model-slot, composer-effort-slot, composer-send-slot and composer-readout-slot each wrap their control in the existing left-to-right order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-container-slots.ac3",
+            "title": "Given the toolbar renders, when composer-toolbar-end is inspected, then it contains the readout slot, the context meter, the mic button and the send button, and the PAN-5295 order test still passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-container-slots.ac4",
+            "title": "Given command-deck.module.css, when the diff is read, then it contains container: conversation-composer / inline-size on .composerToolbarContainer and flex-wrap: wrap on .composerToolbarContainer .composerToolbar",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-container-slots.ac5",
+            "title": "git diff origin/main -- src/dashboard/frontend/src/components/home/ returns no changes (Home composer preserves its DOM)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "readout-collapse-title",
+        "title": "Limits readout: tooltip names the values and the text hides below 720 px",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T23:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6714",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/LimitsReadout.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/LimitsReadout.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/plan-usage/__tests__/LimitsReadout.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "LimitsReadout.test.tsx passes with the new title assertions",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Wrap the readout's text fragment in <span className=\"inline-flex items-center gap-1\" data-limits-readout-text>. Replace the title with readoutTitle: '<provider.name> plan limits: not set up' when not configured, else '<provider.name> plan limits: ' + parts joined by ' · ' ('5h N% <unitWord>' when session, 'wk M% <unitWord>' when weekly; shownPercent and unitWord from ./usageFormat). Set aria-label to the same string. Add CSS '@container conversation-composer (max-width: 719px) { .composerReadoutSlot [data-limits-readout-text] { display: none; } }'."
+        },
+        "items": [
+          {
+            "id": "readout-collapse-title.ac1",
+            "title": "Given a configured provider with session and weekly windows, when LimitsReadout renders, then its button title reads '<provider> plan limits: 5h <N>% used · wk <M>% used' with the fixture's numbers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readout-collapse-title.ac2",
+            "title": "Given a not-configured provider, when LimitsReadout renders, then its title reads '<provider> plan limits: not set up'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readout-collapse-title.ac3",
+            "title": "The readout's visible text renders inside a [data-limits-readout-text] span and the button keeps an aria-label equal to its title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readout-collapse-title.ac4",
+            "title": "Given command-deck.module.css, when the diff is read, then it contains a @container conversation-composer (max-width: 719px) rule that hides .composerReadoutSlot [data-limits-readout-text] while the gauge icon stays",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "thinking-send-compact",
+        "title": "Thinking and Send show icon-plus-value labels below 600 px in the conversation composer",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T23:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6714",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ComposerToolbar.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerFooter.test.tsx",
+            "src/dashboard/frontend/tests/effort-chip.spec.ts",
+            "src/dashboard/frontend/tests/pan-5295-conversation-turn.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/ComposerFooter.test.tsx src/components/chat/__tests__/EffortPicker.test.tsx src/components/chat/__tests__/SendModeMenu.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ComposerFooter, EffortPicker and SendModeMenu tests pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-6",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Pass collapsible to EffortPicker and SendModeMenu in ComposerToolbar.tsx. Add CSS '@container conversation-composer (max-width: 599px)' that hides .composerEffortSlot/.composerSendSlot .pickerLabelFull and shows their .pickerLabelCompact as inline-flex. Because both labels are now in the DOM, add useInnerText: true to the toHaveText assertions at tests/effort-chip.spec.ts lines 122 and 130 and tests/pan-5295-conversation-turn.spec.ts line 225. Add a ComposerFooter.test.tsx assertion that the Send button's aria-label is 'Send: normally'."
+        },
+        "items": [
+          {
+            "id": "thinking-send-compact.ac1",
+            "title": "Given a claude-code conversation, when ComposerFooter renders, then the Send button has aria-label 'Send: normally' and a title starting 'Send: normally · '",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thinking-send-compact.ac2",
+            "title": "Given the conversation composer, when the Thinking button renders, then it contains an aria-hidden compact span with the brain icon and the level text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thinking-send-compact.ac3",
+            "title": "command-deck.module.css swaps .pickerLabelFull for .pickerLabelCompact in .composerEffortSlot and .composerSendSlot inside @container conversation-composer (max-width: 599px)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "thinking-send-compact.ac4",
+            "title": "tests/effort-chip.spec.ts and tests/pan-5295-conversation-turn.spec.ts pass useInnerText: true on every Thinking toHaveText assertion (grep shows no bare toHaveText('Thinking",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "model-short-name",
+        "title": "Model picker shows the short model name below 720 px with a 'Model: <full>' tooltip",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T23:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6714",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/model-names.ts",
+            "src/dashboard/frontend/src/lib/__tests__/model-names.test.ts",
+            "src/dashboard/frontend/src/components/frame/newConversationSummary.ts",
+            "src/dashboard/frontend/src/components/frame/__tests__/newConversationSummary.test.ts",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ModelPicker.test.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerToolbar.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/model-names.test.ts src/components/frame/__tests__/newConversationSummary.test.ts src/components/chat/__tests__/ModelPicker.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "model-names, newConversationSummary and ModelPicker tests pass",
+            "lint:changed exits 0 (including lint:circular)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-6",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Move shortModelLabel unchanged from components/frame/newConversationSummary.ts to lib/model-names.ts (a leaf; importing it from newConversationSummary into chat/ModelPicker would make an import cycle). newConversationSummary.ts imports it from ../../lib/model-names; newConversationSummary.test.ts line 3 imports it from ../../../lib/model-names; no re-export. Add collapsible?: boolean to ModelPicker: title becomes 'Model: <label>' when collapsible; the label span gets pickerLabelFull; add <span className={styles.pickerLabelCompact} aria-hidden=\"true\">{shortModelLabel(label)}</span>. Pass collapsible from ComposerToolbar to both ModelPicker and AntigravityModelPicker. CSS in the 719px conversation-composer block: .composerModelSlot .pickerLabelFull hidden, .composerModelSlot .pickerLabelCompact inline-flex. Add src/lib/__tests__/model-names.test.ts to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "model-short-name.ac1",
+            "title": "shortModelLabel returns 'Opus 5.5' for 'Claude Opus 5.5 (1M context)', 'GPT-6.3 Astra' for 'GPT-6.3 Astra (272K context)', and returns a label without suffix unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "model-short-name.ac2",
+            "title": "git grep -n 'export function shortModelLabel' returns exactly one line, in src/dashboard/frontend/src/lib/model-names.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "model-short-name.ac3",
+            "title": "Given ModelPicker with collapsible and model claude-opus-5-5, when it renders, then the trigger title is 'Model: Claude Opus 5.5 (1M context)' and an aria-hidden span shows 'Opus 5.5'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "model-short-name.ac4",
+            "title": "Given ModelPicker without collapsible, when it renders, then its title is the bare label and it renders no pickerLabelCompact span (Home and other callers preserve their DOM)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "overflow-menu",
+        "title": "Overflow '…' menu holds Thinking and Send below 480 px",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T23:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6714",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/composerControlLabels.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/composerControlLabels.test.ts",
+            "src/dashboard/frontend/src/components/chat/ComposerOverflowMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerOverflowMenu.test.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerToolbar.tsx",
+            "src/dashboard/frontend/src/components/chat/EffortPicker.tsx",
+            "src/dashboard/frontend/src/components/chat/SendModeMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerFooter.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/composerControlLabels.test.ts src/components/chat/__tests__/ComposerOverflowMenu.test.tsx src/components/chat/__tests__/EffortPicker.test.tsx src/components/chat/__tests__/SendModeMenu.test.tsx src/components/chat/__tests__/ComposerFooter.test.tsx src/components/frame/__tests__/newConversationSummary.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "composerControlLabels, ComposerOverflowMenu, EffortPicker, SendModeMenu, ComposerFooter and newConversationSummary tests pass",
+            "lint:changed exits 0 (including lint:circular)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Create the leaf chat/composerControlLabels.ts (imports only @overdeck/contracts, ./effortChip types, ../../lib/shortcuts/keys; never ./EffortPicker or ./SendModeMenu, because ComposerFooter.test.tsx line 64 mocks ../EffortPicker with a factory lacking new exports). Move SHORT_LABELS there (EffortPicker re-exports it), and SendMode, CLAUDE_STEER_TOOLTIP, sendModes() and DeliverAs from SendModeMenu (SendModeMenu imports them and re-exports the DeliverAs type). Add effortButtonLabel({value, availableLevels, chip, pending}): string | null (null for availableLevels: [], 'Applying…' when pending, else 'Thinking: <level>' with the component's existing fallback) and sendModeButtonLabel({value, steerKind, scheduleAvailable, newConversation}): string ('Send: <label>'); EffortPicker and SendModeMenu use them for their own labels. Create chat/ComposerOverflowMenu.tsx (<=110 lines): MoreHorizontal button (styles.voiceToolbarButton, aria-label 'More options', title prop, aria-haspopup=dialog, aria-expanded, data-testid composer-overflow-button) and a panel (role=dialog, aria-label 'More options', data-testid composer-overflow-panel, absolute bottom-full left-0 z-50 mb-2 flex flex-col items-start gap-1 rounded-lg border border-border bg-popover p-1 shadow-lg). Close on pointerdown outside the wrapper unless the target is inside .${styles.pickerDropdown} (portaled picker dropdowns), and on Escape. In ComposerToolbar render a composerToolbarSlot+composerOverflowSlot div (data-testid composer-overflow-slot) after the Send slot holding ComposerOverflowMenu with a second non-collapsible EffortPicker and SendModeMenu (Send only when showDeliverySelector); title 'More options: ' + non-null parts joined by ' · ' from the helpers imported from ./composerControlLabels. CSS: .composerOverflowSlot display none; @container conversation-composer (max-width: 479px) hides .composerEffortSlot and .composerSendSlot and shows .composerOverflowSlot as flex. Add both new test files to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "overflow-menu.ac1",
+            "title": "Given the overflow button, when it is clicked, then composer-overflow-panel renders its children; when Escape is pressed or a pointerdown lands on document.body, then the panel closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overflow-menu.ac2",
+            "title": "Given the open panel, when a pointerdown lands inside an element carrying the pickerDropdown class appended to document.body, then the panel stays open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overflow-menu.ac3",
+            "title": "effortButtonLabel returns 'Thinking: high', 'Applying…' when pending, 'Thinking: extra high' for an xhigh chip and null for availableLevels: []; sendModeButtonLabel returns 'Send: normally' and 'Send: interrupt now'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overflow-menu.ac4",
+            "title": "Given ComposerFooter renders a claude-code conversation with ComposerFooter.test.tsx's existing EffortPicker mock, when the toolbar renders, then composer-overflow-button's title starts 'More options: Thinking: ' and ends ' · Send: normally' (no undefined-import crash)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overflow-menu.ac5",
+            "title": "git grep -n \"from './EffortPicker'\\|from './SendModeMenu'\" -- src/dashboard/frontend/src/components/chat/composerControlLabels.ts returns nothing, and CSS hides .composerOverflowSlot by default and swaps it in below 479 px (diff-verified)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "width-spec",
+        "title": "Playwright spec: 560 px composer card and tier sweep prove every value is fully visible",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T23:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6714",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6714-composer-toolbar-width.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6714-composer-toolbar-width.spec.ts tests/pan-6223-composer-readout.spec.ts tests/pan-6670-composer-divider.spec.ts tests/pan-6168-home-composer-row.spec.ts"
+          ],
+          "expected_outputs": [
+            "npm run build completes",
+            "pan-6714, pan-6223, pan-6670 and pan-6168 Playwright specs all pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-5"
+          ],
+          "acJustification": "Six ACs: the spec is the only layout proof for five tiers plus the NFR-5 menu regression; splitting it would duplicate the isolated-dashboard fixture."
+        },
+        "narrative": {
+          "Action": "PRD WI-6 (follow it exactly). New spec without a playwright-ci exclude marker, on the tests/pan-6223-composer-readout.spec.ts pattern: isolated dashboard with OVERDECK_PLAN_USAGE_FIXTURE, seeded plan-usage cache, routed conversation 42 (claude-code, claude-opus-5-5, sessionAlive, contextUsage with lastModel equal to the model so the ring renders and no drift chip shows), /ws/rpc closed, fresh browser context per test. Size by measuring composer-toolbar-container at a 700 px viewport and offsetting. Cases: (1) 560 px in broadsheet and ledger, default values; (2) sweep 760/680/560/440/360 in both languages, one row and Send at the right; (3) overflow selection of Low at 440 px with thinking-level and /api/effort/default routed as tests/effort-chip.spec.ts lines 75-90 do, echoing the posted level; (4) long values at 560 px; (5) long catalog model name at 360 px: no sideways overflow; (6) '/' menu at 560 px opens above the editor inside the viewport. Preconditions guard every case. Implementation checkpoints (PRD D-1): thresholds may move by up to 40 px each, T3 stays below 560; T0 fallback = short model name at every width; 560 one-row fallback = drop only that assertion and record it in the PR description. Also run pan-6223, pan-6670 and pan-6168 specs."
+        },
+        "items": [
+          {
+            "id": "width-spec.ac1",
+            "title": "Given a 560 px toolbar container in both design languages with default values, when the toolbar renders, then the visible labels read 'Opus 5.5', 'high' and 'normal', each has scrollWidth <= clientWidth inside the card, and all controls share one row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "width-spec.ac2",
+            "title": "Given the width sweep, when the container is 760 px, then the full labels 'Claude Opus 5.5 (1M context)', 'Thinking: high', 'Send: normally' and the readout text render; at 680 px the model shows 'Opus 5.5' with full Thinking/Send labels; Send's right edge stays within 12 px of the card's right edge at every width",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "width-spec.ac3",
+            "title": "Given a 440 or 360 px container, when the overflow button is clicked, then the panel shows 'Thinking: high' and 'Send: normally' fully visible and the in-row Thinking and Send slots are hidden; choosing Low inside the panel makes the button's title contain 'Thinking: low'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "width-spec.ac4",
+            "title": "Given long values (interrupt now, Extra High) at 560 px, when the toolbar renders, then the compact labels 'interrupt' and 'extra high' each have scrollWidth <= clientWidth",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "width-spec.ac5",
+            "title": "Given a long catalog model name at 360 px, when the toolbar renders, then the card's scrollWidth <= clientWidth and every control's box lies inside the card",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "width-spec.ac6",
+            "title": "Given a 560 px container, when '/' is typed into the editor, then the Slash commands listbox renders inside the viewport with its bottom edge at or above the editor's top edge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the narrow-composer collapse order and add the changelog entry",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T23:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6714",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "configuration/effort.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6714.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. features/conversations.mdx 'Sending to a busy agent': after the 'The effort button next to it reads Thinking: <level>' paragraph, add the collapse order (readout gauge only, model short name, Thinking/Send icon + value, then the … menu; tooltips carry full label and value). configuration/effort.mdx '**The effort chip.**' paragraph: one sentence on the narrow composer (brain icon + level, tooltip 'Thinking: high', … menu when very narrow). docs/DASHBOARD-ARCHITECTURE.md: after the '**Home composer**' paragraph add '**Conversation composer toolbar** (PAN-6714)' naming .composerToolbarContainer as the conversation-composer size container (on the wrapper, not the card, because the editor's fixed / $ @ menus must not sit inside a size container), the final thresholds from the width-spec item, slot classes, the collapsible props, ComposerOverflowMenu and its portaled-dropdown guard, the safety wrap and the spec path. changelog.d/pan-6714.md: the PRD's '#### Fixed' bullet."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "features/conversations.mdx 'Sending to a busy agent' section names the collapse order: gauge-only readout, short model name, icon plus value for Thinking and Send, then the … menu",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "configuration/effort.mdx states the narrow-composer chip shows the level with a brain icon and its tooltip still reads 'Thinking: <level>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a 'Conversation composer toolbar' paragraph naming .composerToolbarContainer, conversation-composer, the three final thresholds and tests/pan-6714-composer-toolbar-width.spec.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac4",
+            "title": "changelog.d/pan-6714.md contains exactly one '#### Fixed' heading with one bullet linking https://github.com/eltmon/overdeck/issues/6714, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "composer-container-slots",
+        "to": "readout-collapse-title",
+        "type": "blocks"
+      },
+      {
+        "from": "composer-container-slots",
+        "to": "thinking-send-compact",
+        "type": "blocks"
+      },
+      {
+        "from": "composer-container-slots",
+        "to": "model-short-name",
+        "type": "blocks"
+      },
+      {
+        "from": "composer-container-slots",
+        "to": "overflow-menu",
+        "type": "blocks"
+      },
+      {
+        "from": "readout-collapse-title",
+        "to": "thinking-send-compact",
+        "type": "blocks"
+      },
+      {
+        "from": "thinking-send-compact",
+        "to": "model-short-name",
+        "type": "blocks"
+      },
+      {
+        "from": "model-short-name",
+        "to": "overflow-menu",
+        "type": "blocks"
+      },
+      {
+        "from": "overflow-menu",
+        "to": "width-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "width-spec",
+        "to": "docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "readout-collapse-title",
+        "to": "model-short-name",
+        "type": "blocks"
+      },
+      {
+        "from": "readout-collapse-title",
+        "to": "overflow-menu",
+        "type": "blocks"
+      },
+      {
+        "from": "thinking-send-compact",
+        "to": "overflow-menu",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
