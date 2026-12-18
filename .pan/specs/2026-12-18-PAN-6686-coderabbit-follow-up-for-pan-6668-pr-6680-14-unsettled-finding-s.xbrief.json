@@ -4,17 +4,17 @@
     "created": "2026-12-18T22:45:08Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6686: CodeRabbit follow-up for PAN-6668 (PR #6680): 14 unsettled finding(s)",
-    "updated": "2026-12-18T22:45:50.155Z"
+    "updated": "2026-12-18T22:46:21.950Z"
   },
   "plan": {
     "id": "pan-6686",
     "title": "CodeRabbit follow-up for PAN-6668 (PR #6680): 14 unsettled finding(s)",
-    "status": "proposed",
+    "status": "running",
     "uid": "d8210180-4b4b-473e-a821-7854efaea316",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T22:45:08Z",
-    "updated": "2026-12-18T22:45:50.155Z",
+    "updated": "2026-12-18T22:46:21.950Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6686",
@@ -1173,5 +1173,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
