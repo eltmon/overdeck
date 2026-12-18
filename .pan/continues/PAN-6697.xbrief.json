@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6697",
   "created": "2026-12-18T22:36:05.530Z",
-  "updated": "2026-12-18T22:46:22.987Z",
+  "updated": "2026-12-18T22:54:17.052Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,30 @@
       "doneAt": "2026-12-18T22:46:18.706Z"
     },
     "cli-remove-target-command": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6697",
-      "claimedAt": "2026-12-18T22:46:22.987Z"
+      "claimedAt": "2026-12-18T22:46:22.987Z",
+      "doneAt": "2026-12-18T22:54:17.052Z"
+    },
+    "cli-remove-target-command.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:54:17.052Z"
+    },
+    "cli-remove-target-command.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:54:17.052Z"
+    },
+    "cli-remove-target-command.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:54:17.052Z"
+    },
+    "cli-remove-target-command.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:54:17.052Z"
+    },
+    "cli-remove-target-command.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:54:17.052Z"
     }
   }
 }
