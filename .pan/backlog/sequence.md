@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T14:41:31.216876Z · model: claude-opus-5-5 · open: 837_
+_Last sequenced: 2026-12-18T15:15:53.764367Z · model: claude-opus-5-5 · open: 839_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -8,6 +8,7 @@ _Last sequenced: 2026-12-18T14:41:31.216876Z · model: claude-opus-5-5 · open: 
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6647 | S | medium | ok |  |  | Transcript markdown link to a GitHub PR ("x #1106") opens a conversation instead of its href; clear repro, cause unlocated. |
 | 1 | PAN-6650 | M | medium | ok |  |  | Always-visible TTS control in dashboard chrome: one-click mute, volume, settings link, merged daemon-health state; phone width too. |
+| 1 | PAN-6656 | S | medium | ok |  |  | overdeck install says jq 'will auto-install' but never installs it; install jq like Herdr/ttyd and report honestly, doctor too. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -24,7 +25,6 @@ _Last sequenced: 2026-12-18T14:41:31.216876Z · model: claude-opus-5-5 · open: 
 | 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
 | 11 | PAN-6079 | M | critical | ok |  |  | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
 | 11 | PAN-6338 | S | critical | ok |  |  | Verification-stuck pause counts any 3 red CI runs, so an agent fixing a different failure each run is paused on an approved PR. |
-| 11 | PAN-6383 | S | critical | ok |  |  | Single-repo merge door tells the work agent to git rebase and force-push, which the git guard refuses, so non-clean merges stall. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 12 | PAN-6341 | S | high | ok |  |  | Add route-guard and hook-bundle rows to pan done contract gates so agents catch them locally, not after a red CI round. |
@@ -607,6 +607,7 @@ _Last sequenced: 2026-12-18T14:41:31.216876Z · model: claude-opus-5-5 · open: 
 | 543 | PAN-2442 | M | medium | ok |  |  | Agent Client Protocol (ACP) as Overdeck's structured control plane |
 | 544 | PAN-2409 | M | medium | ok |  |  | enforce the workspace boundary |
 | 545 | PAN-5145 | S | medium | ok |  |  | CLIProxy oauth-model-alias hides gpt-6-sol, gpt-5.6-terra and gpt-5.6-luna by their own ids on claude-code. |
+| 545 | PAN-6657 | L | medium | needs-refinement |  |  | Repo-keyed /open links so shared maps and docs open code in each viewer's own Overdeck; entry point (URL handler vs redirect) undecided. |
 | 546 | PAN-5201 | XL | medium | ok |  |  | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
 | 547 | PAN-2392 | M | medium | needs-refinement |  |  | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
 | 548 | PAN-2335 | XS | medium | ok |  |  | chore: review the full open backlog for junk/stale/nonsensical issues |
@@ -660,6 +661,7 @@ _Last sequenced: 2026-12-18T14:41:31.216876Z · model: claude-opus-5-5 · open: 
 | 615 | PAN-1443 | M | low | stale |  |  | Specs live directly under .pan/specs now; only check that no stale legacy files remain under docs/prds/ |
 | 616 | PAN-1442 | M | medium | ok |  |  | Follow-up to PAN-829: voice-sampler.html cleanup in pan-tts repo |
 | 618 | PAN-1223 | M | medium | ok |  |  | Auto-update for users in the field (npm + desktop binaries) |
+| 618 | PAN-6658 | XL | medium | needs-refinement |  | PAN-6657 | Architecture-map impact overlay (made/in progress/proposed) plus pan map impact; new map format and renderer, large and speculative. |
 | 619 | PAN-1165 | M | medium | ok |  |  | Lightweight review path for small/trivial PRs |
 | 620 | PAN-1151 | XS | medium | ok |  |  | Anthropic Enterprise auth: distinguish from consumer subscription for Pi+Anthropic harness gating |
 | 621 | PAN-4360 | S | medium | ok |  |  | Add pan claude upgrade and offer the Claude Code upgrade in pan install / pan sync; PAN-4359 has closed |
@@ -857,6 +859,10 @@ New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained
 
 New in-pipeline issue (planning) with no prior rank, so it is pinned at rank 1; a well-specified UI feature with eight acceptance criteria.
 
+### PAN-6656 (rank 1)
+
+New in-pipeline issue with no prior rank, so it is pinned at rank 1; a small, well-specified install bug that matches the operator rule that Overdeck installs what its features need.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -920,10 +926,6 @@ Rank kept; its dependency PAN-5879 closed when #6078 merged the stale cost-hook 
 ### PAN-6338 (rank 11)
 
 New pipeline-stall bug with a named cause in ci-failure-feedback.ts and clear acceptance tests; it idled an approved PR for 56 minutes twice, so it ranks with the other critical stall fixes.
-
-### PAN-6383 (rank 11)
-
-New issue. The merge door's non-CLEAN single-repo path sends rebase and --force-with-lease instructions that launcher-git-guard refuses, so every approved PR behind main stalls until someone intervenes. PAN-5815 already fixed the polyrepo twin by having the server merge the target itself, so the fix is a well-scoped port; it sits in the critical merge-stall tier beside PAN-6062 and PAN-6079.
 
 ### PAN-4733 (rank 12)
 
@@ -1172,10 +1174,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T14:41:31.216876Z",
+  "generatedAt": "2026-12-18T15:15:53.764367Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 837,
+  "openCount": 839,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1214,6 +1216,19 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "dependsOn": [],
       "why": "Always-visible TTS control in dashboard chrome: one-click mute, volume, settings link, merged daemon-health state; phone width too.",
       "rationale": "New in-pipeline issue (planning) with no prior rank, so it is pinned at rank 1; a well-specified UI feature with eight acceptance criteria.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6656",
+      "rank": 1,
+      "size": "S",
+      "importance": "medium",
+      "score": 55,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "overdeck install says jq 'will auto-install' but never installs it; install jq like Herdr/ttyd and report honestly, doctor too.",
+      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a small, well-specified install bug that matches the operator rule that Overdeck installs what its features need.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1422,19 +1437,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "dependsOn": [],
       "why": "Verification-stuck pause counts any 3 red CI runs, so an agent fixing a different failure each run is paused on an approved PR.",
       "rationale": "New pipeline-stall bug with a named cause in ci-failure-feedback.ts and clear acceptance tests; it idled an approved PR for 56 minutes twice, so it ranks with the other critical stall fixes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6383",
-      "rank": 11,
-      "size": "S",
-      "importance": "critical",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Single-repo merge door tells the work agent to git rebase and force-push, which the git guard refuses, so non-clean merges stall.",
-      "rationale": "New issue. The merge door's non-CLEAN single-repo path sends rebase and --force-with-lease instructions that launcher-git-guard refuses, so every approved PR behind main stalls until someone intervenes. PAN-5815 already fixed the polyrepo twin by having the server merge the target itself, so the fix is a well-scoped port; it sits in the critical merge-stall tier beside PAN-6062 and PAN-6079.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -8885,6 +8887,19 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "planning": "auto"
     },
     {
+      "issue": "PAN-6657",
+      "rank": 545,
+      "size": "L",
+      "importance": "medium",
+      "score": 44,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Repo-keyed /open links so shared maps and docs open code in each viewer's own Overdeck; entry point (URL handler vs redirect) undecided.",
+      "rationale": "New enhancement with clear acceptance, but the stable public entry point is left open (URL handler or hosted redirect), so it needs a decision before planning; sits with other medium enhancements and after the worktree open bug PAN-6653.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5201",
       "rank": 546,
       "size": "XL",
@@ -9540,6 +9555,21 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "why": "Auto-update for users in the field (npm + desktop binaries)",
       "gate": "auto",
       "planning": "interactive"
+    },
+    {
+      "issue": "PAN-6658",
+      "rank": 618,
+      "size": "XL",
+      "importance": "medium",
+      "score": 36,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6657"
+      ],
+      "why": "Architecture-map impact overlay (made/in progress/proposed) plus pan map impact; new map format and renderer, large and speculative.",
+      "rationale": "New, large enhancement that introduces a map format, renderer, impact sources and a CLI verb; it reuses the portable links from PAN-6657, so it ranks after that issue among speculative medium features.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-1165",
@@ -13172,6 +13202,20 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "from": "PAN-6652",
       "to": "PAN-6653",
       "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6653",
+      "to": "PAN-6657",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-6657",
+      "to": "PAN-6658",
+      "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.6
     },

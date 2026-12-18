@@ -249,8 +249,11 @@ inline-size`); below 740 px of card content the Send-mode and Thinking chips
 show their compact labels (`EffortPicker`/`SendModeMenu` `collapsible` prop:
 both labels render, CSS picks one, `aria-label` keeps the full name), and
 after that the model label truncates with its name in the trigger's `title`.
-Below 640 px of viewport the row wraps once so the project chip takes its
-own row (PAN-6032 NFR-3). The `@` file menu works only with a project (`fileRootId` is
+Below 640 px of viewport the toolbar takes three rows: the project chip, then
+the model icon with the Thinking and Send-mode chips, then `+` with the mic
+and Send at the right end (PAN-6032 NFR-3, PAN-5976).
+`src/dashboard/frontend/tests/pan-5976-home-phone-width.spec.ts` checks it at
+320, 360 and 390 px. The `@` file menu works only with a project (`fileRootId` is
 `project:<key>`); `skillContext` is `{ projectKey }` or `{ global: true }`, so
 the `$` and `/` skill lists follow the chip (`GET /api/skills/overrides?project=`).
 Four routes:

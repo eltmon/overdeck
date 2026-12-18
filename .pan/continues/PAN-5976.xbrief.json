@@ -1,0 +1,71 @@
+{
+  "version": "1",
+  "issueId": "PAN-5976",
+  "created": "2026-12-18T14:26:42.781Z",
+  "updated": "2026-12-18T14:43:09.024Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "pickers-row": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5976",
+      "claimedAt": "2026-12-18T14:26:42.781Z",
+      "doneAt": "2026-12-18T14:32:51.075Z"
+    },
+    "pickers-row.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:32:51.075Z"
+    },
+    "pickers-row.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:32:51.075Z"
+    },
+    "pickers-row.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:32:51.075Z"
+    },
+    "phone-width-spec": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5976",
+      "claimedAt": "2026-12-18T14:32:58.148Z",
+      "doneAt": "2026-12-18T14:39:21.399Z"
+    },
+    "phone-width-spec.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:39:21.399Z"
+    },
+    "phone-width-spec.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:39:21.399Z"
+    },
+    "phone-width-spec.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:39:21.399Z"
+    },
+    "phone-width-spec.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:39:21.399Z"
+    },
+    "docs-phone-layout": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5976",
+      "claimedAt": "2026-12-18T14:39:30.508Z",
+      "doneAt": "2026-12-18T14:43:09.023Z"
+    },
+    "docs-phone-layout.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:43:09.023Z"
+    },
+    "docs-phone-layout.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:43:09.023Z"
+    },
+    "docs-phone-layout.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:43:09.023Z"
+    }
+  }
+}

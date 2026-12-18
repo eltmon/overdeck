@@ -1,0 +1,282 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T14:20:37Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5976: Home composer and mode button are cramped and clipped on phone-width screens",
+    "updated": "2026-12-18T14:26:18.134Z"
+  },
+  "plan": {
+    "id": "pan-5976",
+    "title": "Home composer and mode button are cramped and clipped on phone-width screens",
+    "status": "running",
+    "uid": "24fdfe1f-f0bd-4749-b18f-82b8ad86d397",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-18T14:20:37Z",
+    "updated": "2026-12-18T14:26:18.134Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5976",
+        "label": "PAN-5976",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6648",
+        "label": "PAN-6648 (out-of-scope follow-up: feed drawer default on phones)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "home",
+      "mobile",
+      "layout",
+      "playwright"
+    ],
+    "narratives": {
+      "Problem": "The issue reported, on build 7d14f5159e9, a 120 px Home composer text box beside the project chip and a mode button clipped to 'Simpl' at 390 px. Both are already fixed on main by PAN-6032 and PAN-6033: planning measured a 332 px text box in a 356 px card and unclipped Simple/Advanced buttons at 390 px. Two parts of the issue remain: below about 430 px the Thinking and Send-mode chips still truncate their compact labels ('hi…', 'nor…'; at 320 px 'high' gets 2 px), and no real-browser test measures these elements at phone width.",
+      "Proposal": "Below 640 px, move the composer's pickers group onto its own full-width toolbar row by adding `max-sm:order-first max-sm:basis-full` to `home-composer-pickers` in HomeComposer.tsx, giving three rows: project chip, then model/Thinking/Send mode, then + with mic and Send at the right end. Update the PAN-6168 spec's below-700 px branch to expect that. Add a Playwright spec against an isolated dashboard that measures the text box, the mode toggle, the chip row, toolbar text truncation and the three rows at 320, 360 and 390 px. Document the phone layout in docs/DASHBOARD-ARCHITECTURE.md, features/dashboard-views.mdx and changelog.d/pan-5976.md. See .pan/drafts/PAN-5976.md.",
+      "NonGoals": "- Changing the activity feed's default open state on phone-width screens (filed as PAN-6648)\n- Showing the model name label below 640 px (PAN-6032 NFR-3 keeps it icon-only)\n- Changing ModeToggle, HomeSheetHeader, HomePage.tsx, EffortPicker, SendModeMenu or command-deck.module.css\n- Changing the conversation composer (ComposerFooter) or any Home composer layout at 640 px and wider\n- Screenshot baselines or pixel comparisons\n- Re-fixing the text box width or the mode-toggle clipping, which already render correctly on main"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Treat the reported 120 px text box and 'Simpl' clipping as already fixed; scope the work to the residual Thinking/Send-mode truncation plus a regression spec.",
+        "rationale": "Measured on the live dashboard (same Home files as this branch base): text box 332 px in a 356 px card at 390 px, 262 px at 320 px, mode buttons 64/64 and 83/83 scrollWidth/clientWidth. The issue's Test section is unmet and the same toolbar still clips text below 430 px, which is the issue's 'cramped on phone' defect."
+      },
+      {
+        "summary": "Fix the truncation with a three-row toolbar below 640 px (chip / pickers / + mic Send) rather than icon-only chips or moving + beside the chip.",
+        "rationale": "Prototyped live by adding the two Tailwind classes: zero clipped toolbar text and no horizontal overflow at 320, 360, 390, 430 and 639 px, Send stays on the + row at the right end. Icon-only chips hide the Thinking level and still overflow at 320 px; moving + beside the chip is still 8 px short at 360 px."
+      },
+      {
+        "summary": "Keep the model picker icon-only below 640 px.",
+        "rationale": "PAN-6032 NFR-3 chose it and home-type-and-go.spec.ts asserts it; reopening it is outside this issue."
+      },
+      {
+        "summary": "Write the regression test as a frontend Playwright spec against startIsolatedDashboard(), modelled on pan-6168-home-composer-row.spec.ts.",
+        "rationale": "CI's test-e2e job runs every src/dashboard/frontend/tests/**/*.spec.ts after npm run build; happy-dom has no layout, so a component test cannot check widths."
+      },
+      {
+        "summary": "File the activity-feed-drawer-opens-by-default-on-phones defect separately (PAN-6648) and dismiss the feed in tests.",
+        "rationale": "It comes from PAN-6612's RightColumn default, not from the Home composer; mixing it in would grow this issue's surface."
+      }
+    ],
+    "items": [
+      {
+        "id": "pickers-row",
+        "title": "Put the composer pickers on their own toolbar row below 640 px",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:20:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5976",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/tests/pan-6168-home-composer-row.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6168-home-composer-row.spec.ts"
+          ],
+          "expected_outputs": [
+            "lint:changed exits 0",
+            "npm run build completes without errors",
+            "pan-6168-home-composer-row.spec.ts: every test passes, including both 390x844 cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/dashboard/frontend/src/components/home/HomeComposer.tsx, change the pickers group's className (search `data-testid=\"home-composer-pickers\"`) from `flex min-w-0 flex-1 basis-0 items-center` to `flex min-w-0 flex-1 basis-0 items-center max-sm:order-first max-sm:basis-full`, and rewrite the toolbar comment above it (search `NFR-3 (PAN-6032): below 640 px the row wraps once`) to the 'After' text in the PRD. Change no other class. In src/dashboard/frontend/tests/pan-6168-home-composer-row.spec.ts, function expectSendOnFirstRow, replace the `else` branch body (search `attachCenterY - projectCenterY`) with the PRD's three-row check (each picker's center Y more than 10 px below the project slot's and more than 10 px above +'s), and retitle the 390x844 test to `keeps Send on the + row, project chip and pickers on their own rows`. Run npm run build before the Playwright run: the isolated dashboard serves dist. In the same spec, change the file header's 'keeps Send on its first row, right-most' to 'keeps Send on the + row, right-most', and the JSDoc above expectSendOnFirstRow to 'Send and its arrow sit on the + row (the toolbar's first row at sm and up), right-most'; keep the function name."
+        },
+        "items": [
+          {
+            "id": "pickers-row.ac1",
+            "title": "Given HomeComposer.tsx after the change, the element with data-testid home-composer-pickers renders with the classes max-sm:order-first and max-sm:basis-full, and git diff shows no other className change in that file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickers-row.ac2",
+            "title": "Given a fresh npm run build, when pan-6168-home-composer-row.spec.ts runs, its two 390x844 cases pass while asserting that the model, Thinking and Send-mode slots sit more than 10 px below the project slot and more than 10 px above the + button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickers-row.ac3",
+            "title": "Given a fresh npm run build, when pan-6168-home-composer-row.spec.ts runs, every case at 700 px and wider passes with its assertions unchanged from main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-width-spec",
+        "title": "Add a Playwright spec that measures Home at 320, 360 and 390 px",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:20:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-5976",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5976-home-phone-width.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5976-home-phone-width.spec.ts tests/pan-6168-home-composer-row.spec.ts"
+          ],
+          "expected_outputs": [
+            "lint:changed exits 0",
+            "pan-5976-home-phone-width.spec.ts: 5 tests pass (advanced 390x844, simple 390x844, advanced 360x800, advanced 320x640, mutation case at 360x800)",
+            "pan-6168-home-composer-row.spec.ts still passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create src/dashboard/frontend/tests/pan-5976-home-phone-width.spec.ts with no playwright-ci exclude marker. Copy the scaffolding of pan-6168-home-composer-row.spec.ts (imports, PREREQUISITES, FABLE_MODEL, installFixtures with the feed dismissed via localStorage 'overdeck.ui.sessionFeedSidebarOpen' = 'false', openHome, assertPreconditions, waitForStableLayout, box, centerY, startIsolatedDashboard in beforeAll, closeContextQuietly in finally). Five cases, each in its own browser.newContext({ viewport, isMobile: true, deviceScaleFactor: 2, hasTouch: true }): advanced 390x844, simple 390x844, advanced 360x800, advanced 320x640, plus a mutation case at advanced 360x800. Cases 1-4 assert the PRD's five checks: (1) text box width >= card clientWidth - 32; (2) Simple and Advanced buttons have scrollWidth <= clientWidth and lie inside the viewport, and document scrollWidth <= viewport width; (3) project slot top >= text box bottom and project slot width >= toolbar width - 32; (4) the leaf truncation scan over home-composer-toolbar returns [] (message lists offenders) and the compact words read 'high' and 'normal', checked on the exact element `[class*=\"pickerLabelCompact\"] > span` in each slot to avoid a strict-mode double match; (5) pickers center Y is >10 px below the chip's and >10 px above +'s, Send and its arrow are within 4 px of +'s center Y, and the arrow is right-most and inside the toolbar. Attach a card screenshot per case via testInfo.attach; no toHaveScreenshot. Mutation case (5): at 360x800 remove 'max-sm:order-first' and 'max-sm:basis-full' from home-composer-pickers via locator.evaluate(el => el.classList.remove(...)), call waitForStableLayout, and expect the same shared truncation-scan helper to return a non-empty list. No second build."
+        },
+        "items": [
+          {
+            "id": "phone-width-spec.ac1",
+            "title": "Given a fresh build with pickers-row applied, when pan-5976-home-phone-width.spec.ts runs, Playwright reports 5 passing tests covering advanced 390x844, simple 390x844, advanced 360x800, advanced 320x640 and the 360x800 mutation case",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-width-spec.ac2",
+            "title": "Given each case, the spec asserts the text box width is at least the card clientWidth minus 32 px and that the Simple and Advanced buttons have scrollWidth <= clientWidth inside the viewport, and it fails if either check is violated",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-width-spec.ac3",
+            "title": "Given the mutation case at 360x800, when it removes max-sm:order-first and max-sm:basis-full from home-composer-pickers in the page, the shared truncation-scan helper returns a non-empty list and the case passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-width-spec.ac4",
+            "title": "Given the spec file, it starts an isolated dashboard with startIsolatedDashboard(), opens a new browser context per case, never targets port 3011, and contains no toHaveScreenshot, .only or skipIf",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-phone-layout",
+        "title": "Document the three-row phone toolbar",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:20:37Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5976",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-5976.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0 with changelog.d/pan-5976.md present",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. (1) docs/DASHBOARD-ARCHITECTURE.md, Home composer paragraph: replace the sentence starting `Below 640 px of viewport the row wraps once so the project chip takes its` with the PRD's sentence ('Below 640 px of viewport the toolbar takes three rows: the project chip, then the model icon with the Thinking and Send-mode chips, then `+` with the mic and Send at the right end (PAN-6032 NFR-3, PAN-5976). `src/dashboard/frontend/tests/pan-5976-home-phone-width.spec.ts` checks it at 320, 360 and 390 px.'). (2) features/dashboard-views.mdx: after the sentence ending 'hover it to see the full name.' (search `When the window is narrow, the Send-mode and Thinking pickers shorten`), add 'On a phone-width screen the toolbar stacks into three rows: the project chip, then the model, Thinking and Send-mode pickers, then the attach button with the mic and send button at the right.' (3) Create changelog.d/pan-5976.md with the PRD's '#### Fixed' bullet. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-phone-layout.ac1",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, its Home composer paragraph says 'the toolbar takes three rows' and names pan-5976-home-phone-width.spec.ts, and the phrase 'the row wraps once so the project chip takes its' no longer appears",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-phone-layout.ac2",
+            "title": "Given features/dashboard-views.mdx, its Home composer paragraph renders the sentence 'On a phone-width screen the toolbar stacks into three rows'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-phone-layout.ac3",
+            "title": "Given changelog.d/pan-5976.md with one '#### Fixed' bullet linking issue #5976, when npm run lint:docs runs, it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "pickers-row",
+        "to": "phone-width-spec",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-5976-home-composer-and-mode-button-are-cramped-and-clipped-on-phone-width-screens.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
