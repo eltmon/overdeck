@@ -446,7 +446,9 @@ optional:
         expect(remote).toContain('git push -u origin "$(git branch --show-current)"');
         expect(remote).toContain('REMOTE_DONE');
         expect(local).toContain('Every completed');
-        expect(local).toContain('git push -u origin "$(git branch --show-current)"');
+        // PAN-6131: a local (possibly isolated) agent pushes through the host; a remote clone pushes itself.
+        expect(local).toContain('`pan task push PAN-611`');
+        expect(local).not.toContain('git push -u origin');
         expect(local).not.toContain('REMOTE_DONE');
       })
     );

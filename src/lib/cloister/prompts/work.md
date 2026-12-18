@@ -235,7 +235,8 @@ completion — one item per commit keeps that trailer unambiguous.
    ACs. Before committing, check `git status`: every staged file must be required
    by this item's description or ACs. Anything else: unstage it, or if genuinely needed, name
    the extra file and why in the commit body.
-5. Immediately run `git push -u origin "$(git branch --show-current)"`. Every completed
+5. Immediately run {{#LOCAL}}`pan task push {{ISSUE_ID}}` (it pushes the issue branch of every repository in
+   the workspace, and works for ssh remotes that the agent sandbox cannot reach with `git push`){{/LOCAL}}{{^LOCAL}}`git push -u origin "$(git branch --show-current)"`{{/LOCAL}}. Every completed
    item commit must exist on origin before you complete its status. This managed-work invariant
    overrides generic project Git profiles such as conservative or maintainer modes.
 6. `pan task done {{ISSUE_ID}} <item-id> <item-id>.ac1 <item-id>.ac2 ...`: one call closes
@@ -316,7 +317,7 @@ writes.
 
 1. **Touched tests pass** - Run the tests for the files you changed or whose subjects you changed ({{#USES_VITEST}}`npx vitest run <test files you changed or whose subjects you changed>`{{/USES_VITEST}}{{^USES_VITEST}}the project's test runner, scoped to those test files or packages{{/USES_VITEST}}). {{#TESTS_ON_CI}}Do NOT run the full suite on the host — it runs on CI after `pan done`, and a red CI test job comes back to you as `VERIFICATION FAILED … Failed check: test`.{{/TESTS_ON_CI}}{{^TESTS_ON_CI}}Do NOT run the full suite yourself — `pan done` runs it as the verification gate's test step, and a failure comes back to you as `VERIFICATION FAILED`.{{/TESTS_ON_CI}}
 2. **All changes committed** - `git status` shows "nothing to commit, working tree clean"
-3. **Pushed to remote** - `git push -u origin $(git branch --show-current)`
+3. **Pushed to remote** - {{#LOCAL}}`pan task push {{ISSUE_ID}}`{{/LOCAL}}{{^LOCAL}}`git push -u origin $(git branch --show-current)`{{/LOCAL}}
 
 {{#LOCAL}}
 **Completion summary rules (-c text and any end-of-work report):** lead with anomalies,
@@ -329,7 +330,7 @@ reporting failure. If there are genuinely no anomalies, say "No deviations." fir
 ```bash
 {{#USES_VITEST}}npx vitest run <changed test files>              # Run only the tests you touched{{/USES_VITEST}}{{^USES_VITEST}}<test runner> <changed test files or packages>   # Run only the tests you touched{{/USES_VITEST}}
 git add -A && git commit -m "feat: description"  # Commit ALL changes
-git push -u origin $(git branch --show-current)  # Push
+pan task push {{ISSUE_ID}}                       # Push the issue branch (works for ssh remotes)
 git status                                       # Must show "nothing to commit"
 pan done {{ISSUE_ID}} -c "Brief summary"      # Signal completion — creates GitHub PR
 ```

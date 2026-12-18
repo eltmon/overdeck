@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { LEGACY_DB_FILENAME } from '../../legacy-names.js';
-import { buildIsolationPolicy, serializePolicy, type IsolationPolicyInput } from '../policy.js';
+import { buildIsolationPolicy, HOME_ALLOW_READ_ENTRIES, HOME_SECRET_ENTRIES, serializePolicy, type IsolationPolicyInput } from '../policy.js';
 import { removeStaleLockPlaceholders, resolveIsolationPolicyInput } from '../policy-input.js';
 
 const HOME = '/home/op';
@@ -169,6 +169,12 @@ describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
     }
     expect(policy.allowRead).toContain('/home/op/.ssh/known_hosts');
     expect(policy.denyRead).not.toContain('/home/op/.config/gh');
+  });
+
+  it('PAN-6131: the ssh key and the glab token stay unreadable; only known_hosts and config are re-allowed', () => {
+    // SSH pushes run on the host through the forwarded `pan task push`, never by exposing a key here.
+    expect(HOME_SECRET_ENTRIES).toEqual(expect.arrayContaining(['.ssh', join('.config', 'glab-cli')]));
+    expect(HOME_ALLOW_READ_ENTRIES).toEqual([join('.ssh', 'known_hosts'), join('.ssh', 'config')]);
   });
 
   it('read-denies the Overdeck home secrets found at launch, and none that is absent (PAN-6231)', () => {

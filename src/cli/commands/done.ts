@@ -417,7 +417,7 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     const opened = await openOrUpdatePullRequests(issueId, workspacePath);
     if (opened.length === 0) {
       spinner.fail(`No repo under ${issueId}'s workspace has commits the target branch does not.`);
-      console.error(chalk.dim('  Commit and push the work, then run pan done again.'));
+      console.error(chalk.dim(`  Commit the work, push it with pan task push ${issueId}, then run pan done again.`));
       return exitCli(1);
     }
     for (const pr of opened) {

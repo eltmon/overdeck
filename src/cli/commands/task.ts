@@ -180,7 +180,7 @@ function notDoneMessage(itemIds: readonly string[], repoRoots: readonly string[]
     const [itemId] = itemIds;
     const reason = error.failures[0]?.reason ?? error.message;
     return `${itemId} is not done yet: ${reason}.\n`
-      + `Nothing was written. Commit the work with a body line "Item: ${itemId}", push the branch, then run this again.`;
+      + `Nothing was written. Commit the work with a body line "Item: ${itemId}", push it with \`pan task push <issue>\`, then run this again.`;
   }
   const missing = error.failures.filter((failure) => failure.kind === 'missing-trailer').flatMap((failure) => failure.itemIds);
   const unpushed = error.failures.filter((failure) => failure.kind === 'unpushed');
@@ -190,7 +190,7 @@ function notDoneMessage(itemIds: readonly string[], repoRoots: readonly string[]
     ...(missing.length > 0 ? [`  - No commit in ${repoRoots.join(', ')} carries the line "Item: <id>" for: ${missing.join(', ')}`] : []),
     ...unpushed.map((failure) => `  - ${failure.reason}`),
     ...(error.failures.length === 0 ? [`  - ${error.message}`] : []),
-    'Commit the missing work with one body line "Item: <id>" per id, push the branch, then run this again.',
+    'Commit the missing work with one body line "Item: <id>" per id, push it with `pan task push <issue>`, then run this again.',
   ].join('\n');
 }
 
@@ -282,6 +282,9 @@ export function registerTaskCommands(program: Command): void {
   task.command('done <issue> <items...>').option('--json', 'Print JSON')
     .description('Record one or more items as done in one continue commit. Each id needs a commit carrying "Item: <id>" on a pushed branch; if any id lacks one, nothing is written.')
     .action(async (issue, items, options) => taskAction(() => runTaskDone(issue, items, options)));
+  task.command('push <issue>').option('--json', 'Print JSON')
+    .description('Push the issue branch of every repository in this workspace to origin (never main, never forced), so pan task done can verify it. An isolated agent runs it on the host, where ssh works.')
+    .action(async (issue, options) => taskAction(async () => (await import('./task-push.js')).runTaskPush(issue, options)));
   task.command('block <issue> <item>').option('--json', 'Print JSON')
     .option('--on <refs...>', 'Issues or PRs this item waits on (PAN-123, #45, owner/repo#45, PR URL); Overdeck wakes the agent when all have merged')
     .action(async (issue, item, options) => taskAction(() => runTaskBlock(issue, item, options)));
