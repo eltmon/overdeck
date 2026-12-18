@@ -4,17 +4,17 @@
     "created": "2026-12-18T14:26:40Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5043: Commit the phone-app iOS Simulator test harness (local overdeck.ai stand-in + rig steps)",
-    "updated": "2026-12-18T14:34:43.458Z"
+    "updated": "2026-12-18T14:35:19.154Z"
   },
   "plan": {
     "id": "pan-5043",
     "title": "Commit the phone-app iOS Simulator test harness (local overdeck.ai stand-in + rig steps)",
-    "status": "proposed",
+    "status": "running",
     "uid": "fee3951f-c1c6-49a0-ac8e-9a2fb0fa4372",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T14:26:40Z",
-    "updated": "2026-12-18T14:34:43.458Z",
+    "updated": "2026-12-18T14:35:19.154Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5043",
@@ -980,5 +980,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
