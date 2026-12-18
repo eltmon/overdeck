@@ -1,0 +1,755 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T22:31:30Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6649: Phone app: drop muted and paused notifications in the iOS Notification Service Extension (needs Apple filtering entitlement)",
+    "updated": "2026-12-18T22:36:21.525Z"
+  },
+  "plan": {
+    "id": "pan-6649",
+    "title": "Phone app: drop muted and paused notifications in the iOS Notification Service Extension (needs Apple filtering entitlement)",
+    "status": "proposed",
+    "uid": "9a6dfe8e-b7a5-4d65-abfe-57c90f6d3a8e",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T22:31:30Z",
+    "updated": "2026-12-18T22:36:21.525Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6649",
+        "label": "PAN-6649",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5022",
+        "label": "PAN-5022",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5019",
+        "label": "PAN-5019",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "push",
+      "notifications"
+    ],
+    "narratives": {
+      "Problem": "A machine running an Overdeck version before PAN-5019 does not know the phone's pause and notification-type settings, so it sends every needs-you push. The iOS Notification Service Extension can only rewrite content today and cannot read the preferences, which live in WebView localStorage.",
+      "Proposal": "Mirror the phone's notification preferences into the shared Keychain group through a new OverdeckKeys.mirrorNotificationPrefs method called after boot and on every change (iOS only). Add a NotificationFilter and NotificationPrefsStore to the OverdeckPush package that derive a category from the payload's kind and tag prefix and apply the notificationAllowed rule, proven against a shared JSON fixture in both Vitest and swift test. In the extension, suppress with an empty UNNotificationContent only when the Info.plist key OverdeckNotificationFiltering is true. Ship it with the key false and no entitlement; RELEASE.md carries the operator's request-and-flip runbook.",
+      "NonGoals": "- Requesting or obtaining the Apple filtering entitlement (operator action; an agent submits only with the operator's explicit OK)\n- Adding com.apple.developer.usernotifications.filtering to NotificationService.entitlements or setting OverdeckNotificationFiltering to true in this PR\n- Android-side filtering in OverdeckMessagingService or any Android plugin method\n- Any server, services/connect or packages/contracts change, including a category field in PhonePushPayload\n- New app-target Swift files or project.pbxproj edits\n- A CI lane that builds iOS or runs swift test\n- A changelog.d entry in this PR (nothing user-visible changes while the gate is off)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Ship dark: gate OverdeckNotificationFiltering=false and no filtering entitlement in this PR; operator flips both after Apple grants it",
+        "rationale": "Adding an entitlement the provisioning profile lacks breaks signing; the issue requires a build without the entitlement to behave as today, and no plan AC can depend on Apple's grant."
+      },
+      {
+        "summary": "approval with an unknown tag prefix and any unknown kind map to category `summary` (pause drops it, no type switch does)",
+        "rationale": "Fail open for anything no current emitter produces while still honoring an explicit pause."
+      },
+      {
+        "summary": "Never suppress when the payload does not decrypt or the mirror is missing or invalid",
+        "rationale": "Without the payload the phone cannot tell a `test` push apart; showing matches today's behavior."
+      },
+      {
+        "summary": "Decode prefs in Swift with JSONSerialization and mirror parsePhoneNotificationPreferences exactly (Boolean v rejected, missing pause key invalid, ISO 8601 with then without fractional seconds)",
+        "rationale": "Both languages must decide identically; the shared fixture enforces it."
+      },
+      {
+        "summary": "Store the mirror as a KeychainStore item (service ai.overdeck.app, account notificationPrefs) in the shared group",
+        "rationale": "Sign-out reset and the fresh-install wipe already delete every item under that service, so no new cleanup code is needed."
+      },
+      {
+        "summary": "Web stand-in mirrorNotificationPrefs is a no-op; the call site is iOS-only and Android is untouched",
+        "rationale": "A browser has no extension; the Android plugin would reject an unknown method."
+      },
+      {
+        "summary": "Compile and swift-test on the Mac rig as a required item, raising pan ask when no rig OK is on record",
+        "rationale": "This host has no swift and no CI lane builds iOS; uncompiled Swift in the NSE must not merge unverified."
+      },
+      {
+        "summary": "No changelog entry in this PR; the flip commit adds changelog.d/pan-6649.md",
+        "rationale": "Users notice nothing until the gate is on."
+      }
+    ],
+    "metadata": {
+      "docsJustification": "Docs items docs-user and release-runbook update configuration/push-notifications.mdx, apps/mobile/README.md, apps/mobile/RELEASE.md and the codebase map.",
+      "canonicalFilename": "2026-12-18-PAN-6649-phone-app-drop-muted-and-paused-notifications-in-the-ios-notification-service-extension-needs-apple-filtering-entitlement.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "filter-fixture",
+        "title": "Shared phone filter fixture with a Vitest parity test",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:31:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6649",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/fixtures/phone-push/filter-cases.json",
+            "tests/unit/lib/push/phone-filter-fixture.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/push/phone-filter-fixture.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "phone-filter-fixture.test.ts passes both tests",
+            "lint:changed exits 0 (no new source-introspection offender)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6649.md WI-1. Create tests/fixtures/phone-push/filter-cases.json with every required case listed there (each case: name, prefs, kind, tag, category, now, allowed). Create the Vitest file that imports the JSON (never readFileSync) and (1) checks every case against parsePhoneNotificationPreferences + notificationAllowed, (2) builds real notifications from toNotification/pendingItemsFromConversationRow (AUQ, plan, permission), edgeNotificationFromEvent (agent.heartbeat_dead, pipeline.journal merge.completed and merge.failed), diskAlertPush('warning', ...), plus literal summary and test shapes, and asserts each (kind, tag prefix up to and including the first ':', category) appears in the fixture."
+        },
+        "items": [
+          {
+            "id": "filter-fixture.ac1",
+            "title": "Given the fixture, when the Vitest test runs, then every case's `allowed` equals notificationAllowed(parsePhoneNotificationPreferences(prefs), category, Date.parse(now)) and the test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "filter-fixture.ac2",
+            "title": "Given the real emitters (auq, plan, perm, dead, journal finished, journal failed, disk, summary, test), when the coverage test runs, then each emitter's kind, tag prefix and category matches a fixture case",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "filter-fixture.ac3",
+            "title": "The fixture contains a case for each row of PRD D-3, including approval with tag `other:x` mapping to `summary` and unknown kind `reminder` mapping to `summary`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "filter-fixture.ac4",
+            "title": "The fixture contains pause.until cases with `.000Z` fractional seconds, without fractional seconds, equal to now (allowed) and in the past (allowed), plus invalid prefs cases v:2, v:true, missing pause key and unparseable until (all allowed)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "filter-fixture.ac5",
+            "title": "`rg -n readFile tests/unit/lib/push/phone-filter-fixture.test.ts` produces no output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "swift-filter-rule",
+        "title": "OverdeckPush NotificationPrefs decoder and NotificationFilter rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:31:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6649",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/ios/OverdeckPush/Sources/OverdeckPush/NotificationFilter.swift",
+            "apps/mobile/ios/OverdeckPush/Tests/OverdeckPushTests/NotificationFilterTests.swift"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "rg -n 'public static func category\\(kind: String, tag: String\\)|public static func allowed|public static func suppressionEnabled|public static func decode' apps/mobile/ios/OverdeckPush/Sources/OverdeckPush/NotificationFilter.swift"
+          ],
+          "expected_outputs": [
+            "rg prints the four public declarations; the rig swift test run happens in rig-verification"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "swift-prefs-store",
+            "keys-plugin-mirror-method",
+            "nse-suppression"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6649.md WI-2 and decisions D-3, D-5, D-6, D-10. Add NotificationFilter.swift in the OverdeckPush package (not an app target) with NotificationPrefs (decode via JSONSerialization exactly as D-5, ISO8601 with then without fractional seconds, reject Boolean v) and NotificationFilter (category table D-3, allowed rule in the stated order, suppressionEnabled reading Info.plist key OverdeckNotificationFiltering as Bool). Add NotificationFilterTests.swift reading tests/fixtures/phone-push/filter-cases.json the way SealedPushTests.loadFixture does and asserting category and allowed for every case, plus the suppressionEnabled bundle test. This host has no swift; the code compiles and runs on the rig in rig-verification."
+        },
+        "items": [
+          {
+            "id": "swift-filter-rule.ac1",
+            "title": "NotificationFilter.category(kind:tag:) returns the category from the PRD D-3 table, falling back to `summary` for an approval with an unknown prefix and for an unknown kind",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "swift-filter-rule.ac2",
+            "title": "NotificationFilter.allowed returns true for nil prefs and for category `test`, returns false while paused (until nil or until > now), returns true for `summary` when not paused, else returns !muted.contains(category)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "swift-filter-rule.ac3",
+            "title": "NotificationPrefs.decode returns nil for every input parsePhoneNotificationPreferences rejects in the fixture (v:2, v:true, missing pause, unparseable until) and accepts `.000Z` and plain `Z` timestamps",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "swift-filter-rule.ac4",
+            "title": "NotificationFilterTests iterates every fixture case and fails with the case name when category or allowed differs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "swift-filter-rule.ac5",
+            "title": "`git diff --name-only origin/main...HEAD -- apps/mobile/ios/App/App.xcodeproj` produces no output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "swift-prefs-store",
+        "title": "OverdeckPush NotificationPrefsStore Keychain mirror item",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:31:30Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6649",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/ios/OverdeckPush/Sources/OverdeckPush/NotificationPrefsStore.swift"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "rg -n 'account = \"notificationPrefs\"|public static func load\\(group: String\\?\\)|public static func store' apps/mobile/ios/OverdeckPush/Sources/OverdeckPush/NotificationPrefsStore.swift"
+          ],
+          "expected_outputs": [
+            "rg prints the account constant, load and store; compiled on the rig in rig-verification"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6649.md WI-3 and D-7 to D-9. Add NotificationPrefsStore with account `notificationPrefs` under KeychainStore's existing service ai.overdeck.app; load(group:) never throws and returns nil on a missing item, Keychain error or decode failure (flatten the String?? from try?); store(_:group:) throws Invalid when the JSON does not decode, else writes through KeychainStore.set."
+        },
+        "items": [
+          {
+            "id": "swift-prefs-store.ac1",
+            "title": "NotificationPrefsStore.load(group:) returns nil, without throwing, when the item is missing, the Keychain read throws, or the stored JSON fails NotificationPrefs.decode",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "swift-prefs-store.ac2",
+            "title": "NotificationPrefsStore.store throws NotificationPrefsStore.Invalid for JSON that NotificationPrefs.decode rejects and writes nothing in that case",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "swift-prefs-store.ac3",
+            "title": "The item uses KeychainStore (service ai.overdeck.app) with account `notificationPrefs`, so KeychainStore.removeAll(sharedGroup:) deletes it on sign-out and on the fresh-install wipe",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "keys-plugin-mirror-method",
+        "title": "OverdeckKeys.mirrorNotificationPrefs on iOS, in the TS interface and web stand-in",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:31:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6649",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/ios/App/App/OverdeckKeysPlugin.swift",
+            "apps/mobile/src/native/keys.ts",
+            "apps/mobile/src/native/keys-web.ts",
+            "apps/mobile/src/native/__tests__/keys.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix apps/mobile test -- src/native/__tests__/keys.test.ts",
+            "npm --prefix apps/mobile run typecheck"
+          ],
+          "expected_outputs": [
+            "keys.test.ts passes including the new mirrorNotificationPrefs case",
+            "typecheck:mobile exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6649.md WI-4 and D-8. Register CAPPluginMethod mirrorNotificationPrefs, implement it as in the PRD snippet (reject `invalid preferences` before run(call); resolve without writing when sharedGroup is nil or on errSecMissingEntitlement with the stated NSLog line). Add mirrorNotificationPrefs(options: { prefs: string }): Promise<void> to the OverdeckKeysPlugin interface and a no-op to OverdeckKeysWeb. Do not touch the Android plugin."
+        },
+        "items": [
+          {
+            "id": "keys-plugin-mirror-method.ac1",
+            "title": "Given OverdeckKeysWeb, when mirrorNotificationPrefs({ prefs: '{\"v\":1,\"pause\":null,\"muted\":[]}' }) is called, then it resolves undefined and localStorage.length is unchanged (keys.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keys-plugin-mirror-method.ac2",
+            "title": "OverdeckKeysPlugin.swift lists `mirrorNotificationPrefs` in pluginMethods and rejects with `invalid preferences` when prefs is missing or NotificationPrefs.decode returns nil",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keys-plugin-mirror-method.ac3",
+            "title": "On iOS the method resolves without writing when PushKeys.sharedGroup() is nil or the write fails with errSecMissingEntitlement, and writes through NotificationPrefsStore.store otherwise",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keys-plugin-mirror-method.ac4",
+            "title": "`rg mirrorNotificationPrefs apps/mobile/android` produces no output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "prefs-mirror-call-site",
+        "title": "Mirror notification prefs to the Keychain after boot and on every change (iOS only)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:31:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6649",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/notificationPrefsMirror.ts",
+            "apps/mobile/src/shell/__tests__/notificationPrefsMirror.test.ts",
+            "apps/mobile/src/shell/ShellApp.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix apps/mobile test -- src/shell/__tests__/notificationPrefsMirror.test.ts src/shell/__tests__/ShellApp.test.tsx",
+            "npm --prefix apps/mobile run typecheck"
+          ],
+          "expected_outputs": [
+            "notificationPrefsMirror.test.ts passes five cases; ShellApp.test.tsx still passes",
+            "typecheck:mobile exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6649.md WI-5 and D-7. Create installNotificationPrefsMirror(deps) with the flush/running/again/stopped serialization, defaults from OverdeckKeys.mirrorNotificationPrefs, readNotificationPrefs, onNotificationPrefsChange and console.warn. Add the effect to ShellApp.tsx right after the installNotificationTap effect, guarded by `!booted || shellPlatform() !== 'ios'`. Tests use deferred promises, no timers."
+        },
+        "items": [
+          {
+            "id": "prefs-mirror-call-site.ac1",
+            "title": "Given the mirror is installed, then it calls mirror once with JSON.stringify(readNotificationPrefs().prefs)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prefs-mirror-call-site.ac2",
+            "title": "Given a write is pending, when two prefs changes arrive, then no second concurrent write starts and exactly one more write with the latest prefs follows the first one's resolution",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prefs-mirror-call-site.ac3",
+            "title": "When a write rejects, then warn receives `[overdeck] notification prefs mirror failed` and the next change still writes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prefs-mirror-call-site.ac4",
+            "title": "After the uninstaller runs, a prefs change produces no write",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prefs-mirror-call-site.ac5",
+            "title": "ShellApp.tsx installs the mirror only inside an effect that returns early when `!booted || shellPlatform() !== 'ios'`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "nse-suppression",
+        "title": "NotificationService drops paused or muted pushes behind the OverdeckNotificationFiltering gate",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:31:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6649",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/ios/App/NotificationService/NotificationService.swift",
+            "apps/mobile/ios/App/NotificationService/Info.plist",
+            "apps/mobile/src/__tests__/native-config.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix apps/mobile test -- src/__tests__/native-config.test.ts"
+          ],
+          "expected_outputs": [
+            "native-config.test.ts passes including the new gate/entitlement test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6649.md WI-6, D-1, D-2, D-4, D-10. Replace the didReceive block with the PRD's after-snippet: inside the decrypted-payload branch, when NotificationFilter.suppressionEnabled() and the rule disallows, call contentHandler(UNNotificationContent()), clear contentHandler and return. Add <key>OverdeckNotificationFiltering</key><false/> to the NSE Info.plist. Do NOT add com.apple.developer.usernotifications.filtering to NotificationService.entitlements. Add the native-config test that requires gate and entitlement to agree and pins the gate to false."
+        },
+        "items": [
+          {
+            "id": "nse-suppression.ac1",
+            "title": "NotificationService/Info.plist contains `<key>OverdeckNotificationFiltering</key>` followed by `<false/>` and NotificationService.entitlements does not contain `com.apple.developer.usernotifications.filtering`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "nse-suppression.ac2",
+            "title": "native-config.test.ts fails when the gate is true without the entitlement or the entitlement is present with the gate false, and passes for the committed false/absent state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "nse-suppression.ac3",
+            "title": "NotificationService.swift calls contentHandler(UNNotificationContent()) only inside the branch where the payload decrypted and NotificationFilter.suppressionEnabled() is true, and otherwise preserves the previous apply-then-contentHandler(content) path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "nse-suppression.ac4",
+            "title": "serviceExtensionTimeWillExpire is unchanged, and a payload that fails to decrypt still shows the directory's original content",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user",
+        "title": "Document the phone-side filter in push-notifications.mdx, the mobile README and the codebase map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:31:30Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6649",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/push-notifications.mdx",
+            "apps/mobile/README.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6649.md WI-7. Add the push-notifications.mdx paragraph (older machines' pushes still arrive today; the iPhone drop needs an Apple permission the app lacks; Android shows them). Update README rows for ios/OverdeckPush/ and ios/App/NotificationService/ and Simulator step 4. Extend the apps/mobile/ row in architecture.md without touching its last-verified line. No doc may claim the drop is active."
+        },
+        "items": [
+          {
+            "id": "docs-user.ac1",
+            "title": "configuration/push-notifications.mdx section `Pause and notification types` states that a machine older than this feature sends everything, and that these notifications still arrive on the phone today because the app lacks Apple's filtering permission",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac2",
+            "title": "apps/mobile/README.md contains NotificationFilter and NotificationPrefsStore in the ios/OverdeckPush/ row and contains the OverdeckNotificationFiltering gate (off in current builds) in the ios/App/NotificationService/ row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac3",
+            "title": ".overdeck/context/codebase/architecture.md apps/mobile/ row contains OverdeckKeys.mirrorNotificationPrefs, src/shell/notificationPrefsMirror.ts and the OverdeckNotificationFiltering gate, and the file still contains exactly one last-verified line at its end",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-runbook",
+        "title": "RELEASE.md runbook: request the filtering entitlement and flip the gate",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:31:30Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6649",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/RELEASE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "rg -n 'Notification filtering entitlement \\(PAN-6649\\)|developer.apple.com/contact/request/notification-service|OverdeckNotificationFiltering' apps/mobile/RELEASE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "rg prints the section heading, the request URL and the gate key"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6649.md WI-8. Add section `## Notification filtering entitlement (PAN-6649)` with the request step and paste-ready justification, the after-grant one-commit flip list (entitlement, Info.plist true, native-config expectation, changelog.d/pan-6649.md, mdx paragraph, capability in developer portal, rig rebuild), the wrong-flip failure mode, and the TestFlight check from the issue's acceptance. Submitting the Apple request needs the operator's explicit OK; the agent does not submit it."
+        },
+        "items": [
+          {
+            "id": "release-runbook.ac1",
+            "title": "apps/mobile/RELEASE.md contains a `Notification filtering entitlement (PAN-6649)` section with the request URL https://developer.apple.com/contact/request/notification-service, App ID ai.overdeck.app.NotificationService and a paste-ready justification paragraph",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-runbook.ac2",
+            "title": "The section contains, as one commit, adding com.apple.developer.usernotifications.filtering to NotificationService.entitlements, setting OverdeckNotificationFiltering to true, updating the native-config gate expectation and adding changelog.d/pan-6649.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-runbook.ac3",
+            "title": "The section states that the gate on without the entitlement shows the original undecrypted notification instead of dropping it, and contains the TestFlight check: a paused phone shows nothing from a pre-PAN-5019 machine while Send test still shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rig-verification",
+        "title": "Compile and swift-test the new OverdeckPush code on the Mac rig and record evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:31:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6649",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/acceptance/PAN-6649.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "ssh -i ~/.ssh/gauntlet_air eltmon@<rig-ip> 'cd ~/overdeck-mobile/apps/mobile/ios/OverdeckPush && swift test'",
+            "rg -n 'NotificationFilterTests|BUILD SUCCEEDED' apps/mobile/acceptance/PAN-6649.md"
+          ],
+          "expected_outputs": [
+            "swift test reports NotificationFilterTests with 0 failures",
+            "the acceptance file records the swift test summary and ** BUILD SUCCEEDED **"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6649.md WI-9 and D-13. Copy the tree to the rig per apps/mobile/README.md 'Run in the iOS Simulator' step 2 (including tests/fixtures/phone-push/), run `swift test` in OverdeckPush and the step 3 Simulator xcodebuild of scheme App, fix any compile or test failure in the owning Swift files, and record the date, rig host, commit, swift test summary and build result in apps/mobile/acceptance/PAN-6649.md with an 'Operator, after the grant' checklist pointing at RELEASE.md. Checkpoint: without an operator OK for the rig on record, or if SSH fails, run `pan ask` and wait; never mark done without recorded output."
+        },
+        "items": [
+          {
+            "id": "rig-verification.ac1",
+            "title": "apps/mobile/acceptance/PAN-6649.md records a rig `swift test` run at the branch head commit in which NotificationFilterTests passes with 0 failures",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rig-verification.ac2",
+            "title": "The acceptance file records the Simulator `xcodebuild -scheme App ... build` output ending in `** BUILD SUCCEEDED **` for the same commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rig-verification.ac3",
+            "title": "The acceptance file contains an `Operator, after the grant` checklist that points at the RELEASE.md TestFlight check",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "filter-fixture",
+        "to": "swift-filter-rule",
+        "type": "blocks"
+      },
+      {
+        "from": "swift-filter-rule",
+        "to": "swift-prefs-store",
+        "type": "blocks"
+      },
+      {
+        "from": "swift-prefs-store",
+        "to": "keys-plugin-mirror-method",
+        "type": "blocks"
+      },
+      {
+        "from": "keys-plugin-mirror-method",
+        "to": "prefs-mirror-call-site",
+        "type": "blocks"
+      },
+      {
+        "from": "swift-filter-rule",
+        "to": "nse-suppression",
+        "type": "blocks"
+      },
+      {
+        "from": "swift-prefs-store",
+        "to": "nse-suppression",
+        "type": "blocks"
+      },
+      {
+        "from": "swift-filter-rule",
+        "to": "rig-verification",
+        "type": "blocks"
+      },
+      {
+        "from": "swift-prefs-store",
+        "to": "rig-verification",
+        "type": "blocks"
+      },
+      {
+        "from": "keys-plugin-mirror-method",
+        "to": "rig-verification",
+        "type": "blocks"
+      },
+      {
+        "from": "nse-suppression",
+        "to": "rig-verification",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
