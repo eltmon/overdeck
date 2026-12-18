@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6653",
   "created": "2026-12-18T22:40:34.614Z",
-  "updated": "2026-12-18T23:04:21.765Z",
+  "updated": "2026-12-18T23:04:28.012Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "ui-open-target-candidates.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T23:04:21.765Z"
+    },
+    "ui-open-repo-root-suggestion": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6653",
+      "claimedAt": "2026-12-18T23:04:28.012Z"
     }
   }
 }
