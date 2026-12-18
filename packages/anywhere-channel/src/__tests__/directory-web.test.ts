@@ -142,6 +142,38 @@ describe('DirectoryWebClient', () => {
     c.stop();
   });
 
+  describe('prefsHeld (PAN-5022 WI-12)', () => {
+    it('is the welcome-client list, [] when the directory holds none', async () => {
+      const c = client();
+      expect(c.prefsHeld).toBeNull();
+      await c.start();
+      const socket = latest();
+      socket.open();
+      socket.receive({ ...WELCOME, prefsHeld: [] });
+      expect(c.prefsHeld).toEqual([]);
+      socket.receive({ ...WELCOME, prefsHeld: [{ environmentId: MACHINE.environmentId, revision: 3 }] });
+      expect(c.prefsHeld).toEqual([{ environmentId: MACHINE.environmentId, revision: 3 }]);
+      c.stop();
+    });
+
+    it('is null after a welcome-client without the field (a directory older than the relay)', async () => {
+      const c = client();
+      await online(c);
+      expect(c.prefsHeld).toBeNull();
+      c.stop();
+    });
+
+    it('resets to null on stop()', async () => {
+      const c = client();
+      await c.start();
+      const socket = latest();
+      socket.open();
+      socket.receive({ ...WELCOME, prefsHeld: [] });
+      c.stop();
+      expect(c.prefsHeld).toBeNull();
+    });
+  });
+
   it('closes a socket whose accepted protocol is not the bearer token and reconnects', async () => {
     const c = client();
     await c.start();
