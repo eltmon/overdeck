@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4842",
   "created": "2026-12-18T14:28:41.754Z",
-  "updated": "2026-12-18T14:28:41.755Z",
+  "updated": "2026-12-18T14:33:22.439Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "phone-app-page": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-4842",
-      "claimedAt": "2026-12-18T14:28:41.754Z"
+      "claimedAt": "2026-12-18T14:28:41.754Z",
+      "doneAt": "2026-12-18T14:33:22.438Z"
+    },
+    "phone-app-page.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:33:22.438Z"
+    },
+    "phone-app-page.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:33:22.438Z"
+    },
+    "phone-app-page.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:33:22.438Z"
+    },
+    "phone-app-page.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:33:22.438Z"
+    },
+    "phone-app-page.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:33:22.438Z"
     }
   }
 }
