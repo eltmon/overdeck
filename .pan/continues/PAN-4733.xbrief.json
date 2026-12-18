@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4733",
   "created": "2026-12-18T19:49:24.296Z",
-  "updated": "2026-12-18T19:49:24.296Z",
+  "updated": "2026-12-18T19:55:15.879Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "move-vite-harness-specs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-4733",
-      "claimedAt": "2026-12-18T19:49:24.296Z"
+      "claimedAt": "2026-12-18T19:49:24.296Z",
+      "doneAt": "2026-12-18T19:55:15.879Z"
+    },
+    "move-vite-harness-specs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T19:55:15.879Z"
+    },
+    "move-vite-harness-specs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T19:55:15.879Z"
+    },
+    "move-vite-harness-specs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T19:55:15.879Z"
+    },
+    "move-vite-harness-specs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T19:55:15.879Z"
     }
   }
 }
