@@ -4,17 +4,17 @@
     "created": "2026-12-18T22:16:37Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6344: No-loss matrix scanner skips nested route modules (24 routes have no matrix row)",
-    "updated": "2026-12-18T22:20:41.286Z"
+    "updated": "2026-12-18T22:21:05.633Z"
   },
   "plan": {
     "id": "pan-6344",
     "title": "No-loss matrix scanner skips nested route modules (24 routes have no matrix row)",
-    "status": "proposed",
+    "status": "running",
     "uid": "9f6d6ed3-dcb3-4ac5-954a-f75b26bde00c",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T22:16:37Z",
-    "updated": "2026-12-18T22:20:41.286Z",
+    "updated": "2026-12-18T22:21:05.633Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6344",
@@ -411,5 +411,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
