@@ -68,7 +68,7 @@ Overdeck has several big parts. Use one, or all of them together.
 | [**Every machine you own**](#every-machine-you-own) | Link your machines, start work on any of them, and answer agents from your phone |
 | [**A browser, files and a terminal**](#a-browser-files-and-a-terminal) | A real browser tab, a file explorer and an editor beside every conversation |
 | [**Skills, memory and rules**](#skills-memory-and-rules) | Teach Overdeck something once and every agent knows it, on every harness |
-| [**MCP, bots and webhooks**](#mcp-bots-and-webhooks) | 70 MCP tools, scoped access for chat bots, and webhooks that start work |
+| [**MCP, bots and webhooks**](#mcp-bots-and-webhooks) | 103 MCP tools, scoped access for chat bots, and webhooks that start work |
 | [**See what needs you**](#see-what-needs-you) | One list of every question, plan and permission prompt, plus usage and cost |
 | [**Queues and loops**](#queues-and-loops) | Order books, the Flywheel, gauntlet lanes, workers and schedules |
 | [**Safety and operations**](#safety-and-operations) | Git guardrails, safe shutdown, crash recovery and an emergency stop |
@@ -146,7 +146,7 @@ Overdeck drives the coding agents you already use. Pick the project, machine, mo
 | **Grok Build** | A Grok Build sign-in |
 | **Muse Code** | Meta Muse models |
 | **Prime Agent** | Opt-in multi-provider work |
-| **Antigravity** | Gemini, with an API key or Agent Platform |
+| **Antigravity** | Gemini, with a Google sign-in, an API key or Agent Platform |
 
 - **A model for each role.** Choose the model for planning, work, review, test and every other role, or apply a whole lineup as a preset with a preview and undo.
 - **Reasoning effort.** Set effort per role, project or conversation, and change it while a conversation runs.
@@ -196,7 +196,7 @@ Docs: [Browser](https://docs.overdeck.ai/features/browser) · [File explorer and
 
 Teach Overdeck something once. It reaches every agent Overdeck launches, on every harness and every machine.
 
-- **127 bundled skills** in the SKILL.md format, synced to Claude Code, Codex and Pi, with a switch for each one per project, issue or conversation.
+- **128 bundled skills** in the SKILL.md format, synced to Claude Code, Codex and Pi, with a switch for each one per project, issue or conversation.
 - **Skill packs.** Add third-party skill repositories pinned to a commit you approve, for one project, one issue or one running conversation.
 - **Project memory.** Short facts committed with your repo, so every agent sees the same list after a `git pull`.
 - **Context layers.** Rules for every machine, one project or one machine, delivered only to sessions Overdeck launches. Overdeck never writes your `CLAUDE.md` or `AGENTS.md`.
@@ -205,7 +205,7 @@ Docs: [Skills](https://docs.overdeck.ai/features/skills) · [Skill packs](https:
 
 ### MCP, bots and webhooks
 
-- **Tools for your agents.** Claude Code, Codex, OpenCode, Kimi Code and Grok Build agents start with Overdeck's MCP server: 70 tools to read, message, start and answer work. Other harnesses get the matching `pan` commands.
+- **Tools for your agents.** Claude Code, Codex, OpenCode, Kimi Code, Grok Build and Antigravity agents start with Overdeck's MCP server: 103 tools to read, message, start and answer work. Other harnesses get the matching `pan` commands.
 - **An MCP server for outside tools.** Connect any MCP client over HTTP or stdio with a scoped, revocable token, or OAuth sign-ins you approve in the dashboard.
 - **Connect a bot.** Give a chat bot scoped access with one pasted message.
 - **Webhook triggers.** GitHub, CI or Stripe can message or start a conversation through a secret URL.
@@ -261,7 +261,7 @@ Docs: [Permissions](https://docs.overdeck.ai/configuration/permissions) · [Oper
 
 ## The same work from a terminal
 
-Nearly 100 `pan` commands cover the same work as the dashboard. The CLI, the dashboard and any script that can make an HTTP request drive the same REST surface.
+More than 100 `pan` commands cover the same work as the dashboard. The CLI, the dashboard and any script that can make an HTTP request drive the same REST surface.
 
 ```bash
 # Start the dashboard
@@ -295,7 +295,7 @@ See the [CLI reference](https://docs.overdeck.ai/cli/overview).
 - GitHub CLI (`gh`) or GitLab CLI (`glab`)
 
 ### Installed by `overdeck install`
-- Herdr (the default terminal backend), ttyd, jq
+- Herdr (the default terminal backend), ttyd and ast-grep (the install script also adds jq)
 - On Linux, for agent isolation: socat (a checksum-verified static build in `~/.overdeck/bin/isolation`, also kept current by `pan sync`) and, when agent isolation is on, bubblewrap (through your package manager; sudo asks for your password once)
 
 ### Optional
@@ -310,9 +310,9 @@ See the [CLI reference](https://docs.overdeck.ai/cli/overview).
 
 Overdeck is used every day to develop itself and several other projects. Most of the code in this repository was planned, written, reviewed, tested and merged by Overdeck's own pipeline.
 
-- **1,900+ merged pull requests** and **3,300+ closed issues** in this repository
-- **213 stable releases** since January 2026
-- **127 bundled skills**, **70 MCP tools** and **106 docs pages**
+- **2,100+ merged pull requests** and **3,500 closed issues** in this repository
+- **224 stable releases** since January 2026
+- **128 bundled skills**, **103 MCP tools** and **108 docs pages**
 - **9 coding agents** and **4 issue trackers** (GitHub Issues, Linear, Rally, Jira)
 
 Under the hood: an Effect.js and TypeScript server, a React frontend over typed WebSocket RPC, SQLite for local data, and Electron for the desktop app.
@@ -356,7 +356,7 @@ Contributions welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 MIT License - see [LICENSE](LICENSE) for details.
 
-The hosted-service code in [`services/`](services/) (the overdeck.ai account service, the Shared Sessions share service and the Anywhere connect service) is licensed separately under the [Functional Source License, Version 1.1, MIT Future License](services/LICENSE.md) (FSL-1.1-MIT). You can read, run, modify and self-host it, including inside your company; you cannot offer it as a competing commercial service. Each release becomes MIT two years after it is made available.
+The hosted-service code in [`services/`](services/) (the overdeck.ai account service, the Shared Sessions share service, the Anywhere connect service and the MCP relay) is licensed separately under the [Functional Source License, Version 1.1, MIT Future License](services/LICENSE.md) (FSL-1.1-MIT). You can read, run, modify and self-host it, including inside your company; you cannot offer it as a competing commercial service. Each release becomes MIT two years after it is made available.
 
 ---
 
