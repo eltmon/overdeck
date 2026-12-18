@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6686",
   "created": "2026-12-18T22:46:45.495Z",
-  "updated": "2026-12-18T22:51:57.722Z",
+  "updated": "2026-12-18T22:53:01.143Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "report-panel-visible.ac2": {
       "status": "completed",
       "doneAt": "2026-12-18T22:51:57.722Z"
+    },
+    "colors-own-props": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6686",
+      "claimedAt": "2026-12-18T22:53:01.143Z"
     }
   }
 }
