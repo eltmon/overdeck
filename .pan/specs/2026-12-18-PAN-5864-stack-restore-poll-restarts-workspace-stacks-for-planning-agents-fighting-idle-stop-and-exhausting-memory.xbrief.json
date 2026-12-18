@@ -1,0 +1,279 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T22:14:21Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5864: Stack restore poll restarts workspace stacks for planning agents, fighting idle-stop and exhausting memory",
+    "updated": "2026-12-18T22:24:09.054Z"
+  },
+  "plan": {
+    "id": "pan-5864",
+    "title": "Stack restore poll restarts workspace stacks for planning agents, fighting idle-stop and exhausting memory",
+    "status": "proposed",
+    "uid": "d0927c82-ab11-4568-bf60-7ce6f1b1d4a4",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T22:14:21Z",
+    "updated": "2026-12-18T22:24:09.054Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5864",
+        "label": "PAN-5864",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5864.md",
+        "label": "PRD draft",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "workspace-stack",
+      "stack-reclaim",
+      "memory",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "panesNeedStack (src/lib/workspace/stack-reclaim.ts lines 61-66) treats every pane of an issue except review as a trigger for the turn restore. issuePanes matches planning panes (by the planning-<issue> agent id), operator conversations and role-less restored Herdr shells whose cwd is inside the workspace. None of them use the workspace stack, yet a working or mid-turn one makes runStackRestorePoll (stack-reclaim-service.ts lines 483-484) restart a stack Overdeck stopped to free memory.",
+      "Proposal": "Replace the deny rule (role !== 'review') with an exported allow list STACK_TURN_ROLES = {work, strike, test, uat}. Only a pane with one of those roles that is working or mid-turn triggers the turn restore; plan, review, worker (the read-only plan critic is a worker in the issue workspace), conversation and role-less panes never do. Prove it with pure tests and restore-poll service tests, and update docs/PIPELINE-GATES.md, docs/WORKSPACES-AND-PROJECTS.md and changelog.d/pan-5864.md. The issue's second fix (no stack at planning workspace creation) is already on main and needs no code (PRD section 4).",
+      "NonGoals": "- Changing panesAllowReclaim; a live planning pane still refuses a memory reclaim\n- Changing the idle stop, its in-use rules, minutes or services\n- Changing the wake door, wake host, spawn gate or verification restore\n- Changing which containers a turn restore starts (the open-reclaim union, PAN-5250 D3)\n- Starting or stopping containers at workspace creation (already delivered by PAN-4961 and PAN-6449)\n- The repeated idle stops of the 0 GiB dev container, which no turn restore causes\n- Changing the panesNeedStack signature or its call site in stack-reclaim-service.ts\n- Adding a read-only marker to pane tokens or worker launch metadata to tell plan critics from writing workers"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The turn-restore allow list is work, strike, test and uat; worker is excluded.",
+        "rationale": "The issue names work and test/UAT. strike implements a fix in its own workspace and the spawn gate restores the stack for it. worker is excluded because every registered worker has role worker, including the read-only plan critic that runs in the issue workspace during pan plan finalize (plan critique round 1); writing workers run in their own item worktree, and the spawn gate also skips the stack for worker. toPaneRole maps ship to uat and a missing state role to work, and planning panes are stamped role plan."
+      },
+      {
+        "summary": "Fix 2 (no stack for planning-only issues at workspace creation) needs no code.",
+        "rationale": "PlanDialog defaults startDocker to false, the CLI never sends it, createWorkspace starts containers only under if (startDocker), spawn-planning-session-no-stack.test.ts (PAN-4961) asserts it, the spawn gate never restores for a plan spawn (spawn-gate-stack-restore.test.ts line 105), and PAN-6449 moved frontend/server behind the ui profile."
+      },
+      {
+        "summary": "The open-reclaim union restore and panesAllowReclaim stay unchanged.",
+        "rationale": "PAN-5250 FR-8/D3 decided the union behavior deliberately, and the issue asks only for the trigger roles. Changing either widens scope beyond the stated fix."
+      },
+      {
+        "summary": "The PRD does not claim the change explains the 2026-12-02 incident.",
+        "rationale": "The six named workspaces were reaped and overdeck.db events start 2026-12-11, so the trigger of that incident cannot be verified; since 2026-12-11 the activity log shows zero turn restores. The code defect the issue names is real and is fixed."
+      },
+      {
+        "summary": "The repeated idle stops of the 0 GiB dev container are out of scope.",
+        "rationale": "Since 2026-12-11 the activity log shows 265 idle stops, mostly of the dev container at 0.0 GiB, and zero turn restores, so that churn comes from a restart path that journals no stack.restored entry, not from the turn trigger this issue names. It frees no memory, which is the harm the issue reports. A separate issue can chase it if it matters."
+      }
+    ],
+    "items": [
+      {
+        "id": "wi1-turn-role-allowlist",
+        "title": "Allow list STACK_TURN_ROLES in panesNeedStack",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:14:21Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5864",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspace/stack-reclaim.ts",
+            "src/lib/workspace/__tests__/stack-reclaim.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspace/__tests__/stack-reclaim.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "stack-reclaim.test.ts passes including the 'panesNeedStack roles (PAN-5864)' describe block",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. In src/lib/workspace/stack-reclaim.ts replace lines 61-66 (grep 'FR-5 turn trigger: any non-`review` pane') with the exported constant STACK_TURN_ROLES: ReadonlySet<string> = new Set(['work', 'strike', 'test', 'uat']) and a panesNeedStack whose predicate is `pane.role !== undefined && STACK_TURN_ROLES.has(pane.role) && (pane.state === 'working' || (pane.agentId !== undefined && turnState(pane.agentId) === 'in-turn'))`, with the doc comments from the PRD. Keep the function signature. In stack-reclaim.test.ts import STACK_TURN_ROLES and add describe('panesNeedStack roles (PAN-5864)') after the existing panesNeedStack describe (line 89) with the cases listed in PRD WI-1 step 2. A role-less fixture must pass role: undefined explicitly because pane() defaults role 'work'. Every positive in-turn fixture needs agentId: 'a', because panesNeedStack asks turnState only when agentId is set and this file's pane() sets none."
+        },
+        "items": [
+          {
+            "id": "wi1-turn-role-allowlist.ac1",
+            "title": "Given a pane with role work, strike, test or uat and agentId 'a', when it is working at a boundary or idle but in-turn, then panesNeedStack returns true (it.each over the four roles in stack-reclaim.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-turn-role-allowlist.ac2",
+            "title": "Given a working, in-turn pane with role plan, review, worker or conversation and agentId 'a', or a role-less pane with agent id planning-min-1144, when panesNeedStack runs, then it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-turn-role-allowlist.ac3",
+            "title": "Given a list holding a working plan pane and an idle work pane at a boundary, panesNeedStack returns false; adding a working work pane makes it return true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-turn-role-allowlist.ac4",
+            "title": "STACK_TURN_ROLES is exported from stack-reclaim.ts and a test asserts it equals exactly new Set(['work', 'strike', 'test', 'uat']); the pre-existing 'panesNeedStack (PAN-5623)' case still returns the same four results",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi2-restore-poll-planning",
+        "title": "Restore-poll tests for planning and conversation panes, plus service header",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:14:21Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5864",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/stack-reclaim-service.ts",
+            "src/dashboard/server/services/__tests__/stack-reclaim-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/stack-reclaim-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "stack-reclaim-service.test.ts passes including the 'restore poll ignores planning panes (PAN-5864)' describe block",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 exactly. Change only the module-header comment at lines 18-19 of stack-reclaim-service.ts so it names the work, strike, test and uat panes and says plan, review, worker, conversation and role-less panes never trigger the turn restore; no code change in that file. In stack-reclaim-service.test.ts add describe('restore poll ignores planning panes (PAN-5864)') after the 'reclaim reasons and pins (PAN-5250 WI-5)' block (line 646), reusing world, pane, wsPath, project, SINCE and createStackReclaimState, with a local gate-starvation stack.reclaimed journal entry (data.containers [project('MIN-1144')-api-1], episodeSince SINCE). Each test sets state.seeded = true and indexes MIN-1144 first. Cases are listed in PRD WI-2 step 2. Each negative fixture gets a control that changes only role to 'work' and asserts one restore, so a fixture that never matches issuePanes cannot pass vacuously; define the fixtures as shared factories."
+        },
+        "items": [
+          {
+            "id": "wi2-restore-poll-planning.ac1",
+            "title": "Given an open gate-starvation reclaim and a working, in-turn pane with role plan and agent id planning-min-1144, when runStackRestorePoll runs, then deps.restore is not called and state.restoreIndex still has MIN-1144",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-restore-poll-planning.ac2",
+            "title": "Given the same reclaim and a role-less pane with agent id planning-min-1144 (no issue token), a working plan-critic pane (role worker, agent id agent-min-1144-worker-1, workspace wsPath('MIN-1144')), or a working conversation pane whose workspace is wsPath('MIN-1144'), then deps.restore is not called and the index entry is kept; the same fixtures with only role changed to 'work' each call deps.restore once with trigger 'turn'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-restore-poll-planning.ac3",
+            "title": "Given a working planning pane and a working work pane (agent-min-1144), or a working strike pane (strike-min-1144) alone, when runStackRestorePoll runs, then deps.restore is called exactly once with { issueId: 'MIN-1144', workspacePath: wsPath('MIN-1144'), trigger: 'turn' } and the index entry is removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-restore-poll-planning.ac4",
+            "title": "The stack-reclaim-service.ts header no longer contains the phrase 'non-review panes' and names work, strike, test and uat; git diff shows no non-comment line changed in that file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi3-docs-changelog",
+        "title": "Document the turn-trigger roles and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:14:21Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5864",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "changelog.d/pan-5864.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0 with changelog.d/pan-5864.md present",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3 exactly. In docs/PIPELINE-GATES.md line 832 replace 'a non-review pane is working or mid-turn (the 5 s restore poll),' with the PRD's after-text naming work, strike, test and uat and saying plan, review, worker, conversation and role-less panes never trigger it (PAN-5864). In docs/WORKSPACES-AND-PROJECTS.md line 1167 replace the turn row's first cell with the PRD's after-text; keep the second cell. Create changelog.d/pan-5864.md with the PRD's '#### Fixed' bullet, which says a turn restarts stopped containers only for those four roles and that spawn, verification, pan workspace up and opening the app still start them."
+        },
+        "items": [
+          {
+            "id": "wi3-docs-changelog.ac1",
+            "title": "docs/PIPELINE-GATES.md no longer contains 'a non-review pane is working or mid-turn'; its turn-trigger sentence contains work, strike, test and uat and cites PAN-5864",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-docs-changelog.ac2",
+            "title": "The turn row of the trigger table in docs/WORKSPACES-AND-PROJECTS.md contains work, strike, test and uat, states that plan, review, worker, conversation and role-less panes never trigger it, and its second cell still reads 'only an open reclaim that includes gate-starvation; then the whole union'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-docs-changelog.ac3",
+            "title": "changelog.d/pan-5864.md contains one '#### Fixed' heading and a bullet linking issue #5864 that says spawn, verification, pan workspace up and opening the app still start the containers, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi1-turn-role-allowlist",
+        "to": "wi2-restore-poll-planning",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-5864-stack-restore-poll-restarts-workspace-stacks-for-planning-agents-fighting-idle-stop-and-exhausting-memory.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
