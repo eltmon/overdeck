@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4733",
   "created": "2026-12-18T19:49:24.296Z",
-  "updated": "2026-12-18T19:55:15.879Z",
+  "updated": "2026-12-18T19:55:18.278Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "move-vite-harness-specs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T19:55:15.879Z"
+    },
+    "move-title-bar-spec": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4733",
+      "claimedAt": "2026-12-18T19:55:18.278Z"
     }
   }
 }
