@@ -47,6 +47,26 @@ describe('findBareImports', () => {
   });
 });
 
+describe('findBareImports catches CommonJS requires (PAN-6079)', () => {
+  it('reports a package tsdown kept as __require', () => {
+    expect(findBareImports('var y = __require("yaml");')).toEqual(['yaml']);
+  });
+
+  it('reports a plain require of a package', () => {
+    expect(findBareImports('const m = require("left-pad");')).toEqual(['left-pad']);
+  });
+
+  it('accepts required builtins', () => {
+    expect(findBareImports('__require("buffer"); __require("process"); require("node:fs")')).toEqual([]);
+  });
+
+  it('fails a built bundle that keeps __require("yaml")', () => {
+    const build = scratch();
+    writeFileSync(join(build, 'record-cost-event.js'), 'var y = __require("yaml");\n');
+    expect(checkBuiltBundles(build)).toEqual([expect.stringContaining('imports yaml')]);
+  });
+});
+
 describe('checkBuiltBundles', () => {
   it('fails when the build emitted nothing', () => {
     expect(checkBuiltBundles(scratch())).toEqual([expect.stringContaining('produced no bundles')]);

@@ -16,9 +16,10 @@
 //   1. Git tracks no sync-sources/hooks/*.js or *.d.ts. A merge that resolves a
 //      modify/delete conflict by keeping an old bundle must `git rm` it.
 //   2. The hooks build (into a temp dir, with the same tsdown config).
-//   3. No emitted bundle keeps a bare import (`import`/`export from`/
-//      `import()`): a package specifier left in the output cannot resolve at
-//      ~/.overdeck/bin/.
+//   3. No emitted bundle keeps a bare import (ESM `import`/`export from`/
+//      `import()`, or CommonJS `require`/`__require`, which tsdown keeps for a
+//      require it cannot inline): a package specifier left in the output
+//      cannot resolve at ~/.overdeck/bin/.
 //
 // Wired into `npm run lint` as `lint:hook-bundles`, so CI's lint job runs it,
 // and into `pan done` as the `hook-bundles` row of scripts/contract-gates.json.
@@ -50,6 +51,8 @@ export function findBareImports(text) {
     /^\s*export\s[^;]*?\sfrom\s*["']([^"']+)["']/gm,
     /^\s*import\s*["']([^"']+)["']/gm,
     /\bimport\(\s*["']([^"']+)["']\s*\)/g,
+    // PAN-6079: CommonJS requires tsdown could not inline stay as __require("pkg").
+    /\b(?:__)?require\(\s*["']([^"']+)["']\s*\)/g,
   ];
   const found = new Set();
   for (const pattern of patterns) {
