@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5043",
   "created": "2026-12-18T14:37:24.372Z",
-  "updated": "2026-12-18T14:59:49.883Z",
+  "updated": "2026-12-18T15:06:02.554Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,9 +80,22 @@
       "doneAt": "2026-12-18T14:58:50.458Z"
     },
     "seal-tap-keys": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5043",
-      "claimedAt": "2026-12-18T14:59:49.883Z"
+      "claimedAt": "2026-12-18T14:59:49.883Z",
+      "doneAt": "2026-12-18T15:06:02.553Z"
+    },
+    "seal-tap-keys.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:06:02.553Z"
+    },
+    "seal-tap-keys.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:06:02.553Z"
+    },
+    "seal-tap-keys.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T15:06:02.553Z"
     }
   }
 }
