@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4733",
   "created": "2026-12-18T19:49:24.296Z",
-  "updated": "2026-12-18T20:02:19.129Z",
+  "updated": "2026-12-18T20:04:16.355Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -72,9 +72,22 @@
       "doneAt": "2026-12-18T20:02:13.094Z"
     },
     "browser-lane-script": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-4733",
-      "claimedAt": "2026-12-18T20:02:19.129Z"
+      "claimedAt": "2026-12-18T20:02:19.129Z",
+      "doneAt": "2026-12-18T20:04:16.355Z"
+    },
+    "browser-lane-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:04:16.355Z"
+    },
+    "browser-lane-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:04:16.355Z"
+    },
+    "browser-lane-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:04:16.355Z"
     }
   }
 }
