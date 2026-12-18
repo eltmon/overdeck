@@ -43,6 +43,17 @@ export const PUSH_SEALED_MAX_CHARS = 3_072
  * grows by 4/3, so 2,256 bytes seal to exactly `PUSH_SEALED_MAX_CHARS` characters.
  */
 export const PUSH_PLAINTEXT_MAX_BYTES = 2_256
+/** A prefs box in `prefs-store` / `prefs-event`, base64 characters (PAN-5022 D-10). */
+export const PREFS_BOX_MAX_CHARS = 2_048
+/** `prefs-store` frames per account per UTC minute (PAN-5022 D-10). */
+export const PREFS_STORE_RATE_PER_MINUTE = 60
+/** A row the directory holds for one machine, listed in `welcome-client` (PAN-5022 D-8). */
+export interface PrefsHeld {
+  readonly environmentId: string
+  readonly revision: number
+}
+/** Why the directory refused a `prefs-store` (PAN-5022 D-10). */
+export type PrefsStoreError = "unknown_machine" | "rate_limited" | "not_a_phone"
 /** Live Activity (PAN-4839, OD-1): the most either count may be. */
 export const ACTIVITY_COUNT_MAX = 9_999
 /** A machine's report counts toward a phone's card this long; also the APNs `stale-date` offset. */
@@ -279,6 +290,8 @@ export type MachineToDirectoryFrame =
   | { readonly type: "integration-ack"; readonly eventId: string }
   /** `retryAfterSeconds` is 60–3600. */
   | { readonly type: "integration-nack"; readonly eventId: string; readonly retryAfterSeconds: number }
+  /** PAN-5022: the machine handled the held prefs row `id` (32 lowercase hex) of phone `clientId`; the directory deletes it. */
+  | { readonly type: "prefs-ack"; readonly id: string; readonly clientId: string }
 
 /** Directory → machine. */
 export type DirectoryToMachineFrame =
@@ -347,6 +360,8 @@ export type DirectoryToMachineFrame =
   }
   /** Sent to every machine of the account when an install is added, removed or changes status. */
   | { readonly type: "integration-changed" }
+  /** PAN-5022: a phone's prefs box for this machine (`crypto_box_easy` from its link key, base64); answer `prefs-ack`. */
+  | { readonly type: "prefs-event"; readonly id: string; readonly clientId: string; readonly box: string }
   | {
     readonly type: "error"
     readonly code: ConnectErrorCode
@@ -393,6 +408,11 @@ export type ClientToDirectoryFrame =
   | { readonly type: "activity-register"; readonly token: string; readonly apsEnvironment?: ApsEnvironment }
   | { readonly type: "activity-unregister" }
   | { readonly type: "forget-client" }
+  /**
+   * PAN-5022: hold a prefs box for machine `to` (an environment id). `requestId` is 32 lowercase hex and becomes
+   * the row id; `revision` is a safe integer ≥ 1; `box` is base64, at most `PREFS_BOX_MAX_CHARS`.
+   */
+  | { readonly type: "prefs-store"; readonly requestId: string; readonly to: string; readonly revision: number; readonly box: string }
 
 /** Directory → phone. Clients reuse the machine frames below; they never get approvals or inbox frames. */
 export type DirectoryToClientFrame =
@@ -404,5 +424,12 @@ export type DirectoryToClientFrame =
     readonly tier?: ConnectPlan
     readonly relayAllowed: boolean
     readonly machines: readonly DirectoryMachine[]
+    /** PAN-5022: every prefs row the directory holds for this phone; absent from directories older than PAN-5022. */
+    readonly prefsHeld?: readonly PrefsHeld[]
   }
   | Extract<DirectoryToMachineFrame, { type: "directory" | "signal" | "ice-servers" | "relay-status" | "error" }>
+  /** PAN-5022: the answer to one `prefs-store`. */
+  | { readonly type: "prefs-stored"; readonly requestId: string; readonly ok: true }
+  | { readonly type: "prefs-stored"; readonly requestId: string; readonly ok: false; readonly error: PrefsStoreError }
+  /** PAN-5022: machine `from` acknowledged the held row at `revision`. */
+  | { readonly type: "prefs-applied"; readonly from: string; readonly revision: number }

@@ -624,6 +624,9 @@ function frame(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'fr
           { kind: 'log', type: f.type, environmentId: self, outcome: 'ok' },
         ],
       };
+    // PAN-5022 WI-1 placeholder: log only until the held-prefs reducer is wired.
+    case 'prefs-ack':
+      return { state, effects: [{ kind: 'log', type: f.type, environmentId: self, outcome: 'unsupported' }] };
   }
 }
 

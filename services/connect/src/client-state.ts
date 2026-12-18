@@ -193,6 +193,9 @@ function clientFrame(state: DirectoryState, event: Extract<ClientEvent, { kind: 
     case 'activity-register':
     case 'activity-unregister':
       return activityRegistrationAnswer(state, clientId, f, ctx);
+    // PAN-5022 WI-1 placeholder: log only until the held-prefs reducer is wired.
+    case 'prefs-store':
+      return { state, effects: [log(f.type, clientId, 'unsupported')] };
   }
 }
 
