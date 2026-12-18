@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6079",
   "created": "2026-12-18T15:01:41.407Z",
-  "updated": "2026-12-18T15:40:25.331Z",
+  "updated": "2026-12-18T15:40:26.959Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "uncommit-hook-bundles.ac5": {
       "status": "completed",
       "doneAt": "2026-12-18T15:40:25.331Z"
+    },
+    "cjs-bare-imports": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6079",
+      "claimedAt": "2026-12-18T15:40:26.958Z"
     }
   }
 }
