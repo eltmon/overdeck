@@ -9,13 +9,13 @@ import { Effect } from 'effect';
 
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { invalidateAgentsCache } from '../../dashboard/server/routes/agents.js';
-import { AUTOMATIC_SPAWN_GUARDRAIL_ACKNOWLEDGEMENT } from '../../dashboard/server/routes/agents/shared.js';
 import { validateOrigin } from '../../dashboard/server/routes/origin-validation.js';
 import { getSharedIssueService } from '../../dashboard/server/services/issue-service-singleton.js';
 import { getGitHubConfig } from '../../dashboard/server/services/tracker-config.js';
 import { countPendingAskUserQuestionsForAgent } from '../agent-enrichment.js';
 import { getAgentState } from '../agents.js';
 import { planningHandoffStartedBy } from '../agents/provenance.js';
+import { AUTOMATIC_SPAWN_GUARDRAIL_ACKNOWLEDGEMENT } from '../agents/spawn-guardrail-kinds.js';
 import { emitActivityEntry, emitActivityTts } from '../activity-logger.js';
 import { appendPipelineEntry } from '../cloister/pipeline-journal.js';
 import {
