@@ -3,6 +3,9 @@
  * fixture: wheel zoom, drag pan, directory and file selection (D14), and a
  * two-finger touch pinch through CDP.
  *
+ * PAN-6688 WI-1: the wheel policy (D27), engagement (D28), the zoom hint
+ * (D29) and one-finger touch on an unengaged player (D30).
+ *
  * Run: npx vitest run --configLoader runner tests/e2e/timelapse-gestures.spec.ts
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -23,15 +26,16 @@ afterAll(async () => {
 });
 
 /** Mounts at 100% with callbacks that record into window.selections; `directoryResult` is what onSelectDirectory returns. */
-async function mounted(directoryResult?: boolean, hasTouch = false): Promise<Page> {
+async function mounted(directoryResult?: boolean, hasTouch = false, wheelZoom?: 'modifier' | 'always'): Promise<Page> {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, hasTouch });
   await page.goto(harness.url);
-  await page.evaluate((result) => {
+  await page.evaluate(([result, zoom]) => {
     const w = window as unknown as Record<string, any>;
     w.selections = [];
     w.controller = w.OverdeckTimelapse.mount(document.getElementById('app'), w.fixture, {
       autoplay: false,
       debug: true,
+      ...(zoom ? { wheelZoom: zoom } : {}),
       onSelectDirectory: (path: string) => {
         w.selections.push({ kind: 'directory', path });
         return result;
@@ -39,7 +43,7 @@ async function mounted(directoryResult?: boolean, hasTouch = false): Promise<Pag
       onSelectFile: (path: string, info: unknown) => w.selections.push({ kind: 'file', path, info }),
     });
     w.controller.seek(w.controller.getStats().endT);
-  }, directoryResult);
+  }, [directoryResult, wheelZoom] as const);
   return page;
 }
 
@@ -60,7 +64,9 @@ describe('timelapse gestures (PAN-6668 WI-10)', { timeout: 60_000 }, () => {
     const page = await mounted();
     const scale = await attribute(page, 'data-camera-scale');
     await page.mouse.move(640, 300);
+    await page.keyboard.down('Control');
     await page.mouse.wheel(0, -400);
+    await page.keyboard.up('Control');
     await page.waitForFunction((s) => document.querySelector('.tl-player')?.getAttribute('data-camera-scale') !== s, scale);
     const before = await page.evaluate(() => (window as any).__tlDebug.directoryScreenPos('src'));
     await page.mouse.move(600, 300);
@@ -71,6 +77,68 @@ describe('timelapse gestures (PAN-6668 WI-10)', { timeout: 60_000 }, () => {
     const after = await page.evaluate(() => (window as any).__tlDebug.directoryScreenPos('src'));
     expect(after.x - before.x).toBeCloseTo(100, 0);
     expect(after.y - before.y).toBeCloseTo(60, 0);
+    expect(await page.evaluate(() => (window as any).selections.length)).toBe(0);
+    await page.close();
+  });
+
+  it('ignores a plain wheel until the player is engaged, and shows the zoom hint', async () => {
+    const page = await mounted();
+    const scale = await attribute(page, 'data-camera-scale');
+    const box = await page.locator('canvas.tl-canvas').boundingBox();
+    if (!box) throw new Error('no canvas box');
+    await page.mouse.move(640, 300);
+    await page.mouse.wheel(0, -400);
+    await page.locator('.tl-hint.tl-show').waitFor({ state: 'visible' });
+    expect(await page.locator('.tl-hint').textContent()).toContain('+ scroll to zoom, or click the timelapse first');
+    // Give a frame the chance to apply a zoom before checking it did not.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await attribute(page, 'data-camera-scale')).toBe(scale);
+    // A click on empty canvas engages the player; a plain wheel then zooms.
+    await page.mouse.click(box.x + 5, box.y + 5);
+    await page.mouse.move(640, 300);
+    await page.mouse.wheel(0, -400);
+    await page.waitForFunction((s) => document.querySelector('.tl-player')?.getAttribute('data-camera-scale') !== s, scale);
+    // A press outside the player disengages it again.
+    await page.evaluate(() => {
+      const outside = document.createElement('div');
+      outside.id = 'outside';
+      outside.style.cssText = 'position:fixed;left:0;top:0;width:20px;height:20px;z-index:10';
+      document.body.appendChild(outside);
+    });
+    await page.mouse.click(10, 10);
+    const engagedScale = await attribute(page, 'data-camera-scale');
+    await page.mouse.move(640, 300);
+    await page.mouse.wheel(0, -400);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await attribute(page, 'data-camera-scale')).toBe(engagedScale);
+    await page.close();
+  });
+
+  it('zooms on a plain wheel with wheelZoom: always', async () => {
+    const page = await mounted(undefined, false, 'always');
+    const scale = await attribute(page, 'data-camera-scale');
+    await page.mouse.move(640, 300);
+    await page.mouse.wheel(0, -400);
+    await page.waitForFunction((s) => document.querySelector('.tl-player')?.getAttribute('data-camera-scale') !== s, scale);
+    expect(await page.locator('canvas.tl-canvas').evaluate((c) => (c as HTMLCanvasElement).style.touchAction)).toBe('none');
+    await page.close();
+  });
+
+  it('does not pan or engage on one-finger touch drags before a tap', async () => {
+    const page = await mounted(undefined, true);
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: string, x: number, y: number) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
+    const canvas = page.locator('canvas.tl-canvas');
+    expect(await canvas.evaluate((c) => (c as HTMLCanvasElement).style.touchAction)).toBe('pan-y');
+    for (let drag = 0; drag < 2; drag += 1) {
+      await touch('touchStart', 520, 360);
+      for (let dx = 10; dx <= 120; dx += 10) await touch('touchMove', 520 + dx, 360);
+      await touch('touchEnd', 0, 0);
+    }
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await attribute(page, 'data-camera-mode')).toBe('auto');
+    expect(await canvas.evaluate((c) => (c as HTMLCanvasElement).style.touchAction)).toBe('pan-y');
     expect(await page.evaluate(() => (window as any).selections.length)).toBe(0);
     await page.close();
   });

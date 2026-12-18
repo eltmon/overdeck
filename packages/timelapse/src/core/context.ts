@@ -43,6 +43,8 @@ export interface MountOptions {
   onTrackClick?(point: TrackPoint, track: Track): void;
   /** Exposes window.__tl (the controller) and window.__tlDebug test hooks. */
   debug?: boolean;
+  /** 'modifier' (default): a plain wheel zooms only once the player is engaged (clicked or focused); Ctrl/Cmd + wheel always zooms. 'always': every wheel zooms. */
+  wheelZoom?: 'modifier' | 'always';
 }
 
 export interface PlayerStats {
