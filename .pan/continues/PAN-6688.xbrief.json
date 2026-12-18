@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6688",
   "created": "2026-12-18T19:32:24.191Z",
-  "updated": "2026-12-18T19:42:22.746Z",
+  "updated": "2026-12-18T19:45:36.255Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,6 +54,22 @@
     "edge-tints.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T19:42:22.746Z"
+    },
+    "dir-bloom": {
+      "status": "completed",
+      "doneAt": "2026-12-18T19:45:36.254Z"
+    },
+    "dir-bloom.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T19:45:36.254Z"
+    },
+    "dir-bloom.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T19:45:36.254Z"
+    },
+    "dir-bloom.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T19:45:36.254Z"
     }
   }
 }
