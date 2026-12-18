@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5892",
   "created": "2026-12-18T14:25:47.906Z",
-  "updated": "2026-12-18T14:30:21.847Z",
+  "updated": "2026-12-18T14:30:38.473Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "account-page-module.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T14:30:21.846Z"
+    },
+    "settings-opens-account-page": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5892",
+      "claimedAt": "2026-12-18T14:30:38.472Z"
     }
   }
 }
