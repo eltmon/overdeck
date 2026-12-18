@@ -9,9 +9,10 @@
  *   from the hash-driven cache, online links only. PAN-5111: a machine whose
  *   Needs-You fetch failed within the last hour contributes an `unreachable`
  *   entry until a fetch succeeds; a machine that goes offline without a failed
- *   fetch still contributes no rows and no error (NFR-2). A paired phone,
- *   which reaches this machine only through a channel, gets
- *   `{ machines: [], unreachable }`; every other channel caller is refused.
+ *   fetch still contributes no rows and no error (NFR-2). PAN-4887: a paired
+ *   phone, which reaches this machine only through a channel, gets the same
+ *   whole answer as a browser; every other channel caller (a linked machine,
+ *   a connector) is still refused.
  * - `GET /api/fleet/search?q=&limit=` (`read:conversations`, D-4651-16) → runs
  *   `GET /api/palette/search` on every online link in parallel (2.5 s each) and
  *   answers `{ machines: [{ environmentId, label, conversations, error? }] }`
@@ -197,17 +198,11 @@ const needsYouRoute = HttpRouter.add(
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const viaChannel = channelOfRequest(request) !== null;
-    // PAN-5111 (D-12): a paired phone reaches this machine only through a channel. It reads
-    // which linked machines this machine cannot reach, never their rows; every other channel
-    // caller (a linked machine, a connector) is still refused. Same shape as fleetSpawnGate's
-    // connector exception (PAN-4950 D-5).
-    if (viaChannel && resolveRequestCredential(request)?.kind === 'phone') {
-      const authError = rejectUnauthorizedDashboardRequest(request);
-      if (authError) return authError;
-      const { unreachable } = yield* Effect.promise(() => buildFleetNeedsYou());
-      return jsonResponse({ machines: [], unreachable });
-    }
-    const refused = refuseFleetRequest(viaChannel, () => rejectUnauthorizedDashboardRequest(request));
+    // PAN-4887: a paired phone reaches this machine only through a channel, and is admitted
+    // to the whole answer like any other caller; every other channel caller (a linked machine,
+    // a connector) is still refused (PAN-4651 D-4651-17).
+    const phone = viaChannel && resolveRequestCredential(request)?.kind === 'phone';
+    const refused = refuseFleetRequest(viaChannel && !phone, () => rejectUnauthorizedDashboardRequest(request));
     if (refused) return refused;
     return jsonResponse(yield* Effect.promise(() => buildFleetNeedsYou()));
   }),

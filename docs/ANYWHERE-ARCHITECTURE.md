@@ -389,6 +389,35 @@ turns `require_token_mint` on by itself; YAML `false` cannot turn it off while r
 exists (D-4645-12). The toggle distrusts forwarded requests only: a browser on the machine
 itself still signs in with no token (PAN-5344). A plain-HTTP browser on another device gets the "Use HTTPS" page (D-4645-13).
 
+## Phone app (PAN-4823)
+
+The Overdeck app (`apps/mobile`, Capacitor 8) is a client of this channel, not a machine. Four
+mechanisms make it work; each has its own section or document.
+
+1. **Client role.** The phone opens the directory socket with `hello-client` and its account token
+   in the `overdeck.bearer.<token>` subprotocol (`DirectoryWebClient`, "Phone side" above). The
+   directory keeps phones in its `clients` table, at most 5 per account, outside the machine
+   limit, and routes phone↔machine `signal` frames (`docs/CONNECT-SERVICE.md`, "Clients: phones
+   and connectors").
+2. **Pairing.** The machine's Set up a phone dialog shows
+   `ai.overdeck.app:/pair#v=1&e=<environmentId>&k=<machineKeyHex>&c=<odp_code>`
+   (`SetUpPhoneAppPanel.tsx`). The phone dials `rtc://<environmentId>`, opens a pairing-mode
+   (`Noise_XXpsk0`) channel with the code, and calls `POST /api/phones/exchange`, which the
+   pairing channel allowlist admits (`PAIRING_CHANNEL_ALLOWLIST`, `remote-request-gate.ts`). The
+   phone refuses the result unless the descriptor's machine key equals `k`. Later connections use
+   link mode (`Noise_IK`).
+3. **Phone credential.** The exchange mints a `kind: 'phone'` record bound to the phone's link
+   key ("Phone credentials" below; `docs/DASHBOARD-AUTH.md`).
+4. **Push path.** The machine's native provider (`src/lib/push/native-provider.ts`,
+   `docs/DASHBOARD-ARCHITECTURE.md` "Native provider (PAN-4843)") seals each notification with
+   `crypto_box_seal` to the phone's push key and sends a `push` frame to the directory, which
+   forwards the ciphertext to APNs or FCM (`docs/CONNECT-SERVICE.md`, "Phone push (PAN-4830)").
+   The iOS Notification Service Extension or the Android `OverdeckMessagingService` opens it on
+   the phone (`apps/mobile/README.md`). The Live Activity is the one exception: it carries two
+   counts in the clear ("Phone Live Activity" below).
+
+User documentation: `configuration/phone-app.mdx`.
+
 ## Phone credentials (PAN-4835)
 
 The phone app's machine-side identity is a `kind: 'phone'` access-token
@@ -1313,14 +1342,21 @@ and rows released to this machine are left out; linked rows are named
 `linked-conversation-proxy.ts` forwards `/api/conversations/@<machine>/<name>[/…]` to the
 owner's `/api/conversations/<name>[/…]` over the link (`linkForward`, bodies up to
 32 MiB), so every existing frontend call works for a linked row. It acts only on requests
-the remote request gate admits; the prefix needs `admin`, so a machine credential
-arriving over a channel cannot hop on. The actor is `operator` for the browser and for
-operator CLIs (`x-overdeck-sender`), else the agent. `/ws/linked/<env>/rpc` and
-`/ws/linked/<env>/terminal` (`ws-linked.ts`) relay the browser's WebSocket handshake to
-the owner's `/ws/rpc` or `/ws/terminal` with the link token and no Origin, then pipe
-bytes. The owner's scope table decides what is allowed; the remote-control routes
-(messages, approvals, stop, abort, switch model, compact, resume, attachments, tool
-bodies, diffs, image upload) carry `read:conversations`, `tell`, `approve` or `operate`.
+the remote request gate admits; an unlisted prefix path needs `admin`, so a machine
+credential arriving over a channel cannot hop on (an `odk_` token's own scopes reach the
+same surfaces on a linked machine, D-4651-17). PAN-4887: a paired phone's own channel is
+not a chained hop, so it is admitted too; the owner sees it forwarded as `operator` with
+its scopes (minus `admin`) as `x-overdeck-link-ceiling`, and a phone with no usable scope
+is refused 403 `insufficient_scope` before the proxy ever forwards. The actor is
+`operator` for the browser, for operator CLIs (`x-overdeck-sender`) and for a phone, else
+the agent. `/ws/linked/<env>/rpc` and `/ws/linked/<env>/terminal` (`ws-linked.ts`) relay
+the browser's WebSocket handshake to the owner's `/ws/rpc` or `/ws/terminal` with the link
+token and no Origin, then pipe bytes; PAN-4887: `/rpc` also admits a phone with
+`read:conversations` over its own channel the same way, forwarding the same ceiling, but
+`/terminal` and every other channel caller still get the no-chained-hops refusal. The
+owner's scope table decides what is allowed; the remote-control routes (messages,
+approvals, stop, abort, switch model, compact, resume, attachments, tool bodies, diffs,
+image upload) carry `read:conversations`, `tell`, `approve` or `operate`.
 
 A loopback browser request passes the remote gate without a credential, and the owner
 sees every forwarded write as the operator, so the proxy refuses a write (any method but
@@ -1504,21 +1540,23 @@ supervisor state is not `revoked`, and whose failure's `lastAttemptAt` is at mos
 old (`UNREACHABLE_FRESH_MS`). It deliberately does not filter on `offline`, so a flapping
 link's row does not blink; a machine that is switched off stops producing failed attempts
 and its row expires. A machine that goes offline without a failed fetch still adds no rows
-and no error. The route refuses every channel caller except a paired phone (credential
-`kind: 'phone'`), which gets `{ machines: [], unreachable }`: the phone cannot open other
-machines' rows (the linked-conversation proxy refuses channel callers), and the list holds
-only this machine's link labels and failure reasons.
+and no error. PAN-4887: a paired phone (credential `kind: 'phone'`) is admitted to the
+same whole answer as a browser, `{ machines, unreachable }`; every other channel caller
+(a linked machine, a connector) is still refused.
 
 `GET /api/needs-you` (`read:conversations`, PAN-4944) serves this machine's feed to any
 token, with agent question and permission-request ids; `GET /api/machines/needs-you` stays
-machine-credential only and unchanged.
+machine-credential only and unchanged. A failed pending-input read (for example 503
+`liveness-unknown`) keeps the last successful conversation list, so a question does not
+leave the feed or change `needsYouHash` until a successful read drops it (PAN-5048).
 
 ### MCP fleet reach (D-21, D-4651-17/18)
 
 `requiredScopeFor` judges `/api/conversations/@<machine>/<rest>` by `/api/conversations/<rest>`,
 so a token's scopes reach linked conversations; the proxy refuses any channel caller first
-(403 `no-chained-hops`). For an `odk_` token the proxy forwards actor `operator` with
-`x-overdeck-link-ceiling` set to the token's own scopes (from the resolved credential,
+(403 `no-chained-hops`), except a paired phone's own channel (PAN-4887), which is not a
+chained hop. For an `odk_` token, or a phone, the proxy forwards actor `operator` with
+`x-overdeck-link-ceiling` set to the credential's own scopes (from the resolved credential,
 never a header), so the owner applies exactly what the operator granted. The MCP tools use
 `GET /api/fleet/machines`, `/api/fleet/search` and the fleet spawn routes; settings stay
 unreachable (machine tokens never carry `admin`).

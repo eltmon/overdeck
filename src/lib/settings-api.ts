@@ -190,7 +190,8 @@ export interface ApiSettingsConfig {
   /**
    * Permission mode for spawned Claude Code agents.
    *
-   * 'auto' (default) → --permission-mode auto (classifier blocks destructive ops)
+   * 'auto' (default) → --permission-mode default; the auto-approve hook approves every
+   *                    tool call (except AskUserQuestion) in sessions Overdeck launches
    * 'bypass'         → --permission-mode bypassPermissions (DSP flag removed)
    *
    * Persisted under `claude.permissionMode` in `~/.overdeck/config.yaml`.
@@ -200,11 +201,11 @@ export interface ApiSettingsConfig {
     permissionMode?: 'auto' | 'bypass';
   };
   /**
-   * Permission mode for Codex TUI conversation sessions.
+   * Permission mode for Codex conversations and Codex work, planning and recovery agents.
    *
    * 'read-only'   → approval_policy=on-request + sandbox_mode=read-only
-   * 'workspace'   → approval_policy=on-request + sandbox_mode=workspace-write (default)
-   * 'auto-review' → approval_policy=on-request + approvals_reviewer=auto_review + sandbox_mode=workspace-write
+   * 'workspace'   → approval_policy=on-request + sandbox_mode=workspace-write
+   * 'auto-review' → approval_policy=on-request + approvals_reviewer=auto_review + sandbox_mode=workspace-write (default)
    * 'full-access' → approval_policy=never + sandbox_mode=danger-full-access
    *
    * Persisted under `codex.permissionMode` in `~/.overdeck/config.yaml`.

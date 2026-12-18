@@ -8,13 +8,18 @@ description: Install one machine's dashboard on a phone over Tailscale and answe
 Overdeck runs on a phone in two ways. The browser phone view is a small version of the
 dashboard at `/m`: you install it from the phone's browser to the home screen, and it
 reaches one machine at that machine's Tailscale HTTPS address. The Overdeck app for iPhone
-and Android is still in testing (see below) and reaches your machines through overdeck.ai,
+and Android is still in testing and reaches your machines through overdeck.ai,
 with no Tailscale. Both show what needs you, your conversations and the pipeline, answer
 agent questions, and sign in with their own pairing, never with the machine's root token.
 
+<Note>
+Using the Overdeck app? Start at [The Overdeck app](/configuration/phone-app). This page covers
+the browser phone view and the phone screens both share.
+</Note>
+
 ## Before you start (browser phone view)
 
-- **Tailscale Serve with HTTPS on the machine.** A phone app needs an
+- **Tailscale Serve with HTTPS on the machine.** The browser phone view needs an
   `https://` address. Select **Set up Tailscale** in Settings → Anywhere (or run
   `pan tailscale setup`) to turn on HTTPS access through Tailscale Serve, so the
   machine is reachable at an address such as `https://desk.tailnet.ts.net`.
@@ -52,6 +57,8 @@ needed for the app. In the Overdeck app's Settings, **Paired machines** has its 
 **Forget**, which removes a machine from the phone only; to remove the phone from the
 machine, use Settings → Anywhere there.
 
+For the app's own steps, see [Pair a machine](/configuration/phone-app#pair-a-machine).
+
 ### Browser on the phone
 
 The dialog has four steps:
@@ -60,7 +67,7 @@ The dialog has four steps:
    and sign in with the same account as the machine.
 2. **Choose this machine's address.** The list offers only trusted `https://`
    addresses that other devices can reach. To add one, type it and select
-   **Add**. An `http://` address is refused, because a phone app needs HTTPS.
+   **Add**. An `http://` address is refused, because the browser phone view needs HTTPS.
 3. **Require a token to sign in.** The dialog checks the setting. While it is
    off, step 4 stays hidden. Select **Open the setting**, turn it on, then
    select **Check again**.
@@ -70,7 +77,7 @@ The dialog has four steps:
 
 ## Android
 
-Scan the pairing code with the camera. Chrome opens the phone app and pairs
+Scan the pairing code with the camera. Chrome opens the browser phone view and pairs
 it. Then select **Install app** in the banner below the header to add it to the home
 screen.
 
@@ -124,7 +131,8 @@ show whole has **Allow once** and **Deny** on the phone too, when the phone's
 access includes the approve scope; a prompt taller than the screen must be
 answered from the desktop terminal. Needs you also shows read-only rows
 for MCP sign-ins and other machine notices, such as "Approve on the desktop", harness
-update failures, restart resumes, bot connections and agent requests. For a conversation,
+update failures, restart resumes, bot connections and agent requests. A row waiting on a
+linked machine is marked "on `<machine>`". For a conversation,
 tap **Open** to read it. For an agent, answer it on the desktop.
 
 The phone can view and drive the machine's browser tabs: list, open, close and control them, answer
@@ -138,7 +146,8 @@ which groups you opened. Tap **+** next to a project's name to start a
 conversation in that project; it opens full screen and uses the machine's
 default model. Conversations owned by linked machines are listed too; opening
 one reads it from the machine that runs it, the same as the desktop, at
-`/m?conversation=@<environment-id>/<name>`. A machine running an older version
+`/m?conversation=@<environment-id>/<name>`. The app opens that conversation through the
+paired machine, with the access its pairing was given. A machine running an older version
 of Overdeck shows its groups by project key, with no **+**, until you update
 it. The phone does not show terminals. It shows the pipeline but does not
 change it: there are no issue actions, filters or drag and drop.
@@ -179,17 +188,12 @@ machine's list, Needs you shows
 `Can't reach <machine>; it may have items waiting.` Open that machine from the
 machine list to see its items.
 
-The phone app's service worker only shows notifications. It never stores
+The browser phone view's service worker only shows notifications. It never stores
 pages, so the phone always shows the current state of the machine.
 
 ## Appearance
 
-In the Overdeck app, open **Settings** and choose
-**System**, **Light** or **Dark** under **Appearance**. **System** follows the
-phone's light or dark setting and changes with it. The choice is stored on the
-phone only and stays after you close the app or switch machines. Signing out
-resets it to System. The lock-screen Live Activity and notifications follow the
-phone's own appearance.
+For the Overdeck app, see [Appearance](/configuration/phone-app#appearance).
 
 In the browser phone view (`/m`), tap the gear in the header and choose
 **System**, **Light** or **Dark**. The choice is stored in this browser only,
@@ -209,18 +213,7 @@ below the header. You can dismiss the banner; both controls stay in Settings
 
 ## Diagnostics
 
-When the machine you open has anonymous telemetry on, the Overdeck app sends anonymous diagnostics to PostHog so the
-maintainers can fix what is actually failing: failed API routes and their
-HTTP status (exact for common codes, otherwise the status class), your
-phone's link health (failures, drops, and recoveries),
-and app crashes without their messages. Events carry the machine's anonymous
-install id, the platform, and the app version, never conversation content,
-names, labels, URLs, or your GitHub identity. See
-[Anonymous telemetry](/configuration/telemetry) for the full list of what is
-and is not sent.
-
-Turning telemetry off in the machine's **Settings → Telemetry** reaches the
-phone the next time it successfully connects to that machine.
+The Overdeck app's anonymous diagnostics are described in [Diagnostics](/configuration/phone-app#diagnostics).
 
 ## Remove a phone
 
@@ -238,9 +231,10 @@ sign in with GitHub, choose **Delete account** and type your GitHub login to
 confirm. Deletion signs out every device, removes your machines from the
 directory, and deletes your hosted data within 24 hours; it can't be undone.
 
-In the app, **Settings → Delete account** signs this phone out and shows
-**This phone is signed out. Finish deleting your account on the web.** Then
-finish on the account page as above.
+In the app, **Settings → Delete account** opens this account page in the browser; deleting your
+account finishes there. The app does not sign the phone out. After the account is deleted, the
+app's machine list says **overdeck.ai rejected this sign-in; sign in again**; tap **Sign in
+again** to clear the phone.
 
 ## Get help
 

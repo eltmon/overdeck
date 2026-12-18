@@ -1,13 +1,14 @@
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { GitPullRequest, Unlink } from 'lucide-react';
+import { Copy, ExternalLink, GitPullRequest, Unlink } from 'lucide-react';
 import { parsePullRequestRef, parseTrackerIssueUrl, type PullRequestLink } from '@overdeck/contracts';
 import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuLabel,
   ContextMenuRoot,
+  ContextMenuSeparator,
   ContextMenuTrigger,
 } from '../shared/ContextMenu';
 import { TranscriptIssueLink } from './TranscriptIssueLink';
@@ -23,6 +24,9 @@ import { isLoopbackUrl, LINK_LONG_PRESS_MS, MobileBrowserLinkContext } from '../
  * open conversation; ChatMarkdown renders every link through `TranscriptLink`,
  * which adds this behaviour only inside a conversation. Everywhere else a link
  * is a plain new-tab link.
+ *
+ * PAN-6663: the PR menu replaces the browser's own menu, so it carries the two
+ * items people use there most: open in a new tab and copy the link address.
  */
 
 interface ConversationPullRequestContextValue {
@@ -137,8 +141,8 @@ export function TranscriptLink({ href, className, children, ownerConversation }:
     </a>
   );
   // The phone app (PAN-4837) cannot link or unlink: the link only opens.
-  if (!context || !ref || isNativeShell()) return anchor;
-  return <PullRequestLinkMenu context={context} prRef={ref} anchor={anchor} />;
+  if (!context || !ref || !href || isNativeShell()) return anchor;
+  return <PullRequestLinkMenu context={context} prRef={ref} href={href} anchor={anchor} />;
 }
 
 /** Runs a link/unlink request; resolves to the error text, or null on success. */
@@ -153,9 +157,10 @@ async function requestPullRequestLinkMutation(request: Promise<Response>): Promi
   }
 }
 
-function PullRequestLinkMenu({ context, prRef, anchor }: {
+function PullRequestLinkMenu({ context, prRef, href, anchor }: {
   context: ConversationPullRequestContextValue;
   prRef: NonNullable<ReturnType<typeof parsePullRequestRef>>;
+  href: string;
   anchor: ReactNode;
 }) {
   const queryClient = useQueryClient();
@@ -180,10 +185,26 @@ function PullRequestLinkMenu({ context, prRef, anchor }: {
       <ContextMenuTrigger asChild>{anchor}</ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuLabel>{prRef.repository}#{prRef.number}</ContextMenuLabel>
+        <ContextMenuItem onSelect={() => { window.open(href, '_blank', 'noopener,noreferrer'); }}>
+          <ExternalLink size={14} />
+          Open in new tab
+        </ContextMenuItem>
+        <ContextMenuItem
+          onSelect={() => {
+            navigator.clipboard.writeText(href).then(
+              () => { toast.success('Link copied', { duration: 3000 }); },
+              () => { toast.error('Could not copy the link', { duration: 6000 }); },
+            );
+          }}
+        >
+          <Copy size={14} />
+          Copy link address
+        </ContextMenuItem>
+        <ContextMenuSeparator />
         {isShown ? (
           <ContextMenuItem onSelect={() => { void run(fetch(`${base}?ref=${encodeURIComponent(prRef.url)}`, { method: 'DELETE' }), `Unlinked #${prRef.number}`); }}>
             <Unlink size={14} />
-            Unlink from conversation
+            Detach PR from this conversation
           </ContextMenuItem>
         ) : (
           <ContextMenuItem
@@ -196,7 +217,7 @@ function PullRequestLinkMenu({ context, prRef, anchor }: {
             }}
           >
             <GitPullRequest size={14} />
-            Link to conversation
+            Attach PR to this conversation
           </ContextMenuItem>
         )}
       </ContextMenuContent>

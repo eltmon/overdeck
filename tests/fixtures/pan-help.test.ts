@@ -83,4 +83,11 @@ describe('pan --help fixture', () => {
     expect(plural).toContain('--linear-team <team>');
     expect(plural).toContain('--rally-project <oid>');
   }, CLI_SPAWN_TIMEOUT_MS);
+
+  it('describes --yolo by its real flags, not a destructive-op classifier (PAN-5566)', () => {
+    const help = captureHelp().replace(/\s+/g, ' ');
+    expect(help).toContain('--permission-mode bypassPermissions');
+    expect(help).toContain('approves every tool call in sessions Overdeck launches');
+    expect(help).not.toMatch(/classifier|blocks destructive|--dangerously-skip-permissions/);
+  }, CLI_SPAWN_TIMEOUT_MS);
 });

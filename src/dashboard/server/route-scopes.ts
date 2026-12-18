@@ -549,6 +549,9 @@ export const RPC_METHOD_SCOPES: Readonly<Record<string, AccessTokenScope>> = {
 };
 export const WS_RPC_UPGRADE_SCOPES: ReadonlyArray<AccessTokenScope> = ['read:events', 'read:conversations'];
 
+/** PAN-4887 D-1: the scope a paired phone needs to open `/ws/linked/<environmentId>/rpc` through its own channel. */
+export const WS_LINKED_RPC_PHONE_SCOPE: AccessTokenScope = 'read:conversations';
+
 /** The RPC tags of `PanRpcGroup` that `scopes` may call, sorted. `admin` allows every tag. */
 export function allowedRpcTags(scopes: readonly string[]): string[] {
   return [...PanRpcGroup.requests.keys()]

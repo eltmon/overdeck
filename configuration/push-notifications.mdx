@@ -1,7 +1,7 @@
 ---
 title: "Push notifications: get alerted when an agent needs you"
 sidebarTitle: "Push notifications"
-description: "Get a phone notification when an agent or conversation needs you, sent by your own machine with end-to-end encrypted Web Push and an optional ntfy topic"
+description: "Get a phone notification when an agent or conversation needs you, sent by your own machine with end-to-end encrypted Web Push, an optional ntfy topic, or the Overdeck app"
 ---
 
 # Push notifications
@@ -143,8 +143,8 @@ Google can read it. A notification holds at most 2,256 bytes, so a long body
 is shortened and ends with `…`. The machine must be signed in to overdeck.ai
 and connected to it. Settings → Anywhere → Phone notifications shows the
 count, such as `Overdeck app: 2 phones`, and removing a phone from the device
-list stops its notifications within 5 seconds. To pair a phone, see
-[Phone](/configuration/phone).
+list stops its notifications within 5 seconds. To install the app and pair a phone, see
+[The Overdeck app](/configuration/phone-app).
 
 The list above that line holds only paired browsers (web push subscriptions),
 not phones; when none are paired it reads "No browser receives notifications
@@ -326,7 +326,10 @@ to a minute, until Overdeck has checked what is still waiting.
 notifications** to see what was sent and where the question stands. **Answered
 or withdrawn** means it left Needs you before you got to it. If Needs you shows
 `Can't reach <machine>; it may have items waiting.`, this machine cannot read
-that linked machine's list, so open that machine to see its items.
+that linked machine's list, so open that machine to see its items. If the
+dashboard cannot reach its terminal backend for a moment, Needs you keeps the
+questions it last saw instead of emptying, so a question is never shown as
+answered because of a slow backend.
 
 **There is no Turn on notifications button.** The panel explains why in its
 place:

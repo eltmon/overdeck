@@ -1,0 +1,163 @@
+{
+  "version": "1",
+  "issueId": "PAN-5892",
+  "created": "2026-12-18T14:25:47.906Z",
+  "updated": "2026-12-18T14:54:18.156Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "account-page-module": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5892",
+      "claimedAt": "2026-12-18T14:25:47.906Z",
+      "doneAt": "2026-12-18T14:30:21.846Z"
+    },
+    "account-page-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:30:21.846Z"
+    },
+    "account-page-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:30:21.846Z"
+    },
+    "account-page-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:30:21.846Z"
+    },
+    "settings-opens-account-page": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5892",
+      "claimedAt": "2026-12-18T14:30:38.472Z",
+      "doneAt": "2026-12-18T14:41:49.007Z"
+    },
+    "settings-opens-account-page.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:41:49.007Z"
+    },
+    "settings-opens-account-page.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:41:49.007Z"
+    },
+    "settings-opens-account-page.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:41:49.007Z"
+    },
+    "settings-opens-account-page.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:41:49.007Z"
+    },
+    "settings-opens-account-page.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:41:49.007Z"
+    },
+    "settings-opens-account-page.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:41:49.007Z"
+    },
+    "remove-signed-out-notice": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5892",
+      "claimedAt": "2026-12-18T14:41:55.666Z",
+      "doneAt": "2026-12-18T14:47:44.220Z"
+    },
+    "remove-signed-out-notice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:47:44.220Z"
+    },
+    "remove-signed-out-notice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:47:44.220Z"
+    },
+    "remove-signed-out-notice.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:47:44.220Z"
+    },
+    "remove-signed-out-notice.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:47:44.220Z"
+    },
+    "delete-account-deletion-module": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5892",
+      "claimedAt": "2026-12-18T14:47:54.171Z",
+      "doneAt": "2026-12-18T14:49:49.459Z"
+    },
+    "delete-account-deletion-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:49:49.459Z"
+    },
+    "delete-account-deletion-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:49:49.459Z"
+    },
+    "delete-account-deletion-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:49:49.459Z"
+    },
+    "delete-account-deletion-module.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:49:49.459Z"
+    },
+    "docs-app-release": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5892",
+      "claimedAt": "2026-12-18T14:49:56.018Z",
+      "doneAt": "2026-12-18T14:51:42.605Z"
+    },
+    "docs-app-release.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:51:42.605Z"
+    },
+    "docs-app-release.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:51:42.605Z"
+    },
+    "docs-app-release.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:51:42.605Z"
+    },
+    "docs-app-release.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:51:42.605Z"
+    },
+    "docs-user-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5892",
+      "claimedAt": "2026-12-18T14:51:52.043Z",
+      "doneAt": "2026-12-18T14:53:06.644Z"
+    },
+    "docs-user-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:53:06.644Z"
+    },
+    "docs-user-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:53:06.644Z"
+    },
+    "docs-user-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:53:06.644Z"
+    },
+    "acceptance-evidence": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5892",
+      "claimedAt": "2026-12-18T14:53:13.127Z",
+      "doneAt": "2026-12-18T14:54:18.155Z"
+    },
+    "acceptance-evidence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:54:18.155Z"
+    },
+    "acceptance-evidence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:54:18.155Z"
+    },
+    "acceptance-evidence.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:54:18.155Z"
+    }
+  }
+}

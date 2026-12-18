@@ -45,4 +45,13 @@ describe('PermissionsSection Claude Code mode (PAN-5151)', () => {
 
     expect(onClaudePermissionModeChange).toHaveBeenCalledWith('bypass');
   });
+
+  it('describes Auto as approving every tool call, not blocking destructive ones (PAN-5566)', () => {
+    renderSection({});
+
+    const auto = screen.getByTestId('permission-mode-auto');
+    expect(auto).toHaveTextContent(/approves every tool call except AskUserQuestion/);
+    expect(auto).toHaveTextContent(/keeps Claude Code's normal prompts/);
+    expect(auto).not.toHaveTextContent(/blocks destructive|safe tool calls|classifier/i);
+  });
 });

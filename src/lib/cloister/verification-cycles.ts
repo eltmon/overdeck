@@ -106,13 +106,19 @@ function readRunArtifacts(workspacePath: string): Array<{ name: string; artifact
 }
 
 /** CI test-job results (`via: 'ci'`), newest first, with the head each was recorded for. */
-function readCiRuns(workspacePath: string): Array<{ head8: string; outcome: VerificationArtifact['outcome']; ranAt: string }> {
+function readCiRuns(workspacePath: string): Array<{
+  head8: string;
+  outcome: VerificationArtifact['outcome'];
+  ranAt: string;
+  failedChecks: readonly string[];
+}> {
   return readRunArtifacts(workspacePath)
     .filter(({ artifact }) => artifact.via === 'ci')
     .map(({ name, artifact }) => ({
       head8: artifact.head8 ?? name.replace(/\.json$/, '').split('-').pop() ?? '',
       outcome: artifact.outcome,
       ranAt: artifact.ranAt,
+      failedChecks: artifact.ciFailedChecks ?? [],
     }))
     .sort((a, b) => b.ranAt.localeCompare(a.ranAt));
 }
@@ -128,6 +134,17 @@ export function readLatestCiTestResult(
 }
 
 /**
+ * PAN-6338: true when an earlier red head failed on a check the current
+ * failure also fails on. A side with no recorded check names (no per-check
+ * detail, or a record older than PAN-6338) counts as the same failure, so
+ * missing evidence never resets the count.
+ */
+function sameCiTestFailure(earlier: readonly string[], current: readonly string[]): boolean {
+  if (earlier.length === 0 || current.length === 0) return true;
+  return earlier.some((name) => current.includes(name));
+}
+
+/**
  * PAN-3965: consecutive PR heads whose CI test job failed, newest first,
  * stopping at the first head whose CI test job passed.
  *
@@ -135,14 +152,23 @@ export function readLatestCiTestResult(
  * so on its own it could never reach the attempt budget for a branch that
  * keeps pushing red tests. This reads the same per-run artifacts across heads;
  * a green CI test job on a head is the reset.
+ *
+ * PAN-6338: `currentFailedChecks` are the test checks failing on the head
+ * being assessed. The count also stops at the first red head that shares no
+ * failing check with them: an agent that fixes one failure and meets another
+ * is making progress, so only the same check failing again uses up the budget.
  */
-export function readCiTestFailureStreak(workspacePath: string): VerificationCycleState {
+export function readCiTestFailureStreak(
+  workspacePath: string,
+  currentFailedChecks: readonly string[] = [],
+): VerificationCycleState {
   const seen = new Set<string>();
   let cycleCount = 0;
   for (const run of readCiRuns(workspacePath)) {
     if (seen.has(run.head8)) continue;
     seen.add(run.head8);
     if (run.outcome !== 'failed') break;
+    if (!sameCiTestFailure(run.failedChecks, currentFailedChecks)) break;
     cycleCount += 1;
   }
   return cycleCount > 0 ? { cycleCount, lastFailedCheck: 'test' } : { cycleCount };

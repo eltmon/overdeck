@@ -1040,19 +1040,19 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **Claude Code Auto permission mode filters nothing** (verified 2026-11-18) —
   `sync-sources/hooks/auto-approve-hook` returns `allow` for every tool but `AskUserQuestion` when
   `OVERDECK_AGENT_ID` starts with `agent-`, `planning-`, `flywheel-`, `strike-`, `inspect-`,
-  `sequencer-` or `conv-`; sessions without an agent id keep normal prompts. The Settings Auto
-  description, the `pan --help` `--yolo` text and `docs/CONFIGURATION.md` still say it blocks
-  destructive commands (#5566). The real guardrails are the agent `git`/`gh` PATH shims
+  `sequencer-` or `conv-`; sessions without an agent id keep normal prompts. Since #5566 the
+  Settings Auto description, the `pan --help` `--yolo` text and `docs/CONFIGURATION.md` say so
+  too. The real guardrails are the agent `git`/`gh` PATH shims
   (`launcher-git-guard.ts`), the workspace deny rules (`claude-settings-overlay.ts`), the
   tmux-send-keys guard and the primary-checkout `--cwd` refusals; none is a sandbox. Since PAN-5754 an
   isolated Claude Code agent (any token role but `conversation`/`flywheel`) runs Bash in Claude Code's
   sandbox with `allowUnsandboxedCommands: false`, and its `--settings` deny rules hold even when this hook
   answers allow (`agent-isolation/claude-settings.ts`); operator conversations and the Flywheel keep the
-  old behaviour. A project's
-  `.pan.yaml` can also set `claude.permissionMode` / `codex.permissionMode` (`stripProjectSecurity`
-  keeps them), resolved from the launching process's cwd. `stripProjectSecurity`
-  (`config-yaml/load.ts`) strips only `security`, `harnesses`, `computer_use`, `browser`,
-  `agents.isolation` and `mcp.public`, so a committed `.pan.yaml` can set any other `agents.*` key.
+  old behaviour. Since PAN-6231 a project's `.pan.yaml` cannot set `claude.permissionMode`,
+  `codex.permissionMode` or `acp.permissionMode` (`stripLaunchKeys` in `config-yaml/load.ts`).
+  `stripProjectSecurity` also strips `security`, `harnesses`, `computer_use`, `browser`,
+  `integrations`, `agents.isolation` and `mcp.public`, so a committed `.pan.yaml` can still set any
+  other `agents.*` key.
 - **Any local process is the operator on the dashboard** (verified 2026-12-03, PAN-5754 planning) —
   an uncredentialed loopback peer passes gate rule 4 and always mints the root session
   (`isTrustedLocalCaller`), so an agent needs no token file: `curl -X POST
@@ -1107,6 +1107,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   The flag only stops the next guarded call: a command already running when the timeout fires can
   still finish and read the retry's `process.env`. Real isolation needs the in-flight work to
   finish before shared env state is reused, or a separate process per attempt.
+- **Import-time background work fails green suites** (PAN-6497) — a dashboard route or service
+  module that starts async work at module scope runs that work in every test that imports it. Any
+  console call it makes after the test file ends leaves Vitest's `onUserConsoleLog` RPC pending and
+  fails the shard with `EnvironmentTeardownError`. `routes/conversations.ts` used to start the
+  conversation model backfill this way. Boot work starts from `main.ts` or a `start*()` service it
+  calls (`startConversationSweeps()` runs the backfill) (`docs/TESTING.md`).
 - **Herdr restore residue escaped the residue reaper** (PAN-5842 planning) — a Herdr restore recreates
   every saved pane as a bare shell and drops every workspace and pane token. `herdr-residue-reaper.ts`
   only considered workspaces with an `issue` token and always kept a workspace's last pane, so a
@@ -1176,5 +1182,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `src/lib/overdeck/conversation-reads.ts` omits `status` on success, so a check for `status === 200` never
   matches. `pendingConversations()` in `services/needs-you-feed.ts` made that mistake, so
   `buildNeedsYou().conversations` was always empty until PAN-6440 fixed it. Test success as `status === undefined`.
+- **Unknown conversation liveness is not an empty list** (PAN-5048) — `listLiveConversationSessions()`
+  returns `null` when Herdr does not answer. A reader that turns it into `[]` drops every pending
+  conversation question; the pending-input feed answers 503 `liveness-unknown`, and `buildNeedsYou()`
+  keeps its last successful list.
 
 <!-- last-verified: 2026-11-04 -->

@@ -6,14 +6,15 @@ machines through the overdeck.ai directory and an end-to-end encrypted channel, 
 Tailscale. Bundle id `ai.overdeck.app`, display name "Overdeck".
 
 Design: [PAN-4837 PRD](../../.pan/drafts/PAN-4837.md) (this app) and the epic
-[PAN-4823 PRD](../../.pan/drafts/pan-4823.md). User documentation is PAN-4842.
+[PAN-4823 PRD](../../.pan/drafts/pan-4823.md). User documentation:
+[The Overdeck app](../../configuration/phone-app.mdx).
 
 ## Layout
 
 | Path | What lives there |
 | --- | --- |
 | `src/main.tsx` | Entry. Sets `__OVERDECK_NATIVE__`, installs the channel shims, then loads the shell (D-3). |
-| `src/shell/` | The app's own screens and logic: sign-in (`signIn.ts`), the directory and dial policy (`directory.ts`, `connection.ts`, `relayMeter.ts`), pairing (`pairing.ts`), the machine list, pair, settings, removed-machine and machine views, sign-out, account deletion (`accountDeletion.ts`, PAN-5107), the foreground resume path (`lifecycle.ts`), the System/Light/Dark appearance controller (`appearance.ts`, PAN-5041), the phone capabilities the shared `/m` screens use (`phoneCapabilities.ts`: machine label, Open on this device, share sheet, system browser; PAN-6051) and the Open on this device byte pump (`localPreviewTunnel.ts`, PAN-6051). The appearance store itself lives in `src/dashboard/frontend/src/lib/appearance.ts`, shared with the `/m` web shell (PAN-5208); `src/shell/appearance.ts` re-exports it and keeps the native side effects. |
+| `src/shell/` | The app's own screens and logic: sign-in (`signIn.ts`), the directory and dial policy (`directory.ts`, `connection.ts`, `relayMeter.ts`), pairing (`pairing.ts`), the machine list, pair, settings, removed-machine and machine views, sign-out, the account page link (`accountPage.ts`, PAN-5892), the foreground resume path (`lifecycle.ts`), the System/Light/Dark appearance controller (`appearance.ts`, PAN-5041), the phone capabilities the shared `/m` screens use (`phoneCapabilities.ts`: machine label, Open on this device, share sheet, system browser; PAN-6051) and the Open on this device byte pump (`localPreviewTunnel.ts`, PAN-6051). The appearance store itself lives in `src/dashboard/frontend/src/lib/appearance.ts`, shared with the `/m` web shell (PAN-5208); `src/shell/appearance.ts` re-exports it and keeps the native side effects. |
 | `src/native/` | The `OverdeckKeys` plugin bridge (`keys.ts`), its `localStorage` stand-in for a desktop browser (`keys-web.ts`), push registration (`push.ts`), the `OverdeckLiveActivity` bridge (`liveActivity.ts`, PAN-4839), the `OverdeckAppearance` bridge (`appearance.ts`, PAN-5041), and the `OverdeckLocalPreview` bridge (`localPreview.ts`, PAN-6051). |
 | `android/` | The Capacitor Android project. App code is in `app/src/main/java/ai/overdeck/app/` (`OverdeckKeysPlugin`, `SecureStore`, `OverdeckAppearancePlugin`, and the push path: `OverdeckMessagingService`, `PushHandler`, `PushNotice`, `PushNotifier`, `SealedBox`, `OverdeckPushPlugin`) and Open on this device (`OverdeckLocalPreviewPlugin`, `LocalPreviewSocksListener`, `LocalPreviewView`; `res/xml/network_security_config.xml` allows plain HTTP to the stand-in host `ovdk.test` only; PAN-6051). |
 | `ios/` | The Capacitor iOS project (Swift Package Manager). App code is in `ios/App/App/` (`OverdeckKeysPlugin.swift`, `OverdeckLiveActivityPlugin.swift`, `OverdeckAppearancePlugin.swift`, `MainViewController.swift`, `App.entitlements`) and Open on this device (`OverdeckLocalPreviewPlugin.swift`, `LocalPreviewSocksListener.swift`, `LocalPreviewViewController.swift`; an App Transport Security exception for `ovdk.test` in `Info.plist`; PAN-6051). |
@@ -242,18 +243,14 @@ WebView's own write runs. On the iOS Simulator, change the system appearance liv
 
 ## Account deletion
 
-Settings → Delete account (PAN-5107, `src/shell/accountDeletion.ts`) sends `DELETE /v1/account`
-with the device token, then runs the normal sign-out cleanup. Since PAN-5888 the account service
-answers a device token with 403 and deletes nothing, so every attempt ends in finish-on-web; the
-account is deleted on the account page. #5892 tracks making the button open the account page. A 202 or a 401 `account_deleted`
-answer maps to the deletion-started outcome; any other 401 or 403 maps to finish-on-web, telling
-the user to delete it at account.overdeck.ai instead; the sign-out that follows either outcome
-skips the revoke-device step. After a 202, the server has already revoked every device; after
-finish-on-web, this phone's token stays active on the server until the account is deleted or the
-device is revoked on the account page. The outcome
-survives the sign-out reload as `overdeck.signedOutNotice` in `sessionStorage`, read once by
-`ShellApp` for the sign-in screen. Its two copy strings are pinned equal to the account service's
-by `tests/unit/services/account/phone-delete-copy.test.ts`.
+Settings → Delete account (PAN-5107, PAN-5892) opens the account page,
+`${ACCOUNT_BASE_URL}/account`, in the system browser (`openAccountPage`, `src/shell/accountPage.ts`).
+The account is deleted only there (PAN-5888: `DELETE /v1/account` with a device token answers 403),
+so the app sends no request and does not sign out. Settings shows `DELETE_ON_WEB_HINT` and
+`DELETE_STATEMENT` under the button (`src/shell/accountDeletionCopy.ts`); `DELETE_STATEMENT` is
+pinned equal to the account page's by `tests/unit/services/account/phone-delete-copy.test.ts`.
+Once the account is deleted, the directory closes the phone's socket with 4001 and the machine
+list shows "overdeck.ai rejected this sign-in; sign in again" with **Sign in again**.
 
 ## Tests
 

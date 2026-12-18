@@ -120,6 +120,8 @@ interface CiTestGateFailure {
   workspacePath?: string;
   /** PAN-4589: the failing test checks the PR reported (name, conclusion, link). */
   failures?: readonly FailedCheck[];
+  /** PAN-6338: the counted failing test checks, recorded so the next head can tell a repeat from progress. */
+  failedChecks?: readonly string[];
 }
 
 export interface CiFailureFeedbackDeps extends ReverifyDeps {
@@ -195,6 +197,30 @@ function failsOnlyOnUncountedChildren(check: FailedCheck, failures: readonly Fai
   return children.length > 0 && children.every((child) => !COUNTED_TEST_CONCLUSIONS.has(child.conclusion.toUpperCase()));
 }
 
+/** The failing test checks that are a verdict on the code (review of #3993, PAN-6178). */
+function countedTestFailures(failures: readonly FailedCheck[]): FailedCheck[] {
+  return failures.filter((check) => COUNTED_TEST_CONCLUSIONS.has(check.conclusion.toUpperCase())
+    && !failsOnlyOnUncountedChildren(check, failures));
+}
+
+/**
+ * PAN-6338: the names of the counted failing test checks, sorted, that say
+ * which failure this is. An aggregate check (`test`) fails whenever a job it
+ * needs fails, so it is left out when a counted same-prefix check failed with
+ * it; otherwise every red head would look like the same failure. Empty when
+ * the PR reported no per-check detail.
+ */
+function ciTestFailureSignature(failures: readonly FailedCheck[] | undefined): string[] {
+  const counted = countedTestFailures(failures ?? []);
+  const names = counted
+    .filter((check) => {
+      const prefixes = [`${check.name}-`, `${check.name} (`, `${check.name} / `];
+      return !counted.some((other) => other !== check && prefixes.some((prefix) => other.name.startsWith(prefix)));
+    })
+    .map((check) => check.name);
+  return [...new Set(names)].sort();
+}
+
 /**
  * Why a red test job on this head does not use an attempt, or null when it
  * does. `testCheckFailures` absent (no per-check detail) counts, as before.
@@ -205,8 +231,7 @@ async function uncountedTestFailureReason(
   deps: CiFailureFeedbackDeps,
 ): Promise<string | null> {
   if (!failures || failures.length === 0) return null;
-  const counted = failures.filter((check) => COUNTED_TEST_CONCLUSIONS.has(check.conclusion.toUpperCase())
-    && !failsOnlyOnUncountedChildren(check, failures));
+  const counted = countedTestFailures(failures);
   if (counted.length === 0) {
     return `only infrastructure conclusions (${failures.map((c) => `${c.name}: ${c.conclusion}`).join(', ')})`;
   }
@@ -258,7 +283,8 @@ function isCiTestsProject(projectPath: string | undefined): boolean {
  *
  * The count is the larger of the local per-head count (verification-cycles:
  * failed runs at this head, local or CI) and the run of consecutive red CI
- * heads. Escalation uses the local gate's rule on the per-head count and the
+ * heads that failed on a check this head also fails on (PAN-6338: a head that
+ * fails on other checks is progress and starts the run again). Escalation uses the local gate's rule on the per-head count and the
  * same `VERIFICATION_MAX_CYCLES` budget on the consecutive-heads count.
  *
  * Returns null when this is not a counted test-gate failure (not a feature
@@ -313,14 +339,15 @@ async function assessCiTestGateFailure(
   // The journal and the attempt record die with the workspace; never recreate it.
   if (!hasWorkspace) return { cycleCount: 1, escalate: false, failures: facts.testCheckFailures ?? [] };
 
+  const failedChecks = ciTestFailureSignature(facts.testCheckFailures);
   const perHead = readVerificationCycleState(workspacePath!, head8);
-  const streak = readCiTestFailureStreak(workspacePath!);
+  const streak = readCiTestFailureStreak(workspacePath!, failedChecks);
   const perHeadCount = perHead.cycleCount + 1;
   const streakCount = streak.cycleCount + 1;
   const cycleCount = Math.max(perHeadCount, streakCount);
   const escalate = isFinalVerificationAttempt(streakCount)
     || shouldEscalateVerificationFailure(perHead, TEST_GATE_NAME, perHeadCount);
-  return { cycleCount, escalate, workspacePath: workspacePath!, failures: facts.testCheckFailures ?? [] };
+  return { cycleCount, escalate, workspacePath: workspacePath!, failures: facts.testCheckFailures ?? [], failedChecks };
 }
 
 /**
@@ -334,7 +361,7 @@ function recordCiTestGateFailure(
   counted: CiTestGateFailure,
 ): void {
   lastJournaledTestFailureSha.set(issueId, opts.headSha);
-  const { workspacePath, cycleCount } = counted;
+  const { workspacePath, cycleCount, failedChecks } = counted;
   if (!workspacePath) return;
   const head8 = opts.headSha.slice(0, 8);
   // Review of #3993: like the pass below, a CI result is a per-run record
@@ -346,7 +373,7 @@ function recordCiTestGateFailure(
       required: true,
       durationMs: 0,
       output: `CI test job failed on PR head ${opts.headSha} (${opts.source})${opts.prUrl ? `: ${opts.prUrl}` : ''}`,
-    }], { ranAt: new Date().toISOString(), head8, via: 'ci', updateLatest: false });
+    }], { ranAt: new Date().toISOString(), head8, via: 'ci', updateLatest: false, ciFailedChecks: failedChecks });
   } catch (err) {
     console.warn(
       `[ci-failure-feedback] Could not record the CI test failure for ${issueId}: ${err instanceof Error ? err.message : String(err)}`,

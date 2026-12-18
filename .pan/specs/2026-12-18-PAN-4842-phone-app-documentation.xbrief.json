@@ -1,0 +1,686 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T14:21:45Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-4842: Phone app: documentation",
+    "updated": "2026-12-18T14:28:19.554Z"
+  },
+  "plan": {
+    "id": "pan-4842",
+    "title": "Phone app: documentation",
+    "status": "running",
+    "uid": "3f367aa4-0ac8-4c80-8b42-2fe7ecb73068",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-18T14:21:45Z",
+    "updated": "2026-12-18T14:28:19.554Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4842",
+        "label": "PAN-4842",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4823",
+        "label": "PAN-4823 (epic, W-DOC, AC-15)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "docs",
+      "phone-app",
+      "anywhere",
+      "mintlify"
+    ],
+    "metadata": {
+      "traces": [
+        "PAN-4823 W-DOC",
+        "PAN-4823 AC-15"
+      ],
+      "sizeJustification": "Documentation-only issue: the ten files are the exact list the epic PAN-4823 assigned to its single W-DOC work item (AC-15), already one sibling of a 16-issue decomposition. The 10 'subsystems' are documentation folders (configuration/, docs/, .pan/drafts/, apps/mobile/, changelog.d/, root pages), not code subsystems; no item changes code, no two items touch the same file, and every item is a small independently mergeable doc edit. Splitting further would create issues of one or two sentences each.",
+      "canonicalFilename": "2026-12-18-PAN-4842-phone-app-documentation.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Every child of the phone app epic (PAN-4823) shipped and documented its own piece, but there is no user page for the app: the dashboard's App Store button already links https://overdeck.ai/configuration/phone-app, which does not exist. App facts are scattered through phone.mdx, the pricing page never mentions phones, 'phone app' still names the browser PWA in places, the architecture doc has no overview of the phone path, and pan-2350.md still carries a wrong cipher claim and Phone/D-16 decisions that now apply to the PWA only.",
+      "Proposal": "Close the remaining W-DOC gaps file by file, per the coverage matrix in .pan/drafts/PAN-4842.md: a new configuration/phone-app.mdx (fixed 15-heading outline, every fact from the PRD's code-sourced Facts table) listed in docs.json; app-only sections move there from phone.mdx; anywhere.mdx pricing names the app; push-notifications/tailscale cross-link it; a Phone app overview in ANYWHERE-ARCHITECTURE.md; a revision 6 note in pan-2350.md; the mobile README links the page; a changelog entry. Files already meeting W-DOC (CONNECT-SERVICE.md, ACCOUNT-SERVICE.md, push line 9, tailscale stale line) are verified by grep, not edited.",
+      "NonGoals": "- No edits to docs/CONNECT-SERVICE.md or docs/ACCOUNT-SERVICE.md: they already meet W-DOC; no no-op or padding edits to any file\n- No code changes: nothing under src/, apps/mobile/src/, services/, packages/ changes (SetUpPhoneAppPanel.tsx's APP_STORE_URL stays as is)\n- No renamed or removed heading that other pages or product code link to (#overdeck-app, #on-android, #the-overdeck-app, #live-activity-iphone)\n- No invented way to join TestFlight or Play testing, and no claim that the app is in the public stores\n- No price, plan name or limit changes in anywhere.mdx\n- No rewrite or renumbering of pan-2350.md beyond the revision 6 note\n- No terminology cleanup outside phone.mdx, tailscale.mdx and anywhere.mdx\n- No new scripts or tests; link checking uses the PRD's LINKCHECK command\n- No edit to changelog.mdx (release folds changelog.d)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Gap list, no padding: files already meeting W-DOC get no edit; AC-15 is read as 'every W-DOC requirement holds', proven by grep ACs.",
+        "rationale": "Siblings documented their pieces as they shipped; a no-op edit adds review noise and risk with no reader value."
+      },
+      {
+        "summary": "Page path is configuration/phone-app.mdx.",
+        "rationale": "Fixed by the epic and by product UI: SetUpPhoneAppPanel.tsx:31 already links https://overdeck.ai/configuration/phone-app."
+      },
+      {
+        "summary": "App-only sections (Appearance app paragraph, Diagnostics, app Delete-account paragraph) move from phone.mdx to phone-app.mdx; shared screens stay in phone.mdx and are linked.",
+        "rationale": "One page per fact avoids drift; the epic asks phone.mdx to point app users at the new page."
+      },
+      {
+        "summary": "The install section states the TestFlight/Play internal testing state and the invite-only account plainly, and points others to the browser phone view.",
+        "rationale": "Matches RELEASE.md and existing phone.mdx/anywhere.mdx wording; docs must not imply public availability."
+      },
+      {
+        "summary": "Code wins over pan-4823.md where they differ (push cap 2,256 bytes, not 2,900).",
+        "rationale": "The epic was written before implementation; the PRD's Facts table cites code lines."
+      },
+      {
+        "summary": "Terminology: 'Overdeck app' = native, 'browser phone view' = /m; cleanup bounded to the W-DOC user pages.",
+        "rationale": "phone.mdx already uses 'browser phone view'; bounding keeps the diff surgical."
+      },
+      {
+        "summary": "pan-2350.md gets a revision 6 annotation (header, history bullet, D-2 correction, D-16 and Phone notes), not a rewrite.",
+        "rationale": "The issue asks for a revision note; renumbering ids would break references."
+      },
+      {
+        "summary": "Links are checked with the PRD's node LINKCHECK one-liner, not Mintlify.",
+        "rationale": "Mintlify CLI is not installed; LINKCHECK was tested to pass current pages and fail a planted bad anchor."
+      },
+      {
+        "summary": "A changelog.d entry under 'Improved' ships with the page.",
+        "rationale": "changelog.d/README.md: each PR that changes something users notice adds an entry; a new user page qualifies."
+      },
+      {
+        "summary": "The app page states that each machine shows only its own items; it does not repeat phone.mdx's linked-machines reach.",
+        "rationale": "A phone credential is refused by the fleet routes and the linked-conversation proxy (docs/ANYWHERE-ARCHITECTURE.md:1507-1510); the epic's 'as in the PWA' claim does not hold."
+      },
+      {
+        "summary": "phone.mdx's Delete your account section stays whole; the new page links it.",
+        "rationale": "It is accurate after PAN-5888 (device tokens cannot delete accounts) and PAN-5107's acceptance record pins it there."
+      },
+      {
+        "summary": "The #4774 start gate is satisfied.",
+        "rationale": "gh reports PAN-4774 closed with stateReason COMPLETED on 2026-11-03."
+      }
+    ],
+    "items": [
+      {
+        "id": "phone-app-page",
+        "title": "Create configuration/phone-app.mdx with its docs.json entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:21:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-4842",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone-app.mdx",
+            "docs.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/lint-docs.js",
+            "node -e \"const fs=require('fs');const s=(h,d)=>h.toLowerCase().replace(/[\\`*_]/g,'').replace(/\\./g,d).replace(/[^a-z0-9 -]/g,'').trim().replace(/ +/g,'-');const anchors=f=>{const a=new Set();for(const l of fs.readFileSync(f,'utf8').split('\\n')){if(!/^#{1,6} /.test(l))continue;const h=l.replace(/^#+ /,'');a.add(s(h,''));a.add(s(h,'-'))}return a};const file=p=>[p+'.mdx',p+'.md'].find(x=>fs.existsSync(x));let bad=0;for(const f of process.argv.slice(1)){for(const m of fs.readFileSync(f,'utf8').matchAll(/\\]\\((\\/[a-z0-9\\/-]*)?(#[a-z0-9-]+)?\\)/g)){if(!m[1]&&!m[2])continue;const t=m[1]?file(m[1].slice(1)):f;if(!t){console.log(f+': missing page '+m[1]);bad++;continue}if(m[2]&&!anchors(t).has(m[2].slice(1))){console.log(f+': missing anchor '+(m[1]||'')+m[2]);bad++}}}process.exit(bad?1:0)\" configuration/phone-app.mdx",
+            "npx vitest run tests/unit/telemetry-docs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint-docs.js exits 0",
+            "LINKCHECK prints nothing and exits 0",
+            "telemetry-docs.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "phone-page-pointers",
+            "anywhere-pricing",
+            "push-tailscale-links",
+            "mobile-readme-pointer"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-4842.md WI-1. Create configuration/phone-app.mdx with the frontmatter and the 15 headings of WI-1 in that exact order and text (other items link to their anchors). Write each section from WI-1's content list using only the numbers and UI strings in the PRD's Facts table (code wins over pan-4823.md: the push cap is 2,256 bytes, not 2,900). Move-in text: copy phone.mdx's app Appearance paragraph (starts 'In the Overdeck app, open **Settings** and choose') and the whole Diagnostics body into the Appearance and Diagnostics sections (WI-2 deletes them from phone.mdx). phone.mdx's '## Delete your account' stays there; the new page links it. PRD D-9: the app shows only the open machine's own items (a phone credential is refused by the fleet routes and the linked-conversation proxy, docs/ANYWHERE-ARCHITECTURE.md:1507-1510); never write that linked machines appear through the open machine. In-app Delete account only signs the phone out (server 403 since PAN-5888). The Install section states in a <Note> that the app is in TestFlight and Google Play internal testing, not the public stores, and needs an invited overdeck.ai account; invent no way to join testing. Write a literal <machine> as &lt;machine&gt; and a dollar sign as &#36;. Implementation checkpoint for 'Several machines': read apps/mobile/src/shell/MachineView.tsx and src/dashboard/frontend/src/components/mobile/MobileApp.tsx for the real label of the control that returns to the machine list; fallback wording 'return to the Machines list'. In docs.json add \"configuration/phone-app\" directly after \"configuration/phone\" in the Anywhere tab's 'Overdeck Anywhere' group."
+        },
+        "items": [
+          {
+            "id": "phone-app-page.ac1",
+            "title": "Given the branch, when `grep -n '^#' configuration/phone-app.mdx` runs, then it prints the 15 headings of PRD WI-1 in order, starting '# The Overdeck app' and ending '## Get help'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-app-page.ac2",
+            "title": "Given docs.json, when lint-docs.js runs, then it exits 0 and docs.json contains \"configuration/phone-app\" on the line directly after \"configuration/phone\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-app-page.ac3",
+            "title": "When LINKCHECK runs on configuration/phone-app.mdx, then it prints nothing and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-app-page.ac4",
+            "title": "Given the new page, when grepped, then it contains 'TestFlight', 'internal testing', '5 phones', '0.74.0', 'No direct path to' and 'Finish deleting your account on the web', and contains neither '2,900' nor 'panopticon'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-app-page.ac5",
+            "title": "Given the 'Several machines' section, when read, then it states the app shows only the open machine's own items and contains no claim that linked machines appear through it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-page-pointers",
+        "title": "Point phone.mdx at the new page and move out its app-only paragraphs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:21:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-4842",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/lint-docs.js",
+            "node -e \"const fs=require('fs');const s=(h,d)=>h.toLowerCase().replace(/[\\`*_]/g,'').replace(/\\./g,d).replace(/[^a-z0-9 -]/g,'').trim().replace(/ +/g,'-');const anchors=f=>{const a=new Set();for(const l of fs.readFileSync(f,'utf8').split('\\n')){if(!/^#{1,6} /.test(l))continue;const h=l.replace(/^#+ /,'');a.add(s(h,''));a.add(s(h,'-'))}return a};const file=p=>[p+'.mdx',p+'.md'].find(x=>fs.existsSync(x));let bad=0;for(const f of process.argv.slice(1)){for(const m of fs.readFileSync(f,'utf8').matchAll(/\\]\\((\\/[a-z0-9\\/-]*)?(#[a-z0-9-]+)?\\)/g)){if(!m[1]&&!m[2])continue;const t=m[1]?file(m[1].slice(1)):f;if(!t){console.log(f+': missing page '+m[1]);bad++;continue}if(m[2]&&!anchors(t).has(m[2].slice(1))){console.log(f+': missing anchor '+(m[1]||'')+m[2]);bad++}}}process.exit(bad?1:0)\" configuration/phone.mdx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint-docs.js exits 0",
+            "LINKCHECK prints nothing and exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-2",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2, steps 1-7. Add the <Note> after the intro that links /configuration/phone-app; drop '(see below)' from the intro; append the pointer sentence to the '### Overdeck app' subsection (keep the heading: push-notifications.mdx links #overdeck-app); replace 'phone app' meaning the browser phone view at the four quoted places; replace the app Appearance paragraph and the Diagnostics body with the one-line pointers given in WI-2. Leave '## Delete your account' whole and unchanged (PRD D-3: accurate after PAN-5888, pinned by PAN-5107's acceptance record). Rename or remove no heading. Locate edits by quoted text, not line number."
+        },
+        "items": [
+          {
+            "id": "phone-page-pointers.ac1",
+            "title": "Given phone.mdx, when grepped, then it contains a link to /configuration/phone-app and still contains '### Overdeck app' and '## Delete your account' with its 'Finish deleting your account on the web' sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-page-pointers.ac2",
+            "title": "Given phone.mdx, when grepped for 'sends anonymous diagnostics to PostHog' and 'In the Overdeck app, open **Settings** and choose', then both counts are 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-page-pointers.ac3",
+            "title": "When `grep -n 'phone app' configuration/phone.mdx` runs, then no printed line uses 'phone app' for the browser phone view",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-page-pointers.ac4",
+            "title": "When LINKCHECK runs on configuration/phone.mdx, then it exits 0, and the headings list from `grep -n '^#' configuration/phone.mdx` preserves every heading present on origin/main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "anywhere-pricing",
+        "title": "Add the Overdeck app to anywhere.mdx pricing and the shipped table",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:21:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-4842",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "anywhere.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/lint-docs.js",
+            "node -e \"const fs=require('fs');const s=(h,d)=>h.toLowerCase().replace(/[\\`*_]/g,'').replace(/\\./g,d).replace(/[^a-z0-9 -]/g,'').trim().replace(/ +/g,'-');const anchors=f=>{const a=new Set();for(const l of fs.readFileSync(f,'utf8').split('\\n')){if(!/^#{1,6} /.test(l))continue;const h=l.replace(/^#+ /,'');a.add(s(h,''));a.add(s(h,'-'))}return a};const file=p=>[p+'.mdx',p+'.md'].find(x=>fs.existsSync(x));let bad=0;for(const f of process.argv.slice(1)){for(const m of fs.readFileSync(f,'utf8').matchAll(/\\]\\((\\/[a-z0-9\\/-]*)?(#[a-z0-9-]+)?\\)/g)){if(!m[1]&&!m[2])continue;const t=m[1]?file(m[1].slice(1)):f;if(!t){console.log(f+': missing page '+m[1]);bad++;continue}if(m[2]&&!anchors(t).has(m[2].slice(1))){console.log(f+': missing anchor '+(m[1]||'')+m[2]);bad++}}}process.exit(bad?1:0)\" anywhere.mdx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint-docs.js exits 0",
+            "LINKCHECK prints nothing and exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-2",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3, steps 1-5: a Free account card bullet 'The Overdeck app on up to 5 phones; phones do not count toward the 3 machines'; one sentence in the **Relay add-on:** paragraph linking /configuration/phone-app#how-the-app-reaches-your-machine; table row 'The phone app over Tailscale Serve' becomes 'The browser phone view over Tailscale Serve'; the native-apps row links [Overdeck app](/configuration/phone-app); the roadmap step's PWA sentence says 'browser phone view' and its See-list adds the Overdeck app link. Change no price or plan name."
+        },
+        "items": [
+          {
+            "id": "anywhere-pricing.ac1",
+            "title": "Given anywhere.mdx, when grepped, then the Free account card contains 'The Overdeck app on up to 5 phones; phones do not count toward the 3 machines'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "anywhere-pricing.ac2",
+            "title": "Given anywhere.mdx, when grepped, then the relay add-on paragraph and the shipped table each contain a /configuration/phone-app link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "anywhere-pricing.ac3",
+            "title": "When `diff <(git show origin/main:anywhere.mdx | grep -o '&#36;[0-9.]*' | sort) <(grep -o '&#36;[0-9.]*' anywhere.mdx | sort)` runs, then it prints nothing and exits 0, so every price token is preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "anywhere-pricing.ac4",
+            "title": "When LINKCHECK runs on anywhere.mdx, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "push-tailscale-links",
+        "title": "Cross-link the new page from push-notifications.mdx and tailscale.mdx",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:21:45Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-4842",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/push-notifications.mdx",
+            "configuration/tailscale.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/lint-docs.js",
+            "node -e \"const fs=require('fs');const s=(h,d)=>h.toLowerCase().replace(/[\\`*_]/g,'').replace(/\\./g,d).replace(/[^a-z0-9 -]/g,'').trim().replace(/ +/g,'-');const anchors=f=>{const a=new Set();for(const l of fs.readFileSync(f,'utf8').split('\\n')){if(!/^#{1,6} /.test(l))continue;const h=l.replace(/^#+ /,'');a.add(s(h,''));a.add(s(h,'-'))}return a};const file=p=>[p+'.mdx',p+'.md'].find(x=>fs.existsSync(x));let bad=0;for(const f of process.argv.slice(1)){for(const m of fs.readFileSync(f,'utf8').matchAll(/\\]\\((\\/[a-z0-9\\/-]*)?(#[a-z0-9-]+)?\\)/g)){if(!m[1]&&!m[2])continue;const t=m[1]?file(m[1].slice(1)):f;if(!t){console.log(f+': missing page '+m[1]);bad++;continue}if(m[2]&&!anchors(t).has(m[2].slice(1))){console.log(f+': missing anchor '+(m[1]||'')+m[2]);bad++}}}process.exit(bad?1:0)\" configuration/push-notifications.mdx configuration/tailscale.mdx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint-docs.js exits 0",
+            "LINKCHECK prints nothing and exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. push-notifications.mdx: new frontmatter description naming the Overdeck app; the 'To pair a phone, see [Phone](/configuration/phone).' sentence becomes 'To install the app and pair a phone, see [The Overdeck app](/configuration/phone-app).'; nothing else (lines 10-12 and '## The Overdeck app' already meet W-DOC). tailscale.mdx: 'the phone app QR code' becomes 'the QR code for the browser phone view'; heading '## The phone app' becomes '## The browser phone view'; append the sentence that the Overdeck app needs no Tailscale, linking /configuration/phone-app."
+        },
+        "items": [
+          {
+            "id": "push-tailscale-links.ac1",
+            "title": "Given push-notifications.mdx, when grepped, then it contains a /configuration/phone-app link and its '## The Overdeck app', '### Live Activity (iPhone)' and '### On Android' headings are still present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-tailscale-links.ac2",
+            "title": "Given tailscale.mdx, when grepped, then it contains '## The browser phone view' and a /configuration/phone-app link, and `grep -c PAN-4645` prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-tailscale-links.ac3",
+            "title": "When LINKCHECK runs on both files, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "arch-phone-overview",
+        "title": "Add the Phone app overview section to docs/ANYWHERE-ARCHITECTURE.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:21:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-4842",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ANYWHERE-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/lint-docs.js",
+            "grep -n '^## Phone app (PAN-4823)\\|^## Phone credentials (PAN-4835)' docs/ANYWHERE-ARCHITECTURE.md",
+            "ls src/lib/push/native-provider.ts src/dashboard/frontend/src/components/Settings/anywhere/SetUpPhoneAppPanel.tsx src/dashboard/server/remote-request-gate.ts docs/DASHBOARD-AUTH.md",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint-docs.js exits 0",
+            "grep prints the Phone app heading on a lower line number than the Phone credentials heading",
+            "ls lists all four paths",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Insert the '## Phone app (PAN-4823)' section given verbatim in WI-5 immediately before '## Phone credentials (PAN-4835)'. Before committing, confirm every named path and heading still exists; if one moved, use the current path."
+        },
+        "items": [
+          {
+            "id": "arch-phone-overview.ac1",
+            "title": "Given docs/ANYWHERE-ARCHITECTURE.md, when grepped, then '## Phone app (PAN-4823)' appears exactly once and before '## Phone credentials (PAN-4835)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "arch-phone-overview.ac2",
+            "title": "Given the new section, when grepped, then it contains 'hello-client', 'POST /api/phones/exchange', \"kind: 'phone'\" and 'native-provider.ts'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "arch-phone-overview.ac3",
+            "title": "When `ls` runs on every file path the section names, then each path resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pan2350-revision",
+        "title": "Add the revision 6 note to .pan/drafts/pan-2350.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:21:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-4842",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/drafts/pan-2350.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'Revision:\\*\\* 6' .pan/drafts/pan-2350.md",
+            "grep -c 'Revision 6' .pan/drafts/pan-2350.md",
+            "grep -c 'crypto_secretstream_xchacha20poly1305' .pan/drafts/pan-2350.md",
+            "! grep -q \"All three primitives are in Node's built-in\" .pan/drafts/pan-2350.md"
+          ],
+          "expected_outputs": [
+            "line 3 matches",
+            "count is 4 or more",
+            "count is 1 or more",
+            "the negated grep exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6, steps 1-6: header to Revision 6 (2026-12-18); add the Revision 6 history bullet after the Revision 5 bullet and its sub-bullets; replace the D-2 protocol claim with the after-text in WI-6 step 3 (BLAKE2b, crypto_aead_chacha20poly1305_ietf, @hyperswarm/secret-stream 6.9.2 crypto_secretstream_xchacha20poly1305, libsodium not Node crypto); append the revision 6 notes to D-16 and to the '**Phone:**' settled line. Renumber nothing and change no other text."
+        },
+        "items": [
+          {
+            "id": "pan2350-revision.ac1",
+            "title": "Given pan-2350.md, when grepped, then line 3 contains 'Revision:** 6 (2026-12-18)' and a '**Revision 6**' history bullet links PAN-4842 and PAN-4823",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pan2350-revision.ac2",
+            "title": "Given D-2, when grepped, then it contains 'crypto_secretstream_xchacha20poly1305' and `grep -c \"All three primitives are in Node's built-in\"` prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pan2350-revision.ac3",
+            "title": "Given the D-16 line and the '**Phone:**' settled line, when grepped, then each contains '(Revision 6:' and the note restricts it to the browser phone view",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pan2350-revision.ac4",
+            "title": "When `git diff origin/main -- .pan/drafts/pan-2350.md --stat` runs, then only pan-2350.md changes and `git diff` shows no deleted D-, FR- or OD- id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mobile-readme-pointer",
+        "title": "Link apps/mobile/README.md to the user page and confirm W-DOC coverage",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:21:45Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-4842",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/README.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -q 'configuration/phone-app.mdx' apps/mobile/README.md",
+            "! grep -q 'User documentation is PAN-4842' apps/mobile/README.md",
+            "grep -q 'hello-client' docs/CONNECT-SERVICE.md",
+            "grep -q 'ai.overdeck.app:/oauth/callback' docs/ACCOUNT-SERVICE.md",
+            "grep -q 'pass through connect.overdeck.ai as ciphertext' configuration/push-notifications.mdx",
+            "! grep -q PAN-4645 configuration/tailscale.mdx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "README link grep exits 0",
+            "negated README grep exits 0",
+            "CONNECT grep exits 0",
+            "ACCOUNT grep exits 0",
+            "push grep exits 0",
+            "negated tailscale grep exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Replace README line 9's 'User documentation is PAN-4842.' with the link to ../../configuration/phone-app.mdx shown in WI-7. Then run the WI-7 coverage greps against docs/CONNECT-SERVICE.md, docs/ACCOUNT-SERVICE.md, configuration/push-notifications.mdx and configuration/tailscale.mdx; they need no edit (the PRD coverage matrix shows them met). Only if a grep fails, add the missing sentence from pan-4823.md W-DOC in that file's style and widen this item's files_scope in the commit message."
+        },
+        "items": [
+          {
+            "id": "mobile-readme-pointer.ac1",
+            "title": "Given apps/mobile/README.md, when grepped, then it contains a link to ../../configuration/phone-app.mdx and `grep -c 'User documentation is PAN-4842'` prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mobile-readme-pointer.ac2",
+            "title": "When the WI-7 coverage greps run, then CONNECT-SERVICE.md contains 'hello-client', 'APNS_KEY_P8' and one '## Phone push' heading, and ACCOUNT-SERVICE.md contains 'ai.overdeck.app:/oauth/callback' and 'Android phone'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mobile-readme-pointer.ac3",
+            "title": "When the WI-7 coverage greps run, then push-notifications.mdx contains 'pass through connect.overdeck.ai as ciphertext' and `grep -c PAN-4645 configuration/tailscale.mdx` prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changelog-entry",
+        "title": "Add changelog.d/pan-4842.md for the new page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:21:45Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-4842",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-4842.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/lint-docs.js",
+            "npx vitest run tests/unit/scripts/lint-docs.test.ts"
+          ],
+          "expected_outputs": [
+            "lint-docs.js exits 0",
+            "lint-docs.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Create changelog.d/pan-4842.md with exactly the '#### Improved' heading and the one bullet given in WI-8. Do not edit changelog.mdx."
+        },
+        "items": [
+          {
+            "id": "changelog-entry.ac1",
+            "title": "Given changelog.d/pan-4842.md, when lint-docs.js runs, then it exits 0 and the file contains exactly one '#### Improved' heading with one bullet linking issue #4842",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changelog-entry.ac2",
+            "title": "Given the branch diff, when `git diff origin/main --name-only` runs, then changelog.mdx is not in the list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "phone-app-page",
+        "to": "phone-page-pointers",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-app-page",
+        "to": "anywhere-pricing",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-app-page",
+        "to": "push-tailscale-links",
+        "type": "blocks"
+      },
+      {
+        "from": "phone-app-page",
+        "to": "mobile-readme-pointer",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

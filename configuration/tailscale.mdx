@@ -39,7 +39,7 @@ Setup reads Tailscale's state and shows the first step that is not done yet:
 | Turn on HTTPS | MagicDNS or HTTPS certificates are off for the tailnet. | Links to [the tailnet DNS settings](https://login.tailscale.com/admin/dns). |
 | Turn on HTTPS access | Serve does not yet send `https://<MagicDNS name>` to this dashboard. | Turns on protected Serve HTTPS (see [Serve HTTPS and token sign-in](#serve-https-and-token-sign-in)). |
 | Protect the dashboard | Serve already sends visitors here, but a token is not required to sign in. | Turns on token sign-in without changing Serve. |
-| Ready | Everything above is done. | Shows the Serve address and the phone app QR code. Settings → Anywhere then lists the other Overdeck machines on the tailnet (see [Discovering other machines](#discovering-other-machines)). |
+| Ready | Everything above is done. | Shows the Serve address and the QR code for the browser phone view. Settings → Anywhere then lists the other Overdeck machines on the tailnet (see [Discovering other machines](#discovering-other-machines)). |
 
 Any command that may need an administrator password runs in a terminal inside
 the dialog (or in your own terminal for `pan tailscale setup`). You type the
@@ -154,12 +154,14 @@ change: **MagicDNS** and **HTTPS certificates**. Turn both on at
 press **Check again**. If Serve itself is not enabled for the tailnet,
 Tailscale prints a link to enable it, and Overdeck shows that link.
 
-## The phone app
+## The browser phone view
 
 When setup is ready, it shows a QR code for
 [tailscale.com/download](https://tailscale.com/download). Install Tailscale on
 your phone and sign in with the same account shown under the code. Then press
 **Pair a device** to pair the phone's browser with this dashboard.
+
+The [Overdeck app](/configuration/phone-app) needs no Tailscale: it reaches your machines through overdeck.ai.
 
 ## Discovering other machines
 

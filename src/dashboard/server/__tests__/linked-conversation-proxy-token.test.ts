@@ -83,4 +83,13 @@ describe('linked conversation proxy for tokens (D-4651-17)', () => {
     const refused = chainedHopRefusal({ mode: 'link', remoteKeyHex: 'aa'.repeat(32), pairingId: null });
     expect(refused?.status).toBe(403);
   });
+
+  it('ac5 (PAN-4887): chainedHopRefusal admits null and a phone credential, refuses a channel marker alone and a machine or connector credential', () => {
+    const link = { mode: 'link', remoteKeyHex: 'aa'.repeat(32), pairingId: null } as const;
+    expect(chainedHopRefusal(null)).toBeNull();
+    expect(chainedHopRefusal(link, { kind: 'phone', tokenId: 'p', clientId: 'c', phoneKey: 'aa'.repeat(32), scopes: ['read:conversations'] })).toBeNull();
+    expect(chainedHopRefusal(link)?.status).toBe(403);
+    expect(chainedHopRefusal(link, { kind: 'machine', tokenId: 'm', environmentId: 'env-desk', scopes: ['read:conversations'], actor: 'operator', access: 'operator' })?.status).toBe(403);
+    expect(chainedHopRefusal(link, { kind: 'connector', tokenId: 'cn', clientId: 'c2', connectorKey: 'e3'.repeat(32), scopes: ['read:conversations'] })?.status).toBe(403);
+  });
 });

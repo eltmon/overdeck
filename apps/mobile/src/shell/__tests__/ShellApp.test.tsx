@@ -19,8 +19,13 @@ const harness = vi.hoisted(() => ({
   appearance: {
     set: vi.fn(async () => undefined),
   },
+  browser: {
+    open: vi.fn(async () => undefined),
+    close: vi.fn(async () => undefined),
+  },
 }));
 
+vi.mock('@capacitor/browser', () => ({ Browser: harness.browser }));
 vi.mock('@capacitor/app', () => ({
   App: {
     getLaunchUrl: vi.fn(async () => (harness.launchUrl ? { url: harness.launchUrl } : undefined)),
@@ -93,9 +98,9 @@ vi.mock('../MachineView', async () => {
   };
 });
 
-import { SIGNED_OUT_NOTICE_KEY } from '../accountDeletion';
+import { ACCOUNT_BASE_URL } from '../config';
 import ShellApp from '../ShellApp';
-import { CURRENT_MACHINE_KEY, readMachines, removeAccount, useShellStore, writeAccount, writeMachines } from '../store';
+import { CURRENT_MACHINE_KEY, readAccount, readMachines, removeAccount, useShellStore, writeAccount, writeMachines } from '../store';
 import type { PairedMachine } from '../types';
 import { useConnectionState } from '../../../../../src/dashboard/frontend/src/lib/connectionState';
 
@@ -125,6 +130,7 @@ beforeEach(async () => {
   harness.sent.length = 0;
   for (const fn of Object.values(harness.liveActivity)) fn.mockClear();
   for (const fn of Object.values(harness.appearance)) fn.mockClear();
+  for (const fn of Object.values(harness.browser)) fn.mockClear();
   sessionStorage.clear();
   // The logo sting has its own cases (PAN-5208); keep it out of the rest.
   sessionStorage.setItem('overdeck.logoSting.played', '1');
@@ -421,14 +427,6 @@ describe('ShellApp appearance (PAN-5041 WI-5)', () => {
 });
 
 describe('ShellApp account deletion notice (PAN-5107)', () => {
-  it('shows the deletion-started notice on the sign-in screen and clears it from sessionStorage', async () => {
-    await removeAccount();
-    sessionStorage.setItem(SIGNED_OUT_NOTICE_KEY, 'deletion-requested');
-    render(<ShellApp navigate={() => undefined} />);
-    expect(await screen.findByText('Your account is being deleted.')).toBeTruthy();
-    await vi.waitFor(() => expect(sessionStorage.getItem(SIGNED_OUT_NOTICE_KEY)).toBeNull());
-  });
-
   it('renders the Delete account button when opening Settings from the machine list', async () => {
     localStorage.removeItem(CURRENT_MACHINE_KEY);
     history.replaceState(null, '', '/');
@@ -436,5 +434,41 @@ describe('ShellApp account deletion notice (PAN-5107)', () => {
     const settings = await screen.findByText('Settings');
     await act(async () => settings.click());
     expect(await screen.findByRole('button', { name: 'Delete account' })).toBeTruthy();
+  });
+
+  it('Settings → Delete account opens the account page with Browser.open', async () => {
+    localStorage.removeItem(CURRENT_MACHINE_KEY);
+    history.replaceState(null, '', '/');
+    render(<ShellApp navigate={() => undefined} />);
+    const settings = await screen.findByText('Settings');
+    await act(async () => settings.click());
+    const deleteButton = await screen.findByRole('button', { name: 'Delete account' });
+    await act(async () => deleteButton.click());
+    expect(harness.browser.open).toHaveBeenCalledTimes(1);
+    expect(harness.browser.open).toHaveBeenCalledWith({ url: `${ACCOUNT_BASE_URL}/account` });
+  });
+
+  it('Settings → Delete account keeps the phone signed in and Settings open', async () => {
+    localStorage.removeItem(CURRENT_MACHINE_KEY);
+    history.replaceState(null, '', '/');
+    render(<ShellApp navigate={() => undefined} />);
+    const settings = await screen.findByText('Settings');
+    await act(async () => settings.click());
+    const deleteButton = await screen.findByRole('button', { name: 'Delete account' });
+    await act(async () => deleteButton.click());
+    expect(await readAccount()).not.toBeNull();
+    expect(await screen.findByRole('button', { name: 'Delete account' })).toBeTruthy();
+  });
+
+  it('Settings → Delete account keeps the paired machines and sends no forget-client frame', async () => {
+    localStorage.removeItem(CURRENT_MACHINE_KEY);
+    history.replaceState(null, '', '/');
+    render(<ShellApp navigate={() => undefined} />);
+    const settings = await screen.findByText('Settings');
+    await act(async () => settings.click());
+    const deleteButton = await screen.findByRole('button', { name: 'Delete account' });
+    await act(async () => deleteButton.click());
+    expect(await readMachines()).toContainEqual(MACHINE);
+    expect(harness.sent.some((frame) => frame.type === 'forget-client')).toBe(false);
   });
 });

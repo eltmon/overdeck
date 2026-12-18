@@ -101,7 +101,17 @@ An unawaited task that logs during worker teardown can leave Vitest's
 If a test exercises those side effects, mock or drain each one explicitly. Run
 the focused file with `--detectAsyncLeaks` to verify that no work remains after
 the test finishes. Do not disable unhandled-error reporting or reduce the
-repository's two-worker CI concurrency to hide a leak.
+CI worker count (`maxWorkers: 4` in `vitest.config.ts`) to hide a leak.
+
+Dashboard route and service modules must not start background work at module scope.
+A test that imports such a module, even only to reach one export, starts that work,
+and anything it logs after the test file finishes fails the run with
+`EnvironmentTeardownError: … "onUserConsoleLog" was pending`. PAN-6497 was this case:
+`routes/conversations.ts` started the conversation model backfill on import, so every
+test that loaded the route graph logged `UNRESOLVED claude-code session` lines after
+its last test. Start boot work from the dashboard boot (`src/dashboard/server/main.ts`
+or a `start*()` service it calls, such as `startConversationSweeps()`). Then test the
+wiring by calling that function. Do not read `main.ts` source in a test.
 
 #### Spawn budgets (PAN-5176)
 

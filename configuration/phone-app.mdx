@@ -1,0 +1,166 @@
+---
+title: The Overdeck app for iPhone and Android
+sidebarTitle: Overdeck app
+description: Install the Overdeck app, sign in, pair a machine by QR code and answer agents from your phone, end-to-end encrypted, with no Tailscale
+---
+
+# The Overdeck app
+
+The Overdeck app is the native iPhone and Android client for Overdeck. It reaches your
+machines through overdeck.ai over an end-to-end encrypted channel, with no Tailscale
+required. Neither overdeck.ai, Apple, nor Google can read your conversations or
+notification text; only your phone and your machine hold the keys. If you want a free
+alternative that needs no overdeck.ai account, use [the browser phone view](/configuration/phone)
+over Tailscale instead.
+
+## What you need
+
+- An iPhone on iOS 15.0 or later, or an Android phone on Android 7.0 or later.
+- An invited overdeck.ai account. Sign-up is invite-only; see [Plans and pricing](/anywhere).
+- A machine running Overdeck 0.74.0 or later, signed in to overdeck.ai with
+  `pan account login` (see [pan account](/cli/account)).
+
+## Install the app
+
+<Note>
+The app is in TestFlight (iPhone) and Google Play internal testing (Android), not yet in
+the public App Store or Google Play. Until it is, use [the browser phone view](/configuration/phone).
+</Note>
+
+Testers install the app from TestFlight, or from Google Play at
+[`https://play.google.com/store/apps/details?id=ai.overdeck.app`](https://play.google.com/store/apps/details?id=ai.overdeck.app).
+The **App Store** and **Google Play** buttons in the machine's Set up a phone dialog lead
+here and to Google Play.
+
+## Sign in
+
+Open the app. It shows "Sign in with GitHub through overdeck.ai to reach your machines."
+The system browser opens overdeck.ai, you sign in with GitHub, then confirm on the
+**Authorize** page; the browser returns you to the app.
+
+The phone becomes a client of your account: it is not a machine and does not count toward
+the free account's 3 machines. An account holds at most 5 phones; a sixth shows "This
+account already has 5 phones. Remove one in the app or on a machine."
+
+## Pair a machine
+
+On the machine, open Settings → Anywhere → **Set up a phone** → **Overdeck app** tab →
+**Create pairing code** (see [Set up a phone](/configuration/phone#overdeck-app)).
+
+In the app, go to **Machines** → **Pair a machine**, then scan the QR code or paste the
+pairing link (it starts `ai.overdeck.app:/pair#`). The code works once and expires after
+10 minutes. Pairing works across networks and needs no Tailscale.
+
+The app checks that the machine answering holds the key in the QR code; a code for
+another machine shows "This code does not match &lt;machine&gt; in your overdeck.ai
+account." Each machine is paired separately.
+
+## Use the app
+
+Opening a paired machine shows the same phone screens as the browser phone view: Needs
+you, Conversations, Pipeline and Browser. See [Answer a question](/configuration/phone#answer-a-question),
+[See the pipeline](/configuration/phone#see-the-pipeline), [What the phone can and cannot
+do](/configuration/phone#what-the-phone-can-and-cannot-do), and
+[Browse on the phone](/configuration/phone#browse-on-the-phone).
+
+One difference: the browser phone view also shows items and conversations from machines
+linked to the one it opens; the app shows only the open machine's own (see
+[Several machines](#several-machines)).
+
+The app's access never includes `admin` or `forward`, so machine settings and other admin
+actions stay on the desktop; the screens hide what the phone cannot do. The app bundles
+its own copy of the phone screens, so a change to them arrives with a new app build.
+
+## Several machines
+
+The **Machines** list shows every machine in your overdeck.ai account with an online dot,
+paired machines first, then by name. Open a paired machine to use it; return to the
+Machines list to switch.
+
+The app shows one machine at a time and only that machine's own items: it cannot reach
+other machines through the open one, so pair the phone with each machine you want to
+answer from.
+
+## How the app reaches your machine
+
+The app first tries a direct connection (WebRTC through NAT). If none works and the
+account has the relay (relay add-on, or the Tester plan), the TURN relay carries the
+still-encrypted bytes. Otherwise the app shows "No direct path to &lt;machine&gt;. Install
+Tailscale on it or use the relay plan." A machine older than 0.74.0 shows "Update Overdeck
+on &lt;machine&gt; to use the app (pan 0.74.0 or later)."
+
+iOS pauses the app in the background, so it reconnects when you open it; notifications
+cover the time in between. See [Linked machines](/configuration/linked-machines) and
+[Remote access](/configuration/remote-access#find-your-machines-through-overdeck-ai).
+
+## Notifications
+
+Turn on **Notifications** in the app's Settings. Each notification is sealed on your
+machine to this phone's key and passes through connect.overdeck.ai and Apple or Google as
+ciphertext. Pause and per-type switches live under the same Settings. See
+[The Overdeck app](/configuration/push-notifications#the-overdeck-app),
+[Live Activity (iPhone)](/configuration/push-notifications#live-activity-iphone) and
+[On Android](/configuration/push-notifications#on-android).
+
+## Appearance
+
+In the Overdeck app, open **Settings** and choose
+**System**, **Light** or **Dark** under **Appearance**. **System** follows the
+phone's light or dark setting and changes with it. The choice is stored on the
+phone only and stays after you close the app or switch machines. Signing out
+resets it to System. The lock-screen Live Activity and notifications follow the
+phone's own appearance.
+
+## Diagnostics
+
+When the machine you open has anonymous telemetry on, the Overdeck app sends anonymous diagnostics to PostHog so the
+maintainers can fix what is actually failing: failed API routes and their
+HTTP status (exact for common codes, otherwise the status class), your
+phone's link health (failures, drops, and recoveries),
+and app crashes without their messages. Events carry the machine's anonymous
+install id, the platform, and the app version, never conversation content,
+names, labels, URLs, or your GitHub identity. See
+[Anonymous telemetry](/configuration/telemetry) for the full list of what is
+and is not sent.
+
+Turning telemetry off in the machine's **Settings → Telemetry** reaches the
+phone the next time it successfully connects to that machine.
+
+## Remove a phone or a machine
+
+On the machine, open Settings → Anywhere → Paired devices and select **Revoke**, or select
+**Remove** in the Set up a phone dialog's Overdeck app tab. The phone's connections close
+and its notifications stop within 5 seconds; the app then shows "This phone was removed
+from &lt;machine&gt;. Pair again." with **Pair again** and **Forget**.
+
+In the app, Settings → **Paired machines** → **Forget** removes a machine from the phone
+only; to remove the phone from the machine, use the machine.
+
+## Sign out or delete your account
+
+**Sign out** in the app's Settings removes this phone from each paired machine it can
+reach, removes its overdeck.ai registration and push token, ends the Live Activity, signs
+this phone's device out of overdeck.ai, and deletes the phone's keys and stored data. A
+machine that was offline still lists the phone until you remove it there.
+
+**Delete account** in the app signs this phone out and shows "This phone is signed out.
+Finish deleting your account on the web."; the account itself is deleted only on the
+account page. See [Delete your account](/configuration/phone#delete-your-account) for the
+steps.
+
+## The app and the browser phone view
+
+| | Overdeck app | Browser phone view |
+| --- | --- | --- |
+| How you get it | TestFlight / Google Play internal testing | Installed from the phone's browser |
+| Account | Invited overdeck.ai account | None |
+| Network | overdeck.ai directory, direct or relay | Tailscale Serve HTTPS |
+| Machines | Each paired machine, one at a time, switched in the app; no view of linked machines through it | One machine per install, plus the machines linked to it |
+| Notifications | Sealed, through connect.overdeck.ai | Web Push from your machine |
+| Live Activity | iPhone, counts only | No |
+| Cost | Free; relay needs the relay add-on | Free |
+
+## Get help
+
+Still stuck? Ask on the [Overdeck Discord](https://discord.gg/ZpHE2ZTv5P) or file a
+[GitHub Issue](https://github.com/eltmon/overdeck/issues).

@@ -47,9 +47,6 @@ always keeps its own dialog. It does not inspect the command, the path, or anyth
 start yourself, outside Overdeck, has no Overdeck agent id, so the hook leaves it alone and it keeps Claude Code's
 normal prompts.
 
-The Settings description and `pan --help` currently say Auto stops dangerous commands; it does not
-([#5566](https://github.com/eltmon/overdeck/issues/5566)).
-
 **So, in practice**, a session Overdeck launches runs without stopping for routine approval under either mode.
 Bypass gets there by turning off Claude Code's own gating; Auto keeps that gating on and relies on the hook, which
 approves only sessions carrying an Overdeck agent id. Neither mode is a sandbox: see the guardrail sections below for

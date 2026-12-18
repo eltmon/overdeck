@@ -74,6 +74,7 @@ Links: [Remote access](/configuration/remote-access),
 
     - Everything in Self-hosted
     - The directory and direct connections for up to 3 machines
+    - The Overdeck app on up to 5 phones; phones do not count toward the 3 machines
     - 1 GB of hosted vault storage, synced on 2 machines, when the hosted vault ships (planned)
     - End-to-end encrypted
     - Invite-only for now. Invited accounts get the Tester plan instead (no machine limit, with
@@ -102,7 +103,8 @@ Links: [Remote access](/configuration/remote-access),
 **Relay add-on:** +&#36;3 a month or +&#36;30 a year on the Anywhere subscription (&#36;13 a month
 or &#36;126 a year in all, or &#36;90 a year at the founding price), billed in the same charge.
 When two of your machines find no direct path, the relay connects them, still end-to-end
-encrypted. It includes 50 GB of relay traffic a month. At 50 GB the relay stops until the next
+encrypted. It also carries the [Overdeck app](/configuration/phone-app#how-the-app-reaches-your-machine)'s
+traffic when a phone finds no direct path to your machine. It includes 50 GB of relay traffic a month. At 50 GB the relay stops until the next
 month. An extra 50 GB for a one-time &#36;3 is planned but cannot be bought yet. There is no
 per-gigabyte billing. The relay also carries an [Overdeck connector](/configuration/bots#run-the-overdeck-connector)'s traffic when a bot has no direct path to your machine; it relays only encrypted bytes.
 
@@ -210,8 +212,8 @@ to add one.
 | Fleet versions and **Update all**, including harness CLIs | v0.73.0 | [Linked machines](/configuration/linked-machines#fleet-versions-and-update-all) |
 | The desktop app opens a chosen machine's dashboard with no local server | v0.73.0 | [Remote access](/configuration/remote-access#from-the-desktop-app) |
 | **Set up Tailscale**: install, sign in, Serve HTTPS and peer discovery | v0.73.0 | [Tailscale](/configuration/tailscale) |
-| The phone app over Tailscale Serve: answer a question in three taps | v0.73.0 | [Phone](/configuration/phone) |
-| Native iPhone and Android apps: pair by QR code, answer questions, push notifications sealed to each phone (TestFlight and Play internal testing) | v0.74.0 | [Phone](/configuration/phone) |
+| The browser phone view over Tailscale Serve: answer a question in three taps | v0.73.0 | [Phone](/configuration/phone) |
+| Native iPhone and Android apps: pair by QR code, answer questions, push notifications sealed to each phone (TestFlight and Play internal testing) | v0.74.0 | [Overdeck app](/configuration/phone-app) |
 | Push notifications sent from your machine with Web Push, optional ntfy | v0.73.0 | [Push notifications](/configuration/push-notifications) |
 | Webhook triggers (`pan triggers`), published through Tailscale Funnel | v0.73.0 | [Webhook triggers](/configuration/triggers) |
 | The MCP server (`pan mcp serve`, **Copy MCP URL**), with its tools in every Claude Code, Codex, `acp`, `opencode` and `grok` agent | v0.73.0; agent tools v0.74.0 | [MCP server](/configuration/mcp) |
@@ -263,11 +265,12 @@ consists of hosted services.
     Needs-you notifications are sent from your own machine with Web Push, encrypted so the
     push service cannot read them, with ntfy as an option. Remote access goes through
     Tailscale Serve, which Overdeck installs and sets up for you, instead of a tunnel. The
-    phone app is an installable web app reached over Tailscale. Native iPhone and Android
+    browser phone view is an installable web app reached over Tailscale. Native iPhone and Android
     apps that use the same end-to-end encrypted channel as linked machines followed in
     v0.74.0 and are in TestFlight and Play internal testing. See
     [Push notifications](/configuration/push-notifications),
-    [Tailscale](/configuration/tailscale) and [Phone](/configuration/phone).
+    [Tailscale](/configuration/tailscale), [Phone](/configuration/phone) and
+    [Overdeck app](/configuration/phone-app).
     [PAN-2354](https://github.com/eltmon/overdeck/issues/2354),
     [PAN-2355](https://github.com/eltmon/overdeck/issues/2355),
     [PAN-1254](https://github.com/eltmon/overdeck/issues/1254)

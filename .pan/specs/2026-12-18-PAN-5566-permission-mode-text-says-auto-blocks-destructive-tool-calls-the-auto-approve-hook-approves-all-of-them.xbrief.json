@@ -1,0 +1,387 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T14:24:48Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5566: Permission mode text says Auto blocks destructive tool calls; the auto-approve hook approves all of them",
+    "updated": "2026-12-18T14:26:52.163Z"
+  },
+  "plan": {
+    "id": "pan-5566",
+    "title": "Permission mode text says Auto blocks destructive tool calls; the auto-approve hook approves all of them",
+    "status": "running",
+    "uid": "77ba44bf-a18b-4fb1-b9b8-fa01c990d6bb",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-18T14:24:48Z",
+    "updated": "2026-12-18T14:26:52.163Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5566",
+        "label": "PAN-5566",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "permissions",
+      "docs",
+      "settings",
+      "cli-help",
+      "text-fix"
+    ],
+    "narratives": {
+      "Problem": "The Settings > Permissions Auto option, the pan --help --yolo text, source JSDoc in settings-api.ts and claude-permissions.ts, and docs/CONFIGURATION.md describe Auto as blocking destructive tool calls (or as Claude Code's classifier blocking them). The auto-approve hook (sync-sources/hooks/auto-approve-hook) approves every tool call except AskUserQuestion for sessions whose OVERDECK_AGENT_ID starts agent-/planning-/flywheel-/strike-/inspect-/sequencer-/conv-, and inspects nothing. Operators who pick Auto believe they have a safety net they do not have.",
+      "Proposal": "Reword every stale string to match the hook: for sessions Overdeck launches, the hook approves every tool call except AskUserQuestion and blocks nothing; a claude session you start yourself keeps Claude Code's normal prompts. Correct --yolo to name --permission-mode bypassPermissions. Fix the Codex JSDoc scope and default. Rewrite CONFIGURATION.md 'When to switch to bypass' around the real reasons (remote Fly agents, missing jq). Remove the known-discrepancy sentence from configuration/permissions.mdx, update the codebase-map concerns entry, add a changelog.d entry. Prove the Settings text with a render test and the CLI text with a built-CLI help test. Exact before/after text is in the PRD .pan/drafts/PAN-5566.md.",
+      "NonGoals": "- No change to the auto-approve hook's behavior, its agent-id prefixes, or the launch guard (ensureAutoApproveHookReady).\n- No change to getClaudePermissionFlags, resolvePermissionMode, buildClaudeUserSettings return values, or stripProjectSecurity/stripLaunchKeys.\n- No change to which mode is recommended or to the option titles ('Auto (recommended)', 'Bypass (yolo)').\n- No regeneration of the whole tests/fixtures/pan-help.txt and no unskipping of its byte-for-byte test.\n- No edits to historical PRDs under docs/prds/ or to released changelog.mdx entries.\n- No new filtering or sandboxing under Auto.\n- No work on issue items 5 (Settings Codex scope line) and 6 (project config permission keys): both already fixed on main by PAN-5567 and PAN-6231.\n- No claim that ~/.claude/settings.json gets defaultMode: default locally under Auto (only Fly VMs get it)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Issue item 5 (Settings Codex scope text) needs no Settings change; only the settings-api.ts JSDoc still carries the old 'Codex TUI conversation sessions' scope.",
+        "rationale": "PermissionsSection.tsx line 98 already reads 'Applies to Codex conversations and agents.' since PAN-5567 (5d4140904e7)."
+      },
+      {
+        "summary": "Issue item 6 (project .pan.yaml can set permission modes) is resolved: keys stay operator-only, no work.",
+        "rationale": "PAN-6231 (5a15e9ae0e0) added stripLaunchKeys in src/lib/config-yaml/load.ts, which removes claude/codex/acp permissionMode from project config; CONFIGURATION.md and permissions.mdx already document it. The issue framed operator-only as the option to decide; main already chose it."
+      },
+      {
+        "summary": "Edit only the --yolo block of tests/fixtures/pan-help.txt by hand from the built CLI output; do not regenerate the file or unskip its byte-for-byte test.",
+        "rationale": "The byte-for-byte test is it.skip, so UPDATE_FIXTURES writes nothing; the fixture already differs elsewhere from the live CLI, and a full regeneration would bury the change in unrelated drift."
+      },
+      {
+        "summary": "Keep the 'Auto (recommended)' title and the recommended mode unchanged.",
+        "rationale": "The issue asks for accurate text, not a product decision about which mode to recommend."
+      },
+      {
+        "summary": "Do not mention ~/.claude/settings.json defaultMode in new wording.",
+        "rationale": "No local writer exists; buildClaudeUserSettings is called only from src/lib/remote/vm-setup.ts (Fly VMs)."
+      },
+      {
+        "summary": "Renumber the duplicated '**2.**' step in CONFIGURATION.md 'Setting the mode' to '**3.**'.",
+        "rationale": "The section is being rewritten in the same item; leaving a visible numbering error in freshly-edited text is not surgical-change scope creep."
+      }
+    ],
+    "items": [
+      {
+        "id": "settings-auto-text",
+        "title": "Reword the Settings Auto permission option to match the auto-approve hook",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:24:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5566",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/PermissionsSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/PermissionsSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/sections/__tests__/PermissionsSection.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "PermissionsSection.test.tsx passes, including the new PAN-5566 case",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "In PermissionsSection.tsx (line 45, grep 'approves safe tool calls and blocks destructive ones') replace the Auto description with exactly: \"Launches with --permission-mode default. For sessions Overdeck launches, its auto-approve hook approves every tool call except AskUserQuestion; it does not inspect or block commands. A claude session you start yourself keeps Claude Code's normal prompts. pan sync registers the hook; a launch is refused if it cannot be registered.\" Do not change titles, flags or the Bypass/Codex options. Add the render test from PRD WI-1 to PermissionsSection.test.tsx (already in scripts/frontend-test-subset.txt line 311, so CI runs it)."
+        },
+        "items": [
+          {
+            "id": "settings-auto-text.ac1",
+            "title": "Given PermissionsSection renders with empty formData, when the Auto option (data-testid permission-mode-auto) is read, then its text contains 'approves every tool call except AskUserQuestion' and 'keeps Claude Code's normal prompts'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-auto-text.ac2",
+            "title": "Given the same render, the Auto option text does not contain 'blocks destructive', 'safe tool calls' or 'classifier' (case-insensitive), asserted by a new test in PermissionsSection.test.tsx that passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-auto-text.ac3",
+            "title": "The Auto option still renders the title 'Auto (recommended)' and the flag '--permission-mode default', and the existing four PermissionsSection tests still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-yolo-help",
+        "title": "Correct the pan --help --yolo description and its fixture block",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:24:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5566",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/index.ts",
+            "tests/fixtures/pan-help.txt",
+            "tests/fixtures/pan-help.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build && npx vitest run tests/fixtures/pan-help.test.ts",
+            "grep -c -E 'classifier|dangerously-skip' tests/fixtures/pan-help.txt",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-help.test.ts passes, including the new PAN-5566 case (the byte-for-byte case stays skipped)",
+            "grep prints 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/cli/index.ts lines 103-110 replace the second and third description lines with: 'Default is auto (--permission-mode default; Overdeck\\'s auto-approve hook approves every tool call in sessions Overdeck launches). ' and '--yolo or --yolo=true switches to bypass (--permission-mode bypassPermissions); '. Keep the other lines. Run npm run build, then node dist/cli/index.js --help, and replace only the '  --yolo [value]' block of tests/fixtures/pan-help.txt (from that line to the line before '  -h, --help') with the printed block, keeping Commander's wrapping. Do not regenerate the rest of the fixture and do not unskip the byte-for-byte test. Add the test case from PRD WI-2 inside the existing describe in tests/fixtures/pan-help.test.ts (it normalizes whitespace of captureHelp() output)."
+        },
+        "items": [
+          {
+            "id": "cli-yolo-help.ac1",
+            "title": "After npm run build, node dist/cli/index.js --help prints a --yolo description that (whitespace-normalized) contains '--permission-mode bypassPermissions' and 'approves every tool call in sessions Overdeck launches'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-yolo-help.ac2",
+            "title": "The same help output contains neither 'classifier', 'blocks destructive' nor '--dangerously-skip-permissions', asserted by a new passing case in tests/fixtures/pan-help.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-yolo-help.ac3",
+            "title": "Given the built CLI, when `git diff origin/main -- tests/fixtures/pan-help.txt` runs, then it shows changed lines only inside the --yolo option block, and that block matches the lines `node dist/cli/index.js --help` prints for --yolo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "source-comments",
+        "title": "Correct permission-mode JSDoc in settings-api.ts and claude-permissions.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:24:48Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-5566",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/settings-api.ts",
+            "src/lib/claude-permissions.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n classifier src/lib/settings-api.ts src/lib/claude-permissions.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "grep prints nothing (exit 1)",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Comment-only edits, exact text in PRD WI-3. settings-api.ts line 193: Claude 'auto' line becomes '--permission-mode default; the auto-approve hook approves every tool call (except AskUserQuestion) in sessions Overdeck launches'. settings-api.ts lines 202-209: Codex JSDoc first line becomes 'Permission mode for Codex conversations and Codex work, planning and recovery agents.'; move '(default)' from the 'workspace' line to the 'auto-review' line (the code default is auto-review, line 702). claude-permissions.ts lines 148-149: replace \"(Claude's classifier runs; destructive ops still prompt for permission)\" with \"(Claude Code's normal prompts apply to any session the auto-approve hook does not approve)\". Change no code."
+        },
+        "items": [
+          {
+            "id": "source-comments.ac1",
+            "title": "grep -n classifier over src/lib/settings-api.ts and src/lib/claude-permissions.ts returns no lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-comments.ac2",
+            "title": "The SettingsConfig.codex JSDoc names Codex conversations and work, planning and recovery agents, and marks 'auto-review' (not 'workspace') as the default",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-comments.ac3",
+            "title": "Given the change, when `git diff origin/main -- src/lib/settings-api.ts src/lib/claude-permissions.ts` runs, then every changed line is a comment line, and `npm run typecheck` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "configuration-doc",
+        "title": "Rewrite the docs/CONFIGURATION.md Permission Mode description of Auto",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:24:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5566",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONFIGURATION.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c -E 'blocks destructive|classifier blocks|legacy --dangerously-skip-permissions|hook.s gating' docs/CONFIGURATION.md",
+            "grep -c '^\\*\\*2\\. ' docs/CONFIGURATION.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "first grep prints 0",
+            "second grep prints 1",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD WI-4 exactly: (1) replace the YAML example comments at lines 79-84 (auto = --permission-mode default with the hook approving every tool call in sessions Overdeck launches; bypass = --permission-mode bypassPermissions; prereq = the auto-approve hook); (2) replace the auto table row at line 167 with the PRD text and add the 'Neither mode is a sandbox' sentence linking ../configuration/permissions.mdx after the table; (3) renumber the second '**2.**' (line 194, 'Override per-invocation') to '**3.**'; (4) replace the 'When to switch to `bypass`' section (lines 242-246) with the PRD's paragraph and three bullets (remote Fly agents; hook cannot be registered without jq; a launched session with no recognized agent id)."
+        },
+        "items": [
+          {
+            "id": "configuration-doc.ac1",
+            "title": "docs/CONFIGURATION.md contains none of 'blocks destructive', 'classifier blocks', 'legacy --dangerously-skip-permissions' or \"hook's gating\" (grep -c prints 0)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "configuration-doc.ac2",
+            "title": "Given docs/CONFIGURATION.md, when the auto table row is read, then it returns text stating the hook approves every tool call except AskUserQuestion in sessions Overdeck launches and that a claude session you start yourself keeps normal prompts, and the line after the table renders a link to configuration/permissions.mdx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "configuration-doc.ac3",
+            "title": "'When to switch to `bypass`' lists remote Fly agents and a missing jq as reasons, and the 'Setting the mode' steps are numbered 1, 2, 3 (exactly one line starts '**2. ')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "permissions-page-cleanup",
+        "title": "Remove the known-discrepancy note from permissions.mdx and record the fix",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:24:48Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5566",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/permissions.mdx",
+            ".overdeck/context/codebase/concerns.md",
+            "changelog.d/pan-5566.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c 'currently say Auto stops' configuration/permissions.mdx",
+            "npm run lint:docs",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "grep prints 0",
+            "lint:docs exits 0",
+            "lint:last-verified exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD WI-5: (1) in configuration/permissions.mdx delete the paragraph at lines 50-51 starting 'The Settings description and `pan --help` currently say Auto stops dangerous commands' and its trailing blank line; (2) in .overdeck/context/codebase/concerns.md, entry '**Claude Code Auto permission mode filters nothing**', replace the sentence saying the Settings/help/CONFIGURATION text 'still say it blocks destructive commands (#5566)' with 'Since #5566 the Settings Auto description, the `pan --help` `--yolo` text and `docs/CONFIGURATION.md` say so too.' and leave the last-verified footer unchanged; (3) create changelog.d/pan-5566.md with the '#### Fixed' bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "permissions-page-cleanup.ac1",
+            "title": "configuration/permissions.mdx no longer contains 'currently say Auto stops dangerous commands' and its 'What Auto actually does' paragraph is followed directly by the 'So, in practice' paragraph",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "permissions-page-cleanup.ac2",
+            "title": "changelog.d/pan-5566.md exists with one '#### Fixed' heading and a bullet linking https://github.com/eltmon/overdeck/issues/5566, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "permissions-page-cleanup.ac3",
+            "title": "concerns.md no longer says the text 'still say it blocks destructive commands', its footer remains a single '<!-- last-verified: YYYY-MM-DD -->' line with the date unchanged, and npm run lint:last-verified exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "sizeJustification": "The 8 'subsystems' are 11 files of one wording fix: the same stale claim about Auto mode in Settings UI, CLI help, two JSDoc comments and four doc files. Splitting into sibling issues would ship contradictory text between merges; each item is already a small independent slice with no edges.",
+      "canonicalFilename": "2026-12-18-PAN-5566-permission-mode-text-says-auto-blocks-destructive-tool-calls-the-auto-approve-hook-approves-all-of-them.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
