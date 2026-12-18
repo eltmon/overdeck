@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-4733",
+  "created": "2026-12-18T19:49:24.296Z",
+  "updated": "2026-12-18T19:49:24.296Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "move-vite-harness-specs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4733",
+      "claimedAt": "2026-12-18T19:49:24.296Z"
+    }
+  }
+}
