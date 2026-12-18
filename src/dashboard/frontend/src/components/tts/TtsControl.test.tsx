@@ -174,6 +174,14 @@ describe('TtsControl', () => {
     expect(screen.getByTestId('topbar-tts-mute').className).toContain('text-warning');
   });
 
+  it('shows the warning state instead of crashing when the server answers another shape', async () => {
+    stubControlApi({ get: () => new Response(JSON.stringify({}), { status: 200 }) });
+    renderControl();
+
+    await waitFor(() => expect(screen.getByTestId('topbar-tts-mute').getAttribute('title')).toBe('Could not read the TTS status.'));
+    expect(screen.getByTestId('topbar-tts').getAttribute('data-tts-state')).toBe('unavailable');
+  });
+
   it('collapses to one button when TTS is off and links to TTS settings', async () => {
     stubControlApi({ get: () => new Response(JSON.stringify(snapshot({ enabled: false })), { status: 200 }) });
     renderControl();

@@ -54,13 +54,34 @@ export class TtsControlRequestError extends Error {
   }
 }
 
+const DAEMON_PHASES: readonly string[] = ['stopped', 'starting', 'healthy', 'unhealthy'];
+
+/** True when `value` has the fields the control reads; anything else must not reach the render. */
+export function isTtsControlSnapshot(value: unknown): value is TtsControlSnapshot {
+  if (typeof value !== 'object' || value === null) return false;
+  const record = value as Record<string, unknown>;
+  const daemon = record.daemon as Record<string, unknown> | null | undefined;
+  return typeof record.enabled === 'boolean'
+    && typeof record.muted === 'boolean'
+    && typeof record.volume === 'number'
+    && typeof record.speaking === 'boolean'
+    && typeof record.mutedIssueCount === 'number'
+    && typeof daemon === 'object' && daemon !== null
+    && typeof daemon.phase === 'string' && DAEMON_PHASES.includes(daemon.phase)
+    && (daemon.pid === null || typeof daemon.pid === 'number');
+}
+
 async function readControlResponse(response: Response): Promise<TtsControlSnapshot> {
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { error?: unknown } | null;
     const message = typeof body?.error === 'string' ? body.error : response.statusText || `HTTP ${response.status}`;
     throw new TtsControlRequestError(message, response.status);
   }
-  return await response.json() as TtsControlSnapshot;
+  const body: unknown = await response.json().catch(() => null);
+  // A server or proxy that answers 200 with another shape (an older build, a catch-all route)
+  // counts as a failed read: the control shows its warning state instead of crashing the page.
+  if (!isTtsControlSnapshot(body)) throw new TtsControlRequestError('unexpected TTS control response', response.status);
+  return body;
 }
 
 export async function fetchTtsControl(): Promise<TtsControlSnapshot> {

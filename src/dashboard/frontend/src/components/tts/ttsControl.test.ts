@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deriveTtsControlView, type TtsControlSnapshot, type TtsControlViewInput } from './ttsControl';
+import { deriveTtsControlView, isTtsControlSnapshot, type TtsControlSnapshot, type TtsControlViewInput } from './ttsControl';
 
 function snapshot(overrides: Partial<TtsControlSnapshot> = {}, daemon: Partial<TtsControlSnapshot['daemon']> = {}): TtsControlSnapshot {
   return {
@@ -113,5 +113,22 @@ describe('deriveTtsControlView', () => {
   it('labels the mute button by the stored mute', () => {
     expect(view({ snapshot: snapshot({ muted: true }) }).muteLabel).toBe('Unmute text-to-speech');
     expect(view({ snapshot: snapshot({ muted: false }) }).muteLabel).toBe('Mute text-to-speech');
+  });
+});
+
+describe('isTtsControlSnapshot', () => {
+  it('accepts a server snapshot', () => {
+    expect(isTtsControlSnapshot(snapshot())).toBe(true);
+    expect(isTtsControlSnapshot(snapshot({}, { phase: 'stopped', pid: null }))).toBe(true);
+  });
+
+  it.each([
+    ['an empty object', {}],
+    ['null', null],
+    ['a missing daemon', { ...snapshot(), daemon: undefined }],
+    ['an unknown phase', snapshot({}, { phase: 'sleeping' as TtsControlSnapshot['daemon']['phase'] })],
+    ['a string volume', { ...snapshot(), volume: '0.4' }],
+  ])('rejects %s', (_name, value) => {
+    expect(isTtsControlSnapshot(value)).toBe(false);
   });
 });
