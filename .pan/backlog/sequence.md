@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T20:24:20.594332Z · model: claude-opus-5-5 · open: 832_
+_Last sequenced: 2026-12-18T21:21:43.382450Z · model: claude-opus-5-5 · open: 832_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -8,15 +8,14 @@ _Last sequenced: 2026-12-18T20:24:20.594332Z · model: claude-opus-5-5 · open: 
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
 | 1 | PAN-6688 | M | low | ok |  |  | Timelapse player polish: wheel scroll trapped by the canvas, and live view far plainer than the video. Marketing page, in pipeline. |
-| 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
-| 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
 | 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
 | 10 | PAN-6579 | XS | high | ok |  |  | oauth-service eviction test (51 real file-store writes) times out at 5 s on CI. Covered by PAN-6580; take alone only if 6580 stalls. |
+| 10 | PAN-6698 | L | critical | ok |  |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
@@ -142,7 +141,7 @@ _Last sequenced: 2026-12-18T20:24:20.594332Z · model: claude-opus-5-5 · open: 
 | 44 | PAN-3565 | M | critical | ok |  |  | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
 | 45 | PAN-3554 | M | critical | needs-refinement |  |  | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
 | 46 | PAN-3532 | S | critical | ok |  |  | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
-| 46 | PAN-6132 | L | high | ok |  | PAN-6131, PAN-6129 | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
+| 46 | PAN-6132 | L | high | ok |  | PAN-6129 | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
 | 47 | PAN-4241 | XS | high | ok |  |  | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
 | 48 | PAN-5167 | S | critical | ok |  |  | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
 | 49 | PAN-6083 | M | high | ok |  |  | Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo. |
@@ -252,6 +251,7 @@ _Last sequenced: 2026-12-18T20:24:20.594332Z · model: claude-opus-5-5 · open: 
 | 144 | PAN-2627 | S | high | ok |  |  | Linear poller is blind after cycle rollover |
 | 145 | PAN-6348 | S | medium | ok |  |  | Handoff mode refuses non-git cwds though summary fork works there, and the 400 is neither logged nor shown in the dashboard. |
 | 145 | PAN-6653 | M | medium | ok |  |  | Files in a registered project's worktree will not open; --target-path scratch rows and add-target secondary targets are not open candidates. |
+| 145 | PAN-6697 | S | medium | ok |  |  | No pan project remove-target, so targets left by deleted worktrees stay registered; add the verb and flag missing target dirs. |
 | 146 | PAN-2165 | XS | high | ok |  |  | pan close: close-issue phase reports success but leaves issue OPEN / wrong labels (remove-label aborts on absent label; no-vBRIEF trans… |
 | 147 | PAN-2905 | S | high | ok |  |  | Dashboard steady-state CPU ~50% keeps API responses at 0.5-1.5s |
 | 149 | PAN-2379 | S | high | ok |  |  | dependency install is warn-only + 60s timeout → false verify failures against empty node_modules (blocks swarm convergence) |
@@ -852,10 +852,6 @@ New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1 like other new in-pipeline work; on its own merit it is low-importance polish of the public spend-report player that follows the merged PAN-6668, with clear, measurable acceptance criteria.
 
-### PAN-6131 (rank 8)
-
-New substrate issue ranked in the critical tier: since agent isolation went live, work agents on SSH remotes cannot push, which stops the pipeline for every MYN repo; the body gives a clear forwarded-push fix and acceptance tests.
-
 ### PAN-6133 (rank 8)
 
 Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
@@ -867,10 +863,6 @@ Its prerequisite PAN-6177 merged (PR #6489, phase and whole-collection bounds), 
 ### PAN-3522 (rank 10)
 
 Raised from rank 79 to 10 because a new comment records two more restart loops on 2026-12-05 that stalled post-planning start retries (one start slipped 17.5 hours) and lost a conflict repair, so it now blocks the pipeline like PAN-5987 and PAN-6177 beside it.
-
-### PAN-5625 (rank 10)
-
-New bug with live evidence: the merge train and the per-PR auto-merge scheduler each defer to the other, so an approved, green PR in a new standalone GitHub project never merges. That blocks the pipeline's final step for every newly registered project, so it ranks with the other merge-path blockers. A 2026-11-24 comment adds that a PR merged by hand outside the train never runs the post-merge lifecycle, leaving the issue stuck in review; scope grows but the rank holds.
 
 ### PAN-5641 (rank 10)
 
@@ -887,6 +879,10 @@ New substrate issue from the independent review of the merged PAN-5974 fix. A hu
 ### PAN-6579 (rank 10)
 
 New flaky-test issue: a one-test fix (explicit timeout or seeded store) for a CI red that hit PR #6555; PAN-6580 lists the same test in its acceptance, so it ranks just after that root-cause issue to avoid duplicate work.
+
+### PAN-6698 (rank 10)
+
+New substrate-improvement issue: on 2026-12-18 the Actions API's secondary limit returned 403 for 20 minutes and stalled merges and deploys, so GitHub polling now caps pipeline throughput. The first phase is a PRD that inventories every GitHub caller and replaces agent and Flywheel polling with a webhook-fed store and wait verbs; it ranks with the other critical pipeline blockers because every merge, review and close-out caller depends on that quota.
 
 ### PAN-5926 (rank 11)
 
@@ -1160,6 +1156,10 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
 
 New substrate-improvement follow-up to merged PAN-5805; it is a self-contained list-refresh cost fix with clear tests, so it sits beside the related PAN-5970 list-rebuild cache work at the high tier.
 
+### PAN-6088 (rank 20)
+
+New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1167,7 +1167,7 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T20:24:20.594332Z",
+  "generatedAt": "2026-12-18T21:21:43.382450Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 832,
@@ -1213,19 +1213,6 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
       "planning": "auto"
     },
     {
-      "issue": "PAN-6131",
-      "rank": 8,
-      "size": "M",
-      "importance": "critical",
-      "score": 84,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver.",
-      "rationale": "New substrate issue ranked in the critical tier: since agent isolation went live, work agents on SSH remotes cannot push, which stops the pipeline for every MYN repo; the body gives a clear forwarded-push fix and acceptance tests.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6133",
       "rank": 8,
       "size": "S",
@@ -1261,19 +1248,6 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
       "dependsOn": [],
       "why": "Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h.",
       "rationale": "Raised from rank 79 to 10 because a new comment records two more restart loops on 2026-12-05 that stalled post-planning start retries (one start slipped 17.5 hours) and lost a conflict repair, so it now blocks the pipeline like PAN-5987 and PAN-6177 beside it.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5625",
-      "rank": 10,
-      "size": "M",
-      "importance": "critical",
-      "score": 82,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever.",
-      "rationale": "New bug with live evidence: the merge train and the per-PR auto-merge scheduler each defer to the other, so an approved, green PR in a new standalone GitHub project never merges. That blocks the pipeline's final step for every newly registered project, so it ranks with the other merge-path blockers. A 2026-11-24 comment adds that a PR merged by hand outside the train never runs the post-merge lifecycle, leaving the issue stuck in review; scope grows but the rank holds.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1326,6 +1300,19 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
       "dependsOn": [],
       "why": "oauth-service eviction test (51 real file-store writes) times out at 5 s on CI. Covered by PAN-6580; take alone only if 6580 stalls.",
       "rationale": "New flaky-test issue: a one-test fix (explicit timeout or seeded store) for a CI red that hit PR #6555; PAN-6580 lists the same test in its acceptance, so it ranks just after that root-cause issue to avoid duplicate work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6698",
+      "rank": 10,
+      "size": "L",
+      "importance": "critical",
+      "score": 82,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API.",
+      "rationale": "New substrate-improvement issue: on 2026-12-18 the Actions API's secondary limit returned 403 for 20 minutes and stalled merges and deploys, so GitHub polling now caps pipeline throughput. The first phase is a PRD that inventories every GitHub caller and replaces agent and Flywheel polling with a webhook-fed store and wait verbs; it ranks with the other critical pipeline blockers because every merge, review and close-out caller depends on that quota.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2962,11 +2949,10 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
       "score": 62,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6131",
         "PAN-6129"
       ],
       "why": "Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes.",
-      "rationale": "New substrate issue recording the decision to keep agent isolation off; it is the acceptance gate for re-enabling it, so it follows the open sandbox git fixes PAN-6131 and PAN-6129. Isolation being off means it does not block the pipeline today.",
+      "rationale": "Rank unchanged: its dependency PAN-6131 (sandboxed SSH git push) closed, so only PAN-6129 still stands before this isolation re-enable gate; isolation stays off, so it does not block the pipeline today.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4388,6 +4374,19 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
       "dependsOn": [],
       "why": "Files in a registered project's worktree will not open; --target-path scratch rows and add-target secondary targets are not open candidates.",
       "rationale": "New bug in the open-path resolver for worktree targets; related to PAN-6652, because the only workaround today (pan project add on the worktree) hits that bug.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6697",
+      "rank": 145,
+      "size": "S",
+      "importance": "medium",
+      "score": 42,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "No pan project remove-target, so targets left by deleted worktrees stay registered; add the verb and flag missing target dirs.",
+      "rationale": "New small CLI gap reported on 0.96.6; it completes the worktree target support of PAN-6652 and PAN-6653, so it ranks beside PAN-6653.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12486,20 +12485,6 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
       "confidence": 0.5
     },
     {
-      "from": "PAN-5625",
-      "to": "PAN-6689",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-5625",
-      "to": "PAN-6694",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
       "from": "PAN-5632",
       "to": "PAN-6113",
       "type": "informs",
@@ -12787,27 +12772,6 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
       "confidence": 0.8
     },
     {
-      "from": "PAN-6131",
-      "to": "PAN-6132",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.85
-    },
-    {
-      "from": "PAN-6131",
-      "to": "PAN-6692",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6133",
-      "to": "PAN-6131",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-6139",
       "to": "PAN-6601",
       "type": "contains",
@@ -13067,11 +13031,25 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
       "confidence": 0.6
     },
     {
+      "from": "PAN-6652",
+      "to": "PAN-6697",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
       "from": "PAN-6653",
       "to": "PAN-6657",
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.7
+    },
+    {
+      "from": "PAN-6653",
+      "to": "PAN-6697",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
     },
     {
       "from": "PAN-6657",
@@ -13100,6 +13078,20 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6698",
+      "to": "PAN-5824",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6698",
+      "to": "PAN-6339",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
