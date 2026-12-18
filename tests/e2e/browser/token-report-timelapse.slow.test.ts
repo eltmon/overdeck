@@ -5,7 +5,7 @@
  * render here; that is expected (H6). The live view must load nothing until
  * its button is clicked.
  *
- * Run: npx vitest run --configLoader runner tests/e2e/token-report-timelapse.spec.ts
+ * Run: VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/token-report-timelapse.slow.test.ts
  */
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -13,7 +13,7 @@ import type { AddressInfo } from 'node:net';
 import { extname, join, normalize, sep } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chromium, type Browser, type Page } from 'playwright';
-import { CHROMIUM_ARGS } from './fixtures/timelapse-harness.js';
+import { CHROMIUM_ARGS } from '../fixtures/timelapse-harness.js';
 
 const REPORT_DIR = join(process.cwd(), 'docs/token-spend-report');
 const TYPES: Record<string, string> = {

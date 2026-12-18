@@ -3,11 +3,11 @@
  * fixture: wheel zoom, drag pan, directory and file selection (D14), and a
  * two-finger touch pinch through CDP.
  *
- * Run: npx vitest run --configLoader runner tests/e2e/timelapse-gestures.spec.ts
+ * Run: VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/timelapse-gestures.slow.test.ts
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chromium, type Browser, type Page } from 'playwright';
-import { CHROMIUM_ARGS, serveHarness, type Harness } from './fixtures/timelapse-harness.js';
+import { CHROMIUM_ARGS, serveHarness, type Harness } from '../fixtures/timelapse-harness.js';
 
 let browser: Browser;
 let harness: Harness;
