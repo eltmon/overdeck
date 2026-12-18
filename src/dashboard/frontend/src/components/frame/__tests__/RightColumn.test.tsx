@@ -1,6 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RightColumn, readSessionFeedSidebarOpen, SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY } from '../RightColumn';
+import {
+  RightColumn,
+  readSessionFeedSidebarOpen,
+  SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY,
+  SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY,
+} from '../RightColumn';
 import { ALL_PROJECTS_KEY, NO_PROJECT_KEY } from '../../CommandDeck/projectsData';
 
 const scope = vi.hoisted(() => vi.fn(() => ({ projectIssueIds: ['PAN-1'], projectConvIdSet: new Set([42]) })));
@@ -42,9 +47,33 @@ beforeEach(() => {
   listeners.clear();
   scope.mockClear();
   localStorage.removeItem(SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY);
+  localStorage.removeItem(SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY);
   vi.stubGlobal('matchMedia', () => media);
 });
 afterEach(() => vi.unstubAllGlobals());
+
+describe('readSessionFeedSidebarOpen (PAN-6648)', () => {
+  it.each([
+    [null, true, false],
+    [null, false, true],
+    ['true', true, true],
+    ['false', false, false],
+    ['false', true, false],
+    ['true', false, true],
+    ['yes', true, false],
+    ['yes', false, true],
+  ] as const)('stored=%s narrow=%s -> %s', (stored, narrowValue, expected) => {
+    setNarrow(narrowValue);
+    if (stored !== null) localStorage.setItem(SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY, stored);
+    expect(readSessionFeedSidebarOpen()).toBe(expected);
+  });
+
+  it('never writes the default to storage', () => {
+    setNarrow(true);
+    readSessionFeedSidebarOpen();
+    expect(localStorage.getItem(SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY)).toBeNull();
+  });
+});
 
 describe('RightColumn', () => {
   it('passes the same project scope as ActivityFeedTab and keeps feed navigation default', () => {
@@ -150,6 +179,8 @@ describe('RightColumn', () => {
     render(<RightColumn selectedProjectKey={null} onClose={vi.fn()} />);
     expect(screen.getByTestId('right-column')).toHaveStyle({ width: '320px' });
     drag(500, 450);
+    setNarrow(true);
+    expect(readSessionFeedSidebarOpen()).toBe(false);
     vi.restoreAllMocks();
   });
 });

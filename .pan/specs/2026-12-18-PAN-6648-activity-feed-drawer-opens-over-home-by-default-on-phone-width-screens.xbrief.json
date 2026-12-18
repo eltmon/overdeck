@@ -4,17 +4,17 @@
     "created": "2026-12-18T22:20:15Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6648: Activity feed drawer opens over Home by default on phone-width screens",
-    "updated": "2026-12-18T22:22:19.744Z"
+    "updated": "2026-12-18T22:22:51.951Z"
   },
   "plan": {
     "id": "pan-6648",
     "title": "Activity feed drawer opens over Home by default on phone-width screens",
-    "status": "proposed",
+    "status": "running",
     "uid": "970df5c9-c207-4df2-bd0f-6a74a25abdf0",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T22:20:15Z",
-    "updated": "2026-12-18T22:22:19.744Z",
+    "updated": "2026-12-18T22:22:51.951Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6648",
@@ -396,5 +396,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }

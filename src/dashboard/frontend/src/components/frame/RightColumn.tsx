@@ -10,9 +10,14 @@ const MIN_WIDTH = 240;
 const MAX_WIDTH = 640;
 const DRAWER_QUERY = '(max-width: 899px)';
 
+/** A saved 'true'/'false' wins; otherwise the feed starts closed in drawer mode, where it would cover the page (PAN-6648). */
 export function readSessionFeedSidebarOpen(): boolean {
-  try { return localStorage.getItem(SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY) !== 'false'; }
-  catch { return true; }
+  let stored: string | null = null;
+  try { stored = localStorage.getItem(SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY); }
+  catch { /* storage unavailable: fall through to the width default */ }
+  if (stored === 'true') return true;
+  if (stored === 'false') return false;
+  return !isDrawer();
 }
 
 const clampWidth = (width: number) => Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, width));
