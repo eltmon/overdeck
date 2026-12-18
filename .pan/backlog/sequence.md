@@ -1,15 +1,15 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T15:55:09.727984Z · model: claude-opus-5-5 · open: 840_
+_Last sequenced: 2026-12-18T16:13:39.299582Z · model: claude-opus-5-5 · open: 840_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
-| 1 | PAN-6647 | S | medium | ok |  |  | Transcript markdown link to a GitHub PR ("x #1106") opens a conversation instead of its href; clear repro, cause unlocated. |
 | 1 | PAN-6650 | M | medium | ok |  |  | Always-visible TTS control in dashboard chrome: one-click mute, volume, settings link, merged daemon-health state; phone width too. |
 | 1 | PAN-6656 | S | medium | ok |  |  | overdeck install says jq 'will auto-install' but never installs it; install jq like Herdr/ttyd and report honestly, doctor too. |
 | 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
+| 1 | PAN-6670 | M | medium | ok |  |  | Drag divider between transcript and composer to resize the composer; persisted height, keyboard resize, none at phone width. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -733,6 +733,7 @@ _Last sequenced: 2026-12-18T15:55:09.727984Z · model: claude-opus-5-5 · open: 
 | 721 | PAN-1481 | M | low | ok |  |  | Add cost-event telemetry for Caveman token savings |
 | 721 | PAN-6668 | L | low | ok |  |  | Interactive Gource-style timelapse player for the public spend report; operator chose our own build; marketing, not pipeline. |
 | 722 | PAN-6669 | L | low | ok |  | PAN-6668 | Dashboard timelapse per project/workspace colored by agent, model and issue; builds on PAN-6668 package. Feature, not pipeline. |
+| 722 | PAN-6672 | S | low | ok |  | PAN-6668 | Publish @overdeck/timelapse to npm via the release workflow, like @overdeck/okf; blocked until PAN-6668 creates the package. |
 | 723 | PAN-1356 | M | low | ok |  |  | Extend the memory Observation pipeline to ad-hoc conversations |
 | 724 | PAN-1242 | M | low | ok |  |  | Create a new issue directly from a kanban column |
 | 725 | PAN-1222 | M | low | ok |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
@@ -842,7 +843,6 @@ _Last sequenced: 2026-12-18T15:55:09.727984Z · model: claude-opus-5-5 · open: 
 | 904 | PAN-5444 | XS | low | ok |  |  | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
 | 905 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
 | 906 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
-| 907 | PAN-6127 | XS | high | stale |  |  | Already fixed on main by PAN-6591 (#6592): close-out now walks --ancestry-path; only closing the issue remains. |
 | 909 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 910 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
 
@@ -851,10 +851,6 @@ _Last sequenced: 2026-12-18T15:55:09.727984Z · model: claude-opus-5-5 · open: 
 ### PAN-6505 (rank 1)
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
-
-### PAN-6647 (rank 1)
-
-New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained ChatMarkdown link-routing bug with a clear repro and expected behavior.
 
 ### PAN-6650 (rank 1)
 
@@ -867,6 +863,10 @@ New in-pipeline issue with no prior rank, so it is pinned at rank 1; a small, we
 ### PAN-6663 (rank 1)
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.
+
+### PAN-6670 (rank 1)
+
+New in-pipeline issue with no prior rank, so it is pinned at rank 1; a well-specified conversation UI feature with five checkable acceptance criteria.
 
 ### PAN-5566 (rank 7)
 
@@ -1175,7 +1175,7 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T15:55:09.727984Z",
+  "generatedAt": "2026-12-18T16:13:39.299582Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 840,
@@ -1193,19 +1193,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
-    },
-    {
-      "issue": "PAN-6647",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 55,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Transcript markdown link to a GitHub PR (\"x #1106\") opens a conversation instead of its href; clear repro, cause unlocated.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained ChatMarkdown link-routing bug with a clear repro and expected behavior.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-6650",
@@ -1243,6 +1230,19 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6670",
+      "rank": 1,
+      "size": "M",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Drag divider between transcript and composer to resize the composer; persisted height, keyboard resize, none at phone width.",
+      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a well-specified conversation UI feature with five checkable acceptance criteria.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10448,6 +10448,21 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "planning": "auto"
     },
     {
+      "issue": "PAN-6672",
+      "rank": 722,
+      "size": "S",
+      "importance": "low",
+      "score": 22,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6668"
+      ],
+      "why": "Publish @overdeck/timelapse to npm via the release workflow, like @overdeck/okf; blocked until PAN-6668 creates the package.",
+      "rationale": "New issue that depends on PAN-6668 (github-ref), so it ranks directly after it beside PAN-6669; release wiring for marketing tooling, not pipeline work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1356",
       "rank": 723,
       "size": "M",
@@ -11798,19 +11813,6 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "dependsOn": [],
       "why": "Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close.",
       "rationale": "Demoted: a 2026-11-23 comment and a code check show both the rebuild and reap hardcodes are gone, so only an operator close remains.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6127",
-      "rank": 907,
-      "size": "XS",
-      "importance": "high",
-      "score": 10,
-      "condition": "stale",
-      "dependsOn": [],
-      "why": "Already fixed on main by PAN-6591 (#6592): close-out now walks --ancestry-path; only closing the issue remains.",
-      "rationale": "Rank dropped because PAN-6591 (#6592, commit 62b29ead5f0, verified on origin/main) already switched dod-gate.ts to --ancestry-path with fixture tests; importance stays high per the substrate label floor, and only closing the issue remains.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13229,15 +13231,15 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
       "confidence": 0.6
     },
     {
-      "from": "PAN-6663",
-      "to": "PAN-6647",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
+      "from": "PAN-6668",
+      "to": "PAN-6669",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-6668",
-      "to": "PAN-6669",
+      "to": "PAN-6672",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
