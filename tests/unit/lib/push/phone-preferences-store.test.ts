@@ -2,7 +2,7 @@
  * PAN-5019 WI-3: the machine store for phone notification preferences, keyed
  * by clientId and pruned against the active phone access-token records.
  */
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -99,5 +99,69 @@ describe('phone preferences store (PAN-5019 WI-3)', () => {
   it('reads a missing file as an empty map', async () => {
     const loaded = await store.loadPhoneNotificationPreferences();
     expect(loaded.size).toBe(0);
+  });
+});
+
+describe('phone preferences store revision guard (PAN-5022 WI-8, D-5)', () => {
+  const P3 = { v: 1 as const, pause: { until: null }, muted: [] };
+  const P2 = { v: 1 as const, pause: null, muted: ['failed' as const] };
+  const P1 = { v: 1 as const, pause: null, muted: ['question' as const] };
+
+  async function storedPrefs() {
+    store.resetPhoneNotificationPreferencesCacheForTests();
+    return (await store.loadPhoneNotificationPreferences()).get(CLIENT_ID_A);
+  }
+
+  it('skips an older or equal revision from the same token and keeps the stored prefs', async () => {
+    await phoneToken(CLIENT_ID_A, PHONE_KEY_A);
+    expect(await store.setPhoneNotificationPreferences(CLIENT_ID_A, P3, { tokenId: 't1', revision: 3 })).toBe('stored');
+    expect(await store.setPhoneNotificationPreferences(CLIENT_ID_A, P2, { tokenId: 't1', revision: 2 })).toBe('stale');
+    expect(await storedPrefs()).toEqual(P3);
+    expect(await store.setPhoneNotificationPreferences(CLIENT_ID_A, P2, { tokenId: 't1', revision: 3 })).toBe('stale');
+    expect(await storedPrefs()).toEqual(P3);
+  });
+
+  it('stores a write from another token, and a write without a source clears the source', async () => {
+    await phoneToken(CLIENT_ID_A, PHONE_KEY_A);
+    await store.setPhoneNotificationPreferences(CLIENT_ID_A, P3, { tokenId: 't1', revision: 3 });
+    expect(await store.setPhoneNotificationPreferences(CLIENT_ID_A, P2, { tokenId: 't2', revision: 1 })).toBe('stored');
+    expect(await storedPrefs()).toEqual(P2);
+
+    await store.setPhoneNotificationPreferences(CLIENT_ID_A, P3, { tokenId: 't1', revision: 3 });
+    expect(await store.setPhoneNotificationPreferences(CLIENT_ID_A, P2)).toBe('stored');
+    const file = JSON.parse(await readFile(store.phonePreferencesPath(), 'utf8')) as { v: number; sources: Record<string, unknown> };
+    expect(file.v).toBe(1);
+    expect(file.sources[CLIENT_ID_A]).toBeUndefined();
+    expect(await store.setPhoneNotificationPreferences(CLIENT_ID_A, P1, { tokenId: 't1', revision: 1 })).toBe('stored');
+    expect(await storedPrefs()).toEqual(P1);
+  });
+
+  it('loads a PAN-5019 file with no sources key and accepts a sourced write', async () => {
+    await phoneToken(CLIENT_ID_A, PHONE_KEY_A);
+    await mkdir(join(home, 'push'), { recursive: true });
+    await writeFile(store.phonePreferencesPath(), JSON.stringify({ v: 1, phones: { [CLIENT_ID_A]: P2 } }), 'utf8');
+    expect(await storedPrefs()).toEqual(P2);
+    expect(await store.setPhoneNotificationPreferences(CLIENT_ID_A, P3, { tokenId: 't1', revision: 1 })).toBe('stored');
+    expect(await storedPrefs()).toEqual(P3);
+    const file = JSON.parse(await readFile(store.phonePreferencesPath(), 'utf8')) as { sources: Record<string, unknown> };
+    expect(file.sources[CLIENT_ID_A]).toEqual({ tokenId: 't1', revision: 1 });
+  });
+
+  it('drops a malformed sources entry and prunes the source of a revoked phone', async () => {
+    const { record: recordA } = await phoneToken(CLIENT_ID_A, PHONE_KEY_A);
+    await phoneToken(CLIENT_ID_B, PHONE_KEY_B);
+    await mkdir(join(home, 'push'), { recursive: true });
+    await writeFile(
+      store.phonePreferencesPath(),
+      JSON.stringify({ v: 1, phones: { [CLIENT_ID_A]: P2 }, sources: { [CLIENT_ID_A]: { tokenId: 't1', revision: 'x' } } }),
+      'utf8',
+    );
+    expect(await store.setPhoneNotificationPreferences(CLIENT_ID_A, P1, { tokenId: 't1', revision: 1 })).toBe('stored');
+
+    await accessTokens.revokeAccessToken(recordA.id);
+    await store.setPhoneNotificationPreferences(CLIENT_ID_B, P3, { tokenId: 't9', revision: 1 });
+    const file = JSON.parse(await readFile(store.phonePreferencesPath(), 'utf8')) as { phones: Record<string, unknown>; sources: Record<string, unknown> };
+    expect(Object.keys(file.phones)).toEqual([CLIENT_ID_B]);
+    expect(Object.keys(file.sources)).toEqual([CLIENT_ID_B]);
   });
 });
