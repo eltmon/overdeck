@@ -1,0 +1,974 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T22:49:54Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6658: Impact overlay on architecture maps: highlight boxes touched by changes made, in progress or proposed",
+    "updated": "2026-12-18T22:56:58.961Z"
+  },
+  "plan": {
+    "id": "pan-6658",
+    "title": "Impact overlay on architecture maps: highlight boxes touched by changes made, in progress or proposed",
+    "status": "proposed",
+    "uid": "028c0e8a-4caf-414b-a80a-2f2cbbed6aa4",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T22:49:54Z",
+    "updated": "2026-12-18T22:56:58.961Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6658",
+        "label": "PAN-6658",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6711",
+        "label": "PAN-6711 (sibling: dashboard view)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6712",
+        "label": "PAN-6712 (sibling: map generator)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "architecture-map",
+      "cli",
+      "xbrief",
+      "impact"
+    ],
+    "narratives": {
+      "Problem": "An operator who maps a large system cannot see which boxes a piece of work touches. Overdeck knows each plan's files_scope, each workspace's diff and each PR's merge commit, but it has no map format and no way to project those facts onto one.",
+      "Proposal": "Define a version-1 map format (.pan/maps/<name>.map.json: boxes with per-repo globs, groups, edges) with types in packages/contracts and a validator; build an impact engine in src/lib/arch-map/ that turns plan files_scope (proposed), an issue's workspace diff and open PR (in progress), merged PRs, commit ranges and --since (made) into changes and assigns them to boxes by glob; expose it through `pan map list|show|validate|impact`, computed locally in the CLI process. The full design, decisions D-1..D-20 and work items WI-1..WI-12 are in .pan/drafts/PAN-6658.md.",
+      "NonGoals": "- The dashboard map view, HTTP routes, overlay colours and click-through to files (moved to PAN-6711).\n- `pan map generate` from packages, imports or message topics (moved to PAN-6712).\n- Portable machine-independent links and opening worktree files (PAN-6657, #6653).\n- An MCP tool for impact.\n- Fetching remotes, caching forge answers or polling; every run is on demand and read-only.\n- Changes to src/lib/xbrief/dag.ts, the isolated-agent fence or any dashboard route.\n- Reading PRD markdown for proposed files; only xBRIEF files_scope is read."
+    },
+    "metadata": {
+      "sizeJustification": "Already decomposed: the dashboard view moved to PAN-6711 and the generator to PAN-6712, leaving one vertical (format, engine, CLI) whose only consumer is `pan map`. The code touches three code subsystems (packages/contracts, src/lib, src/cli); the rest of the subsystem count is the required doc files (features/, cli/, docs/, changelog.d/, sync-sources/skills, docs.json), each counted separately by the lint. Of the 34 files, 9 are unit tests and 5 are CLI registration, curation and generated manifests (help stubs, slash-command manifest) that every new verb must touch. The lib modules are separate items with their own tests and run in parallel through the DAG; splitting the CLI from the engine would ship a library nobody can call.",
+      "canonicalFilename": "2026-12-18-PAN-6658-impact-overlay-on-architecture-maps-highlight-boxes-touched-by-changes-made-in-progress-or-proposed.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split the issue: this issue ships the map format, impact engine and pan map CLI; the dashboard view moved to PAN-6711 and pan map generate to PAN-6712 (both filed).",
+        "rationale": "The plan contract prefers independently shippable siblings, and project memory ui-discoverability-is-the-priority requires a mockup and operator reaction before UI work, which --auto cannot obtain. The issue already accepts agent-written maps, so a generator is not needed for its acceptance."
+      },
+      {
+        "summary": "pan map impact computes locally in the CLI process instead of calling the dashboard.",
+        "rationale": "No route exists in this issue, and isolated agent tokens are refused on GETs outside ISOLATED_GET_ALLOWLIST; a failed forge lookup degrades to a warning with local evidence."
+      },
+      {
+        "summary": "Maps live at <planHome>/.pan/maps/<name>.map.json; default map is `architecture`, else the only map.",
+        "rationale": ".pan/ is the existing committed home for planning artifacts and resolves per project and polyrepo plan home."
+      },
+      {
+        "summary": "Precedence made > in_progress > proposed for collapsing one issue's duplicates and for a box's headline state; counts per state are always reported.",
+        "rationale": "Matches the issue's lifecycle (proposed, then in progress, then made) and keeps one consistent ordering everywhere."
+      },
+      {
+        "summary": "Keep the CLI name `pan map` and correct the /pan-map skill text and SKILLS-CONVENTION row instead of renaming the verb.",
+        "rationale": "The issue names `pan map impact`; keeping pan map in the don't-wrap table keeps lint-skills from treating the topical /pan-map skill as a wrapper."
+      },
+      {
+        "summary": "Write a dedicated glob matcher in src/lib/arch-map/match.ts rather than reuse compileGlob from xbrief/dag.ts.",
+        "rationale": "compileGlob needs at least one directory before a leading **/ and has no brace support; map authors need both."
+      },
+      {
+        "summary": "Never fetch; read origin/<target> when it resolves, else the local branch.",
+        "rationale": "Read-only and fast; the docs state that made can lag behind unfetched merges."
+      }
+    ],
+    "items": [
+      {
+        "id": "contracts",
+        "title": "Add architecture-map and impact types to packages/contracts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:49:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6658",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/arch-map.ts",
+            "packages/contracts/src/index.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "npm run typecheck exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-10"
+          ],
+          "foundationFor": [
+            "validate",
+            "match",
+            "source-plan",
+            "source-issue",
+            "source-history",
+            "impact",
+            "cli-impact"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6658.md WI-1. Create packages/contracts/src/arch-map.ts with exactly the types and constants listed there (ARCH_MAP_VERSION, ArchMapPathSet, ArchMapGroup, ArchMapBoxKind, ArchMapBox, ArchMapEdge, ArchMap, ArchMapSummary, ImpactState, IMPACT_STATE_ORDER, ImpactSource, ImpactChange, ImpactBox, ImpactInputs, ImpactResult), in the contracts style (no semicolons, double quotes). Add `export * from \"./arch-map\"` next to the conversation-changes export in packages/contracts/src/index.ts."
+        },
+        "items": [
+          {
+            "id": "contracts.ac1",
+            "title": "Given the new module, when src code imports ArchMap, ImpactResult and IMPACT_STATE_ORDER from @overdeck/contracts, then npm run typecheck exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts.ac2",
+            "title": "The new module contains IMPACT_STATE_ORDER set to [\"made\", \"in_progress\", \"proposed\"] and an ImpactSource union of exactly the kinds plan-item, pull-request, workspace and commit.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "validate",
+        "title": "Validate architecture maps (validateArchMap)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:49:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6658",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/arch-map/validate.ts",
+            "src/lib/arch-map/__tests__/validate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/arch-map/__tests__/validate.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "validate.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6658.md WI-2 and rules V1-V8, D-20. Create src/lib/arch-map/validate.ts exporting ArchMapContext, ArchMapValidation and validateArchMap(raw, ctx). Collect every error as a string prefixed with its JSON location (e.g. `boxes[0].paths[0].repo`). Fill `repo` for single-repo contexts. Ignore unknown keys. No new dependency."
+        },
+        "items": [
+          {
+            "id": "validate.ac1",
+            "title": "Given a two-repo context and a path set without repo, validateArchMap returns ok: false with an error containing `boxes[0].paths[0].repo`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "validate.ac2",
+            "title": "Given a single-repo context, a path set without repo validates and the returned map has repo set to that repo key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "validate.ac3",
+            "title": "validateArchMap returns one error naming the location for each of: a duplicate box id, an edge to an unknown box, a glob containing a `..` segment, and version 2; it returns no error for unknown top-level keys.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "match",
+        "title": "Glob matching, workspace-path repo split and box assignment",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:49:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6658",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/arch-map/match.ts",
+            "src/lib/arch-map/__tests__/match.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/arch-map/__tests__/match.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "match.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6658.md WI-3 and D-5..D-8, D-10 (box state and counts), D-18. Create src/lib/arch-map/match.ts exporting globToRegExp, ProjectRepoRef, splitWorkspacePath, hasGlobChars, staticPrefix, CompiledArchMap, compileArchMap, boxesForPath, assignChanges and the SourceResult interface. Do not reuse or edit src/lib/xbrief/dag.ts."
+        },
+        "items": [
+          {
+            "id": "match.ac1",
+            "title": "globToRegExp('**/*.proto') matches `a.proto` and `x/y/a.proto`; globToRegExp('src/**') matches `src` and `src/a/b.ts`; globToRegExp('src/*.ts') rejects `src/a/b.ts`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "match.ac2",
+            "title": "splitWorkspacePath returns repo `fe` for `frontend/x.ts` (key fe, path frontend), repo `hermes-plugin` for `hermes-plugin/README.md` (path hermes-mind-your-now), and null for an unknown prefix.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "match.ac3",
+            "title": "assignChanges counts a path in every nested box that matches it, returns a path matching no box in unmapped, and returns state `made` with both counts for a box holding made and proposed changes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "store",
+        "title": "List and load maps from .pan/maps",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:49:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6658",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/arch-map/store.ts",
+            "src/lib/arch-map/__tests__/store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/arch-map/__tests__/store.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "store.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6658.md WI-4 and D-3. Create src/lib/arch-map/store.ts exporting ARCH_MAPS_DIR, ARCH_MAP_SUFFIX, MAX_ARCH_MAP_BYTES, ARCH_MAP_NAME, listArchMaps, readArchMapFile and loadArchMap. Async fs/promises only. Validate a map name against ARCH_MAP_NAME before it becomes a path."
+        },
+        "items": [
+          {
+            "id": "store.ac1",
+            "title": "Given no .pan/maps directory, listArchMaps returns an empty array; given two maps, it returns two summaries sorted by name with box counts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "store.ac2",
+            "title": "loadArchMap(home, null) picks architecture.map.json when present, the only map otherwise, and returns an error naming both maps when two exist without architecture.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "store.ac3",
+            "title": "loadArchMap(home, '../x') returns ok: false without reading a file, and a map file over 1 MiB is rejected with a size error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "git-reads",
+        "title": "Async git primitives for changed paths and commit history",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:49:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6658",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/arch-map/git-reads.ts",
+            "src/lib/arch-map/__tests__/git-reads.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/arch-map/__tests__/git-reads.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "git-reads.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6658.md WI-5 (NFR-1, NFR-3). Create src/lib/arch-map/git-reads.ts exporting refResolves, resolveBaseRef, branchChangedPaths, uncommittedPaths, commitPaths, LoggedCommit and logCommits. Every call is async execFile('git', ['-C', dir, '-c', 'core.quotePath=false', ...]); use --end-of-options before caller refs; never fetch or write. Fixture repos in tests use the fixtureEnv pattern from tests/unit/lib/overdeck/project-changes.test.ts lines 20-33."
+        },
+        "items": [
+          {
+            "id": "git-reads.ac1",
+            "title": "branchChangedPaths returns both files of a two-commit branch against main, and uncommittedPaths returns an untracked file, a modified file and both sides of a staged rename.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-reads.ac2",
+            "title": "commitPaths returns the files of a squash commit and null for a sha that does not exist.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-reads.ac3",
+            "title": "logCommits with max 1 over two commits returns one commit and truncated: true; resolveBaseRef returns origin/main when that ref exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "source-plan",
+        "title": "Proposed changes from plan files_scope",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:49:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6658",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/arch-map/source-plan.ts",
+            "src/lib/arch-map/__tests__/source-plan.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/arch-map/__tests__/source-plan.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "source-plan.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6658.md WI-6 and D-6, D-7, D-9, D-11, D-17. Create src/lib/arch-map/source-plan.ts exporting planChanges (pure; repoDirs map for candidate absolute paths), readIssuePlan (findIssuePlan with the plan home as projectRoot; a `refs/...:<path>` locator is read with `git -C <planHome> show`) and readPlanFile. Import SourceResult from ./match.js. Implementation checkpoint: if findIssuePlan cannot find a branch-only spec with the plan home as projectRoot, also try the project path and keep whichever answers. readIssuePlan overlays item statuses from the continue file: applyItemStatuses(doc, readItemStatuses(home, issueId)) (src/lib/xbrief/io.ts line 299, src/lib/xbrief/continue-state.ts line 295), using the workspace's plan home when its continue file exists, else the project plan home. A plan file passed directly uses the statuses inside it."
+        },
+        "items": [
+          {
+            "id": "source-plan.ac1",
+            "title": "Given a plan naming `api/src/A.java` and `frontend/src/b.ts` in a two-repo project, planChanges returns two proposed changes tagged with repos `api` and `fe`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-plan.ac2",
+            "title": "A cancelled item contributes no change, a completed item still contributes, a `.pan/` path is dropped, and an entry with an unknown repo prefix produces one warning naming the item id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-plan.ac3",
+            "title": "readIssuePlan returns the plan for a spec that exists only on a refs/heads/feature/<id> branch of a fixture repo.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-plan.ac4",
+            "title": "Given a spec whose item is pending and a continue file marking it cancelled, readIssuePlan returns the item as cancelled and planChanges produces no change for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "source-issue",
+        "title": "In-progress and made changes from an issue's workspace and PRs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:49:54Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6658",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/arch-map/source-issue.ts",
+            "src/lib/arch-map/__tests__/source-issue.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/arch-map/__tests__/source-issue.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "source-issue.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Touches only its own two new files (source-issue.ts and its test); no other item edits them."
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6658.md WI-7 and D-9, D-12, D-17 exactly, including the D-12 merge-commit fallback checkpoint and its warning texts. Create src/lib/arch-map/source-issue.ts exporting ForgeLookup, defaultForgeLookup (getForgeAdapter(repo.forge).discoverArtifact / findMergedArtifact) and issueChanges. At most two forge lookups per repo, at most 4 repos in flight; a thrown lookup becomes a warning."
+        },
+        "items": [
+          {
+            "id": "source-issue.ac1",
+            "title": "Given an open PR and a workspace with one committed and one uncommitted edit, issueChanges returns the committed file as in_progress with source pull-request/open and the uncommitted file as in_progress with source workspace/uncommitted: true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-issue.ac2",
+            "title": "Given a merged PR whose merge commit exists locally, issueChanges returns its files as made with source pull-request/merged; when the merge commit is absent it returns the branch files as made plus the 'is not fetched' warning.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-issue.ac3",
+            "title": "Given a forge lookup that throws, issueChanges returns exactly one warning starting with `<repoKey>: PR lookup failed` and still returns the workspace changes as in_progress.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "source-history",
+        "title": "Made changes from a commit range and from --since",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:49:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6658",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/arch-map/source-history.ts",
+            "src/lib/arch-map/__tests__/source-history.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/arch-map/__tests__/source-history.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "source-history.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6658.md WI-8 and D-9, D-13, D-14, D-15, D-17. Create src/lib/arch-map/source-history.ts exporting RANGE_PATTERN, isValidRange, MAX_HISTORY_COMMITS (500), rangeChanges and sinceChanges. Commit dates in fixtures come from GIT_AUTHOR_DATE/GIT_COMMITTER_DATE, never real timers."
+        },
+        "items": [
+          {
+            "id": "source-history.ac1",
+            "title": "isValidRange accepts `main..feature/x` and `v1.2.0..HEAD~3` and rejects `-x..y`, `a...b` and `a..`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-history.ac2",
+            "title": "A two-commit range yields one made change per (commit, file) with source kind commit; with an explicit repo whose ends do not resolve, rangeChanges rejects with `does not resolve in <repoKey>`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "source-history.ac3",
+            "title": "sinceChanges returns changes from commits dated after the cut-off and none from commits dated before it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "impact",
+        "title": "Compose the impact result (computeImpact)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:49:54Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6658",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/arch-map/impact.ts",
+            "src/lib/arch-map/__tests__/impact.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/arch-map/__tests__/impact.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "impact.test.ts passes, including the three issue-acceptance scenarios"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-6",
+            "FR-7"
+          ],
+          "parallelSafeReason": "Touches only its own two new files (impact.ts and its test); it runs after its blockers and no concurrent item edits them."
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6658.md WI-9 and D-10, D-16, D-17, D-18. Create src/lib/arch-map/impact.ts exporting ImpactRequest and computeImpact. Per issue recompute repos with resolveConfiguredRepos(..., issueId), use getIssueWorkspacePath when it exists, add readIssuePlan->planChanges and issueChanges; add plan files, ranges and since; collapse per issue/plan by precedence; run the async absolutePath existence pass; assign with assignChanges. Throw 'nothing to compute' on empty inputs."
+        },
+        "items": [
+          {
+            "id": "impact.ac1",
+            "title": "Given a plan naming files in repos api and fe and a map with one box per repo, computeImpact returns both boxes with state proposed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "impact.ac2",
+            "title": "Given the fixture workspace then edits the api file without committing, computeImpact returns the api box with state in_progress and the fe box still proposed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "impact.ac3",
+            "title": "Given the stub forge then reports a merged PR whose local merge commit touches the api file, computeImpact returns the api box with state made.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "impact.ac4",
+            "title": "A changed file matched by no box appears in unmapped, and a request with no issues, plans, ranges or since rejects with 'nothing to compute'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "impact.ac5",
+            "title": "Given an issue id whose project (resolveProjectFromIssueSync) differs from the request's projectKey, computeImpact rejects with an error naming both project keys.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-maps",
+        "title": "pan map list, show and validate, with CLI group registration",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:49:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6658",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/map.ts",
+            "src/cli/commands/__tests__/map.test.ts",
+            "src/cli/command-groups.ts",
+            "src/cli/index.ts",
+            "src/cli/command-group-help-stubs.generated.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "scripts/slash-commands-curation.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/map.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npx tsx scripts/generate-cli-help-stubs.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "map.test.ts passes",
+            "help-stub check exits 0",
+            "lint-slash-commands --from-source exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6658.md WI-10. Create src/cli/commands/map.ts exporting registerMapCommands with list, show and validate subcommands and the shared resolveMapProject helper (project from --project, an issue target, or the cwd; plan home per D-3). Register the `map` group in src/cli/command-groups.ts after `scope`, add `await groups.register('map');` after `await groups.register('scope');` in src/cli/index.ts, then run `npx tsx scripts/generate-cli-help-stubs.ts` and commit the regenerated stubs. Add `\"map\": \"Observation\"` to the categories in scripts/slash-commands-curation.json, then run `node scripts/generate-slash-commands.mjs --from-source` and commit packages/contracts/src/composer-commands.generated.ts (the slash-command-manifest contract gate checks it)."
+        },
+        "items": [
+          {
+            "id": "cli-maps.ac1",
+            "title": "Given a valid map file, `pan map validate <file>` prints `valid: 2 boxes, 1 edges` and exits 0; given an invalid one it prints each error with its location to stderr and exits 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-maps.ac2",
+            "title": "`pan map list --project <key>` prints a JSON array of map summaries, and `pan map show` with no name prints the default map as JSON.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-maps.ac3",
+            "title": "`npx tsx scripts/generate-cli-help-stubs.ts --check` exits 0 with the map group registered.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-maps.ac4",
+            "title": "`bash scripts/lint-slash-commands.sh --from-source` exits 0 and the regenerated packages/contracts/src/composer-commands.generated.ts contains entries with path [\"map\", \"validate\"] and category Observation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-impact",
+        "title": "pan map impact",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:49:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6658",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/map.ts",
+            "src/cli/commands/__tests__/map.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/map.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "map.test.ts passes",
+            "lint-slash-commands --from-source exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6658.md WI-11. Add the impact subcommand to src/cli/commands/map.ts: classify targets (issue id, range, existing plan file), validate --since with parseSince and --repo against the project's repo keys, load the map (--map-file or loadArchMap), call computeImpact, print JSON (default) or --summary lines; warnings go to stderr with --summary. Exit 1 on any input error. Classify each target in this order: an existing file (resolved against the cwd) is a plan file; else an issue id (/^[A-Za-z][A-Za-z0-9]*-\\d+$/); else a string containing `..` is a range (must pass isValidRange). Regenerate packages/contracts/src/composer-commands.generated.ts with `node scripts/generate-slash-commands.mjs --from-source` after adding the subcommand."
+        },
+        "items": [
+          {
+            "id": "cli-impact.ac1",
+            "title": "Given a fixture plan file at `../plan.xbrief.json` relative to the cwd and a map, `pan map impact ../plan.xbrief.json --map-file <map>` reads it as a plan file (not a range) and prints JSON whose boxes[0].state is `proposed`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-impact.ac2",
+            "title": "Each of `pan map impact a...b` and `pan map impact --since 400d` exits 1 and prints a message naming the bad input.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-impact.ac3",
+            "title": "With --summary the command prints one line per touched box containing its label and the made, in progress and proposed counts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document architecture maps and pan map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:49:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6658",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/architecture-maps.mdx",
+            "docs.json",
+            "cli/pipeline-commands.mdx",
+            "cli/overview.mdx",
+            "changelog.d/pan-6658.md",
+            "sync-sources/skills/pan-map/SKILL.md",
+            "docs/SKILLS-CONVENTION.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "bash scripts/lint-skills.sh"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint-skills exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6658.md WI-12. Create features/architecture-maps.mdx (format with rules V1-V8, repo keys, the three states and precedence, each impact input, no fetching so made can lag, PAN-6711/PAN-6712 pointers) and add it to docs.json after features/planning. Add a `## pan map` section to cli/pipeline-commands.mdx after `## pan scope`, add `pan map` to the Pipeline row of cli/overview.mdx, add changelog.d/pan-6658.md (#### New), correct line 8 of sync-sources/skills/pan-map/SKILL.md and the `pan map` row of docs/SKILLS-CONVENTION.md (keep the row in the don't-wrap table). Add one row for `src/lib/arch-map/` (map format, validator, store, impact engine behind `pan map`) to the top-level layout table of .overdeck/context/codebase/architecture.md; do not change its last-verified line."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/architecture-maps.mdx contains the map rules V1-V8, the three states with their precedence made > in_progress > proposed, and the statement that pan map never fetches; docs.json contains features/architecture-maps.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "cli/pipeline-commands.mdx contains a `## pan map` section with the examples `pan map impact PAN-123`, `pan map impact main..HEAD --repo api` and `pan map impact --since 7d --summary`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "sync-sources/skills/pan-map/SKILL.md no longer contains `There is no pan map CLI verb`, docs/SKILLS-CONVENTION.md still lists `pan map` in the don't-wrap table, and `npm run lint:docs` plus `bash scripts/lint-skills.sh` exit 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contracts",
+        "to": "validate",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "match",
+        "type": "blocks"
+      },
+      {
+        "from": "validate",
+        "to": "store",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "source-plan",
+        "type": "blocks"
+      },
+      {
+        "from": "match",
+        "to": "source-plan",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "source-issue",
+        "type": "blocks"
+      },
+      {
+        "from": "match",
+        "to": "source-issue",
+        "type": "blocks"
+      },
+      {
+        "from": "git-reads",
+        "to": "source-issue",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "source-history",
+        "type": "blocks"
+      },
+      {
+        "from": "match",
+        "to": "source-history",
+        "type": "blocks"
+      },
+      {
+        "from": "git-reads",
+        "to": "source-history",
+        "type": "blocks"
+      },
+      {
+        "from": "source-plan",
+        "to": "impact",
+        "type": "blocks"
+      },
+      {
+        "from": "source-issue",
+        "to": "impact",
+        "type": "blocks"
+      },
+      {
+        "from": "source-history",
+        "to": "impact",
+        "type": "blocks"
+      },
+      {
+        "from": "match",
+        "to": "impact",
+        "type": "blocks"
+      },
+      {
+        "from": "store",
+        "to": "cli-maps",
+        "type": "blocks"
+      },
+      {
+        "from": "validate",
+        "to": "cli-maps",
+        "type": "blocks"
+      },
+      {
+        "from": "impact",
+        "to": "cli-impact",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-maps",
+        "to": "cli-impact",
+        "type": "blocks"
+      },
+      {
+        "from": "store",
+        "to": "cli-impact",
+        "type": "blocks"
+      },
+      {
+        "from": "match",
+        "to": "cli-maps",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
