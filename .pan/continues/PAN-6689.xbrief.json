@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6689",
   "created": "2026-12-18T23:49:50.192Z",
-  "updated": "2026-12-18T23:56:49.276Z",
+  "updated": "2026-12-18T23:57:03.306Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "ci-detector.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T23:56:49.276Z"
+    },
+    "project-ci-warning": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6689",
+      "claimedAt": "2026-12-18T23:57:03.306Z"
     }
   }
 }
