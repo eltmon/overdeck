@@ -99,7 +99,9 @@ The `.github/workflows/pages.yml` workflow publishes `docs/token-spend-report/` 
 https://eltmon.github.io/overdeck/token-spend-report/
 ```
 
-The workflow runs on pushes to `main` that change `docs/token-spend-report/` or the workflow file, and when started by hand.
+The workflow runs on pushes to `main` that change `docs/token-spend-report/`, the workflow file, or one of `scripts/pages-stamp-build.sh`, `scripts/pages-verify-build.sh` and `scripts/pages-report-failure.sh`, and when started by hand.
+
+A failed deploy is retried up to 3 times, 30 seconds apart, against the same uploaded build. The workflow writes a `<meta name="build-sha">` tag carrying the commit SHA into the published copy, then fails the run if the live page does not serve that SHA within about 15 minutes (the page is cached for up to 10 minutes, so the check needs margin over that). When the run still fails, it opens an issue titled `Token spend report: GitHub Pages deploy failed`, labelled `bug`, or comments on it if one is already open; a person closes the issue once a later run succeeds.
 
 ## Data Freshness
 

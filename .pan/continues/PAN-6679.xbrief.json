@@ -1,0 +1,155 @@
+{
+  "version": "1",
+  "issueId": "PAN-6679",
+  "created": "2026-12-18T17:37:26.299Z",
+  "updated": "2026-12-18T17:58:28.388Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "stamp-script": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6679",
+      "claimedAt": "2026-12-18T17:37:26.299Z",
+      "doneAt": "2026-12-18T17:41:16.564Z"
+    },
+    "stamp-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:41:16.564Z"
+    },
+    "stamp-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:41:16.564Z"
+    },
+    "stamp-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:41:16.564Z"
+    },
+    "stamp-script.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:41:16.564Z"
+    },
+    "verify-script": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6679",
+      "claimedAt": "2026-12-18T17:41:26.483Z",
+      "doneAt": "2026-12-18T17:44:36.845Z"
+    },
+    "verify-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:44:36.845Z"
+    },
+    "verify-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:44:36.845Z"
+    },
+    "verify-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:44:36.845Z"
+    },
+    "verify-script.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:44:36.845Z"
+    },
+    "failure-report-script": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6679",
+      "claimedAt": "2026-12-18T17:44:41.058Z",
+      "doneAt": "2026-12-18T17:48:14.644Z"
+    },
+    "failure-report-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:48:14.644Z"
+    },
+    "failure-report-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:48:14.644Z"
+    },
+    "failure-report-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:48:14.644Z"
+    },
+    "failure-report-script.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:48:14.644Z"
+    },
+    "workflow-retry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6679",
+      "claimedAt": "2026-12-18T17:48:18.908Z",
+      "doneAt": "2026-12-18T17:51:29.740Z"
+    },
+    "workflow-retry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:51:29.740Z"
+    },
+    "workflow-retry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:51:29.740Z"
+    },
+    "workflow-retry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:51:29.740Z"
+    },
+    "workflow-retry.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:51:29.740Z"
+    },
+    "workflow-stamp-verify": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6679",
+      "claimedAt": "2026-12-18T17:51:35.757Z",
+      "doneAt": "2026-12-18T17:53:58.035Z"
+    },
+    "workflow-stamp-verify.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:53:58.035Z"
+    },
+    "workflow-stamp-verify.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:53:58.035Z"
+    },
+    "workflow-stamp-verify.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:53:58.035Z"
+    },
+    "workflow-failure-job": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6679",
+      "claimedAt": "2026-12-18T17:54:04.094Z",
+      "doneAt": "2026-12-18T17:56:21.459Z"
+    },
+    "workflow-failure-job.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:56:21.459Z"
+    },
+    "workflow-failure-job.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:56:21.459Z"
+    },
+    "workflow-failure-job.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:56:21.459Z"
+    },
+    "docs-token-spend-report": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6679",
+      "claimedAt": "2026-12-18T17:56:25.106Z",
+      "doneAt": "2026-12-18T17:58:28.388Z"
+    },
+    "docs-token-spend-report.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:58:28.388Z"
+    },
+    "docs-token-spend-report.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:58:28.388Z"
+    },
+    "docs-token-spend-report.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T17:58:28.388Z"
+    }
+  }
+}

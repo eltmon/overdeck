@@ -1,0 +1,589 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T17:31:12Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6679: Spend report Pages deploy fails intermittently and leaves the public page stale with no alert",
+    "updated": "2026-12-18T17:37:01.121Z"
+  },
+  "plan": {
+    "id": "pan-6679",
+    "title": "Spend report Pages deploy fails intermittently and leaves the public page stale with no alert",
+    "status": "running",
+    "uid": "12510ddd-c754-441a-b8e3-c982f0753ffd",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-18T17:31:12Z",
+    "updated": "2026-12-18T17:37:01.121Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6679",
+        "label": "PAN-6679",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "ci",
+      "github-actions",
+      "github-pages",
+      "token-spend-report",
+      "reliability"
+    ],
+    "narratives": {
+      "Problem": "The Pages workflow (.github/workflows/pages.yml) failed on 2 of its last 4 runs at actions/deploy-pages@v4 with transient errors ('Deployment failed, try again later.' on 2026-12-06; artifact-metadata lag on 2026-12-18, where the artifact had uploaded 0.4 s before the deploy found 0 artifacts). Both succeeded on re-run, but nothing re-ran the December 6 failure, so the public report at https://eltmon.github.io/overdeck/token-spend-report/ was stale for 12 days with no alert.",
+      "Proposal": "Retry the deploy step up to 3 attempts, 30 s apart, against the same uploaded artifact (gates on steps.<id>.outcome). Write a <meta name=\"build-sha\" content=\"$GITHUB_SHA\"> stamp into the staged copy at stage time and, after deploy, poll the live page (60 x 15 s, above the CDN's 600 s max-age) until it serves that SHA, failing the job otherwise. A separate report-failure job (needs: deploy, if: !cancelled() && needs.deploy.result != 'success', issues: write) creates or comments on one tracking issue titled 'Token spend report: GitHub Pages deploy failed' labelled bug. The stamp, check and issue logic live in three tested bash scripts under scripts/; a parsed-YAML test pins the workflow structure; docs describe the behavior. Full design and before/after YAML: .pan/drafts/PAN-6679.md.",
+      "NonGoals": "- Retrying checkout, configure-pages or upload-pages-artifact; only the deploy step is retried\n- Closing the tracking issue automatically when a later run succeeds\n- Changing report content or the /token-spend-report skill's generation logic, or committing a build-sha tag to docs/token-spend-report/index.html\n- Changing the workflow's concurrency group or triggers beyond adding the three scripts/pages-*.sh paths\n- Upgrading action versions or addressing the Node 20 deprecation warnings\n- A changelog.d entry\n- Alerting through any channel other than a GitHub issue (Discord, email, dashboard)\n- Running the Pages workflow from the feature branch (workflow_dispatch on feature/pan-6679)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Retry only the deploy-pages step; do not re-upload the artifact",
+        "rationale": "The failed 2026-12-18 attempt logged 'Artifact github-pages has been successfully uploaded' 0.4 s before deploy-pages found 0 artifacts, so the failure is API read-after-write lag."
+      },
+      {
+        "summary": "3 deploy attempts, 30 s apart; attempts 1-2 continue-on-error, attempt 3 fails the job directly",
+        "rationale": "These are the issue's numbers; letting attempt 3 fail the job avoids a separate gate step."
+      },
+      {
+        "summary": "Stamp the staged _site copy only, and fail staging if the source HTML already has a build-sha tag",
+        "rationale": "Keeps the committed report free of per-deploy data and makes an accidental committed stamp fail loudly rather than double-stamp."
+      },
+      {
+        "summary": "Stamp-check window 60 attempts x 15 s (about 15 minutes)",
+        "rationale": "The live page returns cache-control: max-age=600 and a ?v= query string still hit the same cached object (age 101, x-cache HIT), so the window must exceed 10 minutes; the check exits on first match."
+      },
+      {
+        "summary": "Alert with a new report-failure job that uses gh to create or comment on one fixed-title issue labelled bug",
+        "rationale": "The repo has no existing CI-failure alert path (no issues: write or gh issue create in any workflow); the bug label exists; a fixed title de-duplicates."
+      },
+      {
+        "summary": "No auto-close of the tracking issue on success",
+        "rationale": "The issue asks only that failures be visible; auto-close adds issues: write to the success path for no stated need. The issue body tells the reader to close it after a later run succeeds."
+      },
+      {
+        "summary": "No changelog.d entry",
+        "rationale": "Only this repo's own Pages workflow changes; nothing an Overdeck user installs or runs changes."
+      },
+      {
+        "summary": "Logic in scripts/pages-*.sh with Vitest tests using stubbed curl/gh on PATH, plus a parsed-YAML structural test of pages.yml",
+        "rationale": "Follows the established precedent of scripts/npm-publish-retry-safe.sh + tests/unit/scripts/npm-publish-retry-safe.test.ts and tests/unit/scripts/release-workflow.test.ts; workflow YAML cannot otherwise be exercised before merge."
+      },
+      {
+        "summary": "Move pages: write and id-token: write to the deploy job; give only report-failure issues: write",
+        "rationale": "Least privilege: the deploy job never needs to write issues, and the alert job never needs Pages or OIDC."
+      },
+      {
+        "summary": "report-failure condition is !cancelled() && needs.deploy.result != 'success', not failure(); deploy timeout-minutes 90 with curl --max-time 20",
+        "rationale": "A job that hits timeout-minutes may report cancelled, which failure() skips; !cancelled() still skips whole-run cancellations (manual or a superseded pending run). Worst case 3x10 min deploys + 1 min waits + 60x(20+15) s stamp check is about 66 min, inside 90."
+      },
+      {
+        "summary": "Tracking-issue lookup adds --search 'in:title \"<title>\"' and keeps the exact-title jq filter",
+        "rationale": "Without --search, an open tracking issue older than the --limit newest bug issues would be missed and duplicated. Planning probe: the gh issue list --jq 'env.TITLE' command exited 0 with no output against eltmon/overdeck."
+      }
+    ],
+    "items": [
+      {
+        "id": "stamp-script",
+        "title": "Add scripts/pages-stamp-build.sh that writes the build-sha meta tag into a staged HTML file",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T17:31:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6679",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/pages-stamp-build.sh",
+            "tests/unit/scripts/pages-stamp-build.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/pages-stamp-build.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pages-stamp-build.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create scripts/pages-stamp-build.sh (mode 100755 via git add --chmod=+x, #!/usr/bin/env bash, set -euo pipefail, header comment citing PAN-6679) exactly per PRD 'Script 1': usage <html-file> <sha>; exit 2 on wrong arg count or a sha not matching ^[0-9a-f]{40}$; exit 1 if the file is unreadable, already contains name=\"build-sha\", or has no <head> line; otherwise insert the line <meta name=\"build-sha\" content=\"<sha>\"> right after the first line containing <head> (awk to <file>.tmp then mv), re-check grep -c 'name=\"build-sha\"' prints 1, and print 'pages-stamp-build: stamped <file> with <sha>'. Create tests/unit/scripts/pages-stamp-build.test.ts modelled on tests/unit/scripts/npm-publish-retry-safe.test.ts (copy script to mkdtempSync dir, execFileSync bash, afterEach cleanup) covering PRD WI-1 tests (a)-(d)."
+        },
+        "items": [
+          {
+            "id": "stamp-script.ac1",
+            "title": "Given an HTML file whose line 3 is <head>, when the script runs with a 40-hex SHA, then it exits 0 and the file's line 4 is exactly <meta name=\"build-sha\" content=\"<sha>\"> with exactly one build-sha occurrence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stamp-script.ac2",
+            "title": "Given a file that already contains name=\"build-sha\", when the script runs, then it exits 1 and the file content is byte-for-byte unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stamp-script.ac3",
+            "title": "Given a SHA that is short or uppercase, when the script runs, then it exits 2 and rejects the input without modifying the file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stamp-script.ac4",
+            "title": "Given a file with no <head> line, when the script runs, then it exits 1, leaves the file unchanged and leaves no <file>.tmp behind",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "verify-script",
+        "title": "Add scripts/pages-verify-build.sh that polls the live page until its build-sha matches",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T17:31:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6679",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/pages-verify-build.sh",
+            "tests/unit/scripts/pages-verify-build.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/pages-verify-build.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pages-verify-build.test.ts passes",
+            "lint:changed exits 0 (including lint:test-wall-clock)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create scripts/pages-verify-build.sh (mode 100755) exactly per PRD 'Script 2': usage <url> <sha>; env PAGES_VERIFY_ATTEMPTS (default 60) and PAGES_VERIFY_INTERVAL_SECONDS (default 15); each attempt runs curl -fsSL --max-time 20 -H 'Cache-Control: no-cache' <url>, extracts the first <meta name=\"build-sha\" content=\"[0-9a-f]{40}\"> SHA (or 'no build-sha tag' / 'fetch failed'), exits 0 with 'pages-verify-build: <url> serves <sha> (attempt n/max)' on match, otherwise logs 'attempt n/max: <url> serves <seen>, want <sha>' and sleeps the interval (not after the last attempt); after the last attempt prints '::error::pages-verify-build: <url> never served build <sha> after <max> attempts; last seen: <seen>' and exits 1. Create tests/unit/scripts/pages-verify-build.test.ts with a stub curl first on PATH (logs $* to $STUB_ROOT/calls.log, counts calls, prints $STUB_ROOT/responses/<n>.html or exits 22 when missing), always running with PAGES_VERIFY_INTERVAL_SECONDS=0, covering PRD WI-2 tests (a)-(e). No setTimeout, vi.waitFor or deadline loops in the test."
+        },
+        "items": [
+          {
+            "id": "verify-script.ac1",
+            "title": "Given stub responses 1-2 carrying an old SHA and response 3 the expected SHA, when the script runs, then it exits 0 after exactly 3 curl calls and prints 'serves <sha> (attempt 3/60)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-script.ac2",
+            "title": "Given every response carries an old SHA and PAGES_VERIFY_ATTEMPTS=4, when the script runs, then it exits 1 after exactly 4 curl calls and its output contains 'never served build'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-script.ac3",
+            "title": "Given curl fails (stub exit 22) on call 1 and call 2 returns the expected SHA, when the script runs, then it treats the failure as an attempt and exits 0 after 2 calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-script.ac4",
+            "title": "Given an invalid SHA argument, when the script runs, then it exits 2 and the stub curl calls.log is empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "failure-report-script",
+        "title": "Add scripts/pages-report-failure.sh that creates or comments on the tracking issue",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T17:31:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6679",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/pages-report-failure.sh",
+            "tests/unit/scripts/pages-report-failure.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/pages-report-failure.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pages-report-failure.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Create scripts/pages-report-failure.sh (mode 100755) exactly per PRD 'Script 3': require env GH_REPO, RUN_URL, DEPLOY_SHA (missing -> stderr message, exit 2, no gh call); export TITLE='Token spend report: GitHub Pages deploy failed'; find an open issue with gh issue list --repo \"$GH_REPO\" --state open --label bug --search 'in:title \"Token spend report: GitHub Pages deploy failed\"' --limit 20 --json number,title --jq '.[] | select(.title == env.TITLE) | .number' | head -n 1; build the body from the PRD text (run URL, commit SHA, public report URL, re-run instructions, 'Close this issue once a later run succeeds'); comment with gh issue comment <n> when found, otherwise gh issue create --repo \"$GH_REPO\" --title \"$TITLE\" --label bug --body \"$body\"; set -euo pipefail so a gh failure fails the script. Create tests/unit/scripts/pages-report-failure.test.ts with a stub gh on PATH that logs $* and prints $FAKE_GH_EXISTING for 'issue list' (and can be told to exit 1 for 'issue create'), covering PRD WI-3 tests (a)-(d)."
+        },
+        "items": [
+          {
+            "id": "failure-report-script.ac1",
+            "title": "Given no open tracking issue, when the script runs, then it calls gh issue create once with --title 'Token spend report: GitHub Pages deploy failed' and --label bug and a body containing RUN_URL and DEPLOY_SHA",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failure-report-script.ac2",
+            "title": "Given the stubbed issue list returns 123, when the script runs, then it calls gh issue comment 123 once, never calls gh issue create, and its issue list call contains --label bug and --search with the exact title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failure-report-script.ac3",
+            "title": "Given RUN_URL is unset, when the script runs, then it exits 2 and the gh stub log is empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failure-report-script.ac4",
+            "title": "Given gh issue create exits 1, when the script runs, then the script exits non-zero",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "workflow-retry",
+        "title": "Retry actions/deploy-pages up to 3 attempts in pages.yml with job-scoped permissions",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T17:31:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6679",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "workflow-stamp-verify",
+            "workflow-failure-job"
+          ],
+          "files_scope": [
+            ".github/workflows/pages.yml",
+            "tests/unit/scripts/pages-workflow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/pages-workflow.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pages-workflow.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Edit .github/workflows/pages.yml per the PRD 'Design' YAML: workflow-level permissions become only contents: read; the deploy job gains permissions {contents: read, pages: write, id-token: write} and timeout-minutes: 90; environment.url becomes ${{ steps.deploy1.outputs.page_url || steps.deploy2.outputs.page_url || steps.deploy3.outputs.page_url }}; replace the single 'Deploy to GitHub Pages' step (id deployment) with: deploy1 (continue-on-error: true), a 'sleep 30' step gated on steps.deploy1.outcome == 'failure', deploy2 (same gate, continue-on-error: true), a 'sleep 30' step gated on steps.deploy2.outcome == 'failure', deploy3 (same gate, no continue-on-error), all uses: actions/deploy-pages@v4, with the PAN-6679 comment explaining outcome vs conclusion. Create tests/unit/scripts/pages-workflow.test.ts modelled on tests/unit/scripts/release-workflow.test.ts (readFile + parse from 'yaml') asserting PRD WI-4 structure. Pushing this file needs SSH if the OAuth push is refused (see continue.json hazards)."
+        },
+        "items": [
+          {
+            "id": "workflow-retry.ac1",
+            "title": "Given pages.yml, when pages-workflow.test.ts parses it, then the test passes only if three steps use actions/deploy-pages@v4 with ids deploy1, deploy2, deploy3, where deploy1 and deploy2 set continue-on-error true and deploy3 sets none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workflow-retry.ac2",
+            "title": "Given pages.yml, when the test runs, then it fails unless deploy2.if equals steps.deploy1.outcome == 'failure', deploy3.if equals steps.deploy2.outcome == 'failure', two 'sleep 30' steps carry those same gates, and no step if contains 'conclusion'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workflow-retry.ac3",
+            "title": "Given pages.yml, when the test runs, then it fails unless environment.url contains steps.deploy1.outputs.page_url, steps.deploy2.outputs.page_url and steps.deploy3.outputs.page_url",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workflow-retry.ac4",
+            "title": "Given pages.yml, when the test runs, then it fails unless workflow-level permissions equal { contents: 'read' }, the deploy job's permissions contain pages: write and id-token: write, and deploy timeout-minutes equals 90",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "workflow-stamp-verify",
+        "title": "Stamp the staged report and check the live page's build-sha in pages.yml",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T17:31:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6679",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/pages.yml",
+            "tests/unit/scripts/pages-workflow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/pages-workflow.test.ts tests/unit/scripts/pages-stamp-build.test.ts tests/unit/scripts/pages-verify-build.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all three test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Edit .github/workflows/pages.yml: append 'bash scripts/pages-stamp-build.sh _site/token-spend-report/index.html \"$GITHUB_SHA\"' as the last line of the 'Stage token spend report' run block; add a final deploy-job step 'Verify the live report serves this build' after deploy3, with no if:, env PAGE_URL: ${{ steps.deploy1.outputs.page_url || steps.deploy2.outputs.page_url || steps.deploy3.outputs.page_url }}, run: bash scripts/pages-verify-build.sh \"${PAGE_URL}token-spend-report/\" \"$GITHUB_SHA\"; add 'scripts/pages-stamp-build.sh' and 'scripts/pages-verify-build.sh' to on.push.paths. Extend tests/unit/scripts/pages-workflow.test.ts with the PRD WI-5 assertions."
+        },
+        "items": [
+          {
+            "id": "workflow-stamp-verify.ac1",
+            "title": "Given pages.yml, when pages-workflow.test.ts runs, then it fails unless the 'Stage token spend report' run invokes scripts/pages-stamp-build.sh with _site/token-spend-report/index.html and \"$GITHUB_SHA\" after the cp line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workflow-stamp-verify.ac2",
+            "title": "Given pages.yml, when the test runs, then it fails unless the deploy job's last step runs scripts/pages-verify-build.sh with \"${PAGE_URL}token-spend-report/\" and \"$GITHUB_SHA\", sets no if, and its env.PAGE_URL contains all three deploy page_url outputs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workflow-stamp-verify.ac3",
+            "title": "Given pages.yml, when the test runs, then it fails unless on.push.paths contains scripts/pages-stamp-build.sh and scripts/pages-verify-build.sh alongside the existing two paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "workflow-failure-job",
+        "title": "Add the report-failure job to pages.yml that opens or updates the tracking issue",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T17:31:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6679",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/pages.yml",
+            "tests/unit/scripts/pages-workflow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/pages-workflow.test.ts tests/unit/scripts/pages-report-failure.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Edit .github/workflows/pages.yml: add job report-failure (needs: deploy, if: ${{ !cancelled() && needs.deploy.result != 'success' }} with a comment explaining that a job hitting timeout-minutes may report cancelled, which failure() would skip, runs-on: ubuntu-latest, permissions exactly {contents: read, issues: write}) with steps actions/checkout@v4 and 'Open or update the tracking issue' running 'bash scripts/pages-report-failure.sh' with env GH_TOKEN: ${{ github.token }}, GH_REPO: ${{ github.repository }}, RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}, DEPLOY_SHA: ${{ github.sha }}; add 'scripts/pages-report-failure.sh' to on.push.paths. Extend tests/unit/scripts/pages-workflow.test.ts with the PRD WI-6 assertions, including that no run: string in any job contains '${{'."
+        },
+        "items": [
+          {
+            "id": "workflow-failure-job.ac1",
+            "title": "Given pages.yml, when pages-workflow.test.ts runs, then it fails unless jobs['report-failure'] has needs 'deploy', if \"${{ !cancelled() && needs.deploy.result != 'success' }}\", and permissions exactly { contents: 'read', issues: 'write' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workflow-failure-job.ac2",
+            "title": "Given pages.yml, when the test runs, then it fails unless the report-failure job's last step runs bash scripts/pages-report-failure.sh with GH_TOKEN, GH_REPO, RUN_URL and DEPLOY_SHA in env",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workflow-failure-job.ac3",
+            "title": "Given pages.yml, when the test runs, then it rejects any run: string in any job that contains '${{', and fails unless on.push.paths contains scripts/pages-report-failure.sh",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-token-spend-report",
+        "title": "Document the deploy retry, build-sha check and tracking issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T17:31:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6679",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "reference/token-spend-report.mdx",
+            "sync-sources/dev-skills/token-spend-report/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "In reference/token-spend-report.mdx section '## GitHub Pages' (the paragraph starting 'The workflow runs on pushes to'), extend the trigger sentence with the three scripts/pages-*.sh files and add a paragraph: a failed deploy is retried up to 3 times, 30 seconds apart, with the same uploaded build; the workflow writes a <meta name=\"build-sha\"> tag with the commit SHA into the published copy and fails if the live page does not serve that SHA within about 15 minutes (the page is cached for up to 10 minutes); a run that still fails opens an issue titled 'Token spend report: GitHub Pages deploy failed' labelled bug, or comments on it if one is open, and a person closes it after a later run succeeds. In sync-sources/dev-skills/token-spend-report/SKILL.md section '## Publish', add that the workflow stamps the published copy with a build-sha meta tag, so the skill must not add one to docs/token-spend-report/index.html (staging fails if it finds one), and that a failed publish opens that tracking issue. Plain active prose; &#36; for dollar signs in .mdx."
+        },
+        "items": [
+          {
+            "id": "docs-token-spend-report.ac1",
+            "title": "Given reference/token-spend-report.mdx, when a reader opens its GitHub Pages section, then it shows the 3 deploy attempts, the 30-second wait, the build-sha stamp check with its roughly 15-minute window, and the exact tracking issue title 'Token spend report: GitHub Pages deploy failed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-token-spend-report.ac2",
+            "title": "Given sync-sources/dev-skills/token-spend-report/SKILL.md, when a reader opens its Publish section, then it shows that the skill must not add a build-sha tag to docs/token-spend-report/index.html and names the tracking issue a failed publish opens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-token-spend-report.ac3",
+            "title": "Given the edited docs, when npm run lint:docs runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "stamp-script",
+        "to": "workflow-stamp-verify",
+        "type": "blocks"
+      },
+      {
+        "from": "verify-script",
+        "to": "workflow-stamp-verify",
+        "type": "blocks"
+      },
+      {
+        "from": "workflow-retry",
+        "to": "workflow-stamp-verify",
+        "type": "blocks"
+      },
+      {
+        "from": "failure-report-script",
+        "to": "workflow-failure-job",
+        "type": "blocks"
+      },
+      {
+        "from": "workflow-stamp-verify",
+        "to": "workflow-failure-job",
+        "type": "blocks"
+      },
+      {
+        "from": "workflow-retry",
+        "to": "workflow-failure-job",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "10 files for one CI workflow fix. The 7 'subsystems' are directory spread (.github/workflows, scripts, tests/unit/scripts, reference, sync-sources), not independent features: the three scripts are only callable from pages.yml and the workflow is useless without them, so no slice ships value as a sibling issue on its own.",
+      "canonicalFilename": "2026-12-18-PAN-6679-spend-report-pages-deploy-fails-intermittently-and-leaves-the-public-page-stale-with-no-alert.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
