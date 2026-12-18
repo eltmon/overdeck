@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6649",
   "created": "2026-12-18T22:37:39.279Z",
-  "updated": "2026-12-18T22:49:08.308Z",
+  "updated": "2026-12-18T22:55:25.624Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-18T22:48:39.163Z"
     },
     "swift-filter-rule": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6649",
-      "claimedAt": "2026-12-18T22:49:08.307Z"
+      "claimedAt": "2026-12-18T22:49:08.307Z",
+      "doneAt": "2026-12-18T22:55:25.624Z"
+    },
+    "swift-filter-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:55:25.624Z"
+    },
+    "swift-filter-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:55:25.624Z"
+    },
+    "swift-filter-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:55:25.624Z"
+    },
+    "swift-filter-rule.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:55:25.624Z"
+    },
+    "swift-filter-rule.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:55:25.624Z"
     }
   }
 }
