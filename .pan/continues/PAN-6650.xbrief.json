@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6650",
   "created": "2026-12-18T14:45:39.250Z",
-  "updated": "2026-12-18T15:34:55.808Z",
+  "updated": "2026-12-18T15:35:01.494Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -130,6 +130,11 @@
     "tts-control-ui.ac6": {
       "status": "completed",
       "doneAt": "2026-12-18T15:34:55.807Z"
+    },
+    "chrome-integration": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6650",
+      "claimedAt": "2026-12-18T15:35:01.494Z"
     }
   }
 }
