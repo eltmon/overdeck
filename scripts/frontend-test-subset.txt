@@ -831,6 +831,8 @@ src/components/team-social/TaskNotesPanel.test.tsx
 src/components/team-social/TeamInboxPanel.test.tsx
 src/components/terminal/TerminalDrawer.pending.test.tsx
 src/components/terminal/terminalControlFrames.test.ts
+src/components/tts/TtsControl.test.tsx
+src/components/tts/ttsControl.test.ts
 src/components/usage/__tests__/deepLinks.test.tsx
 src/components/usage/__tests__/UsagePage.test.tsx
 src/components/usage/__tests__/useUsageUrlState.test.ts
