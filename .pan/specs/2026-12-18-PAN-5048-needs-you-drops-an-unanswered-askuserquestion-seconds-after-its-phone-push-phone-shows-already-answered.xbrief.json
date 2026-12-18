@@ -1,0 +1,382 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T14:19:29Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5048: Needs-you drops an unanswered AskUserQuestion seconds after its phone push; phone shows 'already answered'",
+    "updated": "2026-12-18T14:21:04.994Z"
+  },
+  "plan": {
+    "id": "pan-5048",
+    "title": "Needs-you drops an unanswered AskUserQuestion seconds after its phone push; phone shows 'already answered'",
+    "status": "proposed",
+    "uid": "6bfd53ca-c569-48a4-a8e6-581f1f1eee09",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T14:19:29Z",
+    "updated": "2026-12-18T14:21:04.994Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5048",
+        "label": "PAN-5048",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5048.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "needs-you",
+      "push",
+      "pending-input",
+      "herdr",
+      "liveness",
+      "phone"
+    ],
+    "narratives": {
+      "Problem": "An unanswered AskUserQuestion can leave Needs-you, the phone and the push tracking while it is still pending. The 2026-11-04 report's two observations came from bugs fixed since (PAN-6440: /api/needs-you conversations were always empty; PAN-6220: the phone said 'already answered' before a fresh fetch). One server-side drop path remains: when Herdr does not answer, listLiveConversationSessions() returns null, routes/conversations.ts turns it into [], and the pending-input feed returns a successful empty list. Every conversation question then drops from /api/conversations/pending-input, /api/needs-you and the phone, the push service records it as resolved-without-answer and re-pushes it later. Separately, buildNeedsYou() returns [] for any failed conversation read.",
+      "Proposal": "Make the pending-input feed answer 503 liveness-unknown when liveness is unknown (ConversationReadDependencies.listSessionNames may return null), make buildNeedsYou() keep its last successful conversation list on a failed read, pin the evidence transcript shape with scan-level and feed-level regression tests, and document the behavior with a changelog entry. The frontend and push service already keep their last state on a failed read, so they need no change.",
+      "NonGoals": "- No frontend change (useDecisions and usePendingInputDialogs already throw on a non-OK response, so rows are kept)\n- No push-service or dispatcher change (scanConversations already ignores a failed read)\n- No change to sync-sources/hooks/ask-user-question-hook, its deny markers, or isUserTextEntry rules\n- Unknown liveness must not be treated as 'every active conversation is live'\n- No time limit on the kept Needs-You conversation list\n- Answered questions that come back after a resume are PAN-6640's scope\n- No change to getConversationRead (GET /api/conversations/:id) or the agent enrichment poller"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Treat the report's two observations as already fixed by PAN-6440 and PAN-6220, and fix the remaining server-side drop path (unknown liveness read as empty) plus buildNeedsYou's empty-on-failure.",
+        "rationale": "The evidence transcripts keep both questions pending under current scan rules; /api/needs-you conversations were always empty from 2026-11-01 to 2026-12-12 (status === 200 bug); both failing runs were warm-tap runs, matching PAN-6220's stale-rows cause; push history since 2026-11-10 shows no fast conversation drop. The liveness path is the one remaining way today's code produces the reported symptom."
+      },
+      {
+        "summary": "Unknown liveness returns HTTP 503 with code liveness-unknown instead of assuming every active conversation is live.",
+        "rationale": "Assuming live would list questions from conversations whose harness exited (false positives) and scan many more transcripts; the usage-limit hold already throws on the same null."
+      },
+      {
+        "summary": "buildNeedsYou keeps the last successful conversation list with no time bound.",
+        "rationale": "A failed read is no evidence that any question was answered; a bound would bring the drop back during a long Herdr outage, and the next successful read replaces the list."
+      },
+      {
+        "summary": "No frontend or push-service change.",
+        "rationale": "Both already keep their last state on a non-OK read (PAN-6220 made the frontend fetchers throw; needs-you-push-service.ts returns early on result.status, pinned by an existing test)."
+      }
+    ],
+    "metadata": {
+      "prd": ".pan/drafts/PAN-5048.md",
+      "sizeJustification": "A two-file production fix (conversation-reads.ts plus its route deps, and needs-you-feed.ts) of about 15 lines. The subsystem count comes from places the repo requires for any fix: test folders (tests/lib, src/lib/overdeck/__tests__, services/__tests__), docs/, configuration/, the codebase map under .overdeck/context, and changelog.d. None of these could ship as a separate issue without leaving the fix undocumented or untested.",
+      "canonicalFilename": "2026-12-18-PAN-5048-needs-you-drops-an-unanswered-askuserquestion-seconds-after-its-phone-push-phone-shows-already-answered.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "feed-liveness-503",
+        "title": "Pending-input feed answers 503 liveness-unknown when conversation liveness is unknown",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:19:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-reads.ts",
+            "src/dashboard/server/routes/conversations.ts",
+            "src/lib/overdeck/__tests__/conversation-pending-feed-liveness-unknown.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-pending-feed-liveness-unknown.test.ts src/lib/overdeck/__tests__/conversation-pending-feed-clear-chain.test.ts src/lib/overdeck/__tests__/conversation-permission-feed.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-pending-feed-liveness-unknown.test.ts passes with 3 tests",
+            "conversation-pending-feed-clear-chain.test.ts and conversation-permission-feed.test.ts still pass",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. In src/lib/overdeck/conversation-reads.ts change ConversationReadDependencies.listSessionNames to `Promise<readonly string[] | null>` (null = liveness unknown). In getConversationsPendingInputFeed, read `const liveNames = await deps.listSessionNames();` first and, when it is null, `return result({ error: 'Conversation liveness is unknown', code: 'liveness-unknown' }, 503);` before listConversations or any transcript read; otherwise build liveSessionNames from liveNames as today. In src/dashboard/server/routes/conversations.ts replace the `listSessionNames: async () => [...((await listLiveConversationSessions()) ?? [])],` line with a body that returns null when listLiveConversationSessions() returns null and `[...live]` otherwise. Keep conversation-reads.ts at or under 1000 lines (it is 969). Add the new test file modelled on conversation-pending-feed-clear-chain.test.ts with the three tests named in the PRD."
+        },
+        "items": [
+          {
+            "id": "feed-liveness-503.ac1",
+            "title": "Given listSessionNames resolves null, when getConversationsPendingInputFeed runs, then it returns status 503 with body { error: 'Conversation liveness is unknown', code: 'liveness-unknown' } and resolveSessionFile is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feed-liveness-503.ac2",
+            "title": "Given listSessionNames resolves [] the feed returns no status and body []; given it resolves ['conv-x'] with a pending permission it returns one row for that conversation (new test file), and conversation-pending-feed-clear-chain.test.ts plus conversation-permission-feed.test.ts still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feed-liveness-503.ac3",
+            "title": "routes/conversations.ts maps a null from listLiveConversationSessions() to null (no `?? [])]` remains on the listSessionNames line) and npm run typecheck exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "needs-you-last-good",
+        "title": "buildNeedsYou keeps the last successful conversation list when the shared read fails",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:19:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/needs-you-feed.ts",
+            "src/dashboard/server/services/__tests__/needs-you-feed-stale-on-failure.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/needs-you-feed-stale-on-failure.test.ts src/dashboard/server/services/__tests__/needs-you-feed-shared-read.test.ts src/dashboard/server/__tests__/needs-you-route.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "needs-you-feed-stale-on-failure.test.ts passes with 3 tests",
+            "needs-you-feed-shared-read.test.ts and needs-you-route.test.ts still pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In src/dashboard/server/services/needs-you-feed.ts add a module-level `let lastGoodConversations: unknown[] = [];`; in pendingConversations() set it when `read.status === undefined && Array.isArray(read.body)` and always return lastGoodConversations; reset it in _resetNeedsYouForTests(); add one header sentence 'A failed conversation read keeps the last successful list (PAN-5048).' Add needs-you-feed-stale-on-failure.test.ts with the same mocks as needs-you-feed-shared-read.test.ts, vi.useFakeTimers() in beforeEach and vi.useRealTimers() in afterEach, advancing 5000 ms between reads to pass the 5 s build cache. Never use real setTimeout waits (fake-timers rule)."
+        },
+        "items": [
+          {
+            "id": "needs-you-last-good.ac1",
+            "title": "Given a successful read with [{ name: 'conv-a' }] and, 5 s later, a failed read (status 503), when buildNeedsYou() runs after each, then conversations equals [{ name: 'conv-a' }] both times and both hashes are equal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-last-good.ac2",
+            "title": "Given no read has succeeded and the first read fails with status 500, buildNeedsYou().conversations returns []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-last-good.ac3",
+            "title": "Given a successful read with one row followed 5 s later by a successful read with body [], buildNeedsYou().conversations returns []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scan-evidence-shape-tests",
+        "title": "Scan regression tests built from the evidence transcript record shape",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:19:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/lib/agent-enrichment-pending-inputs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/agent-enrichment-pending-inputs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "agent-enrichment-pending-inputs.test.ts passes, including a 'PAN-5048 evidence transcript shape' describe block with 4 tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Add describe('getPendingQuestions — PAN-5048 evidence transcript shape') at the end of tests/lib/agent-enrichment-pending-inputs.test.ts. Extend the JsonlLine interface with `subtype?: string` and `attachment?: unknown`. Build records inline (no copy of the real transcript, no emails or org ids): human prompt, AskUserQuestion tool_use 'toolu_5048a', attachment hook_success and hook_additional_context, is_error tool_result whose content is 'PreToolUse:AskUserQuestion hook error: ' + extractHookDenyReason(), restated assistant text, then system stop_hook_summary, system turn_duration (isMeta false), last-prompt, ai-title, mode, permission-mode, atis-latch, file-history-snapshot and cost-state records. Write the four tests named in the PRD; for the two-scan test append with appendFileSync(path, '\\n' + ...) so the size-keyed scan cache re-reads."
+        },
+        "items": [
+          {
+            "id": "scan-evidence-shape-tests.ac1",
+            "title": "Given the hook-denied AUQ followed only by Stop-hook, system, attachment, title, mode, snapshot and cost-state records, getPendingQuestions returns exactly one question with toolId 'toolu_5048a'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scan-evidence-shape-tests.ac2",
+            "title": "Given the bookkeeping records are appended between two scans, both scans return 'toolu_5048a'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scan-evidence-shape-tests.ac3",
+            "title": "Given a first AUQ answered by a human-origin turn and a second hook-denied AUQ 'toolu_5048b', the scan returns exactly ['toolu_5048b']; given a human-origin answer after 'toolu_5048a', the scan returns []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "feed-hook-denied-test",
+        "title": "Feed regression test: a hook-denied question stays listed until a human answer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:19:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/__tests__/conversation-pending-feed-hook-denied.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-pending-feed-hook-denied.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-pending-feed-hook-denied.test.ts passes with 2 tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Create src/lib/overdeck/__tests__/conversation-pending-feed-hook-denied.test.ts with the mocks of conversation-pending-feed-clear-chain.test.ts, except ../conversation-permission.js returns { pendingPermission: null, paneText: null }. Write a real transcript in a mkdtempSync(join(tmpdir(), 'pan-5048-feed-')) dir (rmSync in afterEach) with the WI-3 record shape; the deny tool_result content must contain the literal 'surfaced to the operator' and '(PAN-1520)'. resolveSessionFile resolves to that path, listSessionNames to ['conv-5048'], listConversations to one row { name: '5048', tmuxSession: 'conv-5048', forkStatus: null, clearedToConvId: null, harness: 'claude-code', title: null, issueId: null }. Test 1: read, append bookkeeping records, read again; test 2: append a human-origin answer and read. Pass listSessionNames as an array so this item does not depend on the feed-liveness-503 type change."
+        },
+        "items": [
+          {
+            "id": "feed-hook-denied-test.ac1",
+            "title": "Given a live conversation whose transcript ends in a hook-denied AUQ, two feed reads around appended bookkeeping records each return one row named '5048' whose pendingAskUserQuestion.toolUseId is 'toolu_5048a'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feed-hook-denied-test.ac2",
+            "title": "Given a human-origin answer is appended after the deny, the next feed read returns body []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the liveness-unknown 503 and kept Needs-You list, and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:19:29Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5048",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            "configuration/push-notifications.mdx",
+            ".overdeck/context/codebase/concerns.md",
+            "changelog.d/pan-5048.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0",
+            "grep -c liveness-unknown docs/DASHBOARD-ARCHITECTURE.md docs/ANYWHERE-ARCHITECTURE.md prints at least 1 per file"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5 and use its sentences. docs/DASHBOARD-ARCHITECTURE.md: in the needs-you push 'Detection' list item 2 ('The conversation pending-input feed (`getConversationsPendingInputFeed`)'), add the sentence about 503 liveness-unknown and the scan observing nothing. docs/ANYWHERE-ARCHITECTURE.md: in the `GET /api/needs-you` (PAN-4944) paragraph, add the sentence that a failed read keeps the last successful conversation list and needsYouHash. configuration/push-notifications.mdx Troubleshooting, under 'A notification arrived but Needs you is empty.', add the slow-backend sentence. .overdeck/context/codebase/concerns.md: add the 'Unknown conversation liveness is not an empty list' bullet near the PAN-6440 ConversationReadResult bullet, keeping the single last-verified line at the end unchanged. Create changelog.d/pan-5048.md with the #### Fixed entry from the PRD. Identifiers must match the code from feed-liveness-503 and needs-you-last-good (code 'liveness-unknown', status 503)."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md and docs/ANYWHERE-ARCHITECTURE.md each contain 'liveness-unknown' and state that the feed returns 503 instead of an empty list and that Needs-You keeps its last conversation list on a failed read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "configuration/push-notifications.mdx Troubleshooting contains the 'slow backend' sentence and .overdeck/context/codebase/concerns.md contains the 'Unknown conversation liveness is not an empty list' bullet with exactly one last-verified line at the end",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-5048.md exists with one '#### Fixed' bullet linking issue #5048, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "feed-liveness-503",
+        "to": "docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "needs-you-last-good",
+        "to": "docs-changelog",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
