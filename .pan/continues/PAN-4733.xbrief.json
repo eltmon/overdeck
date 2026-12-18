@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4733",
   "created": "2026-12-18T19:49:24.296Z",
-  "updated": "2026-12-18T20:16:07.293Z",
+  "updated": "2026-12-18T20:16:12.160Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "test-browser-ci-job.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T20:16:07.292Z"
+    },
+    "drop-shard-chromium-install": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4733",
+      "claimedAt": "2026-12-18T20:16:12.159Z"
     }
   }
 }
