@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4733",
   "created": "2026-12-18T19:49:24.296Z",
-  "updated": "2026-12-18T20:04:16.355Z",
+  "updated": "2026-12-18T20:04:21.710Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "browser-lane-script.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T20:04:16.355Z"
+    },
+    "document-browser-lane": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4733",
+      "claimedAt": "2026-12-18T20:04:21.710Z"
     }
   }
 }
