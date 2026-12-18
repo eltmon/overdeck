@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4733",
   "created": "2026-12-18T19:49:24.296Z",
-  "updated": "2026-12-18T20:02:13.094Z",
+  "updated": "2026-12-18T20:02:19.129Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "move-timelapse-specs.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T20:02:13.094Z"
+    },
+    "browser-lane-script": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4733",
+      "claimedAt": "2026-12-18T20:02:19.129Z"
     }
   }
 }
