@@ -169,3 +169,9 @@ confirm there are no console errors.
 Do not publish manually. The GitHub Pages workflow in
 `.github/workflows/pages.yml` publishes only `docs/token-spend-report/` after
 merge to `main`.
+
+The workflow stamps its own staged copy with a `build-sha` meta tag at
+publish time. Never add that tag to `docs/token-spend-report/index.html`
+yourself: the workflow's staging step fails if it finds one already there.
+If a publish still fails, the workflow opens or comments on the tracking
+issue titled `Token spend report: GitHub Pages deploy failed`.
