@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6653",
   "created": "2026-12-18T22:40:34.614Z",
-  "updated": "2026-12-18T23:54:38.693Z",
+  "updated": "2026-12-18T23:54:46.128Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -146,6 +146,11 @@
     "frontend-explorer-readonly.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T23:54:38.692Z"
+    },
+    "docs-changelog-map": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6653",
+      "claimedAt": "2026-12-18T23:54:46.127Z"
     }
   }
 }
