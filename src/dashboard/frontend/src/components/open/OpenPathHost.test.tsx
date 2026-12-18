@@ -65,6 +65,39 @@ describe('OpenPathHost', () => {
     expect(openPathInDeck).not.toHaveBeenCalled()
   })
 
+  it('uses the server-provided repo-root folder, not the file’s immediate parent', async () => {
+    fetchMock.mockResolvedValue(
+      json({ error: 'outside-projects', path: '/x/repo/pkg/notes.txt', kind: 'file', folder: '/x/repo', suggestion: 'pan project add /x/repo' }, 404),
+    )
+    renderAt('/open?path=%2Fx%2Frepo%2Fpkg%2Fnotes.txt')
+    expect(await screen.findByText(/isn.t in a project\. Add it as a project\?/)).toBeInTheDocument()
+    expect(screen.getByText('/x/repo')).toBeInTheDocument()
+  })
+
+  it('toasts the add-target command for a worktree of a registered project, without the Add-project dialog', async () => {
+    fetchMock.mockResolvedValue(
+      json(
+        {
+          error: 'outside-projects',
+          path: '/x/repo-feature/pkg/notes.txt',
+          kind: 'file',
+          folder: '/x/repo-feature',
+          worktreeOf: 'repo',
+          suggestion: 'pan project add-target repo --path /x/repo-feature',
+        },
+        404,
+      ),
+    )
+    renderAt('/open?path=%2Fx%2Frepo-feature%2Fpkg%2Fnotes.txt')
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(
+        '/x/repo-feature is a worktree of repo. Register it with: pan project add-target repo --path /x/repo-feature',
+      ),
+    )
+    expect(screen.queryByText(/Add it as a project\?/)).not.toBeInTheDocument()
+    expect(openPathInDeck).not.toHaveBeenCalled()
+  })
+
   it('shows the no-root sentence as an error toast', async () => {
     fetchMock.mockResolvedValue(json({ error: 'no-root', path: '/p/workspaces/x', projectKey: 'demo' }, 404))
     renderAt('/open?path=%2Fp%2Fworkspaces%2Fx')
