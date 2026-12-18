@@ -1415,10 +1415,17 @@ registry corrupt, exactly like an incomplete `machine` record (H-1).
 - **No Origin or Referer.** The phone's HTTP and WebSocket client sends
   neither header; `validateOriginHeaders` would otherwise reject a present,
   untrusted `Origin` before any credential check runs (H-2).
-- **Out of scope (PAN-4887).** A phone reaches only its paired machine's own
-  data. `GET /api/fleet/needs-you`, the `/api/conversations/@<env>/...`
-  linked-conversation proxy and the `/ws/linked/:env/rpc` upgrade all still
-  refuse every channel caller (the no-chained-hops rule), phone included.
+- **Linked machines (PAN-4887).** `GET /api/fleet/needs-you` answers a phone
+  the same whole `{ machines, unreachable }` it gives a browser. The
+  `/api/conversations/@<env>/...` proxy forwards a phone as the `operator`
+  with its scopes (minus `admin`) as `x-overdeck-link-ceiling`; a phone with
+  no usable scope is refused 403 `insufficient_scope` before the proxy ever
+  forwards. `/ws/linked/:env/rpc` admits a phone with `read:conversations`
+  the same way and forwards the same ceiling; `/ws/linked/:env/terminal` and
+  every other fleet route still refuse a phone. A machine or connector
+  credential in its own channel stays refused everywhere (the
+  no-chained-hops rule): the owner it reaches sees a `machine` credential, so
+  no request ever crosses a third hop.
 
 ## Connector credentials (PAN-4927 W-CONN1)
 
