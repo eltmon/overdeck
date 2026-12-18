@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6688",
   "created": "2026-12-18T19:32:24.191Z",
-  "updated": "2026-12-18T20:11:53.267Z",
+  "updated": "2026-12-18T20:43:00.411Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -190,6 +190,30 @@
     "report-wheel-e2e.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T20:11:53.267Z"
+    },
+    "uat-evidence": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:43:00.410Z"
+    },
+    "uat-evidence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:43:00.410Z"
+    },
+    "uat-evidence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:43:00.410Z"
+    },
+    "uat-evidence.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:43:00.410Z"
+    },
+    "uat-evidence.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:43:00.410Z"
+    },
+    "uat-evidence.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:43:00.410Z"
     }
   }
 }
