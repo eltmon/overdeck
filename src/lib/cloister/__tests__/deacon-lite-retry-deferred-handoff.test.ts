@@ -2,9 +2,10 @@
  * deacon-lite's deferred planning hand-off retry (PAN-4155).
  *
  * A spawn guardrail refused the post-planning work-agent start. The retry
- * re-sends it with no acknowledgement on a backoff read from the pipeline
- * journal, stands down when the operator acted, and gives up after two hours
- * with `planning.failed` and an activity warning.
+ * re-sends it on a backoff read from the pipeline journal, with the same
+ * scoped acknowledgement as the first request (PAN-4710), stands down when the
+ * operator acted, and gives up after two hours with `planning.failed` and an
+ * activity warning.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -24,6 +25,9 @@ vi.mock('../../internal-token.js', async (importOriginal) => ({
 }));
 
 const { readPipelineJournal } = await import('../pipeline-journal.js');
+const { parseSpawnGuardrailAcknowledgement, unacknowledgedSpawnGuardrailWarnings } = await import(
+  '../../../dashboard/server/routes/agents/shared.js'
+);
 const { setCloisterEventStoreProvider } = await import('../event-store-provider.js');
 const deferred = await import('../deferred-handoff.js');
 
@@ -132,6 +136,7 @@ describe('retryDeferredHandoffs', () => {
   });
 
   it('gives up after two hours, records planning.failed and warns in activity', async () => {
+    spawn.mockResolvedValue({ spawned: false, skippedReason: 'guardrails', error: 'Work agent count is at the configured ceiling (10/10).' });
     for (let minute = 0; minute < 125; minute += 1) await tick(1);
 
     // Retries at 2, 6, 14, 30, 50, 70, 90 and 110 minutes.
@@ -146,6 +151,11 @@ describe('retryDeferredHandoffs', () => {
       level: 'warn',
       issueId: ISSUE,
       message: expect.stringContaining(`pan start ${ISSUE}`),
+    }));
+    // PAN-4710: the warning names the last refusal, not the first deferral's error.
+    expect(emitActivity).toHaveBeenCalledWith(expect.objectContaining({
+      level: 'warn',
+      message: expect.stringContaining('Work agent count is at the configured ceiling (10/10).'),
     }));
   });
 
@@ -221,7 +231,7 @@ describe('retryDeferredHandoffs', () => {
     expect(spawn).toHaveBeenCalledWith(ISSUE, 'flywheel:conv-flywheel');
   });
 
-  it('re-sends the spawn with no guardrail acknowledgement', async () => {
+  it('re-sends the spawn with the same scoped acknowledgement as the first request (PAN-4710)', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({
       success: false,
       blocked: true,
@@ -240,8 +250,71 @@ describe('retryDeferredHandoffs', () => {
       role: 'work',
       startedBy: 'planning-auto-handoff',
       autoSpawnConsentRequired: true,
+      guardrailAcknowledgedWarnings: ['memory_tight', 'agent_count_high'],
     });
+    expect(body).not.toHaveProperty('guardrailAcknowledged');
     expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.retried', data: { skipReason: 'guardrails' } });
+  });
+
+  // PAN-4710: the retry's body goes through the route's own acknowledgement
+  // check. A hand-off deferred at the ceiling must go through once the count
+  // drops into the warning band, and must still be refused at the ceiling.
+  describe('against the route\'s guardrail acknowledgement check', () => {
+    function warning(kind: 'agent_count_high' | 'agent_count_ceiling', message: string) {
+      return { severity: 'warning' as const, code: 'agent_capacity' as const, kind, message };
+    }
+
+    function routeWithWarning(kind: 'agent_count_high' | 'agent_count_ceiling', message: string) {
+      return vi.fn(async (_url: unknown, init: RequestInit) => {
+        const decision = {
+          blocked: false,
+          requiresAcknowledgement: true,
+          status: 409,
+          warnings: [warning(kind, message)],
+          health: {} as never,
+        };
+        const unacknowledged = unacknowledgedSpawnGuardrailWarnings(
+          decision,
+          parseSpawnGuardrailAcknowledgement(JSON.parse(String(init.body))),
+        );
+        if (unacknowledged.length === 0) {
+          return new Response(JSON.stringify({ success: true, agentId: 'agent-pan-4155' }), { status: 200 });
+        }
+        return new Response(JSON.stringify({
+          success: false,
+          requiresAcknowledgement: true,
+          error: unacknowledged[0]!.message,
+          guardrails: { warnings: unacknowledged },
+        }), { status: 409 });
+      });
+    }
+
+    async function retryThroughFetch(fetchMock: ReturnType<typeof vi.fn>): Promise<void> {
+      vi.stubGlobal('fetch', fetchMock);
+      const { spawn: _unused, ...withoutSpawn } = deps()!;
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
+      await deferred.retryDeferredHandoffs(Date.now(), withoutSpawn);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+
+    it('starts the work agent when the count is high but below the ceiling', async () => {
+      await retryThroughFetch(routeWithWarning('agent_count_high', 'Work agent count is high (8/10).'));
+
+      expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.started', data: { attempt: 1, agentId: 'agent-pan-4155' } });
+      expect(emitActivity).toHaveBeenCalledWith(expect.objectContaining({
+        level: 'info',
+        message: expect.stringContaining('after the spawn guardrails cleared'),
+      }));
+    });
+
+    it('is still refused at the ceiling and keeps retrying', async () => {
+      await retryThroughFetch(routeWithWarning('agent_count_ceiling', 'Work agent count is at the configured ceiling (10/10).'));
+
+      expect(handoffEntries().at(-1)).toMatchObject({
+        type: 'handoff.retried',
+        data: { attempt: 1, skipReason: 'guardrails', error: 'Work agent count is at the configured ceiling (10/10).' },
+      });
+    });
   });
 
   it('stands down when the retried spawn reports the agent already starting or running', async () => {
