@@ -98,7 +98,6 @@ vi.mock('../MachineView', async () => {
   };
 });
 
-import { SIGNED_OUT_NOTICE_KEY } from '../accountDeletion';
 import { ACCOUNT_BASE_URL } from '../config';
 import ShellApp from '../ShellApp';
 import { CURRENT_MACHINE_KEY, readAccount, readMachines, removeAccount, useShellStore, writeAccount, writeMachines } from '../store';
@@ -428,14 +427,6 @@ describe('ShellApp appearance (PAN-5041 WI-5)', () => {
 });
 
 describe('ShellApp account deletion notice (PAN-5107)', () => {
-  it('shows the deletion-started notice on the sign-in screen and clears it from sessionStorage', async () => {
-    await removeAccount();
-    sessionStorage.setItem(SIGNED_OUT_NOTICE_KEY, 'deletion-requested');
-    render(<ShellApp navigate={() => undefined} />);
-    expect(await screen.findByText('Your account is being deleted.')).toBeTruthy();
-    await vi.waitFor(() => expect(sessionStorage.getItem(SIGNED_OUT_NOTICE_KEY)).toBeNull());
-  });
-
   it('renders the Delete account button when opening Settings from the machine list', async () => {
     localStorage.removeItem(CURRENT_MACHINE_KEY);
     history.replaceState(null, '', '/');

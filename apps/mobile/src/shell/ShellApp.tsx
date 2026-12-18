@@ -6,7 +6,6 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { type DeviceIdentity, loadIdentity } from '../native/keys';
 import { type LiveActivityStatus, OverdeckLiveActivity } from '../native/liveActivity';
 import { type PushController, pushSupported, startPush, unregisterPush, usePushState } from '../native/push';
-import { clearSignedOutNotice, readSignedOutNotice } from './accountDeletion';
 import { openAccountPage } from './accountPage';
 import { defaultAppearanceDeps, installAppearance, useAppearance, writeAppearance } from './appearance';
 import { type Connection, createConnection } from './connection';
@@ -133,9 +132,6 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
   /** iOS only (PAN-4839): read once for the Settings row. */
   const [liveActivityStatus, setLiveActivityStatus] = useState<LiveActivityStatus | null>(null);
   const [liveActivityOn, setLiveActivityOn] = useState(liveActivityEnabled);
-  /** Set by a deletion's sign-out reload, read once for the sign-in screen (PAN-5107). */
-  const [signedOutNotice] = useState(readSignedOutNotice);
-  useEffect(() => clearSignedOutNotice(), []);
 
   const handleUrl = useCallback(
     async (url: string) => {
@@ -465,8 +461,6 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
         <SignInScreen
           error={signInError}
           onSignIn={() => startSignIn(boot.identity, shellPlatform())}
-          notice={signedOutNotice}
-          onOpenAccountPage={() => void openAccountPage()}
         />
       ) : services === null ? null : inMachineView && current ? (
         dialError?.kind === 'removed' ? (

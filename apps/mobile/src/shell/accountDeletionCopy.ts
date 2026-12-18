@@ -10,7 +10,3 @@ export const DELETE_STATEMENT =
 
 export const DELETE_ON_WEB_HINT =
   'Opens your account page on overdeck.ai in the browser. Deleting your account finishes there.';
-
-export const DELETION_STARTED_MESSAGE = 'Your account is being deleted.';
-
-export const FINISH_ON_WEB_MESSAGE = 'This phone is signed out. Finish deleting your account on the web.';
