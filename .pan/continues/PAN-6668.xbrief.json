@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6668",
   "created": "2026-12-18T16:14:03.974Z",
-  "updated": "2026-12-18T17:18:29.427Z",
+  "updated": "2026-12-18T17:18:30.249Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -234,6 +234,11 @@
     "gestures.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T17:18:29.427Z"
+    },
+    "milestone-rail": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6668",
+      "claimedAt": "2026-12-18T17:18:30.249Z"
     }
   }
 }
