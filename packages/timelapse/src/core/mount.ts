@@ -263,7 +263,8 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
 
   const controller: TimelapseController = {
     play() {
-      if (destroyed) return;
+      // No renderer (no WebGL2) or a lost context: nothing can draw, so stay paused.
+      if (destroyed || !renderer || renderer.lost) return;
       if (state.t >= timeline.endT) seekInternal(timeline.firstT);
       state.playing = true;
       endedByPlay = false;

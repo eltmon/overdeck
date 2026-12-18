@@ -148,6 +148,31 @@ describe('timelapse mount (PAN-6668 WI-8)', { timeout: 60_000 }, () => {
     await expect(page.locator('.tl-message').textContent()).resolves.toBe('No WebGL2 here.');
     expect(await page.locator('.tl-message').isVisible()).toBe(true);
     expect(await page.evaluate(() => (window as any).controller.getStats().frames)).toBe(0);
+    expect(await page.evaluate(() => (window as any).controller.getStats().playing)).toBe(false);
+    await expect(page.locator('button.tl-play').getAttribute('aria-label')).resolves.toBe('Play');
+    await page.evaluate(() => (window as any).controller.play());
+    expect(await page.evaluate(() => (window as any).controller.getStats().playing)).toBe(false);
+    await expect(page.locator('button.tl-play').getAttribute('aria-label')).resolves.toBe('Play');
+    await page.context().close();
+  });
+
+  it('stays paused while the WebGL context is lost and plays after restore (PAN-6686 play-needs-renderer)', async () => {
+    const page = await open();
+    await page.evaluate(() => {
+      const w = window as unknown as Record<string, any>;
+      w.controller = w.OverdeckTimelapse.mount(document.getElementById('app'), w.fixture, { autoplay: false, debug: true });
+      const canvas = document.querySelector('canvas.tl-canvas') as HTMLCanvasElement;
+      const gl = canvas.getContext('webgl2') as WebGL2RenderingContext;
+      w.loseContextExt = gl.getExtension('WEBGL_lose_context');
+      w.loseContextExt.loseContext();
+    });
+    await page.waitForFunction(() => !document.querySelector('.tl-message')?.hasAttribute('hidden'));
+    await page.evaluate(() => (window as any).controller.play());
+    expect(await page.evaluate(() => (window as any).controller.getStats().playing)).toBe(false);
+    await page.evaluate(() => (window as any).loseContextExt.restoreContext());
+    await page.waitForFunction(() => document.querySelector('.tl-message')?.hasAttribute('hidden'));
+    await page.evaluate(() => (window as any).controller.play());
+    expect(await page.evaluate(() => (window as any).controller.getStats().playing)).toBe(true);
     await page.context().close();
   });
 
