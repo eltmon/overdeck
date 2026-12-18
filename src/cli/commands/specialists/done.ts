@@ -37,7 +37,7 @@ import { resolveReviewTarget } from '../../../lib/cloister/review-target.js';
 import { appendPipelineEntry } from '../../../lib/cloister/pipeline-journal.js';
 import { recordFeedbackUndelivered } from '../../../lib/cloister/feedback-delivery-record.js';
 import { formatReviewedHeads, recordVerdictThroughRoute } from '../../../lib/cloister/review-verdict-record-client.js';
-import { emitActivityEntry } from '../../../lib/activity-logger.js';
+import { emitActivityEntry, emitActivityEntryOncePortable } from '../../../lib/activity-logger.js';
 import {
   readMemberMrFacts,
   resolveReviewArtifactTargets,
@@ -563,9 +563,11 @@ export async function doneCommand(
       // PAN-5819: nothing re-runs this verdict, so the operator is told. On
       // GitLab this is an approval the reviewer could not revoke (another
       // approver's), which also still counts toward merge readiness.
-      const reason = `the ${options.status} review verdict is on ${artifact.url}, but the forge does not report the rejection `
-        + '(on GitLab, an approval the reviewer could not revoke still stands), so the work agent was not told. '
-        + 'Revoke the approval and forward the review to the work agent.';
+      const onGitLab = found.some((f) => f.target.forge === 'gitlab');
+      const reason = `the ${options.status} review verdict is on ${artifact.url}, but the forge does not report the rejection, so the work agent was not told. `
+        + (onGitLab
+          ? 'An approval the reviewer could not revoke still stands: revoke it, then forward the review to the work agent.'
+          : 'Forward the review to the work agent.');
       console.warn(chalk.yellow(`${artifact.url} does not report the rejection — not driving the work agent. Needs you: ${reason}`));
       // PAN-6190: the agent was not told; say so where the board reads it.
       recordFeedbackUndelivered(workspacePath, {
@@ -574,15 +576,20 @@ export async function doneCommand(
         reason,
         source: 'pan-specialists-done',
       });
+      // This runs in the reviewer's CLI process, which has no activity store,
+      // so the needs-you entry goes to the dashboard over HTTP.
       try {
-        const { surfaceIssueFeedbackNeedsYou } = await import('../../../lib/cloister/feedback-target.js');
-        await withFeedbackDeadline(surfaceIssueFeedbackNeedsYou(normalizedIssueId, reason, {
-          specialist: 'review-agent',
-          source: 'specialists-done-rejection-not-visible',
-          ...(options.runId ? { runId: options.runId } : {}),
+        const outcome = await withFeedbackDeadline(emitActivityEntryOncePortable({
+          id: `review-rejection-not-visible:${normalizedIssueId}:${options.runId ?? artifact.url}`,
+          source: 'cloister',
+          level: 'warn',
+          message: `${normalizedIssueId} needs you: ${reason}`,
+          issueId: normalizedIssueId,
+          details: JSON.stringify({ specialist: 'review-agent', source: 'specialists-done-rejection-not-visible', ...(options.runId ? { runId: options.runId } : {}) }),
         }));
+        if (outcome === 'failed') console.warn(chalk.yellow('Could not tell the dashboard; the undelivered review is in the pipeline journal.'));
       } catch (err) {
-        console.warn(chalk.yellow(`Could not surface the undelivered review: ${err instanceof Error ? err.message : String(err)}`));
+        console.warn(chalk.yellow(`Could not tell the dashboard: ${err instanceof Error ? err.message : String(err)}`));
       }
       return;
     }

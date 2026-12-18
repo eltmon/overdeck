@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   deliverReviewVerdictFeedback: vi.fn(),
   appendPipelineEntry: vi.fn(),
   emitActivityEntry: vi.fn(),
+  emitActivityEntryOncePortable: vi.fn(),
   recordVerdictThroughRoute: vi.fn(),
 }));
 
@@ -72,7 +73,10 @@ vi.mock('../../../lib/cloister/pipeline-journal.js', () => ({ appendPipelineEntr
 vi.mock('../../../lib/overdeck/issue-projects.js', () => ({
   getIssueWorkspacePath: vi.fn(() => '/projects/myn/workspaces/feature-min-1161'),
 }));
-vi.mock('../../../lib/activity-logger.js', () => ({ emitActivityEntry: mocks.emitActivityEntry }));
+vi.mock('../../../lib/activity-logger.js', () => ({
+  emitActivityEntry: mocks.emitActivityEntry,
+  emitActivityEntryOncePortable: mocks.emitActivityEntryOncePortable,
+}));
 vi.mock('node:fs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node:fs')>()),
   existsSync: vi.fn(() => true),
@@ -125,6 +129,7 @@ describe.each([
     mocks.readMemberMrFacts.mockImplementation(async () => mrFacts());
     mocks.recordVerdictThroughRoute.mockResolvedValue({ rejectionRecorded: true });
     mocks.deliverReviewVerdictFeedback.mockResolvedValue({ prCommentPosted: false, agentMessageSent: true });
+    mocks.emitActivityEntryOncePortable.mockResolvedValue('appended');
   });
 
   afterEach(() => {
@@ -152,12 +157,15 @@ describe.each([
     expect(warn).toContain('does not report the rejection');
     expect(warn).not.toMatch(/re-run/i);
     expect(undelivered()).toEqual([expect.objectContaining({
-      data: expect.objectContaining({ kind: 'review', reason: expect.stringContaining('Revoke the approval') }),
+      data: expect.objectContaining({ kind: 'review', reason: expect.stringContaining('could not revoke still stands') }),
     })]);
-    expect(mocks.emitActivityEntry).toHaveBeenCalledWith(expect.objectContaining({
+    // The reviewer's CLI has no activity store, so the needs-you item goes over HTTP.
+    expect(mocks.emitActivityEntryOncePortable).toHaveBeenCalledWith(expect.objectContaining({
+      id: `review-rejection-not-visible:MIN-1161:${RUN_ID}`,
       issueId: 'MIN-1161',
       level: 'warn',
       message: expect.stringContaining(`MIN-1161 needs you: the blocked review verdict is on ${MR}`),
     }));
+    expect(mocks.emitActivityEntryOncePortable.mock.calls[0][0].message).toContain('revoke it, then forward the review');
   });
 });
