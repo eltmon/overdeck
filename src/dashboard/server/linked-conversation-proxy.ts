@@ -197,10 +197,16 @@ export async function forwardLinkedConversationRequest(
   // PAN-4651 D-4651-17: an `odk_` token is limited to its own scopes on the owner
   // (derived from the resolved credential, never a header). PAN-4927 D-9: an
   // agent-kind agent token acts as its agent there; any other token as the operator.
-  const tokenCeiling = input.credential?.kind === 'token'
+  // PAN-4887: a paired phone is scoped the same way and always forwards as the operator.
+  const tokenCeiling = input.credential?.kind === 'token' || input.credential?.kind === 'phone'
     ? credentialScopes(input.credential).filter((scope): scope is AccessTokenScope => scope !== 'admin') as AccessTokenScope[]
     : null;
-  const actor = input.credential?.kind === 'token' ? tokenLinkActor(input.credential) : actorForSender(input.sender);
+  if (input.credential?.kind === 'phone' && tokenCeiling?.length === 0) {
+    return jsonResponse({ error: 'this phone has no scopes it can use on a linked machine', code: 'insufficient_scope' }, { status: 403 });
+  }
+  const actor = input.credential?.kind === 'token' ? tokenLinkActor(input.credential)
+    : input.credential?.kind === 'phone' ? 'operator'
+    : actorForSender(input.sender);
   if (actor === null) return jsonResponse({ error: `invalid ${SENDER_HEADER} header` }, { status: 400 });
   const link = await deps.getLink(input.target.target);
   if (!link || link.revokedAt !== null) {
