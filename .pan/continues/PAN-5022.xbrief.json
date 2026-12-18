@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5022",
   "created": "2026-12-18T14:30:47.250Z",
-  "updated": "2026-12-18T14:42:57.395Z",
+  "updated": "2026-12-18T14:43:02.077Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "contract-plaintext.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T14:42:57.394Z"
+    },
+    "box-crypto": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5022",
+      "claimedAt": "2026-12-18T14:43:02.077Z"
     }
   }
 }
