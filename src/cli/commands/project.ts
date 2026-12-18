@@ -17,6 +17,7 @@ import {
 import { registerProjectFromPath, installGitHooksInDir, DuplicateProjectError } from '../../lib/project-registration.js';
 import { addProjectTarget, removeProjectTarget, upsertProjectFromConfig } from '../../lib/workspaces/writer.js';
 import { listProjectTargets } from '../../lib/workspaces/resolver.js';
+import { createTargetReader, formatRemoveTargetCommand, targetDirectoryExists } from '../../lib/workspaces/stale-targets.js';
 import {
   resolveProjectCreateIntent,
   toPublicProjectIntent,
@@ -511,6 +512,8 @@ export async function projectListCommand(options: ListOptions = {}): Promise<voi
 
   console.log(chalk.bold('\nRegistered Projects:\n'));
 
+  const targetReader = createTargetReader();
+
   for (const { key, config } of projects) {
     const exists = existsSync(config.path);
     const statusIcon = exists ? chalk.green('✓') : chalk.red('✗');
@@ -528,7 +531,29 @@ export async function projectListCommand(options: ListOptions = {}): Promise<voi
     if (config.issue_routing && config.issue_routing.length > 0) {
       console.log(`  ${chalk.dim(`Routes: ${config.issue_routing.length} rules`)}`);
     }
+    const targets = targetReader.read(key);
+    if (targets.length > 0) {
+      console.log(`  ${chalk.dim('Targets:')}`);
+      for (const target of targets) {
+        const targetExists = targetDirectoryExists(target.path);
+        const targetIcon = targetExists ? chalk.green('✓') : chalk.red('✗');
+        const suffixParts: string[] = [];
+        if (!targetExists) suffixParts.push('missing');
+        if (target.isPrimary) suffixParts.push('primary');
+        const suffix = suffixParts.length > 0 ? ` (${suffixParts.join('; ')})` : '';
+        console.log(`    ${targetIcon} ${target.path}${suffix}`);
+        if (!targetExists) {
+          console.log(
+            `      ${chalk.dim(`Drop with: ${formatRemoveTargetCommand(key, target.path, target.isPrimary)}`)}`,
+          );
+        }
+      }
+    }
     console.log('');
+  }
+
+  if (targetReader.error() !== null) {
+    console.log(chalk.dim(`Targets unavailable: ${targetReader.error()}`));
   }
 
   console.log(chalk.dim(`Config: ${PROJECTS_CONFIG_FILE}`));

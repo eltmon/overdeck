@@ -10,17 +10,28 @@ const {
   mockResolveProjectCreateIntent,
   mockPerformProjectCreate,
   mockFinishProjectSetup,
+  mockListProjectsSync,
+  actualListProjectsSyncHolder,
 } = vi.hoisted(() => ({
   mockGetProjectSync: vi.fn(),
   mockRegisterProject: vi.fn(),
   mockResolveProjectCreateIntent: vi.fn(),
   mockPerformProjectCreate: vi.fn(),
   mockFinishProjectSetup: vi.fn(),
+  mockListProjectsSync: vi.fn(),
+  actualListProjectsSyncHolder: {} as { current?: (...args: unknown[]) => unknown },
 }));
 
 vi.mock('../../../src/lib/projects.js', async () => {
   const actual = await vi.importActual<typeof import('../../../src/lib/projects.js')>('../../../src/lib/projects.js');
-  return { ...actual, getProjectSync: mockGetProjectSync, registerProject: mockRegisterProject };
+  actualListProjectsSyncHolder.current = actual.listProjectsSync as (...args: unknown[]) => unknown;
+  mockListProjectsSync.mockImplementation(actual.listProjectsSync);
+  return {
+    ...actual,
+    getProjectSync: mockGetProjectSync,
+    registerProject: mockRegisterProject,
+    listProjectsSync: mockListProjectsSync,
+  };
 });
 
 // Only the resolve half is mocked; toPublicProjectIntent and the error class are
@@ -40,6 +51,7 @@ vi.mock('../../../src/lib/projects/create-perform.js', () => ({
 import {
   projectAddTargetCommand,
   projectRemoveTargetCommand,
+  projectListCommand,
   projectAddCommand,
   projectCloneCommand,
   projectFinishSetupCommand,
@@ -479,6 +491,72 @@ describe('pan project remove-target (PAN-6697)', () => {
 
     await projectRemoveTargetCommand('test-project', { path: '/repo/primary', primary: true });
     expect(listProjectTargets('test-project')).toHaveLength(0);
+  });
+});
+
+describe('pan project list targets (PAN-6697)', () => {
+  let consoleLogSpy: any;
+  let existingTargetDir: string;
+
+  beforeEach(() => {
+    existingTargetDir = mkdtempSync(join(tmpdir(), 'pan-6697-existing-target-'));
+    mockListProjectsSync.mockReturnValue([{ key: 'test-project', config: { name: 'Test Project', path: projectRoot } }]);
+    consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    consoleLogSpy.mockRestore();
+    mockListProjectsSync.mockImplementation(actualListProjectsSyncHolder.current!);
+    rmSync(existingTargetDir, { recursive: true, force: true });
+  });
+
+  function printedOutput(): string {
+    return consoleLogSpy.mock.calls.map((args: unknown[]) => String(args[0])).join('\n');
+  }
+
+  it('shows a check line for an existing target and a missing line with Drop with for a stale one', async () => {
+    const staleTarget = join(existingTargetDir, 'does-not-exist');
+    await projectAddTargetCommand('test-project', { path: existingTargetDir });
+    await projectAddTargetCommand('test-project', { path: staleTarget });
+
+    await projectListCommand();
+
+    const output = printedOutput();
+    expect(output).toContain('Targets:');
+    expect(output).toContain(`✓ ${existingTargetDir}`);
+    expect(output).toContain(`✗ ${staleTarget} (missing)`);
+    expect(output).toContain(`Drop with: pan project remove-target test-project --path ${staleTarget}`);
+  });
+
+  it('marks a stale primary target as (missing; primary) with a Drop-with command ending --primary', async () => {
+    const staleTarget = join(existingTargetDir, 'does-not-exist');
+    await projectAddTargetCommand('test-project', { path: staleTarget, primary: true });
+
+    await projectListCommand();
+
+    const output = printedOutput();
+    expect(output).toContain(`✗ ${staleTarget} (missing; primary)`);
+    expect(output).toContain(`Drop with: pan project remove-target test-project --path ${staleTarget} --primary`);
+  });
+
+  it('prints no Targets: line for a project with no targets', async () => {
+    await projectListCommand();
+
+    const output = printedOutput();
+    expect(output).not.toContain('Targets:');
+  });
+
+  it('projectListCommand({ json: true }) prints exactly the project config map, no Targets text', async () => {
+    await projectAddTargetCommand('test-project', { path: existingTargetDir });
+    consoleLogSpy.mockClear();
+
+    await projectListCommand({ json: true });
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    expect(consoleLogSpy.mock.calls[0][0]).toBe(
+      JSON.stringify({ 'test-project': { name: 'Test Project', path: projectRoot } }, null, 2),
+    );
+    expect(String(consoleLogSpy.mock.calls[0][0])).not.toContain('Targets:');
   });
 });
 
