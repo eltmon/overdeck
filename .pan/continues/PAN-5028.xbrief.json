@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5028",
+  "created": "2026-12-18T18:17:17.675Z",
+  "updated": "2026-12-18T18:17:17.675Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "seam-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5028",
+      "claimedAt": "2026-12-18T18:17:17.675Z"
+    }
+  }
+}
