@@ -227,14 +227,17 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     rafId = 0;
     if (destroyed) return;
     currentNow = now;
-    const dt = lastNow === 0 ? 1000 / 60 : Math.min(now - lastNow, MAX_FRAME_MS);
+    /** Wall time since the last frame; the first frame after idle counts as one 60 Hz frame. */
+    const wallMs = lastNow === 0 ? 1000 / 60 : now - lastNow;
+    /** History advances by at most MAX_FRAME_MS per frame; the stats keep the real interval. */
+    const dt = Math.min(wallMs, MAX_FRAME_MS);
     lastNow = now;
     if (state.playing) {
       playClockMs += dt * state.speed;
       const next = advance(state, dt, timeline.nextEventT, { secondsPerDay, endT: timeline.endT });
       stepTo(next);
-      frameTimes.push(dt);
-      playElapsed += dt;
+      frameTimes.push(wallMs);
+      playElapsed += wallMs;
       if (state.t >= timeline.endT) {
         state.playing = false;
         endedByPlay = true;

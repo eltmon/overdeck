@@ -208,4 +208,36 @@ describe('timelapse mount (PAN-6668 WI-8)', { timeout: 60_000 }, () => {
     expect(counts.glow).toBeGreaterThan(0);
     await page.context().close();
   });
+
+  it('counts a long frame at its wall-clock length in getStats (PAN-6686 wall-clock-stats)', async () => {
+    const page = await open({}, () => {
+      const queue = new Map<number, FrameRequestCallback>();
+      let nextId = 0;
+      window.requestAnimationFrame = (cb: FrameRequestCallback): number => {
+        const id = ++nextId;
+        queue.set(id, cb);
+        return id;
+      };
+      window.cancelAnimationFrame = (id: number): void => {
+        queue.delete(id);
+      };
+      (window as unknown as Record<string, unknown>).__runRaf = (ts: number): void => {
+        const callbacks = [...queue.values()];
+        queue.clear();
+        for (const cb of callbacks) cb(ts);
+      };
+    });
+    await page.evaluate(() => {
+      const w = window as unknown as Record<string, any>;
+      w.controller = w.OverdeckTimelapse.mount(document.getElementById('app'), w.fixture, { autoplay: false, debug: true });
+      w.controller.play();
+    });
+    for (const ts of [1000, 1016, 2016, 2032]) {
+      await page.evaluate((t) => (window as any).__runRaf(t), ts);
+    }
+    const stats = await page.evaluate(() => (window as any).controller.getStats());
+    expect(stats.elapsedMs).toBeGreaterThanOrEqual(1000);
+    expect(stats.p95FrameMs).toBe(1000);
+    await page.context().close();
+  });
 });
