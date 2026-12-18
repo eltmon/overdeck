@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-4887",
+  "created": "2026-12-18T14:22:15.863Z",
+  "updated": "2026-12-18T14:22:15.864Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "fleet-needs-you-phone": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4887",
+      "claimedAt": "2026-12-18T14:22:15.863Z"
+    }
+  }
+}
