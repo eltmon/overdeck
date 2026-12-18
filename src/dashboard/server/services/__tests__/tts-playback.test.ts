@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   resolveAndSpeak: vi.fn(),
   getTtsRuntimeConfig: vi.fn(),
   isNotificationsPaused: vi.fn(() => false),
+  isTtsMuted: vi.fn(() => false),
 }));
 
 vi.mock('../../event-store.js', () => ({
@@ -40,7 +41,11 @@ vi.mock('../../../../lib/notifications/pause.js', () => ({
   isNotificationsPaused: mocks.isNotificationsPaused,
 }));
 
-import { startTtsPlayback, stopTtsPlayback } from '../tts-playback.js';
+vi.mock('../../../../lib/tts-control.js', () => ({
+  isTtsMuted: mocks.isTtsMuted,
+}));
+
+import { clearTtsPlaybackQueue, startTtsPlayback, stopTtsPlayback } from '../tts-playback.js';
 import type { StoredEvent } from '../../event-store.js';
 
 describe('TtsPlaybackService', () => {
@@ -62,6 +67,7 @@ describe('TtsPlaybackService', () => {
     mocks.initEventStore.mockResolvedValue({ subscribe });
     mocks.resolveAndSpeak.mockResolvedValue('spoken');
     mocks.isNotificationsPaused.mockReturnValue(false);
+    mocks.isTtsMuted.mockReturnValue(false);
   });
 
   afterEach(() => {
@@ -283,6 +289,63 @@ describe('TtsPlaybackService', () => {
       subscribers[0]({ sequence: 3, type: 'activity.tts', timestamp: '2026-05-16T00:00:02.000Z', payload: { utterance: 'resumed' } });
       await vi.waitFor(() => expect(mocks.resolveAndSpeak).toHaveBeenCalledTimes(2));
       expect(mocks.resolveAndSpeak.mock.calls.map(([input]) => input.text)).toEqual(['first', 'resumed']);
+    });
+  });
+
+  describe('global mute (PAN-6650)', () => {
+    const activity = (sequence: number, utterance: string): StoredEvent => ({
+      sequence,
+      type: 'activity.tts',
+      timestamp: `2026-05-16T00:00:0${sequence}.000Z`,
+      payload: { utterance },
+    });
+    // Run every pending promise continuation (no timers): enough turns for drainQueue to move to the next event.
+    const settle = async (): Promise<void> => {
+      for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+    };
+
+    it('never reaches resolveAndSpeak while muted', async () => {
+      mocks.isTtsMuted.mockReturnValue(true);
+      await startTtsPlayback();
+
+      subscribers[0](activity(1, 'muted'));
+
+      await settle();
+      expect(mocks.resolveAndSpeak).not.toHaveBeenCalled();
+    });
+
+    it('drops the rest of the queue when mute starts mid-queue', async () => {
+      let resolveFirst: (value: string) => void = () => undefined;
+      mocks.resolveAndSpeak.mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }));
+      await startTtsPlayback();
+
+      subscribers[0](activity(1, 'first'));
+      subscribers[0](activity(2, 'second'));
+      subscribers[0](activity(3, 'third'));
+      expect(mocks.resolveAndSpeak).toHaveBeenCalledTimes(1);
+
+      mocks.isTtsMuted.mockReturnValue(true);
+      resolveFirst('spoken');
+
+      await settle();
+      expect(mocks.resolveAndSpeak.mock.calls.map(([input]) => input.text)).toEqual(['first']);
+    });
+
+    it('clearTtsPlaybackQueue empties queued playback', async () => {
+      let resolveFirst: (value: string) => void = () => undefined;
+      mocks.resolveAndSpeak.mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }));
+      await startTtsPlayback();
+
+      subscribers[0](activity(1, 'first'));
+      subscribers[0](activity(2, 'second'));
+      subscribers[0](activity(3, 'third'));
+      expect(mocks.resolveAndSpeak).toHaveBeenCalledTimes(1);
+
+      clearTtsPlaybackQueue();
+      resolveFirst('spoken');
+
+      await settle();
+      expect(mocks.resolveAndSpeak.mock.calls.map(([input]) => input.text)).toEqual(['first']);
     });
   });
 });

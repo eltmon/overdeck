@@ -8,9 +8,17 @@ low-latency TTS endpoint). One worker thread drains a bounded queue, so
 requests beyond max_queue are rejected with 429 rather than starting a
 second GPU generation.
 
-POST /speak           { "text": "...", "voice": "Vivian", "instruct": "..." }
+POST /speak             { "text": "...", "voice": "Vivian", "instruct": "...", "volume": 0.8 }
 POST /extract-embedding { "design": "...", "text": "..." }
-GET  /health          { "ok": true, "queue": <depth>, "model": "..." }
+POST /stop              {} -> { "stopped": true, "dropped": <n> }
+                        Stops speech now: cancels the current job, drops queued speak jobs
+                        (extract-embedding jobs stay queued) and kills pw-play.
+POST /volume            { "volume": 0.4 } -> { "volume": 0.4 }
+                        Sets the live gain of the playing utterance and of queued speak jobs.
+GET  /health            { "ok": true, "queue": <depth>, "speaking": <bool>, "model": "...", "pid": <pid> }
+
+Playback is chunked (0.1 s per write) so a stop or a volume change takes effect at the next
+chunk; see tts_control.py (PAN-6650).
 """
 
 from __future__ import annotations
@@ -33,6 +41,7 @@ import numpy as np
 import soundfile as sf
 import torch
 from qwen_tts import Qwen3TTSModel
+from tts_control import CHUNK_SAMPLES, PlaybackControl, chunk_ranges, clamp_volume
 
 HOST = os.environ.get("QWEN_TTS_HOST", "127.0.0.1")
 DEFAULT_PORT = 8787
@@ -83,6 +92,10 @@ _ACTIVE_MODEL: str | None = None
 WORK_QUEUE: "queue.Queue[dict[str, Any]]" = queue.Queue(maxsize=MAX_QUEUE)
 MODEL_LOCK = threading.Lock()
 _MODEL_INIT_LOCK = threading.Lock()
+CONTROL = PlaybackControl()
+# Guards _PLAYER_PROC: the worker thread starts and closes the player, and POST /stop kills it
+# from an HTTP thread.
+PLAYER_LOCK = threading.Lock()
 
 
 def log(msg: str) -> None:
@@ -345,45 +358,68 @@ def _get_default_sink_state() -> str:
 def _ensure_player() -> tuple[subprocess.Popen, bool]:
     """Start or return the existing pw-play subprocess."""
     global _PLAYER_PROC
-    created = False
-    if _PLAYER_PROC is None or _PLAYER_PROC.poll() is not None:
-        _PLAYER_PROC = subprocess.Popen(
-            [
-                "pw-play",
-                "--rate", str(SAMPLE_RATE),
-                "--format", "f32",
-                "--channels", "1",
-                "-",
-            ],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        created = True
-    return _PLAYER_PROC, created
+    with PLAYER_LOCK:
+        created = False
+        if _PLAYER_PROC is None or _PLAYER_PROC.poll() is not None:
+            _PLAYER_PROC = subprocess.Popen(
+                [
+                    "pw-play",
+                    "--rate", str(SAMPLE_RATE),
+                    "--format", "f32",
+                    "--channels", "1",
+                    "-",
+                ],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            created = True
+        return _PLAYER_PROC, created
 
 
 def _close_player() -> None:
     """Close the pw-play subprocess so the audio sink can suspend."""
     global _PLAYER_PROC
-    if _PLAYER_PROC is not None:
-        try:
-            _PLAYER_PROC.stdin.close()
-        except OSError:
-            pass
-        try:
-            _PLAYER_PROC.wait(timeout=5.0)
-        except subprocess.TimeoutExpired:
-            _PLAYER_PROC.kill()
-            _PLAYER_PROC.wait()
-        _PLAYER_PROC = None
+    with PLAYER_LOCK:
+        if _PLAYER_PROC is not None:
+            try:
+                _PLAYER_PROC.stdin.close()
+            except OSError:
+                pass
+            try:
+                _PLAYER_PROC.wait(timeout=5.0)
+            except subprocess.TimeoutExpired:
+                _PLAYER_PROC.kill()
+                _PLAYER_PROC.wait()
+            _PLAYER_PROC = None
 
 
-def play_audio(audio: np.ndarray, volume: float = 1.0) -> None:
-    if volume != 1.0:
-        audio = audio * max(0.0, min(volume, 1.0))
+def _kill_player() -> None:
+    """Kill pw-play at once, dropping its buffered audio (POST /stop)."""
+    global _PLAYER_PROC
+    with PLAYER_LOCK:
+        if _PLAYER_PROC is not None:
+            try:
+                _PLAYER_PROC.kill()
+            except OSError:
+                pass
+            try:
+                _PLAYER_PROC.wait(timeout=2.0)
+            except subprocess.TimeoutExpired:
+                log("pw-play did not exit within 2s of kill")
+            _PLAYER_PROC = None
 
+
+def play_audio(audio: np.ndarray, epoch: int) -> None:
+    """Write `audio` to pw-play in CHUNK_SAMPLES chunks at the live volume.
+
+    Before each chunk it checks the epoch, so POST /stop silences the utterance at the next chunk,
+    and reads CONTROL.current_volume(), so POST /volume changes the playing utterance. It never
+    replays after a stop or after any chunk was written.
+    """
     for attempt in range(2):
+        if not CONTROL.is_current(epoch):
+            return
         player, created = _ensure_player()
 
         # Only probe PipeWire sink state when we spawn a fresh player. Reused
@@ -396,19 +432,26 @@ def play_audio(audio: np.ndarray, volume: float = 1.0) -> None:
         # with margin. Cost: 1.5s of leading silence on cold-start utterances only —
         # warm pw-play stays at 0.05s.
         prepend_secs = 1.50 if sink_state == "SUSPENDED" else 0.05
-        silence = np.zeros(int(SAMPLE_RATE * prepend_secs), dtype=audio.dtype)
-        audio_to_play = np.concatenate([silence, audio])
-
-        raw = audio_to_play.astype(np.float32).tobytes()
+        silence = np.zeros(int(SAMPLE_RATE * prepend_secs), dtype=np.float32)
+        samples = np.concatenate([silence, audio.astype(np.float32)])
+        # A stop that landed while the player was starting must not mark the daemon as speaking.
+        if not CONTROL.begin_playback(epoch, len(samples) / SAMPLE_RATE, time.monotonic()):
+            return
+        written = False
         try:
-            player.stdin.write(raw)
+            for start, end in chunk_ranges(len(samples), CHUNK_SAMPLES):
+                if not CONTROL.is_current(epoch):
+                    return
+                chunk = samples[start:end] * CONTROL.current_volume()
+                player.stdin.write(chunk.astype(np.float32).tobytes())
+                written = True
             player.stdin.flush()
             return
         except (BrokenPipeError, OSError):
             _close_player()
-            if attempt == 0:
-                continue
-            raise
+            # A stop killed the player, or audio already went out: never replay.
+            if not CONTROL.is_current(epoch) or written or attempt == 1:
+                return
 
 
 # Qwen3-TTS sometimes never emits its end token and keeps generating: a 5 s chunk came out as 50.6 s of whispering and
@@ -430,8 +473,9 @@ def worker() -> None:
         except queue.Empty:
             _close_player()
             continue
+        is_speak = job.get("type") != "extract-embedding"
         try:
-            if job.get("type") == "extract-embedding":
+            if not is_speak:
                 result_queue = job["result_queue"]
                 try:
                     embedding = extract_embedding(job["design"], job["text"])
@@ -441,6 +485,13 @@ def worker() -> None:
                     result_queue.put({"ok": False, "error": str(exc)})
                 continue
 
+            # A speak job carries the epoch it was queued under; a POST /stop since then makes it
+            # stale, so it is neither synthesized nor played.
+            epoch = job.get("epoch", -1)
+            CONTROL.begin_job(job.get("volume", 1.0))
+            if not CONTROL.is_current(epoch):
+                log("cancelled before synthesis")
+                continue
             t0 = time.time()
             audio = synthesize(
                 job["text"],
@@ -469,11 +520,52 @@ def worker() -> None:
                 f"spoke {dur:.1f}s in {gen_secs:.1f}s "
                 f"(rtf={gen_secs / max(dur, 0.001):.2f})"
             )
-            play_audio(audio, job.get("volume", 1.0))
+            if not CONTROL.is_current(epoch):
+                log("cancelled before playback")
+                continue
+            play_audio(audio, epoch)
         except Exception as exc:  # noqa: BLE001
             log(f"synthesis failed: {exc}")
         finally:
+            if is_speak:
+                CONTROL.end_job()
             WORK_QUEUE.task_done()
+
+
+def stop_playback() -> int:
+    """POST /stop: cancel the current job, drop queued speak jobs, kill pw-play.
+
+    Returns the number of dropped speak jobs. Queued extract-embedding jobs stay queued in order,
+    because their HTTP handlers are blocked waiting for a result. The queue is filtered in place
+    under its mutex, so a concurrent /speak can never fill the slots the kept jobs need.
+    """
+    CONTROL.cancel()
+    with WORK_QUEUE.mutex:
+        kept = [job for job in WORK_QUEUE.queue if job.get("type") == "extract-embedding"]
+        dropped = len(WORK_QUEUE.queue) - len(kept)
+        WORK_QUEUE.queue.clear()
+        WORK_QUEUE.queue.extend(kept)
+        # Dropped jobs will never reach the worker's task_done().
+        WORK_QUEUE.unfinished_tasks -= dropped
+        if WORK_QUEUE.unfinished_tasks == 0:
+            WORK_QUEUE.all_tasks_done.notify_all()
+        WORK_QUEUE.not_full.notify_all()
+    _kill_player()
+    if dropped:
+        log(f"stopped; dropped {dropped} queued speak job(s)")
+    else:
+        log("stopped")
+    return dropped
+
+
+def set_live_volume(volume: float) -> None:
+    """POST /volume: change the gain of the playing utterance and of every queued speak job."""
+    CONTROL.set_volume(volume)
+    # WORK_QUEUE.mutex is a plain Lock: touch only the deque here (qsize()/get() would deadlock).
+    with WORK_QUEUE.mutex:
+        for job in WORK_QUEUE.queue:
+            if job.get("type") != "extract-embedding":
+                job["volume"] = volume
 
 
 BODY_TOO_LARGE = object()
@@ -517,7 +609,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         if self.path == "/health":
-            self._json(200, {"ok": True, "queue": WORK_QUEUE.qsize(), "model": MODEL_ID, "pid": os.getpid()})
+            self._json(
+                200,
+                {
+                    "ok": True,
+                    "queue": WORK_QUEUE.qsize(),
+                    "speaking": CONTROL.speaking(time.monotonic()),
+                    "model": MODEL_ID,
+                    "pid": os.getpid(),
+                },
+            )
             return
         self._json(404, {"error": "not_found"})
 
@@ -578,6 +679,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         "volume": volume,
                         "mode": str(body.get("mode") or "custom"),
                         "embedding": embedding,
+                        "epoch": CONTROL.epoch(),
                     }
                 )
             except queue.Full:
@@ -622,6 +724,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._json(500, {"error": "extract_embedding_failed"})
             return
 
+        if self.path == "/stop":
+            self._json(200, {"stopped": True, "dropped": stop_playback()})
+            return
+
+        if self.path == "/volume":
+            volume = clamp_volume(body.get("volume"))
+            if volume is None:
+                self._json(400, {"error": "invalid_volume"})
+                return
+            set_live_volume(volume)
+            self._json(200, {"volume": volume})
+            return
+
         self._json(404, {"error": "not_found"})
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
@@ -654,7 +769,7 @@ def main() -> int:
     load_model()
     threading.Thread(target=worker, daemon=True).start()
     server = http.server.ThreadingHTTPServer((HOST, PORT), Handler)
-    log(f"listening on http://{HOST}:{PORT}  (POST /speak, POST /extract-embedding, GET /health)")
+    log(f"listening on http://{HOST}:{PORT}  (POST /speak, POST /extract-embedding, POST /stop, POST /volume, GET /health)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

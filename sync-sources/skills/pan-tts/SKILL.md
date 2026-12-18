@@ -56,11 +56,15 @@ Optional external path:
 
 **Source:** `sync-sources/skills/pan-tts/scripts/tts_daemon.py`
 
-The daemon loads `Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice` on `cuda:0` at startup and exposes three endpoints:
+The daemon loads `Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice` on `cuda:0` at startup and exposes five endpoints (every POST needs the token from `~/.overdeck/secrets/qwen-tts.token`):
 
 - `POST /speak` — queue a text utterance for synthesis and playback
+- `POST /stop` — stop the utterance playing now, drop queued speech (queued `extract-embedding` jobs stay) and kill `pw-play`; answers `{"stopped": true, "dropped": <n>}`
+- `POST /volume` — `{"volume": 0.4}` sets the volume of the utterance playing now and of queued speech; a non-numeric volume answers 400 `invalid_volume`
 - `POST /extract-embedding` — generate a VoiceDesign audio clip and extract a 2048-dim speaker embedding for voice cloning
-- `GET /health` — queue depth and model status
+- `GET /health` — queue depth, model status and `speaking` (true while an utterance is being synthesized or played)
+
+The dashboard's top-bar TTS control uses `/stop` (on mute) and `/volume` (on a slider change), and reads `speaking` through `GET /api/tts/control`. Playback is written to `pw-play` in 0.1 s chunks, so a stop or a volume change takes effect within about a second. A daemon started before PAN-6650 lacks these endpoints until `pan tts restart`.
 
 ### Running the daemon
 
@@ -176,7 +180,7 @@ Use ad-hoc speak sparingly — the built-in dashboard playback service or option
 
 If nothing speaks:
 
-- Run `pan tts status` and check the dashboard TTS badge / `GET /api/tts/health` to confirm the daemon is reachable.
+- Run `pan tts status` and check the dashboard's top-bar speaker icon / `GET /api/tts/control` to confirm the daemon is reachable and TTS is not muted.
 - Check that `tts.voice` points at an existing voice in `~/.overdeck/tts-voices.json`.
 - For the optional sidecar path, check `curl -N http://127.0.0.1:3000/events/stream?types=activity.tts` directly.
 - Check `aplay -l` — make sure the default audio device is reachable from the user session.

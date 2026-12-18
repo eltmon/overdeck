@@ -36,11 +36,9 @@ function renderStatusBar() {
   );
 }
 
-function mockFetch({ ttsEnabled, health, emergencyStop }: {
-  ttsEnabled: boolean;
-  health?: Response | Error;
+function mockFetch({ emergencyStop }: {
   emergencyStop?: Response | Error;
-}) {
+} = {}) {
   global.fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = input.toString();
     if (url === '/api/cloister/emergency-stop') {
@@ -56,13 +54,6 @@ function mockFetch({ ttsEnabled, health, emergencyStop }: {
     if (url === '/api/conversations?linked=0') {
       return new Response(JSON.stringify([]), { status: 200 });
     }
-    if (url === '/api/settings') {
-      return new Response(JSON.stringify({ tts: { enabled: ttsEnabled } }), { status: 200 });
-    }
-    if (url === '/api/tts/health') {
-      if (health instanceof Error) throw health;
-      return health ?? new Response(JSON.stringify({ ok: true, queue: 1, model: 'qwen3-tts' }), { status: 200 });
-    }
     return new Response('not found', { status: 404 });
   });
 }
@@ -75,48 +66,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('CloisterStatusBar TTS health badge', () => {
-  it('shows a green TTS badge when TTS is enabled and the daemon is healthy', async () => {
-    mockFetch({ ttsEnabled: true });
+describe('CloisterStatusBar controls', () => {
+  it('no longer renders a TTS badge or polls TTS health (moved to the top-bar control, PAN-6650)', async () => {
+    mockFetch();
     renderStatusBar();
 
-    const badge = await screen.findByTestId('tts-health-badge');
-    expect(badge).toHaveTextContent('TTS');
-    await waitFor(() => expect(badge).toHaveAttribute('title', 'TTS: Running (model: qwen3-tts, queue: 1)'));
-    expect(screen.getByTestId('tts-health-dot')).toHaveClass('bg-success');
-  });
-
-  it('shows a gray TTS badge when the daemon reports offline', async () => {
-    mockFetch({
-      ttsEnabled: true,
-      health: new Response(JSON.stringify({ ok: false, error: 'daemon unreachable' }), { status: 200 }),
-    });
-    renderStatusBar();
-
-    const badge = await screen.findByTestId('tts-health-badge');
-    await waitFor(() => expect(badge).toHaveAttribute('title', 'TTS: daemon unreachable'));
-    expect(screen.getByTestId('tts-health-dot')).toHaveClass('bg-muted-foreground');
-  });
-
-  it('shows a red TTS badge when the health fetch fails', async () => {
-    mockFetch({ ttsEnabled: true, health: new Error('network down') });
-    renderStatusBar();
-
-    await waitFor(() => expect(screen.getByTestId('tts-health-dot')).toHaveClass('bg-destructive'));
-    expect(screen.getByTestId('tts-health-badge')).toHaveAttribute('title', 'TTS: Health check failed');
-  });
-
-  it('hides the TTS badge when TTS is disabled', async () => {
-    mockFetch({ ttsEnabled: false });
-    renderStatusBar();
-
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/api/settings'));
+    await screen.findByTitle('Restart sessions');
     expect(screen.queryByTestId('tts-health-badge')).not.toBeInTheDocument();
     expect(global.fetch).not.toHaveBeenCalledWith('/api/tts/health');
   });
 
   it('uses the shared restart popover and returns focus after Escape', async () => {
-    mockFetch({ ttsEnabled: false });
+    mockFetch();
     renderStatusBar();
 
     const trigger = await screen.findByTitle('Restart sessions');
@@ -132,7 +93,7 @@ describe('CloisterStatusBar TTS health badge', () => {
   });
 
   it('marks the restart-config modal as a dialog so the health popover stays open under it (PAN-5292 E-D6)', async () => {
-    mockFetch({ ttsEnabled: false });
+    mockFetch();
     renderStatusBar();
 
     fireEvent.click(await screen.findByTitle('Restart agents with current config'));
@@ -157,7 +118,6 @@ describe('CloisterStatusBar local conversations cache (PAN-6446)', () => {
       if (url === '/api/cloister/status') return new Response(JSON.stringify(CLOISTER_STATUS), { status: 200 });
       if (url === '/api/specialists') return new Response(JSON.stringify({ projects: [] }), { status: 200 });
       if (url === '/api/conversations?linked=0') return new Response(JSON.stringify([localConv]), { status: 200 });
-      if (url === '/api/settings') return new Response(JSON.stringify({ tts: { enabled: false } }), { status: 200 });
       return new Response('not found', { status: 404 });
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -201,7 +161,7 @@ describe('CloisterStatusBar emergency stop', () => {
   }
 
   it('toasts the kill count and closes the confirm when every agent is confirmed stopped', async () => {
-    mockFetch({ ttsEnabled: false });
+    mockFetch();
     renderStatusBar();
 
     await fireStop();
@@ -214,7 +174,6 @@ describe('CloisterStatusBar emergency stop', () => {
 
   it('#4109: warns, naming the agents it could not confirm stopped', async () => {
     mockFetch({
-      ttsEnabled: false,
       emergencyStop: new Response(
         JSON.stringify({ killedAgents: ['agent-pan-1'], unconfirmedAgents: ['agent-pan-2', 'agent-pan-3'] }),
         { status: 200 },
@@ -231,7 +190,7 @@ describe('CloisterStatusBar emergency stop', () => {
   });
 
   it('toasts an error and keeps the confirm open when the request fails', async () => {
-    mockFetch({ ttsEnabled: false, emergencyStop: new Response('boom', { status: 500 }) });
+    mockFetch({ emergencyStop: new Response('boom', { status: 500 }) });
     renderStatusBar();
 
     await fireStop();
