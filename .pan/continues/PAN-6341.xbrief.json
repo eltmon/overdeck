@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6341",
   "created": "2026-12-18T19:44:30.573Z",
-  "updated": "2026-12-18T19:47:49.377Z",
+  "updated": "2026-12-18T19:47:53.478Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "contract-gate-row.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T19:47:49.377Z"
+    },
+    "docs-pipeline-gates": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6341",
+      "claimedAt": "2026-12-18T19:47:53.478Z"
     }
   }
 }
