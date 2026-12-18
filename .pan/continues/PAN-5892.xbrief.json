@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5892",
   "created": "2026-12-18T14:25:47.906Z",
-  "updated": "2026-12-18T14:49:56.018Z",
+  "updated": "2026-12-18T14:51:42.606Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,9 +102,26 @@
       "doneAt": "2026-12-18T14:49:49.459Z"
     },
     "docs-app-release": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5892",
-      "claimedAt": "2026-12-18T14:49:56.018Z"
+      "claimedAt": "2026-12-18T14:49:56.018Z",
+      "doneAt": "2026-12-18T14:51:42.605Z"
+    },
+    "docs-app-release.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:51:42.605Z"
+    },
+    "docs-app-release.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:51:42.605Z"
+    },
+    "docs-app-release.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:51:42.605Z"
+    },
+    "docs-app-release.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:51:42.605Z"
     }
   }
 }
