@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6649",
   "created": "2026-12-18T22:37:39.279Z",
-  "updated": "2026-12-18T22:37:39.279Z",
+  "updated": "2026-12-18T22:48:39.164Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "filter-fixture": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6649",
-      "claimedAt": "2026-12-18T22:37:39.279Z"
+      "claimedAt": "2026-12-18T22:37:39.279Z",
+      "doneAt": "2026-12-18T22:48:39.163Z"
+    },
+    "filter-fixture.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:48:39.163Z"
+    },
+    "filter-fixture.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:48:39.163Z"
+    },
+    "filter-fixture.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:48:39.163Z"
+    },
+    "filter-fixture.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:48:39.163Z"
+    },
+    "filter-fixture.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:48:39.163Z"
     }
   }
 }
