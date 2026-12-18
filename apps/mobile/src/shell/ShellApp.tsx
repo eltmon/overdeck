@@ -6,7 +6,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { type DeviceIdentity, loadIdentity } from '../native/keys';
 import { type LiveActivityStatus, OverdeckLiveActivity } from '../native/liveActivity';
 import { type PushController, pushSupported, startPush, unregisterPush, usePushState } from '../native/push';
-import { clearSignedOutNotice, deleteAccount, openAccountPage, readSignedOutNotice } from './accountDeletion';
+import { clearSignedOutNotice, readSignedOutNotice } from './accountDeletion';
+import { openAccountPage } from './accountPage';
 import { defaultAppearanceDeps, installAppearance, useAppearance, writeAppearance } from './appearance';
 import { type Connection, createConnection } from './connection';
 import { createDirectory, type ShellDirectory } from './directory';
@@ -517,8 +518,7 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
           onBack={() => setView({ kind: 'machines' })}
           appearance={appearance}
           onAppearanceChange={writeAppearance}
-          onDeleteAccount={() => deleteAccount({ account, cleanup: cleanupDeps() })}
-          onOpenAccountPage={() => void openAccountPage()}
+          onDeleteAccount={() => void openAccountPage()}
           notifications={
             push && pushState
               ? {
