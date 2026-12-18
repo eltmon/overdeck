@@ -4,17 +4,17 @@
     "created": "2026-12-18T14:37:53Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6650: Dashboard: always-visible TTS control for mute, volume and TTS settings",
-    "updated": "2026-12-18T14:44:55.302Z"
+    "updated": "2026-12-18T14:45:24.535Z"
   },
   "plan": {
     "id": "pan-6650",
     "title": "Dashboard: always-visible TTS control for mute, volume and TTS settings",
-    "status": "proposed",
+    "status": "running",
     "uid": "cabae768-9bcb-45ab-81b9-dad8201bfc54",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T14:37:53Z",
-    "updated": "2026-12-18T14:44:55.302Z",
+    "updated": "2026-12-18T14:45:24.535Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6650",
@@ -815,5 +815,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
