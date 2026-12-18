@@ -228,7 +228,8 @@ export function useTtsControl(): UseTtsControlResult {
   });
 
   // A new announcement reached the store: refetch now and poll fast for a few seconds (D7).
-  const latestTtsId = useDashboardStore((s) => (s.ttsActivity[0] as { id?: string } | undefined)?.id);
+  // A partial store state (tests, an early snapshot) may lack ttsActivity, as ActivityPanel also allows.
+  const latestTtsId = useDashboardStore((s) => ((s.ttsActivity as unknown[] | undefined)?.[0] as { id?: string } | undefined)?.id);
   const lastSeenTtsIdRef = useRef(latestTtsId);
   useEffect(() => {
     if (latestTtsId === undefined || latestTtsId === lastSeenTtsIdRef.current) return;
