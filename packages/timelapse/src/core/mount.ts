@@ -99,6 +99,8 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
   let lastNow = 0;
   /** D37: the rAF timestamp of the current or last frame, for ctx.now(). */
   let currentNow = 0;
+  /** D38: batch sizes of the last draw(), for the frameCounts() debug hook. */
+  let lastCounts = { bloom: 0, glow: 0, edgeVertices: 0, files: 0, dirs: 0 };
   let layoutAwake = false;
   let shownMonth = Number.NaN;
   let frameTimes: number[] = [];
@@ -141,7 +143,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     if (!renderer || renderer.lost) return;
     scene.refreshTints(state.colorBy);
     const files = scene.files();
-    renderer.draw({
+    const frame = {
       camera,
       dpr: dpr(),
       background,
@@ -150,7 +152,9 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
       dirs: scene.dirs(),
       files,
       glow: scene.glow(playClockMs, !reducedMotion),
-    });
+    };
+    renderer.draw(frame);
+    lastCounts = { bloom: frame.bloom.count, glow: frame.glow.count, edgeVertices: frame.edges.count, files: files.count, dirs: frame.dirs.count };
   };
 
   const updateMonth = (fade: boolean): void => {
@@ -421,6 +425,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
         const positions = layout.filePositions();
         return screenPos(positions[slot * 2], positions[slot * 2 + 1]);
       },
+      frameCounts: () => ({ ...lastCounts }),
       labels: () => labels.drawn(),
       captions: () => captions.visible(),
       drawAndRead() {

@@ -3,6 +3,9 @@
  * SwiftShader): seek determinism and growth, play to the end, destroy,
  * reduced motion, the no-WebGL2 message, and invalid data.
  *
+ * PAN-6688 WI-7: bloom, quad edges and labels after a seek; the caption
+ * stack while playing; no glow but bloom under reduced motion.
+ *
  * Run: npx vitest run --configLoader runner tests/e2e/timelapse-mount.spec.ts
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -138,6 +141,71 @@ describe('timelapse mount (PAN-6668 WI-8)', { timeout: 60_000 }, () => {
     expect(error?.paths.length).toBeGreaterThan(0);
     expect(error?.paths.every((path) => path.startsWith('events'))).toBe(true);
     expect(await page.evaluate(() => document.getElementById('app')?.childNodes.length)).toBe(0);
+    await page.context().close();
+  });
+
+  it('draws bloom, quad edges and labels after a seek', async () => {
+    const page = await open();
+    const result = await page.evaluate(() => {
+      const w = window as unknown as Record<string, any>;
+      const controller = w.OverdeckTimelapse.mount(document.getElementById('app'), w.fixture, { autoplay: false, debug: true });
+      const first = w.fixture.events[0].t;
+      controller.seek(first + (controller.getStats().endT - first) * 0.6);
+      return { counts: w.__tlDebug.frameCounts(), labels: w.__tlDebug.labels() as string[] };
+    });
+    expect(result.counts.bloom).toBeGreaterThan(0);
+    expect(result.counts.dirs).toBeGreaterThan(1);
+    expect(result.counts.edgeVertices).toBe(6 * (result.counts.dirs - 1));
+    expect(result.labels.length).toBeGreaterThan(0);
+    await page.context().close();
+  });
+
+  it('stacks milestone captions while playing and clears them on seek', async () => {
+    const page = await open();
+    const first = await page.evaluate(() => {
+      const w = window as unknown as Record<string, any>;
+      w.controller = w.OverdeckTimelapse.mount(document.getElementById('app'), w.fixture, { autoplay: false, debug: true });
+      const milestone = Math.min(...(w.fixture.milestones as Array<{ t: number }>).map((m) => m.t));
+      w.controller.seek(milestone - 86_400);
+      w.controller.play();
+      return milestone;
+    });
+    await page.waitForFunction(() => (window as any).__tlDebug.captions().length >= 1, undefined, { timeout: 30_000 });
+    expect(await page.locator('.tl-caption-line').count()).toBeGreaterThanOrEqual(1);
+    const cleared = await page.evaluate((t) => {
+      const w = window as unknown as Record<string, any>;
+      w.controller.pause();
+      w.controller.seek(t);
+      return w.__tlDebug.captions().length;
+    }, first);
+    expect(cleared).toBe(0);
+    expect(await page.locator('.tl-caption-line').count()).toBe(0);
+    await page.context().close();
+  });
+
+  it('draws no glow but keeps bloom under reduced motion', async () => {
+    const page = await open({ reducedMotion: 'reduce' });
+    const counts = await page.evaluate(() => {
+      const w = window as unknown as Record<string, any>;
+      const controller = w.OverdeckTimelapse.mount(document.getElementById('app'), w.fixture, { autoplay: false, debug: true });
+      const first = w.fixture.events[0].t;
+      controller.seek(first + (controller.getStats().endT - first) * 0.6);
+      return w.__tlDebug.frameCounts();
+    });
+    expect(counts.glow).toBe(0);
+    expect(counts.bloom).toBeGreaterThan(0);
+    await page.context().close();
+  });
+
+  it('draws glow after a seek without reduced motion', async () => {
+    const page = await open();
+    const counts = await page.evaluate(() => {
+      const w = window as unknown as Record<string, any>;
+      const controller = w.OverdeckTimelapse.mount(document.getElementById('app'), w.fixture, { autoplay: false, debug: true });
+      controller.seek(controller.getStats().endT);
+      return w.__tlDebug.frameCounts();
+    });
+    expect(counts.glow).toBeGreaterThan(0);
     await page.context().close();
   });
 });
