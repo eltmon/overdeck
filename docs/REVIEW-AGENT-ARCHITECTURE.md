@@ -83,7 +83,14 @@ however recent the comment. See [PIPELINE-GATES.md](PIPELINE-GATES.md).
 
 GitLab: approval is `glab mr approve`, which the gate reads as a named approver
 in `approved_by` (#4066 review; a green, conflict-free MR nobody approved is
-not approved). A rejection is an MR note, and there is no marker.
+not approved). A rejection is an MR note, and there is no marker. GitLab keeps
+an approval across pushes unless the project resets it, so a rejection of an MR
+that an earlier round approved also revokes that approval (`glab mr revoke`,
+PAN-5819); the MR then reads as rejected and the work agent is told. GitLab
+revokes only the reviewer identity's own approval. When another approver's
+approval still stands, the forge never reports the rejection, so
+`pan admin specialists done` journals `feedback.undelivered` and raises a
+needs-you item instead of waiting for a re-run that nothing schedules.
 
 **Polyrepo.** The verdict goes on every writable member's open PR/MR (PAN-5614,
 PAN-5638), GitHub members included. Every member is read first, so nothing is

@@ -546,7 +546,8 @@ export async function doneCommand(
     // read, not the caller's own claim about what it just posted. GitHub says
     // so with `CHANGES_REQUESTED`; GitLab has no request-changes primitive at
     // all (pr-facts maps a rejected MR to REVIEW_REQUIRED), so there the fact
-    // is an open MR that the note left unapproved.
+    // is an open MR that is unapproved: `postReviewVerdict` revoked an
+    // earlier-round approval along with the note (PAN-5819).
     // `postReviewVerdict` read the forge a moment ago and both read caches
     // (pr-facts' own 60s TTL and the generation-keyed PR-tab cache) now hold
     // the PRE-verdict answer. Without dropping them this "fresh read" is a
@@ -559,17 +560,30 @@ export async function doneCommand(
       ? await polyrepoRejectionVisible(normalizedIssueId, found)
       : rejectionVisibleIn(await getPrFacts(normalizedIssueId));
     if (!rejectionVisible) {
-      console.warn(chalk.yellow(
-        `${artifact.url} does not report the rejection yet — not driving the work agent. `
-        + 'Re-run this verdict once the forge reflects it.',
-      ));
+      // PAN-5819: nothing re-runs this verdict, so the operator is told. On
+      // GitLab this is an approval the reviewer could not revoke (another
+      // approver's), which also still counts toward merge readiness.
+      const reason = `the ${options.status} review verdict is on ${artifact.url}, but the forge does not report the rejection `
+        + '(on GitLab, an approval the reviewer could not revoke still stands), so the work agent was not told. '
+        + 'Revoke the approval and forward the review to the work agent.';
+      console.warn(chalk.yellow(`${artifact.url} does not report the rejection — not driving the work agent. Needs you: ${reason}`));
       // PAN-6190: the agent was not told; say so where the board reads it.
       recordFeedbackUndelivered(workspacePath, {
         issueId: normalizedIssueId,
         kind: 'review',
-        reason: `${artifact.url} did not report the rejection yet, so the work agent was not told; re-run the verdict once the forge reflects it`,
+        reason,
         source: 'pan-specialists-done',
       });
+      try {
+        const { surfaceIssueFeedbackNeedsYou } = await import('../../../lib/cloister/feedback-target.js');
+        await withFeedbackDeadline(surfaceIssueFeedbackNeedsYou(normalizedIssueId, reason, {
+          specialist: 'review-agent',
+          source: 'specialists-done-rejection-not-visible',
+          ...(options.runId ? { runId: options.runId } : {}),
+        }));
+      } catch (err) {
+        console.warn(chalk.yellow(`Could not surface the undelivered review: ${err instanceof Error ? err.message : String(err)}`));
+      }
       return;
     }
     // PAN-2518: the verdict is already on the PR. Feedback delivery (agent
