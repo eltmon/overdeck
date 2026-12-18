@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6682",
   "created": "2026-12-18T23:10:02.286Z",
-  "updated": "2026-12-18T23:21:11.850Z",
+  "updated": "2026-12-18T23:21:30.167Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "extract-auq-signals.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T23:21:11.850Z"
+    },
+    "aligned-window-read": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6682",
+      "claimedAt": "2026-12-18T23:21:30.167Z"
     }
   }
 }
