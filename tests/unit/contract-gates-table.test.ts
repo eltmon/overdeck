@@ -32,7 +32,7 @@ describe('scripts/contract-gates.json', () => {
     const idsFor = (changedFiles: string[]): string[] =>
       matchContractGates(table.rows, changedFiles).map(({ row }) => row.id);
 
-    expect(idsFor(['packages/contracts/src/telemetry.ts'])).toEqual(['telemetry-docs', 'http-route-lists', 'hook-bundles']);
+    expect(idsFor(['packages/contracts/src/telemetry.ts'])).toEqual(['telemetry-docs', 'http-route-lists']);
     expect(idsFor(['src/dashboard/frontend/src/components/NewPanel.tsx'])).toEqual(['react-compiler-coverage']);
     expect(idsFor(['src/dashboard/frontend/src/lib/useThing.ts'])).toEqual(['react-compiler-coverage']);
     // PAN-6352: src/cli is also a delivery-no-loss-audit scan root (SCAN_ROOTS
@@ -44,8 +44,9 @@ describe('scripts/contract-gates.json', () => {
     expect(idsFor(['src/cli/commands/done.ts'])).toEqual(['slash-command-manifest', 'delivery-no-loss-audit', 'cli-help-stubs']);
     expect(idsFor(['scripts/generate-cli-help-stubs.ts'])).toEqual(['cli-help-stubs']);
     expect(idsFor(['README.md'])).toEqual([]);
-    // PAN-6419: every src/lib file can be inlined into record-cost-event.js.
-    expect(idsFor(['src/lib/work/done-preflight.ts'])).toEqual(['hook-bundles']);
+    // PAN-6079: the hook bundles are build output, so a src/lib change can no
+    // longer leave one stale; hook-bundles watches only the hooks' own inputs.
+    expect(idsFor(['src/lib/work/done-preflight.ts'])).toEqual([]);
     // PAN-6567: a new or changed Playwright spec needs the marker guard.
     expect(idsFor(['src/dashboard/frontend/tests/pan-9999-x.spec.ts'])).toEqual(['playwright-ci-specs']);
   });
@@ -65,7 +66,7 @@ describe('scripts/contract-gates.json', () => {
     // telemetry-docs, slash-command-manifest), not this one.
     expect(idsFor(['src/dashboard/server/route-scopes.ts'])).toEqual(['http-route-lists', 'delivery-no-loss-audit']);
     expect(idsFor(['src/dashboard/server/routes/browser-agent.ts'])).toEqual(['http-route-lists', 'delivery-no-loss-audit']);
-    expect(idsFor(['packages/contracts/src/rpc.ts'])).toEqual(['http-route-lists', 'hook-bundles']);
+    expect(idsFor(['packages/contracts/src/rpc.ts'])).toEqual(['http-route-lists']);
     expect(idsFor(['tests/unit/lib/overdeck/no-loss-matrix.ts'])).toEqual(['http-route-lists']);
     // Both outside http-route-lists' narrow routes/*.ts glob (no no-loss-matrix
     // row needed for a nested implementation file or a test), but inside
@@ -93,18 +94,14 @@ describe('scripts/contract-gates.json', () => {
     }
   });
 
-  it('maps hook-bundle inputs to hook-bundles (PAN-6419)', () => {
+  it('maps hook-bundle inputs to hook-bundles (PAN-6419, narrowed by PAN-6079)', () => {
     const table = parseContractGateTable(readFileSync(tablePath, 'utf8'), 'scripts/contract-gates.json');
     if (!table.ok) throw new Error('unreachable');
     const idsFor = (changedFiles: string[]): string[] =>
       matchContractGates(table.rows, changedFiles).map(({ row }) => row.id);
 
     for (const file of [
-      'packages/contracts/src/types.ts',
-      'src/lib/cost.ts',
       'sync-sources/hooks/record-cost-event.ts',
-      'sync-sources/hooks/record-cost-event.js',
-      'sync-sources/hooks/record-cost-event.d.ts',
       'sync-sources/hooks/tsdown.config.ts',
       'scripts/check-hook-bundles.mjs',
       'package.json',
@@ -112,10 +109,12 @@ describe('scripts/contract-gates.json', () => {
     ]) {
       expect(idsFor([file]), file).toEqual(['hook-bundles']);
     }
-    // src/lib/cloister is also a delivery-no-loss-audit scan root.
-    expect(idsFor(['src/lib/cloister/merge-agent.ts'])).toEqual(['delivery-no-loss-audit', 'hook-bundles']);
-    // Shell hooks and nested git hooks are not tsdown inputs.
+    // src/lib/cloister is a delivery-no-loss-audit scan root only.
+    expect(idsFor(['src/lib/cloister/merge-agent.ts'])).toEqual(['delivery-no-loss-audit']);
+    // Shell hooks, nested git hooks and inlined lib/contracts code match no gate.
     for (const file of [
+      'packages/contracts/src/types.ts',
+      'src/lib/cost.ts',
       'sync-sources/hooks/stop-hook',
       'sync-sources/hooks/git-hooks/post-checkout',
       'packages/contracts/package.json',
@@ -124,15 +123,15 @@ describe('scripts/contract-gates.json', () => {
     }
 
     const row = table.rows.find((candidate) => candidate.id === 'hook-bundles');
-    // D9: install from the committed lockfile, then compare.
+    // D9: install from the committed lockfile, then build and scan.
     expect(row?.command).toBe(
       'export PATH="$HOME/.bun/bin:$PATH" && bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs',
     );
-    expect(row?.hint).toContain('Run npm run build:scripts and commit sync-sources/hooks/*');
+    expect(row?.hint).toContain('never commit them');
     expect(row?.hint).toContain('run bun install and commit bun.lock');
   });
 
-  it('refuses pan done with the hook-bundles hint when an inlined contracts file changes (PAN-6419)', async () => {
+  it('refuses pan done with the hook-bundles hint when a hook source changes (PAN-6419, PAN-6079)', async () => {
     const runGates = vi.fn(async (gates: Record<string, { command: string }>) => {
       expect(Object.keys(gates)).toEqual(['hook-bundles']);
       expect(gates['hook-bundles'].command).toContain('bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs');
@@ -140,7 +139,7 @@ describe('scripts/contract-gates.json', () => {
         name: 'hook-bundles',
         passed: false,
         required: false,
-        output: "✖ sync-sources/hooks/record-cost-event.js is stale — run 'npm run build:scripts' and commit the result (PAN-5879).",
+        output: '✖ sync-sources/hooks/record-cost-event.js builds a bundle that imports yaml, which cannot resolve at ~/.overdeck/bin/',
         durationMs: 1,
       };
       return [result];
@@ -150,7 +149,7 @@ describe('scripts/contract-gates.json', () => {
       [{ repoKey: 'overdeck', dir: repoRoot, targetBranch: 'main' }],
       'PAN-6419',
       {
-        changedFiles: async () => ['packages/contracts/src/types.ts'],
+        changedFiles: async () => ['sync-sources/hooks/record-cost-event.ts'],
         runGates: runGates as never,
         killGateGroups: () => 0,
         exit: ((code: number) => { throw new Error(`exit ${code}`); }) as never,
@@ -162,8 +161,8 @@ describe('scripts/contract-gates.json', () => {
     expect(runGates).toHaveBeenCalledTimes(1);
     const text = failures.join('\n');
     expect(text).toContain('Contract gate failed: hook-bundles');
-    expect(text).toContain('Triggered by: packages/contracts/src/types.ts');
-    expect(text).toContain('Fix: Run npm run build:scripts and commit sync-sources/hooks/*');
-    expect(text).toContain('record-cost-event.js is stale');
+    expect(text).toContain('Triggered by: sync-sources/hooks/record-cost-event.ts');
+    expect(text).toContain('Fix: A hook bundle keeps a package import');
+    expect(text).toContain('imports yaml');
   });
 });
