@@ -162,8 +162,8 @@ The launcher icons and splash images are generated from the Overdeck mark
 - **Encrypted in transit:** yes. Conversation content and notification text are end-to-end
   encrypted between the phone and the operator's machines; Apple, Google, Cloudflare and Overdeck
   see only ciphertext.
-- **Deletion:** in the app, Settings → Delete account, or on the web, account.overdeck.ai → Delete
-  account. Signing out on the phone removes its push token.
+- **Deletion:** in the app, Settings → Delete account opens account.overdeck.ai/account in the
+  browser, where the account is deleted. Signing out on the phone removes its push token.
 
 Before uploading the first build containing this telemetry change:
 
@@ -183,9 +183,12 @@ in `Info.plist`, so App Store Connect asks on the first build.
 
 ### App Store review
 
-TestFlight internal testing works today. Settings → Delete account deletes the overdeck.ai
-account in the app (`DELETE /v1/account` with the device token, then sign-out), satisfying App
-Review Guideline 5.1.1(v) and Google Play's account-deletion policy.
+TestFlight internal testing works today. Settings → Delete account opens
+https://account.overdeck.ai/account in the browser; after GitHub sign-in, its **Delete account**
+section deletes the account. Apple's 5.1.1(v) guidance accepts "a link directly to the page on your
+website where they can complete the process", and Google Play's account-deletion policy accepts an
+in-app link to the app's web deletion page as the in-app path.
 
-- App Review notes: "Settings → Delete account deletes the overdeck.ai account in the app."
+- App Review notes: "Settings → Delete account opens https://account.overdeck.ai/account. Sign in
+  with GitHub, then choose Delete account on that page."
 - Play Console: Policy → App content → Data deletion → https://account.overdeck.ai/account

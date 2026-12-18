@@ -1,0 +1,615 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T14:18:59Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5892: Phone app: Delete account opens the account page",
+    "updated": "2026-12-18T14:25:31.172Z"
+  },
+  "plan": {
+    "id": "pan-5892",
+    "title": "Phone app: Delete account opens the account page",
+    "status": "running",
+    "uid": "c2c1c7a2-afc2-4523-9c60-0a80a9e4865b",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-18T14:18:59Z",
+    "updated": "2026-12-18T14:25:31.172Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5892",
+        "label": "PAN-5892",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5892.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "account-deletion",
+      "app-store"
+    ],
+    "narratives": {
+      "Problem": "Since PAN-5888, DELETE /v1/account with a device token answers 403 and deletes nothing. The phone's Settings → Delete account (accountDeletion.ts, PAN-5107) still calls it, maps the 403 to finish-on-web, signs the phone out without revoking its device token, and tells the user to finish on the web. Deletion works only through a confusing detour.",
+      "Proposal": "Settings → Delete account opens ${ACCOUNT_BASE_URL}/account in the system browser through openAccountPage() in a new accountPage.ts, with DELETE_ON_WEB_HINT and DELETE_STATEMENT shown under the button. The phone sends no request and does not sign out. The request, the deletion sign-out path, the signed-out notice, the typed-DELETE dialog and their copy are removed; accountDeletion.ts and its test are deleted together so the test-skip gate's deleted-subject exemption covers the removed tests. Docs (phone.mdx, README, RELEASE) and a changelog entry describe the new path. Apple 5.1.1(v) and Google Play both accept an in-app link to the web page where deletion completes.",
+      "NonGoals": "- No change under services/account/ (no /account#delete anchor, no deletion-only route)\n- No in-app deletion request, no sign-out on Delete account, no revoke of this phone's device token\n- No automatic sign-out when the account is deleted on the web; the existing 4001 close → 'Sign in again' path handles it\n- No in-app error UI for a failed Browser.open\n- No typed confirmation or dialog in the app before opening the account page\n- No edits to apps/mobile/acceptance/PAN-5107.md, .pan/drafts/PAN-5107.md or changelog.mdx\n- No change to the normal Sign out path (signOut.ts, signOut.test.ts)\n- No change to apps/mobile/store/privacy-app.html\n- No filler tests and no .skip/.only to satisfy the test-skip gate"
+    },
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-5892-phone-app-delete-account-opens-the-account-page.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Delete accountDeletion.ts and accountDeletion.test.ts whole and move openAccountPage to a new accountPage.ts, instead of updating accountDeletion.test.ts as the issue words it",
+        "rationale": "Keeping the file would remove 13 tests outside the test-skip gate's deleted-subject exemption and fail the gate, which only the operator can waive; deleting module and test together is the gate's structural exemption."
+      },
+      {
+        "summary": "Tapping Delete account opens the account page immediately, with no in-app confirmation dialog",
+        "rationale": "Nothing is destroyed in the app, and the account page has its own confirmation (type the GitHub login); a typed-DELETE dialog before a link is a redundant step that Apple's 'unnecessarily difficult' language warns against."
+      },
+      {
+        "summary": "Keep DELETE_STATEMENT on the phone (under the button) with its parity test; add DELETE_ON_WEB_HINT; remove DELETION_STARTED_MESSAGE, FINISH_ON_WEB_MESSAGE, DELETE_IRREVERSIBLE, DELETE_CONFIRM_WORD",
+        "rationale": "The user sees what deletion does before leaving the app; the other four strings only served the removed dialog and sign-out notice."
+      },
+      {
+        "summary": "Remove the signed-out notice chain (SIGNED_OUT_NOTICE_KEY, read/clear in ShellApp, SignInScreen notice props and Delete on the web button)",
+        "rationale": "With deleteAccount gone nothing writes the notice; sessionStorage belongs to the app process, so no old value survives an app update."
+      },
+      {
+        "summary": "SettingsScreen keeps the prop name onDeleteAccount, retyped to () => void, and drops its onOpenAccountPage prop",
+        "rationale": "Settings need not know how deletion happens, and the unchanged name keeps the existing ac6 test line unchanged for the gate count."
+      },
+      {
+        "summary": "No account-service change: the link targets /account, not a new deep link",
+        "rationale": "/account is the page where deletion completes, which satisfies Apple 5.1.1(v) and Play; a deep link needs a Worker change outside this issue."
+      },
+      {
+        "summary": "Also update apps/mobile/RELEASE.md and the README layout row, and add apps/mobile/acceptance/PAN-5892.md, though the issue lists only phone.mdx and the README section",
+        "rationale": "RELEASE.md's App Review notes line would otherwise state something false to Apple; the per-issue acceptance file is a repo convention."
+      }
+    ],
+    "items": [
+      {
+        "id": "account-page-module",
+        "title": "Create accountPage.ts with ACCOUNT_PAGE_URL and openAccountPage",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:18:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-5892",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "frontend",
+          "files_scope": [
+            "apps/mobile/src/shell/accountPage.ts",
+            "apps/mobile/src/shell/__tests__/accountPage.test.ts"
+          ],
+          "verify_commands": [
+            "npm --prefix apps/mobile test -- src/shell/__tests__/accountPage.test.ts",
+            "npm run typecheck:mobile",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "accountPage.test.ts: 2 tests pass",
+            "typecheck:mobile exits 0"
+          ],
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-5892.md WI-1. Create apps/mobile/src/shell/accountPage.ts exactly as the PRD snippet: ACCOUNT_PAGE_URL = `${ACCOUNT_BASE_URL}/account` and openAccountPage() returning Browser.open({ url: ACCOUNT_PAGE_URL }). Add __tests__/accountPage.test.ts with exactly the two named tests in WI-1 (default URL literal 'https://account.overdeck.ai/account'; Browser.open called with the URL built from ACCOUNT_BASE_URL), mocking @capacitor/browser with vi.hoisted. Do not touch accountDeletion.ts in this item."
+        },
+        "items": [
+          {
+            "id": "account-page-module.ac1",
+            "title": "Given a build without VITE_OVERDECK_ACCOUNT_URL, when the test imports ACCOUNT_PAGE_URL, then it equals the literal 'https://account.overdeck.ai/account'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-page-module.ac2",
+            "title": "When openAccountPage() is awaited, then Browser.open is called once with { url: `${ACCOUNT_BASE_URL}/account` }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-page-module.ac3",
+            "title": "npm --prefix apps/mobile test -- src/shell/__tests__/accountPage.test.ts exits 0 and reports exactly 2 passing tests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-opens-account-page",
+        "title": "Settings Delete account opens the account page instead of a delete dialog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:18:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "issueLabel": "pan-5892",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "frontend",
+          "files_scope": [
+            "apps/mobile/src/shell/SettingsScreen.tsx",
+            "apps/mobile/src/shell/accountDeletionCopy.ts",
+            "apps/mobile/src/shell/ShellApp.tsx",
+            "apps/mobile/src/shell/__tests__/SettingsScreen.test.tsx",
+            "apps/mobile/src/shell/__tests__/ShellApp.test.tsx"
+          ],
+          "verify_commands": [
+            "npm --prefix apps/mobile test -- src/shell/__tests__/SettingsScreen.test.tsx src/shell/__tests__/ShellApp.test.tsx",
+            "npm run typecheck:mobile",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "SettingsScreen.test.tsx and ShellApp.test.tsx pass",
+            "typecheck:mobile exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ],
+          "acJustification": "Six criteria: the UI change, the copy, the ShellApp wiring, the removed dialog, the pinned ac6 line for the test-skip count, and the hint tied to the button; splitting would separate a prop change from its only call site and break typecheck."
+        },
+        "narrative": {
+          "Action": "PRD WI-2, steps 1-5, verbatim. accountDeletionCopy.ts: add DELETE_ON_WEB_HINT = 'Opens your account page on overdeck.ai in the browser. Deleting your account finishes there.', delete DELETE_IRREVERSIBLE and DELETE_CONFIRM_WORD, rewrite the header comment as in the PRD. SettingsScreen.tsx: onDeleteAccount?: () => void (doc comment from PRD), remove onOpenAccountPage prop, deleteDialogOpen state and the DeleteAccountDialog function; render the Delete account button in a data-component=\"delete-account\" div followed by two text-xs muted paragraphs DELETE_ON_WEB_HINT then DELETE_STATEMENT. ShellApp.tsx: import openAccountPage from './accountPage', drop deleteAccount/openAccountPage from the './accountDeletion' import (keep clearSignedOutNotice, readSignedOutNotice until the next item), pass onDeleteAccount={() => void openAccountPage()} to SettingsScreen and remove its onOpenAccountPage prop. Tests: in SettingsScreen.test.tsx delete ac1-ac5, keep ac6 byte for byte, add the five named tests ac1-ac5 from the PRD; in ShellApp.test.tsx add harness.browser (open, close), vi.mock('@capacitor/browser', () => ({ Browser: harness.browser })), and the three named tests. Never retitle or edit the kept ac6 line or the kept 'renders the Delete account button when opening Settings from the machine list' line."
+        },
+        "items": [
+          {
+            "id": "settings-opens-account-page.ac1",
+            "title": "Given Settings is rendered with onDeleteAccount, when the user taps Delete account, then onDeleteAccount is called once and no element with role dialog and no 'Type DELETE to confirm' field renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-opens-account-page.ac2",
+            "title": "Settings renders the Delete account button after Sign out, followed by the DELETE_ON_WEB_HINT text and the DELETE_STATEMENT text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-opens-account-page.ac3",
+            "title": "Given ShellApp with a stored account and paired MACHINE, when the user opens Settings and taps Delete account, then the mocked Browser.open receives { url: `${ACCOUNT_BASE_URL}/account` }, readAccount() still returns the account, readMachines() still contains MACHINE and harness.sent contains no forget-client frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-opens-account-page.ac4",
+            "title": "grep -n 'DeleteAccountDialog\\|Type DELETE\\|DELETE_CONFIRM_WORD\\|DELETE_IRREVERSIBLE' apps/mobile/src/shell/SettingsScreen.tsx apps/mobile/src/shell/accountDeletionCopy.ts prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-opens-account-page.ac5",
+            "title": "The SettingsScreen ac6 test line 'ac6: with no onDeleteAccount, no Delete account button renders' is unchanged in git diff and passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-opens-account-page.ac6",
+            "title": "Given Settings rendered without onDeleteAccount, then neither DELETE_ON_WEB_HINT nor DELETE_STATEMENT renders (new ac5 test passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "remove-signed-out-notice",
+        "title": "Remove the signed-out notice and the deletion-outcome copy",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:18:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-5892",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "frontend",
+          "files_scope": [
+            "apps/mobile/src/shell/SignInScreen.tsx",
+            "apps/mobile/src/shell/ShellApp.tsx",
+            "apps/mobile/src/shell/accountDeletionCopy.ts",
+            "apps/mobile/src/shell/__tests__/SignInScreen.test.tsx",
+            "apps/mobile/src/shell/__tests__/ShellApp.test.tsx",
+            "tests/unit/services/account/phone-delete-copy.test.ts"
+          ],
+          "verify_commands": [
+            "npm --prefix apps/mobile test -- src/shell/__tests__/SignInScreen.test.tsx src/shell/__tests__/ShellApp.test.tsx",
+            "npx vitest run tests/unit/services/account/phone-delete-copy.test.ts",
+            "npm run typecheck:mobile",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "SignInScreen.test.tsx and ShellApp.test.tsx pass",
+            "phone-delete-copy.test.ts: 1 test passes",
+            "typecheck:mobile exits 0"
+          ],
+          "traces": [
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3, steps 1-6. SignInScreen.tsx: remove the notice and onOpenAccountPage props, their imports and the notice block (lines 42-57). ShellApp.tsx: remove the './accountDeletion' import, the signedOutNotice state and clearSignedOutNotice effect (lines 135-137), and the notice/onOpenAccountPage props on SignInScreen. accountDeletionCopy.ts: delete DELETION_STARTED_MESSAGE and FINISH_ON_WEB_MESSAGE so it exports exactly DELETE_STATEMENT and DELETE_ON_WEB_HINT. SignInScreen.test.tsx: delete ac1 and ac2, keep ac3 byte for byte. ShellApp.test.tsx: delete the deletion-started notice test and the SIGNED_OUT_NOTICE_KEY import. phone-delete-copy.test.ts: delete the DELETION_STARTED_MESSAGE test and its imports, keep the DELETE_STATEMENT test byte for byte."
+        },
+        "items": [
+          {
+            "id": "remove-signed-out-notice.ac1",
+            "title": "grep -n 'signedOutNotice\\|SignedOutNotice\\|FINISH_ON_WEB_MESSAGE\\|DELETION_STARTED_MESSAGE\\|SIGNED_OUT_NOTICE_KEY' over the six edited files (SignInScreen.tsx, ShellApp.tsx, accountDeletionCopy.ts, SignInScreen.test.tsx, ShellApp.test.tsx, phone-delete-copy.test.ts) prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-signed-out-notice.ac2",
+            "title": "SignInScreen renders the Sign in button and no role=status element, and the unchanged ac3 test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-signed-out-notice.ac3",
+            "title": "npx vitest run tests/unit/services/account/phone-delete-copy.test.ts passes with exactly 1 test asserting the phone DELETE_STATEMENT equals the account page's",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-signed-out-notice.ac4",
+            "title": "accountDeletionCopy.ts exports exactly DELETE_STATEMENT and DELETE_ON_WEB_HINT and contains no import statement",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "delete-account-deletion-module",
+        "title": "Delete accountDeletion.ts and its test, and prove the test-skip gate balance",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:18:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-5892",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "refactor",
+          "files_scope": [
+            "apps/mobile/src/shell/accountDeletion.ts",
+            "apps/mobile/src/shell/__tests__/accountDeletion.test.ts"
+          ],
+          "verify_commands": [
+            "npm run typecheck:mobile",
+            "grep -rn 'v1/account' apps/mobile/src || true",
+            "grep -rn 'signedOutNotice\\|SignedOutNotice\\|SIGNED_OUT_NOTICE_KEY\\|FINISH_ON_WEB_MESSAGE' apps/mobile/src || true",
+            "git diff --name-status origin/main...HEAD | grep -i accountdeletion",
+            "git diff -U0 origin/main...HEAD -- '*.test.ts' '*.test.tsx' ':!apps/mobile/src/shell/__tests__/accountDeletion.test.ts' | grep -cE '^-\\s*(it|test)\\s*\\('",
+            "git diff -U0 origin/main...HEAD -- '*.test.ts' '*.test.tsx' | grep -cE '^\\+\\s*x?(it|test)(\\.[a-zA-Z]+)*\\s*\\('"
+          ],
+          "expected_outputs": [
+            "typecheck:mobile exits 0",
+            "grep for v1/account prints nothing",
+            "notice grep prints nothing",
+            "two D lines for accountDeletion.ts and its test, one M line for accountDeletionCopy.ts, no R line",
+            "removed count 9 is at most added count 10"
+          ],
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "acJustification": "One structural deletion plus the gate-balance proof that depends on that deletion; kept together because the exemption only holds when the module and test are deleted in the same diff."
+        },
+        "narrative": {
+          "Action": "PRD WI-4 and WI-5. After the two previous items remove every importer, git rm apps/mobile/src/shell/accountDeletion.ts and apps/mobile/src/shell/__tests__/accountDeletion.test.ts in one commit. Then run the two count commands from PRD WI-5 against origin/main: the removed count (excluding the deleted accountDeletion.test.ts, which the test-skip gate exempts because its subject is deleted too) must be at most the added count; expected 9 and 10. If it is not, do not write filler tests and do not add .skip/.only: run `pan ask PAN-5892` asking the operator for a test-removal waiver with both numbers. Also confirm git diff --stat origin/main...HEAD -- services/account prints nothing."
+        },
+        "items": [
+          {
+            "id": "delete-account-deletion-module.ac1",
+            "title": "git diff --name-status origin/main...HEAD | grep -i accountdeletion (no pathspec) prints D lines for accountDeletion.ts and __tests__/accountDeletion.test.ts and no R line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delete-account-deletion-module.ac2",
+            "title": "grep -rn \"accountDeletion'\", grep -rn 'v1/account' and grep -rn 'signedOutNotice\\|SIGNED_OUT_NOTICE_KEY' over apps/mobile/src each print nothing, and npm run typecheck:mobile exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delete-account-deletion-module.ac3",
+            "title": "Running the two WI-5 count commands prints a removed-it( count (excluding the deleted accountDeletion.test.ts) less than or equal to the added-it( count across the branch diff (expected 9 and 10)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delete-account-deletion-module.ac4",
+            "title": "git diff --stat origin/main...HEAD -- services/account produces no output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-app-release",
+        "title": "Update the phone app README and RELEASE for the account-page link",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:18:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-5892",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "docs",
+          "files_scope": [
+            "apps/mobile/README.md",
+            "apps/mobile/RELEASE.md"
+          ],
+          "verify_commands": [
+            "grep -c 'accountPage.ts' apps/mobile/README.md",
+            "grep -c 'signedOutNotice\\|finish-on-web' apps/mobile/README.md || true",
+            "grep -c 'deletes the overdeck.ai account in the app' apps/mobile/RELEASE.md || true"
+          ],
+          "expected_outputs": [
+            "accountPage.ts count at least 2",
+            "signedOutNotice/finish-on-web count 0",
+            "old App Review line count 0"
+          ],
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6, steps 1-5. README.md line 16 layout row: account deletion (accountDeletion.ts, PAN-5107) becomes the account page link (accountPage.ts, PAN-5892). README '## Account deletion' body (lines 243-256) replaced with the PRD text. RELEASE.md line 165 Deletion bullet and the '### App Store review' section (lines 184-191) replaced with the PRD text, including the new App Review notes line. No em dash in added lines."
+        },
+        "items": [
+          {
+            "id": "docs-app-release.ac1",
+            "title": "apps/mobile/README.md '## Account deletion' states that Settings → Delete account opens the account page through openAccountPage in src/shell/accountPage.ts and that the app sends no request and does not sign out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-app-release.ac2",
+            "title": "apps/mobile/README.md contains no 'signedOutNotice' or 'finish-on-web', and its layout row names accountPage.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-app-release.ac3",
+            "title": "apps/mobile/RELEASE.md contains the App Review notes line 'Settings → Delete account opens https://account.overdeck.ai/account. Sign in with GitHub, then choose Delete account on that page.' and quotes Apple's 'a link directly to the page on your website where they can complete the process'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-app-release.ac4",
+            "title": "No added line in either file's diff contains an em dash (git diff origin/main...HEAD -- apps/mobile/README.md apps/mobile/RELEASE.md | grep '^+' | grep -c '—' prints 0)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user-changelog",
+        "title": "Update configuration/phone.mdx and add changelog.d/pan-5892.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:18:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-5892",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "docs",
+          "files_scope": [
+            "configuration/phone.mdx",
+            "changelog.d/pan-5892.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c 'opens this account page in the browser' configuration/phone.mdx",
+            "grep -c 'This phone is signed out' configuration/phone.mdx || true"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "new sentence count 1",
+            "old notice count 0"
+          ],
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. configuration/phone.mdx '## Delete your account' lines 241-243 replaced with the PRD paragraph (opens this account page in the browser; app does not sign the phone out; after deletion the machine list says overdeck.ai rejected this sign-in; sign in again). Create changelog.d/pan-5892.md with the exact '#### Fixed' bullet from the PRD. Never edit changelog.mdx. No em dash in added lines."
+        },
+        "items": [
+          {
+            "id": "docs-user-changelog.ac1",
+            "title": "configuration/phone.mdx '## Delete your account' says Settings → Delete account opens this account page in the browser and that the app does not sign the phone out, and no longer contains 'This phone is signed out'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user-changelog.ac2",
+            "title": "changelog.d/pan-5892.md has one '#### Fixed' heading with a bullet linking https://github.com/eltmon/overdeck/issues/5892, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user-changelog.ac3",
+            "title": "No added line in configuration/phone.mdx or changelog.d/pan-5892.md contains an em dash",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "acceptance-evidence",
+        "title": "Write apps/mobile/acceptance/PAN-5892.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:18:59Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "issueLabel": "pan-5892",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "docs",
+          "files_scope": [
+            "apps/mobile/acceptance/PAN-5892.md"
+          ],
+          "verify_commands": [
+            "test -f apps/mobile/acceptance/PAN-5892.md",
+            "grep -c 'accountPage.test.ts' apps/mobile/acceptance/PAN-5892.md"
+          ],
+          "expected_outputs": [
+            "file exists",
+            "accountPage.test.ts named at least once"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 and decision D-8. One file in the apps/mobile/acceptance/PAN-5107.md format: heading, one numbered line per acceptance criterion of this plan naming the test or command that proves it, and an 'On-device check' checklist (open Settings, see the hint and statement under Delete account, tap it, the browser sheet opens https://account.overdeck.ai/account, close it, the app is still signed in on Settings). Do not edit apps/mobile/acceptance/PAN-5107.md."
+        },
+        "items": [
+          {
+            "id": "acceptance-evidence.ac1",
+            "title": "apps/mobile/acceptance/PAN-5892.md contains one evidence line per acceptance criterion of the items account-page-module through docs-user-changelog, naming accountPage.test.ts, SettingsScreen.test.tsx and ShellApp.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acceptance-evidence.ac2",
+            "title": "apps/mobile/acceptance/PAN-5892.md contains an 'On-device check' checklist whose last step shows the app still signed in on Settings after the browser sheet closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acceptance-evidence.ac3",
+            "title": "git diff origin/main...HEAD -- apps/mobile/acceptance/PAN-5107.md produces no output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "account-page-module",
+        "to": "settings-opens-account-page",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-opens-account-page",
+        "to": "remove-signed-out-notice",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-opens-account-page",
+        "to": "delete-account-deletion-module",
+        "type": "blocks"
+      },
+      {
+        "from": "remove-signed-out-notice",
+        "to": "delete-account-deletion-module",
+        "type": "blocks"
+      },
+      {
+        "from": "delete-account-deletion-module",
+        "to": "acceptance-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-app-release",
+        "to": "acceptance-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-user-changelog",
+        "to": "acceptance-evidence",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
