@@ -295,7 +295,7 @@ See the [CLI reference](https://docs.overdeck.ai/cli/overview).
 - GitHub CLI (`gh`) or GitLab CLI (`glab`)
 
 ### Installed by `overdeck install`
-- Herdr (the default terminal backend), ttyd and ast-grep (the install script also adds jq)
+- Herdr (the default terminal backend), jq (a checksum-verified binary in `~/.overdeck/cli-bin` when none is installed), ttyd and ast-grep
 - On Linux, for agent isolation: socat (a checksum-verified static build in `~/.overdeck/bin/isolation`, also kept current by `pan sync`) and, when agent isolation is on, bubblewrap (through your package manager; sudo asks for your password once)
 
 ### Optional

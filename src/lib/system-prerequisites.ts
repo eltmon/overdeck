@@ -139,8 +139,9 @@ export const PREREQUISITES: readonly PrerequisiteDefinition[] = [
     purpose: "Powers Overdeck's Claude Code hooks (auto-approve, live status, cost tracking)",
     versionArgs: ['--version'],
     install: {
-      linux: 'sudo apt install jq',
-      mac: 'brew install jq',
+      // PAN-6656: pan install installs a checksum-verified jq into ~/.overdeck/cli-bin.
+      linux: 'pan install',
+      mac: 'pan install',
       win: 'winget install jqlang.jq',
     },
   },

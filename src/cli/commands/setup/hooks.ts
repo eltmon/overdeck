@@ -11,7 +11,7 @@ import {
   rmSync,
 } from 'fs';
 import { join } from 'path';
-import { execFileSync, execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import { arch as osArch, homedir, platform as osPlatform, tmpdir } from 'os';
 import { createHash } from 'crypto';
 import { readSettingsOrAbort, backupSettings, pruneBackups, atomicWriteJson, diffJson } from './safe-settings.js';
@@ -19,6 +19,7 @@ import { copyFileAtomicSync } from '../../../lib/atomic-copy.js';
 import { BUILT_HOOKS_DIR, SYNC_SOURCES } from '../../../lib/paths.js';
 import { retireTldrHooks } from '../../../lib/retired-hooks.js';
 import { listCandidateCheckouts } from '../../../lib/legacy-tldr-cleanup.js';
+import { ensureJqInstalled, jqUsable } from '../../../lib/prereqs/jq.js';
 
 const RTK_VERSION = '0.41.0';
 const RTK_RELEASE_TAG = `v${RTK_VERSION}`;
@@ -73,64 +74,6 @@ interface McpServer {
   command: string;
   args?: string[];
   env?: Record<string, string>;
-}
-
-/**
- * Check if jq is installed
- */
-function checkJqInstalled(): boolean {
-  try {
-    execFileSync('jq', ['--version'], { stdio: 'pipe' });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Attempt to install jq using package manager
- */
-function installJq(): boolean {
-  console.log(chalk.yellow('Installing jq dependency...'));
-
-  try {
-    // Detect platform and package manager
-    const platform = process.platform;
-
-    if (platform === 'darwin') {
-      // macOS - try homebrew
-      try {
-        execSync('brew --version', { stdio: 'pipe' });
-        execSync('brew install jq', { stdio: 'inherit' });
-        console.log(chalk.green('✓ jq installed via Homebrew'));
-        return true;
-      } catch {
-        console.log(chalk.yellow('⚠ Homebrew not found'));
-      }
-    } else if (platform === 'linux') {
-      // Linux - try apt, then yum
-      try {
-        execSync('apt-get --version', { stdio: 'pipe' });
-        execSync('sudo apt-get update && sudo apt-get install -y jq', { stdio: 'inherit' });
-        console.log(chalk.green('✓ jq installed via apt'));
-        return true;
-      } catch {
-        try {
-          execSync('yum --version', { stdio: 'pipe' });
-          execSync('sudo yum install -y jq', { stdio: 'inherit' });
-          console.log(chalk.green('✓ jq installed via yum'));
-          return true;
-        } catch {
-          console.log(chalk.yellow('⚠ No supported package manager found (apt/yum)'));
-        }
-      }
-    }
-
-    return false;
-  } catch (error) {
-    console.log(chalk.red('✗ Failed to install jq automatically'));
-    return false;
-  }
 }
 
 function getRtkReleaseAsset(): RtkReleaseAsset | null {
@@ -291,22 +234,14 @@ export async function setupHooksCommand(opts: SetupHooksOptions = {}): Promise<v
     console.log(chalk.cyan('— dry run: no settings.json write will be performed —\n'));
   }
 
-  // 1. Check for jq dependency
-  if (!checkJqInstalled()) {
-    console.log(chalk.yellow('⚠ jq is required for heartbeat hooks'));
-    const installed = installJq();
-
-    if (!installed) {
-      console.log(chalk.red('\n✗ Setup failed: jq dependency missing'));
-      console.log(chalk.dim('\nPlease install jq manually:'));
-      console.log(chalk.dim('  macOS:  brew install jq'));
-      console.log(chalk.dim('  Ubuntu: sudo apt-get install jq'));
-      console.log(chalk.dim('  CentOS: sudo yum install jq\n'));
-      return exitCli(1);
-    }
-  } else {
-    console.log(chalk.green('✓ jq is installed'));
+  // 1. jq (PAN-6656): the shared installer (pinned binary into the shim dir; never sudo).
+  const jq = await ensureJqInstalled();
+  if (!jqUsable(jq)) {
+    console.log(chalk.red(`\n✗ Setup failed: ${jq.message}`));
+    if (jq.fix) console.log(chalk.dim(`  ${jq.fix}`));
+    return exitCli(1);
   }
+  console.log(chalk.green(`✓ ${jq.message}`));
 
   // 2. Ensure ~/.overdeck/bin directory exists
   const overdeckHome = join(homedir(), '.overdeck');

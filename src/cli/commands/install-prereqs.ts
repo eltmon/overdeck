@@ -20,10 +20,11 @@ export interface PrereqResult {
 
 /**
  * Prerequisites whose failure warns instead of failing the gate. `mkcert`,
- * `ttyd`, `jq` and `Herdr` are auto-installed later in `pan install` and
- * already print "will auto-install" in `printPrereqStatus` — no extra
- * warning line. tmux is forgiven only under the Herdr backend, where agents
- * don't need it.
+ * `ttyd` and `Herdr` are auto-installed later in `pan install` and already
+ * print "will auto-install" in `printPrereqStatus` — no extra warning line.
+ * `jq` is also auto-installed later (PAN-6656), but its line never says
+ * "will auto-install"; the jq step itself reports what happened. tmux is
+ * forgiven only under the Herdr backend, where agents don't need it.
  */
 export function forgivenPrereqNames(backend: TerminalBackendName): string[] {
   return ['mkcert', 'ttyd', 'jq', 'Herdr', 'Docker', 'ast-grep', 'Coding agent', ...(backend === 'herdr' ? ['tmux'] : [])];

@@ -52,6 +52,7 @@ Overdeck uses Herdr to run agents. On a [standard macOS or Linux setup](/configu
 - **Node.js 22.16 or later** and **git** are required.
 - **A coding agent** — Claude Code, Codex, Pi, OpenCode or another supported CLI, installed and signed in — runs agents. You need at least one to start agents; without one, Home, projects, workspaces and plain terminals still work, and the **Get set up** card lists install commands. See [Harnesses](/configuration/harnesses).
 - **Herdr** is the default terminal backend. You can also install it with `overdeck install` before starting the dashboard.
+- **jq** runs the Claude Code hooks and statusline. If jq is not already installed, `overdeck install` installs a checksum-verified jq 1.8.1 binary into `~/.overdeck/cli-bin`, the directory every agent launch puts on PATH. It never uses sudo.
 - **socat** and **bubblewrap** are needed on Linux by the Claude Code sandbox that agent isolation uses. `overdeck install` and `overdeck sync` install socat into `~/.overdeck/bin/isolation` from a build Overdeck publishes, after checking it against a pinned checksum. bubblewrap must come from your distribution's package: when agent isolation is on, `overdeck install` in a terminal installs it with your package manager as its last step, and sudo asks for your password once. `overdeck sync`, and `overdeck install` without a terminal, never ask for a password: when bubblewrap is missing, they print the command to run, and while agent isolation is on, the **Get set up** card shows the same command. macOS needs neither.
 - **tmux** is needed only for plain terminals in the dashboard, and for agents when `terminal.backend: tmux`.
 - **Docker** and the **GitHub CLI** (`gh`) are optional. Without Docker, workspace containers are unavailable.
@@ -94,7 +95,7 @@ To set up every tool at once, for example on a shared dev machine:
 
 ```bash
 npm install -g @overdeck/core
-overdeck install   # check prerequisites; install Herdr, mkcert, ttyd, ast-grep and, on Linux, socat and bubblewrap
+overdeck install   # check prerequisites; install Herdr, jq, mkcert, ttyd, ast-grep and, on Linux, socat and bubblewrap
 overdeck sync      # sync skills and render managed launch context
 overdeck up        # start the dashboard (and Traefik if enabled)
 ```
