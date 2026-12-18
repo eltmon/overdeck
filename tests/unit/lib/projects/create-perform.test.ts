@@ -13,7 +13,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync, statSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -284,6 +284,20 @@ describe('performProjectCreate — cancellation (WI-1.4)', () => {
   });
 });
 
+/** A linked worktree built with fs fixtures only (readGitDirs reads no git command). */
+function makeLinkedWorktree(name: string): { main: string; wt: string } {
+  const main = join(TEST_HOME, `${name}-main`);
+  const wt = join(TEST_HOME, name);
+  const admin = join(main, '.git', 'worktrees', name);
+  mkdirSync(join(main, '.git', 'hooks'), { recursive: true });
+  mkdirSync(join(main, '.git', 'info'), { recursive: true });
+  mkdirSync(admin, { recursive: true });
+  writeFileSync(join(admin, 'commondir'), '../..\n');
+  mkdirSync(wt, { recursive: true });
+  writeFileSync(join(wt, '.git'), `gitdir: ${admin}\n`);
+  return { main, wt };
+}
+
 describe('finishProjectSetup — repeatable setup (D-9)', () => {
   function registerAt(key: string, path: string): void {
     writeFileSync(PROJECTS_CONFIG_FILE, `projects:\n  ${key}:\n    name: ${key}\n    path: ${path}\n`);
@@ -360,6 +374,17 @@ describe('finishProjectSetup — repeatable setup (D-9)', () => {
       .split('\n')
       .filter((l) => l.trim() === 'workspaces/');
     expect(lines).toHaveLength(1);
+  });
+
+  it('finishProjectSetup on a linked worktree creates the main workspace and reports the shared hooks dir', async () => {
+    const { main, wt } = makeLinkedWorktree('wtproj');
+    registerAt('wtproj', wt);
+
+    const result = await finishProjectSetup({ key: 'wtproj', expectedPath: wt });
+
+    expect(result.mainWorkspaceId).toBe('ws-main');
+    expect(result.sharedHooksDir).toBe(join(main, '.git', 'hooks'));
+    expect(readdirSync(join(main, '.git', 'hooks'))).toHaveLength(0);
   });
 });
 
@@ -545,5 +570,23 @@ describe('performProjectCreate — multi-repo project (PAN-4281 WI-3)', () => {
     // The plain-folder root has no .git; each member repository gets the hooks.
     expect(existsSync(join(root, 'frontend', '.git', 'hooks'))).toBe(true);
     expect(existsSync(join(root, 'backend', '.git', 'hooks'))).toBe(true);
+  });
+});
+
+describe('performProjectCreate — linked worktree root (PAN-6652)', () => {
+  it('performProjectCreate on an existing linked worktree finishes setup instead of reporting setup-incomplete', async () => {
+    const { wt } = makeLinkedWorktree('existingwt');
+
+    const intent = await resolveProjectCreateIntent({
+      mode: 'existing',
+      path: wt,
+      homeBoundary: false,
+      homeDir: TEST_HOME,
+    });
+    expect(intent.findings).toHaveLength(0);
+
+    const result = await performProjectCreate(intent);
+
+    expect(result.mainWorkspaceId).toBe('ws-main');
   });
 });

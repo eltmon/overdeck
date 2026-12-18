@@ -196,6 +196,11 @@ export interface ProjectCreateResult {
   seededContextLayer: boolean;
   /** Number of git hooks installed, for the CLI's existing reporting. */
   hooksInstalled: number;
+  /**
+   * Set when the project root is a linked git worktree: no hooks were installed, and this
+   * is the main checkout's hooks dir the worktree shares (PAN-6652). Null otherwise.
+   */
+  sharedHooksDir: string | null;
 }
 
 

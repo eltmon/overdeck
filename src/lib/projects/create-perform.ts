@@ -28,7 +28,8 @@ import { join, dirname } from 'path';
 import { promisify } from 'util';
 
 import { getProjectSync, listProjectsSync, type ProjectConfig } from '../projects.js';
-import { registerProjectFromPath, installGitHooksInDir } from '../project-registration.js';
+import { registerProjectFromPath } from '../project-registration.js';
+import { installGitHooksForRepo } from '../git-hooks.js';
 import { ensureProjectLayer } from '../context-layers/index.js';
 import { resolveWorkspaceCreateIntent, performWorkspaceCreate } from '../workspaces/create.js';
 import { getMainWorkspace } from '../workspaces/resolver.js';
@@ -307,24 +308,15 @@ export async function finishProjectSetup(args: {
     // Non-fatal: trust is a convenience, not a correctness requirement.
   }
 
-  let hooksInstalled = 0;
-  const rootGit = join(canonicalRegistered, '.git');
-  try {
-    await stat(rootGit);
-    hooksInstalled = installGitHooksInDir(rootGit);
-  } catch {
-    // Not a git repository (a plain folder added as a project): nothing to hook.
-  }
+  // A plain folder installs nothing; a linked worktree installs nothing and
+  // reports the main checkout's hooks dir it shares (PAN-6652).
+  const rootHooks = await installGitHooksForRepo(canonicalRegistered);
+  let hooksInstalled = rootHooks.installed;
   // A multi-repo project's root is a plain folder, so its member repositories
   // are what agents could check out in; hook each one, as `pan project add` does.
   if (config.workspace?.type === 'polyrepo') {
     for (const repo of config.workspace.repos ?? []) {
-      const repoGit = join(canonicalRegistered, repo.path, '.git');
-      try {
-        if ((await stat(repoGit)).isDirectory()) hooksInstalled += installGitHooksInDir(repoGit);
-      } catch {
-        // Member repository missing: nothing to hook.
-      }
+      hooksInstalled += (await installGitHooksForRepo(join(canonicalRegistered, repo.path))).installed;
     }
   }
 
@@ -355,6 +347,7 @@ export async function finishProjectSetup(args: {
       mainWorkspaceId: existingMain.id,
       seededContextLayer,
       hooksInstalled,
+      sharedHooksDir: rootHooks.sharedHooksDir,
     };
   }
 
@@ -377,6 +370,7 @@ export async function finishProjectSetup(args: {
     mainWorkspaceId: mainWorkspace.id,
     seededContextLayer,
     hooksInstalled,
+    sharedHooksDir: rootHooks.sharedHooksDir,
   };
 }
 
