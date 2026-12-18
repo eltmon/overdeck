@@ -306,7 +306,7 @@
           "latestEventTs": null
         }
       },
-      "note": "Refresh through 2026-12-18. Fewer Pi and Codex sessions are scanned than on 2026-12-06 because older session files were pruned; their events were already in the log."
+      "note": "Refresh through 2026-12-18. Fewer Pi and Codex sessions were scanned than on 2026-12-06 (238 and 2,259, against 284 and 5,734); the log still holds every Pi and Codex session recorded before."
     },
     {
       "mode": "write",
