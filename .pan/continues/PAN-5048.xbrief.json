@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5048",
   "created": "2026-12-18T14:22:15.767Z",
-  "updated": "2026-12-18T14:31:38.978Z",
+  "updated": "2026-12-18T14:40:56.451Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,22 @@
       "doneAt": "2026-12-18T14:31:35.367Z"
     },
     "needs-you-last-good": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5048",
-      "claimedAt": "2026-12-18T14:31:38.978Z"
+      "claimedAt": "2026-12-18T14:31:38.978Z",
+      "doneAt": "2026-12-18T14:40:56.451Z"
+    },
+    "needs-you-last-good.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:40:56.451Z"
+    },
+    "needs-you-last-good.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:40:56.451Z"
+    },
+    "needs-you-last-good.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:40:56.451Z"
     }
   }
 }
