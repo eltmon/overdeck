@@ -154,7 +154,7 @@ export const AUDITED_MODEL_ADDITIONS = {
     model: 'gemini-4-argon',
     provider: 'google',
     displayName: 'Gemini 4 Argon',
-    costPer1MTokens: 6, // $2 in / $10 out (introductory through 2026-11-30)
+    costPer1MTokens: 12, // $4 in / $20 out (from 2026-12-01)
     contextWindow: 1048576,
     maxOutputTokens: 65536,
     skills: {
@@ -172,7 +172,7 @@ export const AUDITED_MODEL_ADDITIONS = {
     },
     effortLevels: ['low', 'medium', 'high'],
     supportsSamplingParams: false,
-    notes: 'GA 2026-10-13. 1,048,576-token window shared by input, thinking and output; thinking counts toward max output. Output cap 65,536 per stream (harnesses stream) and 32,768 per non-streaming request. Thinking levels low/medium (default)/high. Sampling parameters are ignored and explicit context caching (cachedContents) returns an error; implicit caching applies from 4,096 prompt tokens. Introductory pricing through 2026-11-30: $2/M input, $10/M output, $0.10/M cached input; from 2026-12-01 $4/M, $20/M and $0.20/M. Skill scores inherit the Gemini 3.1 Pro baseline until benchmarked.',
+    notes: 'GA 2026-10-13. 1,048,576-token window shared by input, thinking and output; thinking counts toward max output. Output cap 65,536 per stream (harnesses stream) and 32,768 per non-streaming request. Thinking levels low/medium (default)/high. Sampling parameters are ignored and explicit context caching (cachedContents) returns an error; implicit caching applies from 4,096 prompt tokens. $4/M input, $20/M output, $0.20/M cached input from 2026-12-01, after introductory pricing ended 2026-11-30. Skill scores inherit the Gemini 3.1 Pro baseline until benchmarked.',
   },
 
   'gemini-4-neon': {
@@ -205,7 +205,7 @@ export const AUDITED_MODEL_ADDITIONS = {
     model: 'gemini-4-carbon',
     provider: 'google',
     displayName: 'Gemini 4 Carbon',
-    costPer1MTokens: 6, // $2 in / $10 out (introductory through 2026-11-30)
+    costPer1MTokens: 12, // $4 in / $20 out (from 2026-12-01)
     contextWindow: 1048576,
     maxOutputTokens: 65536,
     supportsImages: true,
@@ -224,7 +224,7 @@ export const AUDITED_MODEL_ADDITIONS = {
     },
     effortLevels: ['low', 'medium', 'high'],
     supportsSamplingParams: false,
-    notes: 'Stable, released 2026-11-10. 1,048,576-token window shared by input, thinking and output. Output cap 65,536 per stream and 32,768 per non-streaming request; long decode reaches 1,048,576. Thinking levels low/medium (default)/high. Sampling parameters are ignored and explicit context caching is not supported; implicit caching applies from 4,096 prompt tokens. Introductory pricing through 2026-11-30: $2/M input, $10/M output, $0.10/M cached input; from 2026-12-01 $4/M, $20/M and $0.20/M. Skill scores inherit Gemini 4 Argon until benchmarked.',
+    notes: 'Stable, released 2026-11-10. 1,048,576-token window shared by input, thinking and output. Output cap 65,536 per stream and 32,768 per non-streaming request; long decode reaches 1,048,576. Thinking levels low/medium (default)/high. Sampling parameters are ignored and explicit context caching is not supported; implicit caching applies from 4,096 prompt tokens. $4/M input, $20/M output, $0.20/M cached input from 2026-12-01, after introductory pricing ended 2026-11-30. Skill scores inherit Gemini 4 Argon until benchmarked.',
   },
 
   'gemini-4-hydrogen': {

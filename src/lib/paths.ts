@@ -244,6 +244,13 @@ export const SYNC_SOURCES = {
   claudeMdSections: join(SYNC_SOURCES_ROOT, 'templates', 'claude-md', 'sections'),
 } as const;
 
+/**
+ * Hook bundles built by `npm run build` (PAN-6079). Always the running
+ * package's own build, never the PAN-3327 checkout redirect: a generation's
+ * checkout is not built, and the bundle must match the code that is running.
+ */
+export const BUILT_HOOKS_DIR = join(packageRoot, 'dist', 'hooks');
+
 // Cache directories (where Overdeck keeps its copy of distributed content)
 export const CACHE_AGENTS_DIR = join(OVERDECK_HOME, 'agent-definitions');  // separate from agent state
 export const CACHE_RULES_DIR = join(OVERDECK_HOME, 'rules');

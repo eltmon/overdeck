@@ -82,7 +82,7 @@ const geminiArgon = {
   name: 'Gemini 4 Argon (1M context)',
   contextWindow: 1048576,
   effortLevels: ['low', 'medium', 'high'],
-  costPer1MTokens: 6,
+  costPer1MTokens: 12,
 };
 // Gemini 4 Neon, Carbon and Hydrogen (November 2026) are additions after the fixture was captured.
 const geminiNeon = {
@@ -97,7 +97,7 @@ const geminiCarbon = {
   name: 'Gemini 4 Carbon (1M context)',
   contextWindow: 1048576,
   effortLevels: ['low', 'medium', 'high'],
-  costPer1MTokens: 6,
+  costPer1MTokens: 12,
 };
 const geminiHydrogen = {
   id: 'gemini-4-hydrogen',

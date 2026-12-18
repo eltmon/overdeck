@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 
 import {
   applyOverdeckHookRegistrations,
+  HOOK_BUNDLE_NAMES,
   HOOK_SCRIPT_NAMES,
   OVERDECK_HOOK_REGISTRATIONS,
   type ClaudeSettings,
@@ -107,12 +108,17 @@ describe('provisionClaudeHooks', () => {
   let tmpRoot: string;
   let settingsPath: string;
   let binDir: string;
+  // PAN-6079: bundles are build output; tests inject stubs instead of reading a build.
+  let bundlesDir: string;
 
   beforeEach(() => {
     tmpRoot = join(tmpdir(), `hooks-prov-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     mkdirSync(join(tmpRoot, '.claude'), { recursive: true });
     settingsPath = join(tmpRoot, '.claude', 'settings.json');
     binDir = join(tmpRoot, 'bin');
+    bundlesDir = join(tmpRoot, 'built-hooks');
+    mkdirSync(bundlesDir, { recursive: true });
+    for (const name of HOOK_BUNDLE_NAMES) writeFileSync(join(bundlesDir, name), `// stub ${name}\n`);
   });
 
   afterEach(() => {
@@ -122,7 +128,7 @@ describe('provisionClaudeHooks', () => {
   // This repo has real sync-sources/hooks and jq installed, so the provisioner
   // exercises its true happy path against injected settings/bin locations.
   it('copies all hook binaries and registers hooks into fresh settings', async () => {
-    const result = await provisionClaudeHooks({ settingsPath, binDir });
+    const result = await provisionClaudeHooks({ settingsPath, binDir, bundlesDir });
 
     expect(result.ok).toBe(true);
     expect(result.changed).toBe(true);
@@ -135,7 +141,7 @@ describe('provisionClaudeHooks', () => {
   });
 
   it('registers the SubagentStop cost hook and copies its script (PAN-6221)', async () => {
-    const result = await provisionClaudeHooks({ settingsPath, binDir });
+    const result = await provisionClaudeHooks({ settingsPath, binDir, bundlesDir });
 
     expect(result.ok).toBe(true);
     expect(readdirSync(binDir)).toContain('subagent-stop-hook');
@@ -145,10 +151,10 @@ describe('provisionClaudeHooks', () => {
   });
 
   it('is a no-op on the second run (no write, no backup)', async () => {
-    await provisionClaudeHooks({ settingsPath, binDir });
+    await provisionClaudeHooks({ settingsPath, binDir, bundlesDir });
     const before = readFileSync(settingsPath, 'utf-8');
 
-    const second = await provisionClaudeHooks({ settingsPath, binDir });
+    const second = await provisionClaudeHooks({ settingsPath, binDir, bundlesDir });
 
     expect(second.ok).toBe(true);
     expect(second.changed).toBe(false);
@@ -183,7 +189,7 @@ describe('provisionClaudeHooks', () => {
   it('refuses to write over an unparseable settings.json (PAN-1137)', async () => {
     writeFileSync(settingsPath, '{ not json');
 
-    const result = await provisionClaudeHooks({ settingsPath, binDir });
+    const result = await provisionClaudeHooks({ settingsPath, binDir, bundlesDir });
 
     expect(result.ok).toBe(false);
     expect(result.reason).toContain('not valid JSON');
@@ -193,7 +199,7 @@ describe('provisionClaudeHooks', () => {
   it('backs up an existing settings.json before writing', async () => {
     writeFileSync(settingsPath, JSON.stringify({ statusLine: { command: 'keep-me' } }));
 
-    const result = await provisionClaudeHooks({ settingsPath, binDir });
+    const result = await provisionClaudeHooks({ settingsPath, binDir, bundlesDir });
 
     expect(result.ok).toBe(true);
     const backups = readdirSync(join(tmpRoot, '.claude')).filter((name) => name.includes('.pan-backup-'));
@@ -211,7 +217,7 @@ describe('provisionClaudeHooks', () => {
     const oldInode = statSync(targetPath).ino;
     const fd = openSync(targetPath, 'r');
     try {
-      const result = await provisionClaudeHooks({ settingsPath, binDir });
+      const result = await provisionClaudeHooks({ settingsPath, binDir, bundlesDir });
 
       expect(result.ok).toBe(true);
       const buf = Buffer.alloc(4096);
@@ -236,5 +242,30 @@ describe('provisionClaudeHooks', () => {
     expect(result.changed).toBe(false);
     expect(result.binariesSynced).toBe(0);
     expect(result.reason).toContain('test runner');
+  });
+
+  it('copies the hook bundles from bundlesDir (PAN-6079)', async () => {
+    const result = await provisionClaudeHooks({ settingsPath, binDir, bundlesDir });
+
+    expect(result.ok).toBe(true);
+    expect(result.missingBundles).toEqual([]);
+    for (const name of HOOK_BUNDLE_NAMES) {
+      expect(readFileSync(join(binDir, name), 'utf-8')).toBe(`// stub ${name}\n`);
+    }
+  });
+
+  it('skips bundles that are not built and keeps the deployed copy (PAN-6079)', async () => {
+    const emptyBundles = join(tmpRoot, 'empty-built-hooks');
+    mkdirSync(emptyBundles, { recursive: true });
+    mkdirSync(binDir, { recursive: true });
+    writeFileSync(join(binDir, 'record-cost-event.js'), 'deployed-bytes');
+
+    const result = await provisionClaudeHooks({ settingsPath, binDir, bundlesDir: emptyBundles });
+
+    expect(result.ok).toBe(true);
+    expect(result.missingBundles).toEqual(['record-cost-event.js', 'gh-issue-trailer-hook.js', 'semgrep-edit-hook.js']);
+    expect(result.binariesSynced).toBe(HOOK_SCRIPT_NAMES.length - HOOK_BUNDLE_NAMES.length);
+    expect(readFileSync(join(binDir, 'record-cost-event.js'), 'utf-8')).toBe('deployed-bytes');
+    expect(existsSync(join(binDir, 'pan-hook-lib.sh'))).toBe(true);
   });
 });

@@ -39,6 +39,7 @@ import { BackgroundAiSection } from './sections/BackgroundAiSection';
 import { TerminalSection } from './sections/TerminalSection';
 import { BrowserSection } from './sections/BrowserSection';
 import { TtsConfigurationSection } from './sections/TtsConfigurationSection';
+import { TTS_CONTROL_CHANGED_EVENT } from '../tts/ttsControl';
 import { TrackerKeysSection } from './sections/TrackerKeysSection';
 import { GitHubIdentitiesSection } from './sections/GitHubIdentitiesSection';
 import { AppearanceSection } from './sections/AppearanceSection';
@@ -325,6 +326,18 @@ export function SettingsPage() {
         toast.error(`Reload Settings before editing: ${err instanceof Error ? err.message : String(err)}`);
       });
   }, [queryClient]);
+
+  // The top-bar TTS control writes tts.volume outside the autosave pipeline (PAN-6650), so patch
+  // formData too, or the next autosave's whole-document PUT reverts the new volume.
+  useEffect(() => {
+    const onTtsControlChanged = (event: Event) => {
+      const volume = (event as CustomEvent<{ volume?: unknown }>).detail?.volume;
+      if (typeof volume !== 'number') return;
+      setFormData((prev) => (prev ? { ...prev, tts: { ...prev.tts, volume } } : prev));
+    };
+    window.addEventListener(TTS_CONTROL_CHANGED_EVENT, onTtsControlChanged);
+    return () => window.removeEventListener(TTS_CONTROL_CHANGED_EVENT, onTtsControlChanged);
+  }, []);
 
   const scrollToSection = useCallback((id: string) => {
     // A provider row (`provider-<id>`) sits inside the Providers section: keep

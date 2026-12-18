@@ -1,0 +1,88 @@
+/**
+ * ComposerResizeFrame — PAN-6670: wraps a conversation's composer, renders
+ * the resize divider on its top edge, measures the limits and applies the
+ * set height. See `composerHeight.ts` for the store and clamp helpers.
+ */
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ColumnDivider, type ColumnDividerHandlers } from '../frame/columnDividers';
+import styles from '../CommandDeck/styles/command-deck.module.css';
+import {
+  clampComposerHeight, commitComposerHeight, COMPOSER_MIN_HEIGHT, COMPOSER_STEP, composerMaxHeight,
+  getComposerHeight, previewComposerHeight, useComposerHeight,
+} from './composerHeight';
+
+const EDITOR_SELECTOR = '[data-composer-editor]';
+
+interface FrameMeasure { max: number; rendered: number }
+
+/** The frame's parent is the conversation view (ConversationView renders the frame as its direct child). */
+function measureFrame(frame: HTMLElement): FrameMeasure {
+  const view = frame.parentElement;
+  const editor = frame.querySelector<HTMLElement>(EDITOR_SELECTOR);
+  const editorHeight = editor?.getBoundingClientRect().height ?? 0;
+  const chrome = frame.getBoundingClientRect().height - editorHeight;
+  return {
+    max: composerMaxHeight(view?.getBoundingClientRect().height ?? 0, chrome),
+    rendered: Math.round(editorHeight),
+  };
+}
+
+export function ComposerResizeFrame({ resizable, children }: { resizable: boolean; children: ReactNode }) {
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const stored = useComposerHeight();
+  const [measure, setMeasure] = useState<FrameMeasure | null>(null);
+
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!resizable || !frame || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => setMeasure(measureFrame(frame)));
+    observer.observe(frame);
+    if (frame.parentElement) observer.observe(frame.parentElement);
+    return () => observer.disconnect();
+  }, [resizable]);
+
+  const applied = stored === null ? null : clampComposerHeight(stored, measure?.max ?? Number.POSITIVE_INFINITY);
+  const currentMax = () => (frameRef.current ? measureFrame(frameRef.current).max : Number.POSITIVE_INFINITY);
+  const renderedHeight = () =>
+    frameRef.current?.querySelector<HTMLElement>(EDITOR_SELECTOR)?.getBoundingClientRect().height ?? COMPOSER_MIN_HEIGHT;
+
+  // The divider sits ABOVE the editor, so every sign is the inverse of the left column's:
+  // dragging up (negative deltaY) and ArrowUp (direction -1) make the composer taller.
+  const handlers: ColumnDividerHandlers = {
+    onDragStart: renderedHeight,
+    // Floor at the minimum first: a raw value <= 0 would clamp to null (auto-size). Only double-click resets.
+    onDragPreview: (startValue, deltaY) =>
+      previewComposerHeight(clampComposerHeight(Math.max(COMPOSER_MIN_HEIGHT, startValue - deltaY), currentMax())),
+    onDragEnd: (moved) => { if (moved) commitComposerHeight(getComposerHeight()); },
+    onReset: () => commitComposerHeight(null),
+    onStep: (direction) => commitComposerHeight(clampComposerHeight(renderedHeight() - direction * COMPOSER_STEP, currentMax())),
+  };
+
+  const style = resizable && applied !== null
+    ? ({ '--composer-editor-height': `${applied}px` } as CSSProperties)
+    : undefined;
+
+  return (
+    <div
+      ref={frameRef}
+      className={styles.composerResizeFrame}
+      data-testid="composer-resize-frame"
+      data-composer-height={resizable && applied !== null ? '' : undefined}
+      style={style}
+    >
+      {resizable && (
+        <div className={styles.composerResizeHandle}>
+          <ColumnDivider
+            label="Resize composer"
+            testId="composer-resize-divider"
+            valueNow={measure?.rendered}
+            valueMin={COMPOSER_MIN_HEIGHT}
+            valueMax={measure && Number.isFinite(measure.max) ? measure.max : undefined}
+            {...handlers}
+          />
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}

@@ -76,6 +76,31 @@ The daemon needs:
 `pan tts test` falls back to the Vivian preset, so a working test does not prove that announcements will play. The dashboard speaks nothing until a saved voice is set as the System Voice.
 </Note>
 
+## Mute and volume from the top bar
+
+The top bar of every dashboard page has a speaker button for text-to-speech, next to the theme toggle.
+
+- **One click mutes.** Clicking the speaker mutes every automatic announcement and stops the one playing now. Overdeck also drops the announcements waiting to play. Click it again to unmute.
+- **The arrow opens the controls.** The small arrow next to the speaker opens a panel with the current status, a **Volume** slider, a mute button, the daemon's details and a **TTS settings** link. The slider works with a mouse, touch and the arrow keys. A volume change also applies to the announcement playing now.
+- **They belong to the machine that plays the sound.** The sound comes only from the machine that runs the daemon, so mute and volume are stored on that machine, not in your browser. Muting from your phone silences the same speaker that the desktop dashboard controls. The mute is kept in the dashboard database and the volume in `tts.volume`, so both survive a page reload and a dashboard restart.
+- **Muted announcements are dropped, not saved for later.** Nothing you missed plays when you unmute.
+- **Your own checks still play.** Voice previews in Settings and **Speak** in the Activity panel play while muted, as they do while notifications are paused.
+- **Per-issue mutes stay.** Issues listed in `tts.mutedIssues` stay silent when you unmute here.
+- **Other speakers are only stopped once.** `say.sh` and the external `pan-tts` subscriber talk to the daemon directly. Muting stops what they are playing at that moment, but their later speech still plays.
+
+The icon shows one state at a time:
+
+| State | Icon | Meaning |
+| --- | --- | --- |
+| Off | Crossed-out megaphone | **Enable TTS** is off. The arrow panel links to TTS settings. |
+| Muted | Speaker with an X, on a highlighted button | You muted text-to-speech. Announcements are dropped. |
+| Paused | Speaker with an X, no highlight | Notifications are paused ([Pause all notifications](/configuration/push-notifications#pause-all-notifications)), so announcements are dropped until you resume. |
+| Daemon not running | Speaker in the warning color | TTS is on, but the daemon is stopped, unhealthy or starting, so nothing is spoken. Start it with `pan tts start`. |
+| Speaking | Speaker that pulses | The daemon is speaking an announcement now. With reduced motion turned on, it changes color without pulsing. |
+| Idle | Speaker in a muted color | TTS is on and waiting for the next announcement. The number of sound waves shows the volume. |
+
+The warning color also appears while muted when the daemon is down, so a stopped daemon is never hidden.
+
 ## Keep the daemon running
 
 The daemon does not start with the dashboard unless you ask, because loading the model is slow and uses GPU memory.
@@ -123,7 +148,7 @@ These settings are in **Settings → TTS** and in the `tts` block of `~/.overdec
 | Setting | Key | Default | Effect |
 | --- | --- | --- | --- |
 | **Enable TTS** | `tts.enabled` | `false` | Speaks announcements when on. |
-| **Volume** | `tts.volume` | `1` | Playback volume from 0 to 1. |
+| **Volume** | `tts.volume` | `1` | Playback volume from 0 to 1. The top-bar control changes it too, and the change also applies to the announcement playing now. |
 | **Max chars** | `tts.maxChars` | `140` | Cuts each announcement to this many characters. |
 | **Drop info when queue full** | `tts.dropInfoWhenFull` | `true` | When 20 announcements are waiting, new status announcements are dropped first. When off, the oldest waiting announcement is dropped. |
 | **Rate** | `tts.rate` | `1` | Saved and sent with each announcement, but the bundled daemon does not change the speed yet ([#5574](https://github.com/eltmon/overdeck/issues/5574)). |
@@ -201,11 +226,14 @@ A process on the same machine can connect without a credential, unless you set `
 
 **The daemon's speak endpoint.** A sidecar can also play text through the Overdeck daemon with `POST http://127.0.0.1:8787/speak` and a JSON body such as `{"text": "Build is green", "voice": "Vivian"}`. Every POST must carry the daemon token from `~/.overdeck/secrets/qwen-tts.token` in an `X-Overdeck-TTS-Token` header or as `Authorization: Bearer <token>`; without it the daemon answers 401. The daemon holds at most 6 waiting requests and answers 429 when its queue is full. `tts.daemonHost` and `tts.daemonPort` (default `127.0.0.1` and `8787`) set the address the daemon listens on and the dashboard sends to.
 
+The daemon has two more endpoints, with the same token. `POST /stop` stops the utterance playing now and drops the daemon's queued speech. `POST /volume` with a body such as `{"volume": 0.4}` changes the volume of the utterance playing now and of the queued speech. The top-bar control uses both. A daemon started before an upgrade does not have them yet: run `pan tts restart` once after you upgrade Overdeck.
+
 If your sidecar speaks on the same machine as the dashboard, leave **Enable TTS** off so you do not hear each announcement twice.
 
 ## Troubleshooting
 
-- **Nothing is spoken.** Run `pan tts status`, and check the **Daemon status** badge in **Settings → TTS**. Then check that **Enable TTS** is on and a saved voice is set as the System Voice.
+- **Nothing is spoken.** Check the speaker icon in the top bar. A warning-colored icon means the daemon is not running; a highlighted speaker with an X means TTS is muted. Then run `pan tts status`, check **Settings → TTS**, and check that **Enable TTS** is on and a saved voice is set as the System Voice.
+- **Mute does not stop the current sentence.** Run `pan tts restart` so the daemon picks up the stop endpoint. A daemon started before the upgrade only stops future announcements.
 - **A clone voice stopped working.** Clones made with an older model are rejected. Make the clone again from its VoiceDesign description.
 - **Dictation says "Moonshine sidecar binary not found".** Switch **STT provider** to **Google Cloud STT**, or build the sidecar from a source checkout with `npm run build:sidecar`.
 - **Dictation says "Another voice transcription session is already active".** Close the other voice panel or the AutoPreso page, then try again.

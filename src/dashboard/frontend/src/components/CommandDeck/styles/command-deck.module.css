@@ -4209,6 +4209,36 @@
   user-select: none;
 }
 
+/* PAN-6670: the frame around a conversation's composer and its resize divider. */
+.composerResizeFrame {
+  flex-shrink: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Below 640 px (phone) the composer keeps auto-size and shows no divider. */
+.composerResizeHandle {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  .composerResizeHandle {
+    display: block;
+  }
+
+  .composerResizeFrame[data-composer-height] .composerEditor {
+    box-sizing: border-box;
+    height: var(--composer-editor-height);
+    max-height: none;
+  }
+
+  /* 20px = the editor box's vertical padding, so a click anywhere in the box reaches the editor. */
+  .composerResizeFrame[data-composer-height] .composerEditable {
+    min-height: calc(var(--composer-editor-height) - 20px);
+  }
+}
+
 /* Slash command menu — opens upward from the composer */
 .slashMenu {
   position: fixed;

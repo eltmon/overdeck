@@ -16,6 +16,7 @@ vi.mock('../../../src/lib/paths.js', () => ({
   COMMANDS_DIR: join(dirs.overdeck, 'commands'),
   AGENTS_DIR: join(dirs.overdeck, 'agents'),
   BIN_DIR: join(dirs.overdeck, 'bin'),
+  BUILT_HOOKS_DIR: join(dirs.base, 'built-hooks'),
   CLAUDE_DIR: dirs.claude,
   SYNC_SOURCES: {
     root: dirs.syncSources,

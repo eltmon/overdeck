@@ -13,6 +13,7 @@ import { ConversationAboutDrawer } from './ConversationAboutDrawer';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { MessagesTimeline, type RoundMarker } from './MessagesTimeline';
 import { ComposerFooter } from './ComposerFooter';
+import { ComposerResizeFrame } from './ComposerResizeFrame';
 import { EditFromHereHost } from './EditFromHereDialog';
 import { ConversationResumeControls } from './ConversationResumeControls';
 import { useStableComposerProps } from './useStableComposerProps';
@@ -956,17 +957,19 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           resumeLabel={resumeLabel}
         />
       ) : hideComposer ? null : (
-        <ComposerFooter
-          conversation={conversation}
-          onSend={handleMessageSent}
-          onSendAcknowledged={handleMessageAcknowledged}
-          onSendFailed={handleSendFailed}
-          agentId={agentId}
-          contextWindowUsage={contextWindowUsage}
-          subagentNotice={subagentNotice}
-          observedEffort={contextWindowUsage?.lastEffort ?? data?.observedEffort ?? null}
-          effortResolution={data?.effortResolution ?? null}
-        />
+        <ComposerResizeFrame resizable={acceptsInput(conversation)}>
+          <ComposerFooter
+            conversation={conversation}
+            onSend={handleMessageSent}
+            onSendAcknowledged={handleMessageAcknowledged}
+            onSendFailed={handleSendFailed}
+            agentId={agentId}
+            contextWindowUsage={contextWindowUsage}
+            subagentNotice={subagentNotice}
+            observedEffort={contextWindowUsage?.lastEffort ?? data?.observedEffort ?? null}
+            effortResolution={data?.effortResolution ?? null}
+          />
+        </ComposerResizeFrame>
       )}
     </div>
   );

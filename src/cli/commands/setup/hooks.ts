@@ -16,7 +16,7 @@ import { arch as osArch, homedir, platform as osPlatform, tmpdir } from 'os';
 import { createHash } from 'crypto';
 import { readSettingsOrAbort, backupSettings, pruneBackups, atomicWriteJson, diffJson } from './safe-settings.js';
 import { copyFileAtomicSync } from '../../../lib/atomic-copy.js';
-import { SYNC_SOURCES } from '../../../lib/paths.js';
+import { BUILT_HOOKS_DIR, SYNC_SOURCES } from '../../../lib/paths.js';
 import { retireTldrHooks } from '../../../lib/retired-hooks.js';
 import { listCandidateCheckouts } from '../../../lib/legacy-tldr-cleanup.js';
 import { ensureJqInstalled, jqUsable } from '../../../lib/prereqs/jq.js';
@@ -56,6 +56,8 @@ const RTK_ASSETS: Record<string, RtkReleaseAsset> = {
 import {
   applyOverdeckHookRegistrations,
   HOOK_SCRIPT_NAMES,
+  hookScriptSourcePath,
+  isHookBundle,
   type ClaudeSettings,
 } from '../../../lib/claude-hooks-registration.js';
 export {
@@ -259,10 +261,16 @@ export async function setupHooksCommand(opts: SetupHooksOptions = {}): Promise<v
   // 3. Copy hook scripts to ~/.overdeck/bin/ (canonical list shared with the
   // desktop boot provisioner — src/lib/claude-hooks-registration.ts, PAN-2595)
   for (const scriptName of HOOK_SCRIPT_NAMES) {
-    // Hook scripts ship under sync-sources/hooks/ (PAN-1201). SYNC_SOURCES.hooks
-    // resolves correctly from both a checkout and an installed package.
-    const sourcePath = join(SYNC_SOURCES.hooks, scriptName);
+    // Shell hooks ship under sync-sources/hooks/ (PAN-1201); the tsdown hook
+    // bundles are build output in <packageRoot>/dist/hooks/ (PAN-6079). A bundle
+    // that is not built is skipped and its deployed copy left in place.
+    const sourcePath = hookScriptSourcePath(scriptName, { sources: SYNC_SOURCES.hooks, bundles: BUILT_HOOKS_DIR });
     const scriptDest = join(binDir, scriptName);
+
+    if (!existsSync(sourcePath) && isHookBundle(scriptName)) {
+      console.log(chalk.yellow(`⚠ ${scriptName} is not built (${BUILT_HOOKS_DIR}); run npm run build. Left ~/.overdeck/bin/${scriptName} as it is.`));
+      continue;
+    }
 
     if (!existsSync(sourcePath)) {
       console.log(chalk.red(`✗ Could not find ${scriptName} script`));

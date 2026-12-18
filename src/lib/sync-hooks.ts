@@ -7,6 +7,12 @@
  * generation, copied that snapshot's hooks over the identical stale files
  * already deployed, and reported success. The tree being distributed is chosen
  * by `resolveSyncSourcesRoot()` in `paths.ts`; the counts here say what moved.
+ *
+ * The tsdown hook bundles (`HOOK_BUNDLE_NAMES`) are build output, so they come
+ * from `BUILT_HOOKS_DIR` (`<packageRoot>/dist/hooks/`), never from sync sources
+ * (PAN-6079). A bundle that is not built is reported in `missingBundles` and its
+ * deployed copy is never pruned: an unbuilt checkout must not delete the live
+ * cost hook.
  */
 import { existsSync, mkdirSync, readdirSync } from 'fs';
 import { join } from 'path';
@@ -19,7 +25,8 @@ import {
   setManifestEntry,
   writeManifest,
 } from './manifest.js';
-import { BIN_DIR, SYNC_SOURCES } from './paths.js';
+import { HOOK_BUNDLE_NAMES } from './claude-hooks-registration.js';
+import { BIN_DIR, BUILT_HOOKS_DIR, SYNC_SOURCES } from './paths.js';
 
 /**
  * Hook item for sync planning
@@ -44,6 +51,24 @@ export interface HooksSyncResult {
   pruned: string[];
   /** Previously synced hooks whose source was deleted but were edited on disk; kept. */
   keptModified: string[];
+  /** The directory the hook bundles were copied from (PAN-6079). */
+  bundlesDir: string;
+  /** Hook bundles not built in `bundlesDir`; their deployed copies were left in place. */
+  missingBundles: string[];
+}
+
+/** The hook bundles with no file in `bundlesDir` (PAN-6079). */
+export function missingHookBundles(bundlesDir: string = BUILT_HOOKS_DIR): string[] {
+  return HOOK_BUNDLE_NAMES.filter((name) => !existsSync(join(bundlesDir, name)));
+}
+
+function planHookItem(name: string, sourcePath: string): HookItem {
+  const targetPath = join(BIN_DIR, name);
+  let status: HookItem['status'] = 'new';
+  if (existsSync(targetPath)) {
+    status = hashFile(sourcePath) === hashFile(targetPath) ? 'current' : 'updated';
+  }
+  return { name, sourcePath, targetPath, status };
 }
 
 /**
@@ -58,30 +83,23 @@ function hooksManifestPath(): string {
 /**
  * Plan hooks sync (checks what would be updated)
  */
-export function planHooksSync(): HookItem[] {
+export function planHooksSync(bundlesDir: string = BUILT_HOOKS_DIR): HookItem[] {
   const hooks: HookItem[] = [];
 
-  if (!existsSync(SYNC_SOURCES.hooks)) {
-    return hooks;
+  // Shell hook scripts (no extension) come from sync sources. Skip source files
+  // (.ts), shell helpers (.sh), other non-hook files (.mjs) and any stray .js:
+  // bundles come only from the build (PAN-6079).
+  if (existsSync(SYNC_SOURCES.hooks)) {
+    const scripts = readdirSync(SYNC_SOURCES.hooks, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && !entry.name.startsWith('.') && !entry.name.includes('.'));
+    for (const script of scripts) {
+      hooks.push(planHookItem(script.name, join(SYNC_SOURCES.hooks, script.name)));
+    }
   }
 
-  // Sync hook scripts (no extension) and bundled JS scripts (.js)
-  // Skip source files (.ts), shell helpers (.sh), and other non-hook files (.mjs)
-  const scripts = readdirSync(SYNC_SOURCES.hooks, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && !entry.name.startsWith('.')
-      && (!entry.name.includes('.') || entry.name.endsWith('.js')));
-
-  for (const script of scripts) {
-    const sourcePath = join(SYNC_SOURCES.hooks, script.name);
-    const targetPath = join(BIN_DIR, script.name);
-
-    let status: HookItem['status'] = 'new';
-
-    if (existsSync(targetPath)) {
-      status = hashFile(sourcePath) === hashFile(targetPath) ? 'current' : 'updated';
-    }
-
-    hooks.push({ name: script.name, sourcePath, targetPath, status });
+  for (const name of HOOK_BUNDLE_NAMES) {
+    const sourcePath = join(bundlesDir, name);
+    if (existsSync(sourcePath)) hooks.push(planHookItem(name, sourcePath));
   }
 
   return hooks;
@@ -90,7 +108,7 @@ export function planHooksSync(): HookItem[] {
 /**
  * Sync hooks (copy scripts to ~/.overdeck/bin/)
  */
-export function syncHooks(): HooksSyncResult {
+export function syncHooks(bundlesDir: string = BUILT_HOOKS_DIR): HooksSyncResult {
   const result: HooksSyncResult = {
     synced: [],
     errors: [],
@@ -99,6 +117,8 @@ export function syncHooks(): HooksSyncResult {
     sourceRoot: SYNC_SOURCES.hooks,
     pruned: [],
     keptModified: [],
+    bundlesDir,
+    missingBundles: missingHookBundles(bundlesDir),
   };
 
   // Ensure bin directory exists
@@ -106,7 +126,7 @@ export function syncHooks(): HooksSyncResult {
 
   const manifestPath = hooksManifestPath();
   const manifest = readManifest(manifestPath);
-  const plan = planHooksSync();
+  const plan = planHooksSync(bundlesDir);
 
   for (const hook of plan) {
     try {
@@ -123,10 +143,12 @@ export function syncHooks(): HooksSyncResult {
   // Remove hooks this sync wrote earlier whose source is gone. Only manifest
   // entries are candidates, and a copy edited since it was written is kept.
   // An unreadable sources dir yields an empty plan; never treat that as
-  // "every hook was deleted".
+  // "every hook was deleted". A bundle is never pruned: one missing from the
+  // build means "not built", not "deleted" (PAN-6079).
   if (existsSync(SYNC_SOURCES.hooks)) {
     try {
-      const prune = pruneStaleManifestEntries(BIN_DIR, manifest, new Set(plan.map((hook) => hook.name)));
+      const keep = new Set([...plan.map((hook) => hook.name), ...HOOK_BUNDLE_NAMES]);
+      const prune = pruneStaleManifestEntries(BIN_DIR, manifest, keep);
       result.pruned.push(...prune.pruned);
       result.keptModified.push(...prune.keptModified);
     } catch (error) {

@@ -463,6 +463,7 @@ src/components/chat/__tests__/ComposerFooter.schedule.test.tsx
 src/components/chat/__tests__/ComposerFooter.send-now.test.tsx
 src/components/chat/__tests__/ComposerFooter.send-queue.test.tsx
 src/components/chat/__tests__/ComposerFooter.streaming-render-count.test.tsx
+src/components/chat/__tests__/composerHeight.test.ts
 src/components/chat/__tests__/ComposerPromptEditor.files.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.menuChrome.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.promptHint.test.tsx
@@ -470,6 +471,7 @@ src/components/chat/__tests__/ComposerPromptEditor.recents.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.skillMentions.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.skills.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.test.tsx
+src/components/chat/__tests__/ComposerResizeFrame.test.tsx
 src/components/chat/__tests__/ConversationAboutDrawer.test.tsx
 src/components/chat/__tests__/ConversationMachineBanner.test.tsx
 src/components/chat/__tests__/ConversationPanel.native.test.tsx
@@ -831,6 +833,8 @@ src/components/team-social/TaskNotesPanel.test.tsx
 src/components/team-social/TeamInboxPanel.test.tsx
 src/components/terminal/TerminalDrawer.pending.test.tsx
 src/components/terminal/terminalControlFrames.test.ts
+src/components/tts/TtsControl.test.tsx
+src/components/tts/ttsControl.test.ts
 src/components/usage/__tests__/deepLinks.test.tsx
 src/components/usage/__tests__/UsagePage.test.tsx
 src/components/usage/__tests__/useUsageUrlState.test.ts

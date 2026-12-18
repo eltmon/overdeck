@@ -19,6 +19,9 @@
  * deferred transaction that reads before it writes fails with
  * SQLITE_BUSY_SNAPSHOT instead of waiting.
  *
+ * A request-id duplicate fills a `NULL` effort when the incoming event has one,
+ * and changes nothing else (PAN-6079: the live hook's row wins the dedup).
+ *
  * This file imports nothing from `./cost.js` (cost.ts imports it, and madge
  * counts type-only imports as cycle edges).
  */
@@ -109,6 +112,8 @@ interface CostEventStatements {
   byRequestId: SqliteStatement;
   bySourceFile: SqliteStatement;
   insert: SqliteStatement;
+  /** PAN-6079: the live hook's row wins the dedup; a later event may know its effort. */
+  fillEffort: SqliteStatement;
 }
 
 function prepareCostEventStatements(raw: SqliteDatabase): CostEventStatements {
@@ -116,6 +121,7 @@ function prepareCostEventStatements(raw: SqliteDatabase): CostEventStatements {
     byRequestId: raw.prepare('SELECT 1 FROM cost_events WHERE request_id = ? LIMIT 1'),
     bySourceFile: raw.prepare('SELECT 1 FROM cost_events WHERE source_file = ? LIMIT 1'),
     insert: raw.prepare(INSERT_COST_EVENT_SQL),
+    fillEffort: raw.prepare('UPDATE cost_events SET effort = ? WHERE request_id = ? AND effort IS NULL'),
   };
 }
 
@@ -152,6 +158,7 @@ export function insertCostEventsTx(
     for (let i = 0; i < limit; i += 1) {
       const event = events[i]!;
       if (isDuplicate(statements, event)) {
+        if (event.requestId != null && event.effort != null) statements.fillEffort.run(event.effort, event.requestId);
         inserted.push(false);
       } else {
         const result = statements.insert.run(...bindValues(event));

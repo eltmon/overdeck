@@ -139,6 +139,9 @@ docker-compose.devcontainer.yml
 # verification gate, PAN-2502/PAN-2209)
 scripts/*.map
 sync-sources/hooks/*.map
+# PAN-6079: hook bundles are built into dist/hooks/
+sync-sources/hooks/*.js
+sync-sources/hooks/*.d.ts
 
 # Workspace node_modules symlink (points to main repo, not real content)
 node_modules

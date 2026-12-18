@@ -15,3 +15,4 @@
 1789811821|The Cut — Herdr default, state layer removed
 1790922934|Shared Sessions
 1796446703|Server-owned browser host
+1797267943|Team notes, mentions and presence

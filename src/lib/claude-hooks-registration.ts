@@ -83,6 +83,18 @@ export const HOOK_SCRIPT_NAMES: readonly string[] = [
   'semgrep-edit-hook.js',
 ];
 
+/** The tsdown bundles in HOOK_SCRIPT_NAMES; built into dist/hooks/, never committed (PAN-6079). */
+export const HOOK_BUNDLE_NAMES: readonly string[] = ['record-cost-event.js', 'gh-issue-trailer-hook.js', 'semgrep-edit-hook.js'];
+
+export function isHookBundle(name: string): boolean {
+  return HOOK_BUNDLE_NAMES.includes(name);
+}
+
+/** Where a writer copies `name` from: bundles from the build, everything else from sync sources. */
+export function hookScriptSourcePath(name: string, dirs: { sources: string; bundles: string }): string {
+  return join(isHookBundle(name) ? dirs.bundles : dirs.sources, name);
+}
+
 export interface HookRegistration {
   hookType: HookType;
   scriptName: string;

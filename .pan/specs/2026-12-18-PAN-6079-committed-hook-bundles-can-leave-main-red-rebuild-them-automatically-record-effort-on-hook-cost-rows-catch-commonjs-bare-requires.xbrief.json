@@ -1,0 +1,1333 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T14:50:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6079: Committed hook bundles can leave main red: rebuild them automatically, record effort on hook cost rows, catch CommonJS bare requires",
+    "updated": "2026-12-18T15:01:30.518Z"
+  },
+  "plan": {
+    "id": "pan-6079",
+    "title": "Committed hook bundles can leave main red: rebuild them automatically, record effort on hook cost rows, catch CommonJS bare requires",
+    "status": "running",
+    "uid": "bf58663f-f931-46f6-ab32-d630b6b40044",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 4,
+    "created": "2026-12-18T14:50:00Z",
+    "updated": "2026-12-18T15:01:30.518Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6079",
+        "label": "PAN-6079",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6079.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "hook-bundles",
+      "build",
+      "costs",
+      "effort",
+      "pricing",
+      "contract-gates"
+    ],
+    "narratives": {
+      "Problem": "The three tsdown hook bundles in sync-sources/hooks/ are committed and inline most of src/lib, so two PRs that each pass lint:hook-bundles leave main stale and every later PR fails lint (and the bundle conflicts) until a rebuild PR lands. Separately: the live Claude Code cost hook writes cost rows without effort and wins the request_id dedup, so the reconciler's effort never lands and current spend shows as unrecorded; findBareImports misses CommonJS __require(\"pkg\"); and Gemini 4 Argon and Carbon are still priced at the introductory rate that ended 2026-11-30.",
+      "Proposal": "Build the bundles into <packageRoot>/dist/hooks/ during npm run build and delete the committed copies. Every writer of ~/.overdeck/bin/ (pan sync, launch-time provisioning, pan install) takes bundles from BUILT_HOOKS_DIR, never from the PAN-3327-redirected sync sources, and treats a missing built bundle as warn-and-keep, never as a failure or a prune; pan doctor warns about it; the desktop app stages dist/hooks. lint:hook-bundles becomes build-and-scan (no compare), the scan also catches CommonJS requires, the contract gate narrows to hook sources and dependency files, and the pre-push freshness guard is deleted. The hook stamps the transcript record's observed effort; the batched writer fills a NULL effort on a request-id duplicate and never overwrites one. Gemini 4 Argon and Carbon move to $4/$20/$0.20 per MTok in the ledger, capabilities and catalog. Full detail, before/after snippets and decisions D1-D11: .pan/drafts/pan-6079.md.",
+      "NonGoals": "- Repricing or re-attributing rows already in cost_events or events.jsonl (old Gemini rates, NULL-effort rows); they stay as recorded.\n- Amending events.jsonl lines when the batched writer fills an effort.\n- Giving the hook's subagent pass a launch effort, or importing readLaunchEfforts/session-history.ts into the hook.\n- Changing record() (the single-event drizzle path in src/lib/overdeck/cost.ts).\n- Updating src/lib/ohmypi-models.ts prices (ohmypi support is being removed).\n- A bot or workflow that commits rebuilt bundles to main.\n- Changing scripts/postinstall.mjs behavior.\n- An allowlist for specific __require packages in the bare-import scan.\n- Any writer deleting a deployed bundle because the built one is missing."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Build the bundles at build time and stop committing them, instead of a bot that commits rebuilds on push to main.",
+        "rationale": "The issue offers both; the operator comment on the issue says build-time removes both the CI failures and the merge conflicts, and agents cannot push to main."
+      },
+      {
+        "summary": "Emit to <packageRoot>/dist/hooks/ (BUILT_HOOKS_DIR), not to gitignored files in sync-sources/hooks/.",
+        "rationale": "dist/ is already gitignored, already in package.json files, copied into the primary checkout on reload activation, and has the dist/extensions precedent; it also escapes the PAN-3327 redirect to the unbuilt checkout."
+      },
+      {
+        "summary": "A missing built bundle never fails a writer and never removes a deployed copy; it is reported by pan sync and pan doctor.",
+        "rationale": "An unbuilt checkout (tests, npm run dev) must not delete the live cost hook, which would repeat PAN-5879 silently."
+      },
+      {
+        "summary": "Keep the hook-bundles contract gate but narrow its paths to sync-sources/hooks/*.ts, scripts/check-hook-bundles.mjs, package.json and bun.lock.",
+        "rationale": "A src/lib change can no longer make a bundle stale; a new bare import needs a new dependency (package.json); CI lint still scans every PR."
+      },
+      {
+        "summary": "Effort: the hook stamps observed effort, and the batched writer fills a NULL effort on a request-id duplicate.",
+        "rationale": "The issue names both options; the hook covers current Claude Code main-transcript rows exactly, the fill covers subagent and older rows the hook cannot know, and importing readLaunchEfforts into a per-tool-call hook would pull in heavy modules."
+      },
+      {
+        "summary": "Update Gemini Argon/Carbon cost in the ledger, model capabilities and dashboard catalog, but not ohmypi-models.ts.",
+        "rationale": "All three carry the same expired figure; ohmypi support is being removed and the operator asked that no time be spent on it."
+      },
+      {
+        "summary": "Keep all four parts in this issue rather than splitting sibling issues.",
+        "rationale": "The issue scopes them together; parts 2-4 are about 40 lines with no dependency on part 1 beyond one ordering edge, and part 1 alone already needs a sizeJustification."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Part 1 is one inseparable switch: the bundles stop being committed, so every writer of ~/.overdeck/bin/ (sync, provisioning, install, doctor), the build, the CI check, the contract gate row, the pre-push hook and desktop staging must change in the same release or cost recording breaks; that alone touches about 30 files, mostly one-line test fixtures and three deleted bundles. The plan-size lint counts each scripts/ file as its own subsystem, so any change to the build scripts exceeds 6. Parts 2-4 add 8 small files with no dependency on part 1 beyond one ordering edge, and the issue scopes them together.",
+      "canonicalFilename": "2026-12-18-PAN-6079-committed-hook-bundles-can-leave-main-red-rebuild-them-automatically-record-effort-on-hook-cost-rows-catch-commonjs-bare-requires.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "hook-bundle-resolver",
+        "title": "Name the built hooks dir and the hook bundle list",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:50:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6079",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/paths.ts",
+            "src/lib/claude-hooks-registration.ts",
+            "src/lib/__tests__/claude-hooks-registration.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/claude-hooks-registration.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "claude-hooks-registration.test.ts passes including the new hookScriptSourcePath (PAN-6079) cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "sync-hooks-built-bundles",
+            "provision-built-bundles",
+            "setup-hooks-built-bundles",
+            "doctor-missing-bundles"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/pan-6079.md). In src/lib/paths.ts, right after the SYNC_SOURCES block, export BUILT_HOOKS_DIR = join(packageRoot, 'dist', 'hooks') with the comment from the PRD (never the PAN-3327 checkout redirect). In src/lib/claude-hooks-registration.ts, after HOOK_SCRIPT_NAMES, export HOOK_BUNDLE_NAMES = ['record-cost-event.js', 'gh-issue-trailer-hook.js', 'semgrep-edit-hook.js'], isHookBundle(name) and hookScriptSourcePath(name, { sources, bundles }) returning join(isHookBundle(name) ? bundles : sources, name). Do not import paths.ts into claude-hooks-registration.ts. Add a describe('hookScriptSourcePath (PAN-6079)') block to src/lib/__tests__/claude-hooks-registration.test.ts. Until WI-6 (uncommit-hook-bundles) lands, the committed bundles are still compared: if lint:changed fails only in its lint:hook-bundles step, run npm run build:scripts and commit the refreshed sync-sources/hooks/*.js and *.d.ts with this item (WI-6 deletes them)."
+        },
+        "items": [
+          {
+            "id": "hook-bundle-resolver.ac1",
+            "title": "Given dirs { sources: '/s', bundles: '/b' }, when hookScriptSourcePath('record-cost-event.js', dirs) runs, then it returns '/b/record-cost-event.js' (and the same bundles dir for gh-issue-trailer-hook.js and semgrep-edit-hook.js)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-bundle-resolver.ac2",
+            "title": "Given the same dirs, when hookScriptSourcePath('stop-hook', dirs) runs, then it returns '/s/stop-hook'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-bundle-resolver.ac3",
+            "title": "Given HOOK_BUNDLE_NAMES and HOOK_SCRIPT_NAMES, when the test compares them, then every bundle name is contained in HOOK_SCRIPT_NAMES",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-bundle-resolver.ac4",
+            "title": "Given src/lib/paths.ts, when BUILT_HOOKS_DIR is imported, then it equals join(packageRoot, 'dist', 'hooks') and does not depend on resolveSyncSourcesRoot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sync-hooks-built-bundles",
+        "title": "pan sync copies hook bundles from dist/hooks and never prunes a missing one",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/sync-hooks.ts",
+            "src/cli/commands/sync.ts",
+            "tests/unit/lib/sync-hooks-drift.test.ts",
+            "tests/unit/lib/sync-deleted-sources.test.ts",
+            "tests/cli/commands/sync-mirror.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/sync-hooks-drift.test.ts tests/unit/lib/sync-deleted-sources.test.ts tests/cli/commands/sync-mirror.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three test files pass, including the new built-bundle and missing-bundle cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-7",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 (.pan/drafts/pan-6079.md). In src/lib/sync-hooks.ts: add missingHookBundles(bundlesDir = BUILT_HOOKS_DIR); planHooksSync(bundlesDir = BUILT_HOOKS_DIR) plans only extensionless files from SYNC_SOURCES.hooks (filter becomes !entry.name.includes('.')) plus each HOOK_BUNDLE_NAMES entry that exists in bundlesDir (sourcePath in bundlesDir), and plans bundles even when SYNC_SOURCES.hooks is missing; HooksSyncResult gains bundlesDir and missingBundles; syncHooks(bundlesDir = BUILT_HOOKS_DIR) fills them and prunes with keep set = plan names plus HOOK_BUNDLE_NAMES. In src/cli/commands/sync.ts, after the keptModified block, print one chalk.yellow line naming the missing bundles and hooksResult.bundlesDir (at most 3 added lines; sync.ts is at 928 of 1,000). Test fixtures: add BUILT_HOOKS_DIR: join(dirs.base, 'built-hooks') to the paths.js mock in sync-hooks-drift.test.ts and sync-deleted-sources.test.ts; add missingBundles: [] and bundlesDir to mockSyncHooks in sync-mirror.test.ts (line 25). Add the three cases the PRD lists to sync-hooks-drift.test.ts. Until WI-6 (uncommit-hook-bundles) lands, the committed bundles are still compared: if lint:changed fails only in its lint:hook-bundles step, run npm run build:scripts and commit the refreshed sync-sources/hooks/*.js and *.d.ts with this item (WI-6 deletes them)."
+        },
+        "items": [
+          {
+            "id": "sync-hooks-built-bundles.ac1",
+            "title": "Given record-cost-event.js in the built hooks dir and not in the bin dir, when syncHooks(builtDir) runs, then the bin dir holds a byte-identical copy and the result lists it in synced",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sync-hooks-built-bundles.ac2",
+            "title": "Given a file named stray.js only in SYNC_SOURCES.hooks, when syncHooks runs, then the bin dir has no stray.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sync-hooks-built-bundles.ac3",
+            "title": "Given an empty built hooks dir and a record-cost-event.js previously synced into the bin dir and its manifest, when syncHooks runs, then the bin copy keeps its bytes and missingBundles lists all three bundle names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sync-hooks-built-bundles.ac4",
+            "title": "Given a syncHooks result with missingBundles not empty, when pan sync prints its hooks summary, then it prints one line containing \"Hook bundles not built in\" and the directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "provision-built-bundles",
+        "title": "Launch-time hook provisioning copies bundles from dist/hooks and skips a missing one",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:50:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/claude-hooks-provision.ts",
+            "src/lib/__tests__/claude-hooks-provision.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/claude-hooks-provision.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "claude-hooks-provision.test.ts passes including the empty-bundlesDir case",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 (.pan/drafts/pan-6079.md). provisionClaudeHooks options gain bundlesDir?: string; the result gains missingBundles: string[] (add [] to the none object). In the HOOK_SCRIPT_NAMES copy loop use hookScriptSourcePath(scriptName, { sources: SYNC_SOURCES.hooks, bundles: options.bundlesDir ?? BUILT_HOOKS_DIR }); a missing bundle (isHookBundle) is pushed to missingBundles and skipped; a missing shell hook still returns ok: false as today. provisionClaudeHooksForDesktopBoot console.warns one line naming missing bundles. Update the module header comment. In the tests, pass a bundlesDir with three stub bundles to the cases that expect record-cost-event.js in binDir, and add the empty-bundlesDir case. Keep the code synchronous file checks only (server-reachable: no execSync). Until WI-6 (uncommit-hook-bundles) lands, the committed bundles are still compared: if lint:changed fails only in its lint:hook-bundles step, run npm run build:scripts and commit the refreshed sync-sources/hooks/*.js and *.d.ts with this item (WI-6 deletes them)."
+        },
+        "items": [
+          {
+            "id": "provision-built-bundles.ac1",
+            "title": "Given a bundlesDir holding three stub bundles, when provisionClaudeHooks({ settingsPath, binDir, bundlesDir }) runs, then binDir contains record-cost-event.js with the stub bytes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provision-built-bundles.ac2",
+            "title": "Given an empty bundlesDir, when provisionClaudeHooks runs, then it returns ok: true and missingBundles lists record-cost-event.js, gh-issue-trailer-hook.js and semgrep-edit-hook.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provision-built-bundles.ac3",
+            "title": "Given an empty bundlesDir and an existing binDir/record-cost-event.js, when provisionClaudeHooks runs, then that file keeps its bytes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setup-hooks-built-bundles",
+        "title": "pan install copies hook bundles from dist/hooks and warns when one is not built",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:50:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/setup/hooks.ts",
+            "src/cli/commands/__tests__/setup-hooks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/setup-hooks.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "setup-hooks.test.ts passes including the missing-bundle case",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 (.pan/drafts/pan-6079.md). In setupHooksCommand step 3 (anchor '// 3. Copy hook scripts to ~/.overdeck/bin/') resolve each script with hookScriptSourcePath(scriptName, { sources: SYNC_SOURCES.hooks, bundles: BUILT_HOOKS_DIR }). A missing bundle prints the yellow warning from the PRD and continues; a missing shell hook keeps the red message and exitCli(1). Update the PAN-1201 comment. Add a test that mocks ../../../lib/paths.js with importOriginal, overriding only BUILT_HOOKS_DIR to an empty temp dir, and asserts no exit and that pan-hook-lib.sh lands in the bin dir. Until WI-6 (uncommit-hook-bundles) lands, the committed bundles are still compared: if lint:changed fails only in its lint:hook-bundles step, run npm run build:scripts and commit the refreshed sync-sources/hooks/*.js and *.d.ts with this item (WI-6 deletes them)."
+        },
+        "items": [
+          {
+            "id": "setup-hooks-built-bundles.ac1",
+            "title": "Given BUILT_HOOKS_DIR is an empty directory, when setupHooksCommand({ harness: \"claude-code\" }) runs, then it does not call exitCli(1) and prints a warning naming record-cost-event.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-hooks-built-bundles.ac2",
+            "title": "Given BUILT_HOOKS_DIR is an empty directory, when setupHooksCommand runs, then pan-hook-lib.sh is copied into the bin dir",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-hooks-built-bundles.ac3",
+            "title": "Given a shell hook missing from SYNC_SOURCES.hooks, when setupHooksCommand runs, then it still exits 1 with the \"Could not find\" message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doctor-missing-bundles",
+        "title": "pan doctor warns when a hook bundle is not built",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:50:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/doctor-hooks-drift.ts",
+            "src/cli/commands/__tests__/doctor-deployed-hooks-drift.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/doctor-deployed-hooks-drift.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "doctor-deployed-hooks-drift.test.ts passes including the missing-bundle case",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 (.pan/drafts/pan-6079.md). checkDeployedHooksDrift(plan = planHooksSync(), missing = missingHookBundles()). When missing is not empty, return { name: 'Deployed Hooks', status: 'warn', message: 'Hook bundles not built: <names> (expected in <BUILT_HOOKS_DIR>)', fix: 'Run npm run build (or pan reload), then pan sync' } before the existing checks. Existing test cases pass [] for missing explicitly; add the missing-bundle case."
+        },
+        "items": [
+          {
+            "id": "doctor-missing-bundles.ac1",
+            "title": "Given an all-current plan and missing = ['record-cost-event.js'], when checkDeployedHooksDrift runs, then it returns status 'warn' with a message containing 'record-cost-event.js' and 'not built'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-missing-bundles.ac2",
+            "title": "Given the same input, when checkDeployedHooksDrift runs, then its fix contains 'npm run build'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-missing-bundles.ac3",
+            "title": "Given an all-current plan and missing = [], when checkDeployedHooksDrift runs, then it returns status 'ok' as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uncommit-hook-bundles",
+        "title": "Build the hook bundles into dist/hooks and stop committing them",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:50:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "infra",
+          "issueLabel": "pan-6079",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "sync-sources/hooks/tsdown.config.ts",
+            "package.json",
+            "scripts/build-post-cli.mjs",
+            "sync-sources/hooks/*.js",
+            "sync-sources/hooks/*.d.ts",
+            ".gitignore",
+            "scripts/check-hook-bundles.mjs",
+            "tests/unit/scripts/check-hook-bundles.test.ts",
+            "tests/unit/hooks/record-cost-event-bundle.test.ts",
+            "src/lib/semgrep/__tests__/edit-hook.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/check-hook-bundles.test.ts tests/unit/hooks/record-cost-event-bundle.test.ts src/lib/semgrep/__tests__/edit-hook.test.ts tests/scripts/pre-tool-hook.test.ts tests/scripts/subagent-stop-hook.test.ts",
+            "node scripts/check-hook-bundles.mjs",
+            "git ls-files 'sync-sources/hooks/*.js' 'sync-sources/hooks/*.d.ts'",
+            "mkdir -p dist/hooks && touch dist/hooks/stale.js && npm run build:scripts && ls dist/hooks",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the five test files pass; record-cost-event-bundle.test.ts builds its bundle into a temp dir",
+            "check-hook-bundles.mjs prints '✓ hook bundles build and import no packages' and exits 0",
+            "git ls-files prints nothing",
+            "ls dist/hooks lists exactly gh-issue-trailer-hook.js, record-cost-event.js and semgrep-edit-hook.js (stale.js is gone)",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-9",
+            "FR-17",
+            "FR-18",
+            "FR-19"
+          ],
+          "parallelSafeReason": "Its files are touched by no other item except check-hook-bundles.mjs and its test, which cjs-bare-imports edits only after this item (blocks edge); it runs after every writer item lands.",
+          "foundationFor": [
+            "cjs-bare-imports",
+            "desktop-stage-hook-bundles",
+            "hook-observed-effort",
+            "docs-hook-bundles"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 (.pan/drafts/pan-6079.md); these changes ship together because deleting the committed bundles breaks the compare and the bundle test that reads them. (1) sync-sources/hooks/tsdown.config.ts: outDir: resolve(import.meta.dirname, '../../dist/hooks') and dts: false, with the PAN-6079 comment; keep clean: false, noExternal and alias; in package.json change build:scripts to 'node scripts/fs-helper.mjs rmrf dist/hooks && cd sync-sources/hooks && tsdown' so every run starts from an empty dist/hooks (critique response 'stale bundles survive a build'). (2) scripts/build-post-cli.mjs: add 'build:scripts' to tasks and replace the PAN-2699 comment with the PAN-6079 one (it runs after build:cli because the root tsdown config cleans dist/); after the tasks succeed and before lint-dist-externals, exit 1 with '[build-post-cli] dist/hooks/<name> missing after build:scripts (PAN-6079)' when any of the three bundles is missing (FR-19: the release job packs with npm pack --ignore-scripts after bun run build, so this is what guarantees the tarball carries them). (3) git rm the three .js and three .d.ts bundles in sync-sources/hooks/. (4) .gitignore: add sync-sources/hooks/*.js and sync-sources/hooks/*.d.ts with a PAN-6079 comment. (5) scripts/check-hook-bundles.mjs: remove normalizeBundle, firstDifference, compareHookBundles and REBUILD_HINT; export buildHookBundles(outDir), checkBuiltBundles(buildDir) and the pure checkTrackedBundles(trackedPaths) (one problem per path: '<path> is tracked by git, but hook bundles are build output in dist/hooks/ (PAN-6079) — git rm it.'); main() first runs git ls-files -- 'sync-sources/hooks/*.js' 'sync-sources/hooks/*.d.ts' from the repo root (skip when git is unavailable) and checks it, then builds into a temp dir, checks, prints '✓ hook bundles build and import no packages', and exits 1 on any problem; rewrite the header comment. (6) check-hook-bundles.test.ts: drop the normalize/compare cases, add checkBuiltBundles and checkTrackedBundles cases. (7) record-cost-event-bundle.test.ts: build the bundle once in beforeAll (120000 ms timeout) via buildHookBundles into a temp dir, remove it in afterAll, rename the describe to 'built record-cost-event.js bundle'. (8) edit-hook.test.ts line 13 imports '../../../../sync-sources/hooks/semgrep-edit-hook.ts'. Also run tests/scripts/pre-tool-hook.test.ts and tests/scripts/subagent-stop-hook.test.ts: pan_record_cost_event's fallback to $SCRIPT_DIR/record-cost-event.js finds nothing after the deletion and must be tolerated. Implementation checkpoint: after npm run build, 'npm pack --dry-run 2>&1 | grep dist/hooks/record-cost-event.js' prints one line; if not, add \"dist/hooks\" to package.json files and re-check. "
+        },
+        "items": [
+          {
+            "id": "uncommit-hook-bundles.ac1",
+            "title": "Given the branch head, when 'git ls-files sync-sources/hooks/*.js sync-sources/hooks/*.d.ts' runs, then it prints nothing, and .gitignore contains both patterns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uncommit-hook-bundles.ac2",
+            "title": "Given dist/hooks/ holds a leftover stale.js, when npm run build:scripts runs, then dist/hooks/ contains exactly record-cost-event.js, gh-issue-trailer-hook.js and semgrep-edit-hook.js, and build-post-cli.mjs exits 1 naming the file when one of them is missing after its tasks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uncommit-hook-bundles.ac3",
+            "title": "Given a checkout with node_modules installed, when 'node scripts/check-hook-bundles.mjs' runs, then it exits 0 and prints '✓ hook bundles build and import no packages', and scripts/check-hook-bundles.mjs no longer exports compareHookBundles or normalizeBundle",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uncommit-hook-bundles.ac4",
+            "title": "Given no committed bundle, when tests/unit/hooks/record-cost-event-bundle.test.ts runs, then it builds the bundle into a temp dir and its Fable 5.2 pricing case passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uncommit-hook-bundles.ac5",
+            "title": "Given checkTrackedBundles(['sync-sources/hooks/record-cost-event.js']), when it runs, then it returns one problem containing 'git rm', and checkTrackedBundles([]) returns none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cjs-bare-imports",
+        "title": "findBareImports reports CommonJS __require and require of a package",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:50:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/check-hook-bundles.mjs",
+            "tests/unit/scripts/check-hook-bundles.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/check-hook-bundles.test.ts",
+            "node scripts/check-hook-bundles.mjs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "check-hook-bundles.test.ts passes including the CommonJS cases",
+            "check-hook-bundles.mjs exits 0 on the real hooks",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 (.pan/drafts/pan-6079.md). Add /\\b(?:__)?require\\(\\s*[\"']([^\"']+)[\"']\\s*\\)/g to the patterns array in findBareImports (after the import() pattern). The existing isBare filter keeps builtins allowed. Add the four test cases the PRD lists. The real record-cost-event.js keeps only __require(\"buffer\") and __require(\"process\"), so the real check stays green."
+        },
+        "items": [
+          {
+            "id": "cjs-bare-imports.ac1",
+            "title": "Given the text 'var y = __require(\"yaml\");', when findBareImports runs, then it returns ['yaml']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cjs-bare-imports.ac2",
+            "title": "Given the text 'const m = require(\"left-pad\");', when findBareImports runs, then it returns ['left-pad']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cjs-bare-imports.ac3",
+            "title": "Given the text '__require(\"buffer\"); __require(\"process\"); require(\"node:fs\")', when findBareImports runs, then it returns []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cjs-bare-imports.ac4",
+            "title": "Given a built .js containing __require(\"yaml\"), when checkBuiltBundles runs, then it returns one problem naming yaml",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-stage-hook-bundles",
+        "title": "Desktop staging copies dist/hooks into the packaged app",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:50:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/scripts/prepare-server-resources.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check apps/desktop/scripts/prepare-server-resources.mjs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ],
+          "acJustification": "One copy step with one failure path; two criteria cover both branches."
+        },
+        "narrative": {
+          "Action": "PRD WI-8 (.pan/drafts/pan-6079.md). After cpSync(distCli, join(cliDir, \"cli\"), …) add the block from the PRD: fail with \"[prepare-server] dist/hooks/record-cost-event.js not found — run 'npm run build' at the repo root first.\" and exit 1 when the bundle is missing, else cpSync(join(distRoot, \"hooks\"), join(cliDir, \"hooks\"), { recursive: true }) and log it. extraResources maps cli/ to resources/dist/, so the packaged app's BUILT_HOOKS_DIR (resources/dist/hooks) holds them. Update the 'Stage sync sources' comment. If the full staging run is possible after npm run build, run it and confirm apps/desktop/cli/hooks/record-cost-event.js exists; otherwise say in the done note that only node --check and a code read verified it."
+        },
+        "items": [
+          {
+            "id": "desktop-stage-hook-bundles.ac1",
+            "title": "Given dist/hooks/record-cost-event.js exists, when prepare-server-resources.mjs stages the CLI, then apps/desktop/cli/hooks/ contains the three bundles",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-stage-hook-bundles.ac2",
+            "title": "Given dist/hooks/record-cost-event.js is missing, when prepare-server-resources.mjs runs, then it exits 1 with a message containing \"run 'npm run build'\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "contract-gate-narrow",
+        "title": "Narrow the hook-bundles contract gate to hook sources and dependency files",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:50:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/contract-gates.json",
+            "tests/unit/contract-gates-table.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/contract-gates-table.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "contract-gates-table.test.ts passes with the narrowed paths and new hint",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9 (.pan/drafts/pan-6079.md). In the hook-bundles row of scripts/contract-gates.json set description, paths [\"sync-sources/hooks/*.ts\", \"scripts/check-hook-bundles.mjs\", \"package.json\", \"bun.lock\"] and hint exactly as the PRD gives them (it includes 'git rm any sync-sources/hooks/*.js or *.d.ts a merge brought back'); keep command. In tests/unit/contract-gates-table.test.ts: src/lib/work/done-preflight.ts maps to [] (comment PAN-6079); the 'maps hook-bundle inputs' positive list becomes the five files the PRD names, packages/contracts/src/types.ts and src/lib/cost.ts move to the no-gate list, src/lib/cloister/merge-agent.ts maps to ['delivery-no-loss-audit']; the hint assertions check 'never commit them' and 'run bun install and commit bun.lock'; the 'refuses pan done' case triggers on sync-sources/hooks/record-cost-event.ts with the yaml failure output and asserts 'Fix: A hook bundle keeps a package import'."
+        },
+        "items": [
+          {
+            "id": "contract-gate-narrow.ac1",
+            "title": "Given changed file src/lib/work/done-preflight.ts, when matchContractGates runs on the table, then it returns no gate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-gate-narrow.ac2",
+            "title": "Given changed file sync-sources/hooks/record-cost-event.ts, when matchContractGates runs, then it returns ['hook-bundles']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-gate-narrow.ac3",
+            "title": "Given the hook-bundles row, when its hint is read, then it contains 'never commit them' and no longer contains 'commit sync-sources/hooks/*'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drop-prepush-bundle-guard",
+        "title": "Delete the pre-push hook bundle freshness guard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:50:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "infra",
+          "issueLabel": "pan-6079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/guard-hook-bundle-freshness.sh",
+            ".husky/pre-push*",
+            "tests/unit/scripts/pre-push-hook.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/pre-push-hook.test.ts",
+            "grep -c guard-hook-bundle-freshness .husky/pre-push || true",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pre-push-hook.test.ts passes",
+            "grep prints 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ],
+          "acJustification": "A deletion with one test fixture; two criteria cover the removal and the hook still running."
+        },
+        "narrative": {
+          "Action": "PRD WI-10 (.pan/drafts/pan-6079.md). git rm scripts/guard-hook-bundle-freshness.sh; delete the 'bash scripts/guard-hook-bundle-freshness.sh \"$base..$local_sha\" </dev/null' line from .husky/pre-push; delete the guard-hook-bundle-freshness.sh stub (the writeFileSync call) from makeHookFixture in tests/unit/scripts/pre-push-hook.test.ts."
+        },
+        "items": [
+          {
+            "id": "drop-prepush-bundle-guard.ac1",
+            "title": "Given the branch head, when .husky/pre-push is read, then it contains no guard-hook-bundle-freshness line and scripts/guard-hook-bundle-freshness.sh does not exist",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drop-prepush-bundle-guard.ac2",
+            "title": "Given the fixture without the guard stub, when pre-push-hook.test.ts runs, then every case passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hook-observed-effort",
+        "title": "The cost hook records each request’s observed effort",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:50:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/hooks/record-cost-event.ts",
+            "src/lib/costs/__tests__/record-cost-event-hook.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/record-cost-event-hook.test.ts",
+            "npm run typecheck:hooks",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "record-cost-event-hook.test.ts passes including the three effort (PAN-6079) cases",
+            "typecheck:hooks exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11 (.pan/drafts/pan-6079.md). Import observedEffortFromRecord from '../../src/lib/claude-effort-transcript.js' in sync-sources/hooks/record-cost-event.ts. In the main-transcript loop compute const effort = observedEffortFromRecord(entry) after the zero-token skip, and add ...(effort ? { effort } : {}) after sessionId in the appendCostEvent object, with the PAN-6079 comment. Leave the subagent pass unchanged. Add a describe('record-cost-event hook effort (PAN-6079)') with the three cases the PRD lists (effort, perTurnEffort, neither), extending writeTranscript with optional extra record fields; keep the 60000 ms per-case timeout."
+        },
+        "items": [
+          {
+            "id": "hook-observed-effort.ac1",
+            "title": "Given a transcript assistant record with \"effort\": \"high\", when the hook runs, then the one events.jsonl line it appends has effort \"high\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-observed-effort.ac2",
+            "title": "Given a record with \"perTurnEffort\": \"low\" and no effort field, when the hook runs, then the appended line has effort \"low\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-observed-effort.ac3",
+            "title": "Given a record with neither field, when the hook runs, then the appended line has no effort key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "batch-fill-null-effort",
+        "title": "The batched cost writer fills a NULL effort on a request-id duplicate",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T14:50:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/cost-batch.ts",
+            "src/lib/overdeck/__tests__/cost-batch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cost-batch.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cost-batch.test.ts passes including the effort fill (PAN-6079) cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12 (.pan/drafts/pan-6079.md). Add fillEffort: raw.prepare('UPDATE cost_events SET effort = ? WHERE request_id = ? AND effort IS NULL') to CostEventStatements and prepareCostEventStatements. In insertCostEventsTx, inside the isDuplicate branch and before inserted.push(false), run it when event.requestId != null && event.effort != null. Add one sentence to the module header. Do not change record() in src/lib/overdeck/cost.ts or the pacing constants. No rollup trigger fires on an effort-only UPDATE (their UPDATE OF column lists exclude effort). Add the three test cases the PRD lists."
+        },
+        "items": [
+          {
+            "id": "batch-fill-null-effort.ac1",
+            "title": "Given a cost_events row for request r1 with effort NULL, when writeCostEventsPaced writes r1 again with effort 'high', then it returns inserted [false], the row's effort is 'high', its cost and input are unchanged, and the row count is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "batch-fill-null-effort.ac2",
+            "title": "Given r1 now has effort 'high', when r1 is written again with effort 'low', then the row's effort stays 'high'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "batch-fill-null-effort.ac3",
+            "title": "Given a row with effort NULL, when a duplicate with effort null is written, then the row keeps effort NULL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gemini-ledger-pricing",
+        "title": "Price Gemini 4 Argon and Carbon at $4/$20/$0.20 per MTok in the cost ledger",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:50:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cost.ts",
+            "tests/lib/cost.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/cost.test.ts src/lib/__tests__/model-catalog-audit.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cost.test.ts passes with the updated Argon and Carbon cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13 (.pan/drafts/pan-6079.md). In DEFAULT_PRICING replace the Argon and Carbon rows and their comment with the 'after' snippet from the PRD (inputPer1k 0.004, outputPer1k 0.020, cacheReadPer1k 0.0002). In tests/lib/cost.test.ts rename the Argon test to 'prices gemini-4-argon at $4/$20/$0.20 from 2026-12-01 (PAN-6079)' with the new values, change the carbon it.each row to ['gemini-4-carbon', 24, 0.2], and retitle that it.each 'at its current rates'."
+        },
+        "items": [
+          {
+            "id": "gemini-ledger-pricing.ac1",
+            "title": "Given getPricing('google', 'gemini-4-argon'), when it is read, then inputPer1k is 0.004, outputPer1k is 0.020 and cacheReadPer1k is 0.0002",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gemini-ledger-pricing.ac2",
+            "title": "Given getPricing('google', 'gemini-4-carbon') and 1,000,000 input plus 1,000,000 output tokens, when calculateCost runs, then it returns 24",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gemini-ledger-pricing.ac3",
+            "title": "Given 1,000,000 cached tokens on gemini-4-carbon, when calculateCost runs, then it returns 0.2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gemini-capability-cost",
+        "title": "Model capabilities give Gemini 4 Argon and Carbon cost 12",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:50:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/model-capability-additions.ts",
+            "src/lib/__tests__/model-capabilities.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/model-capabilities.test.ts src/lib/__tests__/model-catalog-audit.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "model-capabilities.test.ts passes with cost 12 for Argon and Carbon",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16"
+          ],
+          "acJustification": "Two values and their notes; two criteria cover them."
+        },
+        "narrative": {
+          "Action": "PRD WI-14 (.pan/drafts/pan-6079.md). In src/lib/model-capability-additions.ts set costPer1MTokens: 12 with the comment '// $4 in / $20 out (from 2026-12-01)' on gemini-4-argon and gemini-4-carbon. Carbon's notes string says 'Introductory pricing thr…': replace that sentence with the current rates ($4/M input, $20/M output, $0.20/M cached input); do the same for Argon's notes if it mentions introductory pricing. In model-capabilities.test.ts change Argon's costPer1MTokens expectation and the carbon it.each row from 6 to 12."
+        },
+        "items": [
+          {
+            "id": "gemini-capability-cost.ac1",
+            "title": "Given MODEL_CAPABILITIES['gemini-4-argon'] and ['gemini-4-carbon'], when costPer1MTokens is read, then both return 12",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gemini-capability-cost.ac2",
+            "title": "Given the notes strings of both entries, when they are searched for 'Introductory', then neither contains it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gemini-catalog-cost",
+        "title": "The dashboard model catalog shows Gemini 4 Argon and Carbon at cost 12",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:50:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/modelCatalog.ts",
+            "src/dashboard/frontend/src/components/Settings/__tests__/gemini-qwen-glm-catalog.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/__tests__/gemini-qwen-glm-catalog.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "gemini-qwen-glm-catalog.test.ts passes with cost 12 for Argon and Carbon",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16"
+          ],
+          "acJustification": "Two values and two descriptions; two criteria cover them."
+        },
+        "narrative": {
+          "Action": "PRD WI-15 (.pan/drafts/pan-6079.md). In modelCatalog.ts set costPer1MTokens: 12 on gemini-4-argon and gemini-4-carbon and change their descriptions to 'Google flagship for complex coding and agentic work. $4/$20 per MTok.' and 'Google\\'s strongest Gemini 4 reasoning model. $4/$20 per MTok.'. In gemini-qwen-glm-catalog.test.ts expect 12 for carbon (line 46) and add the same expectation for argon."
+        },
+        "items": [
+          {
+            "id": "gemini-catalog-cost.ac1",
+            "title": "Given MODELS_BY_PROVIDER.google, when the argon and carbon entries are read, then both have costPer1MTokens 12",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gemini-catalog-cost.ac2",
+            "title": "Given the same entries, when their descriptions are read, then neither contains 'Introductory' and both contain '$4/$20 per MTok'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "trailer-shim-guard",
+        "title": "The gh-issue-trailer-hook shim exits quietly when its bundle is missing",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:50:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "infra",
+          "issueLabel": "pan-6079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/hooks/gh-issue-trailer-hook*",
+            "tests/scripts/gh-issue-trailer-shim.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash -n sync-sources/hooks/gh-issue-trailer-hook",
+            "npx vitest run tests/scripts/gh-issue-trailer-shim.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "bash -n exits 0",
+            "gh-issue-trailer-shim.test.ts passes both cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-20",
+            "NFR-1"
+          ],
+          "acJustification": "One guard line with two branches; two criteria cover both."
+        },
+        "narrative": {
+          "Action": "PRD WI-18 (.pan/drafts/pan-6079.md). Insert [ -f \"$SCRIPT_DIR/gh-issue-trailer-hook.js\" ] || exit 0 between the SCRIPT_DIR= line and the exec node line of sync-sources/hooks/gh-issue-trailer-hook (the semgrep-edit-hook shim already does this). Add tests/scripts/gh-issue-trailer-shim.test.ts: copy the shim alone into a temp dir, run bash <shim> with '{}' on stdin, expect exit 0 and empty stdout; then add a stub gh-issue-trailer-hook.js that writes 'ran' and expect stdout 'ran'. Handle EPIPE on stdin as runShim in src/lib/semgrep/__tests__/edit-hook.test.ts does."
+        },
+        "items": [
+          {
+            "id": "trailer-shim-guard.ac1",
+            "title": "Given the shim copied alone into a temp dir, when bash runs it with '{}' on stdin, then it exits 0 and prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trailer-shim-guard.ac2",
+            "title": "Given a stub gh-issue-trailer-hook.js that writes 'ran' beside the shim, when bash runs the shim, then stdout is 'ran'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-hook-bundles",
+        "title": "Document built hook bundles, the narrowed gate and the deploy order",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:50:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/BUILD.md",
+            "docs/PIPELINE-GATES.md",
+            ".overdeck/context/codebase/architecture.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git grep -n guard-hook-bundle-freshness -- docs/ scripts/ .husky/ || true",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "git grep prints nothing",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16 (.pan/drafts/pan-6079.md). docs/BUILD.md: update the build:scripts, npm run build and lint:hook-bundles rows of the Build Commands table; replace the 'Hook bundles are generated and CI-checked' section with where the bundles are built and why, the writer-by-install resolution table from the PRD, the missing-bundle rule, the transition note (after this merges, run pan reload before pan sync), what to do when a merge brings back a committed sync-sources/hooks/*.js (git rm it; lint:hook-bundles fails until then) and one sentence of PAN-5879 history (keep the heading anchor or update the link to it); in 'Shared hook scripts (~/.overdeck/bin)' say bundles come from <packageRoot>/dist/hooks/. docs/PIPELINE-GATES.md: update the hook-bundles row of the contract-gates table, replace the 'hook-bundles matches broadly on purpose (PAN-6419)' paragraph, remove the guard-hook-bundle-freshness.sh sentence, fix the sentence near line 2746 about committed hook bundles. .overdeck/context/codebase/architecture.md lines ~101 and ~192 and concerns.md lines ~1125-1132 as the PRD says; leave each '<!-- last-verified: -->' line unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-hook-bundles.ac1",
+            "title": "Given docs/BUILD.md, when it is read, then it says the hook bundles are built into dist/hooks/ by npm run build and are not committed, and it tells the operator to run pan reload before pan sync after this change merges",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-hook-bundles.ac2",
+            "title": "Given docs/PIPELINE-GATES.md, when the hook-bundles row is read, then its paths are sync-sources/hooks/*.ts, scripts/check-hook-bundles.mjs, package.json and bun.lock",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-hook-bundles.ac3",
+            "title": "Given docs/, scripts/ and .husky/, when 'git grep guard-hook-bundle-freshness' runs, then it finds nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-hook-bundles.ac4",
+            "title": "Given .overdeck/context/codebase/architecture.md, when line ~192 is read, then it names dist/hooks/ as where record-cost-event.js is built",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-effort-pricing-changelog",
+        "title": "Document live effort recording and add the PAN-6079 changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:50:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/effort.mdx",
+            "changelog.d/pan-6079.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "FR-14",
+            "FR-15"
+          ],
+          "acJustification": "One doc bullet and one changelog file; two criteria cover both."
+        },
+        "narrative": {
+          "Action": "PRD WI-17 (.pan/drafts/pan-6079.md). configuration/effort.mdx 'Recording:' bullet: the live Claude Code hook records the level on the transcript record; when a row has none (subagent rows, older Claude Code), the reconciler's next pass fills it from the session's launch effort and never replaces a recorded level; rows recorded before this fix stay 'unrecorded' (do not suggest pan cost backfill --write: it uses the same cursor-based reconciler and does not re-read transcripts it already passed). Create changelog.d/pan-6079.md with the three Fixed bullets from the PRD (use &#36; for dollar signs)."
+        },
+        "items": [
+          {
+            "id": "docs-effort-pricing-changelog.ac1",
+            "title": "Given configuration/effort.mdx, when the Recording bullet is read, then it says the live hook records the transcript record's level and the reconciler fills a missing level without replacing a recorded one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-effort-pricing-changelog.ac2",
+            "title": "Given changelog.d/pan-6079.md, when npm run lint:docs runs, then it exits 0 and the file has one #### Fixed heading with three bullets linking #6079",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "hook-bundle-resolver",
+        "to": "sync-hooks-built-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "hook-bundle-resolver",
+        "to": "provision-built-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "hook-bundle-resolver",
+        "to": "setup-hooks-built-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "hook-bundle-resolver",
+        "to": "doctor-missing-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "sync-hooks-built-bundles",
+        "to": "doctor-missing-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "sync-hooks-built-bundles",
+        "to": "uncommit-hook-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "provision-built-bundles",
+        "to": "uncommit-hook-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "setup-hooks-built-bundles",
+        "to": "uncommit-hook-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "uncommit-hook-bundles",
+        "to": "cjs-bare-imports",
+        "type": "blocks"
+      },
+      {
+        "from": "uncommit-hook-bundles",
+        "to": "desktop-stage-hook-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "uncommit-hook-bundles",
+        "to": "hook-observed-effort",
+        "type": "blocks"
+      },
+      {
+        "from": "uncommit-hook-bundles",
+        "to": "batch-fill-null-effort",
+        "type": "blocks"
+      },
+      {
+        "from": "uncommit-hook-bundles",
+        "to": "gemini-ledger-pricing",
+        "type": "blocks"
+      },
+      {
+        "from": "uncommit-hook-bundles",
+        "to": "gemini-capability-cost",
+        "type": "blocks"
+      },
+      {
+        "from": "uncommit-hook-bundles",
+        "to": "docs-hook-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-gate-narrow",
+        "to": "docs-hook-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "drop-prepush-bundle-guard",
+        "to": "docs-hook-bundles",
+        "type": "blocks"
+      },
+      {
+        "from": "hook-observed-effort",
+        "to": "docs-effort-pricing-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "batch-fill-null-effort",
+        "to": "docs-effort-pricing-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "gemini-ledger-pricing",
+        "to": "docs-effort-pricing-changelog",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
