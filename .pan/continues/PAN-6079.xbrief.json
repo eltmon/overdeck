@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6079",
   "created": "2026-12-18T15:01:41.407Z",
-  "updated": "2026-12-18T16:01:58.034Z",
+  "updated": "2026-12-18T16:01:58.923Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -268,6 +268,11 @@
     "gemini-capability-cost.ac2": {
       "status": "completed",
       "doneAt": "2026-12-18T16:01:58.033Z"
+    },
+    "gemini-catalog-cost": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6079",
+      "claimedAt": "2026-12-18T16:01:58.922Z"
     }
   }
 }
