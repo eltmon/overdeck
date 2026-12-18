@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5864",
   "created": "2026-12-18T22:24:59.329Z",
-  "updated": "2026-12-18T22:37:22.872Z",
+  "updated": "2026-12-18T22:37:28.996Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "wi2-restore-poll-planning.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T22:37:22.871Z"
+    },
+    "wi3-docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5864",
+      "claimedAt": "2026-12-18T22:37:28.996Z"
     }
   }
 }
