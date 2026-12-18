@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6650",
   "created": "2026-12-18T14:45:39.250Z",
-  "updated": "2026-12-18T15:39:39.250Z",
+  "updated": "2026-12-18T15:39:44.292Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -148,6 +148,11 @@
     "chrome-integration.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T15:39:39.250Z"
+    },
+    "settings-volume-sync": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6650",
+      "claimedAt": "2026-12-18T15:39:44.292Z"
     }
   }
 }
