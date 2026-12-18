@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6079",
   "created": "2026-12-18T15:01:41.407Z",
-  "updated": "2026-12-18T15:55:52.103Z",
+  "updated": "2026-12-18T15:55:53.552Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -236,6 +236,11 @@
     "batch-fill-null-effort.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T15:55:52.102Z"
+    },
+    "gemini-ledger-pricing": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6079",
+      "claimedAt": "2026-12-18T15:55:53.552Z"
     }
   }
 }
