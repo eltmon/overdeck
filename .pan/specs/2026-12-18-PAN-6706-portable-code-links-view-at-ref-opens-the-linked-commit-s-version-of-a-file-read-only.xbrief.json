@@ -1,0 +1,773 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T23:28:20Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6706: Portable code links: 'View at <ref>' opens the linked commit's version of a file, read-only",
+    "updated": "2026-12-18T23:37:20.997Z"
+  },
+  "plan": {
+    "id": "pan-6706",
+    "title": "Portable code links: 'View at <ref>' opens the linked commit's version of a file, read-only",
+    "status": "proposed",
+    "uid": "7626f3f7-405a-4767-8802-3efb8085050c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T23:28:20Z",
+    "updated": "2026-12-18T23:37:20.997Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6706",
+        "label": "PAN-6706",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6657",
+        "label": "PAN-6657 (dependency)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "explorer",
+      "code-pane",
+      "portable-links",
+      "git",
+      "frontend",
+      "contracts"
+    ],
+    "metadata": {
+      "sizeJustification": "One user-facing feature: the View action is useless without the commit tab and the commit tab is unreachable without the action, and the commit tab needs a validated committed read plus a ref-aware pane spec. About a third of the 42 files are tests. Only two code subsystems change (packages/contracts, src/dashboard); the other counted 'subsystems' are three single doc files, the changelog entry and the frontend test-subset list. Splitting further would ship a commit tab with no entry point.",
+      "canonicalFilename": "2026-12-18-PAN-6706-portable-code-links-view-at-ref-opens-the-linked-commit-s-version-of-a-file-read-only.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "After PAN-6657 a portable link opens the file in the viewer's own checkout, and when that file differs from the link's commit the dashboard only warns. The viewer cannot see the version the author was looking at without leaving Overdeck: the explorer reads only disk or HEAD, and its HEAD read returns an empty file when git has no blob.",
+      "Proposal": "Generalise the explorer read to a validated full commit id read from git (REF_NOT_FOUND when the checkout lacks the commit, NOT_FOUND when the file is absent at it; HEAD unchanged). Add explorerRef to the code pane spec, keyed (root, path, ref), rendered by a separate read-only CodeAtRefPane with its own Monaco model and no drafts/save/watch, header 'At <short> · read-only', tab label '<file> @ <short>'. The server adds linkCommit (resolved sha) to PAN-6657's 'changed' ref notice, and the warning toast gains a 'View at <ref>' action that opens the commit tab at the link's line. Missing refs show the notice with no action; nothing is fetched.",
+      "NonGoals": "- A fetch or clone control for a missing ref (Overdeck never fetches; on git older than 2.44 a partial clone may still lazy-fetch a missing blob because git ignores GIT_NO_LAZY_FETCH)\n- Opening a folder at a commit\n- Preview, Changes, Edit, Copy link, save, external-change banner, changed-line marks or the dirty dot on a commit tab\n- Image, PDF, binary or large-text viewers at a commit (a placeholder is shown)\n- Branch names or short shas as explorer read refs\n- Changing the ref 'HEAD' read's empty-text answer for an absent path\n- Building any part of PAN-6657 (/open?repo=, refNotice, refNoticeText, checkLinkRef, Copy link, pan open --link)\n- Any entry point to a commit tab other than the ref notice (git history, blame)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Offer no fetch control at all for a ref the checkout lacks",
+        "rationale": "The issue accepts either no View action or a fetch behind a click; the notice already explains the missing commit, and no-fetch is the smaller, network-free option."
+      },
+      {
+        "summary": "Explorer commit reads accept only HEAD or a full 40/64-hex commit id",
+        "rationale": "A tab must show the same content forever, and the ref arrives from URL-restorable pane specs; a narrow pattern is the whole untrusted-input check. The server resolves branch-name link refs to linkCommit."
+      },
+      {
+        "summary": "Keep ref 'HEAD' returning empty text for a path absent at HEAD",
+        "rationale": "ChangesView and read.test.ts rely on it to diff new files; the issue's 'never an empty file' is about refs the checkout lacks, which now answer REF_NOT_FOUND."
+      },
+      {
+        "summary": "Add linkCommit to PAN-6657's UiOpenRefNotice in the 'changed' case",
+        "rationale": "checkLinkRef already resolves the ref; returning it is the smallest way to pin the tab to a full sha when the link ref is a branch name."
+      },
+      {
+        "summary": "Put the View action on PAN-6657's warning toast with a 20 s duration",
+        "rationale": "PAN-6657 shows the ref notice as a sonner toast.warning; an action there matches the issue's 'add a View at <ref> action to that notice' with no new UI surface, and 20 s leaves time to click."
+      },
+      {
+        "summary": "Render commit tabs in a separate CodeAtRefPane with its own Monaco model URI",
+        "rationale": "Drafts and Monaco models are keyed on (root, path); sharing them would overwrite the working copy's model text or autosave it. A separate component keeps CodePane.tsx unchanged apart from a 3-line branch."
+      },
+      {
+        "summary": "Offer View only for file links, and reveal the link's line in the commit tab",
+        "rationale": "A folder at a commit has no viewer; the link's line refers to the file at its commit, so revealing it in the commit tab is what the author pointed at."
+      },
+      {
+        "summary": "Plan against PAN-6657's finalized PRD although it is not yet built",
+        "rationale": "The issue states it depends on PAN-6657; only two items use its symbols, and the rest can land first. Not a contradiction, so not a halt."
+      }
+    ],
+    "items": [
+      {
+        "id": "explorer-read-at-commit",
+        "title": "Explorer reads a file at a full commit id from git",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:28:20Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6706",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/explorer.ts",
+            "packages/contracts/src/__tests__/explorer.test.ts",
+            "src/dashboard/server/services/explorer/git-exec.ts",
+            "src/dashboard/server/services/explorer/__tests__/git-exec.test.ts",
+            "src/dashboard/server/services/explorer/read.ts",
+            "src/dashboard/server/services/explorer/__tests__/read.test.ts",
+            "src/dashboard/frontend/src/components/explorer/explorer-rpc.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/explorer.test.ts src/dashboard/server/services/explorer/__tests__/read.test.ts src/dashboard/server/services/explorer/__tests__/git-exec.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "explorer.test.ts, read.test.ts and git-exec.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "code-at-ref-pane",
+            "code-pane-ref-spec",
+            "pane-url-spec-ref",
+            "ref-notice-view-action"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In packages/contracts/src/explorer.ts add EXPLORER_READ_REF_PATTERN (/^(?:HEAD|[0-9a-f]{40}|[0-9a-f]{64})$/), ExplorerReadRef = Schema.String.check(Schema.isPattern(...)), isFullCommitId, shortCommitId (7 chars for a full id, else unchanged); ExplorerReadFileInput.ref becomes Schema.optional(ExplorerReadRef); add \"REF_NOT_FOUND\" after \"NOT_A_GIT_REPO\" in EXPLORER_ERROR_CODES and update the contract test to 15 codes plus a commit-ref CASES row and a shortCommitId test (leave the pan.explorer* method-count test alone). git-exec.ts: GitRunOptions.env merged over the defaults. read.ts: replace readHeadFile with readCommittedFile(root, rel, abs, largeTextBytes, rev, missing: 'empty'|'throw') that checks `cat-file -t <rev>:./<rel>` is 'blob' before sizing and showing, passing env GIT_NO_LAZY_FETCH=1; readFile opts.ref becomes string: 'HEAD' -> readCommittedFile(...,'HEAD','empty') (unchanged empty-text answer); any other value must satisfy isFullCommitId (else INVALID_TARGET), is resolved with `rev-parse --verify --quiet <ref>^{commit}` (non-zero -> REF_NOT_FOUND \"This checkout doesn't have commit <short>\"), then readCommittedFile(..., resolvedSha, 'throw') which answers NOT_FOUND '\"<rel>\" doesn't exist at <short>' for an absent or non-blob path. explorer-rpc.ts readFile's ref parameter becomes `ref?: string`. ws-rpc-explorer.ts needs no change. No execSync."
+        },
+        "items": [
+          {
+            "id": "explorer-read-at-commit.ac1",
+            "title": "Given a fixture repo whose a.txt is alpha\\n in the first commit and beta\\n on disk and in the second commit, when readFile is called with the first commit's full sha, then it returns kind 'text', text 'alpha\\n', writable false and mtimeMs 0 (read.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explorer-read-at-commit.ac2",
+            "title": "Given a 40-character sha the repo does not contain, readFile rejects with code REF_NOT_FOUND; given ref 'main' it rejects with INVALID_TARGET; given a path added only in the second commit read at the first commit, or a folder path, it rejects with NOT_FOUND whose message contains \"doesn't exist at\" and the 7-char id (read.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explorer-read-at-commit.ac3",
+            "title": "The existing ref HEAD test still returns text '' for untracked.txt, and explorer.test.ts asserts 15 error codes including REF_NOT_FOUND, decodes a 40-hex ref and rejects the 7-hex ref '0123456'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explorer-read-at-commit.ac4",
+            "title": "git-exec.test.ts: runGit with env { GIT_AUTHOR_NAME: 'Envtest' } running `git var GIT_AUTHOR_IDENT` returns stdout starting with 'Envtest '",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "code-pane-ref-spec",
+        "title": "Code pane spec carries explorerRef and tabs key on (root, path, ref)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:28:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6706",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/panesStore.ts",
+            "src/dashboard/frontend/src/lib/__tests__/panesStore.code.test.ts",
+            "src/dashboard/frontend/src/components/explorer/openCodePane.ts",
+            "src/dashboard/frontend/src/components/explorer/__tests__/openCodePane.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/explorer/__tests__/openCodePane.test.ts src/lib/__tests__/panesStore.code.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "openCodePane.test.ts and panesStore.code.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ],
+          "foundationFor": [
+            "ref-pane-isolation",
+            "pane-url-spec-ref",
+            "code-at-ref-pane",
+            "ref-notice-view-action"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add `explorerRef?: string` (full commit id, read-only commit tab, PAN-6706) to WorkspacePane in panesStore.ts and extend the addPane code-pane dedupe with `(p.explorerRef ?? null) === (spec.explorerRef ?? null)`. In openCodePane.ts add `ref?: string` to CodePaneTarget; the existing-pane lookup also matches `(p.explorerRef ?? undefined) === target.ref`; a ref target is never a preview (`preview = target.preview === true && target.ref === undefined`) and sets no explorerView; the preview-pane lookup skips panes with explorerRef; addPane spreads `explorerRef: target.ref` and labels the tab `${codePaneLabel(path)} @ ${shortCommitId(ref)}`. Update both module comments."
+        },
+        "items": [
+          {
+            "id": "code-pane-ref-spec.ac1",
+            "title": "Given openCodePane(deck, { rootId, path: 'src/a.ts', ref: SHA }), a pane is added with explorerRef SHA, explorerPreview false and label 'a.ts @ 0123456'; calling it again focuses that pane and adds none (openCodePane.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-pane-ref-spec.ac2",
+            "title": "Given a commit tab for src/a.ts, openCodePane(deck, { rootId, path: 'src/a.ts' }) adds a separate working-copy pane without explorerRef, and a ref open with line 7 sets explorerRevealLine 7",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-pane-ref-spec.ac3",
+            "title": "A ref open with preview: true neither retargets the root's preview pane nor creates an italic pane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-pane-ref-spec.ac4",
+            "title": "panesStore.code.test.ts: addPane with the same root and path but different explorerRef values creates two panes; the same explorerRef focuses the first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ref-pane-isolation",
+        "title": "Commit tabs never share working-copy state at the (root, path) match sites",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:28:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6706",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/PaneBar.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/preview-navigation.ts",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/preview-navigation.test.ts",
+            "src/dashboard/frontend/src/components/explorer/edit/edit-workspace-switch.ts",
+            "src/dashboard/frontend/src/components/explorer/edit/__tests__/edit-workspace-switch.test.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/openPaneWindow.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/openPaneWindow.test.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/explorer/code/__tests__/preview-navigation.test.ts src/components/explorer/edit/__tests__/edit-workspace-switch.test.ts src/components/Stage/paneWindows/__tests__/openPaneWindow.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "preview-navigation.test.ts, edit-workspace-switch.test.ts and openPaneWindow.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 table. PaneBar.tsx: render CodeTabDirtyDot only when `!pane.explorerRef`. preview-navigation.ts otherPaneShowing: add `&& p.explorerRef === undefined`. edit-workspace-switch.ts retargetPanes duplicate check: for code panes also require `(p.explorerRef ?? null) === (pane.explorerRef ?? null)` so a commit tab is retargeted, not closed. openPaneWindow.ts codePaneDraftKey: return null when pane.explorerRef is set. PaneWindowInbox.tsx return-adopt: skip restoreAdoptedViewState when message.spec.explorerRef is set. StaleCodeTab needs no change."
+        },
+        "items": [
+          {
+            "id": "ref-pane-isolation.ac1",
+            "title": "Given a project-root commit tab of src/a.ts and a working-copy tab of src/a.ts on the edit root, when the edit-workspace switch runs, then the commit tab still exists with explorerRootId equal to the edit root and its explorerRef unchanged (edit-workspace-switch.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ref-pane-isolation.ac2",
+            "title": "Given a commit tab on the link target path, navigatePreviewInPlace from a working-copy Preview returns true and retargets the working-copy pane instead of focusing the commit tab (preview-navigation.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ref-pane-isolation.ac3",
+            "title": "codePaneDraftKey returns null for a pane with explorerRef and the draft key otherwise; paneHasUnsavedText returns false for a commit tab while the same file's draft is dirty (openPaneWindow.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-url-spec-ref",
+        "title": "URL restore keeps a commit tab's ref or refuses the spec",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:28:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6706",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/paneWindows/paneUrlSpec.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/paneUrlSpec.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Stage/paneWindows/__tests__/paneUrlSpec.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "paneUrlSpec.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add 'explorerRef' to RESTORABLE_FIELDS after 'explorerRevealSlug'. Widen FIELD_RULES' value type to 'boolean' | 'commit' | readonly string[]; add explorerRef: 'commit'; acceptsValue returns isFullCommitId(value) for a string under the 'commit' rule (import from @overdeck/contracts). After the field loop in restorablePaneSpec: `if (raw.explorerRef !== undefined && spec.explorerRef === undefined) return null`."
+        },
+        "items": [
+          {
+            "id": "pane-url-spec-ref.ac1",
+            "title": "When a code spec with a 40-hex explorerRef goes through encodePaneSpec then decodePaneSpec, decodePaneSpec returns the spec with explorerRef preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-url-spec-ref.ac2",
+            "title": "decodePaneSpec returns null for a code spec whose explorerRef is 'main', so the tab never restores as the editable working copy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-url-spec-ref.ac3",
+            "title": "When a code spec without explorerRef is decoded, decodePaneSpec returns the same spec as before, with no explorerRef key added",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "code-pane-header-commit",
+        "title": "Code pane header shows 'At <short> · read-only' for a commit tab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:28:20Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6706",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/code/CodePaneHeader.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/CodePaneHeader.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/explorer/code/__tests__/CodePaneHeader.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "CodePaneHeader.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Add `atCommit?: string` to CodePaneHeaderProps; after the breadcrumb span render `<span className=\"shrink-0 px-2 text-xs text-muted-foreground\" title={atCommit} data-testid=\"code-pane-at-commit\">At <span className=\"font-mono\">{shortCommitId(atCommit)}</span> · read-only</span>` only when set. Muted text, no pill, no colour (pan-style-guide). Update the header doc comment."
+        },
+        "items": [
+          {
+            "id": "code-pane-header-commit.ac1",
+            "title": "Given atCommit set to a 40-hex sha, CodePaneHeader renders code-pane-at-commit with text 'At 0123456 · read-only' and title equal to the full sha",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-pane-header-commit.ac2",
+            "title": "Given no atCommit, code-pane-at-commit is not rendered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "code-at-ref-pane",
+        "title": "Read-only commit tab component with its own Monaco model",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:28:20Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6706",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/code/CodeAtRefPane.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/CodeAtRefPane.test.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/model-uri.ts",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/model-uri.test.ts",
+            "src/dashboard/frontend/src/components/explorer/code/CodePane.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/CodePaneSlot.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/MonacoCodeEditor.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/ChangesView.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/explorer/code/__tests__/CodeAtRefPane.test.tsx src/components/explorer/code/__tests__/model-uri.test.ts src/components/explorer/code/__tests__/CodePane.test.tsx src/components/explorer/code/__tests__/changes-view.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "CodeAtRefPane.test.tsx, model-uri.test.ts, CodePane.test.tsx and changes-view.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-8",
+            "FR-9",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Move codeModelUri out of MonacoCodeEditor.tsx (it runs Monaco setup at import, so tests always mock it) into a new Monaco-free module code/model-uri.ts: codeModelUri(rootId, path, ref?) returns today's `overdeck-explorer://${encodeURIComponent(rootId)}/${path}` without ref and `overdeck-explorer-at://${encodeURIComponent(rootId)}/${ref}/${path}` with it; delete the old export (no re-export) and import it from ./model-uri in MonacoCodeEditor.tsx and ChangesView.tsx; add code/__tests__/model-uri.test.ts. In MonacoCodeEditor.tsx add prop modelRef?: string used for the model path; ariaLabel `${path} (read-only)` when readOnly. CodePaneSlot key appends `\\u0000${pane.explorerRef ?? ''}`. CodePane.tsx: after the no-file placeholder, `if (pane.explorerRef) return <CodeAtRefPane .../>` and nothing else changes. New CodeAtRefPane.tsx reads readFile(rootId, path, commit) once (async .then/.catch only, cancelled guard), maps ROOT_NOT_FOUND -> StaleCodeTab, REF_NOT_FOUND -> \"This checkout doesn't have commit <short>.\", NOT_FOUND -> \"<path> doesn't exist at <short>.\", other errors -> explorerErrorMessage; non-text result -> placeholder data-testid code-at-ref-not-text; text -> CodePaneHeader (atCommit, previewable false, preview false, no onToggleChanges, no history, onReveal as in CodePane) plus read-only MonacoCodeEditor with modelRef={commit} and no-op change/blur/save handlers; same nonce-guarded line reveal as CodePane. It never mounts drafts, useCodePaneSave, useExternalChange, EditorBar, ChangedLineMarks, ChangesView, FileViewer or MarkdownTab. No useMemo/useCallback. Add both new tests to scripts/frontend-test-subset.txt: CodeAtRefPane.test.tsx immediately before src/components/explorer/code/__tests__/CodePane.markdown-links.test.tsx, model-uri.test.ts in plain-string sorted position among the code/__tests__ rows."
+        },
+        "items": [
+          {
+            "id": "code-at-ref-pane.ac1",
+            "title": "Given a pane with explorerRef SHA and a mocked readFile resolving text, CodeAtRefPane calls readFile(rootId, path, SHA) once, never readFile(rootId, path) without a ref, and renders code-at-ref-pane with code-pane-at-commit and no Changes tab or editor bar",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-at-ref-pane.ac2",
+            "title": "The Monaco stub receives readOnly true and modelRef SHA for a commit tab; model-uri.test.ts shows codeModelUri('project:x','src/a.ts',SHA) returns 'overdeck-explorer-at://project%3Ax/<SHA>/src/a.ts', different from codeModelUri('project:x','src/a.ts') which returns 'overdeck-explorer://project%3Ax/src/a.ts'; CodePane.test.tsx (no explorerRef) still reads the file with no ref",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-at-ref-pane.ac3",
+            "title": "When readFile rejects with REF_NOT_FOUND the pane renders \"This checkout doesn't have commit 0123456.\"; with NOT_FOUND it renders \"a.ts doesn't exist at 0123456.\"; with ROOT_NOT_FOUND it renders code-pane-stale",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-at-ref-pane.ac4",
+            "title": "A binary or large-text result renders code-at-ref-not-text instead of an editor or a disk viewer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-at-ref-pane.ac5",
+            "title": "scripts/frontend-test-subset.txt contains rows for src/components/explorer/code/__tests__/CodeAtRefPane.test.tsx (directly before CodePane.markdown-links.test.tsx) and src/components/explorer/code/__tests__/model-uri.test.ts, so npm run test:frontend-subset runs both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ref-notice-link-commit",
+        "title": "Ref notice carries linkCommit, the resolved full sha (needs PAN-6657 merged)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:28:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6706",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/ui-commands.ts",
+            "packages/contracts/src/__tests__/ui-commands.test.ts",
+            "src/dashboard/server/services/ui-open-repo.ts",
+            "src/dashboard/server/services/__tests__/ui-open-repo.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/ui-commands.test.ts src/dashboard/server/services/__tests__/ui-open-repo.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ui-commands.test.ts and ui-open-repo.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Precondition: PAN-6657 is merged on origin/main (grep `export const UiOpenRefNotice` in packages/contracts/src/ui-commands.ts and `export async function checkLinkRef(` in src/dashboard/server/services/ui-open-repo.ts); if absent, do not re-implement PAN-6657 — run pan sync-main after it lands, or raise pan ask. Add `linkCommit: Schema.optional(Schema.String)` to UiOpenRefNotice with a doc comment; in checkLinkRef's 'changed' return add `linkCommit: target` (the trimmed rev-parse <ref>^{commit} stdout it already computes). The 'missing' return stays without linkCommit."
+        },
+        "items": [
+          {
+            "id": "ref-notice-link-commit.ac1",
+            "title": "Given a fixture whose file changed after its first commit, checkLinkRef with the first commit's full sha returns state 'changed' and linkCommit equal to that sha (ui-open-repo.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ref-notice-link-commit.ac2",
+            "title": "Given `git branch linked <first sha>` and ref 'linked', checkLinkRef returns state 'changed' with linkCommit equal to the first commit's full sha",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ref-notice-link-commit.ac3",
+            "title": "An unknown sha returns state 'missing' with no linkCommit, and ui-commands.test.ts decodes a resolution with and without refNotice.linkCommit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ref-notice-view-action",
+        "title": "Warning toast offers 'View at <ref>' that opens a commit tab (needs PAN-6657 merged)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:28:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6706",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/uiCommands/openPathInDeck.ts",
+            "src/dashboard/frontend/src/lib/uiCommands/openPathInDeck.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/uiCommands/openPathInDeck.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "openPathInDeck.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Replace PAN-6657's `if (resolution.refNotice) toast.warning(refNoticeText(resolution.refNotice, resolution.kind))` with the PRD's after-snippet: when kind === 'file', notice.state === 'changed' and notice.linkCommit is set, pass { duration: 20_000, action: { label: `View at ${shortCommitId(notice.linkRef)}`, onClick: () => openCodePane(deckKey, { rootId, path: relPath, ref: notice.linkCommit, line, column }) } }; otherwise call toast.warning with the text only. Nothing fetches. Update the module header comment."
+        },
+        "items": [
+          {
+            "id": "ref-notice-view-action.ac1",
+            "title": "Given a file resolution with refNotice { state: 'changed', linkRef: SHA, linkCommit: SHA }, toast.warning receives the changed text and options with action.label 'View at 0123456' and duration 20000, and invoking action.onClick calls openCodePane(deckKey, { rootId, path: relPath, ref: SHA, line, column })",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ref-notice-view-action.ac2",
+            "title": "Given linkRef 'linked' and linkCommit SHA, the action is labelled 'View at linked' and still opens ref SHA",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ref-notice-view-action.ac3",
+            "title": "Given a 'missing' notice, a 'dir' resolution with a 'changed' notice, or a 'changed' notice without linkCommit, toast.warning is called with no action; with no refNotice toast.warning is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ref-notice-view-action.ac4",
+            "title": "Browser UAT (test role, isolated Playwright profile): opening a portable link whose file changed since its ref shows a warning toast with 'View at <short>'; clicking it opens a tab '<file> @ <short>' whose header reads 'At <short> · read-only', whose text is the committed version and which accepts no typing; a link with an unknown 40-hex ref shows the notice with no View button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-view-at-ref",
+        "title": "Document commit tabs, REF_NOT_FOUND and View at <ref>",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:28:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6706",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/open-in-overdeck.mdx",
+            "features/file-explorer.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6706.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs passes with changelog.d/pan-6706.md present"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-9",
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Precondition: PAN-6657 is merged on origin/main (grep `export const UiOpenRefNotice` in packages/contracts/src/ui-commands.ts and `export async function checkLinkRef(` in src/dashboard/server/services/ui-open-repo.ts); if absent, do not re-implement PAN-6657 — run pan sync-main after it lands, or raise pan ask. PRD WI-9. features/open-in-overdeck.mdx (PAN-6657's Portable links section): View at <ref> opens a read-only tab '<file> @ <short>' with header 'At <short> · read-only'; a link whose commit this checkout lacks shows the notice with no View action and Overdeck never fetches (run git fetch yourself, then reopen the link). features/file-explorer.mdx after the paragraph containing '**Reveal in files** (the target icon)': a 'Commit tabs' paragraph (read-only, separate from the normal tab, the two not-available messages). docs/DASHBOARD-ARCHITECTURE.md: the pan.explorerReadFile table row describes HEAD-or-full-commit reads and REF_NOT_FOUND/NOT_FOUND; a 'Commit tabs' paragraph after the '**Stale tabs** (`code/StaleCodeTab.tsx`)' paragraph (explorerRef, (root, path, ref) keying, overdeck-explorer-at:// model URI, no drafts/save/watch/editor bar, URL restore rule); PAN-6657's pan open refNotice text gains linkCommit and the View action. changelog.d/pan-6706.md: the '#### New' entry from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-view-at-ref.ac1",
+            "title": "features/open-in-overdeck.mdx describes the View at <ref> action, the '<file> @ <short>' read-only tab and that a missing commit shows no View action and is never fetched",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-view-at-ref.ac2",
+            "title": "features/file-explorer.mdx contains a Commit tabs paragraph naming the messages \"This checkout doesn't have commit <short>.\" and \"<path> doesn't exist at <short>.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-view-at-ref.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains, in the pan.explorerReadFile row, full commit ids and REF_NOT_FOUND, plus a Commit tabs paragraph naming code/CodeAtRefPane.tsx and the overdeck-explorer-at:// model URI",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-view-at-ref.ac4",
+            "title": "changelog.d/pan-6706.md exists with a '#### New' bullet linking #6706 and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "explorer-read-at-commit",
+        "to": "code-pane-ref-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "explorer-read-at-commit",
+        "to": "code-at-ref-pane",
+        "type": "blocks"
+      },
+      {
+        "from": "explorer-read-at-commit",
+        "to": "pane-url-spec-ref",
+        "type": "blocks"
+      },
+      {
+        "from": "explorer-read-at-commit",
+        "to": "code-pane-header-commit",
+        "type": "blocks"
+      },
+      {
+        "from": "explorer-read-at-commit",
+        "to": "ref-notice-view-action",
+        "type": "blocks"
+      },
+      {
+        "from": "code-pane-ref-spec",
+        "to": "ref-pane-isolation",
+        "type": "blocks"
+      },
+      {
+        "from": "code-pane-ref-spec",
+        "to": "pane-url-spec-ref",
+        "type": "blocks"
+      },
+      {
+        "from": "code-pane-ref-spec",
+        "to": "code-at-ref-pane",
+        "type": "blocks"
+      },
+      {
+        "from": "code-pane-ref-spec",
+        "to": "ref-notice-view-action",
+        "type": "blocks"
+      },
+      {
+        "from": "code-pane-header-commit",
+        "to": "code-at-ref-pane",
+        "type": "blocks"
+      },
+      {
+        "from": "ref-notice-link-commit",
+        "to": "ref-notice-view-action",
+        "type": "blocks"
+      },
+      {
+        "from": "code-at-ref-pane",
+        "to": "ref-notice-view-action",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
