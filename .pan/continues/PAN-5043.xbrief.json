@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5043",
+  "created": "2026-12-18T14:37:24.372Z",
+  "updated": "2026-12-18T14:37:24.372Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "lib": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5043",
+      "claimedAt": "2026-12-18T14:37:24.372Z"
+    }
+  }
+}
