@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6697",
   "created": "2026-12-18T22:36:05.530Z",
-  "updated": "2026-12-18T23:07:46.725Z",
+  "updated": "2026-12-18T23:07:50.667Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "doctor-stale-targets-row.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T23:07:46.725Z"
+    },
+    "docs-and-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6697",
+      "claimedAt": "2026-12-18T23:07:50.667Z"
     }
   }
 }
