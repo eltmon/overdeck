@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6668",
   "created": "2026-12-18T16:14:03.974Z",
-  "updated": "2026-12-18T17:22:01.357Z",
+  "updated": "2026-12-18T17:22:02.159Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -270,6 +270,11 @@
     "host-overlays.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T17:22:01.356Z"
+    },
+    "cli": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6668",
+      "claimedAt": "2026-12-18T17:22:02.159Z"
     }
   }
 }
