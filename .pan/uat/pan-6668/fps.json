@@ -1,8 +1,8 @@
 {
-  "fps": 60,
-  "p95FrameMs": 16.7,
-  "frames": 4947,
-  "seconds": 82.4,
+  "fps": 59.9,
+  "p95FrameMs": 16.8,
+  "frames": 4943,
+  "seconds": 82.5,
   "viewport": {
     "width": 1280,
     "height": 720
