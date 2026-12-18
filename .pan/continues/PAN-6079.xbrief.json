@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6079",
   "created": "2026-12-18T15:01:41.407Z",
-  "updated": "2026-12-18T16:08:15.849Z",
+  "updated": "2026-12-18T16:08:20.943Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -296,6 +296,11 @@
     "trailer-shim-guard.ac2": {
       "status": "completed",
       "doneAt": "2026-12-18T16:08:15.848Z"
+    },
+    "docs-hook-bundles": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6079",
+      "claimedAt": "2026-12-18T16:08:20.942Z"
     }
   }
 }
