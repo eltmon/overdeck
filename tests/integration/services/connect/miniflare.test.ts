@@ -47,6 +47,9 @@ const RELAY_TOKEN = 'odd_' + 'c'.repeat(64);
 const VIEW_TOKEN = 'odd_' + 'a'.repeat(64);
 /** A free account the remove-machine test fills and frees (PAN-4959), so 'u-free' stays full. */
 const removeToken = (n: number) => 'odd_' + n.toString(16).padStart(64, '9');
+/** PAN-5022: the prefs relay account, and a second one the relay's delete-account test empties. */
+const prefsToken = (n: number) => 'odd_' + n.toString(16).padStart(64, '2');
+const prefsDeleteToken = (n: number) => 'odd_' + n.toString(16).padStart(64, '1');
 /** A tester account the delete-account test empties (PAN-4959): device 1 is a machine, device 2 a phone. */
 const deleteToken = (n: number) => 'odd_' + n.toString(16).padStart(64, '8');
 
@@ -62,6 +65,12 @@ export class AccountRpc extends WorkerEntrypoint {
     }
     if (token === ${JSON.stringify(VIEW_TOKEN)}) {
       return { ok: true, userId: 'u-view', githubId: 6, deviceId: 'd-view', entitlement: { plan: 'tester', maxDevices: null } };
+    }
+    if (/^odd_2+[0-9a-f]$/.test(token)) {
+      return { ok: true, userId: 'u-prefs', githubId: 12, deviceId: 'd-s' + token.slice(-1), entitlement: { plan: 'tester', maxDevices: null } };
+    }
+    if (/^odd_1+[0-9a-f]$/.test(token)) {
+      return { ok: true, userId: 'u-prefs-delete', githubId: 13, deviceId: 'd-t' + token.slice(-1), entitlement: { plan: 'tester', maxDevices: null } };
     }
     if (/^odd_8+[0-9a-f]$/.test(token)) {
       return { ok: true, userId: 'u-delete', githubId: 8, deviceId: 'd-x' + token.slice(-1), entitlement: { plan: 'tester', maxDevices: null } };
@@ -871,4 +880,61 @@ describe('sealed push on real workerd (PAN-4830)', () => {
     }
     expect(unexpectedOutbound).toEqual([]);
   });
+});
+
+/**
+ * PAN-5022 WI-7: the phone notification-preferences relay on workerd. A phone leaves a prefs box for
+ * a machine that is offline; the machine gets it right after its next `welcome`, acknowledges it,
+ * and the phone hears `prefs-applied`.
+ */
+describe('phone prefs relay on real workerd (PAN-5022)', () => {
+  const MACHINE = 0x71;
+  const PHONE = 21;
+  const BOX = Buffer.from('prefs box for PAN-5022, opaque to the directory').toString('base64');
+  const REQUEST_ID = '5022'.repeat(8);
+
+  it('holds a box for an offline machine, delivers it after welcome, and reports the ack to the phone', async () => {
+    const machine = await register(prefsToken(1), MACHINE);
+    machine.close();
+    await machine.waitClose();
+    const { peer: phone, welcome } = await registerPhone(prefsToken(2), PHONE);
+    expect(welcome).toMatchObject({ type: 'welcome-client', prefsHeld: [] });
+
+    phone.send({ type: 'prefs-store', requestId: REQUEST_ID, to: envId(MACHINE), revision: 2, box: BOX });
+    expect(await phone.waitFor(isType('prefs-stored'))).toEqual({ type: 'prefs-stored', requestId: REQUEST_ID, ok: true });
+
+    const back = await openSocket(prefsToken(1));
+    back.send(hello(MACHINE));
+    const event = await back.waitFor(isType('prefs-event'));
+    expect(event).toEqual({ type: 'prefs-event', id: REQUEST_ID, clientId: clientId(PHONE), box: BOX });
+    expect(back.frames.findIndex(isType('welcome'))).toBeLessThan(back.frames.indexOf(event));
+
+    back.send({ type: 'prefs-ack', id: REQUEST_ID, clientId: clientId(PHONE) });
+    expect(await phone.waitFor(isType('prefs-applied'))).toEqual({ type: 'prefs-applied', from: envId(MACHINE), revision: 2 });
+
+    const { peer: again, welcome: rewelcome } = await registerPhone(prefsToken(2), PHONE);
+    expect(rewelcome).toMatchObject({ type: 'welcome-client', prefsHeld: [] });
+    expect(logs.some((line) => line.includes(BOX))).toBe(false);
+    again.close();
+    back.close();
+  }, SLOW);
+
+  it('leaves no held row after POST /delete-account', async () => {
+    const machine = await register(prefsDeleteToken(1), 0x72);
+    machine.close();
+    await machine.waitClose();
+    const { peer: phone } = await registerPhone(prefsDeleteToken(2), 22);
+    phone.send({ type: 'prefs-store', requestId: REQUEST_ID, to: envId(0x72), revision: 1, box: BOX });
+    expect(await phone.waitFor(isType('prefs-stored'))).toMatchObject({ ok: true });
+    const { welcome: held } = await registerPhone(prefsDeleteToken(2), 22);
+    expect(held).toMatchObject({ prefsHeld: [{ environmentId: envId(0x72), revision: 1 }] });
+
+    const ns = await mf.getDurableObjectNamespace('DIRECTORY');
+    const deleted = await ns.get(ns.idFromName('u-prefs-delete')).fetch('https://directory/delete-account', { method: 'POST' });
+    expect(await deleted.json()).toEqual({ deleted: true });
+
+    const { peer: fresh, welcome } = await registerPhone(prefsDeleteToken(2), 22);
+    expect(welcome).toMatchObject({ type: 'welcome-client', prefsHeld: [] });
+    fresh.close();
+  }, SLOW);
 });

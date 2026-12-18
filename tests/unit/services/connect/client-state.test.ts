@@ -4,7 +4,7 @@ import type { ClientToDirectoryFrame, MachineToDirectoryFrame } from '../../../.
 import { reduceClient } from '../../../../services/connect/src/client-state.ts';
 import type { ClientEvent } from '../../../../services/connect/src/client-state.ts';
 import { EMPTY_DIRECTORY, reduce } from '../../../../services/connect/src/directory-state.ts';
-import type { DirectoryEffect, DirectoryState, ReduceContext, SocketIdentity } from '../../../../services/connect/src/directory-state.ts';
+import type { DirectoryEffect, DirectoryState, HeldPrefsRow, ReduceContext, SocketIdentity } from '../../../../services/connect/src/directory-state.ts';
 
 const NOW = Date.UTC(2026, 10, 3, 12, 0, 0);
 const FREE: SocketIdentity = { deviceId: 'd-1', plan: 'free', maxDevices: 3 };
@@ -484,5 +484,39 @@ describe('client reducer: the paid plans (PAN-4294 connect-paid-plans)', () => {
     expect(plain).toMatchObject({ frame: { type: 'welcome-client', plan: 'tester', tier: 'anywhere', relayAllowed: false } });
     const relay = sends(helloClient(EMPTY_DIRECTORY, 1, { deviceId: 'd-1', plan: 'anywhere_relay', maxDevices: null }).effects)[0];
     expect(relay).toMatchObject({ frame: { type: 'welcome-client', plan: 'tester', tier: 'anywhere_relay', relayAllowed: true } });
+  });
+});
+
+describe('client reducer: held prefs (PAN-5022 WI-6)', () => {
+  const row = (clientN: number, envN: number, revision: number): HeldPrefsRow => ({
+    clientId: cid(clientN),
+    environmentId: env(envN),
+    id: (clientN * 16 + envN).toString(16).padStart(32, '0'),
+    revision,
+    box: 'AAAA',
+    storedAt: NOW,
+  });
+  const welcomeOf = (effects: DirectoryEffect[]) => sends(effects).find((e) => e.frame.type === 'welcome-client')?.frame;
+
+  it("lists the phone's own held rows in welcome-client, and an empty array when it has none", () => {
+    const state: DirectoryState = { ...phones(machines(2), 2), heldPrefs: [row(1, 1, 3), row(1, 2, 4), row(2, 1, 7)] };
+    expect(welcomeOf(helloClient(state, 1).effects)).toMatchObject({
+      prefsHeld: [{ environmentId: env(1), revision: 3 }, { environmentId: env(2), revision: 4 }],
+    });
+    expect(welcomeOf(helloClient(state, 3).effects)).toMatchObject({ prefsHeld: [] });
+  });
+
+  it("drops the phone's rows on forget-client", () => {
+    const state: DirectoryState = { ...phones(machines(1), 2), heldPrefs: [row(1, 1, 3), row(2, 1, 7)] };
+    const { state: next } = reduceClient(state, { kind: 'client-frame', clientId: cid(1), frame: { type: 'forget-client' } }, ctx());
+    expect(next.heldPrefs.map((r) => r.clientId)).toEqual([cid(2)]);
+  });
+
+  it('routes prefs-store to the held-prefs reducer', () => {
+    const state = phones(machines(1), 1);
+    const frame = { type: 'prefs-store', requestId: 'a'.repeat(32), to: env(1), revision: 2, box: 'AAAA' } as const;
+    const { state: next, effects } = reduceClient(state, { kind: 'client-frame', clientId: cid(1), frame }, ctx());
+    expect(next.heldPrefs).toMatchObject([{ clientId: cid(1), environmentId: env(1), revision: 2 }]);
+    expect(sends(effects)).toContainEqual({ kind: 'send', to: 'self', frame: { type: 'prefs-stored', requestId: 'a'.repeat(32), ok: true } });
   });
 });

@@ -3,6 +3,7 @@ import {
   DEFAULT_PHONE_NOTIFICATION_PREFERENCES,
   notificationAllowed,
   parsePhoneNotificationPreferences,
+  parsePhonePrefsRelayPlaintext,
   PHONE_NOTIFICATION_CATEGORIES,
   type PhoneNotificationPreferences,
 } from "../index"
@@ -101,4 +102,45 @@ describe("notificationAllowed", () => {
     expect(notificationAllowed(prefs({ muted: ["failed"] }), "summary", nowMs)).toBe(true)
     expect(notificationAllowed(prefs({ muted: ["failed"] }), "test", nowMs)).toBe(true)
   })
+})
+
+describe("parsePhonePrefsRelayPlaintext (PAN-5022)", () => {
+  const valid = {
+    v: 1,
+    clientId: "00000000-0000-4000-8000-0000000000aa",
+    environmentId: "11111111-2222-4333-9444-555555555555",
+    revision: 3,
+    prefs: { v: 1, pause: { until: null }, muted: ["question"] },
+  }
+
+  it("returns an equal object for a valid plaintext", () => {
+    expect(parsePhonePrefsRelayPlaintext(valid)).toEqual(valid)
+    expect(parsePhonePrefsRelayPlaintext(JSON.parse(JSON.stringify(valid)))).toEqual(valid)
+  })
+
+  it("drops unknown keys", () => {
+    expect(parsePhonePrefsRelayPlaintext({ ...valid, token: "secret" })).toEqual(valid)
+  })
+
+  it.each([
+    ["v: 2", { ...valid, v: 2 }],
+    ["revision 0", { ...valid, revision: 0 }],
+    ["revision 1.5", { ...valid, revision: 1.5 }],
+    ["revision as a string", { ...valid, revision: "3" }],
+    ["an uppercase clientId", { ...valid, clientId: valid.clientId.toUpperCase() }],
+    ["an uppercase environmentId", { ...valid, environmentId: "11111111-2222-4333-9444-55555555555A" }],
+    ["a non-UUID environmentId", { ...valid, environmentId: "env_0123456789abcdef" }],
+    ["invalid prefs", { ...valid, prefs: { v: 2, pause: null, muted: [] } }],
+    ["missing prefs", { ...valid, prefs: undefined }],
+  ])("returns null for %s", (_label, value) => {
+    expect(parsePhonePrefsRelayPlaintext(value)).toBeNull()
+  })
+
+  it.each([["a string", "x"], ["null", null], ["undefined", undefined], ["an array", [valid]], ["a number", 1]])(
+    "returns null for %s without throwing",
+    (_label, value) => {
+      expect(() => parsePhonePrefsRelayPlaintext(value)).not.toThrow()
+      expect(parsePhonePrefsRelayPlaintext(value)).toBeNull()
+    },
+  )
 })

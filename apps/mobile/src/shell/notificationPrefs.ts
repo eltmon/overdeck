@@ -2,7 +2,8 @@
  * The phone's notification preferences (PAN-5019 WI-7): pause and the muted categories, held in
  * `localStorage` as `{ revision, prefs }` so the app, its sync to every paired machine, and the
  * Settings screen all read the same value. `overdeck.notificationPrefsSynced` tracks, per machine,
- * the last revision that machine has acknowledged (D-9, D-10).
+ * the last revision that machine has acknowledged (D-9, D-10). `overdeck.notificationPrefsRelayed`
+ * (PAN-5022) tracks, per machine, the last revision the overdeck.ai directory holds a box for.
  *
  * Storage errors read as the default and writes fail silently, matching `push.ts`'s
  * `readStorage`/`writeStorage`. Stored JSON goes through `parsePhoneNotificationPreferences`; an
@@ -13,6 +14,7 @@ import { useSyncExternalStore } from 'react';
 
 export const NOTIFICATION_PREFS_KEY = 'overdeck.notificationPrefs';
 export const NOTIFICATION_PREFS_SYNCED_KEY = 'overdeck.notificationPrefsSynced';
+export const NOTIFICATION_PREFS_RELAYED_KEY = 'overdeck.notificationPrefsRelayed';
 
 export type PauseChoice = 'hour' | 'morning' | 'indefinite';
 
@@ -107,8 +109,8 @@ export function isPaused(prefs: PhoneNotificationPreferences, nowMs: number): bo
   return prefs.pause !== null && (prefs.pause.until === null || Date.parse(prefs.pause.until) > nowMs);
 }
 
-function readSyncedMap(): Record<string, number> {
-  const raw = readStorage(NOTIFICATION_PREFS_SYNCED_KEY);
+function readRevisionMap(key: string): Record<string, number> {
+  const raw = readStorage(key);
   if (raw === null) return {};
   try {
     const value: unknown = JSON.parse(raw);
@@ -120,14 +122,29 @@ function readSyncedMap(): Record<string, number> {
 
 /** 0 when `environmentId` has no recorded synced revision. */
 export function syncedRevision(environmentId: string): number {
-  const value = readSyncedMap()[environmentId];
+  const value = readRevisionMap(NOTIFICATION_PREFS_SYNCED_KEY)[environmentId];
   return isNonNegativeInteger(value) ? value : 0;
 }
 
 export function markSynced(environmentId: string, revision: number): void {
-  const map = readSyncedMap();
+  const map = readRevisionMap(NOTIFICATION_PREFS_SYNCED_KEY);
   map[environmentId] = revision;
   writeStorage(NOTIFICATION_PREFS_SYNCED_KEY, JSON.stringify(map));
+}
+
+/** PAN-5022: the last revision the directory holds a box for `environmentId`; 0 when absent or unreadable. */
+export function relayedRevision(environmentId: string): number {
+  const value = readRevisionMap(NOTIFICATION_PREFS_RELAYED_KEY)[environmentId];
+  return isNonNegativeInteger(value) ? value : 0;
+}
+
+/** Records a relayed revision; never lowers a stored one. Storage errors are silent. */
+export function markRelayed(environmentId: string, revision: number): void {
+  const map = readRevisionMap(NOTIFICATION_PREFS_RELAYED_KEY);
+  const current = map[environmentId];
+  if (isNonNegativeInteger(current) && current >= revision) return;
+  map[environmentId] = revision;
+  writeStorage(NOTIFICATION_PREFS_RELAYED_KEY, JSON.stringify(map));
 }
 
 export function useNotificationPrefs(): StoredNotificationPrefs {

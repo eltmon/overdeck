@@ -232,6 +232,22 @@ describe('DELETE /api/phones/self and PUT /api/phones/self/push-key (PAN-4835 WI
     expect((await read(await handlePhonesNotificationPreferences(asPhone, JSON.stringify({ v: 2, pause: null, muted: [] })))).status).toBe(400);
     expect((await read(await handlePhonesNotificationPreferences(asPhone, 'not json'))).status).toBe(400);
   });
+
+  it('ac-5022: an older body revision answers 200 and does not overwrite; a body without revision stores', async () => {
+    const { json: exchanged } = await read(await handlePhonesExchange(body(), PAIRING));
+    const asPhone = resolveDashboardCredential({ authorization: `Bearer ${exchanged.token}` }, LINK);
+    const newer = { v: 1, pause: { until: null }, muted: ['failed'] };
+    const older = { v: 1, pause: null, muted: [] };
+
+    expect(await read(await handlePhonesNotificationPreferences(asPhone, JSON.stringify({ ...newer, revision: 4 })))).toMatchObject({ status: 200, json: { ok: true } });
+    expect(await read(await handlePhonesNotificationPreferences(asPhone, JSON.stringify({ ...older, revision: 3 })))).toMatchObject({ status: 200, json: { ok: true } });
+    resetPhoneNotificationPreferencesCacheForTests();
+    expect((await loadPhoneNotificationPreferences()).get(CLIENT_ID)).toEqual(newer);
+
+    expect(await read(await handlePhonesNotificationPreferences(asPhone, JSON.stringify(older)))).toMatchObject({ status: 200, json: { ok: true } });
+    resetPhoneNotificationPreferencesCacheForTests();
+    expect((await loadPhoneNotificationPreferences()).get(CLIENT_ID)).toEqual(older);
+  });
 });
 
 describe('capabilities.phoneApp (PAN-4835 WI-11)', () => {

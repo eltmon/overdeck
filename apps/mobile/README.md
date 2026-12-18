@@ -183,6 +183,15 @@ own App ID, `ai.overdeck.app.widgets`, registered in checklist step A1 of `RELEA
   `PUT /api/phones/self/notification-preferences` on a link channel, one machine at a time. Each
   paired machine's sync state (`synced` / `pending` / `outdated` / `failed`) tracks in
   `overdeck.notificationPrefsSynced`, surfaced in Settings as the lines under each unsynced machine.
+- **Relay** (PAN-5022): the same sync also sends `prefs-store` to the directory for each paired
+  machine that is behind, online or not, when the last `welcome-client` carried `prefsHeld` (a
+  directory older than the relay sends none, and the phone then does not relay). The box is
+  `boxTo` from `@overdeck/anywhere-channel/web`: the relay plaintext boxed from the machine's link
+  secret key to its machine key. `prefs-stored ok` records the revision in
+  `overdeck.notificationPrefsRelayed` and the machine shows status `relayed` ("Saved at
+  overdeck.ai. <label> applies it when it connects."). `prefs-applied`, or a welcome whose
+  `prefsHeld` no longer lists the machine at that revision, marks it synced. The link PUT body now
+  carries `revision`, so a machine never replaces newer prefs with older ones.
 - **Decryption:** the directory sends Apple only the placeholder **Overdeck · Something needs
   you** and the sealed payload `s`. The Notification Service Extension opens `s` with the push key
   and shows the real title and text. If it cannot, for example before the first unlock after a

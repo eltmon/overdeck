@@ -271,6 +271,7 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
     const prefsSync = pushSupported()
       ? createPrefsSync({
         directory: directory.client,
+        clientId: identity.clientId,
         paired: () => useShellStore.getState().machines,
         send: putPrefsOver(connection),
       })
@@ -365,7 +366,7 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
   const pushState = usePushState(push);
 
   const { revision, prefs } = useNotificationPrefs();
-  const [unsyncedMachines, setUnsyncedMachines] = useState<ReadonlyArray<{ label: string; status: 'pending' | 'outdated' | 'failed' }>>([]);
+  const [unsyncedMachines, setUnsyncedMachines] = useState<ReadonlyArray<{ label: string; status: 'relayed' | 'pending' | 'outdated' | 'failed' }>>([]);
   useEffect(() => {
     const prefsSync = services?.prefsSync;
     if (!prefsSync) {

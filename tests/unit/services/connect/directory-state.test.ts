@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FREE_MACHINE_LIMIT_MESSAGE, RELAY_CAP_MESSAGE, RELAY_MONTHLY_CAP_BYTES } from '../../../../packages/contracts/src/connect.ts';
 import type { MachineToDirectoryFrame } from '../../../../packages/contracts/src/connect.ts';
 import { EMPTY_DIRECTORY, FORGET_SELF_ONLY_MESSAGE, reduce } from '../../../../services/connect/src/directory-state.ts';
-import type { DirectoryEffect, DirectoryState, SocketIdentity } from '../../../../services/connect/src/directory-state.ts';
+import type { DirectoryEffect, DirectoryState, HeldPrefsRow, SocketIdentity } from '../../../../services/connect/src/directory-state.ts';
 import { keyFingerprint } from '../../../../services/connect/src/fingerprint.ts';
 import { decodeMachineFrame } from '../../../../services/connect/src/protocol.ts';
 import { machineKeyFingerprint } from '../../../../src/lib/anywhere/machine-key.ts';
@@ -469,5 +469,55 @@ describe('directory reducer: the paid plans (PAN-4294 connect-paid-plans)', () =
   it('keeps free on the wire as free, tier free', () => {
     const { effects } = hello(EMPTY_DIRECTORY, 1, FREE);
     expect(sends(effects)[0]).toMatchObject({ frame: { type: 'welcome', plan: 'free', tier: 'free', relayAllowed: false, inboxAllowed: false } });
+  });
+});
+
+describe('directory reducer: held prefs (PAN-5022 WI-6)', () => {
+  const CTX = { now: NOW, online: new Set<string>(), stunUrls: [], relayCapBytes: RELAY_MONTHLY_CAP_BYTES, turnConfigured: false };
+  const cid = (n: number) => `00000000-0000-4000-9000-${n.toString(16).padStart(12, '0')}`;
+  const row = (clientN: number, envN: number, idN: number, storedAt: number): HeldPrefsRow => ({
+    clientId: cid(clientN),
+    environmentId: env(envN),
+    id: idN.toString(16).padStart(32, '0'),
+    revision: idN,
+    box: 'AAAA',
+    storedAt,
+  });
+  const withHeld = (state: DirectoryState): DirectoryState => ({
+    ...state,
+    heldPrefs: [row(1, 1, 1, NOW), row(1, 2, 2, NOW + 1), row(2, 1, 3, NOW + 2)],
+  });
+
+  it("sends a machine exactly its own held rows as prefs-event to self after welcome", () => {
+    const state = withHeld(register(2));
+    const { effects } = hello(state, 1);
+    const frames = sends(effects).filter((e) => e.to === 'self').map((e) => e.frame.type);
+    expect(frames[0]).toBe('welcome');
+    const events = sends(effects).filter((e) => e.frame.type === 'prefs-event');
+    expect(events).toEqual([
+      { kind: 'send', to: 'self', frame: { type: 'prefs-event', id: row(1, 1, 1, NOW).id, clientId: cid(1), box: 'AAAA' } },
+      { kind: 'send', to: 'self', frame: { type: 'prefs-event', id: row(2, 1, 3, NOW).id, clientId: cid(2), box: 'AAAA' } },
+    ]);
+    expect(frames.indexOf('prefs-event')).toBeGreaterThan(frames.indexOf('welcome'));
+  });
+
+  it("drops a machine's rows when it forgets itself", () => {
+    const state = withHeld(register(2));
+    const { state: next } = reduce(state, { kind: 'frame', registeredAs: env(1), frame: { type: 'forget', environmentId: env(1) } }, CTX);
+    expect(next.heldPrefs.map((r) => r.environmentId)).toEqual([env(2)]);
+  });
+
+  it("drops a machine's rows when the account page removes it", () => {
+    const state = withHeld(register(2));
+    const { state: next } = reduce(state, { kind: 'remove-machine', environmentId: env(1) }, CTX);
+    expect(next.heldPrefs.map((r) => r.environmentId)).toEqual([env(2)]);
+  });
+
+  it('routes prefs-ack to the held-prefs reducer', () => {
+    const state = withHeld(register(2));
+    const id = row(1, 1, 1, NOW).id;
+    const { state: next, effects } = reduce(state, { kind: 'frame', registeredAs: env(1), frame: { type: 'prefs-ack', id, clientId: cid(1) } }, CTX);
+    expect(next.heldPrefs).toHaveLength(2);
+    expect(effects).toContainEqual({ kind: 'send', to: { clientId: cid(1) }, frame: { type: 'prefs-applied', from: env(1), revision: 1 } });
   });
 });

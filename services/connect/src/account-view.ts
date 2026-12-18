@@ -27,6 +27,8 @@ export const ACCOUNT_TABLES = [
   'integration_installs',
   'integration_states',
   'integration_events',
+  // PAN-5022: phone notification-preferences boxes held for machines.
+  'held_prefs',
 ] as const;
 
 export interface AccountViewMachine {

@@ -179,10 +179,18 @@ so a filtered notification never reaches connect.overdeck.ai, Apple or Google
 at all: it is simply not sent. **Send test** always arrives, pause or no
 pause, because it is your own check that the pipe works.
 
-A machine only applies settings it has received: it must run a version that
-supports this feature and be reachable at least once after you change a
-setting. The app's Settings lists any paired machine it has not yet reached,
-so you can tell when a change is still pending.
+The phone sends each change to every paired machine it can reach. It also
+leaves the change at overdeck.ai, encrypted so that only that machine can read
+it. A machine that is offline when you change a setting gets the change from
+overdeck.ai when it next connects, without the phone reaching it. A machine
+must run a version with this feature; an older version applies a change only
+when the phone reaches it.
+
+The app's Settings lists any paired machine that does not have your latest
+settings yet. **Saved at overdeck.ai. &lt;machine&gt; applies it when it
+connects.** means the change is waiting at overdeck.ai for that machine.
+**Not yet sent to &lt;machine&gt;.** means the phone has not delivered it
+anywhere yet.
 
 This is separate from the **Notifications switch** above it: that switch
 turns this phone's own registration with overdeck.ai off, so no paired

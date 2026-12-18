@@ -33,6 +33,7 @@ import {
   type DirectoryMachine,
   type DirectoryToClientFrame,
   type IceServer,
+  type PrefsHeld,
 } from '@overdeck/contracts';
 
 export const BACKOFF_INITIAL_MS = 1_000;
@@ -106,6 +107,7 @@ export class DirectoryWebClient {
   private _machines: DirectoryMachine[] = [];
   private _plan: ConnectPlan | null = null;
   private _relayAllowed = false;
+  private _prefsHeld: readonly PrefsHeld[] | null = null;
   private socket: WebSocket | null = null;
   private stopped = true;
   private backoffMs = BACKOFF_INITIAL_MS;
@@ -138,6 +140,14 @@ export class DirectoryWebClient {
     return this._relayAllowed;
   }
 
+  /**
+   * PAN-5022 D-8, D-9: the prefs rows the directory holds for this phone, from the last `welcome-client`.
+   * Null before a welcome, after `stop()`, and from a directory older than the prefs relay.
+   */
+  get prefsHeld(): readonly PrefsHeld[] | null {
+    return this._prefsHeld;
+  }
+
   /** Connection attempts that ended without `welcome-client` since the last `start()` or welcome (PAN-6156 D-8). */
   get failedAttempts(): number {
     return this._failedAttempts;
@@ -154,6 +164,7 @@ export class DirectoryWebClient {
 
   stop(): void {
     this.stopped = true;
+    this._prefsHeld = null;
     this.clearReconnect();
     this.dropSocket();
     this.setState('off');
@@ -310,6 +321,7 @@ export class DirectoryWebClient {
         this._failedAttempts = 0;
         this._plan = frame.plan;
         this._relayAllowed = frame.relayAllowed;
+        this._prefsHeld = Array.isArray(frame.prefsHeld) ? [...frame.prefsHeld] : null;
         this._machines = [...frame.machines];
         this.setState('online', true);
         break;
