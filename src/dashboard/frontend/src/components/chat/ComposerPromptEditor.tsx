@@ -633,7 +633,10 @@ export function ComposerPromptEditor({
   return (
     <div style={{ position: 'relative' }}>
       <LexicalComposer key={conversationName} initialConfig={initialConfig}>
-        <div className={`${styles.composerEditor} ${disabled ? styles.composerEditorDisabled : ''}`}>
+        <div
+          className={`${styles.composerEditor} ${disabled ? styles.composerEditorDisabled : ''}`}
+          data-composer-editor=""
+        >
           <PlainTextPlugin
             contentEditable={
               <ContentEditable

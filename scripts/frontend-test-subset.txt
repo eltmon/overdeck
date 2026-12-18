@@ -471,6 +471,7 @@ src/components/chat/__tests__/ComposerPromptEditor.recents.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.skillMentions.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.skills.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.test.tsx
+src/components/chat/__tests__/ComposerResizeFrame.test.tsx
 src/components/chat/__tests__/ConversationAboutDrawer.test.tsx
 src/components/chat/__tests__/ConversationMachineBanner.test.tsx
 src/components/chat/__tests__/ConversationPanel.native.test.tsx
