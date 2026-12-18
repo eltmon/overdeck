@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Camera, MAX_SCALE, MIN_SCALE } from '../core/camera.js';
+import { AUTO_MAX_SCALE, Camera, MAX_SCALE, MIN_SCALE } from '../core/camera.js';
 
 const viewport = { width: 800, height: 600 };
 
@@ -64,7 +64,8 @@ describe('Camera', () => {
     const camera = new Camera();
     camera.setViewport(800, 600);
     const target = { minX: 100, minY: 100, maxX: 200, maxY: 200 };
-    const goal = camera.fitTarget(target);
+    const goal = camera.targetFor(target);
+    expect(goal.scale).toBeLessThanOrEqual(AUTO_MAX_SCALE);
     camera.update(400, target);
     // One time constant covers 1 - 1/e of the distance.
     expect(camera.x).toBeCloseTo(goal.x * (1 - Math.exp(-1)), 6);
@@ -74,5 +75,16 @@ describe('Camera', () => {
     camera.mode = 'user';
     expect(camera.update(100, { minX: 0, minY: 0, maxX: 1, maxY: 1 })).toBe(false);
     expect(camera.x).toBeCloseTo(goal.x, 6);
+  });
+
+  it('caps the zoom at AUTO_MAX_SCALE in auto mode only', () => {
+    const camera = new Camera();
+    camera.setViewport(800, 600);
+    const tiny = { minX: 0, minY: 0, maxX: 20, maxY: 20 };
+    camera.snap(tiny);
+    expect(camera.scale).toBe(AUTO_MAX_SCALE);
+    camera.mode = 'focus';
+    camera.snap(tiny);
+    expect(camera.scale).toBeCloseTo((600 / 20) * 0.92, 9);
   });
 });

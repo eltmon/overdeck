@@ -22,6 +22,11 @@ export const MIN_SCALE = 0.02;
 export const MAX_SCALE = 40;
 /** Easing time constant in wall milliseconds. */
 export const EASE_MS = 400;
+/**
+ * In 'auto' mode the camera never zooms in past this scale, so a young, small
+ * tree sits small in the middle and grows into the view.
+ */
+export const AUTO_MAX_SCALE = 5;
 
 export function clampScale(scale: number): number {
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
@@ -39,10 +44,10 @@ export class Camera {
   }
 
   /** The camera that shows `bounds` centered, filling the viewport minus `padding` on the limiting axis. */
-  fitTarget(bounds: Bounds, viewport: Viewport = this.viewport, padding = 0.08): { x: number; y: number; scale: number } {
+  fitTarget(bounds: Bounds, viewport: Viewport = this.viewport, padding = 0.08, maxScale = MAX_SCALE): { x: number; y: number; scale: number } {
     const width = Math.max(bounds.maxX - bounds.minX, 1e-6);
     const height = Math.max(bounds.maxY - bounds.minY, 1e-6);
-    const scale = clampScale(Math.min(viewport.width / width, viewport.height / height) * (1 - padding));
+    const scale = Math.min(clampScale(Math.min(viewport.width / width, viewport.height / height) * (1 - padding)), maxScale);
     return { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2, scale };
   }
 
@@ -50,6 +55,19 @@ export class Camera {
   fit(bounds: Bounds, viewport: Viewport = this.viewport, padding = 0.08): void {
     this.viewport = viewport;
     const target = this.fitTarget(bounds, viewport, padding);
+    this.x = target.x;
+    this.y = target.y;
+    this.scale = target.scale;
+  }
+
+  /** The fit the current mode eases toward: capped at AUTO_MAX_SCALE in 'auto' mode. */
+  targetFor(bounds: Bounds): { x: number; y: number; scale: number } {
+    return this.fitTarget(bounds, this.viewport, 0.08, this.mode === 'auto' ? AUTO_MAX_SCALE : MAX_SCALE);
+  }
+
+  /** Moves straight to targetFor(bounds), with no easing (seek, D25). */
+  snap(bounds: Bounds): void {
+    const target = this.targetFor(bounds);
     this.x = target.x;
     this.y = target.y;
     this.scale = target.scale;
@@ -86,17 +104,28 @@ export class Camera {
   }
 
   /**
-   * In 'auto' and 'focus' modes, eases toward the fit of `targetBounds` with
-   * time constant EASE_MS. In 'user' mode it does not move. Returns true when the camera moved.
+   * In 'auto' and 'focus' modes, eases toward targetFor(`targetBounds`) with
+   * time constant EASE_MS, snapping once the remaining offset is under a
+   * twentieth of a pixel. In 'user' mode it does not move. Returns true when the camera moved.
    */
   update(dtMs: number, targetBounds: Bounds): boolean {
     if (this.mode === 'user') return false;
-    const target = this.fitTarget(targetBounds);
+    const target = this.targetFor(targetBounds);
+    const settled =
+      Math.abs(target.x - this.x) * this.scale < 0.05 &&
+      Math.abs(target.y - this.y) * this.scale < 0.05 &&
+      Math.abs(Math.log(target.scale / this.scale)) < 1e-4;
+    if (settled) {
+      const moved = this.x !== target.x || this.y !== target.y || this.scale !== target.scale;
+      this.x = target.x;
+      this.y = target.y;
+      this.scale = target.scale;
+      return moved;
+    }
     const alpha = 1 - Math.exp(-Math.max(0, dtMs) / EASE_MS);
-    const before = this.x + this.y + this.scale;
     this.x += (target.x - this.x) * alpha;
     this.y += (target.y - this.y) * alpha;
     this.scale = Math.exp(Math.log(this.scale) + (Math.log(target.scale) - Math.log(this.scale)) * alpha);
-    return this.x + this.y + this.scale !== before;
+    return true;
   }
 }

@@ -17,3 +17,17 @@ export type {
 export { MAX_VALIDATION_ERRORS, SCHEMA_VERSION, TimelapseDataError, validateTimelapseData } from './schema.js';
 export type { PackedCommit, PackedTimelapseData } from './packed.js';
 export { PACKED_FORMAT, isPacked, pack, unpack } from './packed.js';
+export { DEFAULT_NO_WEBGL, DEFAULT_SPEEDS, mount, normalizeData } from './mount.js';
+export type {
+  MountOptions,
+  PlayerContext,
+  PlayerEvent,
+  PlayerState,
+  PlayerStats,
+  SelectFileInfo,
+  TimelapseController,
+} from './mount.js';
+export type { LegendEntry } from './colors.js';
+export { DEFAULT_THEME } from './theme.js';
+export type { ThemeTokens } from './theme.js';
+export { monthLabel } from './months.js';
