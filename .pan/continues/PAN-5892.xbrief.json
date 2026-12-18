@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5892",
   "created": "2026-12-18T14:25:47.906Z",
-  "updated": "2026-12-18T14:47:54.172Z",
+  "updated": "2026-12-18T14:49:49.459Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,9 +80,26 @@
       "doneAt": "2026-12-18T14:47:44.220Z"
     },
     "delete-account-deletion-module": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5892",
-      "claimedAt": "2026-12-18T14:47:54.171Z"
+      "claimedAt": "2026-12-18T14:47:54.171Z",
+      "doneAt": "2026-12-18T14:49:49.459Z"
+    },
+    "delete-account-deletion-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:49:49.459Z"
+    },
+    "delete-account-deletion-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:49:49.459Z"
+    },
+    "delete-account-deletion-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:49:49.459Z"
+    },
+    "delete-account-deletion-module.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:49:49.459Z"
     }
   }
 }
