@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6694",
   "created": "2026-12-18T23:23:00.728Z",
-  "updated": "2026-12-18T23:48:17.958Z",
+  "updated": "2026-12-18T23:48:38.390Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "logins-require-complete.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T23:48:17.957Z"
+    },
+    "author-kinds-strict": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6694",
+      "claimedAt": "2026-12-18T23:48:38.390Z"
     }
   }
 }
