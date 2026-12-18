@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6668",
   "created": "2026-12-18T16:14:03.974Z",
-  "updated": "2026-12-18T17:20:03.989Z",
+  "updated": "2026-12-18T17:20:04.794Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -252,6 +252,11 @@
     "milestone-rail.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T17:20:03.988Z"
+    },
+    "host-overlays": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6668",
+      "claimedAt": "2026-12-18T17:20:04.794Z"
     }
   }
 }
