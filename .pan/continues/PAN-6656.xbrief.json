@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6656",
   "created": "2026-12-18T15:09:04.120Z",
-  "updated": "2026-12-18T15:29:35.044Z",
+  "updated": "2026-12-18T15:29:39.939Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "install-step.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T15:29:35.043Z"
+    },
+    "hooks-delegate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6656",
+      "claimedAt": "2026-12-18T15:29:39.938Z"
     }
   }
 }
