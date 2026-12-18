@@ -1,9 +1,9 @@
 /**
  * PAN-4835 WI-6: the phone surface inventory as a scope test. Table A is the
  * fixture every phone screen must reach after this issue; table B is a
- * representative admin-only sample the phone must never reach. Table C
- * (fleet and linked-machine reach) belongs to PAN-4887 and is not asserted
- * here.
+ * representative admin-only sample the phone must never reach. Table C is
+ * the linked-machine reach the phone now has through its paired machine
+ * (PAN-4887).
  *
  * PAN-4837 WI-23: the phone app's logged run (`apps/mobile/request-log.json`,
  * recorded on the Android emulator against a real machine) must stay inside
@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 
 import { PHONE_TOKEN_SCOPES, scopeSatisfies } from '../../../lib/access-tokens.js';
 import { REMOTE_GATE_ALLOWLIST } from '../remote-request-gate.js';
-import { allowedRpcTags, requiredScopeFor, WS_RPC_UPGRADE_SCOPES } from '../route-scopes.js';
+import { allowedRpcTags, requiredScopeFor, WS_LINKED_RPC_PHONE_SCOPE, WS_RPC_UPGRADE_SCOPES } from '../route-scopes.js';
 
 const PHONE_SURFACE_HTTP: ReadonlyArray<[string, string]> = [
   ['GET', '/api/activity'],
@@ -68,6 +68,15 @@ const ADMIN_ONLY_HTTP: ReadonlyArray<[string, string]> = [
 
 const ADMIN_ONLY_RPC = ['pan.getAvailableEditors', 'pan.shellOpenInEditor', 'pan.readWorkspaceFile', 'pan.resolveFilePathExists', 'pan.terminalWrite', 'pan.deepWipe'];
 
+/** Table C (PAN-4887): fleet Needs-You and the linked-conversation reach the phone now has through its paired machine. */
+const PHONE_LINKED_HTTP: ReadonlyArray<[string, string]> = [
+  ['GET', '/api/fleet/needs-you'],
+  ['GET', '/api/conversations/@desk/c1/messages'],
+  ['POST', '/api/conversations/@desk/c1/message'],
+  ['GET', '/api/conversations/@desk/c1/tool-body/t1'],
+  ['POST', '/api/conversations/@desk/c1/abort'],
+];
+
 describe('phone surface inventory (PAN-4835 WI-6)', () => {
   it('every inventory-A HTTP request resolves to a scope PHONE_TOKEN_SCOPES satisfies', () => {
     for (const [method, path] of PHONE_SURFACE_HTTP) {
@@ -99,6 +108,20 @@ describe('phone surface inventory (PAN-4835 WI-6)', () => {
     expect(PHONE_TOKEN_SCOPES).not.toContain('admin');
     expect(PHONE_TOKEN_SCOPES).not.toContain('forward');
     expect(WS_RPC_UPGRADE_SCOPES.some((scope) => PHONE_TOKEN_SCOPES.includes(scope))).toBe(true);
+  });
+
+  it('ac1: every table-C request resolves to a non-admin scope PHONE_TOKEN_SCOPES satisfies', () => {
+    for (const [method, path] of PHONE_LINKED_HTTP) {
+      const scope = requiredScopeFor(method, path);
+      expect(scope, `${method} ${path}`).not.toBe('admin');
+      expect(scopeSatisfies(PHONE_TOKEN_SCOPES, scope), `${method} ${path}`).toBe(true);
+    }
+  });
+
+  it('ac2: WS_LINKED_RPC_PHONE_SCOPE is read:conversations, is a WS_RPC_UPGRADE_SCOPES entry, and PHONE_TOKEN_SCOPES satisfies it', () => {
+    expect(WS_LINKED_RPC_PHONE_SCOPE).toBe('read:conversations');
+    expect(WS_RPC_UPGRADE_SCOPES).toContain(WS_LINKED_RPC_PHONE_SCOPE);
+    expect(scopeSatisfies(PHONE_TOKEN_SCOPES, WS_LINKED_RPC_PHONE_SCOPE)).toBe(true);
   });
 });
 
