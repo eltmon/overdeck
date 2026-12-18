@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6668",
   "created": "2026-12-18T16:14:03.974Z",
-  "updated": "2026-12-18T17:29:01.467Z",
+  "updated": "2026-12-18T17:29:02.325Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -332,6 +332,11 @@
     "report-page.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T17:29:01.467Z"
+    },
+    "fps-shots": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6668",
+      "claimedAt": "2026-12-18T17:29:02.325Z"
     }
   }
 }
