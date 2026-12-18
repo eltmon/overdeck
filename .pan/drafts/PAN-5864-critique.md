@@ -1,0 +1,7 @@
+plan-digest: 7e44febd32039433476ef6490a9ffd0cc1f700be932de6806e35ae9eac2c68e0
+
+## blocks-the-design: Worker role includes planning critics
+
+The proposed `STACK_TURN_ROLES` admits every `worker` pane. But `dispatchPlanCritic` starts the plan critic with `readOnly: true` and the issue workspace as its directory (`src/lib/planning/plan-critic-dispatch.ts`, lines 144–165). `startWorker` stamps every such pane with role `worker` and an issue id (`src/lib/agents/worker/start.ts`, lines 184–205). `issuePanes` matches that issue id or its agent id (`src/lib/workspace/stack-reclaim.ts`, lines 27–34), and `runStackRestorePoll` calls `panesNeedStack` for those panes (`src/dashboard/server/services/stack-reclaim-service.ts`, lines 468–484). Thus a working plan critic triggers exactly the `turn` restore this issue intends to prevent. The worker role is a general bounded-task role, not an implementer classification (`docs/ROLES.md`, lines 20 and 30–32).
+
+Smallest resolution: distinguish workers that need the workspace stack from read-only planning or review workers with an explicit worker capability or equivalent launch metadata, and make the restore poll use that distinction. Update the PRD's role decision and NFR-1 if additional metadata changes the function signature. Add a restore-poll test with a working plan critic worker and an open gate-starvation reclaim; it must leave the reclaim indexed and call no restore. Keep a positive test for a stack-using implementation worker.

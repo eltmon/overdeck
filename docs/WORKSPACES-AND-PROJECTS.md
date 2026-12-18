@@ -1164,7 +1164,7 @@ starts the whole union. Which trigger restores which reason:
 
 | Trigger | Restores |
 | --- | --- |
-| `turn` (an agent of the issue starts a turn, PAN-5623 restore poll) | only an open reclaim that includes `gate-starvation`; then the whole union |
+| `turn` (a `work`, `strike`, `test` or `uat` agent of the issue is working or mid-turn, PAN-5623 restore poll; plan, review, worker, conversation and role-less panes never trigger it, PAN-5864) | only an open reclaim that includes `gate-starvation`; then the whole union |
 | `spawn` (any role except review) | any open reclaim |
 | `verification` (verification start, polyrepo post-rebase merge verification) | any open reclaim |
 | `operator` (`pan workspace up`) | any open reclaim, then every other exited wakeable container; `--ui` also creates missing ui-profile containers (PAN-6449) |
