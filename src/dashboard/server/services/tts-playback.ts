@@ -1,4 +1,5 @@
 import { isNotificationsPaused } from '../../../lib/notifications/pause.js';
+import { isTtsMuted } from '../../../lib/tts-control.js';
 import { resolveAndSpeak } from '../../../lib/tts-speak.js';
 import { initEventStore, type StoredEvent } from '../event-store.js';
 import { getTtsRuntimeConfig } from './tts-runtime-config.js';
@@ -83,8 +84,9 @@ async function drainQueue(): Promise<void> {
 
   try {
     while (state.queue.length > 0 && getTtsRuntimeConfig().enabled) {
-      // PAN-6264: a pause that starts mid-queue drops the rest of the queue.
-      if (isNotificationsPaused()) {
+      // PAN-6264 / PAN-6650: a notification pause or a global TTS mute that starts mid-queue
+      // drops the rest of the queue.
+      if (isNotificationsPaused() || isTtsMuted()) {
         state.queue = [];
         break;
       }
@@ -116,6 +118,8 @@ function enqueueActivityTts(event: StoredEvent): void {
   if (!config.enabled) return;
   // PAN-6264: paused announcements are dropped, never queued for later.
   if (isNotificationsPaused()) return;
+  // PAN-6650: muted announcements are dropped, never queued.
+  if (isTtsMuted()) return;
 
   if (event.type === 'activity.tts') {
     const eventType = (event.payload as { eventType?: string } | undefined)?.eventType;
@@ -134,6 +138,11 @@ function enqueueActivityTts(event: StoredEvent): void {
 
   state.queue.push(event);
   void drainQueue();
+}
+
+/** PAN-6650: drop every queued announcement (muting stops what is queued, not only what is playing). */
+export function clearTtsPlaybackQueue(): void {
+  state.queue = [];
 }
 
 function onEvent(event: StoredEvent): void {
