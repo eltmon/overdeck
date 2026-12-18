@@ -124,6 +124,18 @@ describe('markItemsDone', () => {
     await expect(markItemsDone(planHome, ISSUE, [ITEM], options)).rejects.toThrow(/no upstream/);
   });
 
+  it('PAN-6131: with no upstream configured, checks origin/<branch> (what pan task push updates)', async () => {
+    git(planHome, 'checkout', '-q', '-b', 'feature/pan-1');
+    commitWithItemTrailer(planHome, ITEM, 'work.ts');
+    git(planHome, 'push', '-q', 'origin', 'refs/heads/feature/pan-1:refs/heads/feature/pan-1');
+    expect(() => git(planHome, 'rev-parse', '--abbrev-ref', '@{upstream}')).toThrow();
+
+    expect((await markItemsDone(planHome, ISSUE, [ITEM], options))[ITEM]!.status).toBe('completed');
+
+    commitWithItemTrailer(planHome, 'w2-next', 'next.ts');
+    await expect(markItemsDone(planHome, ISSUE, ['w2-next'], options)).rejects.toThrow(/ahead of its upstream — push with `pan task push/);
+  });
+
   it('records the item when the trailer is present and the branch is pushed', async () => {
     commitWithItemTrailer(planHome, ITEM, 'work.ts');
     git(planHome, 'push', '-q', 'origin', 'main');

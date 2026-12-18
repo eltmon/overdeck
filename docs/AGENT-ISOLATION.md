@@ -134,8 +134,12 @@ per request — a stdio server serves one caller for its whole life.
   (`feature-<issue>`, `-strike`, `-slot-<n>`). For each repository root it takes the git dir from the
   registered checkout (`ResolvedProjectRepo.repoPath`): its common dir, then the `worktrees/<name>` entry whose
   `gitdir` names the root and whose `commondir` leads back (both write-denied to the agent); the root's own
-  `.git` file is never read. It pushes `refs/heads/<b>:refs/heads/<b>` to `origin` with `--set-upstream`, only
-  for the issue's own branch, never the target branch, `main` or `master`, never forced. The dashboard's
+  `.git` file is never read. It pushes `refs/heads/<b>:refs/heads/<b>` to `origin`, only for the issue's own
+  branch, never the target branch, `main` or `master`, never forced. It never passes `--set-upstream`: git writes
+  `config` by renaming a lock over it, and a host rename over a file the sandbox mounts read-only detaches that
+  mount, so the running agent could then write the shared `config` (probed with bubblewrap, 2026-12-18; the same
+  holds for any host git that writes `config` while an isolated agent runs). `markItemsDone` falls back to
+  `refs/remotes/origin/<branch>` when the branch has no upstream. The dashboard's
   `GIT_CONFIG_*` guard keeps workspace hooks from running. Residual: `pan done`'s own rebase-and-push
   (`rebase-helper.ts`) still runs git in the workspace directory, so it reads the workspace's `.git` file.
 - **Token fence.** `isolatedAgentFence` (`src/dashboard/server/isolated-agent-fence.ts`) runs beside

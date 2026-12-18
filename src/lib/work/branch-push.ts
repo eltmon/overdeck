@@ -16,8 +16,12 @@
  * Only the repository's current branch is pushed, and only when it is the issue's own branch
  * (`feature/<issue>`, `strike/<issue>`, a `-<suffix>` of either, or the repo's configured source
  * branch) and never its target branch or `main`/`master`. The push names an explicit refspec,
- * so `push.default` and branch config cannot redirect it, and it is never forced. It sets the
- * upstream, which `pan task done` reads.
+ * so `push.default` and branch config cannot redirect it, and it is never forced.
+ *
+ * It never sets the upstream (`--set-upstream`): git writes `config` by renaming a lock file over
+ * it, and a host rename over the file the sandbox mounts read-only detaches that mount, so the
+ * still-running agent could then write the shared `config` (probed with bubblewrap, 2026-12-18).
+ * `pan task done` falls back to `origin/<branch>`, which the push updates, when there is none.
  */
 import { execFile } from 'node:child_process';
 import { readdir, readFile, realpath } from 'node:fs/promises';
@@ -145,7 +149,7 @@ async function pushOne(issueId: string, repo: BranchPushRepo, git: BranchPushGit
   if (refusal !== null) return { ...base, branch, ok: false, message: refusal };
   const ref = `refs/heads/${branch}`;
   try {
-    const output = await git(['--git-dir', gitDir, 'push', '--set-upstream', 'origin', `${ref}:${ref}`], { timeoutMs: BRANCH_PUSH_TIMEOUT_MS });
+    const output = await git(['--git-dir', gitDir, 'push', 'origin', `${ref}:${ref}`], { timeoutMs: BRANCH_PUSH_TIMEOUT_MS });
     return { ...base, branch, ok: true, message: output };
   } catch (error) {
     const failure = error as Error & { stderr?: string };

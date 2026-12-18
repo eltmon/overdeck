@@ -50,5 +50,10 @@ export async function runTaskPush(issue: string, options: { json?: boolean } = {
   const outcomes = await pushIssueBranches(issueId, branchPushRepos(issueId, process.cwd()));
   if (options.json) console.log(JSON.stringify(outcomes, null, 2));
   else for (const outcome of outcomes) (outcome.ok ? console.log : console.error)(report(outcome));
-  if (outcomes.some((outcome) => !outcome.ok)) process.exitCode = 1;
+  if (outcomes.some((outcome) => !outcome.ok)) {
+    process.exitCode = 1;
+    if (!options.json) {
+      console.error('Only the issue branch of a workspace worktree is pushed. In a workspace that is not one (a remote clone, for example), push with `git push origin <branch>`.');
+    }
+  }
 }

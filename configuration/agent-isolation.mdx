@@ -33,7 +33,7 @@ agent cannot reach" below for the full list.
 
 | Limitation | Tracking | Status |
 | --- | --- | --- |
-| Sandboxed agents cannot record a branch upstream, so `pan task done` refuses items | [#6133](https://github.com/eltmon/overdeck/issues/6133) | open |
+| Sandboxed agents cannot record a branch upstream, so `pan task done` refuses items | [#6133](https://github.com/eltmon/overdeck/issues/6133) | open; since #6131, `pan task done` checks `origin/<branch>` when there is no upstream |
 | Sandbox mount-point placeholders (`.bashrc`, `.gitconfig`, `.vscode`, …) show as untracked files and block `pan done` | [#6162](https://github.com/eltmon/overdeck/issues/6162) | fixed: a launch hides the placeholders from git in the agent's worktree, and pan done and pan sync-main skip any empty read-only dotfile the sandbox leaves |
 | Agents launched before the fix left a 0-byte read-only `.git/config.lock` that blocked every new workspace | [#6110](https://github.com/eltmon/overdeck/issues/6110) | fixed: lock names are never denied, and a launch removes a leftover 0-byte read-only `*.lock` placeholder older than 10 s |
 | The dashboard's peer check walked isolated process trees on every request and took the dashboard down | [#6136](https://github.com/eltmon/overdeck/issues/6136) | fixed |
@@ -257,7 +257,9 @@ dashboard, which runs `git push` on the host with your credentials, so ssh remot
 - It pushes only the current branch of each repository in the agent's workspace, and only when that branch is
   the issue's own (`feature/<issue>`, `strike/<issue>`, a `-<suffix>` of either, or the repository's configured
   source branch). It never pushes `main`, `master` or the target branch, and it is never forced.
-- It names an explicit refspec to `origin` and sets the upstream, which `pan task done` reads.
+- It names an explicit refspec to `origin`. It does not record an upstream, because a host write to the shared
+  git `config` would undo the sandbox's read-only mount of it; `pan task done` checks `origin/<branch>` instead
+  when a branch has no upstream.
 - It finds each repository's git dir from the project's registered checkout, never from the workspace's `.git`
   file, so an agent cannot point the host's git at a config of its own (`core.sshCommand`, a credential helper).
 

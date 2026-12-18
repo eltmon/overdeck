@@ -65,7 +65,7 @@ afterEach(() => {
 });
 
 describe('pushIssueBranches (PAN-6131)', () => {
-  it('pushes the issue branch of every repository and sets its upstream', async () => {
+  it('pushes the issue branch of every repository and updates origin/<branch>, never the config', async () => {
     const api = fixtureRepo('api', 'feature/pan-1');
     const fe = fixtureRepo('fe', 'feature/pan-1');
 
@@ -77,8 +77,9 @@ describe('pushIssueBranches (PAN-6131)', () => {
     ]);
     for (const repo of [api, fe]) {
       expect(remoteHead(repo.remote, 'feature/pan-1')).toBe(git(repo.dir, 'rev-parse', 'HEAD'));
-      expect(git(repo.dir, 'rev-parse', '--abbrev-ref', '@{upstream}')).toBe('origin/feature/pan-1');
-      expect(git(repo.dir, 'rev-list', '--count', '@{upstream}..HEAD')).toBe('0');
+      expect(git(repo.dir, 'rev-parse', 'refs/remotes/origin/feature/pan-1')).toBe(git(repo.dir, 'rev-parse', 'HEAD'));
+      // No --set-upstream: a host config write would detach the sandbox's read-only mount of it.
+      expect(() => git(repo.dir, 'config', '--get', 'branch.feature/pan-1.remote')).toThrow();
     }
   });
 

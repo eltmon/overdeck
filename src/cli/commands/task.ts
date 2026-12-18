@@ -180,7 +180,7 @@ function notDoneMessage(itemIds: readonly string[], repoRoots: readonly string[]
     const [itemId] = itemIds;
     const reason = error.failures[0]?.reason ?? error.message;
     return `${itemId} is not done yet: ${reason}.\n`
-      + `Nothing was written. Commit the work with a body line "Item: ${itemId}", push the branch, then run this again.`;
+      + `Nothing was written. Commit the work with a body line "Item: ${itemId}", push it with \`pan task push <issue>\`, then run this again.`;
   }
   const missing = error.failures.filter((failure) => failure.kind === 'missing-trailer').flatMap((failure) => failure.itemIds);
   const unpushed = error.failures.filter((failure) => failure.kind === 'unpushed');
@@ -190,7 +190,7 @@ function notDoneMessage(itemIds: readonly string[], repoRoots: readonly string[]
     ...(missing.length > 0 ? [`  - No commit in ${repoRoots.join(', ')} carries the line "Item: <id>" for: ${missing.join(', ')}`] : []),
     ...unpushed.map((failure) => `  - ${failure.reason}`),
     ...(error.failures.length === 0 ? [`  - ${error.message}`] : []),
-    'Commit the missing work with one body line "Item: <id>" per id, push the branch, then run this again.',
+    'Commit the missing work with one body line "Item: <id>" per id, push it with `pan task push <issue>`, then run this again.',
   ].join('\n');
 }
 
