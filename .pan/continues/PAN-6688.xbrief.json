@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6688",
   "created": "2026-12-18T19:32:24.191Z",
-  "updated": "2026-12-18T20:04:35.640Z",
+  "updated": "2026-12-18T20:05:27.166Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -162,6 +162,18 @@
     "visual-e2e.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T20:04:35.640Z"
+    },
+    "player-rebuild": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:05:27.166Z"
+    },
+    "player-rebuild.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:05:27.166Z"
+    },
+    "player-rebuild.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T20:05:27.166Z"
     }
   }
 }
