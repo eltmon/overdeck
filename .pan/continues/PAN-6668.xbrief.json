@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6668",
   "created": "2026-12-18T16:14:03.974Z",
-  "updated": "2026-12-18T16:23:08.332Z",
+  "updated": "2026-12-18T16:25:14.205Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "pkg-schema.ac5": {
       "status": "completed",
       "doneAt": "2026-12-18T16:23:08.331Z"
+    },
+    "git-events": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6668",
+      "claimedAt": "2026-12-18T16:25:14.205Z"
     }
   }
 }
