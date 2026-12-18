@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5566",
   "created": "2026-12-18T14:27:10.977Z",
-  "updated": "2026-12-18T14:54:49.830Z",
+  "updated": "2026-12-18T14:54:52.942Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,6 +80,11 @@
     "configuration-doc.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T14:54:49.830Z"
+    },
+    "permissions-page-cleanup": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5566",
+      "claimedAt": "2026-12-18T14:54:52.942Z"
     }
   }
 }
