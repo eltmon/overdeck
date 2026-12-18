@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5864",
   "created": "2026-12-18T22:24:59.329Z",
-  "updated": "2026-12-18T22:30:58.876Z",
+  "updated": "2026-12-18T22:37:22.872Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,26 @@
       "doneAt": "2026-12-18T22:30:34.140Z"
     },
     "wi2-restore-poll-planning": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5864",
-      "claimedAt": "2026-12-18T22:30:58.875Z"
+      "claimedAt": "2026-12-18T22:30:58.875Z",
+      "doneAt": "2026-12-18T22:37:22.871Z"
+    },
+    "wi2-restore-poll-planning.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:37:22.871Z"
+    },
+    "wi2-restore-poll-planning.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:37:22.871Z"
+    },
+    "wi2-restore-poll-planning.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:37:22.871Z"
+    },
+    "wi2-restore-poll-planning.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:37:22.871Z"
     }
   }
 }
