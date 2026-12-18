@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5043",
   "created": "2026-12-18T14:37:24.372Z",
-  "updated": "2026-12-18T15:32:04.535Z",
+  "updated": "2026-12-18T15:33:29.773Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,6 +140,11 @@
     "rig-script.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T15:32:04.534Z"
+    },
+    "check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5043",
+      "claimedAt": "2026-12-18T15:33:29.772Z"
     }
   }
 }
