@@ -4,17 +4,17 @@
     "created": "2026-12-18T16:04:10Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6670: Conversation: drag divider between the transcript and the composer to resize the composer",
-    "updated": "2026-12-18T16:10:27.844Z"
+    "updated": "2026-12-18T16:10:57.435Z"
   },
   "plan": {
     "id": "pan-6670",
     "title": "Conversation: drag divider between the transcript and the composer to resize the composer",
-    "status": "proposed",
+    "status": "running",
     "uid": "76f6c472-1cc2-4ee5-887e-160212226b7d",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T16:04:10Z",
-    "updated": "2026-12-18T16:10:27.844Z",
+    "updated": "2026-12-18T16:10:57.435Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6670",
@@ -578,5 +578,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }

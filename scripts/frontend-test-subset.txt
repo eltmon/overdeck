@@ -463,6 +463,7 @@ src/components/chat/__tests__/ComposerFooter.schedule.test.tsx
 src/components/chat/__tests__/ComposerFooter.send-now.test.tsx
 src/components/chat/__tests__/ComposerFooter.send-queue.test.tsx
 src/components/chat/__tests__/ComposerFooter.streaming-render-count.test.tsx
+src/components/chat/__tests__/composerHeight.test.ts
 src/components/chat/__tests__/ComposerPromptEditor.files.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.menuChrome.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.promptHint.test.tsx
