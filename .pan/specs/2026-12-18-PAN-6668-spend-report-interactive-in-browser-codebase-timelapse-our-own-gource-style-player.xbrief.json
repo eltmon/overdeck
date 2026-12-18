@@ -1,0 +1,1507 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T16:05:15Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6668: Spend report: interactive in-browser codebase timelapse (our own Gource-style player)",
+    "updated": "2026-12-18T16:12:57.986Z"
+  },
+  "plan": {
+    "id": "pan-6668",
+    "title": "Spend report: interactive in-browser codebase timelapse (our own Gource-style player)",
+    "status": "proposed",
+    "uid": "1e150b23-0903-476c-8489-711b96b3f24d",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T16:05:15Z",
+    "updated": "2026-12-18T16:12:57.986Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6668",
+        "label": "PAN-6668",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6669",
+        "label": "PAN-6669 (dashboard follow-up, consumes this package)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6672",
+        "label": "PAN-6672 (npm publish follow-up)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6668.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "token-spend-report",
+      "timelapse",
+      "webgl",
+      "package",
+      "visualization"
+    ],
+    "metadata": {
+      "sizeJustification": "One new self-contained MIT package (most files are new under packages/timelapse/) plus a thin report integration, its data script and docs. The operator's comment scoped this issue to exactly the package, the CLI builder and the report integration, so splitting the report integration into a sibling issue would contradict it; npm release wiring is already split out as PAN-6672.",
+      "canonicalFilename": "2026-12-18-PAN-6668-spend-report-interactive-in-browser-codebase-timelapse-our-own-gource-style-player.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The public token spend report shows the codebase history only as a fixed Gource video (gource.mp4). Readers cannot pause on a date, scrub, zoom or focus a directory. The operator also wants one reusable player for the report, the Overdeck dashboard (PAN-6669) and a standalone open-source tool, written from scratch with no Gource or Rource code.",
+      "Proposal": "Build @overdeck/timelapse in packages/timelapse/ (MIT). The DOM-only core has a WebGL2 renderer (per-dot canvas 2D measured 13.8 fps in headless Chromium here; WebGL2 points measured 60 capped and 75 uncapped). It uses a deterministic directory-only force layout, a pure timeline model and playback clock, and a mount() controller API with theme tokens, tracks, attributes, setColorBy and appendEvents. A Node git-log builder follows git log --first-parent -m (the only consistent replay: its end state equals git ls-tree) and writes schema v1 data in a packed form (2.41 MB raw and 0.78 MB gzipped for 89k events). The overdeck-timelapse build CLI writes a self-contained HTML page. The report gets a click-to-load 'Explore it live' view under the video, backed by a committed player.js and data.json produced by scripts/token-report/build-timelapse.mjs. FPS and screenshot scripts produce the PR evidence in .pan/uat/pan-6668/. Full detail: .pan/drafts/PAN-6668.md.",
+      "NonGoals": "- Publishing @overdeck/timelapse to npm or wiring it into release.yml/release.ts (PAN-6672)\n- The dashboard timelapse feature, a React wrapper, live mode over /ws/rpc, MP4 export or Shared Sessions (PAN-6669)\n- A canvas-2D fallback renderer; browsers without WebGL2 get a message pointing to the video\n- Author avatars or author-to-file beams as Gource draws them\n- File-name labels drawn on the canvas\n- Any change to gource.mp4, video-poster.jpg or .github/workflows/pages.yml\n- A CI freshness gate for the committed report bundle\n- Cost-per-day or PR-merge tracks in the report (the API supports them; the report does not use them here)\n- Any code copied from Gource, Rource or another visualizer"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Renderer is WebGL2, with a message (no canvas-2D fallback) when WebGL2 is missing.",
+        "rationale": "Probe in headless Chromium on this machine: per-dot canvas 2D drawImage 13.8 fps, batched rects 46.8 fps, WebGL2 points 60 fps capped and 74.7 uncapped; only WebGL2 or ImageData clear the 55 fps AC, and WebGL2 scales with DPR and real GPUs."
+      },
+      {
+        "summary": "Default excludes are node_modules, dist, build, coverage, .tmp, *.min.js and *.map; .pan/ and fixture directories stay.",
+        "rationale": "The PAN-6086 transcript shows the video used gource --output-custom-log with no file filter, so 'the same way the video does' defines nothing; .pan/ and fixtures are real history, and the defaults remove only build noise (0 node_modules, 0 dist, 1 build, 3 .tmp, 7 min/map paths in history today)."
+      },
+      {
+        "summary": "The report data aliases Edward Becker, eltmon and exe.dev user to Eltmon, renames panopticon-agent[bot] to overdeck-agent[bot], and never reads emails.",
+        "rationale": "Matches the published video's aliasing and the operator's standing Panopticon-to-Overdeck rename; the data file is public."
+      },
+      {
+        "summary": "The issue's own date-treatment text is the spec.",
+        "rationale": "No open spend-report refresh PR exists (gh pr list found none touching docs/token-spend-report), so there is nothing else to copy from."
+      },
+      {
+        "summary": "Schema v1 is the operator's object shape, plus a documented packed form that the CLI and report write; mount() accepts both.",
+        "rationale": "Measured: the object form is 11.4 MB raw and 1.1 MB gzipped; the packed form of the first-parent log is 2.41 MB raw and 0.78 MB gzipped with full commit hashes, so it stays under the 3 MB budget even when served uncompressed; the gate checks gzip bytes as AC5 says."
+      },
+      {
+        "summary": "The live view loads on click of an 'Explore it live' button, not on scroll.",
+        "rationale": "The issue allows either; a click keeps the first load unchanged, avoids fetching about 0.6 MB for readers who scroll past, and avoids running WebGL next to the autoplaying video."
+      },
+      {
+        "summary": "seek(t) is a cold rebuild (replay plus deterministic 300-tick settle); month labels use UTC with a fixed English month array.",
+        "rationale": "Force layout is path-dependent; a cold seek makes screenshots and tests reproducible, and it costs about 35 ms (measured 0.085 ms per tick over 1,488 directories). UTC labels are locale-independent and testable."
+      },
+      {
+        "summary": "The player bundle and data are committed under docs/token-spend-report/timelapse/; pages.yml is unchanged and there is no freshness gate.",
+        "rationale": "pages.yml is a plain cp with no build step; the report is a point-in-time snapshot the skill regenerates on purpose, and avoiding a workflow edit avoids the SSH-only workflow push."
+      },
+      {
+        "summary": "npm publishing is split out to PAN-6672; package.json still declares MIT, publishConfig.access public, bin and files.",
+        "rationale": "Trusted Publishing for a new package name needs a one-time operator bootstrap (the okf precedent), and the operator scoped this issue to the package, CLI and report integration."
+      },
+      {
+        "summary": "The fps AC is measured by a committed script over the whole history at 1x (1280x720, DPR 1, default headless flags), and the number is recorded in the PR, not asserted in CI.",
+        "rationale": "The AC names 'headless Chromium on this machine'; CI hardware differs, so a CI assertion would be flaky."
+      },
+      {
+        "summary": "PR screenshots are committed to .pan/uat/pan-6668/ and embedded in the PR body by blob URL.",
+        "rationale": "Repository convention for UAT evidence (.pan/uat/<issue>/, for example docs/ANYWHERE-RELEASE-CHECKLIST.md:7); gh cannot upload PR images."
+      },
+      {
+        "summary": "The builder reads git log --first-parent -m, not --no-merges.",
+        "rationale": "Measured on origin/main: the --no-merges log replays with 3,319 adds of alive files, 1,166 deletes of missing files and an end state off by 29 paths; the first-parent log has 0 inconsistencies and ends exactly at git ls-tree (17,190 files)."
+      },
+      {
+        "summary": "Playback pauses at the end of history; appendEvents resumes it only when it ended by playing.",
+        "rationale": "The report needs a natural stop (the fps run stops there), and the PAN-6669 live mode needs new commits to play without user action."
+      }
+    ],
+    "items": [
+      {
+        "id": "pkg-schema",
+        "title": "Scaffold @overdeck/timelapse with schema v1 and the packed codec",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:05:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6668",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/package.json",
+            "packages/timelapse/SCHEMA.md",
+            "packages/timelapse/tsconfig.json",
+            "packages/timelapse/tsconfig.node.json",
+            "packages/timelapse/tsdown.config.ts",
+            "packages/timelapse/src/core/schema.ts",
+            "packages/timelapse/src/core/packed.ts",
+            "packages/timelapse/src/core/index.ts",
+            "packages/timelapse/src/node/index.ts",
+            "packages/timelapse/src/__tests__/schema.test.ts",
+            "package.json",
+            "bun.lock"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/schema.test.ts",
+            "npm run typecheck:timelapse",
+            "npm run build:timelapse",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "schema.test.ts passes",
+            "typecheck:timelapse exits 0",
+            "packages/timelapse/dist/timelapse.global.js exists and defines globalThis.OverdeckTimelapse"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "git-events",
+            "build-data",
+            "timeline",
+            "mount-render",
+            "cli",
+            "host-overlays"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create packages/timelapse (package.json exactly as in the PRD 'Package layout' section, MIT LICENSE, tsconfig.json for the DOM-only core and tsconfig.node.json for Node code, both with rootDir src per D18, tsdown.config.ts with the index ESM, timelapse.global IIFE (globalName OverdeckTimelapse) and node entries). Write src/core/schema.ts (types, SCHEMA_VERSION, validateTimelapseData) and src/core/packed.ts (pack, unpack, isPacked) exactly per 'Data schema v1', src/core/index.ts exporting both, src/node/index.ts as `export {};`. Add \"packages/timelapse\" after \"packages/okf\" in root package.json workspaces, add the typecheck:timelapse script and append `&& npm run typecheck:timelapse` to typecheck:lanes, add build:timelapse and insert `npm run build:timelapse && ` after build:ohmypi-extension in the root build and pretest scripts (D26). Run bun install and commit bun.lock. Write SCHEMA.md. Resolve both WI-1 implementation checkpoints (output extensions in exports; the IIFE global) by running the build once. Resolve the D18 TS6059 checkpoint (fallback: scripts/check-boundary.mjs chained into typecheck)."
+        },
+        "items": [
+          {
+            "id": "pkg-schema.ac1",
+            "title": "Given the fixture with authors, commits, an author-less event and a commit-less event, when unpack(pack(data)) runs, then the result deep-equals the input and packed commits[0][0] holds the absolute t while later entries hold deltas.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pkg-schema.ac2",
+            "title": "Given inputs that break each PRD validation rule (schemaVersion, non-finite t, leading-slash path, unknown action, unsorted events, bad track kind), validateTimelapseData returns ok:false with an error whose path names the offending field.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pkg-schema.ac3",
+            "title": "packages/timelapse/tsconfig.json sets rootDir 'src', types [] and a lib list containing DOM; tsconfig.node.json sets rootDir 'src' and types ['node']; npm run typecheck:timelapse runs both and exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pkg-schema.ac4",
+            "title": "Root package.json lists packages/timelapse in workspaces.packages, typecheck:lanes ends with npm run typecheck:timelapse, build and pretest both run npm run build:timelapse, and bun.lock contains @overdeck/timelapse.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pkg-schema.ac5",
+            "title": "npm run build:timelapse produces packages/timelapse/dist/timelapse.global.js, and evaluating it in a Node vm context defines OverdeckTimelapse with pack, unpack and validateTimelapseData functions.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "git-events",
+        "title": "Read git history into events with rename split, excludes and author map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:05:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6668",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/node/globs.ts",
+            "packages/timelapse/src/node/git-events.ts",
+            "packages/timelapse/src/__tests__/globs.test.ts",
+            "packages/timelapse/src/__tests__/git-events.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/globs.test.ts packages/timelapse/src/__tests__/git-events.test.ts",
+            "npm run typecheck:timelapse",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "globs.test.ts and git-events.test.ts pass",
+            "typecheck:timelapse exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Write src/node/globs.ts (compileGlob, DEFAULT_EXCLUDES per D7, isExcluded) and src/node/git-events.ts (readGitEvents) using async node:child_process spawn of the exact git rev-parse and git log --reverse --first-parent -m -z -M --name-status command (D23; --no-merges replays inconsistently, PRD fact 17) in the PRD; format uses %an only, never %ae (D8). R becomes D old + A new at the commit t, C becomes A new, T becomes M. Tests create temporary git repos in os.tmpdir() with GIT_AUTHOR_DATE/GIT_COMMITTER_DATE."
+        },
+        "items": [
+          {
+            "id": "git-events.ac1",
+            "title": "Given a temp repo with an add, a modify, a delete, a rename of 'dir/a b.ts' and a non-ASCII path, readGitEvents returns events in commit order where the rename produces a D of the old path followed by an A of the new path at the same t.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-events.ac2",
+            "title": "Given a temp repo with a feature branch merged by git merge --no-ff, replaying the returned events yields an alive set equal to git ls-tree -r --name-only HEAD.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-events.ac3",
+            "title": "Given a commit adding node_modules/x.js with DEFAULT_EXCLUDES, readGitEvents emits no event for that path, and compileGlob('**/dist/**') matches both 'dist/b.js' and 'a/dist/b.js'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-events.ac4",
+            "title": "Given authorMap {'Test Person':'Handle'}, every returned event from that author carries author 'Handle', and no returned field contains the committer email.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-events.ac5",
+            "title": "Given a ref that does not exist, readGitEvents rejects with an Error whose message includes git's stderr.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "build-data",
+        "title": "Assemble TimelapseData with milestones and write deterministic packed JSON",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:05:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6668",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/node/captions.ts",
+            "packages/timelapse/src/node/build-data.ts",
+            "packages/timelapse/src/node/index.ts",
+            "packages/timelapse/src/__tests__/build-data.test.ts",
+            "packages/timelapse/src/__tests__/captions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/build-data.test.ts packages/timelapse/src/__tests__/captions.test.ts",
+            "npm run typecheck:timelapse",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "build-data.test.ts and captions.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Write src/node/captions.ts (parseCaptions for '<epoch>|<label>' lines, loadMilestones for .json or captions files) and src/node/build-data.ts (buildTimelapseData, serializeTimelapse, writeTimelapseFile) with meta {title, ref: full sha, refDate, source:'git'} and no wall-clock timestamp (D9). Fill src/node/index.ts with the exports listed in WI-3."
+        },
+        "items": [
+          {
+            "id": "build-data.ac1",
+            "title": "Given the same temp repo and ref, two buildTimelapseData + serializeTimelapse runs produce byte-identical strings, and meta.ref equals the full 40-character sha.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "build-data.ac2",
+            "title": "Given the serialized packed output, unpack followed by validateTimelapseData returns ok:true and the milestones equal those parsed from the captions file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "build-data.ac3",
+            "title": "parseCaptions accepts the real line '1789811821|The Cut — Herdr default, state layer removed', skips blank and '#' lines, and throws an error naming line 3 when line 3 has no '|'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timeline",
+        "title": "Timeline model, month labels and playback clock with gap skip",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:05:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6668",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/months.ts",
+            "packages/timelapse/src/core/timeline.ts",
+            "packages/timelapse/src/core/playback.ts",
+            "packages/timelapse/src/__tests__/timeline.test.ts",
+            "packages/timelapse/src/__tests__/playback.test.ts",
+            "packages/timelapse/src/__tests__/months.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/timeline.test.ts packages/timelapse/src/__tests__/playback.test.ts packages/timelapse/src/__tests__/months.test.ts",
+            "npm run typecheck:timelapse",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timeline.test.ts, playback.test.ts and months.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ],
+          "foundationFor": [
+            "mount-render",
+            "controls",
+            "milestone-rail",
+            "host-overlays"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Write src/core/months.ts (UTC monthLabel from a fixed English MONTHS array, monthIndex), src/core/timeline.ts (Timeline with applyUntil, cold seek replay, append with sorted merge, milestonesCrossed, change lists) and src/core/playback.ts (pure advance() with SPD 0.3 default, speed, skipAfterWallSeconds 0.3 gap skip, clamp to endT). Time is always a parameter; no Date.now/performance.now/timers in these modules (D4)."
+        },
+        "items": [
+          {
+            "id": "timeline.ac1",
+            "title": "Given a fixture timeline, seek(t) after the cursor was at 0 and seek(t) after the cursor was at endT return alive maps that deep-equal each other and equal the map produced by forward applyUntil(t).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline.ac2",
+            "title": "Given an A on an alive path, an M on a missing path and a D on a missing path, the timeline applies them as M, A and no-op respectively and never throws (D23).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline.ac3",
+            "title": "monthLabel(Date.UTC(2026,7,31,23,59)/1000) returns 'August 2026' and monthLabel of one minute later returns 'September 2026'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline.ac4",
+            "title": "advance() returns nextEventT - 0.05*rate when the gap to the next event exceeds 0.3 wall seconds at the current rate, returns t + dt*rate otherwise, and never returns more than endT.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline.ac5",
+            "title": "Given append() of events older than endT, it returns rebuilt:true and the event array stays sorted ascending by t.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "layout",
+        "title": "Deterministic directory force layout with golden-angle file placement",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:05:15Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6668",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/layout.ts",
+            "packages/timelapse/src/__tests__/layout.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/layout.test.ts",
+            "npm run typecheck:timelapse",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "layout.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-4",
+            "NFR-6"
+          ],
+          "parallelSafeReason": "Touches only packages/timelapse/src/core/layout.ts and its test; no other item edits those files, and its only input is the schema types from pkg-schema."
+        },
+        "narrative": {
+          "Action": "PRD WI-5 with decisions D2 and D3: simulate directories only (sibling repulsion, parent spring, damping 0.85, sleeping nodes), place files on a golden-angle spiral (radius spacing*sqrt(i+0.5), angle i*2.39996), seed positions from FNV-1a hash32(path), coldReset + settle(300). Typed arrays with a free list; tick() allocates nothing. No Math.random. Use the bottom-up subtree extent E(d) = sqrt(disc(d)^2 + sum E(child)^2) * 1.15 for sibling collision/repulsion and the parent rest length, so cousin subtrees cannot overlap. Resolve the WI-5 convergence checkpoint (raise settle ticks to 600 if needed)."
+        },
+        "items": [
+          {
+            "id": "layout.ac1",
+            "title": "Given a synthetic tree shaped like the real one (depth 6, a directory with 129 subdirectories, a directory with 1,281 files, 300 directories), after coldReset() and settle(300) no two directory discs from different subtrees overlap by more than 10% of the smaller disc radius and the maximum node speed is under 0.05.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout.ac2",
+            "title": "Given the same tree, two runs of coldReset() + settle(300) return identical directoryPositions() and filePositions() arrays with no NaN values.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout.ac3",
+            "title": "Given a directory with 1,281 files, every file position lies within that directory's disc radius of its node.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout.ac4",
+            "title": "Given a nested directory whose last alive file is removed, the layout deletes that directory and every ancestor whose subtree became empty; given a child added under a sleeping parent, the parent wakes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "camera-hit",
+        "title": "Camera fit, focus, zoom and pan with a spatial-grid hit test",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:05:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6668",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/camera.ts",
+            "packages/timelapse/src/core/hit-test.ts",
+            "packages/timelapse/src/__tests__/camera.test.ts",
+            "packages/timelapse/src/__tests__/hit-test.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/camera.test.ts packages/timelapse/src/__tests__/hit-test.test.ts",
+            "npm run typecheck:timelapse",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "camera.test.ts and hit-test.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Write src/core/camera.ts (Camera with fit, zoomAt clamped to 0.02..40, pan, worldToScreen/screenToWorld, mode auto|user|focus, update easing with 400 ms time constant taking dtMs as a parameter) and src/core/hit-test.ts (buildGrid, hitTest returning nearest index within radius or -1)."
+        },
+        "items": [
+          {
+            "id": "camera-hit.ac1",
+            "title": "Given bounds and a viewport, fit() centers the bounds and scales them to fill the viewport minus 8% padding on the limiting axis.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "camera-hit.ac2",
+            "title": "Given zoomAt(sx, sy, 2), worldToScreen returns the same (sx, sy) for the world point that was under the cursor (within 1e-6), and scale stays clamped to 0.02..40.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "camera-hit.ac3",
+            "title": "hitTest returns the index of the nearest point within the radius and -1 when no point lies within it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "colors-theme",
+        "title": "Extension and attribute coloring, legend entries and theme token resolution",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:05:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6668",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/colors.ts",
+            "packages/timelapse/src/core/theme.ts",
+            "packages/timelapse/src/__tests__/colors.test.ts",
+            "packages/timelapse/src/__tests__/theme.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/colors.test.ts packages/timelapse/src/__tests__/theme.test.ts",
+            "npm run typecheck:timelapse",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "colors.test.ts and theme.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Write src/core/colors.ts (extensionOf, hueFor via FNV-1a, colorForFile for colorBy extension|author|attribute key with mutedText for missing values, legendFor top 12 + Other) and src/core/theme.ts (DEFAULT_THEME from the PRD, resolveTheme with priority options > --tl-* CSS vars via an injected reader > defaults, CSS color parsing to RGBA floats)."
+        },
+        "items": [
+          {
+            "id": "colors-theme.ac1",
+            "title": "colorForFile returns the same color for two files with extension 'ts', and returns theme.extensionColors.ts when that override is set.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "colors-theme.ac2",
+            "title": "With colorBy 'model' and attributes keyed by commit, files from commits with the same model share a color, and a file whose commit has no model gets the mutedText color.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "colors-theme.ac3",
+            "title": "legendFor returns entries sorted by count descending, capped at 12 plus an 'Other' entry when more categories exist.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "colors-theme.ac4",
+            "title": "Given options, a reader and DEFAULT_THEME that all set accent, resolveTheme returns the options value; given only the reader and defaults, it returns the reader value; it parses '#6366f1' and 'rgba(232,232,240,0.18)' into RGBA floats.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mount-render",
+        "title": "mount() with the WebGL2 renderer, playback loop, month label, captions and controller",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:05:15Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "frontend",
+          "issueLabel": "pan-6668",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/renderer.ts",
+            "packages/timelapse/src/core/dom.ts",
+            "packages/timelapse/src/core/mount.ts",
+            "packages/timelapse/src/core/controls.ts",
+            "packages/timelapse/src/core/gestures.ts",
+            "packages/timelapse/src/core/rail.ts",
+            "packages/timelapse/src/core/overlays.ts",
+            "packages/timelapse/src/core/index.ts",
+            "tests/e2e/fixtures/timelapse-harness.ts",
+            "tests/e2e/timelapse-mount.spec.ts",
+            ".pan/uat/pan-6668/layout-full-history.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:timelapse",
+            "npx vitest run tests/e2e/timelapse-mount.spec.ts",
+            "npm run typecheck:timelapse",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-mount.spec.ts passes in Chromium",
+            "typecheck:timelapse exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-6",
+            "NFR-7"
+          ],
+          "foundationFor": [
+            "controls",
+            "gestures",
+            "milestone-rail",
+            "host-overlays",
+            "cli",
+            "report-page"
+          ],
+          "parallelSafeReason": "Runs alone in its wave (after the four model items and build-data); it creates the controls/gestures/rail/overlays stub files that later items fill, so no concurrent item edits its files."
+        },
+        "narrative": {
+          "Action": "PRD WI-8 with D1, D3, D15-D17: write src/core/renderer.ts (WebGL2 points/lines, additive glow, context loss handling, null when WebGL2 is missing), src/core/dom.ts (player DOM incl. railWrap and injected style using --tl-* properties), src/core/mount.ts (rAF loop, controller methods play/pause/seek/setSpeed/focus/setColorBy/appendEvents/destroy/getStats/getLegend, data-camera-mode and data-camera-scale on the wrapper, debug hooks window.__tl and window.__tlDebug), and no-op stub files controls.ts, gestures.ts, rail.ts, overlays.ts each exporting attachX(ctx) => () => void. Export mount and public types from src/core/index.ts. Implement D23 (validate on mount, throw TimelapseDataError), D24 (pause at end, live-edge resume on appendEvents), D25 (seek snaps the camera and draws synchronously; window.__tlDebug.drawAndRead()), the 0.7-opacity month label, and the onSelectFile info payload. Add tests/e2e/fixtures/timelapse-harness.ts (assertPlayerBuilt, serveHarness, makeFixtureData; specs mount through page.evaluate with their own options, D26) and tests/e2e/timelapse-mount.spec.ts. Keep each source file under 600 lines. Commit .pan/uat/pan-6668/layout-full-history.png (real history at 100%, 1280x720, data built at origin/main by a throwaway local script) for the supervisor's layout review."
+        },
+        "items": [
+          {
+            "id": "mount-render.ac1",
+            "title": "Given the fixture mounted with autoplay:false, after seek to 25%, 60% and 100% of history window.__tlDebug.drawAndRead() reports more non-background pixels at 100% than at 25%, and seek(t), seek(other), seek(t) returns the same drawAndRead().hash both times.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mount-render.ac2",
+            "title": "Given play(), getStats().t increases; when the player reaches endT it returns playing false with t equal to endT; destroy() leaves the host element with no child nodes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mount-render.ac3",
+            "title": "With emulateMedia reducedMotion 'reduce', getStats().playing is false right after mount; with getContext('webgl2') stubbed to null, mount renders the noWebGL message and getStats().frames stays 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mount-render.ac4",
+            "title": "mount() with an unsorted event list throws TimelapseDataError whose errors name the events field.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mount-render.ac5",
+            "title": ".pan/uat/pan-6668/layout-full-history.png is committed and shows the real history at 100% as a spread tree of directory nodes with colored file dots.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "controls",
+        "title": "Control bar, rail slider, keyboard shortcuts and screen-reader description",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:05:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6668",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/controls.ts",
+            "tests/e2e/timelapse-controls.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:timelapse",
+            "npx vitest run tests/e2e/timelapse-controls.spec.ts",
+            "npm run typecheck:timelapse",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-controls.spec.ts passes in Chromium"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9 with D12 and D13: fill src/core/controls.ts only. Play/Pause button with toggling aria-label, speed buttons with aria-pressed, zoom in/out and Reset view buttons, Focus directory input with a datalist, the rail range input inside railWrap labelled 'Timeline position' with aria-valuetext = month label, keyboard shortcuts (Space, +/=, -, arrows on canvas, Home, End, Escape), canvas tabindex/role/aria-label, the description paragraph, and a <480 px two-row wrap. Add tests/e2e/timelapse-controls.spec.ts."
+        },
+        "items": [
+          {
+            "id": "controls.ac1",
+            "title": "Given the page start, pressing Tab repeatedly reaches the Play button, every speed button, zoom in, zoom out, Reset view, the Focus directory input, the rail slider and the canvas, and each shows a non-empty accessible name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "controls.ac2",
+            "title": "When Space is pressed while the player has focus, the Play button's aria-label toggles between 'Play' and 'Pause'; when 'Speed 4x' is clicked, it shows aria-pressed true and the others false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "controls.ac3",
+            "title": "When the rail slider value is set, getStats().t updates, and the slider's aria-valuetext matches /^[A-Z][a-z]+ \\d{4}$/.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "controls.ac4",
+            "title": "When a fixture directory path is typed into Focus directory and Enter is pressed, the wrapper's data-camera-mode becomes 'focus'; when Escape is pressed it returns to 'auto'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gestures",
+        "title": "Wheel, drag and pinch zoom-pan with file and directory selection",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:05:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6668",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/gestures.ts",
+            "tests/e2e/timelapse-gestures.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:timelapse",
+            "npx vitest run tests/e2e/timelapse-gestures.spec.ts",
+            "npm run typecheck:timelapse",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-gestures.spec.ts passes in Chromium"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10 with D14: fill src/core/gestures.ts only. Pointer-event drag pan (mode user), wheel zoom about the cursor including ctrlKey pinch, two-pointer pinch, tap/click under 6 px movement as selection (files radius 6 px first, then directories radius 10 px), onSelectDirectory then built-in focus unless it returns false, onSelectFile with no built-in action, double-click zoom 2x. Add tests/e2e/timelapse-gestures.spec.ts."
+        },
+        "items": [
+          {
+            "id": "gestures.ac1",
+            "title": "When a mouse wheel event fires over the canvas, data-camera-scale updates; when the mouse drags, the camera position updates and data-camera-mode becomes 'user'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gestures.ac2",
+            "title": "Clicking the screen position from window.__tlDebug.directoryScreenPos(path) calls onSelectDirectory with that path and sets data-camera-mode to 'focus'; when the callback returns false the mode stays unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gestures.ac3",
+            "title": "When the canvas is clicked at window.__tlDebug.fileScreenPos(path), onSelectFile receives that path with x, y and lastTouchedT.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gestures.ac4",
+            "title": "When a two-finger pinch is dispatched through CDP Input.dispatchTouchEvent, data-camera-scale updates.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "milestone-rail",
+        "title": "Milestone ticks on the rail with tooltips and jump-to-date",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:05:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6668",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/rail.ts",
+            "tests/e2e/timelapse-rail.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:timelapse",
+            "npx vitest run tests/e2e/timelapse-rail.spec.ts",
+            "npm run typecheck:timelapse",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-rail.spec.ts passes in Chromium"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11: fill src/core/rail.ts only. One button.tl-tick per milestone inside railWrap at its proportional position, aria-label 'Jump to <label>, <Month D, YYYY>' (UTC), tooltip on hover and focus, click/Enter seeks to m.t and fires onSeek, repositions on resize and when endT grows. Add tests/e2e/timelapse-rail.spec.ts."
+        },
+        "items": [
+          {
+            "id": "milestone-rail.ac1",
+            "title": "Given the 3-milestone fixture, the player renders three button.tl-tick elements whose aria-labels start with 'Jump to ' followed by each milestone label.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "milestone-rail.ac2",
+            "title": "Hovering the second tick shows a tooltip containing its label and its UTC date.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "milestone-rail.ac3",
+            "title": "Clicking the second tick seeks so getStats().t equals milestones[1].t, and onSeek receives that t.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "host-overlays",
+        "title": "Markers and heat tracks with onTrackClick, color-by legend and live appendEvents",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:05:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6668",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/overlays.ts",
+            "tests/e2e/timelapse-overlays.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:timelapse",
+            "npx vitest run tests/e2e/timelapse-overlays.spec.ts",
+            "npm run typecheck:timelapse",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-overlays.spec.ts passes in Chromium"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12: fill src/core/overlays.ts only. A 14 px canvas strip inside railWrap draws markers ticks and heat cells, hover tooltip with label and date, click within 4 px calls onTrackClick(point, track); a legend overlay from getLegend() shown when colorBy is not 'extension'; redraw after appendEvents extends endT. Add tests/e2e/timelapse-overlays.spec.ts. This is the surface PAN-6669 uses, so it must work without the report."
+        },
+        "items": [
+          {
+            "id": "host-overlays.ac1",
+            "title": "When the strip is clicked at a markers point's x position, onTrackClick receives that point and its track.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-overlays.ac2",
+            "title": "setColorBy('model') shows a legend listing the fixture's model names, and setColorBy('extension') hides the legend.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-overlays.ac3",
+            "title": "Given a player that played to the end and paused, when appendEvents adds 10 events after endT, getStats() returns a larger endT, playing true, and a t past the old endT.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli",
+        "title": "overdeck-timelapse build CLI writing the data file and a self-contained HTML page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:05:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6668",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/node/html-page.ts",
+            "packages/timelapse/src/node/index.ts",
+            "packages/timelapse/src/cli/args.ts",
+            "packages/timelapse/src/cli/main.ts",
+            "packages/timelapse/bin/overdeck-timelapse.mjs",
+            "packages/timelapse/tsdown.config.ts",
+            "packages/timelapse/src/__tests__/args.test.ts",
+            "packages/timelapse/src/__tests__/html-page.test.ts",
+            "tests/e2e/timelapse-cli.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:timelapse",
+            "npx vitest run packages/timelapse/src/__tests__/args.test.ts packages/timelapse/src/__tests__/html-page.test.ts tests/e2e/timelapse-cli.spec.ts",
+            "npm run typecheck:timelapse",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "args.test.ts, html-page.test.ts and timelapse-cli.spec.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13: write src/node/html-page.ts (renderStandalonePage with </script escaping and JSON escaping of '<', U+2028, U+2029; no external URLs), src/cli/args.ts (parseArgs, CliUsageError), src/cli/main.ts (build command, exit 2 usage / 1 other, reads ./timelapse.global.js next to the module), bin/overdeck-timelapse.mjs, the cli tsdown entry, and export renderStandalonePage from src/node/index.ts. Tests: args.test.ts, html-page.test.ts, tests/e2e/timelapse-cli.spec.ts."
+        },
+        "items": [
+          {
+            "id": "cli.ac1",
+            "title": "parseArgs(['build','.','--out','site','--exclude','a/**','--exclude','b/**','--author','x=y']) returns both excludes and the author mapping, and parseArgs(['build']) throws CliUsageError.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli.ac2",
+            "title": "renderStandalonePage with a milestone label containing '</script>' produces HTML whose JSON data block parses back to the same label, and the HTML contains no '<script src=', no '<link' and no 'http://' or 'https://'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli.ac3",
+            "title": "Running node packages/timelapse/bin/overdeck-timelapse.mjs build <tempRepo> --out <dir> writes <dir>/timelapse.json and <dir>/index.html and exits 0; opening file://<dir>/index.html in Chromium shows a canvas with non-background pixels.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "report-data",
+        "title": "Report data script and the committed timelapse snapshot",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:05:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6668",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/token-report/build-timelapse.mjs",
+            "docs/token-spend-report/timelapse/data.json",
+            "docs/token-spend-report/timelapse/player.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git fetch origin main && node scripts/token-report/build-timelapse.mjs --ref origin/main",
+            "git status --porcelain docs/token-spend-report/timelapse/",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "script prints matching alive and tree counts and a data.json gzip size under 3,000,000 bytes",
+            "a second run leaves git status empty for docs/token-spend-report/timelapse/"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14 with D7-D10: write scripts/token-report/build-timelapse.mjs (build the package, buildTimelapseData with DEFAULT_EXCLUDES + docs/token-spend-report/timelapse/**, the report author map, gource-captions.txt milestones, title 'Overdeck'; write docs/token-spend-report/timelapse/data.json packed; copy dist/timelapse.global.js to docs/token-spend-report/timelapse/player.js; replay the events and exit 1 if the final alive set differs from git ls-tree at the sha after excludes; print raw and gzip sizes; exit 1 when gzipped data.json exceeds 3,000,000 bytes or player.js exceeds 150,000 bytes). Run it with --ref origin/main after git fetch origin main and commit both outputs."
+        },
+        "items": [
+          {
+            "id": "report-data.ac1",
+            "title": "Running the script exits 0 and prints the final alive count equal to the git ls-tree count at the resolved sha after excludes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-data.ac2",
+            "title": "The script prints the raw and gzip sizes, with gzipped data.json at most 3,000,000 bytes and player.js at most 150,000 bytes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-data.ac3",
+            "title": "When the script runs a second time at the same ref, git status --porcelain docs/token-spend-report/timelapse/ prints nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-data.ac4",
+            "title": "The authors table in data.json contains none of 'Edward Becker', 'eltmon', 'exe.dev user' or 'panopticon-agent[bot]', and the file contains no email-shaped string.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "report-page",
+        "title": "Lazy 'Explore it live' view in the spend report's Codebase Timelapse section",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:05:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6668",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/token-spend-report/index.html",
+            "tests/e2e/token-report-timelapse.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/e2e/token-report-timelapse.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "token-report-timelapse.spec.ts passes in Chromium"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15 with D11 and D14: edit docs/token-spend-report/index.html with the exact before/after markup in the PRD below the video caption line, the .live-timelapse CSS next to /* Video Section */, and the click-to-load script (inject timelapse/player.js, fetch timelapse/data.json, mount with the report theme tokens, file tooltip for 4 s, error text with retry, debug:true only with ?debug=1). Add tests/e2e/token-report-timelapse.spec.ts serving docs/token-spend-report over node:http with every non-localhost request aborted."
+        },
+        "items": [
+          {
+            "id": "report-page.ac1",
+            "title": "Given the report loaded and #live-timelapse scrolled into view, the page has sent no request whose URL contains 'timelapse/'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-page.ac2",
+            "title": "Clicking the 'Explore it live' button requests timelapse/player.js and timelapse/data.json and renders a .tl-player canvas inside #live-timelapse-stage, with the button hidden.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-page.ac3",
+            "title": "When timelapse/data.json returns 404, the button is re-enabled and reads 'Could not load the live view. Try again.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-page.ac4",
+            "title": "Given the edited page, the Codebase Timelapse section still contains the video element with source gource.mp4 above the live view.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fps-shots",
+        "title": "Measure 1x frame rate on the full history and capture the six screenshots",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:05:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6668",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/token-report/measure-timelapse-fps.mjs",
+            "scripts/token-report/shoot-timelapse.mjs",
+            ".pan/uat/pan-6668/README.md",
+            ".pan/uat/pan-6668/fps.json",
+            "docs/token-spend-report/timelapse/player.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/token-report/measure-timelapse-fps.mjs",
+            "node scripts/token-report/shoot-timelapse.mjs --out .pan/uat/pan-6668",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            ".pan/uat/pan-6668/fps.json shows fps >= 55",
+            "six timelapse-<width>-<pct>.png files exist in .pan/uat/pan-6668/"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16 with D22: write scripts/token-report/measure-timelapse-fps.mjs (headless Chromium, default flags, 1280x720, DPR 1, ?debug=1, seek to first event, play at 1x until getStats() reports playing false at endT, print and write .pan/uat/pan-6668/fps.json) and scripts/token-report/shoot-timelapse.mjs (PNGs at 25/60/100% of history at 1280x720 and 390x844 into .pan/uat/pan-6668/). Run both, write .pan/uat/pan-6668/README.md with the fps number, Chromium version and image links, and commit. If the average is under 55 fps, apply the WI-16 fallback order and re-measure; if still under 55, pan ask the operator. Put the fps number and the six images (blob URLs with ?raw=true) in the PR body. After any fallback or core change, re-run build-timelapse.mjs at the meta.ref recorded in data.json, commit the new player.js, and re-measure."
+        },
+        "items": [
+          {
+            "id": "fps-shots.ac1",
+            "title": "When measure-timelapse-fps.mjs plays the whole history at 1x, it writes .pan/uat/pan-6668/fps.json with fps >= 55, p95FrameMs, frames, seconds, viewport 1280x720 and the Chromium version.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fps-shots.ac2",
+            "title": "When shoot-timelapse.mjs runs, it creates six PNG files named timelapse-1280-25.png, timelapse-1280-60.png, timelapse-1280-100.png, timelapse-390-25.png, timelapse-390-60.png and timelapse-390-100.png, each larger than 10 KB.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fps-shots.ac3",
+            "title": ".pan/uat/pan-6668/README.md contains the measured fps and links to all six images.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fps-shots.ac4",
+            "title": "When node scripts/token-report/build-timelapse.mjs --ref <meta.ref from data.json> runs at the end, git status --porcelain docs/token-spend-report/timelapse/ prints nothing, so the committed player.js matches the measured core.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the package, the regeneration steps, the codebase map row and the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T16:05:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6668",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/README.md",
+            "sync-sources/dev-skills/token-spend-report/SKILL.md",
+            "reference/token-spend-report.mdx",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-6668.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-17"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17: write packages/timelapse/README.md (license, install note pointing to #6672, CLI flags, mount example, options and controller tables, theme tokens, keyboard shortcuts, WebGL2 support, link to SCHEMA.md); add '## Codebase Timelapse Data' before '## Publish' in sync-sources/dev-skills/token-spend-report/SKILL.md and change its line 37; update reference/token-spend-report.mdx (Key Sections row, a Regenerating step, Data Freshness); add the packages/timelapse row after the packages/okf row in .overdeck/context/codebase/architecture.md; add changelog.d/pan-6668.md with the PRD text under '#### New'."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "sync-sources/dev-skills/token-spend-report/SKILL.md contains a '## Codebase Timelapse Data' section with the exact command 'node scripts/token-report/build-timelapse.mjs --ref origin/main' and the 3,000,000-byte budget.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "reference/token-spend-report.mdx contains a Key Sections row for Codebase Timelapse that names the interactive player, and its Regenerating the Report list contains the build-timelapse.mjs command.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "packages/timelapse/README.md contains every MountOptions field and every TimelapseController method named in the PRD, and every overdeck-timelapse build flag.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6668.md has exactly one '#### New' heading with one bullet linking issue #6668, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "pkg-schema",
+        "to": "git-events",
+        "type": "blocks"
+      },
+      {
+        "from": "pkg-schema",
+        "to": "build-data",
+        "type": "blocks"
+      },
+      {
+        "from": "pkg-schema",
+        "to": "timeline",
+        "type": "blocks"
+      },
+      {
+        "from": "pkg-schema",
+        "to": "layout",
+        "type": "blocks"
+      },
+      {
+        "from": "pkg-schema",
+        "to": "camera-hit",
+        "type": "blocks"
+      },
+      {
+        "from": "pkg-schema",
+        "to": "colors-theme",
+        "type": "blocks"
+      },
+      {
+        "from": "git-events",
+        "to": "build-data",
+        "type": "blocks"
+      },
+      {
+        "from": "timeline",
+        "to": "mount-render",
+        "type": "blocks"
+      },
+      {
+        "from": "layout",
+        "to": "mount-render",
+        "type": "blocks"
+      },
+      {
+        "from": "camera-hit",
+        "to": "mount-render",
+        "type": "blocks"
+      },
+      {
+        "from": "colors-theme",
+        "to": "mount-render",
+        "type": "blocks"
+      },
+      {
+        "from": "mount-render",
+        "to": "controls",
+        "type": "blocks"
+      },
+      {
+        "from": "mount-render",
+        "to": "gestures",
+        "type": "blocks"
+      },
+      {
+        "from": "mount-render",
+        "to": "milestone-rail",
+        "type": "blocks"
+      },
+      {
+        "from": "mount-render",
+        "to": "host-overlays",
+        "type": "blocks"
+      },
+      {
+        "from": "mount-render",
+        "to": "cli",
+        "type": "blocks"
+      },
+      {
+        "from": "build-data",
+        "to": "cli",
+        "type": "blocks"
+      },
+      {
+        "from": "build-data",
+        "to": "report-data",
+        "type": "blocks"
+      },
+      {
+        "from": "controls",
+        "to": "report-data",
+        "type": "blocks"
+      },
+      {
+        "from": "gestures",
+        "to": "report-data",
+        "type": "blocks"
+      },
+      {
+        "from": "milestone-rail",
+        "to": "report-data",
+        "type": "blocks"
+      },
+      {
+        "from": "host-overlays",
+        "to": "report-data",
+        "type": "blocks"
+      },
+      {
+        "from": "report-data",
+        "to": "report-page",
+        "type": "blocks"
+      },
+      {
+        "from": "report-page",
+        "to": "fps-shots",
+        "type": "blocks"
+      },
+      {
+        "from": "cli",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "report-page",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "build-data",
+        "to": "mount-render",
+        "type": "blocks"
+      },
+      {
+        "from": "pkg-schema",
+        "to": "mount-render",
+        "type": "blocks"
+      },
+      {
+        "from": "pkg-schema",
+        "to": "cli",
+        "type": "blocks"
+      },
+      {
+        "from": "report-data",
+        "to": "fps-shots",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
