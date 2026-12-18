@@ -776,6 +776,7 @@ describe('specialists done command', () => {
       'PAN-1059',
       expect.stringContaining('UAT failure feedback delivery exceeded'),
       { specialist: 'uat-agent', retryable: true, source: 'specialists-done-timeout' },
+      { id: expect.stringMatching(/^uat-feedback-timeout:PAN-1059:/) },
     );
   });
 
@@ -805,6 +806,35 @@ describe('specialists done command', () => {
         source: 'specialists-done-timeout',
         runId: 'agent-pan-1059-review-abcdef12',
       },
+      { id: 'review-feedback-timeout:PAN-1059:agent-pan-1059-review-abcdef12' },
+    );
+  });
+
+  it('PAN-6687: a review feedback timeout with no runId passes {} as the fourth argument', async () => {
+    vi.useFakeTimers();
+    mockDeliverReviewVerdictFeedback.mockReturnValue(new Promise(() => {}));
+    const {
+      doneCommand,
+      FEEDBACK_DELIVERY_TIMEOUT_MS,
+    } = await import('../../../../src/cli/commands/specialists/done.js');
+
+    const completion = doneCommand('review', 'pan-1059', {
+      status: 'blocked',
+      notes: 'durable first',
+    });
+
+    await vi.advanceTimersByTimeAsync(FEEDBACK_DELIVERY_TIMEOUT_MS);
+    await expect(completion).resolves.toBeUndefined();
+
+    expect(mockSurfaceIssueFeedbackNeedsYou).toHaveBeenCalledWith(
+      'PAN-1059',
+      expect.stringContaining('retry remains required'),
+      {
+        specialist: 'review-agent',
+        retryable: true,
+        source: 'specialists-done-timeout',
+      },
+      {},
     );
   });
 
