@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6650",
   "created": "2026-12-18T14:45:39.250Z",
-  "updated": "2026-12-18T15:17:47.223Z",
+  "updated": "2026-12-18T15:17:52.276Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "mute-store-and-playback.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T15:17:47.222Z"
+    },
+    "tts-control-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6650",
+      "claimedAt": "2026-12-18T15:17:52.275Z"
     }
   }
 }
