@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6344",
   "created": "2026-12-18T22:21:25.667Z",
-  "updated": "2026-12-18T22:37:36.969Z",
+  "updated": "2026-12-18T22:45:59.261Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -72,9 +72,26 @@
       "doneAt": "2026-12-18T22:37:28.740Z"
     },
     "gate-widen-nested": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6344",
-      "claimedAt": "2026-12-18T22:37:36.969Z"
+      "claimedAt": "2026-12-18T22:37:36.969Z",
+      "doneAt": "2026-12-18T22:45:59.260Z"
+    },
+    "gate-widen-nested.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:45:59.260Z"
+    },
+    "gate-widen-nested.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:45:59.260Z"
+    },
+    "gate-widen-nested.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:45:59.260Z"
+    },
+    "gate-widen-nested.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:45:59.260Z"
     }
   }
 }
