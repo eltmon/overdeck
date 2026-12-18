@@ -98,7 +98,7 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   New models land in `model-capability-additions.ts` (spread first into the matrix);
   `model-capabilities.ts` is at its file-size cap. Adding a `ModelId` also needs rows in
   `model-fallback.ts` `MODEL_PROVIDERS`, `providers.ts`, `cost.ts` and the dashboard pickers,
-  then `npm run build:scripts` (the `sync-sources/hooks/record-cost-event.js` bundle inlines those tables).
+  and nothing else: `npm run build` rebuilds the hook bundles (`dist/hooks/`), which inline those tables.
   OpenAI ids may also need a ChatGPT-sign-in Codex floor (`codex/model-floors.ts`), and they
   join `GPT_56_MODELS` (`agents/provider-env.ts`) only when a live probe shows CLIProxy serves
   them. CLIProxy refreshes its model catalog every 3h from `router-for-me/models` `models.json`,
@@ -189,7 +189,8 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   `overdeck/cost-agent-rollup.ts` (trigger-maintained `cost_agent_rollup` table read by
   `getAgentCostStats`, PAN-6484).
   Live triggers: claude via the PostToolUse `heartbeat-hook` →
-  `sync-sources/hooks/record-cost-event.js` (byte-offset tail of the session's
+  `record-cost-event.js` (built from `sync-sources/hooks/record-cost-event.ts` into `dist/hooks/`,
+  deployed to `~/.overdeck/bin/`; byte-offset tail of the session's
   main transcript plus `<session>/subagents/**` via
   `costs/claude-subagent-tail.ts`, and `subagent-stop-hook` on SubagentStop), ohmypi via
   `cloister/pi-cost-reconciler.ts` (scoped to the running agents of each source plus the agents that stopped since the previous tick; the first tick in a process sweeps everything), plus

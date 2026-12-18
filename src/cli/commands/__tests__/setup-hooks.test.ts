@@ -1,9 +1,11 @@
 import { closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LEGACY_HOOK_BIN_SEGMENT } from '../../../lib/legacy-names.js';
+import { BUILT_HOOKS_DIR, SYNC_SOURCES } from '../../../lib/paths.js';
+import { exitCli } from '../../exit.js';
 
 import {
   addOverdeckHookIfMissing,
@@ -23,6 +25,25 @@ vi.mock('child_process', async (importOriginal) => {
     }),
   };
 });
+
+// PAN-6079: hook bundles are build output. BUILT_HOOKS_DIR points at an empty
+// temp dir so these tests never depend on a build, and SYNC_SOURCES is a mutable
+// copy so a test can point the shell hooks at an incomplete tree.
+vi.mock('../../../lib/paths.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../lib/paths.js')>();
+  const fs = await import('fs');
+  const os = await import('os');
+  const path = await import('path');
+  return {
+    ...actual,
+    BUILT_HOOKS_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'pan-setup-built-hooks-')),
+    SYNC_SOURCES: { ...actual.SYNC_SOURCES },
+  };
+});
+
+vi.mock('../../exit.js', () => ({
+  exitCli: vi.fn(async () => undefined as never),
+}));
 
 describe('setup hooks', () => {
   const originalHome = process.env.HOME;
@@ -267,3 +288,55 @@ describe('setup hooks', () => {
     ]);
   });
 });
+
+describe('setup hooks takes bundles from the build (PAN-6079)', () => {
+  const originalHome = process.env.HOME;
+  const originalHooks = SYNC_SOURCES.hooks;
+
+  afterEach(() => {
+    (SYNC_SOURCES as { hooks: string }).hooks = originalHooks;
+    if (originalHome === undefined) delete process.env.HOME;
+    else process.env.HOME = originalHome;
+    vi.mocked(exitCli).mockClear();
+    vi.restoreAllMocks();
+  });
+
+  afterAll(() => {
+    rmSync(BUILT_HOOKS_DIR, { recursive: true, force: true });
+  });
+
+  it('warns about unbuilt bundles, keeps going and still installs the shell hooks', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'pan-setup-hooks-'));
+    process.env.HOME = home;
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    try {
+      await setupHooksCommand({ harness: 'claude-code' });
+
+      expect(exitCli).not.toHaveBeenCalledWith(1);
+      expect(readdirSync(join(home, '.overdeck', 'bin'))).toContain('pan-hook-lib.sh');
+      expect(log.mock.calls.some(([line]) => String(line).includes('record-cost-event.js is not built'))).toBe(true);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('still exits 1 when a shell hook is missing from sync sources', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'pan-setup-hooks-'));
+    process.env.HOME = home;
+    const emptySources = mkdtempSync(join(tmpdir(), 'pan-setup-hook-sources-'));
+    (SYNC_SOURCES as { hooks: string }).hooks = emptySources;
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    try {
+      await setupHooksCommand({ harness: 'claude-code' });
+
+      expect(exitCli).toHaveBeenCalledWith(1);
+      expect(log.mock.calls.some(([line]) => String(line).includes('Could not find pan-hook-lib.sh'))).toBe(true);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+      rmSync(emptySources, { recursive: true, force: true });
+    }
+  });
+});
+

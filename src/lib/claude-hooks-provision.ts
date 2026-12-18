@@ -3,7 +3,9 @@
  * the pan CLI — the desktop app (PAN-2595).
  *
  * Mirrors what `pan admin hooks install` does, minus everything interactive:
- * copy the hook scripts from sync-sources/hooks/ into ~/.overdeck/bin/, then
+ * copy the shell hook scripts from sync-sources/hooks/ and the tsdown hook
+ * bundles from <packageRoot>/dist/hooks/ (PAN-6079; a bundle that is not built
+ * is skipped and its deployed copy left in place) into ~/.overdeck/bin/, then
  * delta-register them in ~/.claude/settings.json via the shared table
  * (src/lib/claude-hooks-registration.ts). Safe-settings guarantees hold
  * (PAN-1137): an unparseable settings.json is never overwritten — we skip
@@ -26,10 +28,12 @@ import { copyFileAtomicSync } from './atomic-copy.js';
 import {
   applyOverdeckHookRegistrations,
   HOOK_SCRIPT_NAMES,
+  hookScriptSourcePath,
+  isHookBundle,
   type ClaudeSettings,
 } from './claude-hooks-registration.js';
 import { atomicWriteJson, backupSettings, pruneBackups } from './claude-settings-file.js';
-import { BIN_DIR, SYNC_SOURCES } from './paths.js';
+import { BIN_DIR, BUILT_HOOKS_DIR, SYNC_SOURCES } from './paths.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -42,6 +46,8 @@ export interface ProvisionClaudeHooksResult {
   binariesSynced: number;
   registered: string[];
   pruned: string[];
+  /** Hook bundles not built in the bundles dir; skipped, deployed copies left in place (PAN-6079). */
+  missingBundles: string[];
 }
 
 async function commandAvailable(cmd: string, args: string[]): Promise<boolean> {
@@ -54,13 +60,14 @@ async function commandAvailable(cmd: string, args: string[]): Promise<boolean> {
 }
 
 export async function provisionClaudeHooks(
-  options: { settingsPath?: string; binDir?: string } = {},
+  options: { settingsPath?: string; binDir?: string; bundlesDir?: string } = {},
 ): Promise<ProvisionClaudeHooksResult> {
   const none: Omit<ProvisionClaudeHooksResult, 'ok' | 'reason'> = {
     changed: false,
     binariesSynced: 0,
     registered: [],
     pruned: [],
+    missingBundles: [],
   };
 
   // Under a test runner the default settingsPath still resolves to the
@@ -96,8 +103,14 @@ export async function provisionClaudeHooks(
     // skips pan-hook-lib.sh, the shared library every hook sources).
     mkdirSync(binDir, { recursive: true });
     let binariesSynced = 0;
+    const missingBundles: string[] = [];
+    const dirs = { sources: SYNC_SOURCES.hooks, bundles: options.bundlesDir ?? BUILT_HOOKS_DIR };
     for (const scriptName of HOOK_SCRIPT_NAMES) {
-      const sourcePath = join(SYNC_SOURCES.hooks, scriptName);
+      const sourcePath = hookScriptSourcePath(scriptName, dirs);
+      if (!existsSync(sourcePath) && isHookBundle(scriptName)) {
+        missingBundles.push(scriptName);
+        continue;
+      }
       if (!existsSync(sourcePath)) {
         return { ok: false, reason: `hook script missing from install: ${sourcePath}`, ...none };
       }
@@ -118,6 +131,7 @@ export async function provisionClaudeHooks(
           reason: `${settingsPath} is not valid JSON (${msg}) — refusing to write; fix or restore a .pan-backup first`,
           ...none,
           binariesSynced,
+          missingBundles,
         };
       }
     }
@@ -125,13 +139,13 @@ export async function provisionClaudeHooks(
     const { added, removed } = applyOverdeckHookRegistrations(settings, binDir);
 
     if (added.length === 0 && removed.length === 0) {
-      return { ok: true, changed: false, binariesSynced, registered: [], pruned: [] };
+      return { ok: true, changed: false, binariesSynced, registered: [], pruned: [], missingBundles };
     }
 
     backupSettings(settingsPath);
     atomicWriteJson(settingsPath, settings);
     pruneBackups(settingsPath);
-    return { ok: true, changed: true, binariesSynced, registered: added, pruned: removed };
+    return { ok: true, changed: true, binariesSynced, registered: added, pruned: removed, missingBundles };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return { ok: false, reason: msg, ...none };
@@ -147,6 +161,9 @@ export async function provisionClaudeHooks(
 export async function provisionClaudeHooksForDesktopBoot(): Promise<void> {
   try {
     const result = await provisionClaudeHooks();
+    if (result.missingBundles.length > 0) {
+      console.warn(`[overdeck] Claude hook bundles not built in ${BUILT_HOOKS_DIR}: ${result.missingBundles.join(', ')}; left the deployed copies in place`);
+    }
     if (!result.ok) {
       console.warn(`[overdeck] Claude hook provisioning skipped: ${result.reason}`);
     } else if (result.changed) {

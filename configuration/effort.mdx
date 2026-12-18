@@ -286,9 +286,12 @@ assistant turn). The chip shows `xhigh` as "extra high", for example
   prints the resolved level and its source.
 - Recording: every new `sessions.json` line carries the launch `effort`, and
   every new cost-ledger row (`cost_events.effort`, `events.jsonl`) carries the
-  effort its request ran at: for claude-code the level on the transcript
-  record, else the session's launch effort. Rows recorded before this change
-  read as `unrecorded`.
+  effort its request ran at. For claude-code, the live cost hook records the
+  level Claude Code writes on the transcript record. When a row has none
+  (subagent rows, older Claude Code), the reconciler's next pass fills it in
+  the ledger from the session's launch effort; it never replaces a recorded
+  level. Other harnesses record the session's launch effort. Rows recorded
+  before these changes stay `unrecorded`.
 - Reporting: `pan cost effort [--issue <id>] [--json]` groups spend by
   effort, one bucket per level plus `unrecorded`.
 - Display: Agents page History rows and the detail header show

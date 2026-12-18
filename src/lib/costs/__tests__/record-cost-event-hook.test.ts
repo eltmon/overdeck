@@ -25,11 +25,12 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
-function writeTranscript(model: string, requestId: string): string {
+function writeTranscript(model: string, requestId: string, extra: Record<string, unknown> = {}): string {
   const path = join(home, 'transcript.jsonl');
   const entry = {
     type: 'assistant',
     requestId,
+    ...extra,
     message: {
       model,
       usage: { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: 10, cache_creation_input_tokens: 5 },
@@ -106,6 +107,32 @@ describe('record-cost-event hook accountKey (PAN-6056)', () => {
     const lines = archiveLines();
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ model: 'claude-future-9', cost: 0, input: 100, output: 50 });
+  }, 60_000);
+});
+
+describe('record-cost-event hook effort (PAN-6079)', () => {
+  it('records the effort written on the assistant record', async () => {
+    const transcript = writeTranscript('claude-opus-5-5', 'req-high', { effort: 'high' });
+    await runHook(transcript, hookEnv({}));
+    const lines = archiveLines();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ requestId: 'req-high', effort: 'high' });
+  }, 60_000);
+
+  it('falls back to perTurnEffort when the record has no effort', async () => {
+    const transcript = writeTranscript('claude-opus-5-5', 'req-low', { perTurnEffort: 'low' });
+    await runHook(transcript, hookEnv({}));
+    const lines = archiveLines();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ requestId: 'req-low', effort: 'low' });
+  }, 60_000);
+
+  it('writes no effort key when the record carries no level', async () => {
+    const transcript = writeTranscript('claude-opus-5-5', 'req-none');
+    await runHook(transcript, hookEnv({}));
+    const lines = archiveLines();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toHaveProperty('effort');
   }, 60_000);
 });
 

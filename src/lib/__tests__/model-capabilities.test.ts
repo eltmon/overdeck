@@ -299,7 +299,7 @@ describe('model capabilities', () => {
       maxOutputTokens: 65536,
       effortLevels: ['low', 'medium', 'high'],
       supportsSamplingParams: false,
-      costPer1MTokens: 6,
+      costPer1MTokens: 12,
     });
     expect(capabilityClassOf('gemini-4-argon')).toBe('frontier');
     expect(modelSupportsSamplingParams('gemini-4-argon')).toBe(false);
@@ -307,7 +307,7 @@ describe('model capabilities', () => {
 
   it.each([
     ['gemini-4-neon', 9, ['low', 'medium', 'high', 'xhigh'], 'frontier'],
-    ['gemini-4-carbon', 6, ['low', 'medium', 'high'], 'frontier'],
+    ['gemini-4-carbon', 12, ['low', 'medium', 'high'], 'frontier'],
     ['gemini-4-hydrogen', 4.5, ['low', 'medium', 'high', 'xhigh'], 'workhorse'],
   ] as const)('registers %s as a Google model with cost %f and effort levels %j', (id, cost, effortLevels, capClass) => {
     expect(MODEL_CAPABILITIES[id]).toMatchObject({

@@ -1133,8 +1133,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   to `events` in PAN-3917), so every Claude Code cost insert read a migration file that did not exist
   under `~/.overdeck/` and threw; the same stale bundle had no `claude-opus-5*` price row, skipping
   Opus 5.x pricing too (#5104). The current bundle is rebuilt, uses `openOverdeckDatabaseForInsert`,
-  checks the `events` table, and prices Opus 5.x correctly; CI's `lint:hook-bundles` now fails a PR
-  whose source change leaves the committed bundle stale. A `$0` row for Claude Code work at or before
+  checks the `events` table, and prices Opus 5.x correctly. Since PAN-6079 the bundle is no longer
+  committed: `npm run build` writes it to `dist/hooks/`, so a source change cannot leave it stale. A `$0` row for Claude Code work at or before
   2026-12-05 may still reflect this historical gap — compare with `~/.overdeck/costs/events.jsonl`.
 - **The desktop window enforces a script policy that hashes `index.html`'s inline scripts** (PAN-5759,
   `apps/desktop/src/csp-policy.ts`). `eval` or `new Function` in main-thread or `blob:`-worker code

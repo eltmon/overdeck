@@ -6,16 +6,16 @@ How Overdeck's TypeScript source is built into distributable artifacts.
 
 | Command | What it does |
 |---------|-------------|
-| `npm run build` | Full build: CLI + scripts + dashboard (frontend + server) |
+| `npm run build` | Full build: CLI + hook bundles (`dist/hooks/`) + dashboard (frontend + server); fails if a hook bundle is missing afterwards |
 | `npm run build:cli` | CLI via tsdown → `dist/cli/index.js`, `dist/index.js` |
 | `npm run build:contracts` | Contracts via tsdown → `packages/contracts/dist/` (ESM + CJS) |
-| `npm run build:scripts` | Hook bundles via tsdown → `sync-sources/hooks/{record-cost-event,gh-issue-trailer-hook,semgrep-edit-hook}.js` (committed; see [Hook bundles](#hook-bundles-are-generated-and-ci-checked)) |
+| `npm run build:scripts` | Hook bundles via tsdown → `dist/hooks/{record-cost-event,gh-issue-trailer-hook,semgrep-edit-hook}.js` (build output, not committed; see [Hook bundles](#hook-bundles-are-build-output)) |
 | `npm run build:dashboard` | Dashboard frontend (Vite) + server (tsdown) |
 | `npm run build:dashboard:frontend` | React frontend → `dist/dashboard/public/` |
 | `npm run build:dashboard:server` | Effect server → `dist/dashboard/server.js` + copies prompt templates |
 | `npm run dev` | Development mode via tsx watch (runs from source, no build needed) |
 | `npm run lint:dist-externals` | Verify every bare import left external in `dist/` is a declared runtime dependency |
-| `npm run lint:hook-bundles` | Rebuild the hook bundles into a temp dir and fail if a committed bundle differs or imports a package |
+| `npm run lint:hook-bundles` | Build the hook bundles into a temp dir and fail if the build fails or a bundle imports a package (ESM or CommonJS), or if git tracks a `sync-sources/hooks/*.js` or `*.d.ts` |
 | `npm run lint:changed` | ESLint on the `src/` files changed against `origin/main` (whole tree if an ESLint config changed), plus every `lint:*` step except `lint:effect-diagnostics`, `lint:skills` and `lint:slash-commands` |
 
 ## Running the CLI from a checkout
@@ -24,19 +24,32 @@ A source checkout has no npm-managed bin link for `pan`/`overdeck`, unlike an `n
 
 ## Shared hook scripts (~/.overdeck/bin)
 
-Four writers copy `sync-sources/hooks/` into `~/.overdeck/bin/`, the directory every Claude Code session on the host runs its hook scripts from: `pan sync`; `pan install` (and `pan admin hooks install`); the launch-time provisioning that runs before every Claude Code agent launch and at desktop boot; and `scripts/postinstall.mjs` on `bun install`/`npm install`. Every writer replaces each script atomically — a temp file in the same directory, then a rename over the target — so a hook that runs during a write reads the whole old script or the whole new one, never a half-written file (PAN-6029).
+Four writers copy hook scripts into `~/.overdeck/bin/`, the directory every Claude Code session on the host runs its hook scripts from: `pan sync`; `pan install` (and `pan admin hooks install`); the launch-time provisioning that runs before every Claude Code agent launch and at desktop boot; and `scripts/postinstall.mjs` on `bun install`/`npm install`. Every writer replaces each script atomically — a temp file in the same directory, then a rename over the target — so a hook that runs during a write reads the whole old script or the whole new one, never a half-written file (PAN-6029). The three hook bundles come from `<packageRoot>/dist/hooks/` (`BUILT_HOOKS_DIR`); every other script comes from `sync-sources/hooks/`.
 
 `scripts/postinstall.mjs` writes the shared hooks only from the primary checkout, a `pan reload` generation, a linked worktree on `main`, or an installed npm package. In a feature workspace (`workspaces/feature-*`), a `.swarm` worktree, or any other linked worktree not on `main`, it prints one `left ~/.overdeck/bin unchanged` line and writes nothing, so an unmerged branch's edited hook *scripts* (`sync-sources/hooks/*`) never replace the shared ones. This guard only covers which hook scripts land in `~/.overdeck/bin`: it does not sandbox the install itself. The verification gate's `bun install` still runs that branch's own `scripts/postinstall.mjs`, `package.json`, and other install-time code unsandboxed, so a branch that edits the installer, `package.json`, or a dependency's install script is not contained by this check. Sandboxing install-time code at the verification gate is tracked in [#6004](https://github.com/eltmon/overdeck/issues/6004).
 
 ## Build Gates
 
-### Hook bundles are generated and CI-checked
+### Hook bundles are build output
 
-`sync-sources/hooks/record-cost-event.js`, `gh-issue-trailer-hook.js` and `semgrep-edit-hook.js` (and their `.d.ts` files) are build output of `npm run build:scripts`, committed because `pan sync` copies them to `~/.overdeck/bin/`. Never edit them by hand. Each bundle inlines a large slice of `src/lib` (`record-cost-event.js` carries the pricing table and the `cost_events` insert path), so a change to any inlined module, or a lockfile bump of an inlined package, changes the bundle even when no hook `.ts` file changed.
+`record-cost-event.js`, `gh-issue-trailer-hook.js` and `semgrep-edit-hook.js` are tsdown bundles of `sync-sources/hooks/*.ts`. Each inlines a large slice of `src/lib` (`record-cost-event.js` carries the pricing table and the `cost_events` insert path) and every npm package it uses, because it runs from `~/.overdeck/bin/`, where no `node_modules` exist. Since [PAN-6079](https://github.com/eltmon/overdeck/issues/6079) they are build output: `npm run build` runs `npm run build:scripts` after `build:cli`, which empties `dist/hooks/` and writes the three bundles there, and the build fails if any of them is missing. Nothing under `sync-sources/hooks/` is generated or committed, and `.gitignore` ignores `sync-sources/hooks/*.js` and `*.d.ts`.
 
-`npm run lint:hook-bundles` (`scripts/check-hook-bundles.mjs`, part of `npm run lint` and so of CI's lint job) rebuilds the hooks into a temp directory and fails when a committed `.js` or `.d.ts` differs, or when a bundle still imports a package. tsdown's output is byte-stable; the check only normalises the install-layout path inside `//#region` comments. When it fails, run `npm run build:scripts` and commit the result. Two PRs can each pass it and still leave `main` stale after both merge, because each rebuilt against its own base. Every later PR then fails the check until one of them commits the rebuild, so fix a stale `main` with a one-commit `npm run build:scripts` PR. The cheaper pre-push guard (`scripts/guard-hook-bundle-freshness.sh`) only catches a hook `.ts` edit without its bundle.
+The bundles live in `dist/hooks/` because `dist/` is already gitignored, already in the npm package's `files`, and already copied into the primary checkout on every `pan reload` activation. Every writer takes them from `BUILT_HOOKS_DIR`, never from `SYNC_SOURCES.hooks`: in a `pan reload` generation, sync sources point at the primary checkout, which is not built, while the generation's own `dist/hooks/` is the build of the code that is running.
 
-Why it exists: the cost hook bundle went stale for 2.5 months. It kept checking for the dropped `agents` table, so it never wrote Claude Code costs to `cost_events` ([PAN-5879](https://github.com/eltmon/overdeck/issues/5879)), and it priced Fable 5.1 and 5.2 as Fable 5 ([PAN-5104](https://github.com/eltmon/overdeck/issues/5104)).
+| Writer ↓ / install → | Primary checkout | `pan reload` generation | npm package | Packaged desktop app | Unbuilt checkout (tests, `npm run dev`) |
+| --- | --- | --- | --- | --- | --- |
+| `pan sync` | `<checkout>/dist/hooks/` (written by `npm run build`, or copied in by reload activation) | `<generation>/dist/hooks/` | `<pkg>/dist/hooks/` (built by `prepublishOnly`) | `resources/dist/hooks/` (staged by `prepare-server-resources.mjs`) | missing: skipped, warned, deployed copy kept |
+| Launch-time provisioning | same | same | same | same | same rule |
+| `pan install` | same | same | same | n/a (desktop never runs it) | missing: warned, deployed copy kept |
+| `scripts/postinstall.mjs` | never copies bundles | same | same | n/a | same |
+
+A bundle missing from `dist/hooks/` never fails a writer and never removes a deployed copy. `pan sync`, provisioning and `pan install` skip it, leave `~/.overdeck/bin/<name>` as it is, and report it; `pan doctor` warns about it under Deployed Hooks. This keeps an unbuilt checkout from deleting the live cost hook.
+
+`npm run lint:hook-bundles` (`scripts/check-hook-bundles.mjs`, part of `npm run lint` and `npm run lint:changed`, and so of CI's lint job) builds the hooks into a temp directory. It fails when the build fails, emits no bundle, or a bundle keeps a package import (an ESM `import` or a CommonJS `require`/`__require` tsdown could not inline). It also fails when git tracks a `sync-sources/hooks/*.js` or `*.d.ts`: if a merge or `pan sync-main` brings a committed bundle back (for example by resolving a modify/delete conflict in its favour), `git rm` it.
+
+**Deploy order after PAN-6079 merges:** run `pan reload` before `pan sync`. A `pan` binary from before the merge, run against a checkout that has pulled the deletion, finds no bundles in `sync-sources/hooks/` and prunes them from the bin dir. The reconciler imports any cost rows the hook missed, and the first `pan reload` restores the bundles: provisioning recopies them before the next Claude Code launch, and so does the next `pan sync`.
+
+Why it exists: the committed cost hook bundle went stale for 2.5 months, so it never wrote Claude Code costs to `cost_events` ([PAN-5879](https://github.com/eltmon/overdeck/issues/5879)) and priced Fable 5.1 and 5.2 as Fable 5 ([PAN-5104](https://github.com/eltmon/overdeck/issues/5104)); the freshness check that followed then failed every later PR whenever two merges each rebuilt against their own base.
 
 
 ### Externalized imports must be declared dependencies (PAN-3209)
@@ -126,9 +139,9 @@ All TypeScript bundling uses [tsdown](https://tsdown.dev/) (powered by Rolldown,
 - Note: TypeScript consumers still import from raw source (`./src/index.ts`) via the `exports` map. Only the CJS `require` path uses compiled output.
 
 **Hook bundles** — `sync-sources/hooks/tsdown.config.ts`
-- **Entry points**: `record-cost-event.ts`, `gh-issue-trailer-hook.ts`, `semgrep-edit-hook.ts` → the sibling `.js` and `.d.ts` files
+- **Entry points**: `record-cost-event.ts`, `gh-issue-trailer-hook.ts`, `semgrep-edit-hook.ts` → `dist/hooks/*.js` (no `.d.ts`)
 - **Standalone**: every dependency is inlined (`noExternal`), and `@overdeck/contracts` is aliased to its source, because the bundles run from `~/.overdeck/bin/` with no `node_modules`
-- **Generated and CI-checked**: see [Hook bundles are generated and CI-checked](#hook-bundles-are-generated-and-ci-checked)
+- **Build output, CI-checked**: see [Hook bundles are build output](#hook-bundles-are-build-output)
 
 ### Vite (Dashboard Frontend)
 

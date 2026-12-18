@@ -18,9 +18,6 @@ function makeHookFixture(): { root: string; hook: string } {
   writeFileSync(join(root, 'scripts', 'lint-ratchet-audit.sh'), '#!/usr/bin/env bash\nexit 0\n', {
     mode: 0o755,
   });
-  writeFileSync(join(root, 'scripts', 'guard-hook-bundle-freshness.sh'), '#!/usr/bin/env bash\nexit 0\n', {
-    mode: 0o755,
-  });
   writeFileSync(join(root, 'scripts', 'guard-allowlist-raise.sh'), '#!/usr/bin/env bash\nexit 0\n', {
     mode: 0o755,
   });
