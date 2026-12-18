@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6697",
+  "created": "2026-12-18T22:36:05.530Z",
+  "updated": "2026-12-18T22:36:05.530Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "writer-remove-project-target": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6697",
+      "claimedAt": "2026-12-18T22:36:05.530Z"
+    }
+  }
+}
