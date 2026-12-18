@@ -4,17 +4,17 @@
     "created": "2026-12-18T14:50:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6079: Committed hook bundles can leave main red: rebuild them automatically, record effort on hook cost rows, catch CommonJS bare requires",
-    "updated": "2026-12-18T14:52:07.508Z"
+    "updated": "2026-12-18T15:01:30.518Z"
   },
   "plan": {
     "id": "pan-6079",
     "title": "Committed hook bundles can leave main red: rebuild them automatically, record effort on hook cost rows, catch CommonJS bare requires",
-    "status": "proposed",
+    "status": "running",
     "uid": "bf58663f-f931-46f6-ab32-d630b6b40044",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-18T14:50:00Z",
-    "updated": "2026-12-18T14:52:07.508Z",
+    "updated": "2026-12-18T15:01:30.518Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6079",
@@ -1329,5 +1329,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
