@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5976",
+  "created": "2026-12-18T14:26:42.781Z",
+  "updated": "2026-12-18T14:26:42.781Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "pickers-row": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5976",
+      "claimedAt": "2026-12-18T14:26:42.781Z"
+    }
+  }
+}
