@@ -4,17 +4,17 @@
     "created": "2026-12-18T18:12:22Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5028: list_pending_input omits a conversation's AskUserQuestion after the PAN-1520 hook denies it",
-    "updated": "2026-12-18T18:15:00.747Z"
+    "updated": "2026-12-18T18:15:23.486Z"
   },
   "plan": {
     "id": "pan-5028",
     "title": "list_pending_input omits a conversation's AskUserQuestion after the PAN-1520 hook denies it",
-    "status": "proposed",
+    "status": "running",
     "uid": "ee1d3022-50cc-4787-aab6-7ab286e57e63",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T18:12:22Z",
-    "updated": "2026-12-18T18:15:00.747Z",
+    "updated": "2026-12-18T18:15:23.486Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5028",
@@ -200,5 +200,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
