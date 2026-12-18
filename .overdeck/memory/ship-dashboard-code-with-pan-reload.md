@@ -1,13 +1,13 @@
 ---
 type: project
-description: pan restart relaunches the build already deployed; only pan reload
-  builds and ships new code (origin/main); confirm with buildCommit in /api/health
+description: New code reaches the dashboard only through pan reload, which builds
+  origin/main; pan restart relaunches the active build; confirm with buildCommit
 created: 2026-12-18
 updated: 2026-12-18
 ---
 
-The dashboard runs from a deployment generation under ~/.overdeck/deployments/dashboard/, not from the repo's dist/. pan restart restarts that existing bundle, so after a commit and a local npm run build it still serves the old code. pan reload builds origin/main in a separate deployment checkout (src/lib/deploy/build-from-origin.ts), not your working tree: uncommitted changes and a primary HEAD that differs from origin/main are left out of the deploy. GET /api/health reports the running server's buildCommit.
+pan reload builds origin/main in a separate deployment checkout under ~/.overdeck/deployments/dashboard/ (src/lib/deploy/build-from-origin.ts), not your working tree. Uncommitted changes, and a primary checkout whose HEAD differs from origin/main, are left out of the deploy. pan restart relaunches the active pan reload deployment and falls back to the checkout's own dist/ only when that deployment cannot boot (src/cli/commands/restart.ts). So a local npm run build followed by pan restart still serves the old code. GET /api/health reports the running server's buildCommit.
 
-**Why:** a fix was once "restarted live" with pan restart and the server came back on the previous day's build.
+**Why:** a fix was once "restarted live" with pan restart, and the server came back on the previous day's build.
 
-**How to apply:** to ship code, push it to main and run pan reload. Before saying a change is live, check that your commit is an ancestor of the running build: git merge-base --is-ancestor <sha> <buildCommit from /api/health>. Do not pull or stash the primary checkout to prepare a reload; it does not build from it.
+**How to apply:** a change is live only after it has merged to main and a pan reload has run. Before saying it is live, check that your commit is an ancestor of the running build: git merge-base --is-ancestor <sha> <buildCommit from /api/health>. Do not pull or stash the primary checkout to prepare a reload; the reload does not build from it.

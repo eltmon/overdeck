@@ -10,4 +10,4 @@ scripts/lint-file-size.sh reads scripts/file-size-allowlist.txt into a map keyed
 
 **Why:** a push blocked right after a clean merge looks like your change broke the ratchet. It did not: the base moved under your row.
 
-**How to apply:** after merging origin/main, run bash scripts/lint-file-size.sh before you push. If a file is over its allowance, shrink it: move your issue's code into a sibling module. Do not add a higher row. When the allowlist itself conflicts in a merge, keep both sides' rows and change no numbers.
+**How to apply:** after merging origin/main, run bash scripts/lint-file-size.sh before you push. If a file is over its allowance, shrink it: move your issue's code into a sibling module. Do not add a higher row.
