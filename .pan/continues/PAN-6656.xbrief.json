@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6656",
   "created": "2026-12-18T15:09:04.120Z",
-  "updated": "2026-12-18T15:50:37.425Z",
+  "updated": "2026-12-18T15:50:41.011Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -146,6 +146,11 @@
     "jq-hints.ac2": {
       "status": "completed",
       "doneAt": "2026-12-18T15:50:37.425Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6656",
+      "claimedAt": "2026-12-18T15:50:41.011Z"
     }
   }
 }
