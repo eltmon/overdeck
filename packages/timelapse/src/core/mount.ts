@@ -22,7 +22,7 @@ import { attachLabels } from './labels.js';
 import { Layout } from './layout.js';
 import { monthIndex, monthLabel } from './months.js';
 import { attachOverlays } from './overlays.js';
-import { isPacked, unpack, type PackedTimelapseData } from './packed.js';
+import { isPacked, packedEnvelopeErrors, unpack, type PackedTimelapseData } from './packed.js';
 import { advance } from './playback.js';
 import { attachRail } from './rail.js';
 import { createRenderer } from './renderer.js';
@@ -41,6 +41,8 @@ const MAX_FRAME_MS = 250;
 export function normalizeData(input: TimelapseData | PackedTimelapseData): TimelapseData {
   let data: unknown = input;
   if (isPacked(input)) {
+    const envelope = packedEnvelopeErrors(input);
+    if (envelope.length > 0) throw new TimelapseDataError(envelope);
     try {
       data = unpack(input);
     } catch (error) {
