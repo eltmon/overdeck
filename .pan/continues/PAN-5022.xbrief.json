@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5022",
   "created": "2026-12-18T14:30:47.250Z",
-  "updated": "2026-12-18T15:36:03.943Z",
+  "updated": "2026-12-18T15:36:08.307Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -190,6 +190,11 @@
     "machine-relay-handler.ac4": {
       "status": "completed",
       "doneAt": "2026-12-18T15:36:03.942Z"
+    },
+    "machine-relay-client": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5022",
+      "claimedAt": "2026-12-18T15:36:08.307Z"
     }
   }
 }
