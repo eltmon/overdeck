@@ -98,7 +98,8 @@ export interface ConversationReadResult {
 export interface ConversationReadDependencies {
   resolveSessionFile(conv: Conversation): Promise<string | null>;
   tmuxSessionExists(sessionName: string): Promise<boolean>;
-  listSessionNames(): Promise<readonly string[]>;
+  /** Live conversation session names; null when liveness is unknown (the terminal backend did not answer). */
+  listSessionNames(): Promise<readonly string[] | null>;
   shouldReportUnresolvedLiveSession(conv: Pick<Conversation, 'status' | 'harness'> | null | undefined): boolean;
 }
 
@@ -393,8 +394,11 @@ export async function getConversationsPendingInputFeed(
   deps: Pick<ConversationReadDependencies, 'resolveSessionFile' | 'listSessionNames'>,
 ): Promise<ConversationReadResult> {
   try {
+    const liveNames = await deps.listSessionNames();
+    // PAN-5048: unknown liveness is not "nothing is live"; an empty list would drop every pending question.
+    if (liveNames === null) return result({ error: 'Conversation liveness is unknown', code: 'liveness-unknown' }, 503);
     const conversations = listConversations({ limit: 1000 });
-    const liveSessionNames = new Set(await deps.listSessionNames());
+    const liveSessionNames = new Set(liveNames);
     const alive = conversations.filter(
       (conv) => !conv.forkStatus && !isSupersededConversation(conv) && liveSessionNames.has(conv.tmuxSession),
     );

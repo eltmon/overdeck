@@ -36,7 +36,6 @@ import {
   resolveAllowedHarness,
   shouldReportUnresolvedLiveSession,
   spawnConversationSession,
-  startConversationModelBackfill,
   stopConversationRuntime,
   tmuxSessionExists,
   waitForConversationRuntimeReady,
@@ -189,14 +188,16 @@ function getHeader(
 export const conversationReadDependencies = {
   resolveSessionFile,
   tmuxSessionExists,
-  listSessionNames: async () => [...((await listLiveConversationSessions()) ?? [])],
+  listSessionNames: async () => {
+    const live = await listLiveConversationSessions();
+    return live === null ? null : [...live];
+  },
   shouldReportUnresolvedLiveSession,
 };
 const conversationMessageDependencies = {
   resolveSessionFile,
   generateAiTitle: (name: string, message: string) => generateAiTitle(name, message, conversationReadDependencies),
 };
-startConversationModelBackfill(resolveSessionFile);
 function conversationReadJson(response: { body: unknown; status?: number }): ReturnType<typeof jsonResponse> {
   return jsonResponse(response.body, response.status === undefined ? undefined : { status: response.status });
 }

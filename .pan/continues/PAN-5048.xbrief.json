@@ -1,0 +1,114 @@
+{
+  "version": "1",
+  "issueId": "PAN-5048",
+  "created": "2026-12-18T14:22:15.767Z",
+  "updated": "2026-12-18T15:16:39.876Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-18T15:16Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-18T15:16:39.876Z"
+    }
+  ],
+  "items": {
+    "feed-liveness-503": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5048",
+      "claimedAt": "2026-12-18T14:22:15.767Z",
+      "doneAt": "2026-12-18T14:31:35.367Z"
+    },
+    "feed-liveness-503.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:31:35.367Z"
+    },
+    "feed-liveness-503.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:31:35.367Z"
+    },
+    "feed-liveness-503.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:31:35.367Z"
+    },
+    "needs-you-last-good": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5048",
+      "claimedAt": "2026-12-18T14:31:38.978Z",
+      "doneAt": "2026-12-18T14:40:56.451Z"
+    },
+    "needs-you-last-good.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:40:56.451Z"
+    },
+    "needs-you-last-good.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:40:56.451Z"
+    },
+    "needs-you-last-good.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:40:56.451Z"
+    },
+    "scan-evidence-shape-tests": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5048",
+      "claimedAt": "2026-12-18T14:40:59.160Z",
+      "doneAt": "2026-12-18T14:44:30.148Z"
+    },
+    "scan-evidence-shape-tests.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:44:30.148Z"
+    },
+    "scan-evidence-shape-tests.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:44:30.148Z"
+    },
+    "scan-evidence-shape-tests.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:44:30.148Z"
+    },
+    "feed-hook-denied-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5048",
+      "claimedAt": "2026-12-18T14:44:34.790Z",
+      "doneAt": "2026-12-18T14:48:47.597Z"
+    },
+    "feed-hook-denied-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:48:47.597Z"
+    },
+    "feed-hook-denied-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:48:47.597Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5048",
+      "claimedAt": "2026-12-18T14:48:50.077Z",
+      "doneAt": "2026-12-18T14:52:25.209Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:52:25.209Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:52:25.209Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T14:52:25.209Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-18T15:16:39Z",
+      "markdownBody": "# CI Failure Feedback for PAN-5048\n\nPull request: https://github.com/eltmon/overdeck/pull/6661 (head `2d487821`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/155229281428/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50322659420/job/155229281428  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/lifecycle/verify-merged-remote-target.test.ts\u001b[2m > \u001b[22mverify-merged real-git fixtures (PAN-5209: stale local main)\u001b[2m > \u001b[22mfails when the feature branch has a commit not on origin/main\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/lifecycle/verify-merged-remote-target.test.ts\u001b[2m > \u001b[22mverify-merged real-git fixtures (PAN-5209: stale local main)\u001b[2m > \u001b[22mfails when the feature branch has a commit not on origin/main\n\u001b[31m\u001b[1mError\u001b[22m: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/lib/lifecycle/verify-merged-remote-target.test.ts:\u001b[2m83:3\u001b[22m\u001b[39m\n    \u001b[90m 81|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 82|\u001b[39m\n    \u001b[90m 83|\u001b[39m   it('fails when the feature branch has a commit not on origin/main', …\n    \u001b[90m   |\u001b[39m   \u001b[31m^\u001b[39m\n    \u001b[90m 84|\u001b[39m     tmpRoot = join(tmpdir(), `overdeck-verify-merged-${Date.now()}-${M…\n    \u001b[90m 85|\u001b[39m     \u001b[34mmkdirSync\u001b[39m(tmpRoot\u001b[33m,\u001b[39m { recursive\u001b[33m:\u001b[39m \u001b[35mtrue\u001b[39m })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m976 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (978)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

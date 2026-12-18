@@ -1107,6 +1107,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   The flag only stops the next guarded call: a command already running when the timeout fires can
   still finish and read the retry's `process.env`. Real isolation needs the in-flight work to
   finish before shared env state is reused, or a separate process per attempt.
+- **Import-time background work fails green suites** (PAN-6497) — a dashboard route or service
+  module that starts async work at module scope runs that work in every test that imports it. Any
+  console call it makes after the test file ends leaves Vitest's `onUserConsoleLog` RPC pending and
+  fails the shard with `EnvironmentTeardownError`. `routes/conversations.ts` used to start the
+  conversation model backfill this way. Boot work starts from `main.ts` or a `start*()` service it
+  calls (`startConversationSweeps()` runs the backfill) (`docs/TESTING.md`).
 - **Herdr restore residue escaped the residue reaper** (PAN-5842 planning) — a Herdr restore recreates
   every saved pane as a bare shell and drops every workspace and pane token. `herdr-residue-reaper.ts`
   only considered workspaces with an `issue` token and always kept a workspace's last pane, so a
@@ -1176,5 +1182,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `src/lib/overdeck/conversation-reads.ts` omits `status` on success, so a check for `status === 200` never
   matches. `pendingConversations()` in `services/needs-you-feed.ts` made that mistake, so
   `buildNeedsYou().conversations` was always empty until PAN-6440 fixed it. Test success as `status === undefined`.
+- **Unknown conversation liveness is not an empty list** (PAN-5048) — `listLiveConversationSessions()`
+  returns `null` when Herdr does not answer. A reader that turns it into `[]` drops every pending
+  conversation question; the pending-input feed answers 503 `liveness-unknown`, and `buildNeedsYou()`
+  keeps its last successful list.
 
 <!-- last-verified: 2026-11-04 -->
