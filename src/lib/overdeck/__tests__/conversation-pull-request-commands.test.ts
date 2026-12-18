@@ -13,6 +13,7 @@ process.env.HOME = TEST_HOME;
 
 const REPO_PATH = join(TEST_HOME, 'projects', 'overdeck');
 const OTHER_CWD = join(TEST_HOME, 'scratch');
+const NO_REPO_PATH = join(TEST_HOME, 'projects', 'norepo');
 
 const emitOnlyMock = vi.fn();
 vi.mock('../../../dashboard/server/event-store.js', () => ({
@@ -56,9 +57,20 @@ function emittedEffectiveNumbers(): Array<number | null> {
 beforeAll(() => {
   mkdirSync(REPO_PATH, { recursive: true });
   mkdirSync(OTHER_CWD, { recursive: true });
+  mkdirSync(NO_REPO_PATH, { recursive: true });
   writeFileSync(
     join(TEST_HOME, 'projects.yaml'),
-    ['projects:', '  overdeck:', '    name: Overdeck', `    path: ${REPO_PATH}`, '    github_repo: Eltmon/Overdeck', ''].join('\n'),
+    [
+      'projects:',
+      '  overdeck:',
+      '    name: Overdeck',
+      `    path: ${REPO_PATH}`,
+      '    github_repo: Eltmon/Overdeck',
+      '  norepo:',
+      '    name: No Repo',
+      `    path: ${NO_REPO_PATH}`,
+      '',
+    ].join('\n'),
     'utf-8',
   );
 });
@@ -110,6 +122,21 @@ describe('linkPullRequestToConversation', () => {
     expect(result).toMatchObject({ ok: false, status: 400, body: { code: 'foreign_repository' } });
     expect(listConversationPullRequests(name)).toEqual([]);
     expect(emitOnlyMock).not.toHaveBeenCalled();
+  });
+
+  it('links a full PR URL on a conversation whose project has no repository (PAN-6721)', async () => {
+    const name = conversation('link-norepo', join(NO_REPO_PATH, 'x'));
+    const result = await linkPullRequestToConversation(name, 'https://github.com/someone/else/pull/7', 'manual', deps);
+    expect(result).toMatchObject({ ok: true, status: 201, body: { number: 7, repository: 'someone/else', source: 'manual' } });
+    expect(listConversationPullRequests(name)).toHaveLength(1);
+    expect(emitOnlyMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('links a full GitLab MR URL on a conversation outside every project with no origin (PAN-6721)', async () => {
+    const name = conversation('link-no-origin', OTHER_CWD);
+    const mrUrl = 'https://gitlab.example.com/group/app/-/merge_requests/3';
+    const result = await linkPullRequestToConversation(name, mrUrl, 'manual', deps);
+    expect(result).toMatchObject({ ok: true, status: 201, body: { url: mrUrl } });
   });
 
   it('refuses garbage and an issue URL as invalid_ref', async () => {

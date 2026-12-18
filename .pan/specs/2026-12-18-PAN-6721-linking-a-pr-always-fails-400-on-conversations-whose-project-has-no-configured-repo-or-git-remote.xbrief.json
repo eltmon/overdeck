@@ -4,17 +4,17 @@
     "created": "2026-12-18T23:15:45Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6721: Linking a PR always fails (400) on conversations whose project has no configured repo or git remote",
-    "updated": "2026-12-18T23:17:08.362Z"
+    "updated": "2026-12-18T23:17:33.599Z"
   },
   "plan": {
     "id": "pan-6721",
     "title": "Linking a PR always fails (400) on conversations whose project has no configured repo or git remote",
-    "status": "proposed",
+    "status": "running",
     "uid": "f47d9182-149a-4a4b-a6a2-baa6008b866c",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T23:15:45Z",
-    "updated": "2026-12-18T23:17:08.362Z",
+    "updated": "2026-12-18T23:17:33.599Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6721",
@@ -311,5 +311,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }

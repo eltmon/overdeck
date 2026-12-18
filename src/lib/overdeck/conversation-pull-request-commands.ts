@@ -6,7 +6,9 @@
  * live in one place. A ref is accepted only when its repository is configured
  * for the conversation's project: `github_repo` / `gitlab_repo`, a URL-shaped
  * `workspace.repos[].remote`, or the `origin` remote of the project checkout or
- * of the conversation's cwd. Refused refs are never persisted.
+ * of the conversation's cwd. When no repository resolves at all, a full PR/MR
+ * URL is accepted (PAN-6721); a short ref like `#42` still has nothing to
+ * resolve against and is refused. Refused refs are never persisted.
  */
 
 import { execFile } from 'node:child_process';
@@ -137,7 +139,8 @@ async function parseForConversation(
       ? `Cannot resolve "${ref}": the conversation has no configured repository; paste the full pull request URL`
       : `Not a pull request reference: "${ref}" (expected a PR/MR URL, #42, or owner/repo#42)`);
   }
-  if (!isConfiguredPullRequestRepo(parsed, repos)) {
+  // PAN-6721: with no resolvable repository, a full PR/MR URL is accepted outright.
+  if (repos.length > 0 && !isConfiguredPullRequestRepo(parsed, repos)) {
     const known = repos.map((repo) => `${repo.host}/${repo.repository}`).join(', ') || 'none';
     return fail(400, 'foreign_repository',
       `${parsed.host}/${parsed.repository} is not a repository of this conversation's project (configured: ${known})`);
