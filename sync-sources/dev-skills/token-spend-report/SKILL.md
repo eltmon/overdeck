@@ -183,8 +183,8 @@ It builds the package, reads `origin/main`'s first-parent history, and writes
 - `docs/token-spend-report/gource-captions.txt` feeds both the video's
   captions and the player's milestones, one `<epoch-seconds>|<label>` per line.
 - Authors are names only. The script shows `Edward Becker`, `eltmon` and
-  `exe.dev user` as `Eltmon`, as the video does, and `panopticon-agent[bot]`
-  as `overdeck-agent[bot]`.
+  `exe.dev user` as `Eltmon`, as the video does, and the agent bot's
+  pre-rename name as `overdeck-agent[bot]`.
 - It excludes `node_modules/`, `dist/`, `build/`, `coverage/`, `.tmp/`,
   `*.min.js`, `*.map` and its own `docs/token-spend-report/timelapse/` output.
 - It exits 1 when the replayed history does not end at the ref's tree, when
