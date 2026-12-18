@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6686",
   "created": "2026-12-18T22:46:45.495Z",
-  "updated": "2026-12-18T23:07:31.802Z",
+  "updated": "2026-12-18T23:08:12.231Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,6 +58,11 @@
     "realm-instanceof.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T23:07:31.802Z"
+    },
+    "controls-wrap": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6686",
+      "claimedAt": "2026-12-18T23:08:12.231Z"
     }
   }
 }
