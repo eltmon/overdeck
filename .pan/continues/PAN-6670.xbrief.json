@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6670",
   "created": "2026-12-18T16:11:52.875Z",
-  "updated": "2026-12-18T16:19:27.192Z",
+  "updated": "2026-12-18T16:22:35.415Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,9 +62,26 @@
       "doneAt": "2026-12-18T16:19:16.790Z"
     },
     "conversation-view-wiring": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6670",
-      "claimedAt": "2026-12-18T16:19:27.192Z"
+      "claimedAt": "2026-12-18T16:19:27.192Z",
+      "doneAt": "2026-12-18T16:22:35.414Z"
+    },
+    "conversation-view-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:22:35.414Z"
+    },
+    "conversation-view-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:22:35.414Z"
+    },
+    "conversation-view-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:22:35.414Z"
+    },
+    "conversation-view-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T16:22:35.414Z"
     }
   }
 }
