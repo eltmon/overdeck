@@ -720,6 +720,85 @@ describe('reclaim reasons and pins (PAN-5250 WI-5)', () => {
   });
 });
 
+describe('restore poll ignores planning panes (PAN-5864)', () => {
+  const RECLAIMED: PipelineJournalEntry = {
+    at: SINCE, type: 'stack.reclaimed', issueId: 'MIN-1144', data: { containers: [`${project('MIN-1144')}-api-1`], episodeSince: SINCE },
+  };
+
+  function seededState() {
+    const state = createStackReclaimState();
+    state.seeded = true;
+    state.restoreIndex.set('MIN-1144', wsPath('MIN-1144'));
+    return state;
+  }
+
+  const planningPane = (role: BackendPane['role']) => pane({ role, issue: 'MIN-1144', agentId: 'planning-min-1144', state: 'working' });
+  const roleLessPlanningPane = (role: BackendPane['role']) => pane({ role, agentId: 'planning-min-1144', state: 'working' });
+  const conversationPane = (role: BackendPane['role']) => pane({ role, workspace: wsPath('MIN-1144'), state: 'working' });
+  const planCriticPane = (role: BackendPane['role']) =>
+    pane({ role, issue: 'MIN-1144', agentId: 'agent-min-1144-worker-1', workspace: wsPath('MIN-1144'), state: 'working' });
+
+  const FIXTURES = [
+    ['a plan pane', planningPane, 'plan'],
+    ['a role-less planning pane', roleLessPlanningPane, undefined],
+    ['a plan-critic worker pane', planCriticPane, 'worker'],
+    ['a conversation pane', conversationPane, 'conversation'],
+  ] as const satisfies readonly (readonly [string, (role: BackendPane['role']) => BackendPane, BackendPane['role']])[];
+
+  it.each(FIXTURES)('%s never triggers the turn restore (wi2-restore-poll-planning.ac1 ac2)', async (_label, fixture, role) => {
+    const { deps, journals } = world({
+      listPanes: vi.fn(async () => [fixture(role)]),
+      turnState: vi.fn((): TurnState => 'in-turn'),
+    });
+    journals.set(wsPath('MIN-1144'), [RECLAIMED]);
+    const state = seededState();
+
+    await runStackRestorePoll(deps, state);
+
+    expect(deps.restore).not.toHaveBeenCalled();
+    expect(state.restoreIndex.has('MIN-1144')).toBe(true);
+  });
+
+  it.each(FIXTURES)('%s with role work restores once instead, control for the negative above (wi2-restore-poll-planning.ac2)', async (_label, fixture) => {
+    const { deps, journals } = world({
+      listPanes: vi.fn(async () => [fixture('work')]),
+      turnState: vi.fn((): TurnState => 'in-turn'),
+    });
+    journals.set(wsPath('MIN-1144'), [RECLAIMED]);
+    const state = seededState();
+
+    await runStackRestorePoll(deps, state);
+
+    expect(deps.restore).toHaveBeenCalledExactlyOnceWith({ issueId: 'MIN-1144', workspacePath: wsPath('MIN-1144'), trigger: 'turn' });
+    expect(state.restoreIndex.size).toBe(0);
+  });
+
+  it('restores once for a working planning pane beside a working work pane, removing the index entry (wi2-restore-poll-planning.ac3)', async () => {
+    const { deps, journals } = world({
+      listPanes: vi.fn(async () => [planningPane('plan'), pane({ issue: 'MIN-1144', agentId: 'agent-min-1144', state: 'working' })]),
+    });
+    journals.set(wsPath('MIN-1144'), [RECLAIMED]);
+    const state = seededState();
+
+    await runStackRestorePoll(deps, state);
+
+    expect(deps.restore).toHaveBeenCalledExactlyOnceWith({ issueId: 'MIN-1144', workspacePath: wsPath('MIN-1144'), trigger: 'turn' });
+    expect(state.restoreIndex.size).toBe(0);
+  });
+
+  it('restores once for a working strike pane alone (wi2-restore-poll-planning.ac3)', async () => {
+    const { deps, journals } = world({
+      listPanes: vi.fn(async () => [pane({ role: 'strike', issue: 'MIN-1144', agentId: 'strike-min-1144', state: 'working' })]),
+    });
+    journals.set(wsPath('MIN-1144'), [RECLAIMED]);
+    const state = seededState();
+
+    await runStackRestorePoll(deps, state);
+
+    expect(deps.restore).toHaveBeenCalledExactlyOnceWith({ issueId: 'MIN-1144', workspacePath: wsPath('MIN-1144'), trigger: 'turn' });
+  });
+});
+
 describe('idle-stop service wiring (PAN-5250 WI-7)', () => {
   it('starts the idle-stop service once with the reclaim service\'s pane, queue and verification reads', () => {
     idleStop.startStackIdleStopService.mockClear();
