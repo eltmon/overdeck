@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6721",
   "created": "2026-12-18T23:17:52.872Z",
-  "updated": "2026-12-18T23:22:27.624Z",
+  "updated": "2026-12-18T23:22:42.412Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "zero-repo-url-accept.ac3": {
       "status": "completed",
       "doneAt": "2026-12-18T23:22:27.624Z"
+    },
+    "short-ref-setting-message": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6721",
+      "claimedAt": "2026-12-18T23:22:42.412Z"
     }
   }
 }
