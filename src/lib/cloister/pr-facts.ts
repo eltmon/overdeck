@@ -31,6 +31,7 @@ import { approvalProvenAtHead, recordReadApprovalAtHead } from './approval-at-he
 import { gitLabMergeable, undecidedMergeabilityReason } from './gitlab-merge-status.js';
 import {
   NO_TRUSTED_AUTHORS,
+  OverdeckLoginsIncompleteError,
   defaultAppBotLogin,
   defaultOverdeckLogins,
   defaultReadAuthorKinds,
@@ -47,6 +48,7 @@ import type { GitLabMrApprovals, GitLabMrView } from './gitlab-mr-types.js';
 import { parseGitLabHost, parseGitLabProjectPath, readGitLabMrApprovals, viewGitLabMr } from './gitlab-mr-readers.js';
 import { readReviewDatabaseIds, verdictOutranks } from './review-order.js';
 import { parseUatVerdict } from './uat-verdict-marker.js';
+import { parseVerdictMarker, parseVerdictMarkerWithSha, type MarkerVerdict } from './verdict-marker.js';
 import { isCiTestRollupCheck } from './verification-tests-mode.js';
 
 export type { ForgeAuthor, ReadAuthorKinds, TrustedAuthors } from './forge-identity.js';
@@ -119,12 +121,18 @@ export interface PrFacts {
    * applies to this head (none was posted, or the head moved since).
    */
   uatVerdict?: UatVerdict | null;
-  /** Set when the forge lookup itself failed; every flag is then conservative. */
+  /**
+   * Set when a read the facts depend on failed: the forge lookup itself (every
+   * flag is then conservative) or, on an open GitHub PR, PAN-6710, the identity
+   * of a marker author the review or UAT verdict hinges on (the flags are read
+   * as if that author were untrusted, so the verdict is unknown, not absent).
+   */
   error?: string;
 }
 
 export { listFailedChecks, listFailedTestChecks, type FailedCheck } from './check-failures.js';
 export { formatUatMarker, parseUatVerdict } from './uat-verdict-marker.js';
+export { formatVerdictMarker, parseVerdictMarker, parseVerdictMarkerWithSha, type MarkerVerdict } from './verdict-marker.js';
 export { parseGitLabProjectPath } from './gitlab-mr-readers.js';
 export {
   approvalProvenAtHead,
@@ -181,42 +189,6 @@ export interface PrFactsOptions {
    * `fetchIssuePullRequest`); the fresh answer still refreshes them.
    */
   fresh?: boolean;
-}
-
-/**
- * The machine marker a verdict comment carries when the forge refuses a review.
- *
- * GitHub will not let an account approve or request changes on its own pull
- * request, so on a single-account install every `gh pr review` is rejected and
- * `reviewDecision` stays empty forever. `pr-review-verdict` then posts the
- * verdict as a PR comment whose first line is this marker, and the GitHub
- * branch below reads it back. A real forge review decision always wins.
- */
-export type MarkerVerdict = 'APPROVED' | 'CHANGES_REQUESTED';
-
-/**
- * #3853: the marker names the commit it judged (`sha=`), the way the UAT
- * marker does, so a reader can tie an approval to the exact head.
- */
-export function formatVerdictMarker(verdict: MarkerVerdict, sha?: string | null): string {
-  return `<!-- overdeck-verdict: ${verdict}${sha ? ` sha=${sha.toLowerCase()}` : ''} -->`;
-}
-
-const VERDICT_MARKER_RE = /^[ \t]*<!--[ \t]*overdeck-verdict:[ \t]*(APPROVED|CHANGES_REQUESTED)(?:[ \t]+sha=([0-9a-f]{7,40}))?[ \t]*-->[ \t]*(?:\r?\n|$)/i;
-
-/** The verdict a comment body declares as its whole first line, or null. */
-export function parseVerdictMarker(body: string | null | undefined): MarkerVerdict | null {
-  return parseVerdictMarkerWithSha(body)?.verdict ?? null;
-}
-
-/** The verdict and the commit it names (null for a marker without `sha=`). */
-export function parseVerdictMarkerWithSha(
-  body: string | null | undefined,
-): { verdict: MarkerVerdict; sha: string | null } | null {
-  const match = body?.match(VERDICT_MARKER_RE);
-  return match
-    ? { verdict: match[1].toUpperCase() as MarkerVerdict, sha: match[2]?.toLowerCase() ?? null }
-    : null;
 }
 
 export function emptyPrFacts(issueId: string, error?: string): PrFacts {
@@ -572,11 +544,26 @@ function markerNeedsIdentity(comment: PrComment): boolean {
   return carriesMarker(comment) && !TRUSTED_ASSOCIATIONS.has(normalize(comment.authorAssociation));
 }
 
+/**
+ * PAN-6710: an identity read the marker judgment needed and could not make.
+ * `unknown` picks the comments whose trust it leaves undecided.
+ */
+interface IdentityGap { cause: string; unknown: (comment: PrComment) => boolean }
+
+const causeText = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
+
 /** The PR with the account type of every marker author that needs one. */
-async function withCommentAuthorKinds(pr: IssuePullRequestData, deps: PrFactsDeps): Promise<IssuePullRequestData> {
+async function withCommentAuthorKinds(pr: IssuePullRequestData, deps: PrFactsDeps, gaps: IdentityGap[]): Promise<IssuePullRequestData> {
   const comments = pr.comments ?? [];
   if (!comments.some(markerNeedsIdentity)) return pr;
-  return { ...pr, comments: await withAuthorKinds(comments, markerNeedsIdentity, deps.readAuthorKinds ?? defaultReadAuthorKinds) };
+  try {
+    const read = deps.readAuthorKinds ?? defaultReadAuthorKinds;
+    return { ...pr, comments: await withAuthorKinds(comments, markerNeedsIdentity, read, { strict: true }) };
+  } catch (cause) {
+    // The authors stay untyped, so they match no identity: unknown, not untrusted.
+    gaps.push({ cause: `author types: ${causeText(cause)}`, unknown: (c) => markerNeedsIdentity(c) && !c.author?.__typename });
+    return pr;
+  }
 }
 
 /**
@@ -586,7 +573,7 @@ async function withCommentAuthorKinds(pr: IssuePullRequestData, deps: PrFactsDep
  * as the gh user), any trusted author does, logged once as operator-credential
  * trust. A failed read approves nothing. `CHANGES_REQUESTED` markers are unaffected.
  */
-async function markerApproversFor(pr: IssuePullRequestData, deps: PrFactsDeps): Promise<MarkerApprovers> {
+async function markerApproversFor(pr: IssuePullRequestData, deps: PrFactsDeps, gaps: IdentityGap[]): Promise<MarkerApprovers> {
   const hasApprovalMarker = (pr.comments ?? []).some((comment) => parseVerdictMarker(comment.body) === 'APPROVED');
   if (!hasApprovalMarker) return new Set();
   const repo = pr.url?.match(/github\.com\/([^/]+)\/([^/]+)\/pull\/\d+/);
@@ -595,8 +582,13 @@ async function markerApproversFor(pr: IssuePullRequestData, deps: PrFactsDeps): 
   if (covered) {
     try {
       bot = await (deps.appBotLogin ?? defaultAppBotLogin)();
-    } catch {
-      // The App is configured but its bot is unknown: no marker approves.
+    } catch (cause) {
+      // The App is configured but its bot is unknown: no marker approves, and
+      // a bot-typed author's APPROVED marker is unknown (PAN-6710).
+      gaps.push({
+        cause: `the GitHub App's bot login: ${causeText(cause)}`,
+        unknown: (c) => parseVerdictMarker(c.body) === 'APPROVED' && markerNeedsIdentity(c) && c.author?.__typename === 'Bot',
+      });
       return new Set();
     }
   }
@@ -617,19 +609,45 @@ async function markerApproversFor(pr: IssuePullRequestData, deps: PrFactsDeps): 
   return 'any-trusted';
 }
 
-/** Resolve Overdeck's own logins only when some marker's author needs it. */
-async function trustedAuthorsFor(pr: IssuePullRequestData, deps: PrFactsDeps): Promise<TrustedAuthors> {
+/**
+ * Resolve Overdeck's own logins only when some marker's author needs it.
+ * PAN-6710: a partial read judges with what was read; a marker by an author
+ * of a missing kind (`Bot`, `User`) is unknown.
+ */
+async function trustedAuthorsFor(pr: IssuePullRequestData, deps: PrFactsDeps, gaps: IdentityGap[]): Promise<TrustedAuthors> {
   if (!(pr.comments ?? []).some(markerNeedsIdentity)) return NO_TRUSTED_AUTHORS;
   try {
-    return trustedAuthorsFrom(await (deps.overdeckLogins ?? defaultOverdeckLogins)());
-  } catch {
-    return NO_TRUSTED_AUTHORS;
+    return trustedAuthorsFrom(await (deps.overdeckLogins ? deps.overdeckLogins() : defaultOverdeckLogins({ requireComplete: true })));
+  } catch (cause) {
+    const partial = cause instanceof OverdeckLoginsIncompleteError ? cause : null;
+    const missing: readonly string[] = partial?.missing ?? ['user', 'bot'];
+    const kind = (c: PrComment) => (c.author?.__typename === 'Bot' ? 'bot' : c.author?.__typename === 'User' ? 'user' : '');
+    gaps.push({ cause: `Overdeck's logins: ${causeText(cause)}`, unknown: (c) => markerNeedsIdentity(c) && missing.includes(kind(c)) });
+    return partial ? trustedAuthorsFrom(partial.logins) : NO_TRUSTED_AUTHORS;
   }
 }
+
+/**
+ * PAN-6710: on an open PR, the gaps that leave a judged marker unknown: a UAT
+ * marker, or a verdict marker when the forge reached no decision of its own.
+ */
+function identityGapError(pr: IssuePullRequestData, facts: PrFacts, gaps: readonly IdentityGap[]): string | undefined {
+  if (gaps.length === 0 || !facts.open) return undefined;
+  const decision = normalize(pr.reviewDecision);
+  const markerJudged = decision !== 'APPROVED' && decision !== 'CHANGES_REQUESTED';
+  const judged = (c: PrComment) => parseUatVerdict(c.body) !== null || (markerJudged && parseVerdictMarker(c.body) !== null);
+  const hit = gaps.filter((gap) => (pr.comments ?? []).some((c) => judged(c) && gap.unknown(c)));
+  if (hit.length === 0) return undefined;
+  return `could not verify who posted a verdict marker on ${facts.url ?? `PR #${facts.number}`} (${hit.map((gap) => gap.cause).join('; ')})`;
+}
+
 /** PAN-5638: one GitHub PR's facts from its `gh pr view` payload, under the marker trust rules. */
 export async function gitHubPrFacts(issueId: string, view: IssuePullRequestData, deps: PrFactsDeps = {}): Promise<PrFacts> {
-  const pr = await withCommentAuthorKinds(view, deps);
-  return gitHubFacts(issueId, pr, await trustedAuthorsFor(pr, deps), await markerApproversFor(pr, deps));
+  const gaps: IdentityGap[] = [];
+  const pr = await withCommentAuthorKinds(view, deps, gaps);
+  const facts = gitHubFacts(issueId, pr, await trustedAuthorsFor(pr, deps, gaps), await markerApproversFor(pr, deps, gaps));
+  const error = identityGapError(pr, facts, gaps);
+  return error ? { ...facts, error } : facts;
 }
 async function readPrFacts(issueId: string, deps: PrFactsDeps, options: PrFactsOptions = {}): Promise<PrFacts> {
   const fetchGitHubPr = deps.fetchGitHubPr ?? fetchIssuePullRequest;
