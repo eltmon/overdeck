@@ -4,7 +4,7 @@
  * consumer observes the same harness-aware session authority.
  */
 import { existsSync, readFileSync } from 'fs'
-import { readdir, readFile, stat } from 'fs/promises'
+import { readdir, stat } from 'fs/promises'
 import { homedir } from 'os'
 import { basename, join } from 'path'
 import { claudeProjectDir } from './runtimes/storage/claude-code.js'
@@ -33,6 +33,7 @@ import {
   type OperatorDecision,
 } from './cloister/operator-decision.js'
 import { isAskUserQuestionHookDenyToolResult, isUserTextEntry } from './ask-user-question-signals.js'
+import { readPendingInputWindow } from './pending-input-window.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -339,29 +340,6 @@ export async function countPendingAskUserQuestionsForCurrentAgentSession(
 
 // ─── JSONL scanning ───────────────────────────────────────────────────────────
 
-/**
- * Read the last `maxBytes` from a file. Efficient for large JSONL files where
- * only recent entries (at the end) are relevant.
- */
-async function readFileTail(filePath: string, maxBytes: number): Promise<string> {
-  // PAN-6440: a failed read throws into scanPendingInputs' catch, so it is never cached as empty.
-  const fileStat = await stat(filePath)
-  const start = Math.max(0, fileStat.size - maxBytes)
-  // For fs/promises readFile we can't specify start offset directly,
-  // so use a stream approach for large files.
-  if (start === 0) {
-    return readFile(filePath, 'utf-8')
-  }
-  const { createReadStream } = await import('node:fs')
-  return new Promise((resolve, reject) => {
-    const stream = createReadStream(filePath, { start, encoding: 'utf-8' })
-    let data = ''
-    stream.on('data', chunk => { data += chunk })
-    stream.on('end', () => resolve(data))
-    stream.on('error', reject)
-  })
-}
-
 /** Parse pending questions from a JSONL session file. */
 export async function getPendingQuestions(jsonlPath: string): Promise<PendingQuestion[]> {
   const detection = await scanPendingInputs(jsonlPath)
@@ -494,7 +472,8 @@ export async function scanPendingInputs(jsonlPath: string): Promise<PendingInput
   if (hit) return hit
   try {
     // Only read the last 512KB — pending inputs are always recent.
-    const content = await readFileTail(jsonlPath, 512_000)
+    const window = await readPendingInputWindow(jsonlPath, info.size)
+    const content = window.text
     const lines = content.split('\n').filter(line => line.trim())
     const askToolCalls = new Map<string, PendingQuestion>()
     const askAnswered = new Set<string>()
