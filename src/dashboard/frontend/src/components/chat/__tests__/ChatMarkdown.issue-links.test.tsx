@@ -131,7 +131,7 @@ describe('ChatMarkdown issue links (PAN-4714)', () => {
     const link = screen.getByRole('link', { name: 'the PR' });
 
     fireEvent.contextMenu(link);
-    expect(await screen.findByText('Link to conversation')).toBeInTheDocument();
+    expect(await screen.findByText('Attach PR to this conversation')).toBeInTheDocument();
 
     expect(fireEvent.click(link)).toBe(false);
     expect(openIssueMock).not.toHaveBeenCalled();
