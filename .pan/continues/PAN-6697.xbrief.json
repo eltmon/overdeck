@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6697",
   "created": "2026-12-18T22:36:05.530Z",
-  "updated": "2026-12-18T23:04:27.843Z",
+  "updated": "2026-12-18T23:07:46.725Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -106,9 +106,26 @@
       "doneAt": "2026-12-18T23:04:23.857Z"
     },
     "doctor-stale-targets-row": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6697",
-      "claimedAt": "2026-12-18T23:04:27.843Z"
+      "claimedAt": "2026-12-18T23:04:27.843Z",
+      "doneAt": "2026-12-18T23:07:46.725Z"
+    },
+    "doctor-stale-targets-row.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:07:46.725Z"
+    },
+    "doctor-stale-targets-row.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:07:46.725Z"
+    },
+    "doctor-stale-targets-row.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:07:46.725Z"
+    },
+    "doctor-stale-targets-row.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:07:46.725Z"
     }
   }
 }
