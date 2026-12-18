@@ -82,7 +82,7 @@ describe('evaluatePrereqGate', () => {
     const results = passingResults({
       mkcert: { passed: false, message: 'not found (will auto-install)' },
       ttyd: { passed: false, message: 'not found' },
-      jq: { passed: false, message: 'not found (will auto-install)' },
+      jq: { passed: false, message: 'not found' },
       Herdr: { passed: false, message: 'not found (will auto-install)' },
     });
     const { allPassed, warnings } = evaluatePrereqGate(results, 'herdr');

@@ -726,6 +726,7 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   }
 
   checks.push(checkHostTools()); // PAN-5168
+  for (const c of await (await import('./doctor-jq.js')).checkJq()) checks.push(c); // PAN-6656
 
   checks.push(...await checkCodingAgentRows({ has: checkCommand })); // PAN-6202: coding agent, logins (PAN-4282 FR-24), Claude Code (PAN-4359)
   // PAN-5153: who acts on each GitHub owner; never crashes doctor.

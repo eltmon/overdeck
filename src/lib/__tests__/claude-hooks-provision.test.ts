@@ -12,6 +12,7 @@ import {
 } from '../claude-hooks-registration.js';
 import { provisionClaudeHooks } from '../claude-hooks-provision.js';
 import { LEGACY_HOOK_BIN_SEGMENT } from '../legacy-names.js';
+import type { JqState } from '../prereqs/jq.js';
 
 // PAN-2595: desktop installs never run `pan install`; the boot provisioner
 // copies hook binaries and delta-registers them in ~/.claude/settings.json.
@@ -162,6 +163,27 @@ describe('provisionClaudeHooks', () => {
     // the no-op second run must not create one either.
     const backups = readdirSync(join(tmpRoot, '.claude')).filter((name) => name.includes('.pan-backup-'));
     expect(backups).toHaveLength(0);
+  });
+
+  // PAN-6656: a missing jq (probed, not shelled out to) still skips provisioning...
+  it('skips provisioning when the jq probe reports missing', async () => {
+    const jqProbe = async (): Promise<JqState> => ({ state: 'missing' });
+
+    const result = await provisionClaudeHooks({ settingsPath, binDir, jqProbe });
+
+    expect(result.ok).toBe(false);
+    expect(result.reason).toContain('jq is not installed');
+  });
+
+  // ...but a managed jq off the process PATH (every local launch puts the shim dir on
+  // PATH, so this still works for the agents that actually run the hooks) is accepted.
+  it('accepts a managed jq that is not on the process PATH', async () => {
+    const jqProbe = async (): Promise<JqState> => ({ state: 'managed', path: '/x/cli-bin/jq', version: 'jq-1.8.1' });
+
+    const result = await provisionClaudeHooks({ settingsPath, binDir, jqProbe });
+
+    expect(result.ok).toBe(true);
+    expect(result.reason ?? '').not.toContain('jq');
   });
 
   it('refuses to write over an unparseable settings.json (PAN-1137)', async () => {

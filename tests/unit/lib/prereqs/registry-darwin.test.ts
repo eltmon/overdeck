@@ -33,6 +33,15 @@ vi.mock("../../../../src/lib/semgrep/install.js", () => ({
   SEMGREP_VERSION: "1.180.0",
 }));
 
+// PAN-6656: jq's installer and probe are shared with pan install/doctor; fake them here so
+// this suite never downloads a real jq. jqAvailable and jqUsable stay real.
+const ensureJqInstalledMock = vi.hoisted(() => vi.fn());
+const probeJqMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../../src/lib/prereqs/jq.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../../src/lib/prereqs/jq.js")>();
+  return { ...actual, ensureJqInstalled: ensureJqInstalledMock, probeJq: probeJqMock };
+});
+
 import { ensureHostTools, installTool } from "../../../../src/lib/prereqs/registry.js";
 
 let originalPath: string | undefined;
@@ -59,11 +68,47 @@ describe("darwin installs without Homebrew (PAN-5169)", () => {
     expect(execMock).not.toHaveBeenCalled();
   });
 
-  it("refuses to install jq without brew on PATH", async () => {
+  it("installs jq via the shared installer (PAN-6656)", async () => {
+    ensureJqInstalledMock.mockResolvedValue({ status: "installed", message: "Installed jq 1.8.1 to ~/.overdeck/cli-bin/jq (checksum verified); agent launches put this directory on PATH" });
+    const result = await installTool("jq");
+    expect(result).toMatchObject({ tool: "jq", success: true });
+    expect(execMock).not.toHaveBeenCalled();
+  });
+
+  it("reports a failed jq install with its fix (PAN-6656)", async () => {
+    ensureJqInstalledMock.mockResolvedValue({
+      status: "failed",
+      message: "Could not download jq 1.8.1 from https://…: HTTP 503",
+      fix: "Check network access to github.com, then run pan install again",
+    });
     const result = await installTool("jq");
     expect(result).toMatchObject({ tool: "jq", success: false });
-    expect(result.message).toContain("Homebrew (brew) is not on PATH");
+    expect(result.message).toContain("Check network access to github.com, then run pan install again");
     expect(execMock).not.toHaveBeenCalled();
+  });
+
+  it("ensureHostTools reports the jq fix and never an 'Install manually' line (PAN-6656)", async () => {
+    probeJqMock.mockResolvedValue({ state: "missing" });
+    ensureJqInstalledMock.mockResolvedValue({
+      status: "failed",
+      message: "Could not download jq 1.8.1 from https://…: HTTP 503",
+      fix: "Check network access to github.com, then run pan install again",
+    });
+    const { execFile } = await import("node:child_process");
+    vi.mocked(execFile).mockImplementation(
+      ((_cmd: string, _args: string[], _opts: unknown, cb: (err: Error | null, stdout?: string, stderr?: string) => void) => {
+        cb(Object.assign(new Error("spawn tmux ENOENT"), { code: "ENOENT" }));
+      }) as never,
+    );
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+
+    await ensureHostTools({ backend: "herdr" });
+
+    const messages = errorSpy.mock.calls.map(([msg]) => String(msg));
+    expect(messages.some((msg) => msg.includes("Check network access to github.com, then run pan install again"))).toBe(true);
+    expect(messages.some((msg) => msg.includes("Install manually"))).toBe(false);
   });
 
   it("installs tmux via brew when brew is on PATH", async () => {

@@ -1,0 +1,649 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T14:57:06Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6656: pan install says jq 'will auto-install' but never installs it",
+    "updated": "2026-12-18T15:08:32.121Z"
+  },
+  "plan": {
+    "id": "pan-6656",
+    "title": "pan install says jq 'will auto-install' but never installs it",
+    "status": "running",
+    "uid": "e6633335-043b-4b9d-a7b6-dcd002a6886d",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-18T14:57:06Z",
+    "updated": "2026-12-18T15:08:32.121Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6656",
+        "label": "PAN-6656",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "install",
+      "jq",
+      "doctor",
+      "prerequisites",
+      "cli"
+    ],
+    "narratives": {
+      "Problem": "`pan install` prints 'jq: not found (will auto-install)' (also under --check, which installs nothing), then setupHooksCommand() tries `brew install jq` or `sudo apt-get`/`sudo yum` with a password prompt and, when that fails (macOS without Homebrew, Linux without sudo, dnf/pacman/zypper/apk distributions), calls exitCli(1) and aborts the whole install. registry.ts has a second jq installer (pan up, dashboard prereq route) that runs sudo without a terminal. Only scripts/install.sh installs jq without sudo, into ~/.local/bin, which Herdr-hosted agents do not reliably have on PATH. provisionClaudeHooks refuses to register hooks unless bare jq is on the process PATH, which then refuses every Claude Code agent launch. pan doctor has no jq row.",
+      "Proposal": "Add one installer module, src/lib/prereqs/jq.ts, modeled on the managed socat installer: when no jq is on PATH and no working managed jq exists, download the pinned, sha256-verified jq 1.8.1 binary into <OVERDECK_HOME>/cli-bin (the pan shim dir every local agent launch prepends to PATH); never sudo, Homebrew or a package manager; never replace an existing jq. pan install runs it as its own step before the hooks step, registers hooks only when jq is usable, and never aborts on a jq failure. pan admin hooks install and registry.ts (pan up, dashboard route) delegate to it; provisionClaudeHooks and isToolInstalled accept the managed jq. A shared describeJqState() gives the pan install prerequisite line and a new pan doctor row the same wording. Docs and changelog name jq and ~/.overdeck/cli-bin.",
+      "NonGoals": "- No change to scripts/install.sh (its pins must equal the module's; a parity test guards it)\n- pan sync does not install jq\n- The Home Get set up card (src/lib/setup-installer.ts) gets no jq target\n- pan install does not edit shell profiles\n- No sudo, Homebrew or system package manager for jq\n- An existing jq on PATH is never replaced or upgraded\n- No change to the ttyd, mkcert, ast-grep, ox or tmux installers\n- No change to how hook scripts or the statusline locate jq (command -v jq) and no change to launcher PATH lines\n- Remote (Fly) agents are out of scope; their launchers skip the shim dir\n- No Windows support for the jq installer (reported unsupported)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Corrected the issue premise: pan install does attempt jq (inside setupHooksCommand, via brew or sudo apt-get/yum) and aborts the whole install when that fails; the plan fixes the false message, the sudo prompt and the abort.",
+        "rationale": "Verified in src/cli/commands/setup/hooks.ts lines 293-308 and install.ts line 325; a factual correction, not a contradiction, so planning proceeds."
+      },
+      {
+        "summary": "Install the pinned jq 1.8.1 binary into <OVERDECK_HOME>/cli-bin (the pan shim dir), not ~/.local/bin.",
+        "rationale": "The issue allows 'the Overdeck bin dir it already puts on PATH': every local launcher prepends cli-bin (launcher-generator.ts:402), isolated agents cannot write it (OVERDECK_HOME_WRITABLE_ENTRIES), and reload.ts notes it comes first on the operator's PATH. ~/.local/bin is not on the Herdr systemd unit's PATH and Ubuntu adds it only if it existed at login."
+      },
+      {
+        "summary": "One install method: the pinned, sha256-verified binary; no Homebrew, sudo or package manager. An existing jq on PATH is respected (status present).",
+        "rationale": "A brew jq lives in a directory a Herdr-hosted agent's PATH may not include; one location and one code path are simpler and testable. The issue's package-manager clause is an allowance, and the managed binary needs no prompt anywhere."
+      },
+      {
+        "summary": "Overdeck's checks (install prereq line, doctor, provisionClaudeHooks, isToolInstalled, setupHooksCommand) treat a working managed jq as available even when cli-bin is not on the current process PATH.",
+        "rationale": "Agents get cli-bin on PATH from their launcher; without this, provisionClaudeHooks would refuse hooks and every Claude Code launch would be refused."
+      },
+      {
+        "summary": "A jq failure never aborts pan install; hooks are registered only when the jq outcome is usable, otherwise one warning with the fix.",
+        "rationale": "jq is already a forgiven prerequisite; hooks without jq fail silently, so skipping them with an honest warning is safer."
+      },
+      {
+        "summary": "pan admin hooks install (standalone) keeps exiting 1 when jq is unusable, but uses the shared installer and its message.",
+        "rationale": "Preserves that command's contract while removing the sudo prompt."
+      },
+      {
+        "summary": "registry.ts installJq and isToolInstalled('jq') (pan up ensureHostTools, dashboard prereq route) delegate to the shared module, and ensureHostTools stops printing the sudo 'Install manually' hint for jq.",
+        "rationale": "It currently runs sudo without a terminal and fails; one installer prevents the three copies from drifting, and the outcome already carries its fix."
+      },
+      {
+        "summary": "The pan doctor jq row is ok when jq is available and warn (never error) when missing, with exactly the pan install prerequisite wording via describeJqState.",
+        "rationale": "jq is required:false in system-prerequisites.ts; the issue's AC4 asks for the same reporting."
+      },
+      {
+        "summary": "Setup-checklist jq hints for Linux and macOS become 'pan install'.",
+        "rationale": "pan install now installs jq; same pattern as the Herdr entry."
+      },
+      {
+        "summary": "pan sync and the Home Get set up card stay out of scope; no shell-profile edits.",
+        "rationale": "The issue scopes pan install and pan doctor; pan up covers boot-time installation; the existing pan-shim PATH hint already covers cli-bin for the operator's own shell."
+      }
+    ],
+    "items": [
+      {
+        "id": "jq-core",
+        "title": "Add the shared jq installer module src/lib/prereqs/jq.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:57:06Z",
+        "metadata": {
+          "issueLabel": "pan-6656",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "install-step",
+            "hooks-delegate",
+            "registry-delegate",
+            "hooks-provision",
+            "doctor-jq"
+          ],
+          "files_scope": [
+            "src/lib/prereqs/jq.ts",
+            "tests/unit/lib/prereqs/jq.test.ts",
+            "tests/unit/scripts/install-script.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/prereqs/jq.test.ts tests/unit/scripts/install-script.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "jq.test.ts reports all nine cases green",
+            "install-script.test.ts reports the jq pin-parity case green",
+            "lint:changed reports no errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. Create src/lib/prereqs/jq.ts exporting JQ_VERSION='1.8.1', JQ_ASSETS (the four pinned asset names and sha256 values in the PRD, identical to scripts/install.sh), jqAssetFor, jqAssetUrl, managedJqPath (default <OVERDECK_HOME>/cli-bin/jq via panCliShimDir()), probeJq (states on-path | managed | missing), jqAvailable, ensureJqInstalled (never throws; statuses present | installed | failed | unsupported), jqUsable, formatJqInstallOutcome, describeJqState and JQ_MISSING_FIX, modeled on src/lib/isolation-prereqs/socat.ts. Install rule: when no jq is on PATH and no working managed jq exists, download the pinned jq 1.8.1 asset for platform-arch, verify sha256 in memory, write to an exclusive temp file in the shim dir, chmod 755, rename over <shim dir>/jq, then confirm `--version` starts with jq-1.8.1. Never run sudo, Homebrew or a package manager; never replace a jq already on PATH. Async child processes only (promisify(execFile)); no execSync/execFileSync (dashboard-reachable via registry.ts and claude-hooks-provision.ts). Exact messages and fixes are in the PRD. Tests: tests/unit/lib/prereqs/jq.test.ts with the nine WI-1 cases using a mkdtemp binDir and fake fetchImpl/runVersion/pathEnv/pins; no network, no real shim dir, fake timers for any timeout logic. Add the pin-parity case to the existing tests/unit/scripts/install-script.test.ts (see the PRD checkpoint for the fallback if lint rejects it)."
+        },
+        "items": [
+          {
+            "id": "jq-core.ac1",
+            "title": "Given no jq on PATH and no managed jq on linux-x64, when ensureJqInstalled runs with a fake fetch serving bytes that match the pin, then it returns status 'installed' and creates <binDir>/jq with mode 0755 after fetching the jq-linux-amd64 URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jq-core.ac2",
+            "title": "Given darwin-arm64 with no jq, when ensureJqInstalled runs, then it fetches the jq-macos-arm64 URL and returns status 'installed' without running brew or sudo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jq-core.ac3",
+            "title": "Given the downloaded bytes do not match the pinned sha256, when ensureJqInstalled runs, then it returns status 'failed' with a message containing 'does not match the pinned' and leaves no jq file and no .jq.download-* temp file in binDir",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jq-core.ac4",
+            "title": "Given jq already on PATH, or a managed <binDir>/jq that answers --version while PATH lacks it, when ensureJqInstalled runs, then it returns status 'present' and never calls fetch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jq-core.ac5",
+            "title": "Given scripts/install.sh, when the pin-parity test runs, then it parses JQ_VERSION and every JQ_ASSET/JQ_SHA256 pair from the script and they match JQ_VERSION and JQ_ASSETS exported by src/lib/prereqs/jq.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "install-step",
+        "title": "pan install runs the jq step before the hooks step and gates hook setup on a usable jq",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:57:06Z",
+        "metadata": {
+          "issueLabel": "pan-6656",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/install.ts",
+            "src/cli/commands/install-jq.ts",
+            "src/cli/commands/install-prereqs.ts",
+            "tests/unit/cli/install-jq.test.ts",
+            "tests/unit/cli/install-prereqs.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/install-jq.test.ts tests/unit/cli/install-prereqs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "install-jq.test.ts reports all cases green",
+            "install-prereqs.test.ts reports all cases green",
+            "lint:changed reports no errors"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Create src/cli/commands/install-jq.ts with runJqAndHooksStep({spinner, setupHooks, ensure?}) and HOOKS_SKIPPED_NO_JQ (no inquirer/ora imports): it reports the outcome on the spinner, calls setupHooks only when jqUsable(outcome), otherwise warns HOOKS_SKIPPED_NO_JQ plus the fix, and never throws or exits. In src/cli/commands/install.ts: give checkPrerequisites a `jq: JqState` parameter, build the jq prerequisite line from describeJqState (so it never says 'will auto-install'), pass `await probeJq()` from installCommand, and replace `await setupHooksCommand();` (line 325) with `await runJqAndHooksStep({ spinner, setupHooks: () => setupHooksCommand() });`. Update the forgivenPrereqNames doc comment in install-prereqs.ts (jq stays forgiven) and the jq fixture message at tests/unit/cli/install-prereqs.test.ts line 85 to 'not found'. Tests: tests/unit/cli/install-jq.test.ts with the installer mocked (installed, failed with fix, present)."
+        },
+        "items": [
+          {
+            "id": "install-step.ac1",
+            "title": "Given the jq installer is mocked to resolve 'failed' with a fix, when runJqAndHooksStep runs, then the spinner's warn receives text containing HOOKS_SKIPPED_NO_JQ and the fix, setupHooks is never called, and the promise resolves without exiting",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-step.ac2",
+            "title": "Given the jq installer is mocked to resolve 'installed', when runJqAndHooksStep runs, then the spinner's succeed receives the outcome message and setupHooks is called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-step.ac3",
+            "title": "Given the jq installer is mocked to resolve 'present', when runJqAndHooksStep runs, then the spinner's info receives the outcome message and setupHooks is called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-step.ac4",
+            "title": "Given install.ts after the change, when the jq prerequisite block is read, then it renders describeJqState output, contains no 'will auto-install', and setupHooksCommand is reached only through runJqAndHooksStep",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hooks-delegate",
+        "title": "pan admin hooks install uses the shared jq installer instead of sudo apt-get",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:57:06Z",
+        "metadata": {
+          "issueLabel": "pan-6656",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/setup/hooks.ts",
+            "tests/unit/cli/setup-hooks-jq.test.ts",
+            "src/cli/commands/__tests__/setup-hooks.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/setup-hooks-jq.test.ts src/cli/commands/__tests__/setup-hooks.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "setup-hooks-jq.test.ts reports all cases green",
+            "setup-hooks.test.ts still reports all cases green",
+            "lint:changed reports no errors"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. In src/cli/commands/setup/hooks.ts delete checkJqInstalled() and installJq() and replace the '1. Check for jq dependency' block with the ensureJqInstalled()/jqUsable() block from the PRD: on an unusable outcome print the message and fix and `return exitCli(1)`; on success print the message. Drop execSync from the child_process import if nothing else uses it (keep execFileSync for RTK). In the existing src/cli/commands/__tests__/setup-hooks.test.ts add vi.mock of '../../../lib/prereqs/jq.js' resolving a 'present' outcome (jqUsable real via importActual) so it never probes or downloads. New tests/unit/cli/setup-hooks-jq.test.ts mocks src/lib/prereqs/jq.js and src/cli/exit.js (exitCli throws a sentinel)."
+        },
+        "items": [
+          {
+            "id": "hooks-delegate.ac1",
+            "title": "Given ensureJqInstalled is mocked to resolve 'failed' with a fix, when setupHooksCommand({ harness: 'claude-code' }) runs, then exitCli is called with 1 and the console output contains the outcome's message and fix but never the word sudo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hooks-delegate.ac2",
+            "title": "Given src/cli/commands/setup/hooks.ts after the change, when `grep -n \"sudo apt-get\\|sudo yum\" src/cli/commands/setup/hooks.ts` runs, then it returns no lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hooks-delegate.ac3",
+            "title": "Given the existing setup-hooks.test.ts with the jq module mocked as present, when it runs, then every case still passes without any network request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "registry-delegate",
+        "title": "pan up and the dashboard prereq route install and detect jq through the shared module",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:57:06Z",
+        "metadata": {
+          "issueLabel": "pan-6656",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/prereqs/registry.ts",
+            "tests/unit/lib/prereqs/registry-darwin.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/prereqs/registry.test.ts tests/unit/lib/prereqs/registry-darwin.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "registry.test.ts reports all cases green",
+            "registry-darwin.test.ts reports all cases green",
+            "lint:changed reports no errors"
+          ],
+          "traces": [
+            "FR-5",
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. In src/lib/prereqs/registry.ts: installJq() calls ensureJqInstalled() and maps to InstallResult {tool:'jq', success: jqUsable(outcome), message: message plus ' — fix' when present}; isToolInstalled adds `if (tool === \"jq\") return jqAvailable(await probeJq());` before the final checkCommand; ensureHostTools prints the 'Install manually: …' line only for tmux (the jq message already carries its fix). Leave LinuxPackageTool, getLinuxInstallCommand and getLinuxManualInstallHint unchanged (bubblewrap.ts and tmux use them). In tests/unit/lib/prereqs/registry-darwin.test.ts add a hoisted vi.mock of src/lib/prereqs/jq.js (ensureJqInstalled and probeJq mocked, jqUsable and jqAvailable real) and replace the 'refuses to install jq without brew on PATH' test (line 62) with the three cases in the PRD."
+        },
+        "items": [
+          {
+            "id": "registry-delegate.ac1",
+            "title": "Given ensureJqInstalled is mocked to resolve 'installed', when installTool('jq') runs, then it returns { tool: 'jq', success: true }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "registry-delegate.ac2",
+            "title": "Given ensureJqInstalled is mocked to resolve 'failed' with a fix, when installTool('jq') runs, then it returns success: false and a message containing the fix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "registry-delegate.ac3",
+            "title": "Given probeJq resolves 'missing' and ensureJqInstalled resolves 'failed', when ensureHostTools({ backend: 'herdr' }) runs, then console.error output contains the fix and does not contain 'Install manually'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "registry-delegate.ac4",
+            "title": "Given src/lib/prereqs/registry.ts after the change, when `grep -n 'brew install jq' src/lib/prereqs/registry.ts` runs, then it returns no lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hooks-provision",
+        "title": "Hook provisioning accepts the managed jq so Claude Code launches are not refused",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:57:06Z",
+        "metadata": {
+          "issueLabel": "pan-6656",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/claude-hooks-provision.ts",
+            "src/lib/__tests__/claude-hooks-provision.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/claude-hooks-provision.test.ts src/lib/agents/__tests__/hook-readiness.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "claude-hooks-provision.test.ts reports all cases green",
+            "hook-readiness.test.ts reports all cases green"
+          ],
+          "traces": [
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. In src/lib/claude-hooks-provision.ts add an optional `jqProbe?: () => Promise<JqState>` option (default () => probeJq()) and replace `if (!(await commandAvailable('jq', ['--version']))) {` (line 91) with a jqAvailable(...) check that keeps the same refusal reason. Delete commandAvailable() if nothing else uses it. Add two cases to src/lib/__tests__/claude-hooks-provision.test.ts using temp settingsPath and binDir."
+        },
+        "items": [
+          {
+            "id": "hooks-provision.ac1",
+            "title": "Given jqProbe resolves { state: 'missing' }, when provisionClaudeHooks runs, then it returns ok: false with a reason containing 'jq is not installed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hooks-provision.ac2",
+            "title": "Given jqProbe resolves { state: 'managed', path: '/x/cli-bin/jq', version: 'jq-1.8.1' } and temp settingsPath and binDir, when provisionClaudeHooks runs, then it returns a result whose reason (if any) does not contain 'jq'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doctor-jq",
+        "title": "pan doctor reports a jq row with the pan install wording",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T14:57:06Z",
+        "metadata": {
+          "issueLabel": "pan-6656",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/doctor-jq.ts",
+            "src/cli/commands/doctor.ts",
+            "tests/unit/cli/doctor-jq.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/doctor-jq.test.ts",
+            "npm run lint:changed",
+            "wc -l src/cli/commands/doctor.ts"
+          ],
+          "expected_outputs": [
+            "doctor-jq.test.ts reports all cases green",
+            "lint:changed reports no errors including lint:file-size",
+            "wc reports 1000 lines or fewer for doctor.ts"
+          ],
+          "traces": [
+            "FR-6",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. Create src/cli/commands/doctor-jq.ts exporting checkJq(deps) that returns one CheckResult named 'jq' from describeJqState(await probeJq(deps)): ok when available (on PATH or managed), warn when missing, with the same message and fix as the pan install prerequisite line. Re-declare CheckResult locally like doctor-socat.ts. In src/cli/commands/doctor.ts add exactly one line directly after `checks.push(checkHostTools()); // PAN-5168`: `for (const c of await (await import('./doctor-jq.js')).checkJq()) checks.push(c); // PAN-6656`. doctor.ts is 998 lines and the ceiling is 1000. Tests: tests/unit/cli/doctor-jq.test.ts with on-path, managed and missing cases."
+        },
+        "items": [
+          {
+            "id": "doctor-jq.ac1",
+            "title": "Given jq on PATH answering jq-1.8.1, when checkJq runs, then it returns one row { name: 'jq', status: 'ok', message: 'installed (jq-1.8.1)' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-jq.ac2",
+            "title": "Given only a managed jq in binDir, when checkJq runs, then it returns status 'ok' with a message containing 'agent launches put this directory on PATH'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-jq.ac3",
+            "title": "Given no jq anywhere, when checkJq runs, then it returns status 'warn', message 'not found' and fix 'Run pan install (it installs jq)', the same message and fix describeJqState returns for the install prerequisite line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-jq.ac4",
+            "title": "Given doctor.ts after the change, when `wc -l src/cli/commands/doctor.ts` runs, then it prints 1000 or fewer and collectDoctorChecks contains exactly one checkJq call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jq-hints",
+        "title": "Setup-checklist jq install hints point at pan install",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-18T14:57:06Z",
+        "metadata": {
+          "issueLabel": "pan-6656",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "trivial",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/system-prerequisites.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/system-prerequisites.test.ts tests/unit/dashboard/prerequisites-report.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "system-prerequisites.test.ts reports all cases green",
+            "prerequisites-report.test.ts reports all cases green"
+          ],
+          "traces": [
+            "FR-3"
+          ],
+          "acJustification": "A two-string data change; two criteria cover its observable result."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7. In src/lib/system-prerequisites.ts, in the PREREQUISITES entry with id 'jq', set install.linux and install.mac to 'pan install'; leave install.win ('winget install jqlang.jq'), purpose and required: false unchanged. Update any test asserting the old jq strings (none found at planning time)."
+        },
+        "items": [
+          {
+            "id": "jq-hints.ac1",
+            "title": "Given the PREREQUISITES list, when the entry with id 'jq' is read, then it returns install.linux and install.mac equal to 'pan install' and install.win equal to 'winget install jqlang.jq'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jq-hints.ac2",
+            "title": "Given the change, when `npx vitest run src/lib/__tests__/system-prerequisites.test.ts tests/unit/dashboard/prerequisites-report.test.ts` runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document jq in the install and doctor docs and add the changelog entry",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-18T14:57:06Z",
+        "metadata": {
+          "issueLabel": "pan-6656",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "quickstart.mdx",
+            "README.md",
+            "cli/core-commands.mdx",
+            "changelog.d/pan-6656.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no changelog.d or docs errors"
+          ],
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-8 with the exact wording given there. quickstart.mdx: add jq to the `overdeck install` comment at line 97 and add a jq bullet under ### Requirements (checksum-verified jq 1.8.1 in ~/.overdeck/cli-bin when none is installed, the directory every agent launch puts on PATH, never sudo); keep line 35 about the install script. README.md line 298: list jq among the tools `overdeck install` installs instead of '(the install script also adds jq)'. cli/core-commands.mdx: add the jq bullet to the `## pan install` list, add jq to the names that warn instead of failing in the gate paragraph, and add a jq bullet to the `## pan doctor` Checks list. Create changelog.d/pan-6656.md with the #### Fixed bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given quickstart.mdx, README.md and cli/core-commands.mdx after the change, when searched for jq, then each one contains text saying `overdeck install`/`pan install` installs jq into ~/.overdeck/cli-bin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given cli/core-commands.mdx, when the `## pan doctor` Checks list is read, then it contains a jq bullet saying a missing jq produces a warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given changelog.d/pan-6656.md, when `npm run lint:docs` runs, then it accepts the file, which contains exactly one `#### Fixed` heading and a bullet linking issue #6656",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "jq-core",
+        "to": "install-step",
+        "type": "blocks"
+      },
+      {
+        "from": "jq-core",
+        "to": "hooks-delegate",
+        "type": "blocks"
+      },
+      {
+        "from": "jq-core",
+        "to": "registry-delegate",
+        "type": "blocks"
+      },
+      {
+        "from": "jq-core",
+        "to": "hooks-provision",
+        "type": "blocks"
+      },
+      {
+        "from": "jq-core",
+        "to": "doctor-jq",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One small installer module (src/lib/prereqs/jq.ts) plus its five existing call sites (pan install, pan admin hooks install, registry.ts for pan up and the dashboard route, claude-hooks-provision, pan doctor), one two-string hint change and the docs. The 7 'subsystems' are directories those call sites already live in; each change is a few lines. Shipping a subset as a sibling issue would leave three installers with different behavior, or make pan install report jq as available while hook provisioning refuses Claude Code launches, so the call sites must switch together. 23 files, most of them tests.",
+      "canonicalFilename": "2026-12-18-PAN-6656-pan-install-says-jq-will-auto-install-but-never-installs-it.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
