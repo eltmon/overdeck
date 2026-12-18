@@ -7,6 +7,10 @@
 # ~/overdeck-mobile, so a stand-in web bundle can never meet a real release build. Every remote
 # command prefixes PATH with /opt/homebrew/bin and the rig's Python-installed idb.
 #
+# Directory/account ports default to whatever phone-sim-stack.mjs actually bound, read back from
+# <PHONE_SIM_DIR>/ports.json (it defaults to any free 127.0.0.1 port, never a fixed one a shared
+# dev box might hold indefinitely); pass --directory-port/--account-port to override.
+#
 # Usage: scripts/anywhere/phone-sim-rig.sh <subcommand> --rig <user@host> [options]
 set -euo pipefail
 
@@ -16,13 +20,15 @@ Usage: scripts/anywhere/phone-sim-rig.sh <subcommand> --rig <user@host> [options
 
 Subcommands: tunnel, build, sim, launch, pair, push, delete
 
-  --rig <user@host>   The Mac rig's SSH address (required; DHCP changes it).
-  --key <path>        SSH key for the rig (default ~/.ssh/gauntlet_air).
-  --device <type>     Simulator device type for `sim` (default "iPhone 17 Pro").
-  --title <t>         push: notification title (default "phone-sim tap test").
-  --body <b>          push: notification body (default "Tap me from closed").
-  --url <path>        push: notification url (default "/m").
-  --dry-run           Print every command; run nothing.
+  --rig <user@host>     The Mac rig's SSH address (required; DHCP changes it).
+  --key <path>          SSH key for the rig (default ~/.ssh/gauntlet_air).
+  --device <type>       Simulator device type for `sim` (default "iPhone 17 Pro").
+  --directory-port <n>  Directory port (default: read from <PHONE_SIM_DIR>/ports.json, else 8790).
+  --account-port <n>    Account port (default: read from <PHONE_SIM_DIR>/ports.json, else 8791).
+  --title <t>           push: notification title (default "phone-sim tap test").
+  --body <b>            push: notification body (default "Tap me from closed").
+  --url <path>          push: notification url (default "/m").
+  --dry-run             Print every command; run nothing.
 USAGE
 }
 
@@ -40,6 +46,8 @@ esac
 rig=""
 key="$HOME/.ssh/gauntlet_air"
 device="iPhone 17 Pro"
+directory_port=""
+account_port=""
 title="phone-sim tap test"
 body="Tap me from closed"
 url="/m"
@@ -50,6 +58,8 @@ while [[ $# -gt 0 ]]; do
         --rig) rig="${2:-}"; shift 2 || { usage; exit 2; } ;;
         --key) key="${2:-}"; shift 2 || { usage; exit 2; } ;;
         --device) device="${2:-}"; shift 2 || { usage; exit 2; } ;;
+        --directory-port) directory_port="${2:-}"; shift 2 || { usage; exit 2; } ;;
+        --account-port) account_port="${2:-}"; shift 2 || { usage; exit 2; } ;;
         --title) title="${2:-}"; shift 2 || { usage; exit 2; } ;;
         --body) body="${2:-}"; shift 2 || { usage; exit 2; } ;;
         --url) url="${2:-}"; shift 2 || { usage; exit 2; } ;;
@@ -72,6 +82,32 @@ readonly REMOTE_DIR="overdeck-phone-sim"
 readonly SIM_NAME="overdeck-phone-sim"
 readonly MACHINE_ENVIRONMENT_ID="50430000-0000-4000-8000-000000005043"
 dir="${PHONE_SIM_DIR:-$repo/.tmp/phone-sim}"
+
+# The port phone-sim-stack.mjs actually bound, from its ports.json, or `fallback` without one.
+port_from_ports_json() {
+    local key="$1" fallback="$2"
+    if [[ -f "$dir/ports.json" ]]; then
+        node -e "
+            const fs = require('node:fs');
+            try {
+                const data = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));
+                console.log(data['$key'] ?? $fallback);
+            } catch {
+                console.log($fallback);
+            }
+        " "$dir/ports.json"
+    else
+        echo "$fallback"
+    fi
+}
+
+if [[ -z "$directory_port" ]]; then
+    directory_port="$(port_from_ports_json directoryPort 8790)"
+fi
+if [[ -z "$account_port" ]]; then
+    account_port="$(port_from_ports_json accountPort 8791)"
+fi
+
 ssh_opts=(-o BatchMode=yes -i "$key")
 rsync_ssh="ssh -o BatchMode=yes -i $(printf '%q' "$key")"
 # Single-quoted: $HOME and $PATH stay literal for the remote shell, not this host's.
@@ -90,11 +126,11 @@ run() {
 case "$subcommand" in
     tunnel)
         run ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -i "$key" \
-            -R "8790:127.0.0.1:8790" -R "8791:127.0.0.1:8791" "$rig"
+            -R "$directory_port:127.0.0.1:$directory_port" -R "$account_port:127.0.0.1:$account_port" "$rig"
         ;;
 
     build)
-        run env VITE_OVERDECK_ACCOUNT_URL=http://127.0.0.1:8791 VITE_OVERDECK_DIRECTORY_URL=http://127.0.0.1:8790 \
+        run env VITE_OVERDECK_ACCOUNT_URL="http://127.0.0.1:$account_port" VITE_OVERDECK_DIRECTORY_URL="http://127.0.0.1:$directory_port" \
             VITE_OVERDECK_DEBUG_ERRORS=1 npm --prefix apps/mobile run build
         run npm --prefix apps/mobile run cap:sync -- ios
 
@@ -161,7 +197,7 @@ REMOTE
         pair_script=$(cat <<REMOTE
 ${remote_path_prefix}
 U=\$(cat ~/${REMOTE_DIR}/udid)
-xcrun simctl openurl "\$U" http://127.0.0.1:8791/pair
+xcrun simctl openurl "\$U" http://127.0.0.1:${account_port}/pair
 REMOTE
         )
         run ssh "${ssh_opts[@]}" "$rig" "$pair_script"

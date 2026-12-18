@@ -214,6 +214,12 @@ on the rig (`~/overdeck-phone-sim/app-stdout.log`, `app-stderr.log`). Copy what 
   that is how the PAN-5018 run leaked into the operator's own Herdr session.
 - `kill -STOP $(cat .tmp/phone-sim/machine.pid)` freezes the test machine, for checks that need a
   long-uptime peer without tearing anything down.
+- The stack and the machine each pick any free port by default and record it in
+  `.tmp/phone-sim/ports.json`; `phone-sim-check.mjs` and `phone-sim-rig.sh` read it back, so
+  nothing needs to be told the chosen ports by hand. Pin one with `--directory-port`/
+  `--account-port`/`--port` (or the matching `PHONE_SIM_*_PORT` env var) only when you need a
+  specific port — the historical `8790`/`8791`/`3061` are not special, and a shared host can have
+  any of them held by something unrelated indefinitely.
 
 ## Environment variables
 

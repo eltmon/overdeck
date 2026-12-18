@@ -1,5 +1,9 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { buildPhonePairLink, parsePhonePairLink } from '@overdeck/contracts';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   accountRpcStubSource,
@@ -16,7 +20,10 @@ import {
   phoneTokenFor,
   planMachineVersion,
   readMinPanVersion,
+  readPorts,
+  resolvePort,
   verifyPhoneToken,
+  writePorts,
 } from '../../../scripts/anywhere/phone-sim-lib.mjs';
 
 const CLIENT_ID = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
@@ -219,6 +226,17 @@ describe('machineEnv', () => {
       OVERDECK_TELEMETRY: '0',
     });
   });
+
+  it('honors an explicit machine port over the historical default', () => {
+    const paths = phoneSimPaths('/repo', { PHONE_SIM_DIR: '/repo/.tmp/phone-sim' });
+    const env = machineEnv({}, paths, 54321);
+    expect(env).toMatchObject({
+      API_PORT: '54321',
+      PORT: '54321',
+      OVERDECK_DASHBOARD_URL: 'http://127.0.0.1:54321',
+      DASHBOARD_URL: 'http://127.0.0.1:54321',
+    });
+  });
 });
 
 describe('machineHomeFiles', () => {
@@ -230,11 +248,69 @@ describe('machineHomeFiles', () => {
     expect(accountFile.accessToken).toBe(MACHINE_TOKEN);
     expect(files['config.yaml']).toContain('directory_url: http://127.0.0.1:8790');
   });
+
+  it('honors explicit account/directory ports over the historical defaults', () => {
+    const files = machineHomeFiles(0, { accountPort: 19191, directoryPort: 19190 });
+    const accountFile = JSON.parse(files['account.json']);
+    expect(accountFile.baseUrl).toBe('http://127.0.0.1:19191');
+    expect(files['config.yaml']).toContain('directory_url: http://127.0.0.1:19190');
+  });
 });
 
 describe('assertResettable', () => {
   it('refuses to reset a path outside phone-sim', () => {
     expect(() => assertResettable('/home/x')).toThrow();
     expect(() => assertResettable('/repo/.tmp/phone-sim/home')).not.toThrow();
+  });
+});
+
+describe('createAccountStub /pair 503', () => {
+  it('blames the caller-supplied machine port, defaulting to the historical one', async () => {
+    const stub = createAccountStub({ pairLink: async () => null });
+    const response = await stub.answer({ method: 'GET', url: '/pair', body: '' });
+    expect(response.body).toBe('test machine not running on 127.0.0.1:3061');
+
+    const customStub = createAccountStub({ pairLink: async () => null, machinePort: 54321 });
+    const customResponse = await customStub.answer({ method: 'GET', url: '/pair', body: '' });
+    expect(customResponse.body).toBe('test machine not running on 127.0.0.1:54321');
+  });
+});
+
+describe('resolvePort', () => {
+  it('picks a free port when asked for 0, and resolves a free explicit port', async () => {
+    const picked = await resolvePort(0);
+    expect(picked).toBeGreaterThan(0);
+    const confirmed = await resolvePort(picked);
+    expect(confirmed).toBe(picked);
+  });
+
+  it('refuses a requested port already bound', async () => {
+    const { createServer } = await import('node:net');
+    const busy = await resolvePort(0);
+    const blocker = createServer();
+    await new Promise<void>((done) => blocker.listen(busy, '127.0.0.1', done));
+    try {
+      await expect(resolvePort(busy)).rejects.toThrow(`port ${busy} is in use`);
+    } finally {
+      await new Promise<void>((done) => blocker.close(() => done()));
+    }
+  });
+});
+
+describe('readPorts / writePorts', () => {
+  const roots: string[] = [];
+
+  afterEach(() => {
+    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+  });
+
+  it('merges writes instead of clobbering another process\'s keys', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'phone-sim-ports-'));
+    roots.push(dir);
+    const paths = phoneSimPaths('/repo', { PHONE_SIM_DIR: dir });
+    expect(readPorts(paths)).toEqual({});
+    writePorts(paths, { directoryPort: 1 });
+    writePorts(paths, { accountPort: 2 });
+    expect(readPorts(paths)).toEqual({ directoryPort: 1, accountPort: 2 });
   });
 });

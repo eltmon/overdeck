@@ -8,41 +8,44 @@
 // (src/lib/cloister/orphan-dashboard-server-reaper.ts) kills any process whose command line
 // contains that literal path.
 //
-// Requires `npm run build` first and port 3061 free. Run phone-sim-stack.mjs first, or alongside,
+// Requires `npm run build` first. By default it picks any free 127.0.0.1 port and prints the one
+// it chose (a shared dev box can have port 3061 held by something unrelated indefinitely); pin
+// one with `--port <n>` or `PHONE_SIM_MACHINE_PORT`. Run phone-sim-stack.mjs first, or alongside,
 // so this machine's directory comes online; without it the machine still starts and only warns.
 //
-// Usage: node scripts/anywhere/phone-sim-machine.mjs [--fresh]
+// Usage: node scripts/anywhere/phone-sim-machine.mjs [--fresh] [--port <n>]
 import { spawn } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { createServer as createNetServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  ACCOUNT_PORT,
   assertResettable,
+  DIRECTORY_PORT,
   MACHINE_ENVIRONMENT_ID,
-  MACHINE_PORT,
   machineEnv,
   machineHomeFiles,
   phoneSimPaths,
   planMachineVersion,
   readMinPanVersion,
+  readPorts,
+  resolvePort,
+  writePorts,
 } from './phone-sim-lib.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const paths = phoneSimPaths(repo);
 const fresh = process.argv.includes('--fresh');
-const MACHINE_BASE = `http://127.0.0.1:${MACHINE_PORT}`;
 const ENVIRONMENT_WAIT_MS = 90_000;
 const DIRECTORY_ONLINE_WAIT_MS = 30_000;
 const POLL_INTERVAL_MS = 500;
 
-function portFree(port) {
-  return new Promise((done) => {
-    const probe = createNetServer();
-    probe.once('error', () => done(false));
-    probe.listen(port, '127.0.0.1', () => probe.close(() => done(true)));
-  });
+function requestedPort() {
+  const index = process.argv.indexOf('--port');
+  if (index !== -1 && process.argv[index + 1]) return Number(process.argv[index + 1]);
+  if (process.env.PHONE_SIM_MACHINE_PORT) return Number(process.env.PHONE_SIM_MACHINE_PORT);
+  return 0;
 }
 
 function resetDir(path) {
@@ -55,14 +58,10 @@ function readRootVersion() {
   return JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8')).version;
 }
 
-async function preflight() {
+function preflight() {
   const server = join(repo, 'dist', 'dashboard', 'server.js');
   if (!existsSync(server)) {
     console.error('missing dist; run npm run build');
-    process.exit(1);
-  }
-  if (!(await portFree(MACHINE_PORT))) {
-    console.error(`port ${MACHINE_PORT} is in use`);
     process.exit(1);
   }
   return server;
@@ -96,7 +95,8 @@ function prepareTarget(serverPath, plan) {
 function prepareHome() {
   if (fresh) resetDir(paths.home);
   mkdirSync(paths.overdeckHome, { recursive: true });
-  const files = machineHomeFiles(Date.now());
+  const { directoryPort = DIRECTORY_PORT, accountPort = ACCOUNT_PORT } = readPorts(paths);
+  const files = machineHomeFiles(Date.now(), { directoryPort, accountPort });
   const accountPath = join(paths.overdeckHome, 'account.json');
   writeFileSync(accountPath, files['account.json'], { mode: 0o600 });
   chmodSync(accountPath, 0o600);
@@ -105,11 +105,11 @@ function prepareHome() {
   if (!existsSync(environmentIdPath)) writeFileSync(environmentIdPath, files['environment-id.json']);
 }
 
-function spawnChild(target) {
+function spawnChild(target, machinePort) {
   const logFd = openSync(paths.machineLog, 'a');
   const child = spawn(process.execPath, [paths.serveLink], {
     cwd: paths.home,
-    env: machineEnv(process.env, paths),
+    env: machineEnv(process.env, paths, machinePort),
     stdio: ['ignore', logFd, logFd],
   });
   writeFileSync(paths.machinePid, String(child.pid));
@@ -134,7 +134,7 @@ function stopChildGraceful(child) {
   });
 }
 
-async function waitForEnvironment(child) {
+async function waitForEnvironment(child, machineBase) {
   const deadline = Date.now() + ENVIRONMENT_WAIT_MS;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) {
@@ -142,7 +142,7 @@ async function waitForEnvironment(child) {
       process.exit(1);
     }
     try {
-      const response = await fetch(`${MACHINE_BASE}/api/environment`);
+      const response = await fetch(`${machineBase}/api/environment`);
       if (response.ok) return;
     } catch {
       // not listening yet
@@ -164,10 +164,10 @@ async function waitForDirectoryOnline() {
 }
 
 /** Implementation checkpoint: the isolated home must boot with no agents already listed. */
-async function checkAgentsEmpty() {
+async function checkAgentsEmpty(machineBase) {
   try {
     const token = readFileSync(join(paths.overdeckHome, 'internal-token'), 'utf8').trim();
-    const response = await fetch(`${MACHINE_BASE}/api/agents`, { headers: { 'x-overdeck-internal-token': token } });
+    const response = await fetch(`${machineBase}/api/agents`, { headers: { 'x-overdeck-internal-token': token } });
     if (!response.ok) return false;
     const agents = await response.json();
     return Array.isArray(agents) && agents.length === 0;
@@ -183,14 +183,18 @@ function appendTerminalFallback() {
 }
 
 async function main() {
+  mkdirSync(paths.dir, { recursive: true });
   const rootVersion = readRootVersion();
-  const serverPath = await preflight();
+  const serverPath = preflight();
+  const machinePort = await resolvePort(requestedPort());
+  writePorts(paths, { machinePort });
+  const machineBase = `http://127.0.0.1:${machinePort}`;
   const plan = planVersion(rootVersion);
   const target = prepareTarget(serverPath, plan);
   prepareHome();
 
-  let child = spawnChild(target);
-  await waitForEnvironment(child);
+  let child = spawnChild(target, machinePort);
+  await waitForEnvironment(child, machineBase);
 
   const online = await waitForDirectoryOnline();
   if (!online) {
@@ -199,20 +203,20 @@ async function main() {
     );
   }
 
-  if (!(await checkAgentsEmpty())) {
+  if (!(await checkAgentsEmpty(machineBase))) {
     console.log('terminal fallback: tmux');
     await stopChildGraceful(child);
     appendTerminalFallback();
-    child = spawnChild(target);
-    await waitForEnvironment(child);
-    if (!(await checkAgentsEmpty())) {
+    child = spawnChild(target, machinePort);
+    await waitForEnvironment(child, machineBase);
+    if (!(await checkAgentsEmpty(machineBase))) {
       console.error(`the isolated home still lists agents or would not boot after the tmux terminal fallback; see ${paths.machineLog}`);
       process.exit(1);
     }
   }
 
   const version = plan.stamp ? plan.version : rootVersion;
-  console.log(`MACHINE pid=${child.pid} port=${MACHINE_PORT} environment=${MACHINE_ENVIRONMENT_ID.slice(0, 8)} version=${version} log=${paths.machineLog}`);
+  console.log(`MACHINE pid=${child.pid} port=${machinePort} environment=${MACHINE_ENVIRONMENT_ID.slice(0, 8)} version=${version} log=${paths.machineLog}`);
 
   let stopping = false;
   const stop = async () => {

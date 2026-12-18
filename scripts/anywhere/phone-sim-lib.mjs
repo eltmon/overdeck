@@ -8,6 +8,16 @@
 // `verifyPhoneToken` is embedded into the Miniflare AccountRpc Worker by `accountRpcStubSource()`
 // (via `Function.prototype.toString()`), so it must stand alone: no reference to any name outside
 // its own body, and only `crypto.subtle`/`TextEncoder` (both available in Workers and in Node).
+//
+// Ports are resolved at runtime, never pinned to one host-wide value: a shared dev box can have
+// any of 8790/8791/3061 held by something unrelated indefinitely (PAN-5043 follow-up). The
+// constants below are defaults for the pure helpers below (so existing callers that pass no port
+// keep their old behavior); phone-sim-stack.mjs, phone-sim-machine.mjs and phone-sim-check.mjs
+// resolve their real ports with `resolvePort()` and hand them down explicitly. A script's own
+// default is `0` (pick any free port), not these constants — `resolvePort(0)` picks one; an
+// explicit `--port`/env override, including one of these values, is still honored.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 
 export const DIRECTORY_PORT = 8790;
@@ -48,6 +58,44 @@ export function assertResettable(path) {
   if (!/\/phone-sim\/(home|directory-state|bundle|app)$/.test(path)) {
     throw new Error(`refusing to reset ${path}`);
   }
+}
+
+/**
+ * Binds `127.0.0.1:<requested>` momentarily to confirm it is free, or `127.0.0.1:0` (`requested`
+ * falsy) to have the OS pick any free port; resolves the bound port either way. Rejects with
+ * `port <requested> is in use` when an explicit request is already taken.
+ */
+export function resolvePort(requested) {
+  return new Promise((done, fail) => {
+    const server = createServer();
+    server.once('error', (error) => {
+      if (requested && error.code === 'EADDRINUSE') fail(new Error(`port ${requested} is in use`));
+      else fail(error);
+    });
+    server.listen(requested || 0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => done(port));
+    });
+  });
+}
+
+/** Where the stand-in's resolved ports are shared between its separate processes. */
+export function portsFilePath(paths) {
+  return join(paths.dir, 'ports.json');
+}
+
+/** The ports earlier phone-sim-*.mjs processes resolved and wrote, or `{}` before any have. */
+export function readPorts(paths) {
+  try {
+    return JSON.parse(readFileSync(portsFilePath(paths), 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+/** Merges `ports` into the shared ports file (a process's own keys only; never clears another's). */
+export function writePorts(paths, ports) {
+  writeFileSync(portsFilePath(paths), JSON.stringify({ ...readPorts(paths), ...ports }, null, 2));
 }
 
 async function sha256Hex(text) {
@@ -117,9 +165,11 @@ async function s256Challenge(verifier) {
 /**
  * The Node HTTP account stub's routing: `{ answer(request) }`, `request = { method, url, body }`
  * (`url` is path + query, `body` a string), `answer` resolves to `{ status, headers, body }`.
- * `pairLink()` resolves to a pair-link string or `null`.
+ * `pairLink()` resolves to a pair-link string or `null`. `machinePort` names the port the 503
+ * message blames when `pairLink()` resolves `null` (the caller's actual resolved machine port;
+ * defaults to the historical `MACHINE_PORT` for a caller that never resolved one).
  */
-export function createAccountStub({ pairLink }) {
+export function createAccountStub({ pairLink, machinePort = MACHINE_PORT }) {
   const challenges = new Map();
 
   const json = (status, value) => ({
@@ -175,7 +225,7 @@ export function createAccountStub({ pairLink }) {
       if (request.method === 'GET' && url.pathname === '/pair') {
         const link = await pairLink();
         if (link === null) {
-          return { status: 503, headers: { 'content-type': 'text/plain' }, body: 'test machine not running on 127.0.0.1:3061' };
+          return { status: 503, headers: { 'content-type': 'text/plain' }, body: `test machine not running on 127.0.0.1:${machinePort}` };
         }
         return { status: 302, headers: { location: link }, body: '' };
       }
@@ -214,16 +264,20 @@ export function planMachineVersion(repoVersion, minVersion) {
 
 const DROPPED_ENV_KEYS = ['OVERDECK_INTERNAL_TOKEN', 'OVERDECK_AGENT_ID', 'OVERDECK_DASHBOARD_SPAWNED_BY', 'DASHBOARD_URL', 'HOST'];
 
-/** An isolated environment for the test machine: `baseEnv` minus the agent/dashboard keys, plus the harness's own. */
-export function machineEnv(baseEnv, paths) {
+/**
+ * An isolated environment for the test machine: `baseEnv` minus the agent/dashboard keys, plus
+ * the harness's own. `machinePort` is the caller's actual resolved machine port (defaults to the
+ * historical `MACHINE_PORT`).
+ */
+export function machineEnv(baseEnv, paths, machinePort = MACHINE_PORT) {
   const env = { ...baseEnv };
   for (const key of DROPPED_ENV_KEYS) delete env[key];
   env.HOME = paths.home;
   env.OVERDECK_HOME = paths.overdeckHome;
-  env.API_PORT = String(MACHINE_PORT);
-  env.PORT = String(MACHINE_PORT);
-  env.OVERDECK_DASHBOARD_URL = `http://127.0.0.1:${MACHINE_PORT}`;
-  env.DASHBOARD_URL = `http://127.0.0.1:${MACHINE_PORT}`;
+  env.API_PORT = String(machinePort);
+  env.PORT = String(machinePort);
+  env.OVERDECK_DASHBOARD_URL = `http://127.0.0.1:${machinePort}`;
+  env.DASHBOARD_URL = `http://127.0.0.1:${machinePort}`;
   env.OVERDECK_DISABLE_DEACON = '1';
   env.OVERDECK_ANYWHERE_SUPERVISOR = '1';
   env.OVERDECK_ANYWHERE_DEBUG = '1';
@@ -232,8 +286,13 @@ export function machineEnv(baseEnv, paths) {
   return env;
 }
 
-/** The test home's three files, keyed by their file name under `.overdeck/`. */
-export function machineHomeFiles(now) {
+/**
+ * The test home's three files, keyed by their file name under `.overdeck/`. `ports` carries the
+ * caller's actual resolved `accountPort`/`directoryPort` (each defaults to its historical
+ * constant).
+ */
+export function machineHomeFiles(now, ports = {}) {
+  const { accountPort = ACCOUNT_PORT, directoryPort = DIRECTORY_PORT } = ports;
   const createdAt = new Date(now).toISOString();
   return {
     'environment-id.json': JSON.stringify(
@@ -244,7 +303,7 @@ export function machineHomeFiles(now) {
     'account.json': JSON.stringify(
       {
         v: 1,
-        baseUrl: `http://127.0.0.1:${ACCOUNT_PORT}`,
+        baseUrl: `http://127.0.0.1:${accountPort}`,
         accessToken: MACHINE_TOKEN,
         deviceId: MACHINE_DEVICE_ID,
         label: MACHINE_LABEL,
@@ -255,6 +314,6 @@ export function machineHomeFiles(now) {
       null,
       2,
     ),
-    'config.yaml': `anywhere:\n  directory_url: http://127.0.0.1:${DIRECTORY_PORT}\n`,
+    'config.yaml': `anywhere:\n  directory_url: http://127.0.0.1:${directoryPort}\n`,
   };
 }

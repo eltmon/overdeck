@@ -7,6 +7,10 @@
 //
 // Never prints a full token or pairing code (NFR-2): every id is cut to 8 characters.
 //
+// Ports: read back from `<PHONE_SIM_DIR>/ports.json`, which phone-sim-stack.mjs and
+// phone-sim-machine.mjs write with whatever they actually bound (each defaults to any free
+// 127.0.0.1 port, never a fixed one a shared dev box might hold indefinitely).
+//
 // Usage: node scripts/anywhere/phone-sim-check.mjs
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
@@ -15,12 +19,14 @@ import { fileURLToPath } from 'node:url';
 
 import { parsePhonePairLink } from '@overdeck/contracts';
 
-import { ACCOUNT_PORT, DIRECTORY_PORT, MACHINE_ENVIRONMENT_ID, MACHINE_PORT, NATIVE_REDIRECT } from './phone-sim-lib.mjs';
+import { ACCOUNT_PORT, DIRECTORY_PORT, MACHINE_ENVIRONMENT_ID, MACHINE_PORT, NATIVE_REDIRECT, phoneSimPaths, readPorts } from './phone-sim-lib.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const DIRECTORY_BASE = `http://127.0.0.1:${DIRECTORY_PORT}`;
-const ACCOUNT_BASE = `http://127.0.0.1:${ACCOUNT_PORT}`;
-const MACHINE_BASE = `http://127.0.0.1:${MACHINE_PORT}`;
+const paths = phoneSimPaths(repo);
+const ports = readPorts(paths);
+const DIRECTORY_BASE = `http://127.0.0.1:${ports.directoryPort ?? DIRECTORY_PORT}`;
+const ACCOUNT_BASE = `http://127.0.0.1:${ports.accountPort ?? ACCOUNT_PORT}`;
+const MACHINE_BASE = `http://127.0.0.1:${ports.machinePort ?? MACHINE_PORT}`;
 const CHECK_CLIENT_ID = '50430000-0000-4000-8000-00000000c0de';
 const HELLO_TIMEOUT_MS = 10_000;
 

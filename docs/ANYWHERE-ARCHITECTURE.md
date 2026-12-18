@@ -115,15 +115,19 @@ Exit 0 on success, exit 1 with `FAILED at step <name>: <why>` otherwise.
 The iOS Simulator's system browser cannot complete a GitHub sign-in, so phone-app changes need a
 local stand-in for overdeck.ai to prove on the Simulator before a device test. The stand-in is two
 processes under `scripts/anywhere/phone-sim-*.mjs`: `phone-sim-stack.mjs` runs the real
-`services/connect` directory Worker in Miniflare on `127.0.0.1:8790` plus a Node account stub on
-`127.0.0.1:8791`, and `phone-sim-machine.mjs` is a reaper-safe test machine on port `3061`, in its
-own isolated `HOME` with no link to the operator's `~/.config`. Phone tokens are minted per
-sign-in and bound to the requesting client id (PAN-5700 fidelity), so the stub needs no shared
-state across a stack restart. `phone-sim-check.mjs` is the host-only check: it signs in, exchanges
-a token and opens a directory socket exactly as the phone app does, printing `ok <name>: <detail>`
-per step and never a full token or pairing code. Procedure, traps and the rig-side scripts:
-[apps/mobile/README.md](../apps/mobile/README.md), "Test against a local overdeck.ai in the iOS
-Simulator".
+`services/connect` directory Worker in Miniflare plus a Node account stub, and
+`phone-sim-machine.mjs` is a reaper-safe test machine, in its own isolated `HOME` with no link to
+the operator's `~/.config`. Each picks any free `127.0.0.1` port by default (historically `8790`/`8791`/`3061`, still
+available as explicit `--port`-style overrides) and writes the ones it chose to
+`<PHONE_SIM_DIR>/ports.json` — never a fixed port by default, because a shared dev box can have
+any of those three held by something unrelated indefinitely; `phone-sim-check.mjs` and
+`phone-sim-rig.sh` read that file back, so nothing needs the actual ports by hand. Phone tokens are
+minted per sign-in and bound to the requesting client id (PAN-5700 fidelity), so the stub needs no
+shared state across a stack restart. `phone-sim-check.mjs` is the host-only check: it signs in,
+exchanges a token and opens a directory socket exactly as the phone app does, printing
+`ok <name>: <detail>` per step and never a full token or pairing code. Procedure, traps and the
+rig-side scripts: [apps/mobile/README.md](../apps/mobile/README.md), "Test against a local
+overdeck.ai in the iOS Simulator".
 
 ## Server to server, over a secure channel (D-1, D-2 of pan-2350)
 
