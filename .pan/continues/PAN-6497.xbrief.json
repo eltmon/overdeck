@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6497",
   "created": "2026-12-18T14:40:07.003Z",
-  "updated": "2026-12-18T14:56:21.404Z",
+  "updated": "2026-12-18T14:56:26.060Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,6 +58,11 @@
     "unquarantine.ac2": {
       "status": "completed",
       "doneAt": "2026-12-18T14:56:21.404Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6497",
+      "claimedAt": "2026-12-18T14:56:26.060Z"
     }
   }
 }
