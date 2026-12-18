@@ -4,17 +4,17 @@
     "created": "2026-12-18T14:57:06Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6656: pan install says jq 'will auto-install' but never installs it",
-    "updated": "2026-12-18T15:08:06.056Z"
+    "updated": "2026-12-18T15:08:32.121Z"
   },
   "plan": {
     "id": "pan-6656",
     "title": "pan install says jq 'will auto-install' but never installs it",
-    "status": "proposed",
+    "status": "running",
     "uid": "e6633335-043b-4b9d-a7b6-dcd002a6886d",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T14:57:06Z",
-    "updated": "2026-12-18T15:08:06.056Z",
+    "updated": "2026-12-18T15:08:32.121Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6656",
@@ -645,5 +645,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
