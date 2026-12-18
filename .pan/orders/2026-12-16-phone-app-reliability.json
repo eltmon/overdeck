@@ -3,7 +3,7 @@
   "name": "Phone app reliability",
   "status": "draft",
   "settings": {
-    "laneAConcurrency": 1,
+    "laneAConcurrency": 4,
     "posture": "open"
   },
   "items": [
@@ -89,5 +89,5 @@
     }
   ],
   "createdAt": "2026-12-16T22:34:35.626Z",
-  "updatedAt": "2026-12-18T14:07:15.619Z"
+  "updatedAt": "2026-12-18T14:07:38.112Z"
 }
