@@ -6,6 +6,7 @@
 
 import { colorForFile } from './colors.js';
 import type { Layout } from './layout.js';
+import { grow } from './layout-physics.js';
 import { LINE_STRIDE, POINT_STRIDE, type LineBatch, type PointBatch } from './renderer.js';
 import type { Attributes } from './schema.js';
 import { DEFAULT_THEME, parseColorOr, type ThemeTokens } from './theme.js';
@@ -16,6 +17,7 @@ export const GLOW_SECONDS = 3 * 86_400;
 const FILE_SIZE = 0.9;
 const DIR_SIZE = 1.4;
 
+/** Grows a per-frame scratch buffer. The old contents are dropped: callers rewrite it every frame. */
 function growTo(array: Float32Array, size: number): Float32Array {
   return array.length >= size ? array : new Float32Array(Math.max(size, array.length * 2));
 }
@@ -47,11 +49,17 @@ export class Scene {
     const slot = this.layout.fileIndexOf(path);
     const state = this.timeline.alive.get(path);
     if (slot === -1 || !state) return;
-    this.colors = growTo(this.colors, this.layout.fileCapacity * 3);
+    // `colors` is persistent per-slot state, so growing it must keep the colors already stored.
+    this.colors = grow(this.colors, this.layout.fileCapacity * 3);
     const [r, g, b] = colorForFile({ path, lastAuthor: state.lastAuthor, lastCommit: state.lastCommit }, colorBy, this.attributes, this.theme);
     this.colors[slot * 3] = r;
     this.colors[slot * 3 + 1] = g;
     this.colors[slot * 3 + 2] = b;
+  }
+
+  /** The stored RGB of a file slot (0..1 each). */
+  fileColor(slot: number): [number, number, number] {
+    return [this.colors[slot * 3] ?? 0, this.colors[slot * 3 + 1] ?? 0, this.colors[slot * 3 + 2] ?? 0];
   }
 
   recolorAll(colorBy: string): void {

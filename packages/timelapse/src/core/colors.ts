@@ -70,7 +70,8 @@ export function colorForKey(key: string | null, colorBy: string, theme: ThemeTok
     return [r, g, b];
   }
   if (colorBy === 'extension') {
-    const override = theme.extensionColors[key];
+    // Own keys only: an extension such as "constructor" must not reach Object.prototype.
+    const override = Object.hasOwn(theme.extensionColors, key) ? theme.extensionColors[key] : undefined;
     const parsed = override === undefined ? null : parseColor(override);
     if (parsed) return [parsed[0], parsed[1], parsed[2]];
   }

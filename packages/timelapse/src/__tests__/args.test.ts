@@ -45,6 +45,11 @@ describe('parseArgs', () => {
     });
   });
 
+  it('accepts the --author=<from>=<to> form', () => {
+    const args = parseArgs(['build', '.', '--out', 'o', '--author=x=y']);
+    expect(args).toMatchObject({ command: 'build', authorMap: { x: 'y' } });
+  });
+
   it('returns help and version', () => {
     expect(parseArgs(['--help'])).toEqual({ command: 'help' });
     expect(parseArgs(['build', '--help'])).toEqual({ command: 'help' });

@@ -230,7 +230,9 @@ export function attachControls(ctx: PlayerContext): () => void {
     ctx.on('seek', () => {
       syncPlay();
       syncRail();
-      refreshDirectories();
+      // Rebuilding up to ~1,500 options on every scrub step is wasted work; the
+      // focus handler refreshes the list when someone opens the input.
+      if (doc.activeElement === focusInput) refreshDirectories();
     }),
     ctx.on('data', syncRail),
     ctx.on('frame', () => {

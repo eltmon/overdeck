@@ -134,7 +134,8 @@ export function attachOverlays(ctx: PlayerContext): () => void {
     g.clearRect(0, 0, width, STRIP_PX);
     for (const track of tracks) {
       if (track.kind !== 'heat') continue;
-      const max = Math.max(0, ...track.points.map((p) => p.value ?? 0));
+      // A loop, not a spread: a spread over a very large track overflows the call stack.
+      const max = track.points.reduce((m, p) => Math.max(m, p.value ?? 0), 0);
       g.fillStyle = accent;
       for (const cell of heatCells(track, width)) {
         g.globalAlpha = max > 0 ? Math.max(0, cell.point.value ?? 0) / max : 0;

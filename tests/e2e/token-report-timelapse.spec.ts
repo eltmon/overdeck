@@ -10,7 +10,7 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, sep } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chromium, type Browser, type Page } from 'playwright';
 import { CHROMIUM_ARGS } from './fixtures/timelapse-harness.js';
@@ -36,7 +36,7 @@ beforeAll(async () => {
   server = createServer((req, res) => {
     const path = decodeURIComponent((req.url ?? '/').split('?')[0]);
     const file = normalize(join(REPORT_DIR, path === '/' ? 'index.html' : path));
-    if (!file.startsWith(REPORT_DIR) || !existsSync(file) || !statSync(file).isFile()) {
+    if (!file.startsWith(REPORT_DIR + sep) || !existsSync(file) || !statSync(file).isFile()) {
       res.statusCode = 404;
       res.end('not found');
       return;

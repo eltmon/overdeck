@@ -71,7 +71,7 @@ export function parseArgs(argv: readonly string[]): CliArgs {
     const flag = eq === -1 ? arg : arg.slice(0, eq);
     if (!VALUE_FLAGS.has(flag)) throw new CliUsageError(`Unknown option ${flag}.`);
     let value: string | undefined;
-    if (eq !== -1 && flag !== '--author') value = arg.slice(eq + 1);
+    if (eq !== -1) value = arg.slice(eq + 1); // --author=<from>=<to> keeps everything after the first '='
     else value = rest[++i];
     if (value === undefined || value === '') throw new CliUsageError(`${flag} needs a value.`);
     if (flag === '--exclude') {

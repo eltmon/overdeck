@@ -77,6 +77,14 @@ describe('readGitEvents', () => {
     expect(JSON.stringify(events)).not.toContain(TempRepo.EMAIL);
   });
 
+  it('keeps an author named like an Object.prototype key', async () => {
+    const repo = newRepo();
+    repo.write('a.txt', 'a');
+    repo.commit('one', { author: 'constructor' });
+    const { events } = await readGitEvents({ repo: repo.dir, authorMap: {} });
+    expect(events.map((e) => e.author)).toEqual(['constructor']);
+  });
+
   it('reads history only up to the given ref', async () => {
     const repo = newRepo();
     repo.write('a.txt', 'a');

@@ -41,6 +41,12 @@ describe('colorForFile', () => {
     expect(colorForFile({ path: 'e.ts' }, 'model', attributes, theme)).toEqual(muted);
   });
 
+  it('treats prototype-named extensions and authors as ordinary keys', () => {
+    expect(() => colorForFile({ path: 'a/x.constructor' }, 'extension', undefined, theme)).not.toThrow();
+    expect(colorForFile({ path: 'a/x.__proto__' }, 'extension', undefined, theme)).toHaveLength(3);
+    expect(() => colorForFile({ path: 'a.ts', lastAuthor: 'constructor' }, 'author', undefined, theme)).not.toThrow();
+  });
+
   it('colors by author', () => {
     expect(colorForFile({ path: 'a.ts', lastAuthor: 'Ada' }, 'author', undefined, theme)).toEqual(
       colorForFile({ path: 'b.md', lastAuthor: 'Ada' }, 'author', undefined, theme),

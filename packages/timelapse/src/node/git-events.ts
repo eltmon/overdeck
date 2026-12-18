@@ -103,7 +103,8 @@ function parseRecord(record: string, context: ParseContext): void {
   const [marker, ct, rawAuthor, hash] = header.split(FIELD_SEPARATOR);
   if (marker !== 'C' || hash === undefined) throw new Error(`unexpected git log record header: ${JSON.stringify(header)}`);
   const t = Number(ct);
-  const author = context.authorMap[rawAuthor] ?? rawAuthor;
+  // Own keys only: an author named "constructor" must not map to Object.prototype's value.
+  const author = Object.hasOwn(context.authorMap, rawAuthor) ? context.authorMap[rawAuthor] : rawAuthor;
   if (headerEnd === -1) return;
 
   const tokens = record.slice(headerEnd + 1).replace(/^\n/, '').split('\0');

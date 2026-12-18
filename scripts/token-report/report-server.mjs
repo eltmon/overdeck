@@ -5,7 +5,7 @@
 
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { dirname, extname, join, normalize } from 'node:path';
+import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const REPORT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'docs', 'token-spend-report');
@@ -23,7 +23,7 @@ export async function serveReport() {
   const server = createServer((req, res) => {
     const path = decodeURIComponent((req.url ?? '/').split('?')[0]);
     const file = normalize(join(REPORT_DIR, path === '/' ? 'index.html' : path));
-    if (!file.startsWith(REPORT_DIR) || !existsSync(file) || !statSync(file).isFile()) {
+    if (!file.startsWith(REPORT_DIR + sep) || !existsSync(file) || !statSync(file).isFile()) {
       res.statusCode = 404;
       res.end('not found');
       return;
