@@ -712,8 +712,9 @@ the merge on:
   that a sync just pushed), the queue re-reads the merge gate, uncached,
   every 10 seconds for up to 15 minutes. The entry holds no merge slot while
   the queue waits, and another advance of the same project only removes its
-  completed entry. A wait that runs out drops the entry with the 15-minute
-  bound in the reason.
+  completed entry. A failed forge read during the wait does not end it
+  (PAN-5915). A wait that runs out drops the entry with the 15-minute
+  bound in the reason, and names the read error if the last read failed.
 - **The auto-merge executor, for an automatic merge.** The run is `queued`
   with the step it reached, never step `queued`. This applies to a retryable
   stop (a missing workspace, an unreadable start check, a verification

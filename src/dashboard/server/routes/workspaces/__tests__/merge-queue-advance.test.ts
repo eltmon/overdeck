@@ -40,7 +40,7 @@ const {
   mergeTargetRefusal,
 } = await import('../merge-strike.js');
 const { readPipelineJournal } = await import('../../../../../lib/cloister/pipeline-journal.js');
-const { evaluateMergeReadiness } = await import('../../../../../lib/cloister/pr-facts.js');
+const { emptyPrFacts, evaluateMergeReadiness } = await import('../../../../../lib/cloister/pr-facts.js');
 type MergeQueueAdvanceDeps = Parameters<typeof advanceMergeQueue>[0];
 type MergeGateVerdict = Awaited<ReturnType<MergeQueueAdvanceDeps['checkMergeGate']>>;
 
@@ -278,6 +278,56 @@ describe('advanceMergeQueue: CI still running on the head (PAN-5876)', () => {
     // The walk goes on to the next entry.
     expect(triggered).toEqual([['MIN-1300', undefined]]);
     expect(queue).toEqual(['MIN-1300']);
+  });
+
+  // PAN-5915: one failed forge read says nothing about the CI it could not see.
+  const lookupError = 'GitLab MR lookup failed: 429 Too Many Requests';
+  const failedFacts = emptyPrFacts('MIN-1201', lookupError);
+  const failedRead: MergeGateVerdict = { ...evaluateMergeReadiness(failedFacts), facts: failedFacts };
+
+  it.each([
+    { name: 'a lookup error', read: failedRead },
+    { name: 'no facts at all', read: { ready: false, reason: 'gate unavailable' } as MergeGateVerdict },
+  ])('keeps waiting through a failed forge read ($name), then starts the merge on green', async ({ read }) => {
+    const { deps, queue, triggered, drops } = pendingHarness([pending, read, green]);
+
+    const walk = advanceMergeQueue(deps, 'min');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(triggered).toEqual([]);
+    expect(drops).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    await walk;
+
+    expect(triggered).toEqual([['MIN-1201', undefined]]);
+    expect(drops).toEqual([]);
+    expect(queue).toEqual(['MIN-1201', 'MIN-1300']);
+  });
+
+  it('drops with the last real reason and the read error when the forge stays unreadable until the deadline', async () => {
+    const { deps, drops } = pendingHarness([pending, failedRead]);
+
+    const walk = advanceMergeQueue(deps, 'min');
+    await vi.advanceTimersByTimeAsync(15 * 60 * 1000 - 10_000);
+    expect(drops).toEqual([]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await walk;
+
+    expect(drops).toEqual([[
+      'MIN-1201',
+      `Cannot merge: after 15 minutes, CI checks still pending on PR HEAD ${head} (the last forge read failed: ${lookupError})`,
+      false,
+    ]]);
+  });
+
+  it('forgets a failed read once a later read succeeds', async () => {
+    const { deps, drops } = pendingHarness([pending, failedRead, pending]);
+
+    const walk = advanceMergeQueue(deps, 'min');
+    await vi.advanceTimersByTimeAsync(15 * 60 * 1000);
+    await walk;
+
+    expect(drops).toEqual([['MIN-1201', `Cannot merge: after 15 minutes, CI checks still pending on PR HEAD ${head}`, false]]);
   });
 
   it('neither starts nor drops an entry that left the queue while it waited', async () => {

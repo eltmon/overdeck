@@ -192,7 +192,7 @@ export interface MergeQueueAdvanceDeps {
 
 /** What `evaluateIssueMergeGate` answers, narrowed to what the merge doors read. */
 export interface MergeGateVerdict extends MergeReadiness {
-  facts?: { headBranch: string | null; headSha?: string | null; url?: string | null; checks?: ChecksVerdict; merged?: boolean };
+  facts?: { headBranch: string | null; headSha?: string | null; url?: string | null; checks?: ChecksVerdict; merged?: boolean; error?: string };
   /** PAN-4820: Deft-hidden files edited outside any commit. */
   deftDrift?: string[];
 }
@@ -288,6 +288,8 @@ function checksStillRunning(verdict: MergeGateVerdict): boolean {
  * Dropping it there ended the run with nothing journaled (MIN-1201). The walk
  * re-reads the gate, fresh, until it answers something else or the PAN-5826
  * bound runs out. The entry stays queued meanwhile; it holds no merge slot.
+ * PAN-5915: a failed forge read is no answer, so the wait goes on; if the bound
+ * runs out on one, the last real verdict stands and its reason names the error.
  */
 async function awaitQueuedChecks(
   issueId: string,
@@ -298,11 +300,20 @@ async function awaitQueuedChecks(
   deps.log(`[merge] ${issueId}: ${first.reason}; waiting up to ${POLYREPO_READY_TIMEOUT_MS / 60000} minutes for it before starting the merge`);
   const deadline = Date.now() + POLYREPO_READY_TIMEOUT_MS;
   let verdict = first;
+  let readError: string | null = null;
   while (checksStillRunning(verdict) && Date.now() < deadline) {
     await new Promise<void>((resolve) => setTimeout(resolve, POLYREPO_READY_POLL_MS));
-    verdict = await checkMergeGate(issueId, { fresh: true });
+    const read = await checkMergeGate(issueId, { fresh: true });
+    readError = failedGateRead(read);
+    if (readError === null) verdict = read;
   }
-  return verdict;
+  return readError === null ? verdict : { ...verdict, reason: `${verdict.reason} (the last forge read failed: ${readError})` };
+}
+
+/** PAN-5915: why the gate could not read the forge, or null when it read it. */
+function failedGateRead(verdict: MergeGateVerdict): string | null {
+  if (verdict.ready || (verdict.facts && !verdict.facts.error)) return null;
+  return verdict.facts?.error ?? verdict.reason ?? 'no PR facts';
 }
 
 /**
