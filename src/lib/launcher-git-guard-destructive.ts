@@ -227,6 +227,18 @@ const GH_API_METHOD_SH = [
   '_overdeck_gh_api_path() {',
   '  printf \'/%s/\' "${_overdeck_gh_sub%%[?#]*}" | tr \'[:upper:]\' \'[:lower:]\'',
   '}',
+  // One argument as a plain `key=value` field, whatever flag spelling carries it
+  // (`-f=k=v`, `-fk=v`, `-ifk=v`, `--field=k=v`). Every check of a field's name
+  // goes through this.
+  '_overdeck_gh_api_field() {',
+  '  _ogv_arg="$1"',
+  '  while :; do case "$_ogv_arg" in -i?*) _ogv_arg="-${_ogv_arg#-i}" ;; *) break ;; esac; done',
+  '  case "$_ogv_arg" in',
+  '    --field=*|--raw-field=*|-f=*|-F=*) _ogv_arg="${_ogv_arg#*=}" ;;',
+  '    -f?*|-F?*) _ogv_arg="${_ogv_arg#-?}" ;;',
+  '  esac',
+  '  printf \'%s\\n\' "$_ogv_arg"',
+  '}',
   // The text of every file the call sends as its body, its GraphQL query or a
   // label; a label file holds the bare name, so it is printed in quotes like a
   // JSON string. Anything but a regular file (stdin, a pipe, a missing file)
@@ -241,8 +253,10 @@ const GH_API_METHOD_SH = [
   '      case "$_ogb_arg" in',
   '        --input) _ogb_next=1; continue ;;',
   '        --input=*) _ogb_file="${_ogb_arg#--input=}" ;;',
-  '        *query=@*) _ogb_file="${_ogb_arg#*=@}" ;;',
-  '        *labels*=@*|*new_name=@*) _ogb_file="${_ogb_arg#*=@}"; _ogb_label=1 ;;',
+  '        *=@*)',
+  '          _ogb_arg="$(_overdeck_gh_api_field "$_ogb_arg")"',
+  '          case "${_ogb_arg%%=*}" in query) ;; *labels*|new_name) _ogb_label=1 ;; *) continue ;; esac',
+  '          case "${_ogb_arg#*=}" in @*) _ogb_file="${_ogb_arg#*=@}" ;; *) continue ;; esac ;;',
   '        *) continue ;;',
   '      esac',
   '    fi',
@@ -261,9 +275,9 @@ const GH_API_METHOD_SH = [
   // its files. A field's value is left out: a comment may mention a mutation.
   '_overdeck_gh_api_query() {',
   '  for _ogq_arg in "$@"; do',
-  '    case "$_ogq_arg" in --field=*|--raw-field=*) _ogq_arg="${_ogq_arg#*=}" ;; esac',
+  '    _ogq_arg="$(_overdeck_gh_api_field "$_ogq_arg")"',
   '    case "${_ogq_arg%%=*}" in',
-  '      *query) printf \'%s\\n\' "$_ogq_arg" ;;',
+  '      query) printf \'%s\\n\' "$_ogq_arg" ;;',
   '      *) printf \'%s\\n\' "${_ogq_arg%%=*}" ;;',
   '    esac',
   '  done',

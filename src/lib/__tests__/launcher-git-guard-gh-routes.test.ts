@@ -225,6 +225,46 @@ describe('every spelling of a merge, release or delete (PAN-6861)', () => {
   });
 });
 
+describe('every way to spell a gh api field (PAN-6861)', () => {
+  const SPELLINGS: Array<[string, (field: string) => string[]]> = ['-f', '-F', '-if', '-iF', '-iif'].flatMap(
+    (flag): Array<[string, (field: string) => string[]]> => [
+      [`${flag} k=v`, (field) => [flag, field]],
+      [`${flag}k=v`, (field) => [`${flag}${field}`]],
+      [`${flag}=k=v`, (field) => [`${flag}=${field}`]],
+    ],
+  ).concat(['--field', '--raw-field'].flatMap((flag): Array<[string, (field: string) => string[]]> => [
+    [`${flag} k=v`, (field) => [flag, field]],
+    [`${flag}=k=v`, (field) => [`${flag}=${field}`]],
+  ]));
+
+  it.each(SPELLINGS)('refuses a label write, a merge and a file written as %s', (_name, spell) => {
+    for (const [endpoint, field] of [
+      [['repos/o/r/issues/1/labels'], 'labels[]=released'],
+      [['repos/o/r/issues/1/labels'], 'labels[]=@label.txt'],
+      [['-X', 'PATCH', 'repos/o/r/issues/1'], 'labels[]=bug'],
+      [['-X', 'PATCH', 'repos/o/r/labels/bug'], 'new_name=released'],
+      [['-X', 'PATCH', 'repos/o/r/labels/bug'], 'new_name=@label.txt'],
+      [['graphql'], 'query=mutation { addLabelsToLabelable(input: {}) { clientMutationId } }'],
+      [['graphql'], 'query=mutation { mergePullRequest(input: {}) { clientMutationId } }'],
+      [['graphql'], 'query=@merge.graphql'],
+    ] as Array<[string[], string]>) {
+      expectRefused(workShim, ['api', ...endpoint, ...spell(field)]);
+      expectRefused(workShim, ['api', ...spell(field), ...endpoint]);
+    }
+  });
+
+  it.each(SPELLINGS)('passes ordinary fields written as %s', (_name, spell) => {
+    for (const [endpoint, field] of [
+      ['repos/o/r/issues/1/labels', 'labels[]=bug'],
+      ['repos/o/r/issues/1/comments', 'body=labels/x labels=@x query=@x new_name=released'],
+      ['graphql', 'query=mutation { addComment(input: {}) { clientMutationId } }'],
+    ] as Array<[string, string]>) {
+      expect(run(workShim, ['api', endpoint, ...spell(field)]).status, `${endpoint} ${field}`).toBe(REAL_GH);
+    }
+    expect(run(workShim, ['api', '-X', 'PATCH', 'repos/o/r/issues/1', ...spell('body=labels=@x new_name=@x released')]).status).toBe(REAL_GH);
+  });
+});
+
 describe('gh aliases (PAN-6861)', () => {
   const ALIASES = [
     "'@m': pr merge",

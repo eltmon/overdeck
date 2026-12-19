@@ -515,10 +515,10 @@ const GRANT_LABEL_DENY_SH = [
   '      esac',
   // Only a field's name says it carries labels: a comment may mention one.
   '      for _og_arg in "$@"; do',
-  '        _og_low="$(printf \'%s\' "$_og_arg" | tr \'[:upper:]\' \'[:lower:]\')"',
-  '        case "$_og_low" in --field=*|--raw-field=*) _og_low="${_og_low#*=}" ;; *=*) ;; *) continue ;; esac',
+  '        case "$_og_arg" in *=*) ;; *) continue ;; esac',
+  '        _og_low="$(_overdeck_gh_api_field "$_og_arg" | tr \'[:upper:]\' \'[:lower:]\')"',
   '        case "${_og_low%%=*}" in',
-  '          *labels*|*new_name)',
+  '          *labels*|new_name)',
   '            _og_set=1',
   '            case "${_og_low#*=}" in',
   '              *released*) _og_hit=released ;;',

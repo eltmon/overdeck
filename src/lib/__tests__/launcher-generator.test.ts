@@ -867,6 +867,15 @@ describe('generateLauncherScript', () => {
       _overdeck_gh_api_path() {
         printf '/%s/' "\\\${_overdeck_gh_sub%%[?#]*}" | tr '[:upper:]' '[:lower:]'
       }
+      _overdeck_gh_api_field() {
+        _ogv_arg="\\$1"
+        while :; do case "\\$_ogv_arg" in -i?*) _ogv_arg="-\\\${_ogv_arg#-i}" ;; *) break ;; esac; done
+        case "\\$_ogv_arg" in
+          --field=*|--raw-field=*|-f=*|-F=*) _ogv_arg="\\\${_ogv_arg#*=}" ;;
+          -f?*|-F?*) _ogv_arg="\\\${_ogv_arg#-?}" ;;
+        esac
+        printf '%s\\n' "\\$_ogv_arg"
+      }
       _overdeck_gh_api_files() {
         _ogb_next=0
         for _ogb_arg in "\\$@"; do
@@ -877,8 +886,10 @@ describe('generateLauncherScript', () => {
             case "\\$_ogb_arg" in
               --input) _ogb_next=1; continue ;;
               --input=*) _ogb_file="\\\${_ogb_arg#--input=}" ;;
-              *query=@*) _ogb_file="\\\${_ogb_arg#*=@}" ;;
-              *labels*=@*|*new_name=@*) _ogb_file="\\\${_ogb_arg#*=@}"; _ogb_label=1 ;;
+              *=@*)
+                _ogb_arg="\\$(_overdeck_gh_api_field "\\$_ogb_arg")"
+                case "\\\${_ogb_arg%%=*}" in query) ;; *labels*|new_name) _ogb_label=1 ;; *) continue ;; esac
+                case "\\\${_ogb_arg#*=}" in @*) _ogb_file="\\\${_ogb_arg#*=@}" ;; *) continue ;; esac ;;
               *) continue ;;
             esac
           fi
@@ -895,9 +906,9 @@ describe('generateLauncherScript', () => {
       }
       _overdeck_gh_api_query() {
         for _ogq_arg in "\\$@"; do
-          case "\\$_ogq_arg" in --field=*|--raw-field=*) _ogq_arg="\\\${_ogq_arg#*=}" ;; esac
+          _ogq_arg="\\$(_overdeck_gh_api_field "\\$_ogq_arg")"
           case "\\\${_ogq_arg%%=*}" in
-            *query) printf '%s\\n' "\\$_ogq_arg" ;;
+            query) printf '%s\\n' "\\$_ogq_arg" ;;
             *) printf '%s\\n' "\\\${_ogq_arg%%=*}" ;;
           esac
         done
@@ -980,10 +991,10 @@ describe('generateLauncherScript', () => {
                 _og_hit="\\$(_overdeck_gh_grant_in "\\\${_og_v%%/*}")" ;;
             esac
             for _og_arg in "\\$@"; do
-              _og_low="\\$(printf '%s' "\\$_og_arg" | tr '[:upper:]' '[:lower:]')"
-              case "\\$_og_low" in --field=*|--raw-field=*) _og_low="\\\${_og_low#*=}" ;; *=*) ;; *) continue ;; esac
+              case "\\$_og_arg" in *=*) ;; *) continue ;; esac
+              _og_low="\\$(_overdeck_gh_api_field "\\$_og_arg" | tr '[:upper:]' '[:lower:]')"
               case "\\\${_og_low%%=*}" in
-                *labels*|*new_name)
+                *labels*|new_name)
                   _og_set=1
                   case "\\\${_og_low#*=}" in
                     *released*) _og_hit=released ;;
@@ -1689,6 +1700,15 @@ describe('generateLauncherScript', () => {
       _overdeck_gh_api_path() {
         printf '/%s/' "\\\${_overdeck_gh_sub%%[?#]*}" | tr '[:upper:]' '[:lower:]'
       }
+      _overdeck_gh_api_field() {
+        _ogv_arg="\\$1"
+        while :; do case "\\$_ogv_arg" in -i?*) _ogv_arg="-\\\${_ogv_arg#-i}" ;; *) break ;; esac; done
+        case "\\$_ogv_arg" in
+          --field=*|--raw-field=*|-f=*|-F=*) _ogv_arg="\\\${_ogv_arg#*=}" ;;
+          -f?*|-F?*) _ogv_arg="\\\${_ogv_arg#-?}" ;;
+        esac
+        printf '%s\\n' "\\$_ogv_arg"
+      }
       _overdeck_gh_api_files() {
         _ogb_next=0
         for _ogb_arg in "\\$@"; do
@@ -1699,8 +1719,10 @@ describe('generateLauncherScript', () => {
             case "\\$_ogb_arg" in
               --input) _ogb_next=1; continue ;;
               --input=*) _ogb_file="\\\${_ogb_arg#--input=}" ;;
-              *query=@*) _ogb_file="\\\${_ogb_arg#*=@}" ;;
-              *labels*=@*|*new_name=@*) _ogb_file="\\\${_ogb_arg#*=@}"; _ogb_label=1 ;;
+              *=@*)
+                _ogb_arg="\\$(_overdeck_gh_api_field "\\$_ogb_arg")"
+                case "\\\${_ogb_arg%%=*}" in query) ;; *labels*|new_name) _ogb_label=1 ;; *) continue ;; esac
+                case "\\\${_ogb_arg#*=}" in @*) _ogb_file="\\\${_ogb_arg#*=@}" ;; *) continue ;; esac ;;
               *) continue ;;
             esac
           fi
@@ -1717,9 +1739,9 @@ describe('generateLauncherScript', () => {
       }
       _overdeck_gh_api_query() {
         for _ogq_arg in "\\$@"; do
-          case "\\$_ogq_arg" in --field=*|--raw-field=*) _ogq_arg="\\\${_ogq_arg#*=}" ;; esac
+          _ogq_arg="\\$(_overdeck_gh_api_field "\\$_ogq_arg")"
           case "\\\${_ogq_arg%%=*}" in
-            *query) printf '%s\\n' "\\$_ogq_arg" ;;
+            query) printf '%s\\n' "\\$_ogq_arg" ;;
             *) printf '%s\\n' "\\\${_ogq_arg%%=*}" ;;
           esac
         done
@@ -1802,10 +1824,10 @@ describe('generateLauncherScript', () => {
                 _og_hit="\\$(_overdeck_gh_grant_in "\\\${_og_v%%/*}")" ;;
             esac
             for _og_arg in "\\$@"; do
-              _og_low="\\$(printf '%s' "\\$_og_arg" | tr '[:upper:]' '[:lower:]')"
-              case "\\$_og_low" in --field=*|--raw-field=*) _og_low="\\\${_og_low#*=}" ;; *=*) ;; *) continue ;; esac
+              case "\\$_og_arg" in *=*) ;; *) continue ;; esac
+              _og_low="\\$(_overdeck_gh_api_field "\\$_og_arg" | tr '[:upper:]' '[:lower:]')"
               case "\\\${_og_low%%=*}" in
-                *labels*|*new_name)
+                *labels*|new_name)
                   _og_set=1
                   case "\\\${_og_low#*=}" in
                     *released*) _og_hit=released ;;
