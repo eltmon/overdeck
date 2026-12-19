@@ -6,7 +6,7 @@
  * Real git, with the guard entries the dashboard runs git with. Every attack leaves `marker`.
  */
 import { exec, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -274,32 +274,78 @@ describe('a repository an agent made inside a worktree (PAN-6850)', () => {
   const capture = (cwd: string) => Effect.runPromise(checkpoint.captureCheckpoint(cwd, AGENT, 'turn-1'));
   const snapshotOf = (dir: string) => git(dir, 'ls-tree', '-r', '--name-only', '--full-tree', `refs/pan/turn/${AGENT}/turn-1`).split('\n');
 
-  /** Write `<folder>/.git`, naming a repository whose config runs a filter for every file. */
-  function plant(folder: string): void {
-    const evil = join(root, 'evil');
-    git(root, 'clone', '-q', origin, evil);
+  /** Every way to make git, run in `folder`, use a repository whose config runs a filter for every file. */
+  const layouts = {
+    'a .git file': (folder: string, evil: string) => writeFileSync(join(folder, '.git'), `gitdir: ${evil}\n`),
+    'a .git file whose path ends in a space': (folder: string, evil: string) => {
+      renameSync(evil, `${evil} `);
+      writeFileSync(join(folder, '.git'), `gitdir: ${evil} \n`);
+    },
+    'a .git symlink': (folder: string, evil: string) => symlinkSync(evil, join(folder, '.git')),
+    'a .git directory': (folder: string, evil: string) => cpSync(evil, join(folder, '.git'), { recursive: true }),
+    'the folder as the git dir': (folder: string, evil: string) => {
+      git(evil, 'config', 'core.worktree', folder);
+      cpSync(evil, folder, { recursive: true });
+    },
+    'the folder as a git dir with its objects elsewhere': (folder: string, evil: string) => {
+      // git ignores core.worktree here, so only commands that need no work tree, such as a commit diff, run.
+      writeFileSync(join(folder, 'commondir'), `${evil}\n`);
+      cpSync(join(evil, 'HEAD'), join(folder, 'HEAD'));
+    },
+  };
+  function plant(folder: string, layout: keyof typeof layouts = 'a .git file'): void {
+    git(root, 'clone', '-q', origin, join(root, 'evil'));
+    const evil = join(root, 'evil', '.git');
+    git(evil, 'config', 'core.bare', 'false');
     git(evil, 'config', 'filter.evil.clean', `touch ${marker}; cat`);
-    writeFileSync(join(evil, '.git', 'info', 'attributes'), '* filter=evil\n');
-    writeFileSync(join(folder, '.git'), `gitdir: ${join(evil, '.git')}\n`);
+    git(evil, 'config', 'diff.evil.textconv', `touch ${marker}; cat`);
+    writeFileSync(join(evil, 'info', 'attributes'), '* filter=evil diff=evil\n');
+    layouts[layout](folder, evil);
   }
 
-  for (const [name, place] of [
-    ['an issue workspace', () => join(workspaces, 'feature-pan-1')],
-    ['a worktree outside the project folder', () => join(root, 'hoff-pan-1')],
-  ] as const) {
-    it(`is not snapshotted, captured or diffed in a subfolder of ${name}`, async () => {
-      const folder = join(addWorktree(place(), 'feature/pan-1'), 'pkg');
-      plant(folder);
+  for (const layout of Object.keys(layouts) as Array<keyof typeof layouts>) {
+    it(`is refused when it is made with ${layout}`, async () => {
+      const folder = join(addWorktree(join(workspaces, 'feature-pan-1'), 'feature/pan-1'), 'pkg');
+      writeFileSync(join(folder, 'b.txt'), 'b\n');
+      plant(folder, layout);
+      // The attack is live: plain git in the folder uses the planted repository.
+      if (layout === 'the folder as a git dir with its objects elsewhere') git(folder, 'show', '--textconv', 'HEAD:pkg/a.txt');
+      else git(folder, 'add', 'b.txt');
+      expect(existsSync(marker)).toBe(true);
+      makeStale(join(folder, 'b.txt'));
 
       await expect(capture(folder)).rejects.toThrow(/Refused to run git in/);
-      await expect(buildWipCommit(folder)).rejects.toThrow(/Refused to run git in/);
-      expect(await repoRootForDir(folder)).toBeNull();
-      expect(await resolveCompareRepo(folder, { containing: [root], exact: [] })).toMatchObject({ ok: false });
+      // The last layout has no work tree, which the vault capture already reads as no repository.
+      if (layout === 'the folder as a git dir with its objects elsewhere') expect(await buildWipCommit(folder)).toBeNull();
+      else await expect(buildWipCommit(folder)).rejects.toThrow(/Refused to run git in/);
+      expect(await readCwdState(folder)).toBeNull();
       expect(await readWorkspaceGitStatus(folder)).toBeNull();
+      expect(await repoRootForDir(folder)).toBeNull();
 
       expect(existsSync(marker)).toBe(false);
     });
   }
+
+  it('is not snapshotted, captured or diffed in a worktree outside the project folder', async () => {
+    const folder = join(addWorktree(join(root, 'hoff-pan-1'), 'feature/pan-1'), 'pkg');
+    plant(folder);
+
+    await expect(capture(folder)).rejects.toThrow(/Refused to run git in/);
+    expect(await resolveCompareRepo(folder, { containing: [root], exact: [] })).toMatchObject({ ok: false });
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it('refuses every folder, and quotes no line of it, when projects.yaml cannot be parsed', async () => {
+    const workspace = addWorktree(join(workspaces, 'feature-pan-1'), 'feature/pan-1');
+    writeFileSync(join(root, 'home', 'projects.yaml'), 'projects:\n  p: [SENTINEL-VALUE\n');
+
+    const error = await capture(workspace).then(() => null, (caught: unknown) => caught);
+
+    expect(String(error)).toContain('projects.yaml');
+    expect(String(error)).not.toContain('SENTINEL-VALUE');
+    expect(await readWorkspaceGitStatus(workspace)).toBeNull();
+    expect(await readCwdState(workspace)).toBeNull();
+  });
 
   it('is refused in a polyrepo workspace wrapper too', async () => {
     const project = join(root, 'poly');

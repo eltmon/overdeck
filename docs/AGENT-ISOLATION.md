@@ -229,8 +229,12 @@ per request — a stdio server serves one caller for its whole life.
     and denying a missing one breaks git in the sandbox (P30). So an agent started in a subfolder
     (`pan worker run --cwd`) can write a `.git` there that names a repository of its own, and git run in that folder
     reads its config: `git add` runs its filters and `git diff A B` its `textconv`. `findPlantedRepository`
-    (`src/lib/git/planted-repository.ts`) finds one from files alone: a repository below a workspace folder, or
-    inside a linked worktree of a registered checkout, that no registered checkout records as a worktree. Snapshots,
+    (`src/lib/git/planted-repository.ts`) reads files only and fails closed. It climbs from the folder as git does,
+    and the first folder git might stop at must be a registered checkout, a worktree one records, or a workspace
+    folder. Git might stop at any `.git` entry, readable or not, and at a folder that is itself a git dir (`HEAD`
+    with `objects` and `refs`, or with `commondir`), whose `core.worktree` can name that folder. Any other such
+    folder inside a workspace or a linked worktree is refused, and so is every folder while `projects.yaml` cannot be
+    read. Do not narrow this to what `git-dir-fs.ts` parses: it is stricter than git. Snapshots,
     vault captures and turn diffs refuse it; conversation diffs, the compare view, workspace status, an agent's file
     list and the vault's folder state read it as no repository. A repository elsewhere is not affected.
   - `pan lane reap` refuses a lane that holds a repository made inside a tracked directory

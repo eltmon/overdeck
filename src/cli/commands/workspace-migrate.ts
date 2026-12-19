@@ -364,6 +364,9 @@ export async function migrateLocalToRemote(
       throw new Error(`${localPath} is not a git worktree`);
     }
 
+    // PAN-6850: a workspace host git must not run in is refused here, before the agent is stopped.
+    await migrationGitEnv(issueId, localPath);
+
     // 5. Quiesce the local agent so nothing writes mid-migration, and pause
     // it so deacon auto-resume can't respawn a local duplicate while the
     // issue runs remotely. `pan start <id> --remote --force` clears the gate.
