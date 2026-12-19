@@ -20,6 +20,7 @@ function cpuVerdict(saturated: boolean): CpuPressureVerdict {
 }
 
 const originalOverdeckHome = process.env.OVERDECK_HOME;
+let nextListenerPid = 50_000;
 let testHome: string;
 
 const config: SupervisorWatchdogConfig = {
@@ -55,6 +56,7 @@ function makeWatchdog(overrides: Partial<{
   config: SupervisorWatchdogConfig;
   evictPortHoldersFn: (port: number) => Promise<{ pids: number[]; error: string | null }>;
   assessCpuPressureFn: () => Promise<CpuPressureVerdict>;
+  portListenerPidsFn: (port: number) => Promise<number[]>;
 }> = {}): SupervisorWatchdog {
   const spawns = overrides.spawns ?? { count: 0 };
   const logs = overrides.logs ?? [];
@@ -77,6 +79,9 @@ function makeWatchdog(overrides: Partial<{
     evictPortHoldersFn: overrides.evictPortHoldersFn,
     // Never read the real host's /proc/pressure/cpu in tests.
     assessCpuPressureFn: overrides.assessCpuPressureFn ?? (async () => cpuVerdict(false)),
+    // Never inspect the real host's port 3011. By default each lookup finds a
+    // new PID, i.e. every restart replaced the server.
+    portListenerPidsFn: overrides.portListenerPidsFn ?? (async () => [nextListenerPid++]),
     fetchFn: overrides.fetchFn ?? (async (input) => {
       if (input.endsWith('/api/deacon/status')) {
         return {
@@ -224,6 +229,7 @@ describe('SupervisorWatchdog', () => {
       config: { ...config, failThreshold: 3, bootGraceMs: 300_000 },
       now: () => Date.parse('2026-05-17T15:30:00.000Z'),
       log: () => undefined,
+      portListenerPidsFn: async () => [nextListenerPid++],
       spawnRestart: () => {
         spawns.count += 1;
         return { pid: 1000 + spawns.count, error: null };
@@ -492,6 +498,7 @@ describe('SupervisorWatchdog', () => {
       config: { ...config, failThreshold: 3, busyFailThreshold: 12, bootGraceMs: 300_000 },
       now: () => now,
       log: () => undefined,
+      portListenerPidsFn: async () => [nextListenerPid++],
       spawnRestart: () => {
         spawns.count += 1;
         return { pid: 1000 + spawns.count, error: null };
@@ -782,6 +789,7 @@ describe('SupervisorWatchdog', () => {
         config,
         now: () => Date.parse('2026-05-17T15:30:00.000Z'),
         log: (msg) => logs.push(msg),
+        portListenerPidsFn: async () => [nextListenerPid++],
         spawnRestart: () => {
           vi.useFakeTimers();
           resolveSpawned();
@@ -1019,6 +1027,8 @@ describe('SupervisorWatchdog under CPU starvation (PAN-5974)', () => {
       now: () => Date.now(),
       fetchTimeout: true,
       config: starvationConfig,
+      // The hung server was PID 3_100_000; the new one holds the port after.
+      portListenerPidsFn: async () => [spawns.count === 0 ? 3_100_000 : 3_222_400],
       // As at 20:46:21: the child ran, left the new dashboard running, exited 1.
       spawnRestart: () => {
         spawns.count += 1;
@@ -1120,6 +1130,122 @@ describe('SupervisorWatchdog under CPU starvation (PAN-5974)', () => {
 
     await poll(watchdog);
     expect(spawns.count).toBe(1);
+  });
+
+  describe('grace only after a real successor (PAN-5987)', () => {
+    function failedRestart(spawns: { count: number }): SpawnRestart {
+      return () => {
+        spawns.count += 1;
+        return {
+          pid: 3_300_000 + spawns.count,
+          error: null,
+          done: Promise.reject(new Error('pan restart --dashboard exited 1')),
+        };
+      };
+    }
+
+    it('gives the old server no new grace when pan restart exits without replacing it', async () => {
+      const spawns = { count: 0 };
+      const logs: string[] = [];
+      const watchdog = makeWatchdog({
+        spawns,
+        logs,
+        now: () => Date.now(),
+        fetchTimeout: true,
+        config: starvationConfig,
+        spawnRestart: failedRestart(spawns),
+        // A stage error before the stop: the hung server never left the port.
+        portListenerPidsFn: async () => [3_100_000],
+      });
+
+      vi.setSystemTime(START + 300_000);
+      await poll(watchdog, 12);
+      expect(spawns.count).toBe(1);
+      expect(logs).toContain(
+        'watchdog: pan restart left the same dashboard process(es) on port 3011 (pid 3100000); '
+          + 'keeping the failure streak, no new boot grace',
+      );
+      expect(watchdog.status()).toMatchObject({
+        consecutiveFailures: 12,
+        restartBlockedReason: 'previous restart failed: pan restart --dashboard exited 1',
+      });
+
+      // Before the fix this timeout was held for a fresh 5 min grace. Now the
+      // next two timeouts retry, and the restart cap then gives up.
+      await poll(watchdog, 2);
+      expect(spawns.count).toBe(3);
+      await poll(watchdog);
+      expect(spawns.count).toBe(3);
+      expect(watchdog.status().gaveUp).toBe(true);
+      expect(logs.some((msg) => msg.startsWith('WATCHDOG GIVING UP'))).toBe(true);
+    });
+
+    it.each<[string, () => Promise<number[]>]>([
+      ['finds no server', async () => []],
+      ['fails', async () => { throw new Error('lsof missing'); }],
+    ])('keeps the grace when the port lookup after the restart %s', async (_label, lookupAfter) => {
+      const spawns = { count: 0 };
+      let lookedUp = false;
+      const watchdog = makeWatchdog({
+        spawns,
+        now: () => Date.now(),
+        fetchTimeout: true,
+        config: starvationConfig,
+        spawnRestart: failedRestart(spawns),
+        // Before the restart the old server held the port; after it, the
+        // lookup shows nothing to compare, which is no proof of the old one.
+        portListenerPidsFn: async () => {
+          if (lookedUp) return lookupAfter();
+          lookedUp = true;
+          return [3_100_000];
+        },
+      });
+
+      vi.setSystemTime(START + 300_000);
+      await poll(watchdog, 12);
+      expect(spawns.count).toBe(1);
+      await poll(watchdog, 29);
+      expect(spawns.count).toBe(1);
+      expect(watchdog.status().restartBlockedReason)
+        .toBe('boot grace active for the restarted dashboard: sustained timeouts');
+    });
+
+    it('counts refused probes toward the hard-failure threshold when timeouts come between them', async () => {
+      const spawns = { count: 0 };
+      const logs: string[] = [];
+      let probe = 0;
+      const watchdog = makeWatchdog({
+        spawns,
+        logs,
+        now: () => Date.now(),
+        config: starvationConfig,
+        assessCpuPressureFn: async () => cpuVerdict(true),
+        fetchFn: async (input) => {
+          if (input.endsWith('/api/deacon/status')) {
+            return { ok: true, status: 200, statusText: 'OK', json: async () => ({ isRunning: false }) };
+          }
+          probe += 1;
+          // A saturated server flapping: timeout, refused, timeout, refused...
+          if (probe % 2 === 1) throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+          return { ok: false, status: 503, statusText: 'Service Unavailable' };
+        },
+      });
+
+      vi.setSystemTime(START + 300_000);
+      await poll(watchdog, 5);
+      expect(spawns.count).toBe(0);
+      expect(watchdog.status()).toMatchObject({
+        consecutiveFailures: 5,
+        consecutiveHardFailures: 2,
+        restartBlockedReason: 'waiting for 3 hard failures in this failure streak (2/3)',
+      });
+
+      // Before the fix each timeout zeroed the hard count, so this flapping
+      // server waited for the 12-failure timeout leash.
+      await poll(watchdog);
+      expect(spawns.count).toBe(1);
+      expect(logs.some((msg) => msg.includes('(dashboard unreachable)'))).toBe(true);
+    });
   });
 
   describe('timeout restart backoff (PAN-3522)', () => {
