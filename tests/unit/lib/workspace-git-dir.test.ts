@@ -418,3 +418,116 @@ describe('nested repository in a workspace repository (PAN-6747)', () => {
     }
   });
 });
+
+/**
+ * PAN-6847: a merge or rebase in which both sides moved a submodule pointer opens the submodule's
+ * repository. When that repository is marked as a partial clone, git fetches the missing commits from
+ * its promisor remote and runs the upload-pack command its config, which the agent writes, names.
+ */
+describe('promisor remote of a nested repository at a registered submodule path (PAN-6847)', () => {
+  let commits: string[];
+  let sub: string;
+
+  /** Commit the pointer `sub` at `sha` in `dir`, without a repository at the path. */
+  function commitPointer(dir: string, sha: string): void {
+    git(dir, 'update-index', '--add', '--cacheinfo', `160000,${sha},sub`);
+    git(dir, 'commit', '-q', '-m', `sub at ${sha.slice(0, 7)}`);
+  }
+
+  beforeEach(() => {
+    const source = join(root, 'sub-source');
+    git(root, 'init', '-q', '-b', 'main', source);
+    for (const message of ['one', 'two', 'three']) git(source, 'commit', '-q', '--allow-empty', '-m', message);
+    commits = git(source, 'log', '--reverse', '--format=%H').split('\n');
+    const seed = join(root, 'seed');
+
+    // The submodule is on main, the checkout and the branch have it, and then both sides move it.
+    commitPointer(seed, commits[0]!);
+    git(seed, 'push', '-q', 'origin', 'main');
+    git(checkout, 'pull', '-q', '--ff-only', 'origin', 'main');
+    git(member, 'fetch', '-q', 'origin', 'main');
+    git(member, 'merge', '-q', '--no-edit', 'origin/main');
+    commitPointer(member, commits[1]!);
+    commitPointer(seed, commits[2]!);
+    git(seed, 'push', '-q', 'origin', 'main');
+
+    sub = join(member, 'sub');
+    git(root, 'init', '-q', '-b', 'main', sub);
+    for (const [key, value] of [
+      ['core.repositoryformatversion', '1'],
+      ['extensions.partialClone', 'origin'],
+      ['remote.origin.url', source],
+      ['remote.origin.promisor', 'true'],
+      ['remote.origin.uploadpack', `touch ${marker}; git-upload-pack`],
+    ] as const) git(sub, 'config', key, value);
+  });
+
+  it('is a live attack: a merge with the git dir and the guard entries alone runs the command', async () => {
+    git(member, 'fetch', '-q', 'origin', 'main');
+    const env: NodeJS.ProcessEnv = { ...await registeredWorktreeGitEnv('PAN-1', member), GIT_NO_LAZY_FETCH: '0' };
+    execFileSync('git', ['merge', '--no-edit', 'origin/main'], { cwd: member, env, stdio: 'ignore' });
+    expect(existsSync(marker)).toBe(true);
+  });
+
+  it('pan sync-main runs no command and leaves the conflict it cannot resolve unmerged', async () => {
+    const head = git(member, 'rev-parse', 'HEAD');
+
+    const result = await syncMainIntoWorkspace(workspace, 'PAN-1');
+
+    expect(existsSync(marker)).toBe(false);
+    expect(result.success).toBe(false);
+    expect(result.conflictFiles, result.reason).toEqual([expect.stringContaining('sub')]);
+    expect(git(member, 'rev-parse', 'HEAD')).toBe(head);
+  });
+
+  it('the pan done rebase runs no command, reports the conflict and puts the branch back', async () => {
+    const head = git(member, 'rev-parse', 'HEAD');
+
+    const rebased = await rebaseAndPushRepos(workspace, { workspaceType: 'polyrepo', repos: [repos.value[0]!] } as never);
+
+    expect(existsSync(marker)).toBe(false);
+    expect(rebased.success).toBe(false);
+    expect(rebased.firstFailure).toMatchObject({ outcome: 'conflict', conflictFiles: ['sub'] });
+    expect(git(member, 'symbolic-ref', '--short', 'HEAD')).toBe('feature/pan-1');
+    expect(git(member, 'rev-parse', 'HEAD')).toBe(head);
+  });
+});
+
+describe('on-demand fetches in a registered checkout that is a partial clone (PAN-6847)', () => {
+  /** Register a blobless clone of origin, and make `member` a worktree of it. */
+  function registerPartialClone(): void {
+    git(origin, 'config', 'uploadpack.allowFilter', 'true');
+    git(origin, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
+    git(member, 'push', '-q', 'origin', 'feature/pan-1');
+    const partial = join(root, 'partial');
+    git(root, 'clone', '-q', '--filter=blob:none', `file://${origin}`, partial);
+    rmSync(member, { recursive: true, force: true });
+    git(checkout, 'worktree', 'prune');
+    // main's change to value.txt is fetched later, so its blob is missing until something needs it.
+    git(partial, 'worktree', 'add', '-q', '--no-track', '-b', 'feature/pan-1', member, 'origin/feature/pan-1');
+    repos.value = [repo('api', partial), repo('fe', join(root, 'fe-checkout'))];
+  }
+
+  it('keeps them, so pan sync-main can still merge', async () => {
+    registerPartialClone();
+    const seed = join(root, 'seed');
+    commitFile(seed, 'value.txt', 'newer upstream\n', 'newer upstream change');
+    git(seed, 'push', '-q', 'origin', 'main');
+
+    const result = await syncMainIntoWorkspace(workspace, 'PAN-1');
+
+    expect(result.success, result.reason).toBe(true);
+    expect(git(member, 'show', 'HEAD:value.txt')).toBe('newer upstream');
+  });
+
+  it('turns them off while the workspace holds a nested repository', async () => {
+    registerPartialClone();
+    const partial = join(root, 'partial');
+    git(partial, 'update-index', '--add', '--cacheinfo', `160000,${git(partial, 'rev-parse', 'HEAD')},sub`);
+    git(root, 'init', '-q', '-b', 'main', join(member, 'sub'));
+    git(join(member, 'sub'), 'commit', '-q', '--allow-empty', '-m', 'one');
+    git(member, 'add', 'sub');
+
+    expect((await registeredWorktreeGitEnv('PAN-1', member)).GIT_NO_LAZY_FETCH).toBe('1');
+  });
+});

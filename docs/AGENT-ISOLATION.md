@@ -197,11 +197,23 @@ per request — a stdio server serves one caller for its whole life.
   - Which of these callers find the git dir from the registered checkout: only the lane reap, which knows it
     (`LaneConfig.projectPath`). The other three know a folder, not a project, and use the folder's own `.git`.
     The sandbox write-denies that `.git` when it exists at launch (`findRepoRoots`).
+  - Promisor fetches (PAN-6847). A merge, rebase, cherry-pick or `merge-tree` in which both sides moved a
+    submodule pointer opens the submodule's repository, and when its config marks it as a partial clone, git
+    fetches the missing commits with the `remote.<x>.uploadpack` command named there. `trustedGitEnv` sets
+    `GIT_NO_LAZY_FETCH=1`, so such a merge or rebase ends in a conflict on the submodule, which the agent resolves.
+    The variable would also stop git from fetching the missing files of a registered checkout that is itself a
+    partial clone (`isPartialClone`, read from the checkout's own config), and its merges would fail. Such a
+    checkout keeps its fetches unless the workspace holds a nested repository; then a merge that needs a missing
+    file fails until the agent runs `git submodule deinit <path>`. The dashboard's own git guard does not set the
+    variable, because every project's git inherits that guard. Git supports it from 2.39.4, 2.43.4, 2.44.1 and
+    2.45.0, and distributions backport it (Ubuntu's 2.43.0 has it); older git ignores it and stays exposed.
   - Residual: both checks run before the git command they protect. An agent that commits a gitlink with an
     `ignore = none` setting after the environment is resolved can still reach a later `git status` that passes no
     explicit `--ignore-submodules` (the pre-sync commit and the `pan done` check pass it), and one created after
     an exclude list is made can still be entered by the `git add` that uses it. Host git that runs without
-    `trustedGitEnv` has only the guard entries, which `ignore = none` in `.gitmodules` outranks.
+    `trustedGitEnv` has only the guard entries, which `ignore = none` in `.gitmodules` outranks, and fetches from a
+    promisor remote (swarm slot merges, the conflict probe); and a snapshot trusts a `.git` the agent made in a folder
+    that had none at launch ([#6850](https://github.com/eltmon/overdeck/issues/6850)).
 - **Merge door, approve route, server rebase and merge train (PAN-6735).** The polyrepo merge door resolves each
   member's `workspaceRootGitEnv` before it runs any git in that member, refuses the merge when one cannot be
   resolved, and runs the member's git (with `DOOR_GIT_ENV` on top) and its `gh`/`glab` readiness, merge and

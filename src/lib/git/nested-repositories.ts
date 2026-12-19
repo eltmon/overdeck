@@ -42,15 +42,16 @@ async function populatedGitlinks(dir: string, git: NestedRepoGit): Promise<strin
 }
 
 /**
+ * Whether the repository at `dir` holds a nested one at a gitlink path (a registered submodule).
  * Throws `NestedRepositoryError` when host git in `dir` could run a nested repository's config: a
  * gitlink path holds a `.git` and the registered checkout has no submodule there, or `.gitmodules`
  * (the file, else the copy in the index or HEAD, as git reads it) sets an `ignore` that outranks the
  * guard. The registered checkout's submodules come from its index (`sourceGit`), which the agent
  * cannot write, never from its files: a monorepo workspace lies inside the registered checkout.
  */
-export async function assertNoUntrustedNestedRepository(dir: string, git: NestedRepoGit, sourceGit: NestedRepoGit): Promise<void> {
+export async function assertNoUntrustedNestedRepository(dir: string, git: NestedRepoGit, sourceGit: NestedRepoGit): Promise<boolean> {
   const populated = await populatedGitlinks(dir, git);
-  if (populated.length === 0) return;
+  if (populated.length === 0) return false;
   const registered = new Set(await gitlinkPaths(sourceGit));
   for (const path of populated) {
     if (path.includes('\uFFFD') || !registered.has(path)) {
@@ -65,6 +66,7 @@ export async function assertNoUntrustedNestedRepository(dir: string, git: Nested
   if (copies.some((text) => UNSAFE_IGNORE_SETTING.test(text))) {
     throw new NestedRepositoryError('its .gitmodules sets ignore to a value other than all or dirty, which lets host git run a submodule\'s own config. Remove that setting (in the commit too)');
   }
+  return true;
 }
 
 /** The largest index or untracked listing a caller's git runner should accept from `nestedRepositoryPaths`. */
