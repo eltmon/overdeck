@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6714",
   "created": "2026-12-19T00:01:57.849Z",
-  "updated": "2026-12-19T00:16:04.757Z",
+  "updated": "2026-12-19T00:19:37.328Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "composer-container-slots.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T00:16:04.756Z"
+    },
+    "readout-collapse-title": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6714",
+      "claimedAt": "2026-12-19T00:19:37.327Z"
     }
   }
 }
