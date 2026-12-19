@@ -36,13 +36,17 @@ import {
 } from '../../../lib/flywheel/errors.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from '../../../lib/flywheel/constants.js';
 import { readFlywheelReportFile, readFlywheelStateFile } from '../../../lib/flywheel/files.js';
+import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js';
 import { deriveFlywheelHealth, type FlywheelHealthResult } from '../../../lib/flywheel/health.js';
 import { computeSubstrateStats } from '../../../lib/flywheel/substrate-stats.js';
 import { conversationStoppedSince } from '../../../lib/overdeck/conversation-stop-marks.js';
 import type { TrackerIssueFacts } from '../../../lib/overdeck/derived-issue-state.js';
+import { findProjectByPath } from '../../../lib/projects.js';
 import { jsonResponse } from '../http-helpers.js';
 import { getBackendPanes } from '../services/backend-inventory.js';
 import { loadIssueStatesForProject } from '../services/derived-issue-state.js';
+import { readProjectCi } from '../services/github-wait/project-ci-view.js';
+import { githubStateSource } from '../services/github-wait/sources.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { hasDashboardInternalToken, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -115,6 +119,12 @@ export function serverFlywheelStatusDeps(): DeriveFlywheelStatusDeps {
     listPanes: () => getBackendPanes(),
     loadStates: (projectPath, issueIds, opts) =>
       loadIssueStatesForProject(projectPath, issueIds, { issues: opts.issues, panes: opts.panes }),
+    readCiState: async (projectRoot) => {
+      const project = findProjectByPath(projectRoot);
+      return project?.github_repo
+        ? githubStateSource().readCi(project.github_repo, project.workspace?.default_branch ?? 'main')
+        : null;
+    },
   };
 }
 
@@ -126,6 +136,13 @@ export function readServerFlywheelHealth(projectRoot: string): Promise<FlywheelH
   return deriveFlywheelHealth({
     projectRoot,
     deps: {
+      readMainCi: async (repo, branch) => {
+        const project = resolveProjectForRepo(repo);
+        return {
+          verdict: (await githubStateSource().readCi(repo, branch))?.verdict ?? null,
+          record: project ? readProjectCi(project.projectKey) : null,
+        };
+      },
       trackerTitle: (issueId) => {
         try {
           return getSharedIssueService().getTrackerIssue(issueId.toUpperCase())?.title ?? null;

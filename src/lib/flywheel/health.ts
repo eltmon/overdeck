@@ -6,16 +6,17 @@
  * and `shipped` fields; `pan flywheel status` never computes them. Every fact
  * is derived on read — the newest completed main CI run, the running build
  * against it, the gate queue, the next train batch, release tags and today's
- * first-parent PR merges — and nothing is stored. Two in-memory memos keep the
- * 5 s page poll cheap (D6, NFR-5): the whole result per project root for 30 s,
- * and the forge read for 60 s. Any sub-read that fails nulls its own field
+ * first-parent PR merges — and nothing is stored. An in-memory memo keeps the
+ * 5 s page poll cheap (D6, NFR-5): the whole result per project root for 30 s.
+ * The CI run comes from the dashboard's own CI state, never from GitHub here
+ * (PAN-6698). Any sub-read that fails nulls its own field
  * only. Git runs through promisified `execFile`, never a sync child (NFR-3).
  */
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-import type { FlywheelHealth, FlywheelShippedEvent, FlywheelShippedMerge } from '@overdeck/contracts';
+import { deriveProjectCi, type FlywheelHealth, type FlywheelShippedEvent, type FlywheelShippedMerge, type ProjectCiSnapshot } from '@overdeck/contracts';
 
 import type { QualityGateQueueSnapshot } from '../cloister/quality-gate-admission.js';
 import { getBuildInfo } from '../deploy/build-info.js';
@@ -25,8 +26,6 @@ const execFileAsync = promisify(execFile);
 
 /** Whole-result memo per project root (D6). */
 export const FLYWHEEL_HEALTH_MEMO_MS = 30_000;
-/** Forge (main CI) memo per repo and branch (D6, NFR-5). */
-export const FLYWHEEL_MAIN_CI_MEMO_MS = 60_000;
 
 export interface FlywheelNextBatch {
   name: string;
@@ -35,10 +34,18 @@ export interface FlywheelNextBatch {
   createdAt: string;
 }
 
+export interface FlywheelMainCiState {
+  /** The branch's newest decisive CI result. */
+  verdict: { sha: string; conclusion: string; url: string | null; at: string } | null;
+  /** The read model's record of the CI head (`ciByProjectKey`). */
+  record: ProjectCiSnapshot | null;
+}
+
 export interface FlywheelHealthDeps {
   /** `git -C <projectRoot> <args>`; resolves stdout, rejects on a non-zero exit. */
   git?: (args: readonly string[]) => Promise<string>;
-  ghApi?: (path: string) => Promise<unknown>;
+  /** The default branch's CI state from the dashboard's own records; never a GitHub call. Unknown when absent. */
+  readMainCi?: (repo: string, branch: string) => FlywheelMainCiState | Promise<FlywheelMainCiState>;
   githubRepo?: () => string | null | Promise<string | null>;
   defaultBranch?: () => string | Promise<string>;
   buildCommit?: () => string | null;
@@ -58,12 +65,10 @@ export interface FlywheelHealthResult {
 // ─── memos (derived caches, not status: NFR-1) ───────────────────────────────
 
 const healthMemo = new Map<string, { at: number; value: Promise<FlywheelHealthResult> }>();
-const mainCiMemo = new Map<string, { at: number; value: Promise<FlywheelHealth['mainCi']> }>();
 
 /** Test seam: forget every memoized read. */
 export function resetFlywheelHealthMemo(): void {
   healthMemo.clear();
-  mainCiMemo.clear();
 }
 
 // ─── lazy defaults ───────────────────────────────────────────────────────────
@@ -73,11 +78,6 @@ function defaultGit(projectRoot: string): (args: readonly string[]) => Promise<s
     maxBuffer: 8 * 1024 * 1024,
     timeout: 15_000,
   })).stdout;
-}
-
-async function defaultGhApi(path: string): Promise<unknown> {
-  const { projectCiGhApi } = await import('../ci/project-ci-github.js');
-  return projectCiGhApi(path);
 }
 
 async function projectConfig(projectRoot: string) {
@@ -137,42 +137,25 @@ const PR_MERGE_RE = /\(#(\d+)\)\s*$/;
 const ISSUE_ID_RE = /\b[A-Z]+-\d+\b/;
 const SEP = '\x1f';
 
-/** Completed main CI runs read to find the newest decisive one (PAN-6765). */
-const MAIN_CI_RUN_WINDOW = 20;
+const FAILED_CONCLUSIONS = new Set(['failure', 'timed_out', 'action_required', 'startup_failure', 'stale']);
 
-interface WorkflowRunsResponse {
-  workflow_runs?: Array<{ conclusion?: string | null; head_sha?: string; html_url?: string; updated_at?: string }>;
-}
-
-async function readMainCi(
-  repo: string,
-  branch: string,
-  ghApi: (path: string) => Promise<unknown>,
-  nowMs: number,
-): Promise<FlywheelHealth['mainCi']> {
-  const key = `${repo}#${branch}`;
-  const cached = mainCiMemo.get(key);
-  if (cached && nowMs - cached.at < FLYWHEEL_MAIN_CI_MEMO_MS) return cached.value;
-  const value = (async () => {
-    const response = await ghApi(
-      `repos/${repo}/actions/workflows/ci.yml/runs?branch=${encodeURIComponent(branch)}&event=push&status=completed&per_page=${MAIN_CI_RUN_WINDOW}`,
-    ) as WorkflowRunsResponse;
-    // PAN-6765: main runs share one concurrency group, so a newer push replaces
-    // a pending run and that run completes as `cancelled` while an older run is
-    // still going. The verdict is the newest decisive run, as the Flywheel's
-    // red-main rule reads it; the newest completed run is only the fallback.
-    const runs = response.workflow_runs ?? [];
-    const run = runs.find((candidate) => candidate.conclusion === 'success' || candidate.conclusion === 'failure') ?? runs[0];
-    if (!run?.head_sha) return null;
-    return {
-      conclusion: run.conclusion ?? 'unknown',
-      sha: run.head_sha,
-      url: run.html_url ?? null,
-      at: run.updated_at ?? new Date(nowMs).toISOString(),
-    };
-  })().catch(() => null);
-  mainCiMemo.set(key, { at: nowMs, value });
-  return value;
+/**
+ * The main CI fact, from state the dashboard already holds (PAN-6698): the
+ * newest decisive run (PAN-6765: a queued, running or cancelled run is no
+ * verdict), else the read model's CI head record once all its suites finished.
+ */
+function mainCiFrom({ verdict, record }: FlywheelMainCiState): FlywheelHealth['mainCi'] {
+  if (verdict) return { conclusion: verdict.conclusion, sha: verdict.sha, url: verdict.url, at: verdict.at };
+  const suites = Object.values(record?.suites ?? {});
+  if (!record || suites.length === 0 || suites.some((suite) => suite.status !== 'completed')) return null;
+  const conclusions = suites.map((suite) => suite.conclusion?.toLowerCase() ?? 'unknown');
+  return {
+    conclusion: conclusions.some((conclusion) => FAILED_CONCLUSIONS.has(conclusion)) ? 'failure'
+      : conclusions.find((conclusion) => conclusion === 'cancelled' || conclusion === 'unknown') ?? 'success',
+    sha: record.headSha,
+    url: deriveProjectCi(record).href,
+    at: record.updatedAt,
+  };
 }
 
 // ─── the deriver ─────────────────────────────────────────────────────────────
@@ -208,7 +191,7 @@ async function computeHealth(projectRoot: string, deps: FlywheelHealthDeps, nowM
   const mainRef = `origin/${branch}`;
 
   const [mainCi, deployApplies, gateQueue, nextBatch, batchingPausedUntil, restartEvents, tags, logOut] = await Promise.all([
-    repo ? readMainCi(repo, branch, deps.ghApi ?? defaultGhApi, nowMs) : Promise.resolve(null),
+    attempt(async () => (repo && deps.readMainCi ? mainCiFrom(await deps.readMainCi(repo, branch)) : null), null),
     // D13: deploy facts apply only when the running build is a commit of this repo.
     buildCommit ? git(['cat-file', '-e', `${buildCommit}^{commit}`]).then(() => true, () => false) : Promise.resolve(false),
     attempt<QualityGateQueueSnapshot | null>(() => (deps.readGateQueue ?? defaultReadGateQueue)(), null),
