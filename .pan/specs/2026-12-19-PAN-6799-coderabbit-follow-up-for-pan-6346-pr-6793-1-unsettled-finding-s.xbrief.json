@@ -4,17 +4,17 @@
     "created": "2026-12-19T10:05:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6799: CodeRabbit follow-up for PAN-6346 (PR #6793): 1 unsettled finding(s)",
-    "updated": "2026-12-19T09:54:06.786Z"
+    "updated": "2026-12-19T09:54:28.470Z"
   },
   "plan": {
     "id": "pan-6799",
     "title": "CodeRabbit follow-up for PAN-6346 (PR #6793): 1 unsettled finding(s)",
-    "status": "proposed",
+    "status": "running",
     "uid": "84e34f4a-8305-4b8a-8221-ed9f3d5a4b2a",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-19T10:05:00.000Z",
-    "updated": "2026-12-19T09:54:06.786Z",
+    "updated": "2026-12-19T09:54:28.470Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6799",
@@ -212,5 +212,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
