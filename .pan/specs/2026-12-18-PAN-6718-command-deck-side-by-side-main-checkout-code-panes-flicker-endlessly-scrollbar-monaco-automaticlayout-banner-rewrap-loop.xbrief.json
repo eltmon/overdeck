@@ -4,17 +4,17 @@
     "created": "2026-12-18T23:43:14Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6718: Command Deck: side-by-side main-checkout code panes flicker endlessly (scrollbar ↔ Monaco automaticLayout ↔ banner rewrap loop)",
-    "updated": "2026-12-18T23:52:43.871Z"
+    "updated": "2026-12-18T23:55:42.716Z"
   },
   "plan": {
     "id": "pan-6718",
     "title": "Command Deck: side-by-side main-checkout code panes flicker endlessly (scrollbar ↔ Monaco automaticLayout ↔ banner rewrap loop)",
-    "status": "proposed",
+    "status": "running",
     "uid": "83c37ca6-5f63-42c9-bf95-11ed07c472fe",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T23:43:14Z",
-    "updated": "2026-12-18T23:52:43.871Z",
+    "updated": "2026-12-18T23:55:42.716Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6718",
@@ -266,5 +266,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
