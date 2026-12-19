@@ -4791,6 +4791,16 @@
   .composerSendSlot .pickerLabelCompact { display: inline-flex; }
 }
 
+/* PAN-6714 FR-4: below 480px of toolbar container width, Thinking and Send
+   leave the row for the "…" overflow menu. */
+.composerOverflowSlot { display: none; }
+
+@container conversation-composer (max-width: 479px) {
+  .composerEffortSlot,
+  .composerSendSlot { display: none; }
+  .composerOverflowSlot { display: flex; }
+}
+
 /* Provider icon inside picker trigger button */
 .pickerProviderIcon {
   width: 14px;

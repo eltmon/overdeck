@@ -865,6 +865,15 @@ describe('ComposerFooter attachments', () => {
     expect(send.getAttribute('title')).toMatch(/^Send: normally · /);
   });
 
+  it("titles the overflow button with Thinking's and Send's values (overflow-menu.ac4)", () => {
+    render(<ComposerFooter conversation={{ ...conversation, harness: 'claude-code' as const }} />);
+
+    const overflowButton = screen.getByTestId('composer-overflow-button');
+    const title = overflowButton.getAttribute('title') ?? '';
+    expect(title.startsWith('More options: Thinking: ')).toBe(true);
+    expect(title.endsWith(' · Send: normally')).toBe(true);
+  });
+
   it('keeps the Pi Compact button after the Send button (PAN-5295)', () => {
     render(<ComposerFooter conversation={{ ...conversation, harness: 'pi' as const }} />);
 

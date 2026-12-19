@@ -10,6 +10,8 @@ import { AntigravityModelPicker } from './antigravityCredentialChip';
 import { pickerEffortLevels, type Harness } from '../shared/ModelPicker';
 import { EffortPicker } from './EffortPicker';
 import { SendModeMenu, type DeliverAs } from './SendModeMenu';
+import { ComposerOverflowMenu } from './ComposerOverflowMenu';
+import { effortButtonLabel, sendModeButtonLabel } from './composerControlLabels';
 import { ContextWindowMeter } from './ContextWindowMeter';
 import { LimitsReadout } from '../plan-usage/LimitsReadout';
 import type { ComposerEffort } from './useComposerEffort';
@@ -81,6 +83,12 @@ export function ComposerToolbar({
   sendTitle,
   onSend,
 }: ComposerToolbarProps) {
+  const effortLevels = pickerEffortLevels(model) ?? MODEL_EFFORT_SUPPORT[model as keyof typeof MODEL_EFFORT_SUPPORT];
+  const overflowTitle = `More options: ${[
+    effortButtonLabel({ value: effort.effort, availableLevels: effortLevels, chip: effort.chip, pending: effort.pending }),
+    showDeliverySelector ? sendModeButtonLabel({ value: deliverAs, steerKind, scheduleAvailable: scheduleSupported && !agentId }) : null,
+  ].filter(Boolean).join(' · ')}`;
+
   return (
     <div className={styles.composerToolbarContainer} data-testid="composer-toolbar-container">
       <div className={styles.composerToolbar}>
@@ -143,7 +151,7 @@ export function ComposerToolbar({
           </span>
         )}
         <div className={`${styles.composerToolbarSlot} ${styles.composerEffortSlot}`} data-testid="composer-effort-slot">
-          <EffortPicker chip={effort.chip} pending={effort.pending} title={effort.title} value={effort.effort} onChange={effort.onChange} disabled={effort.pending || !effort.liveChangeEnabled} availableLevels={pickerEffortLevels(model) ?? MODEL_EFFORT_SUPPORT[model as keyof typeof MODEL_EFFORT_SUPPORT]} collapsible />
+          <EffortPicker chip={effort.chip} pending={effort.pending} title={effort.title} value={effort.effort} onChange={effort.onChange} disabled={effort.pending || !effort.liveChangeEnabled} availableLevels={effortLevels} collapsible />
         </div>
 
         {showDeliverySelector && (
@@ -151,6 +159,14 @@ export function ComposerToolbar({
             <SendModeMenu value={deliverAs} onChange={setDeliverAs} steerKind={steerKind} sessionAlive={conversation.sessionAlive} scheduleAvailable={scheduleSupported && !agentId} collapsible />
           </div>
         )}
+        <div className={`${styles.composerToolbarSlot} ${styles.composerOverflowSlot}`} data-testid="composer-overflow-slot">
+          <ComposerOverflowMenu title={overflowTitle}>
+            <EffortPicker chip={effort.chip} pending={effort.pending} title={effort.title} value={effort.effort} onChange={effort.onChange} disabled={effort.pending || !effort.liveChangeEnabled} availableLevels={effortLevels} />
+            {showDeliverySelector && (
+              <SendModeMenu value={deliverAs} onChange={setDeliverAs} steerKind={steerKind} sessionAlive={conversation.sessionAlive} scheduleAvailable={scheduleSupported && !agentId} />
+            )}
+          </ComposerOverflowMenu>
+        </div>
         {piConversation && !agentId && (
           <>
             <button
