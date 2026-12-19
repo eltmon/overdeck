@@ -6,6 +6,9 @@
  * subscribe (persistent stream with auto-reconnect) operations.
  * subscribe() also re-issues every in-flight stream after a silent socket
  * reconnect, such as a ping timeout (PAN-5767, see ./socketGenerations).
+ * Console logging for every retry across every subscription floods the
+ * console after a sleep/wake; each per-subscription warning instead reports
+ * to the pool's WsOutageLog, which logs one line per outage (PAN-6720).
  *
  * Modeled on T3Code's WsTransport pattern.
  */
@@ -18,6 +21,7 @@ import { useConnectionState } from './connectionState'
 import { DashboardSessionUnauthorizedError } from './dashboardSessionError'
 import { isNativeShell } from './nativeShell'
 import { SocketGenerationTracker, type TrackedAttempt } from './socketGenerations'
+import { WsOutageLog } from './wsOutageLog'
 
 // ─── Protocol setup ───────────────────────────────────────────────────────────
 
@@ -175,7 +179,7 @@ export async function dashboardMutationJsonHeaders(url?: string): Promise<Record
   }
 }
 
-function createPanRpcProtocolLayer(tracker: SocketGenerationTracker, url?: string) {
+function createPanRpcProtocolLayer(tracker: SocketGenerationTracker, outageLog: WsOutageLog, url?: string) {
   const resolvedUrl = resolveRpcUrl(url)
 
   const socketLayer = Socket.layerWebSocket(resolvedUrl).pipe(
@@ -185,7 +189,7 @@ function createPanRpcProtocolLayer(tracker: SocketGenerationTracker, url?: strin
   // PAN-5767: retryTransientErrors reconnects silently after a ping timeout;
   // the hooks let subscribe() re-issue the streams the old socket orphaned.
   const hooksLayer = Layer.succeed(RpcClient.ConnectionHooks)({
-    onConnect: Effect.sync(() => tracker.onConnect()),
+    onConnect: Effect.sync(() => outageLog.recordConnected(tracker.onConnect())),
     onDisconnect: Effect.sync(() => tracker.onDisconnect()),
   })
 
@@ -241,6 +245,17 @@ export interface TransportPool {
   reset(failed: WsTransport): void
 }
 
+const outageLogs = new WeakMap<TransportPool, WsOutageLog>()
+/** One outage log per pool (PAN-6720): an outage outlives resetTransport(), and linked machines keep their own. */
+export function outageLogFor(pool: TransportPool): WsOutageLog {
+  let log = outageLogs.get(pool)
+  if (!log) {
+    log = new WsOutageLog()
+    outageLogs.set(pool, log)
+  }
+  return log
+}
+
 export class WsTransport {
   private readonly runtime: ManagedRuntime.ManagedRuntime<RpcClient.Protocol, never>
   private readonly clientScope: Scope.Closeable
@@ -248,9 +263,12 @@ export class WsTransport {
   private disposed = false
   /** Which in-flight subscribe() attempts a silent reconnect orphaned (PAN-5767). */
   readonly socketGenerations = new SocketGenerationTracker()
+  /** One console line per outage across every subscription on this pool (PAN-6720). */
+  readonly outageLog: WsOutageLog
 
   constructor(url?: string, private readonly pool: TransportPool = defaultPool) {
-    this.runtime = ManagedRuntime.make(createPanRpcProtocolLayer(this.socketGenerations, url))
+    this.outageLog = outageLogFor(pool)
+    this.runtime = ManagedRuntime.make(createPanRpcProtocolLayer(this.socketGenerations, this.outageLog, url))
     this.clientScope = this.runtime.runSync(Scope.make())
     this.clientPromise = ensureDashboardSession(url).then(() =>
       this.runtime.runPromise(
@@ -315,6 +333,7 @@ export class WsTransport {
           if (hasConnectedOnce) {
             hasConnectedOnce = false // reset so it only fires once per reconnect
             reconnectAttempts = 0
+            this.outageLog.recordRecovered()
             if (onReconnect) {
               try { onReconnect() } catch { /* non-fatal */ }
             }
@@ -345,7 +364,6 @@ export class WsTransport {
               orphan: () => {
                 if (!active) return
                 hasConnectedOnce = true // fire onReconnect on the first value after the restart
-                console.warn('[WsTransport] socket reconnected silently, re-issuing subscription')
                 Deferred.doneUnsafe(orphaned, Effect.void)
               },
             }
@@ -364,7 +382,7 @@ export class WsTransport {
                 hasConnectedOnce = true // mark that next successful data = reconnect
                 reconnectAttempts += 1
                 try { onRetry?.(reconnectAttempts) } catch { /* non-fatal */ }
-                console.warn('[WsTransport] subscription error, retrying:', formatError(err))
+                this.outageLog.recordFailure(formatError(err))
               }
             }),
           ),
@@ -377,7 +395,7 @@ export class WsTransport {
               hasConnectedOnce = true
               reconnectAttempts += 1
               try { onRetry?.(reconnectAttempts) } catch { /* non-fatal */ }
-              console.warn('[WsTransport] subscription exited, reconnecting with fresh transport')
+              this.outageLog.recordFailure('subscription exited, reconnecting on a fresh transport')
               this.pool.reset(transport)
               setTimeout(run, reconnectBackoffDelayMs(reconnectAttempts))
             }

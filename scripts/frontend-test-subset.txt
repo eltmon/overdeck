@@ -943,6 +943,7 @@ src/lib/__tests__/settingsSection.test.ts
 src/lib/__tests__/simple-derive.test.ts
 src/lib/__tests__/simple-feed.test.ts
 src/lib/__tests__/snapshotCache.test.ts
+src/lib/__tests__/socketGenerations.test.ts
 src/lib/__tests__/syntaxTheme.test.ts
 src/lib/__tests__/telemetry.test.ts
 src/lib/__tests__/uiTokenStyles.test.ts
@@ -955,6 +956,7 @@ src/lib/__tests__/useVirtualList.test.tsx
 src/lib/__tests__/wsOutageLog.test.ts
 src/lib/__tests__/wsTransport-dispose.test.ts
 src/lib/__tests__/wsTransport-native.test.ts
+src/lib/__tests__/wsTransport-outage-log.test.ts
 src/lib/__tests__/wsTransport-pairing.test.ts
 src/lib/decisionContext.test.ts
 src/lib/desktopWebLinks.test.tsx
