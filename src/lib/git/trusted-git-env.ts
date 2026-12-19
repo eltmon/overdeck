@@ -25,7 +25,7 @@
  */
 import { execFile } from 'node:child_process';
 import { lstat, realpath } from 'node:fs/promises';
-import { join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import { withSubmoduleGuard } from '../git-repo-exec-guard.js';
@@ -75,7 +75,8 @@ async function couldOpenSubmodule(gitDir: string, git: NestedRepoGit, sourceGit:
 
 /**
  * The environment for host git in the repository at `dir`: `process.env` plus `GIT_DIR`,
- * `GIT_WORK_TREE`, the submodule guard and `GIT_NO_LAZY_FETCH` (a partial clone gets it only when git
+ * `GIT_WORK_TREE`, `GIT_COMMON_DIR` for a linked worktree (PAN-6850: git would otherwise find the shared
+ * config through the worktree record's `commondir`, which an agent may write), the submodule guard and `GIT_NO_LAZY_FETCH` (a partial clone gets it only when git
  * could open a submodule). Throws `NestedRepositoryError` when the repository holds a nested one the
  * registered checkout does not have.
  */
@@ -86,9 +87,12 @@ export async function trustedGitEnv(
 ): Promise<NodeJS.ProcessEnv> {
   const gitDir = await resolveGitDir(dir, sourceRepoPath);
   const env = withSubmoduleGuard({ ...process.env, GIT_DIR: gitDir, GIT_WORK_TREE: resolve(dir) });
+  delete env.GIT_COMMON_DIR;
   const run = async (args: readonly string[], options: { cwd?: string; env?: NodeJS.ProcessEnv }) =>
     (await execFileAsync('git', [...args], { ...options, encoding: 'utf8', maxBuffer: INDEX_LIST_MAX_BUFFER })).stdout;
   const sourceGit: NestedRepoGit = (args) => run(args, { cwd: sourceRepoPath });
+  const commonDir = await real((await sourceGit(['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim());
+  if (dirname(gitDir) === join(commonDir, 'worktrees')) env.GIT_COMMON_DIR = commonDir;
   const workspaceGit: NestedRepoGit = (args) => run(args, { cwd: dir, env });
   const nested = await assertNoUntrustedNestedRepository(dir, workspaceGit, sourceGit);
   if (nested || !(await isPartialClone(sourceGit)) || await couldOpenSubmodule(gitDir, workspaceGit, sourceGit)) env.GIT_NO_LAZY_FETCH = '1';

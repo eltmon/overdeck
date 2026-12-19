@@ -19,6 +19,7 @@ import { promisify } from 'node:util';
 
 import type { WorkLogEntry } from '@overdeck/contracts';
 
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { listTurnSnapshots, turnSnapshotGeneration, type TurnSnapshot } from '../conversations/turn-snapshots.js';
 import { editEntryPath } from './conversation-change-edit-entry.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
@@ -299,7 +300,8 @@ async function diffUncachedPairs(
       ...(pathspec === '' ? [] : ['--', pathspec]),
     ];
     const input = `${pairs.map(({ pair }) => `${pair.end.sha} ${pair.begin.sha}`).join('\n')}\n`;
-    const run = execFileAsync('git', args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const env = await gitEnvForFolder(repoRoot);
+    const run = execFileAsync('git', args, { cwd: repoRoot, ...(env ? { env } : {}), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     run.child?.stdin?.end(input);
     return parseDiffBlocks((await run).stdout, pairs);
   } catch {

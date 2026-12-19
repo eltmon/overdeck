@@ -296,4 +296,47 @@ describe('reapLane and a nested repository (PAN-6845)', () => {
       expect(lane.deps.archiveByName).not.toHaveBeenCalled();
     });
   }
+
+  // PAN-6850: git lists such a repository nowhere, so `git status` is clean while its commits would be deleted.
+  for (const [name, key, park] of [['a clean lane', 'inner-clean', false], ['a lane it would park', 'inner-park', true]] as const) {
+    it(`refuses ${name} that holds a repository made inside a tracked directory`, async () => {
+      const { name: lane, cwd } = builderLane(key);
+      mkdirSync(join(cwd, 'dir'));
+      writeFileSync(join(cwd, 'dir', 'd.txt'), 'd\n');
+      git(cwd, 'add', '-A');
+      git(cwd, 'commit', '-q', '-m', 'dir');
+      git(TEST_HOME, 'init', '-q', '-b', 'main', join(cwd, 'dir'));
+      git(join(cwd, 'dir'), 'add', '-A');
+      git(join(cwd, 'dir'), 'commit', '-q', '-m', 'inner work');
+      if (park) writeFileSync(join(cwd, 'tracked.txt'), 'changed\n');
+      expect(git(cwd, 'status', '--porcelain')).toBe(park ? 'M tracked.txt' : '');
+      const deps = { ...harness().deps, git: undefined as never };
+
+      const error = await rejection(reapLane(lane, { park }, deps));
+
+      expect(error.status).toBe(409);
+      expect(error.message).toMatch(/nested git repository at dir/);
+      expect(git(join(cwd, 'dir'), 'log', '--format=%s')).toBe('inner work');
+      expect(deps.archiveByName).not.toHaveBeenCalled();
+    });
+  }
+
+  // 0xff is not UTF-8, so the path git prints cannot be turned back into the name on disk.
+  for (const [name, key, nested] of [['refuses a lane with one', 'bytes-inner', true], ['still reaps a lane without one', 'bytes-plain', false]] as const) {
+    it(`${name} in a tracked directory whose name is not UTF-8`, async () => {
+      const { name: lane, cwd } = builderLane(key);
+      const inLane = (script: string) => execFileSync('sh', ['-c', `bad=$(printf 'd\\377'); ${script}`], { cwd, env: GIT_ENV, stdio: 'pipe' });
+      inLane('mkdir -p "$bad/in" && echo d > "$bad/in/d.txt" && git add -A && git commit -q -m dir');
+      if (nested) inLane('git init -q "$bad/in" && git -C "$bad/in" add -A && git -C "$bad/in" commit -q -m inner');
+      const deps = { ...harness().deps, git: undefined as never };
+
+      if (nested) {
+        expect((await rejection(reapLane(lane, {}, deps))).message).toMatch(/nested git repository at d\uFFFD\/in/);
+        expect(existsSync(cwd)).toBe(true);
+      } else {
+        await reapLane(lane, {}, deps);
+        expect(existsSync(cwd)).toBe(false);
+      }
+    });
+  }
 });

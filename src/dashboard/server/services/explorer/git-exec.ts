@@ -8,6 +8,9 @@
  *     exception is `check-ignore`: git rejects the flag there ("pathspec
  *     magic not supported by this command: 'literal'") and already reads its
  *     paths as literal names, so the runner omits it for that subcommand;
+ *   - passes `--ignore-submodules=dirty` to `status` and `diff` (PAN-6850): `ignore = none` in an
+ *     agent's `.gitmodules` outranks the dashboard's config entry for it, and git would then run the
+ *     filter commands a nested repository's own config names;
  *   - sets `GIT_OPTIONAL_LOCKS=0`, so `git status` never rewrites
  *     `.git/index` and never contends for `index.lock` with an agent;
  *   - sets `GIT_TERMINAL_PROMPT=0`, so git never waits on a credential prompt;
@@ -45,10 +48,14 @@ const MAX_STDERR_BYTES = 64 * 1024;
 
 /** Subcommands that reject `--literal-pathspecs` and take only literal paths. */
 const NO_LITERAL_PATHSPECS = new Set(['check-ignore']);
+/** Subcommands that look inside a submodule's work tree unless told not to. */
+const READS_WORK_TREE = new Set(['status', 'diff']);
 
 function gitArgv(args: readonly string[]): string[] {
   const literal = NO_LITERAL_PATHSPECS.has(args[0] ?? '') ? [] : ['--literal-pathspecs'];
-  return ['-c', 'core.fsmonitor=false', ...literal, ...args];
+  const [command = '', ...rest] = args;
+  const submodules = READS_WORK_TREE.has(command) ? [command, '--ignore-submodules=dirty', ...rest] : args;
+  return ['-c', 'core.fsmonitor=false', ...literal, ...submodules];
 }
 
 export async function runGit(cwd: string, args: readonly string[], opts: GitRunOptions = {}): Promise<GitRunResult> {

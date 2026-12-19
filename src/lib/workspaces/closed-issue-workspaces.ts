@@ -10,6 +10,8 @@ import { execFile } from 'child_process';
 import { existsSync, readdirSync } from 'fs';
 import { basename, join } from 'path';
 import { promisify } from 'util';
+import { initializedSubmodules, NESTED_LIST_MAX_BUFFER } from '../git/nested-repositories.js';
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
 import { isTrackerIssueClosed } from '../cloister/issue-closed.js';
 import { readActivePause } from '../github-quota/pause-gate.js';
@@ -177,7 +179,8 @@ export interface ClosedIssueWorkspaceCleanupDeps extends ClosedIssueWorkspaceDep
   destroy: (issueId: string, projectPath: string) => Promise<void>;
 }
 
-const DEFAULT_CLEANUP_DEPS: Pick<ClosedIssueWorkspaceCleanupDeps, 'isMerged' | 'isDirty' | 'destroy'> = {
+/** Exported for its real-git test. */
+export const DEFAULT_CLEANUP_DEPS: Pick<ClosedIssueWorkspaceCleanupDeps, 'isMerged' | 'isDirty' | 'destroy'> = {
   isMerged: async (issueId, projectPath) => {
     const result = await withGitHubCaller('close-out', () =>
       isBranchMerged(`feature/${issueId.toLowerCase()}`, projectPath)
@@ -185,8 +188,14 @@ const DEFAULT_CLEANUP_DEPS: Pick<ClosedIssueWorkspaceCleanupDeps, 'isMerged' | '
     return result.status;
   },
   isDirty: async (path) => {
-    const { stdout } = await execFileAsync('git', ['status', '--porcelain'], { cwd: path, encoding: 'utf-8' });
-    return stdout.trim().length > 0;
+    const env = await gitEnvForFolder(path); // PAN-6850: never through the folder's own .git
+    const { stdout } = await execFileAsync('git', ['status', '--porcelain', '--ignore-submodules=dirty'], { cwd: path, encoding: 'utf-8', ...(env ? { env } : {}) });
+    if (stdout.trim().length > 0) return true;
+    const submodules = await initializedSubmodules(path, async (args) =>
+      (await execFileAsync('git', [...args], { cwd: path, encoding: 'utf-8', maxBuffer: NESTED_LIST_MAX_BUFFER, ...(env ? { env } : {}) })).stdout);
+    // Overdeck does not look inside one, so its work cannot be ruled out; the caller keeps the workspace.
+    if (submodules.length > 0) throw new Error(`${path} has initialized submodules: ${submodules.join(', ')}`);
+    return false;
   },
   destroy: async (issueId, projectPath) => {
     await execFileAsync('pan', ['workspace', 'destroy', issueId, '--project', projectPath], { timeout: 180_000 });

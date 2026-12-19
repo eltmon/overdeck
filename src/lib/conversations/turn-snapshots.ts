@@ -29,6 +29,7 @@ import { promisify } from 'node:util';
 
 import { Duration, Effect } from 'effect';
 
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { captureCheckpoint, isCheckpointTargetDisabled } from '../checkpoint/checkpoint-manager.js';
 import { findGitToplevelOnDisk, parseRewindSnapshotId } from './rewind-snapshots.js';
 
@@ -190,7 +191,8 @@ export async function captureTurnSnapshot(
 /** Every turn snapshot of a conversation (tb-, te- and non-safety rw- refs), sorted by capture time. */
 export async function listTurnSnapshots(cwd: string, tmuxSession: string): Promise<TurnSnapshot[]> {
   if ((await findGitToplevelOnDisk(cwd)) === null) return [];
-  const { stdout } = await execFileAsync('git', ['for-each-ref', '--format=%(refname:strip=4)%09%(objectname)', `${REF_PREFIX}/${tmuxSession}/`], { cwd, encoding: 'utf-8' });
+  const env = await gitEnvForFolder(cwd);
+  const { stdout } = await execFileAsync('git', ['for-each-ref', '--format=%(refname:strip=4)%09%(objectname)', `${REF_PREFIX}/${tmuxSession}/`], { cwd, ...(env ? { env } : {}), encoding: 'utf-8' });
   const snapshots: TurnSnapshot[] = [];
   for (const line of stdout.split('\n')) {
     const [id, sha] = line.trim().split('\t');
@@ -203,8 +205,9 @@ export async function listTurnSnapshots(cwd: string, tmuxSession: string): Promi
 
 async function deleteRefs(cwd: string, refs: readonly string[]): Promise<void> {
   if (refs.length === 0) return;
+  const env = await gitEnvForFolder(cwd);
   await new Promise<void>((resolve, reject) => {
-    const child = execFile('git', ['update-ref', '--stdin'], { cwd }, (error) => (error ? reject(error) : resolve()));
+    const child = execFile('git', ['update-ref', '--stdin'], { cwd, ...(env ? { env } : {}) }, (error) => (error ? reject(error) : resolve()));
     child.stdin?.end(refs.map((ref) => `delete ${ref}\n`).join(''));
   });
 }

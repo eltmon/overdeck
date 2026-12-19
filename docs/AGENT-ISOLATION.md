@@ -215,13 +215,46 @@ per request — a stdio server serves one caller for its whole life.
     commit made, or a base ref moved, behind the host's back is not seen. The dashboard's own git guard does not set the
     variable, because every project's git inherits that guard. Git supports it from 2.39.4, 2.43.4, 2.44.1 and
     2.45.0, and distributions backport it (Ubuntu's 2.43.0 has it); older git ignores it and stays exposed.
-  - Residual: both checks run before the git command they protect. An agent that commits a gitlink with an
+  - Reads and merges that had only the guard entries (PAN-6850). `ignore = none` in the agent's `.gitmodules`
+    outranks `diff.ignoreSubmodules`, and with it `git status`, `git diff` against the work tree, `git diff-index`,
+    and the change summary `git switch` and `git checkout` print all run the nested filter (probed with git 2.43.0).
+    Host reads of an agent's folder therefore pass `--ignore-submodules=dirty` on the command line, which nothing
+    outranks: lane facts and reports, conversation changes and diffs, workspace status, the review dirty check, the
+    reapers, the vault's folder state. The explorer's `runGit` adds it to every `status` and `diff`. **New host git
+    that compares an agent's work tree must pass it or run through `trustedGitEnv`.** Swarm slot merges
+    (`slot-merge.ts`, `deacon-swarm-gc.ts`), the conflict probe (`conflict-gate.ts`), review artifact creation, the
+    remote agent handback and the `pan workspace migrate` checkpoint run through `trustedGitEnv`. A refused
+    environment merges nothing, probes as `unknown`, and fails the migration before it commits.
+  - Callers that know only a folder (PAN-6850). The sandbox write-denies the `.git` of the workspace and of its
+    direct children, and only one that exists at launch; denying a missing one breaks git in the sandbox (P30). So
+    an agent can rewrite `<workspace>/.swarm/worker-N/.git`, and one started in a subfolder (`pan worker run --cwd`)
+    can make a repository there. Conversation and turn snapshots (capture, list, prune, restore), vault captures,
+    conversation changes and diffs, the compare view, workspace status, an agent's file list, the handoff context,
+    lane facts, the review dirty check, strike, handoff and closed-issue cleanup, and the impact engine take their
+    environment from `gitEnvForFolder` (`src/lib/git/folder-git.ts`). It never reads the folder's `.git`:
+    it finds the worktree in the records of the registered checkouts (`<git dir>/worktrees/<name>/gitdir`) and sets
+    `GIT_DIR` and `GIT_WORK_TREE` to that record, and `GIT_COMMON_DIR` to the registered shared git dir, so git
+    takes the shared `config` and `info/attributes` from there whatever the record's `commondir` says
+    (`trustedGitEnv` sets it too). Refs still follow the `commondir` file in git 2.43.0; they run no command. A
+    record is refused when its `config.worktree` holds anything but the settings Overdeck and `git sparse-checkout`
+    write, or when a second record names the folder, because a sandbox may let an agent add a record (Claude Code
+    protects `worktrees/`, P29; Codex leaves its own record writable). **Do not replace this with a check of the
+    pointer file.** Such checks read some `.git` differently from git: a trailing space, a bare repository in the
+    folder itself, `link/..`, a byte that is not UTF-8.
+    - A folder inside a workspace or a linked worktree that no record covers is refused: a repository nested in the
+      worktree (any `.git` entry, or a folder that is itself a git dir), and a polyrepo wrapper. So is every folder
+      while `projects.yaml` cannot be read.
+    - Outside every agent's folder (a project nobody registered, a clone inside a primary checkout) there is no
+      record, and git finds the repository itself.
+    - File-only reads (`git-dir-fs.ts`: HEAD and ref stamps for caches) still parse the folder's `.git`. They run no
+      git, so a rewritten pointer can make a cache stale but runs no command.
+  - `pan lane reap` refuses a lane that holds a repository made inside a tracked directory
+    (`trackedDirectoryRepositories`): git lists it nowhere, so the lane looked clean and its commits were deleted.
+  - Residual: the checks run before the git command they protect. An agent that commits a gitlink with an
     `ignore = none` setting after the environment is resolved can still reach a later `git status` that passes no
-    explicit `--ignore-submodules` (the pre-sync commit and the `pan done` check pass it), and one created after
-    an exclude list is made can still be entered by the `git add` that uses it. Host git that runs without
-    `trustedGitEnv` has only the guard entries, which `ignore = none` in `.gitmodules` outranks, and fetches from a
-    promisor remote (swarm slot merges, the conflict probe); and a snapshot trusts a `.git` the agent made in a folder
-    that had none at launch ([#6850](https://github.com/eltmon/overdeck/issues/6850)).
+    explicit `--ignore-submodules`, one created after an exclude list is made can still be entered by the `git add`
+    that uses it, and a `config.worktree` written after its check is still read; `trustedGitEnv` does not
+    check that file at all ([#6860](https://github.com/eltmon/overdeck/issues/6860)). In a partial clone a merge can still fetch through a submodule's config that way ([#6855](https://github.com/eltmon/overdeck/issues/6855)).
 - **Merge door, approve route, server rebase and merge train (PAN-6735).** The polyrepo merge door resolves each
   member's `workspaceRootGitEnv` before it runs any git in that member, refuses the merge when one cannot be
   resolved, and runs the member's git (with `DOOR_GIT_ENV` on top) and its `gh`/`glab` readiness, merge and

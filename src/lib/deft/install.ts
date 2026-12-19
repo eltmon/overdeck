@@ -182,7 +182,7 @@ function parseStatusZ(out: string): StatusEntry[] {
 }
 
 async function statusEntries(worktree: string, ignored: boolean): Promise<StatusEntry[]> {
-  const args = ['status', '--porcelain=v1', '-z', '--untracked-files=all'];
+  const args = ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=dirty'];
   if (ignored) args.push('--ignored=matching');
   return parseStatusZ(await gitOut(worktree, args));
 }

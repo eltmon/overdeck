@@ -434,6 +434,7 @@ describe('PAN-3695: an uncleared merged slot holds finalization and dependent di
       })),
       readItemStatuses: vi.fn(async () => ({ 'wi-1': 'completed' })),
       runGitCommand,
+      gitEnvFor: async () => ({}),
       slotWorktreeExists: vi.fn((path: string) => path === slotWorkspace),
       registeredSlotCapacityAvailable: vi.fn(() => true),
       tryReserveSwarmSlot: vi.fn(() => true),

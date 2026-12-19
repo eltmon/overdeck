@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gcMergedSlots, gcOrphanedSlots, type CoordinateSwarmSlotsDeps } from '../../../../src/lib/cloister/deacon-swarm.js';
 import type { ReconciledSlotItem, SlotReconcileResult } from '../../../../src/lib/cloister/swarm-slot-reconcile.js';
 
+/** PAN-6850: what the fakes hand out as a repository's trusted git environment. */
+const GIT_ENV: NodeJS.ProcessEnv = { GIT_DIR: '/trusted' };
+const gitEnvFor = async () => GIT_ENV;
+
 function slot(overrides: Partial<ReconciledSlotItem> = {}): ReconciledSlotItem {
   return {
     itemId: 'wi-1',
@@ -395,6 +399,7 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
       clearSlotAssignment: vi.fn(),
       listSessionNames: vi.fn(async () => [] as string[]),
       slotWorktreeExists: vi.fn(() => true),
+      gitEnvFor,
       listSlotWorkspaceWorktrees: () => ({ isPolyrepo: true, nested }),
       listFeatureWorkspaceRepoRoots: () => options.featureRoots ?? baseRoots,
       removeDirectory,
@@ -452,11 +457,11 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     // Both nested branches merged through their base feature-workspace checkouts.
     expect(fakeDeps.runGitCommand).toHaveBeenCalledWith(
       `git merge --no-ff ${JSON.stringify(slotBranch)}`,
-      `${workspacePath}/api`,
+      `${workspacePath}/api`, GIT_ENV,
     );
     expect(fakeDeps.runGitCommand).toHaveBeenCalledWith(
       `git merge --no-ff ${JSON.stringify(slotBranch)}`,
-      `${workspacePath}/fe`,
+      `${workspacePath}/fe`, GIT_ENV,
     );
     // Ancestry verification ran per repo AFTER the merge (rev-list before + after).
     const revListCalls = vi.mocked(fakeDeps.runGitCommand).mock.calls
@@ -471,8 +476,8 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     expect(lastMerge).toBeGreaterThanOrEqual(0);
     expect(firstRemove).toBeGreaterThan(lastMerge);
     // Each verified merge is pushed to origin before any removal.
-    expect(fakeDeps.runGitCommand).toHaveBeenCalledWith('git push origin "feature/min-888"', `${workspacePath}/api`);
-    expect(fakeDeps.runGitCommand).toHaveBeenCalledWith('git push origin "feature/min-888"', `${workspacePath}/fe`);
+    expect(fakeDeps.runGitCommand).toHaveBeenCalledWith('git push origin "feature/min-888"', `${workspacePath}/api`, GIT_ENV);
+    expect(fakeDeps.runGitCommand).toHaveBeenCalledWith('git push origin "feature/min-888"', `${workspacePath}/fe`, GIT_ENV);
     const lastPush = Math.max(...calls
       .map((command, index) => command.startsWith('git push origin') ? index : -1));
     expect(lastPush).toBeGreaterThan(lastMerge);
@@ -504,10 +509,10 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     expect(actions[0]).toContain('did not merge cleanly');
     // The failed merge is aborted in the fe base checkout; the successful api
     // merge is preserved (no rollback), and nothing is removed or reaped.
-    expect(fakeDeps.runGitCommand).toHaveBeenCalledWith('git merge --abort', `${workspacePath}/fe`);
+    expect(fakeDeps.runGitCommand).toHaveBeenCalledWith('git merge --abort', `${workspacePath}/fe`, GIT_ENV);
     expect(fakeDeps.runGitCommand).toHaveBeenCalledWith(
       `git merge --no-ff ${JSON.stringify(slotBranch)}`,
-      `${workspacePath}/api`,
+      `${workspacePath}/api`, GIT_ENV,
     );
     const commands = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
     expect(commands.some(command => command.includes('worktree remove') || command.includes('delete-branch'))).toBe(false);
@@ -525,11 +530,11 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     const retryActions = await gcMergedSlots('MIN-888', workspacePath, [polySlot()], retryDeps);
     expect(retryDeps.runGitCommand).not.toHaveBeenCalledWith(
       `git merge --no-ff ${JSON.stringify(slotBranch)}`,
-      `${workspacePath}/api`,
+      `${workspacePath}/api`, GIT_ENV,
     );
     expect(retryDeps.runGitCommand).toHaveBeenCalledWith(
       `git merge --no-ff ${JSON.stringify(slotBranch)}`,
-      `${workspacePath}/fe`,
+      `${workspacePath}/fe`, GIT_ENV,
     );
     expect(retryActions).toContain('[swarm] gc slot 2 (item wi-36) for MIN-888');
   });
@@ -576,9 +581,9 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     const retryActions = await gcMergedSlots('MIN-888', workspacePath, [polySlot()], retryDeps);
     expect(retryDeps.runGitCommand).toHaveBeenCalledWith(
       `git merge --no-ff ${JSON.stringify(slotBranch)}`,
-      `${workspacePath}/api`,
+      `${workspacePath}/api`, GIT_ENV,
     );
-    expect(retryDeps.runGitCommand).toHaveBeenCalledWith('git push origin "feature/min-888"', `${workspacePath}/api`);
+    expect(retryDeps.runGitCommand).toHaveBeenCalledWith('git push origin "feature/min-888"', `${workspacePath}/api`, GIT_ENV);
     expect(retryActions).toContain('[swarm] gc slot 2 (item wi-36) for MIN-888');
   });
 
@@ -606,9 +611,9 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     const retryActions = await gcMergedSlots('MIN-888', workspacePath, [polySlot()], retryDeps);
     expect(retryDeps.runGitCommand).not.toHaveBeenCalledWith(
       `git merge --no-ff ${JSON.stringify(slotBranch)}`,
-      `${workspacePath}/api`,
+      `${workspacePath}/api`, GIT_ENV,
     );
-    expect(retryDeps.runGitCommand).toHaveBeenCalledWith('git push origin "feature/min-888"', `${workspacePath}/api`);
+    expect(retryDeps.runGitCommand).toHaveBeenCalledWith('git push origin "feature/min-888"', `${workspacePath}/api`, GIT_ENV);
     expect(retryActions).toContain('[swarm] gc slot 2 (item wi-36) for MIN-888');
   });
 
@@ -773,8 +778,9 @@ describe('deacon-swarm orphaned slot GC', () => {
     aheadCountByBranch?: Record<string, string>;
     sessionNames?: string[];
     slotAssignments?: Array<{ slotIndex: number; itemId: string }>;
-  } = {}): Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'deleteLocalBranch' | 'listSessionNames' | 'listSlotAssignments'> & { listSlotWorkspaceWorktrees: () => { isPolyrepo: false; nested: [] } } {
+  } = {}): Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'gitEnvFor' | 'deleteLocalBranch' | 'listSessionNames' | 'listSlotAssignments'> & { listSlotWorkspaceWorktrees: () => { isPolyrepo: false; nested: [] } } {
     return withBranchDelete({
+      gitEnvFor,
       // Hermetic default: monorepo, so the real project config resolver never runs.
       listSlotWorkspaceWorktrees: () => ({ isPolyrepo: false, nested: [] }),
       runGitCommand: vi.fn(async (command: string) => {
@@ -948,6 +954,7 @@ describe('deacon-swarm orphaned slot GC — polyrepo (PAN-3689)', () => {
       return { stdout: '' };
     });
     return withBranchDelete({
+      gitEnvFor,
       runGitCommand,
       listSessionNames: vi.fn(async () => [] as string[]),
       listSlotAssignments: vi.fn(() => []),

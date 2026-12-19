@@ -35,6 +35,7 @@ import { basename, dirname, join } from 'path';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { Effect } from 'effect';
+import { workspacePathGitEnv } from '../git/trusted-git-env.js';
 import { loadConfigSync } from '../config.js';
 import { createFlyProviderFromConfig } from './index.js';
 import {
@@ -364,8 +365,11 @@ export async function reapCompletedRemoteAgents(opts: { issueId?: string; dryRun
       }
       if (worktreeExisted) {
         // Worktree exists (e.g. migrated issue with --keep) — fast-forward it.
-        await execAsync(`git fetch origin ${branch}`, { cwd: workspacePath });
-        await execAsync(`git merge --ff-only origin/${branch}`, { cwd: workspacePath }).catch(() => {
+        // PAN-6850: an agent may have written this worktree; git runs through the registered git dir.
+        const env = await workspacePathGitEnv(issueId, workspacePath);
+        const options = { cwd: workspacePath, ...(env ? { env } : {}) };
+        await execAsync(`git fetch origin ${branch}`, options);
+        await execAsync(`git merge --ff-only origin/${branch}`, options).catch(() => {
           details.push('Local worktree diverged from origin — left as-is');
         });
       }

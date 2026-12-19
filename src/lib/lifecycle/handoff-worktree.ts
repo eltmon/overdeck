@@ -16,6 +16,7 @@ import { access, realpath, stat } from 'node:fs/promises';
 import { sep } from 'node:path';
 import { promisify } from 'node:util';
 
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { getOverdeckDatabase } from '../overdeck/infra.js';
 import type { LegacyConversation } from '../overdeck/conversations.js';
 import { pidsWithCwdUnder } from '../process-cwd.js';
@@ -58,7 +59,8 @@ async function pidsInUseUnder(dir: string): Promise<string[]> {
 }
 
 async function defaultGit(args: string[], cwd: string): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, { cwd, timeout: 60_000 });
+  const env = await gitEnvForFolder(cwd); // PAN-6850: never through the folder's own .git
+  const { stdout } = await execFileAsync('git', args, { cwd, timeout: 60_000, ...(env ? { env } : {}) });
   return stdout;
 }
 
@@ -116,9 +118,9 @@ async function keepReason(path: string, deps: Required<HandoffWorktreeDeps>): Pr
   const ownCwd = await realOrSelf(deps.processCwd());
   if (pids.length > 0 || atOrInside(ownCwd, path)) return `in use by process ${pids.length > 0 ? pids.join(', ') : String(process.pid)}`;
   // --untracked-files=all: the checks must not depend on status.showUntrackedFiles.
-  const dirty = (await deps.git(['status', '--porcelain', '--untracked-files=all'], path)).split('\n').filter((line) => line.trim()).length;
+  const dirty = (await deps.git(['status', '--porcelain', '--untracked-files=all', '--ignore-submodules=dirty'], path)).split('\n').filter((line) => line.trim()).length;
   if (dirty > 0) return `${dirty} uncommitted or untracked paths`;
-  const ignored = (await deps.git(['status', '--porcelain=v1', '-z', '--ignored=matching', '--untracked-files=all'], path))
+  const ignored = (await deps.git(['status', '--porcelain=v1', '-z', '--ignored=matching', '--untracked-files=all', '--ignore-submodules=dirty'], path))
     .split('\0')
     .filter((entry) => entry.startsWith('!! '))
     .map((entry) => entry.slice(3))

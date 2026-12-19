@@ -41,7 +41,7 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'PAN-1', featureWorkspace: '/ws/feature-pan-1' },
       2,
       makeItem(),
-      { deps: { run, resolveRepoRoots: monorepoRoots } },
+      { deps: { run, gitEnvFor: async () => ({}), resolveRepoRoots: monorepoRoots } },
     );
 
     expect(result.verified).toBe(true);
@@ -90,7 +90,7 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'PAN-1', featureWorkspace: '/ws/feature-pan-1' },
       1,
       makeItem(),
-      { deps: { run, resolveRepoRoots: monorepoRoots } },
+      { deps: { run, gitEnvFor: async () => ({}), resolveRepoRoots: monorepoRoots } },
     );
 
     expect(result.verified).toBe(true);
@@ -114,7 +114,7 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'PAN-1', featureWorkspace: '/ws/feature-pan-1' },
       1,
       makeItem(),
-      { deps: { run, resolveRepoRoots: monorepoRoots } },
+      { deps: { run, gitEnvFor: async () => ({}), resolveRepoRoots: monorepoRoots } },
     );
 
     expect(result.verified).toBe(true);

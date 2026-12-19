@@ -14,7 +14,7 @@ import {
 } from '../checkpoint/checkpoint-manager.js';
 import { diffVsDefaultBranch } from '../checkpoint/vs-default-branch.js';
 import { diffOptionArgs, type DiffOptions } from '../diffs/diff-output.js';
-import { findGitToplevel } from '../git/git-dir-fs.js';
+import { findFolderToplevel, gitEnvForFolder } from '../git/folder-git.js';
 import { buildOwnPatches, ownFileChanges } from './conversation-diff-own.js';
 import {
   getConversationById,
@@ -91,8 +91,9 @@ const repoRootCache = new Map<string, { root: string | null; at: number }>();
 const repoRootInFlight = new Map<string, Promise<string | null>>();
 
 /**
- * The git top-level of `dir`, or null when `dir` is not inside a repository (PAN-4501).
- * Read spawn-free from disk with `findGitToplevel` (PAN-6483), memoized per dir for
+ * The git top-level of `dir`, or null when `dir` is not inside a repository (PAN-4501) or host git is
+ * refused there (PAN-6850).
+ * Read spawn-free from disk with `findFolderToplevel` (PAN-6483), memoized per dir for
  * 5 min (≤512 entries, oldest evicted); concurrent callers share one read.
  */
 export async function repoRootForDir(dir: string): Promise<string | null> {
@@ -100,7 +101,7 @@ export async function repoRootForDir(dir: string): Promise<string | null> {
   if (hit && Date.now() - hit.at < REPO_ROOT_TTL_MS) return hit.root;
   const pending = repoRootInFlight.get(dir);
   if (pending) return pending;
-  const read = findGitToplevel(dir)
+  const read = findFolderToplevel(dir)
     .catch(() => null)
     .then((root) => {
       repoRootCache.delete(dir);
@@ -179,13 +180,14 @@ async function diffFilesSinceBase(
   // --no-renames: a per-turn lookup keyed by the input path would otherwise drop a
   // file entirely when git's rename detection folds "a.ts => b.ts" into one line.
   // -c core.quotePath=false: keep non-ASCII paths unquoted so the lookup key matches.
+  const env = await gitEnvForFolder(repoRoot);
   const { stdout: numstat } = await promisify(exec)(
     `git -c core.quotePath=false diff --no-renames --numstat --no-color ${baseCommit}${pathspec}`,
-    { cwd: repoRoot, encoding: 'utf-8' },
+    { cwd: repoRoot, ...(env ? { env } : {}), encoding: 'utf-8' },
   );
   const { stdout: nameStatus } = await promisify(exec)(
     `git -c core.quotePath=false diff --no-renames --name-status --no-color ${baseCommit}${pathspec}`,
-    { cwd: repoRoot, encoding: 'utf-8' },
+    { cwd: repoRoot, ...(env ? { env } : {}), encoding: 'utf-8' },
   );
   const statusMap = new Map<string, string>();
   for (const line of nameStatus.split('\n')) {
@@ -219,9 +221,10 @@ async function diffPatchSinceBase(
   const quotedPaths = filePaths.map(p => JSON.stringify(p)).join(' ');
   // Only constant flags from diffOptionArgs join this command string.
   const optionFlags = diffOptionArgs(options).map(arg => ` ${arg}`).join('');
+  const env = await gitEnvForFolder(repoRoot);
   const { stdout } = await promisify(exec)(
-    `git diff --patch --minimal --no-color${optionFlags} ${baseCommit} -- ${quotedPaths}`,
-    { cwd: repoRoot, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 },
+    `git diff --ignore-submodules=dirty --patch --minimal --no-color${optionFlags} ${baseCommit} -- ${quotedPaths}`,
+    { cwd: repoRoot, ...(env ? { env } : {}), encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 },
   );
   return stdout;
 }

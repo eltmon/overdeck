@@ -25,6 +25,7 @@ import { promisify } from 'node:util';
 
 import type { UncommittedFile } from '@overdeck/contracts';
 
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { turnIdAt } from './conversation-change-commits.js';
 import { editEntryPath, hasEditText } from './conversation-change-edit-entry.js';
 import { readRepoState, type RepoState } from './conversation-change-repo-state.js';
@@ -35,7 +36,9 @@ const execFileAsync = promisify(execFile);
 const MAX_UNTRACKED_BYTES = 2 * 1024 * 1024;
 
 async function git(repoRoot: string, args: string[]): Promise<string> {
+  const env = await gitEnvForFolder(repoRoot);
   const { stdout } = await execFileAsync('git', ['-C', repoRoot, '-c', 'core.quotePath=false', ...args], {
+    ...(env ? { env } : {}),
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });
@@ -390,12 +393,12 @@ export async function listUncommittedFiles(input: {
   const isUntracked = (record: StatusRecord): boolean => record.untracked || !hasHead;
   const tracked = records.filter((record) => !isUntracked(record)).map((record) => record.path);
   const counts = tracked.length > 0
-    ? parseNumstat(await git(repoRoot, ['diff', 'HEAD', '--numstat', '-z', '--no-renames', '--', ...tracked]))
+    ? parseNumstat(await git(repoRoot, ['diff', '--ignore-submodules=dirty', 'HEAD', '--numstat', '-z', '--no-renames', '--', ...tracked]))
     : new Map<string, { additions: number; deletions: number; binary: boolean }>();
 
   const trackedText = records.filter((r) => !isUntracked(r) && edited.get(r.path)!.hasText).map((r) => r.path);
   const changedLines = trackedText.length > 0
-    ? changedLinesByPath(await git(repoRoot, ['diff', 'HEAD', '-U0', '--no-color', '--no-renames', '--', ...trackedText]))
+    ? changedLinesByPath(await git(repoRoot, ['diff', '--ignore-submodules=dirty', 'HEAD', '-U0', '--no-color', '--no-renames', '--', ...trackedText]))
     : new Map<string, { plus: string[]; minus: string[] }>();
 
   let othersCache: Array<{ name: string; title: string; parsed: ConversationDiffParseResult }> | null = null;

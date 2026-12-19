@@ -18,6 +18,7 @@
 import { execFile } from 'node:child_process'
 import { realpath } from 'node:fs/promises'
 import { isAbsolute, resolve, sep } from 'node:path'
+import { gitEnvForFolder, resolveFolderGit } from '../git/folder-git.js'
 import { listProjectsAsync } from '../projects.js'
 import { listConversations } from '../overdeck/conversations.js'
 import { diffOptionArgs, parseNumstatWithStatus, type DiffOptions, type TurnDiffFileChange } from './diff-output.js'
@@ -70,9 +71,10 @@ function fail<T>(code: CompareErrorCode, error: string): CompareResult<T> {
 }
 
 /** Run git with an argument array in `cwd` and resolve with stdout. */
-function runGit(cwd: string, args: string[], maxBuffer = 10 * 1024 * 1024): Promise<string> {
+async function runGit(cwd: string, args: string[], maxBuffer = 10 * 1024 * 1024): Promise<string> {
+  const env = await gitEnvForFolder(cwd)
   return new Promise((resolvePromise, reject) => {
-    execFile('git', args, { cwd, encoding: 'utf-8', maxBuffer }, (error, stdout) => {
+    execFile('git', args, { cwd, ...(env ? { env } : {}), encoding: 'utf-8', maxBuffer }, (error, stdout) => {
       if (error) reject(error)
       else resolvePromise(stdout)
     })
@@ -122,7 +124,7 @@ export function validateRefShape(ref: string | null): CompareResult<string> {
   return ok(ref)
 }
 
-/** Absolute path → realpath → allowed-roots check → `git rev-parse --show-toplevel`. */
+/** Absolute path → realpath → allowed-roots check → folder check (PAN-6850) → `git rev-parse --show-toplevel`. */
 export async function resolveCompareRepo(repo: string | null, roots: AllowedDiffRoots): Promise<CompareResult<string>> {
   if (!repo) return fail('INVALID_REPO', 'repo is required')
   if (repo.length > MAX_REPO_PATH_LENGTH) return fail('INVALID_REPO', 'repo path is too long')
@@ -135,6 +137,9 @@ export async function resolveCompareRepo(repo: string | null, roots: AllowedDiff
   if (!allowed) {
     return fail('REPO_NOT_ALLOWED', 'repo is outside the registered projects, their workspaces, and conversation directories')
   }
+
+  const folder = await resolveFolderGit(real)
+  if (folder.kind === 'refused') return fail('REPO_NOT_ALLOWED', `git is refused in ${repo}: ${folder.reason}`)
 
   try {
     const topLevel = (await runGit(real, ['rev-parse', '--show-toplevel'])).trim()

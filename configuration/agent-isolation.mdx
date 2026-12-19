@@ -45,7 +45,8 @@ agent cannot reach" below for the full list.
 | A nested repository committed as a submodule makes host `git status` use that repository's own config | [#6747](https://github.com/eltmon/overdeck/issues/6747) | fixed for `pan sync-main`, `pan done`, verification, review and merging, which refuse a workspace holding one the registered checkout does not have as a submodule |
 | Conversation snapshots, vault captures, lane parking and edit workspaces ran a nested repository's filter commands on the host | [#6845](https://github.com/eltmon/overdeck/issues/6845) | fixed: they leave nested repositories out, and `pan lane reap --park` refuses a lane that holds one |
 | When both sides of a merge moved a submodule, `pan sync-main` and the `pan done` rebase could run a fetch command named in the submodule's own config | [#6847](https://github.com/eltmon/overdeck/issues/6847) | fixed for git 2.39.4, 2.43.4, 2.44.1, 2.45.0 and later (and distribution versions that backport `GIT_NO_LAZY_FETCH`); older git is still exposed |
-| Swarm slot merges, the conflict probe, some status reads and snapshots of a folder that had no `.git` at launch can still run an agent's git config | [#6850](https://github.com/eltmon/overdeck/issues/6850) | open |
+| Swarm slot merges, the conflict probe, some status reads and snapshots of a folder that had no `.git` at launch could run an agent's git config | [#6850](https://github.com/eltmon/overdeck/issues/6850) | fixed |
+| In a project whose registered checkout is a partial clone, a merge can still fetch through a submodule's own config if the agent changes the submodule while the merge starts | [#6855](https://github.com/eltmon/overdeck/issues/6855) | open; a full clone is not affected |
 | A host write to a repository's git `config` (workspace setup, branch deletion, `push -u`) can undo the sandbox's read-only mount of it | [#6734](https://github.com/eltmon/overdeck/issues/6734) | fixed: Overdeck writes git config in place (same file), deletes branches without `git branch -D`, and never sets an upstream by push or tracking; `npm run lint:git-config-writes` blocks the old forms |
 | Recording a review, test or UAT verdict found the single-repo PR or MR with `gh`/`glab` reading the workspace's `.git` file | [#6782](https://github.com/eltmon/overdeck/issues/6782) | fixed: the lookup, the verdict comment and the forge's remote read use the git dir the registered checkout records for the workspace |
 | A setting change reaches new launches only; running agents keep their launch policy until restarted | by design | — |
@@ -312,7 +313,14 @@ lists it as an uncommitted change until then.
 
 Conversation snapshots, the Session Vault's code snapshots and the pull request of an edit workspace leave nested
 repositories out: they carry no submodule pointer that was moved but not staged, and no untracked
-repository. `pan lane reap --park` refuses a lane that holds one, because a patch cannot hold its work.
+repository. `pan lane reap --park` refuses a lane that holds one, because a patch cannot hold its work, and
+`pan lane reap` refuses a lane with a repository made inside a tracked folder, because its commits would be deleted.
+`pan workspace migrate` leaves nested repositories out of its checkpoint and then keeps the local workspace.
+
+Snapshots, diffs and status reads find a worktree's repository from your registered checkout, never from the `.git` in
+the agent's folder. If an agent makes a git repository in a subfolder of its workspace, Overdeck does not run git in it:
+that folder gets no snapshots, and its diffs and status are not shown. The same goes for the top folder of a polyrepo
+workspace, which is no worktree of a registered checkout; each repository inside it works as usual.
 
 When the branch and the target both moved a submodule, `pan sync-main` and `pan done` do not fetch the submodule's
 missing commits. They report a conflict on the submodule, and the agent fetches inside it and resolves the conflict.

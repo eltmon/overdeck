@@ -19,6 +19,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { readHeadFs } from '../git/git-dir-fs.js';
 
 const execFileAsync = promisify(execFile);
@@ -45,7 +46,9 @@ const entries = new Map<string, Entry>();
 
 async function git(repoRoot: string, args: string[]): Promise<string | null> {
   try {
+    const env = await gitEnvForFolder(repoRoot);
     const { stdout } = await execFileAsync('git', ['-C', repoRoot, ...args], {
+      ...(env ? { env } : {}),
       encoding: 'utf8',
       maxBuffer: STATUS_MAX_BUFFER,
     });
@@ -84,7 +87,7 @@ export function parsePorcelainV2BranchStatus(raw: string): PorcelainV2BranchStat
 }
 
 async function readState(repoRoot: string): Promise<RepoState> {
-  const raw = await git(repoRoot, ['-c', 'core.quotePath=false', 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']);
+  const raw = await git(repoRoot, ['-c', 'core.quotePath=false', 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--ignore-submodules=dirty']);
   return raw === null ? { head: '', branch: null, status: '' } : parsePorcelainV2BranchStatus(raw);
 }
 

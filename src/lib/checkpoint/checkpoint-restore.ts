@@ -17,6 +17,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { captureRewindSnapshot } from '../conversations/rewind-snapshots.js';
 import { checkpointStateExclusions } from './checkpoint-manager.js';
 
@@ -46,7 +47,8 @@ export interface RestoreDeps {
 }
 
 const defaultGit: GitRunner = async (cwd, args) => {
-  const { stdout } = await execFileAsync('git', [...args], { cwd, encoding: 'utf-8', timeout: GIT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 });
+  const env = await gitEnvForFolder(cwd);
+  const { stdout } = await execFileAsync('git', [...args], { cwd, ...(env ? { env } : {}), encoding: 'utf-8', timeout: GIT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 });
   return stdout;
 };
 

@@ -30,6 +30,7 @@ import { promisify } from 'node:util';
 
 import type { ConversationChangedLines, ConversationChanges } from '@overdeck/contracts';
 
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { turnSnapshotGeneration } from '../conversations/turn-snapshots.js';
 import {
   getConversationChanges,
@@ -66,7 +67,9 @@ function remember(key: string, stamp: string, body: ConversationChangedLines): v
 }
 
 async function defaultBlame(repoRoot: string, file: string): Promise<string> {
+  const env = await gitEnvForFolder(repoRoot);
   const { stdout } = await execFileAsync('git', ['-C', repoRoot, 'blame', '--porcelain', '--', file], {
+    ...(env ? { env } : {}),
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });
@@ -75,7 +78,8 @@ async function defaultBlame(repoRoot: string, file: string): Promise<string> {
 
 async function headOf(repoRoot: string): Promise<string> {
   try {
-    const { stdout } = await execFileAsync('git', ['-C', repoRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
+    const env = await gitEnvForFolder(repoRoot);
+    const { stdout } = await execFileAsync('git', ['-C', repoRoot, 'rev-parse', 'HEAD'], { ...(env ? { env } : {}), encoding: 'utf8' });
     return stdout.trim();
   } catch {
     return '';

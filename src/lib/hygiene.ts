@@ -126,7 +126,7 @@ export async function collectHygieneReport(
   const pushRaw = empty('push') ? '' : await safely(runner, 'git', ['log', '--format=%h %s', 'origin/main..HEAD'], root);
   const commits = pushRaw.split('\n').filter(Boolean);
   const tree = empty('tree') ? { files: [], backups: [] } : parseGitStatus(
-    await safely(runner, 'git', ['status', '--porcelain=v1', '--untracked-files=all'], root),
+    await safely(runner, 'git', ['status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=dirty'], root),
   );
 
   const prRaw = empty('prs') ? '[]' : await safely(runner, 'gh', [
@@ -217,7 +217,7 @@ export async function collectHygieneReport(
       if (availableGb >= thresholdGb) break;
       const branch = worktree.branch!;
       if (branchNames.has(branch) || openPrs.some((pr) => pr.headRefName === branch) || sessions.some((session) => session.name.includes(branch.replace('feature/', '')))) continue;
-      const dirty = await safely(runner, 'git', ['status', '--porcelain'], worktree.path);
+      const dirty = await safely(runner, 'git', ['status', '--porcelain', '--ignore-submodules=dirty'], worktree.path);
       if (dirty.trim()) continue;
       try {
         const du = await safely(runner, 'du', ['-sk', worktree.path], root);

@@ -9,6 +9,7 @@ import { promisify } from 'util';
 import { exec, execFile, execSync } from 'child_process';
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
+import { applyGitRepoExecGuard } from '../../lib/git-repo-exec-guard.js';
 import { clearAgentPaused, clearAgentTroubled, getAgentState, spawnAgent } from '../../lib/agents.js';
 import { appendOperatorInterventionEvent } from '../../lib/operator-interventions.js';
 import { attachHintLines, resolveAttach } from '../../lib/terminal-backends/attach-hint.js';
@@ -480,11 +481,15 @@ async function failPostCreateValidation(options: PostCreateValidationFailureOpti
 
 async function repairMainBranchWorkspace(workspace: string, normalizedId: string): Promise<string | null> {
   const featureBranch = `feature/${normalizedId}`;
+  // PAN-6850: an agent may have written this workspace, so git runs none of its hooks or submodule filters
+  // (`--quiet`: the change summary `git switch` prints would enter a submodule).
+  const env = { ...process.env };
+  applyGitRepoExecGuard(env);
 
   try {
     const [{ stdout: topLevel }, { stdout: status }] = await Promise.all([
-      execFileAsync('git', ['rev-parse', '--show-toplevel'], { cwd: workspace, encoding: 'utf-8' }),
-      execFileAsync('git', ['status', '--porcelain'], { cwd: workspace, encoding: 'utf-8' }),
+      execFileAsync('git', ['rev-parse', '--show-toplevel'], { cwd: workspace, encoding: 'utf-8', env }),
+      execFileAsync('git', ['status', '--porcelain', '--ignore-submodules=dirty'], { cwd: workspace, encoding: 'utf-8', env }),
     ]);
 
     if (resolve(topLevel.trim()) !== resolve(workspace)) return null;
@@ -493,15 +498,17 @@ async function repairMainBranchWorkspace(workspace: string, normalizedId: string
     const { stdout: matchingBranches } = await execFileAsync('git', ['branch', '--list', featureBranch], {
       cwd: workspace,
       encoding: 'utf-8',
+      env,
     });
     const branchExists = matchingBranches
       .split('\n')
       .map((line) => line.replace(/^[*+\s]+/, '').trim())
       .includes(featureBranch);
 
-    await execFileAsync('git', branchExists ? ['switch', '--no-guess', featureBranch] : ['switch', '--no-track', '-c', featureBranch], {
+    await execFileAsync('git', branchExists ? ['switch', '--quiet', '--no-guess', featureBranch] : ['switch', '--quiet', '--no-track', '-c', featureBranch], {
       cwd: workspace,
       encoding: 'utf-8',
+      env,
     });
     return featureBranch;
   } catch {

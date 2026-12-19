@@ -13,6 +13,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { gitEnvForFolder } from '../git/folder-git.js';
+
 const execFileAsync = promisify(execFile);
 
 export interface CwdState {
@@ -39,7 +41,7 @@ async function git(cwd: string, args: string[]): Promise<string | null> {
       cwd,
       encoding: 'utf8',
       maxBuffer: 16 * 1024 * 1024,
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+      env: { ...(await gitEnvForFolder(cwd) ?? process.env), GIT_OPTIONAL_LOCKS: '0' },
     });
     return stdout;
   } catch {
@@ -72,7 +74,8 @@ export function countPorcelainStatus(porcelain: string): Pick<CwdState, 'staged'
 
 /**
  * Read the git summary of `cwd`. Returns null when `cwd` is not inside a git
- * work tree (or git is unavailable), which FR-12 treats as "skip the comparison".
+ * work tree (or git is unavailable), which FR-12 treats as "skip the comparison", or when host git is
+ * refused there (PAN-6850).
  */
 export async function readCwdState(cwd: string): Promise<CwdState | null> {
   const inside = await git(cwd, ['rev-parse', '--is-inside-work-tree']);
@@ -82,7 +85,7 @@ export async function readCwdState(cwd: string): Promise<CwdState | null> {
     git(cwd, ['remote', 'get-url', 'origin']),
     git(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD']),
     git(cwd, ['branch', '--show-current']),
-    git(cwd, ['status', '--porcelain=v1', '--untracked-files=all']),
+    git(cwd, ['status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=dirty']),
   ]);
   const counts = countPorcelainStatus(status ?? '');
   const branchName = branch?.trim() ?? '';

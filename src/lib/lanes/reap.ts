@@ -9,7 +9,8 @@
  * reset. `git worktree remove` runs without `--force`, and the branch is kept.
  * PAN-6845: git in the lane runs through `trustedGitEnv`, and a lane holding a
  * nested repository refuses to park: git would run commands its config names,
- * and the patch could not hold its work.
+ * and the patch could not hold its work. PAN-6850: a repository made inside a tracked
+ * directory refuses every reap, because git reports it nowhere and its commits would go.
  * Every refusal returns before the archive, which runs last (D14). The brief,
  * reports and parked patches under `~/.overdeck/agents/conv-<name>/` survive.
  */
@@ -19,7 +20,7 @@ import { join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import { workerDir } from '../agents/worker/ids.js';
-import { NESTED_LIST_MAX_BUFFER, nestedRepositoryPaths } from '../git/nested-repositories.js';
+import { NESTED_LIST_MAX_BUFFER, nestedRepositoryPaths, trackedDirectoryRepositories } from '../git/nested-repositories.js';
 import { trustedGitEnv } from '../git/trusted-git-env.js';
 import { pidsWithCwdUnder } from '../process-cwd.js';
 import { archiveConversationByName, type ConversationArchiveDependencies } from '../overdeck/conversation-archive.js';
@@ -158,6 +159,11 @@ export async function reapLane(name: string, options: LaneReapOptions, deps: Lan
         throw new LaneReapError(409, `refused to run git in lane directory ${cwd}: ${message(error)}`);
       });
       const laneGit = (args: readonly string[]): Promise<string> => git([...args], cwd, gitEnv);
+
+      const inner = await trackedDirectoryRepositories(cwd, laneGit);
+      if (inner.length > 0) {
+        throw new LaneReapError(409, `lane directory ${cwd} holds a nested git repository at ${inner.join(', ')}, whose commits would be deleted with the lane; move its .git out or remove it first. Nothing was discarded`);
+      }
 
       // 5. A dirty tree needs park; the verified patch is the backup.
       if ((await laneGit(['status', '--porcelain'])).trim()) {

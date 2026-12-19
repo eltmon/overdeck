@@ -3,7 +3,7 @@
  * processes as the lane's state allows. Lane checkouts can sit on
  * single-threaded FUSE, where each spawn is expensive.
  *
- * - `readLaneGitFacts`: one `git --no-optional-locks status --porcelain=v2 --branch -z`.
+ * - `readLaneGitFacts`: one `git --no-optional-locks status --porcelain=v2 --branch -z --ignore-submodules=dirty`.
  * - `laneGitFingerprint`: HEAD, branch, index mtime and directory mtime from disk; no git.
  * - `readLaneGitFactsCached`: reuses a real read while the fingerprint holds, for
  *   60 s (5 min for a read taken after the lane settled), and joins a read already
@@ -15,6 +15,7 @@ import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { readGitDirs, readHeadFs } from '../git/git-dir-fs.js';
 import { parsePorcelainV2BranchStatus } from '../overdeck/conversation-change-repo-state.js';
 import type { LaneGitFacts } from './types.js';
@@ -30,10 +31,11 @@ const GIT_FACTS_CACHE_MAX = 512;
 export async function readLaneGitFacts(cwd: string): Promise<LaneGitFacts | null> {
   let raw: string;
   try {
+    const env = await gitEnvForFolder(cwd); // PAN-6850: never through the folder's own .git
     ({ stdout: raw } = await execFileAsync(
       'git',
-      ['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '-z'],
-      { cwd, encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER },
+      ['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '-z', '--ignore-submodules=dirty'],
+      { cwd, ...(env ? { env } : {}), encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER },
     ));
   } catch {
     return null;

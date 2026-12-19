@@ -24,6 +24,7 @@ import {
   type WorkLogEntry,
 } from '@overdeck/contracts';
 
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { listAgentStatesAsync } from '../agents/agent-state-read.js';
 import { isSessionAtTurnBoundary } from '../agents/liveness.js';
 import { getRuntimeSnapshot } from '../agent-runtime-mirror.js';
@@ -191,7 +192,8 @@ export interface FileRestoreDeps extends SharerDeps {
 
 async function git(cwd: string, args: string[]): Promise<string | null> {
   try {
-    const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf-8', timeout: GIT_TIMEOUT_MS });
+    const env = await gitEnvForFolder(cwd);
+    const { stdout } = await execFileAsync('git', args, { cwd, ...(env ? { env } : {}), encoding: 'utf-8', timeout: GIT_TIMEOUT_MS });
     return stdout.trim();
   } catch {
     return null;

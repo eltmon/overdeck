@@ -19,7 +19,7 @@ import { promisify } from 'node:util';
 import { Duration, Effect } from 'effect';
 
 import { captureCheckpoint, isCheckpointTargetDisabled } from '../checkpoint/checkpoint-manager.js';
-import { findGitToplevel } from '../git/git-dir-fs.js';
+import { findFolderToplevel, gitEnvForFolder } from '../git/folder-git.js';
 import { findPrimaryCheckout, type PrimaryCheckoutDeps } from '../projects/primary-checkout.js';
 
 const execFileAsync = promisify(execFile);
@@ -76,13 +76,13 @@ export function checkpointForUserRow(ids: readonly string[], windowStartMs: numb
 const targetVerdicts = new Map<string, Promise<boolean>>();
 
 /**
- * The git top level of `path` found on disk, or null outside any repository. It
- * delegates to `findGitToplevel` (PAN-6483), so a parent `.git` directory without
+ * The git top level of `path` found on disk, or null outside any repository and where host git is
+ * refused (`findFolderToplevel`, PAN-6850). It ends in `findGitToplevel` (PAN-6483), so a parent `.git` directory without
  * a valid `HEAD`, `objects/` and `refs/` is skipped like git skips it. No git
  * process is spawned, so a non-git cwd costs nothing.
  */
 export async function findGitToplevelOnDisk(path: string): Promise<string | null> {
-  return findGitToplevel(path);
+  return findFolderToplevel(path);
 }
 
 /** Git repo and not a primary checkout; cached per cwd for the life of the process. Spawns no git process. */
@@ -106,7 +106,8 @@ export function resetRewindSnapshotTargetCache(): void {
 
 async function headPrefix(cwd: string): Promise<string> {
   try {
-    const { stdout } = await execFileAsync('git', ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], { cwd, encoding: 'utf-8', timeout: REWIND_CAPTURE_BUDGET_MS });
+    const env = await gitEnvForFolder(cwd);
+    const { stdout } = await execFileAsync('git', ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], { cwd, ...(env ? { env } : {}), encoding: 'utf-8', timeout: REWIND_CAPTURE_BUDGET_MS });
     const sha = stdout.trim();
     return /^[0-9a-f]{12}/.test(sha) ? sha.slice(0, 12) : NO_HEAD;
   } catch {
@@ -144,14 +145,16 @@ export async function captureRewindSnapshot(
 }
 
 async function listSnapshotRefs(cwd: string, tmuxSession: string): Promise<string[]> {
-  const { stdout } = await execFileAsync('git', ['for-each-ref', '--format=%(refname)', `${REF_PREFIX}/${tmuxSession}/`], { cwd, encoding: 'utf-8' });
+  const env = await gitEnvForFolder(cwd);
+  const { stdout } = await execFileAsync('git', ['for-each-ref', '--format=%(refname)', `${REF_PREFIX}/${tmuxSession}/`], { cwd, ...(env ? { env } : {}), encoding: 'utf-8' });
   return stdout.split('\n').map((line) => line.trim()).filter((ref) => ref.length > 0 && parseRewindSnapshotId(ref.slice(ref.lastIndexOf('/') + 1)) !== null);
 }
 
 async function deleteRefs(cwd: string, refs: readonly string[]): Promise<void> {
   if (refs.length === 0) return;
+  const env = await gitEnvForFolder(cwd);
   await new Promise<void>((resolve, reject) => {
-    const child = execFile('git', ['update-ref', '--stdin'], { cwd }, (error) => (error ? reject(error) : resolve()));
+    const child = execFile('git', ['update-ref', '--stdin'], { cwd, ...(env ? { env } : {}) }, (error) => (error ? reject(error) : resolve()));
     child.stdin?.end(refs.map((ref) => `delete ${ref}\n`).join(''));
   });
 }

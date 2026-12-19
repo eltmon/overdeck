@@ -19,18 +19,21 @@
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { gitEnvForFolder } from '../../../../lib/git/folder-git.js';
 import { hasChangesBeyondContinueFile } from '../../../../lib/cloister/bookkeeping-paths.js';
 import { resolveWorkspaceRepoRoots } from '../../../../lib/project-repos.js';
 
 const execAsync = promisify(exec);
 
-export const TREE_STATUS_CMD = 'git status --porcelain -uno';
+export const TREE_STATUS_CMD = 'git status --porcelain -uno --ignore-submodules=dirty';
 
 /** Prints `TREE_STATUS_CMD` for a repo dir; throws when it cannot. */
 export type TreeStatusReader = (dir: string) => Promise<string>;
 
-export const readLocalTreeStatus: TreeStatusReader = async (dir) =>
-  (await execAsync(TREE_STATUS_CMD, { cwd: dir, encoding: 'utf-8' })).stdout;
+export const readLocalTreeStatus: TreeStatusReader = async (dir) => {
+  const env = await gitEnvForFolder(dir); // PAN-6850: never through the folder's own .git
+  return (await execAsync(TREE_STATUS_CMD, { cwd: dir, encoding: 'utf-8', ...(env ? { env } : {}) })).stdout;
+};
 
 /** The first member repo that blocks review, and why. */
 type TreeBlocker =

@@ -134,7 +134,7 @@ describe('readLaneGitFacts', () => {
     utimesSync(join(repo, 'sub', 'file.txt'), future, future);
 
     expect(await readLaneGitFacts(repo)).toMatchObject({ dirty: false });
-    expect(gitArgv).toEqual([['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '-z']]);
+    expect(gitArgv).toEqual([['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '-z', '--ignore-submodules=dirty']]);
     expect(statSync(index).mtimeMs).toBe(indexBefore);
   });
 });

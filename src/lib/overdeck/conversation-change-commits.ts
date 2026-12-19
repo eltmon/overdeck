@@ -19,6 +19,7 @@ import { promisify } from 'node:util';
 
 import type { ChangeCommit, WorkLogEntry } from '@overdeck/contracts';
 
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { listAttributedCommits, listCommitFilesBatch } from '../git/attributed-commits.js';
 import { readGitRemoteState, resolveGitCommonDir, type GitRemoteState } from '../git/git-dir-fs.js';
 import { readRepoState, type RepoState } from './conversation-change-repo-state.js';
@@ -59,7 +60,9 @@ export function __resetCommitLookupCachesForTests(): void {
 }
 
 async function git(repoRoot: string, args: string[]): Promise<string> {
+  const env = await gitEnvForFolder(repoRoot);
   const { stdout } = await execFileAsync('git', ['-C', repoRoot, ...args], {
+    ...(env ? { env } : {}),
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
   });

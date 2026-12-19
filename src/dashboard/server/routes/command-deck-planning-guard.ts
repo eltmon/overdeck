@@ -38,10 +38,10 @@ export async function collectWorkspaceGitContext(workspacePath: string): Promise
   };
   const big = { timeout: 15000, maxBuffer: 2 * 1024 * 1024 };
   const [gitDiff, gitDiffFull, gitLog, filesChanged] = await Promise.all([
-    firstOf('No git diff available\n', {}, ['diff', '--stat', 'main'], ['diff', '--stat', 'HEAD~5']),
-    firstOf('\n', big, ['diff', 'main'], ['diff', 'HEAD~5']),
+    firstOf('No git diff available\n', {}, ['diff', '--ignore-submodules=dirty', '--stat', 'main'], ['diff', '--ignore-submodules=dirty', '--stat', 'HEAD~5']),
+    firstOf('\n', big, ['diff', '--ignore-submodules=dirty', 'main'], ['diff', '--ignore-submodules=dirty', 'HEAD~5']),
     firstOf('No git log available\n', {}, ['log', '--oneline', '-20']),
-    firstOf('No files changed\n', {}, ['diff', '--name-only', 'main'], ['diff', '--name-only', 'HEAD~5']),
+    firstOf('No files changed\n', {}, ['diff', '--ignore-submodules=dirty', '--name-only', 'main'], ['diff', '--ignore-submodules=dirty', '--name-only', 'HEAD~5']),
   ]);
   return { gitDiff, gitDiffFull, gitLog, filesChanged };
 }

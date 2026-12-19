@@ -55,7 +55,7 @@ export interface ConflictRepairDeps {
   deliver?: (agentId: string, prompt: string, dedupKey: string) => Promise<MessageDeliveryOutcome>;
   surfaceNeedsYou?: (issueId: string, reason: string, details: Record<string, unknown>) => Promise<void>;
   /** The conflicting paths, for the prompt text only. */
-  probeConflictPaths?: (workspacePath: string) => Promise<string[]>;
+  probeConflictPaths?: (workspacePath: string, issueId: string) => Promise<string[]>;
   /** The guarded review request, for the post-repair backstop. */
   requestReview?: (issueId: string) => Promise<GuardedReviewRequestOutcome | null>;
   now?: () => number;
@@ -147,8 +147,8 @@ async function defaultRequestReview(issueId: string): Promise<GuardedReviewReque
   return requester(issueId, { source: SOURCE, message: 'conflict repair pushed a new head; re-review it' });
 }
 
-async function defaultProbeConflictPaths(workspacePath: string): Promise<string[]> {
-  return (await probeBranchConflictPaths(workspacePath, 'main')).paths;
+async function defaultProbeConflictPaths(workspacePath: string, issueId: string): Promise<string[]> {
+  return (await probeBranchConflictPaths(issueId, workspacePath, 'main')).paths;
 }
 
 interface Resolved {
@@ -242,7 +242,7 @@ async function dispatchRepair(
   }
   let conflictPaths: string[] = [];
   try {
-    conflictPaths = await d.probeConflictPaths(workspacePath);
+    conflictPaths = await d.probeConflictPaths(workspacePath, issueId);
   } catch {
     // The paths only make the prompt more specific; the agent can list them.
   }

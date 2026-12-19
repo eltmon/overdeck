@@ -142,7 +142,7 @@ const defaultDeps: CoordinateSwarmSlotsDeps = {
   fireTieredCommitHooks,
   recordSlotAssignment,
   clearSlotAssignment,
-  runGitCommand: (command, cwd) => execAsync(command, { cwd }),
+  runGitCommand: (command, cwd, env) => execAsync(command, { cwd, ...(env ? { env } : {}) }),
   teardownSlotDocker: teardownSlotWorkspaceDocker,
   registeredSlotCapacityAvailable: async (issueId, n) => registeredSlotCapacityAvailable(issueId, n, await countLiveSwarmSlotsForIssue(issueId)),
   tryReserveSwarmSlot: async () => tryReserveSwarmSlot(await countRunningAgents()),

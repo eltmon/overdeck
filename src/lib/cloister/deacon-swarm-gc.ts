@@ -6,6 +6,7 @@ import type { ReconciledSlotItem } from './swarm-slot-reconcile.js';
 import { getAgentState } from '../agents/agent-state.js';
 import { stopAgent } from '../agents/termination.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
+import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import {
   resolveSlotWorkspaceWorktrees,
   resolveWorkspaceRepoRoots,
@@ -69,7 +70,7 @@ export async function gcMergedSlotsWithStatus(
   issueId: string,
   workspacePath: string,
   slots: ReconciledSlotItem[],
-  deps: Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'deleteLocalBranch' | 'clearSlotAssignment' | 'listSessionNames' | 'teardownSlotDocker'> & {
+  deps: Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'gitEnvFor' | 'deleteLocalBranch' | 'clearSlotAssignment' | 'listSessionNames' | 'teardownSlotDocker'> & {
     slotWorktreeExists?: (path: string) => boolean;
     getAgentLastActivity?: (agentId: string) => string | undefined;
     stopSlotAgent?: (agentId: string) => Promise<void>;
@@ -184,7 +185,7 @@ export async function forceDeleteSlotBranch(
   if (outcome !== 'deleted') throw new Error(`branch ${branch} not deleted: ${outcome}`);
 }
 
-export type SlotRemovalDeps = Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'deleteLocalBranch' | 'teardownSlotDocker'> & {
+export type SlotRemovalDeps = Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'gitEnvFor' | 'deleteLocalBranch' | 'teardownSlotDocker'> & {
   listSlotWorkspaceWorktrees?: (issueId: string, slotWorkspace: string) => SlotWorkspaceWorktrees;
   listFeatureWorkspaceRepoRoots?: (issueId: string, workspacePath: string) => WorkspaceRepoRoot[];
   removeDirectory?: (path: string) => Promise<void>;
@@ -284,7 +285,7 @@ export async function detachAndRemoveSlotWorkspace(
   // for every nested repo and the aggregate root has passed. ──
 
   for (const worktree of nested) {
-    const blocked = await nestedWorktreeDirtyReason(deps.runGitCommand, worktree);
+    const blocked = await nestedWorktreeDirtyReason(issueId, deps, worktree);
     if (blocked) return `preserving nested work: ${blocked}`;
   }
 
@@ -416,7 +417,8 @@ export async function isRegisteredWorktree(
  * attempted even after a sibling fails, so successful merges are preserved and
  * only the failed repos are retried on the next pass. Returns the per-repo
  * failure reasons; an empty list means every nested repo's slot branch is an
- * ancestor of its pushed feature branch.
+ * ancestor of its pushed feature branch. PAN-6850: git in a base checkout runs with its trusted
+ * environment; a checkout that has none fails its repo.
  */
 async function mergeNestedSlotBranches(
   issueId: string,
@@ -446,18 +448,25 @@ async function mergeNestedSlotBranches(
         : `${worktree.repoKey}: no base feature-workspace checkout for ${worktree.featureBranch} — cannot verify and push remote durability`);
       continue;
     }
+    let env: NodeJS.ProcessEnv;
+    try {
+      env = await (deps.gitEnvFor ?? workspaceRootGitEnv)(issueId, baseRoot);
+    } catch (error) {
+      failures.push(`${worktree.repoKey}: ${error instanceof Error ? error.message : String(error)}`);
+      continue;
+    }
     if (ahead > 0) {
       // Never merge into a dirty base checkout: tracked local changes there are
       // someone's uncommitted work on the parent feature branch.
-      const baseDirty = await baseCheckoutDirtyReason(deps.runGitCommand, worktree, baseRoot, slotBranch);
+      const baseDirty = await baseCheckoutDirtyReason(deps.runGitCommand, worktree, baseRoot, slotBranch, env);
       if (baseDirty) {
         failures.push(baseDirty);
         continue;
       }
       try {
-        await deps.runGitCommand(`git merge --no-ff ${JSON.stringify(slotBranch)}`, baseRoot.dir);
+        await deps.runGitCommand(`git merge --no-ff ${JSON.stringify(slotBranch)}`, baseRoot.dir, env);
       } catch (error) {
-        await deps.runGitCommand('git merge --abort', baseRoot.dir).catch(() => {});
+        await deps.runGitCommand('git merge --abort', baseRoot.dir, env).catch(() => {});
         failures.push(`${worktree.repoKey}: ${slotBranch} did not merge cleanly into ${worktree.featureBranch}: ${error instanceof Error ? error.message : String(error)}`);
         continue;
       }
@@ -472,10 +481,10 @@ async function mergeNestedSlotBranches(
     // (MIN-888 needed manual pushes). This also retries a push that failed on
     // an earlier pass: the local merge is already an ancestor, but the
     // origin..feature count still shows the unpushed commits.
-    const unpushed = await countCommitsAhead(deps.runGitCommand, baseRoot.dir, `origin/${worktree.featureBranch}`, worktree.featureBranch);
+    const unpushed = await countCommitsAhead(deps.runGitCommand, baseRoot.dir, `origin/${worktree.featureBranch}`, worktree.featureBranch, env);
     if (ahead > 0 || unpushed === null || unpushed > 0) {
       try {
-        await deps.runGitCommand(`git push origin ${JSON.stringify(worktree.featureBranch)}`, baseRoot.dir);
+        await deps.runGitCommand(`git push origin ${JSON.stringify(worktree.featureBranch)}`, baseRoot.dir, env);
       } catch (error) {
         failures.push(`${worktree.repoKey}: merged ${slotBranch} into ${worktree.featureBranch} but push to origin failed: ${error instanceof Error ? error.message : String(error)}`);
         continue;
@@ -496,9 +505,10 @@ async function baseCheckoutDirtyReason(
   worktree: NestedSlotWorktree,
   baseRoot: WorkspaceRepoRoot,
   slotBranch: string,
+  env: NodeJS.ProcessEnv,
 ): Promise<string | null> {
   try {
-    const status = await runGitCommand('git status --porcelain --untracked-files=no', baseRoot.dir) as { stdout?: unknown };
+    const status = await runGitCommand('git status --porcelain --untracked-files=no', baseRoot.dir, env) as { stdout?: unknown };
     if (String(status?.stdout ?? '').trim().length > 0) {
       return `${worktree.repoKey}: base feature checkout of ${worktree.featureBranch} has uncommitted changes — refusing to merge ${slotBranch}`;
     }
@@ -515,11 +525,13 @@ async function baseCheckoutDirtyReason(
  * mergeNestedSlotBranches before this runs.
  */
 async function nestedWorktreeDirtyReason(
-  runGitCommand: CoordinateSwarmSlotsDeps['runGitCommand'],
+  issueId: string,
+  deps: Pick<SlotRemovalDeps, 'runGitCommand' | 'gitEnvFor'>,
   worktree: NestedSlotWorktree,
 ): Promise<string | null> {
   try {
-    const status = await runGitCommand('git status --porcelain --untracked-files=all', worktree.dir) as { stdout?: unknown };
+    const env = await (deps.gitEnvFor ?? workspaceRootGitEnv)(issueId, worktree);
+    const status = await deps.runGitCommand('git status --porcelain --untracked-files=all', worktree.dir, env) as { stdout?: unknown };
     if (String(status?.stdout ?? '').trim().length > 0) {
       return `${worktree.repoKey}: worktree has uncommitted changes`;
     }
@@ -534,11 +546,13 @@ async function countCommitsAhead(
   parentRepo: string,
   featureBranch: string,
   slotBranch: string,
+  env?: NodeJS.ProcessEnv,
 ): Promise<number | null> {
   try {
     const result = await runGitCommand(
       `git rev-list --count ${JSON.stringify(featureBranch)}..${JSON.stringify(slotBranch)}`,
       parentRepo,
+      ...(env ? [env] : []),
     ) as { stdout?: unknown };
     const stdout = String(result?.stdout ?? '').trim();
     // An empty or non-numeric stdout is not evidence of "zero commits ahead" —
