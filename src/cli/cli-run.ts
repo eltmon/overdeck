@@ -12,6 +12,8 @@
  *   quota ledger writes.
  * - Every other invocation buffers GitHub refusals recorded during the command
  *   and reports them, with `cli_command_run`, after the command.
+ * - A failure to load or run the exit finisher is ignored, so it never changes
+ *   the exit code (PAN-6849).
  */
 import { registerCliExitFinalizer } from './exit.js';
 import {
@@ -59,10 +61,15 @@ async function flushLedgerWrites(): Promise<void> {
   await flush();
 }
 
+/**
+ * Runs the exit finisher at most once, and never rejects (PAN-6849). A command such as
+ * `pan release stable` rebuilds `dist/` while it runs, so the hashed chunk the finisher
+ * imports can be gone by now. That must not change the command's exit code or hide its error.
+ */
 function once<A extends unknown[]>(run: (...args: A) => Promise<void>): (...args: A) => Promise<void> {
   let pending: Promise<void> | undefined;
   return (...args) => {
-    pending ??= run(...args);
+    pending ??= run(...args).catch(() => undefined);
     return pending;
   };
 }

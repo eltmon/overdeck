@@ -42,4 +42,15 @@ describe('pan vault telemetry bypass (P-12)', () => {
     expect(run.loadTelemetry).toHaveBeenCalledOnce();
     expect(run.flushLedger).not.toHaveBeenCalled();
   });
+
+  it('PAN-6849: rejects with the command error, not the ledger error, when flushLedger rejects during pan vault status', async () => {
+    const failure = new Error('boom');
+    const run = deps(['node', 'pan', 'vault', 'status']);
+    run.parse.mockImplementation(async () => {
+      throw failure;
+    });
+    run.flushLedger.mockRejectedValue(new Error('ledger write failed'));
+
+    await expect(runCli(run)).rejects.toBe(failure);
+  });
 });

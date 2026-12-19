@@ -146,4 +146,56 @@ describe('runCli (PAN-6443)', () => {
     expect(finishCliTelemetry).toHaveBeenCalledOnce();
     expect(finishCliTelemetry).toHaveBeenCalledWith(expect.objectContaining({ ok: false }));
   });
+
+  it('PAN-6849: resolves and leaves process.exitCode unset when loadTelemetry rejects for a successful command', async () => {
+    const { deps } = harness(argv('status'));
+    deps.loadTelemetry.mockRejectedValue(Object.assign(new Error('Cannot find module'), { code: 'ERR_MODULE_NOT_FOUND' }));
+
+    await runCli(deps);
+
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it('PAN-6849: keeps process.exitCode at 2 when loadTelemetry rejects and the command set it', async () => {
+    const { deps } = harness(argv('status'), async () => {
+      process.exitCode = 2;
+    });
+    deps.loadTelemetry.mockRejectedValue(Object.assign(new Error('Cannot find module'), { code: 'ERR_MODULE_NOT_FOUND' }));
+
+    await runCli(deps);
+
+    expect(process.exitCode).toBe(2);
+  });
+
+  it('PAN-6849: still exits with the code passed to exitCli when loadTelemetry rejects', async () => {
+    const exitError = new Error('process exited');
+    const exit = vi.fn((): never => {
+      throw exitError;
+    });
+    const { deps } = harness(argv('status'), async () => exitCli(3, exit));
+    deps.loadTelemetry.mockRejectedValue(Object.assign(new Error('Cannot find module'), { code: 'ERR_MODULE_NOT_FOUND' }));
+
+    await expect(runCli(deps)).rejects.toBe(exitError);
+
+    expect(exit).toHaveBeenCalledWith(3);
+  });
+
+  it('PAN-6849: rejects with the command error, not the module error, when loadTelemetry rejects and the command throws', async () => {
+    const failure = new Error('boom');
+    const { deps } = harness(argv('status'), async () => {
+      throw failure;
+    });
+    deps.loadTelemetry.mockRejectedValue(Object.assign(new Error('Cannot find module'), { code: 'ERR_MODULE_NOT_FOUND' }));
+
+    await expect(runCli(deps)).rejects.toBe(failure);
+  });
+
+  it('PAN-6849: resolves when the telemetry module loads but finishCliTelemetry rejects', async () => {
+    const { deps, finishCliTelemetry } = harness(argv('status'));
+    finishCliTelemetry.mockRejectedValue(new Error('send failed'));
+
+    await runCli(deps);
+
+    expect(process.exitCode).toBeUndefined();
+  });
 });
