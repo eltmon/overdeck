@@ -14,7 +14,7 @@ import {
   ReadModelState,
 } from '../../packages/contracts/src/event-reducers.js'
 import { deriveProjectCi } from '../../packages/contracts/src/project-ci.js'
-import type { AgentSnapshot, DashboardSnapshot, ProjectCiSnapshot } from '../../packages/contracts/src/index.js'
+import type { AgentSnapshot, DashboardSnapshot, PrStateView, ProjectCiSnapshot } from '../../packages/contracts/src/index.js'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -1223,5 +1223,35 @@ describe('applyEvent — workspace.aborted', () => {
     })
     expect(next.turnDiffSummariesByAgentId['planning-pan-1']).toBeUndefined()
     expect(next.turnDiffSummariesByAgentId['agent-pan-1']).toEqual(state.turnDiffSummariesByAgentId['agent-pan-1'])
+  })
+})
+
+// ─── github.pr_state_changed (PAN-6698) ──────────────────────────────────────
+
+describe('github.pr_state_changed', () => {
+  const view = (number: number, overrides: Partial<PrStateView['snapshot']> = {}, observedAt = '2026-12-19T12:00:00.000Z'): PrStateView => ({
+    key: { host: 'github.com', repository: 'o/r', number },
+    headSha: 'sha', version: 1, observedAt,
+    snapshot: {
+      state: 'open', isDraft: false, title: '', headBranch: null, baseBranch: null, reviewState: 'none', checks: 'pending', mergeable: null,
+      additions: null, deletions: null, changedFiles: null, author: null, updatedAt: null, mergedAt: null, closedAt: null, syncedAt: observedAt,
+      ...overrides,
+    },
+  })
+  const changed = (payload: PrStateView) => ({ type: 'github.pr_state_changed' as const, sequence: -1, timestamp: ts(), payload })
+
+  it('holds the open PR and drops it when it merges', () => {
+    const open = applyEvent(makeState(), changed(view(7)))
+    expect(Object.keys(open.githubPrs)).toEqual(['github.com/o/r#7'])
+    expect(applyEvent(open, changed(view(7, { state: 'merged' }))).githubPrs).toEqual({})
+  })
+
+  it('keeps the 200 newest PRs', () => {
+    const at = (n: number) => new Date(Date.UTC(2026, 0, 1) + n * 1000).toISOString()
+    let state = makeState()
+    for (let n = 1; n <= 201; n += 1) state = applyEvent(state, changed(view(n, {}, at(n))))
+    expect(Object.keys(state.githubPrs)).toHaveLength(200)
+    expect(state.githubPrs['github.com/o/r#1']).toBeUndefined()
+    expect(state.githubPrs['github.com/o/r#201']).toBeDefined()
   })
 })

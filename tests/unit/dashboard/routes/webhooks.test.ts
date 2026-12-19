@@ -17,6 +17,7 @@ import {
   isTrackedRepository,
 } from '../../../../src/lib/webhook-handlers.js';
 import { runWebhookHandler, verifySignature, _resetWebhookSecretForTests, _setWebhookReplayGuardForTests } from '../../../../src/dashboard/server/routes/webhooks.ts';
+import { setActiveGitHubState } from '../../../../src/lib/github-state/active.js';
 import { REPLAY_SCOPES, SignedReplayGuard } from '../../../../src/lib/signed-delivery-replay.ts';
 
 vi.mock('node:fs', () => ({
@@ -458,5 +459,46 @@ describe('runWebhookHandler', () => {
       expect(response.status).toBe(403);
       expect(resetPollCadence).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('the GitHub state store takes webhooks (PAN-6698 WI-13)', () => {
+  const deliver = async (event: string, payload: object) => {
+    const body = JSON.stringify({ repository: { full_name: 'test-owner/test-repo' }, ...payload });
+    const { createHmac } = await import('node:crypto');
+    const signature = `sha256=${createHmac('sha256', 'test-webhook-secret').update(body, 'utf-8').digest('hex')}`;
+    return Effect.runPromise(runWebhookHandler(body, { 'x-github-event': event, 'x-hub-signature-256': signature }));
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    _resetWebhookSecretForTests();
+    _setWebhookReplayGuardForTests(new SignedReplayGuard(REPLAY_SCOPES.githubWebhook, () => '/nonexistent/webhook-replays.json'));
+    mockExistsSync.mockReturnValue(true);
+    mockReadFile.mockResolvedValue('test-webhook-secret');
+    mockIsTrackedRepository.mockReturnValue(true);
+  });
+
+  it.each(['workflow_run', 'push', 'pull_request'])('hands it a %s event', async (event) => {
+    const onWebhook = vi.fn();
+    const stop = setActiveGitHubState({ onWebhook, headBranchOf: () => null });
+    expect((await deliver(event, { after: event })).status).toBe(200);
+    stop();
+    expect(onWebhook).toHaveBeenCalledWith(event, expect.objectContaining({ after: event }));
+  });
+
+  it('a store that throws never stops the event\'s other work', async () => {
+    const stop = setActiveGitHubState({ onWebhook: () => { throw new Error('broken'); }, headBranchOf: () => null });
+    expect((await deliver('check_run', {})).status).toBe(200);
+    stop();
+    expect(handleCheckRun).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a workflow_run delivery older than a day', async () => {
+    const onWebhook = vi.fn();
+    const stop = setActiveGitHubState({ onWebhook, headBranchOf: () => null });
+    await deliver('workflow_run', { workflow_run: { updated_at: '2020-01-01T00:00:00Z' } });
+    stop();
+    expect(onWebhook).not.toHaveBeenCalled();
   });
 });

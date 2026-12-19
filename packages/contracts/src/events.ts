@@ -22,6 +22,7 @@ import {
 } from "./types"
 import { DerivedIssueState } from "./derived-issue-state"
 import { GitHubQuotaSnapshot } from "./github-quota"
+import { CiStateView, PrStateView } from "./github-state"
 import { PlanUsageSnapshot } from "./plan-usage"
 import { ConversationSearchActivitySnapshot } from "./conversation-search-activity"
 import { PullRequestLink } from "./pull-request-links"
@@ -150,6 +151,28 @@ export const GitHubQuotaChangedEvent = Schema.Struct({
   payload: GitHubQuotaSnapshot,
 })
 export type GitHubQuotaChangedEvent = typeof GitHubQuotaChangedEvent.Type
+
+/**
+ * One pull request or one branch's CI changed in the GitHub state store
+ * (PAN-6698). The payload is the complete view of that key. Emitted in memory
+ * only: the store is rebuilt from GitHub after a restart, so the events are
+ * never persisted and never replayed at boot.
+ */
+export const GitHubPrStateChangedEvent = Schema.Struct({
+  type: Schema.Literal("github.pr_state_changed"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: PrStateView,
+})
+export type GitHubPrStateChangedEvent = typeof GitHubPrStateChangedEvent.Type
+
+export const GitHubCiStateChangedEvent = Schema.Struct({
+  type: Schema.Literal("github.ci_state_changed"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: CiStateView,
+})
+export type GitHubCiStateChangedEvent = typeof GitHubCiStateChangedEvent.Type
 
 /**
  * The subscription plan-usage view changed (PAN-6054).
@@ -1664,6 +1687,8 @@ export const DomainEvent = Schema.Union([
   ProjectCiHeadObservedEvent,
   RestartGateChangedEvent,
   GitHubQuotaChangedEvent,
+  GitHubPrStateChangedEvent,
+  GitHubCiStateChangedEvent,
   PlanUsageChangedEvent,
   ProjectDeployChangedEvent,
   SystemShutdownChangedEvent,

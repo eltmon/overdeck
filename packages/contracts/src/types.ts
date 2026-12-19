@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { BackendPane } from "./backend-pane"
 import { DerivedIssueState } from "./derived-issue-state"
 import { GitHubQuotaSnapshot } from "./github-quota"
+import { PrStateView } from "./github-state"
 import { PlanUsageSnapshot } from "./plan-usage"
 import { ConversationSearchActivitySnapshot } from "./conversation-search-activity"
 
@@ -658,6 +659,8 @@ export const DashboardSnapshot = Schema.Struct({
   restartGate: Schema.optional(RestartGateSnapshot),
   /** PAN-4264 — GitHub API quota use, samples and pauses; derived, never stored. */
   githubQuota: Schema.optional(GitHubQuotaSnapshot),
+  /** PAN-6698 — open pull requests in the GitHub state store; derived, never stored. */
+  githubPrs: Schema.optional(Schema.Record(Schema.String, PrStateView)),
   /** PAN-6054 — subscription plan usage per provider and account; derived, never stored. */
   planUsage: Schema.optional(PlanUsageSnapshot),
   /** PAN-3751 — in-flight deploys keyed by project key. */

@@ -8,7 +8,7 @@
  * due). It is shared and spaced, so a wait races it against its deadline and
  * never cancels it.
  */
-import type { PullRequestKey, PullRequestSnapshot } from '@overdeck/contracts';
+import type { CiStateView, PrStateView, PullRequestKey, PullRequestSnapshot } from '@overdeck/contracts';
 
 import { resolveProjectForRepo } from '../../../../lib/ci/project-ci-observation.js';
 import { activeGitHubPause } from '../../../../lib/github-quota/pause-gate.js';
@@ -20,40 +20,12 @@ import { githubPullRequestKeyFromUrl, readGithubPullRequest, readPullRequestSnap
 import { confirmChecks, type ConfirmChecks } from '../pr-checks-confirm.js';
 import { githubStateChanges } from './changes.js';
 import { holdCi, needsConfirmation, refreshCi, type CiReaderDeps } from './ci-reader.js';
-import { ciHeadOf, ciSuitesOf, ciVerdictOf, commitRecord, readBranchRecord, type CiVerdict } from './commit-ring.js';
+import { ciHeadOf, ciSuitesOf, ciVerdictOf, commitRecord, readBranchRecord } from './commit-ring.js';
 import type { CiJudgement } from './predicates.js';
 import { readProjectCi } from './project-ci-view.js';
 
 export { emitRepoChange, githubStateChanges, repoChangeKey } from './changes.js';
-
-export interface PrStateView {
-  key: PullRequestKey;
-  snapshot: PullRequestSnapshot;
-  headSha: string | null;
-  /** Increases on every observed change. */
-  version: number;
-  observedAt: string;
-}
-
-export interface CiStateView {
-  repository: string;
-  branch: string;
-  /** The branch's CI head: the newest commit CI was started for. */
-  headSha: string | null;
-  /** The commit `suites` belong to: the one asked for, else the CI head. */
-  sha: string | null;
-  suites: ReadonlyArray<{ id: string; workflowPath: string | null; name: string; status: string; conclusion: string | null; /** Decides the CI result. */ isCi: boolean }>;
-  /** Whether the repository has the CI workflow; null until GitHub answered. */
-  hasCiWorkflow: boolean | null;
-  /** The newest decisive (`success` or `failure`) CI result on the branch. */
-  verdict: CiVerdict | null;
-  firstSeenAt: string | null;
-  headFirstSeenAt: string | null;
-  /** False while a finished result still needs a fresh read (see `CiJudgement.confirmed`). */
-  confirmed: boolean;
-  version: number;
-  observedAt: string;
-}
+export type { CiStateView, PrStateView } from '@overdeck/contracts';
 
 export interface GitHubStateSource {
   /** Null when the PR does not exist. Rejects with `GitHubStateUnavailable` when GitHub could not be read. */

@@ -458,6 +458,8 @@ export const ReadModelServiceLive = Layer.effect(
         restartGate: state.restartGate ?? undefined,
         // PAN-4264: GitHub quota view, pushed by github_quota.changed (emitOnly).
         githubQuota: state.githubQuota ?? undefined,
+        // PAN-6698: open PRs of the GitHub state store, pushed by github.pr_state_changed (emitOnly).
+        githubPrs: state.githubPrs,
         // PAN-6054: plan usage, pushed by plan_usage.changed (emitOnly).
         planUsage: state.planUsage ?? undefined,
         // PAN-3751: in-flight deploys, derived server-side from runtime files.

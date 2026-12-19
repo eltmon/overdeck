@@ -19,6 +19,7 @@ import { homedir } from 'node:os';
 import { jsonResponse } from '../http-helpers.js';
 import { httpHandler } from './http-handler.js';
 import { sharedSignedReplayGuard, signedDeliveryKey, type SignedReplayGuard } from '../../../lib/signed-delivery-replay.js';
+import { noteGitHubWebhook } from '../../../lib/github-state/active.js';
 import { isFreshGitHubWebhook } from '../../../lib/webhook-freshness.js';
 import {
   handleCheckSuite,
@@ -111,15 +112,22 @@ async function delegateFromGitHub(event: 'issue_comment' | 'issues', payload: We
 
 /**
  * PAN-6816: the events an untracked polyrepo member repo may send. Their
- * handlers only refresh that member's cached PR listing. Any other event,
+ * handlers only refresh that member's cached PR listing, or (PAN-6698) its
+ * records in the GitHub state store. Any other event,
  * such as an issue comment that could delegate work, stays refused.
  */
 const MEMBER_REPO_EVENTS: ReadonlySet<string> = new Set([
-  'check_suite', 'check_run', 'pull_request', 'pull_request_review', 'status',
+  'check_suite', 'check_run', 'pull_request', 'pull_request_review', 'status', 'workflow_run', 'push',
 ]);
 
 async function dispatchWebhook(eventType: string, payload: WebhookPayload, signed: SignedBody): Promise<void> {
+  // PAN-6698: the store takes the payload first, so a reader the handlers wake finds it applied.
+  noteGitHubWebhook(eventType, payload);
   switch (eventType) {
+    case 'workflow_run':
+    case 'push':
+      // Only the GitHub state store reads these.
+      break;
     case 'check_suite':
       await handleCheckSuite(payload);
       break;
