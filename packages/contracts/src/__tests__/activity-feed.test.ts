@@ -294,6 +294,14 @@ describe("feed Activity rows", () => {
       expect(issueRows([...before, agent("10:40", "PAN-1", "10:30")])).toMatchObject([{ stage: "in-review" }])
     })
 
+    it("a work-agent start leaves another agent's failed resume alone", () => {
+      const reviewFailed = entry("10:20", { id: agentResumeFailureId("agent-pan-1-review"), issueId: "PAN-1", audience: "feed", level: "error", message: "agent-pan-1-review: resume failed" })
+      const before = [journal("10:00", "PAN-1", "review.requested", { prNumber: 12 }), reviewFailed]
+      expect(issueRows([...before, agent("10:40", "PAN-1", "10:30")])).toMatchObject([{ stage: "failed" }])
+      // With both rows open, the start clears only the work agent's.
+      expect(issueRows([...before, resumeFailed("10:25"), agent("10:40", "PAN-1", "10:30")])).toMatchObject([{ stage: "failed", at: at("10:20") }])
+    })
+
     it("a stopped agent's permission request leaves Needs you; another agent's stays", () => {
       const open = [journal("10:00", "PAN-1", "handoff.started"), ...asked("10:10", "r1"), ...asked("10:11", "r2")]
       const needs = (events: FeedSourceEvent[]) => foldActivityFeed(events, { now: NOW }).needsYou.map((row) => row.key)
@@ -309,6 +317,18 @@ describe("feed Activity rows", () => {
       expect(fold.rows().map((row) => row.key)).toEqual(["entry:permission-request:r1"])
       expect(fold.apply(agentEvent("10:20", "agent.stopped", {}))).toBe("entry:permission-request:r1")
       expect(fold.rows()).toEqual([])
+    })
+
+    it.each(["PAN-1", ""])("a permission row stored after its agent stopped does not show (issue %j)", (issueId) => {
+      const fold = createActivityFeedFold()
+      const [request, row] = asked("10:10", "r1", issueId)
+      fold.apply(request!)
+      fold.apply(agentEvent("10:10", "agent.stopped", {}))
+      expect(fold.apply(row!)).toBeNull()
+      expect(fold.rows()).toEqual([])
+      // The same agent, started again, asks again.
+      for (const event of asked("10:30", "r2", issueId)) fold.apply(event)
+      expect(fold.rows()).toMatchObject([{ needsYou: true, at: at("10:30") }])
     })
   })
 
@@ -466,6 +486,19 @@ describe("buildIssueTimeline", () => {
       [null, "The idle workspace stack was stopped."],
       ["planned", "Planning finished."],
       ["planning", "Planning started."],
+    ])
+  })
+
+  it("keeps a failed resume after the agent resumes; a timeline row still replaces its request", () => {
+    const { items } = buildIssueTimeline("PAN-1", [
+      entry("10:00", { id: agentResumeFailureId("agent-pan-1"), issueId: "PAN-1", audience: "feed", level: "error", message: "agent-pan-1: session drift" }),
+      entry("10:05", { id: agentResumeFailureId("agent-pan-1"), issueId: "PAN-1", audience: "diagnostic", level: "success", message: "agent-pan-1 resumed." }),
+      entry("10:10", { id: "permission-request:r1", issueId: "PAN-1", audience: "feed", needsYou: true, message: "Permission requested for Bash" }),
+      entry("10:11", { id: "permission-request:r1", issueId: "PAN-1", audience: "timeline", message: "Permission allowed for Bash" }),
+    ])
+    expect(items.map((item) => [item.at, item.level, item.text])).toEqual([
+      [at("10:11"), "info", "Permission allowed for Bash."],
+      [at("10:00"), "error", expect.stringContaining("session drift")],
     ])
   })
 })

@@ -2517,9 +2517,10 @@ because groups depend on the time and the selected project:
   reopen a merged issue.
 - **Needs you** holds open questions, escalations, `feed` rows with `needsYou: true`, and
   a start that gave up. A same-id row with another audience, or any later stage fact,
-  clears it. An agent's permission request also leaves at its `agent.stopped`, and a failed
-  resume when the agent's next resume reports under the same id (`agentResumeFailureId`) or a
-  new work agent starts (PAN-6848).
+  clears it. An agent's permission request also leaves at its `agent.stopped`; a request row
+  stored after that stop never shows. A failed resume leaves when the agent's next resume reports
+  under the same id (`agentResumeFailureId`). A new work agent clears only its own failed resume,
+  not its reviewer's (PAN-6848, PAN-6854).
 - **Groups**: three or more issues that enter Planning or Planned within 15 minutes are
   one row. So are issues closed in bulk with no merge behind them.
 - **System rows** take their family from the id prefix (`dashboard-restart:`,
@@ -2539,7 +2540,9 @@ An operation that retries by itself reports only its last failure, through
 
 **Issue timeline.** `GET /api/issues/:id/activity` returns the issue's stage trail and its
 stage facts plus `feed` and `timeline` rows from the event store
-(`buildIssueTimeline`), up to 7 days back. An expanded feed row and the issue drawer's
+(`buildIssueTimeline`), up to 7 days back. A later `feed` or `timeline` row with the same id
+replaces the earlier one; a `diagnostic` row does not, so a failed resume stays in the history
+after the agent resumes (PAN-6854). An expanded feed row and the issue drawer's
 Activity tab read it.
 
 **The page.** `ActivityPanel` (`components/ActivityPanel.tsx`) has two halves, **Feed**
