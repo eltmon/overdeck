@@ -2,6 +2,7 @@ import { createHash } from 'crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { Effect } from 'effect';
+import { agentResumeFailureId } from '@overdeck/contracts';
 import { emitActivityEntry } from '../activity-logger.js';
 import { BLANKED_PROVIDER_ENV } from '../child-env.js';
 import { ensureOnCurrentClaudeAccount } from '../claude-account-use.js';
@@ -431,7 +432,7 @@ export async function messageAgent(
         : 'resume succeeded but message delivery timed out';
       const stopMsg = `Not restarting ${normalizedId} with a fresh session — ${why}; session rotation is disabled (PAN-1980). Agent left stopped; feedback queued in mail.`;
       console.warn(`[agents] ${stopMsg}`);
-      emitActivityEntry({ source: 'work-agent', level: 'error', audience: 'feed', message: `${normalizedId}: ${stopMsg}`, issueId: agentState.issueId });
+      emitActivityEntry({ id: agentResumeFailureId(normalizedId), source: 'work-agent', level: 'error', audience: 'feed', message: `${normalizedId}: ${stopMsg}`, issueId: agentState.issueId });
       return { delivered: false, queuedToMail: true, reason: stopMsg };
     }
 
@@ -552,6 +553,7 @@ export async function messageAgent(
       reason = resumeMessage.error;
       console.error(`[agents] Fallback-restarted ${normalizedId} but ${resumeMessage.error}`);
       emitActivityEntry({
+        id: agentResumeFailureId(normalizedId),
         source: 'work-agent',
         level: 'error',
         audience: 'feed',

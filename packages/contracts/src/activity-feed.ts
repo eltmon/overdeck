@@ -6,7 +6,8 @@
 // `composeFeed`, because groups and sections depend on the time and the selected project.
 //
 // Stages come from stage facts (planning.started, issue.statusChanged, agent.created and the
-// server-only pipeline.journal), never from Activity message text (D-3). Nothing here is stored.
+// server-only pipeline.journal), never from Activity message text (D-3). An agent's start and stop
+// move no stage; they settle its failed resume and its open permission requests (PAN-6848). Nothing here is stored.
 
 import { PHONE_ISSUE_EVENT_LABELS } from "./phone-notifications"
 
@@ -209,6 +210,9 @@ export const ACTIVITY_FEED_EVENT_TYPES = [
   "planning.started",
   "issue.statusChanged",
   "agent.created",
+  "agent.started",
+  "agent.stopped",
+  "agent.permission_requested",
 ] as const
 
 export const ACTIVITY_FEED_WINDOW_MS = 24 * 60 * 60 * 1000
@@ -322,6 +326,16 @@ interface IssueState {
 
 /** Why a start did not happen. A newer start of the same issue proves each of them is over. */
 const START_ALERT_PREFIXES = ["final-failure:agent-start:", "agent-start-dirty-workspace:", "agent-spawn-held-disk-low:"]
+
+/**
+ * The Activity id of an agent that could not be resumed, or could not be given its message. Its next
+ * `agent.started` clears the row: that event is written when the harness runs, whoever started it.
+ */
+export function agentResumeFailureId(agentId: string): string {
+  return `agent-resume-failure:${agentId}`
+}
+
+const PERMISSION_REQUEST_PREFIX = "permission-request:"
 
 /** Stages a newly started work agent moves on from; in any other stage it is a resume, not news. */
 const BEFORE_WORK: ReadonlySet<FeedStage | null> = new Set<FeedStage | null>([
@@ -495,6 +509,9 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
    */
   const hidden = new Set<string>()
 
+  /** Permission rows by Activity id, with the agent that asked: the rows themselves do not name it. */
+  const permissionAskers = new Map<string, string>()
+
   const stateFor = (issueId: string): IssueState => {
     const known = issues.get(issueId)
     if (known) return known
@@ -575,6 +592,7 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
     const message = str(payload.message)
     if (!id || !message) return null
     const feed = audienceOf(payload) === "feed"
+    if (!feed) permissionAskers.delete(id)
     const issueId = eventIssueId(event)
     const family = feedFamilyOf(id)
 
@@ -621,6 +639,40 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
     state.alerts.clear()
     Object.assign(state, { stage: null, summary: "", at, trail: [], prNumber: null, planningStartedAt: null, escalation: null })
     return shown
+  }
+
+  /** Take an Activity row out, whether it is an issue's alert or a system row. Returns the row's key. */
+  const clearActivity = (id: string, issueId: string | null): string | null => {
+    if (issueId !== null && issues.get(issueId)?.alerts.delete(id)) return `issue:${issueId}`
+    const key = `entry:${id}`
+    return entries.delete(key) ? key : null
+  }
+
+  /** What an agent's own start or stop settles (PAN-6848). */
+  const applyAgent = (event: FeedSourceEvent): string | null => {
+    const payload = rec(event.payload)
+    const agentId = str(payload.agentId)
+    if (!agentId) return null
+    const issueId = eventIssueId(event)
+    if (event.type === "agent.permission_requested") {
+      const requestId = str(payload.requestId)
+      if (requestId) permissionAskers.set(`${PERMISSION_REQUEST_PREFIX}${requestId}`, agentId)
+      return null
+    }
+    if (event.type === "agent.started") {
+      const id = agentResumeFailureId(agentId)
+      const failedAt = issueId ? issues.get(issueId)?.alerts.get(id)?.at : undefined
+      // The failed attempt started the harness too, and its event can arrive late.
+      return failedAt !== undefined && event.timestamp > failedAt ? clearActivity(id, issueId) : null
+    }
+    // Stopped: nobody waits for the answer any more, and the read model drops the requests as well.
+    let changed: string | null = null
+    for (const [id, asker] of permissionAskers) {
+      if (asker !== agentId) continue
+      permissionAskers.delete(id)
+      changed = clearActivity(id, issueId) ?? changed
+    }
+    return changed
   }
 
   const applyStage = (event: FeedSourceEvent, issueId: string): boolean => {
@@ -689,6 +741,9 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
 
   const applyEvent = (event: FeedSourceEvent): string | null => {
     if (event.type === "activity.entry") return applyActivity(event)
+    if (event.type === "agent.started" || event.type === "agent.stopped" || event.type === "agent.permission_requested") {
+      return applyAgent(event)
+    }
     const issueId = eventIssueId(event)
     return issueId && applyStage(event, issueId) ? `issue:${issueId}` : null
   }

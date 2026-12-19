@@ -53,6 +53,8 @@ vi.mock('../supervisor-channels.js', async (importOriginal) => {
   };
 });
 
+import { agentResumeFailureId } from '@overdeck/contracts';
+import { setActivityEventStoreProvider } from '../../activity-logger.js';
 import { messageAgent } from '../messaging.js';
 import { getAgentDir, saveAgentStateSync } from '../agent-state.js';
 
@@ -112,6 +114,25 @@ describe('messageAgent fresh-launch fallback re-applies the persisted effort (PA
     // PAN-5754 WI-7: the fallback relaunch of an isolated work agent keeps its isolation.
     expect(readLauncher(agentId)).toContain(`export OVERDECK_AGENT_TOKEN_FILE='${join(tempHome, 'agent-tokens', 'agent', agentId, 'mcp-token')}'`);
     expect(readLauncher(agentId)).toContain('--settings "$PAN_ISO_SETTINGS"');
+  });
+
+  it("reports an undelivered message under the id the agent's next start clears (PAN-6848)", async () => {
+    const agentId = 'agent-message-fallback-failure-id';
+    saveAgentStateSync({
+      id: agentId, issueId: 'PAN-4253', workspace, harness: 'claude-code', role: 'work', model: 'claude-opus-5-5',
+      status: 'stopped', startedAt: new Date().toISOString(),
+    } as never);
+    const appendAsync = vi.fn(async () => 1);
+    setActivityEventStoreProvider(() => ({ append: () => 1, appendAsync }));
+    try {
+      await messageAgent(agentId, 'feedback for the stopped agent');
+    } finally {
+      setActivityEventStoreProvider(null);
+    }
+    expect(appendAsync).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'activity.entry',
+      payload: expect.objectContaining({ id: agentResumeFailureId(agentId), issueId: 'PAN-4253', level: 'error', audience: 'feed' }),
+    }));
   });
 
   it('resolves legacy state (no persisted effort) to the role default', async () => {

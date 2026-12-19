@@ -1,6 +1,7 @@
 import { existsSync, unlinkSync } from 'fs';
 import { randomUUID } from 'crypto';
 import { join } from 'path';
+import { agentResumeFailureId } from '@overdeck/contracts';
 import { emitActivityEntry } from '../activity-logger.js';
 import { BLANKED_PROVIDER_ENV } from '../child-env.js';
 import { buildCompactRecoverySeedMessage } from '../context-overflow.js';
@@ -421,7 +422,7 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
         : `session drift (${resumeDriftReasons.join(', ')})`;
       const errMsg = `Refusing to rotate ${normalizedId} to a new session — ${reason}; session rotation is disabled (PAN-1980). Agent left stopped.`;
       logAgentLifecycle(normalizedId, `resumeAgent: ${errMsg}`);
-      emitActivityEntry({ source: 'work-agent', level: 'error', audience: 'feed', message: `${normalizedId}: ${errMsg}`, issueId: agentState.issueId });
+      emitActivityEntry({ id: agentResumeFailureId(normalizedId), source: 'work-agent', level: 'error', audience: 'feed', message: `${normalizedId}: ${errMsg}`, issueId: agentState.issueId });
       return { success: false, error: errMsg };
     }
     const freshSessionId = !shouldResumeSavedSession && effectiveHarness === 'claude-code'
@@ -451,6 +452,7 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
     if (resumeMessage.error) {
       console.error(`[resumeAgent] ${resumeMessage.error}`);
       emitActivityEntry({
+        id: agentResumeFailureId(normalizedId),
         source: 'work-agent',
         level: 'error',
         audience: 'feed',

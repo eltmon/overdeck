@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  agentResumeFailureId,
   audienceOf,
   buildIssueTimeline,
   composeFeed,
@@ -268,6 +269,42 @@ describe("feed Activity rows", () => {
     const reviewed = [journal("09:00", "PAN-1", "verification.started"), held]
     expect(foldActivityFeed(reviewed, { now: NOW }).needsYou).toHaveLength(1)
     expect(foldActivityFeed([...reviewed, agent("10:20", "PAN-1", "10:19")], { now: NOW }).needsYou).toEqual([])
+  })
+
+  describe("an agent that starts or stops (PAN-6848)", () => {
+    const agentEvent = (time: string, type: string, payload: Record<string, unknown>): FeedSourceEvent =>
+      ({ type, timestamp: at(time), payload: { agentId: "agent-pan-1", issueId: "PAN-1", ...payload } })
+    const resumeFailed = (time: string) =>
+      entry(time, { id: agentResumeFailureId("agent-pan-1"), issueId: "PAN-1", audience: "feed", level: "error", message: "agent-pan-1: resume failed" })
+    const asked = (time: string, requestId: string, issueId: string | undefined = "PAN-1") => [
+      agentEvent(time, "agent.permission_requested", { requestId, issueId }),
+      entry(time, { id: `permission-request:${requestId}`, issueId, audience: "feed", needsYou: true, message: "Permission requested for Bash" }),
+    ]
+
+    it("a later start of the same agent clears its failed resume, and nothing else does", () => {
+      const before = [journal("10:00", "PAN-1", "review.requested", { prNumber: 12 }), agentEvent("10:10", "agent.started", {}), resumeFailed("10:20")]
+      expect(issueRows(before)).toMatchObject([{ stage: "failed" }])
+      // The start of the attempt that failed, delivered late, and another agent of the issue.
+      const unrelated = [agentEvent("10:15", "agent.started", {}), agentEvent("10:30", "agent.started", { agentId: "agent-pan-1-review" })]
+      expect(issueRows([...before, ...unrelated])).toMatchObject([{ stage: "failed" }])
+      expect(issueRows([...before, ...unrelated, agentEvent("10:40", "agent.started", {})])).toMatchObject([{ stage: "in-review", at: at("10:00") }])
+    })
+
+    it("a stopped agent's permission request leaves Needs you; another agent's stays", () => {
+      const open = [journal("10:00", "PAN-1", "handoff.started"), ...asked("10:10", "r1"), ...asked("10:11", "r2")]
+      const needs = (events: FeedSourceEvent[]) => foldActivityFeed(events, { now: NOW }).needsYou.map((row) => row.key)
+      expect(needs(open)).toEqual(["issue:PAN-1"])
+      expect(needs([...open, agentEvent("10:20", "agent.stopped", { agentId: "agent-pan-1-review" })])).toEqual(["issue:PAN-1"])
+      expect(needs([...open, agentEvent("10:20", "agent.stopped", {})])).toEqual([])
+    })
+
+    it("a request that names no issue is a system row, and leaves the same way", () => {
+      const fold = createActivityFeedFold()
+      for (const event of asked("10:10", "r1", "")) fold.apply(event)
+      expect(fold.rows().map((row) => row.key)).toEqual(["entry:permission-request:r1"])
+      expect(fold.apply(agentEvent("10:20", "agent.stopped", {}))).toBe("entry:permission-request:r1")
+      expect(fold.rows()).toEqual([])
+    })
   })
 
   it("a cost limit is a system row, not a failure of the issue that reached it", () => {
