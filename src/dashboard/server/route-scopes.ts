@@ -204,6 +204,12 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/workers/:id/status', scope: 'read:state' },
   { method: 'POST', path: '/api/workers/:id/stop', scope: 'operate' },
   // PAN-4927 W-SELF1: self routes; the handler also requires an agent token (D-10).
+  // PAN-6698: PR and CI state, and waits on it.
+  { method: 'GET', path: '/api/github/pull-requests/by-issue/:issueId', scope: 'read:state' },
+  { method: 'GET', path: '/api/github/pull-requests/:owner/:repo/:number', scope: 'read:state' },
+  { method: 'GET', path: '/api/github/pull-requests/:owner/:repo/:number/wait', scope: 'read:state' },
+  { method: 'GET', path: '/api/github/ci/:owner/:repo', scope: 'read:state' },
+  { method: 'GET', path: '/api/github/ci/:owner/:repo/wait', scope: 'read:state' },
   { method: 'GET', path: '/api/self/jobs/:id', scope: 'read:state' },
   { method: 'GET', path: '/api/self/jobs/:id/wait', scope: 'read:state' },
   // PAN-4938 (W-DEL1): delegation self routes; handlers also require an agent token (D-10).
