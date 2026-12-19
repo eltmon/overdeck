@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6720",
   "created": "2026-12-19T00:42:48.343Z",
-  "updated": "2026-12-19T00:52:13.049Z",
+  "updated": "2026-12-19T00:52:28.866Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "wi1-outage-log.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T00:52:13.049Z"
+    },
+    "wi2-transport-wiring": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6720",
+      "claimedAt": "2026-12-19T00:52:28.866Z"
     }
   }
 }
