@@ -81,6 +81,13 @@ describe('token spend report live timelapse (PAN-6668 WI-15)', { timeout: 60_000
     await page.close();
   });
 
+  it('shows the live panel when Chart.js fails to load', async () => {
+    const { page } = await openReport();
+    await page.locator('#live-timelapse').scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('live-timelapse')!).opacity === '1');
+    await page.close();
+  });
+
   it('keeps the video above the live view', async () => {
     const { page } = await openReport();
     const order = await page.evaluate(() => {
