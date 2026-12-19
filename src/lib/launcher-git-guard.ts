@@ -50,7 +50,10 @@
  * `trailer.ifmissing=doNothing` cannot drop it. Conversations get a trailer-only `git` shim beside their `gh`
  * shim that adds `Overdeck-Conversation: <id>` and refuses nothing. The bypass
  * skips the trailer; an absolute `/usr/bin/git` is not attributed; git older
- * than 2.32 (no `commit --trailer`) gets no trailer.
+ * than 2.32 (no `commit --trailer`) gets no trailer. PAN-6715: a project with
+ * `commit_trailers: false` in projects.yaml opts its repositories out: the launcher bakes
+ * their common git dirs into both shims, and a commit whose target resolves to one of them
+ * gets no trailer.
  * `src/lib/git/attributed-commits.ts` reads the trailers back.
  *
  * PAN-5698: default mode also refuses destructive pushes (force, remote
@@ -70,6 +73,9 @@ function shellQuote(value: string): string {
 }
 
 export type GitGuardMode = 'default' | 'read-only';
+
+/** PAN-6715: the baked commit-trailer opt-out a launcher passes to a shim; `'all'` disables every repository's trailer. */
+export type TrailerOptOut = readonly string[] | 'all';
 
 /**
  * The read-only shim's decision logic, as plain POSIX sh. Every `$` is a
@@ -354,7 +360,15 @@ const FIND_COMMAND_SHIM_LINES: readonly string[] = [
  * `"$@"`. Every `$` is a runtime expansion, escaped by `trailerShimLines`.
  */
 const TRAILER_SH = [
-  'if [ "$_overdeck_git_command" = "commit" ] && [ "$_OVERDECK_GIT_TRAILERS" = "1" ]; then',
+  // PAN-6715: no trailer when the commit's repository is in the baked opt-out list.
+  '_ot_on="$_OVERDECK_GIT_TRAILERS"',
+  'if [ "$_overdeck_git_command" = "commit" ] && [ "$_ot_on" = "1" ] && [ -n "$_OVERDECK_TRAILER_OFF" ]; then',
+  '  _ot_dir="$(_overdeck_common_dir "$@")"',
+  '  if [ -n "$_ot_dir" ]; then',
+  '    case "$_OVERDECK_TRAILER_OFF" in *":$_ot_dir:"*) _ot_on=0 ;; esac',
+  '  fi',
+  'fi',
+  'if [ "$_overdeck_git_command" = "commit" ] && [ "$_ot_on" = "1" ]; then',
   '  _ot_n=$#',
   '  _ot_state=opts',
   '  while [ "$_ot_n" -gt 0 ]; do',
@@ -386,6 +400,27 @@ function trailerShimLines(key: 'Overdeck-Agent' | 'Overdeck-Conversation', value
     `_OVERDECK_TRAILER_VALUE=${heredocShellQuote(value)}`,
     ...TRAILER_SH.map((line) => line.replace(/\$/g, '\\$')),
   ];
+}
+
+/**
+ * PAN-6715: launcher lines that resolve each opted-out path to its canonical common git dir
+ * into `_OVERDECK_TRAILER_OFF` (`:a:b:`, or empty). Needs `_OVERDECK_REAL_GIT`. A missing or
+ * non-repository path is skipped without failing a `set -e` launcher.
+ */
+function trailerOptOutLauncherLines(optOut: TrailerOptOut): string[] {
+  if (optOut === 'all' || optOut.length === 0) return ['_OVERDECK_TRAILER_OFF=""'];
+  return [
+    '_OVERDECK_TRAILER_OFF=""',
+    `for _overdeck_off_path in ${optOut.map(shellQuote).join(' ')}; do`,
+    '  _overdeck_off_dir="$(cd "$_overdeck_off_path" 2>/dev/null && _overdeck_c="$("$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "$_overdeck_c" ] && cd "$_overdeck_c" 2>/dev/null && pwd -P)" || _overdeck_off_dir=""',
+    '  if [ -n "$_overdeck_off_dir" ]; then _OVERDECK_TRAILER_OFF="${_OVERDECK_TRAILER_OFF:-:}$_overdeck_off_dir:"; fi',
+    'done',
+  ];
+}
+
+/** The `commit --trailer` probe, omitted when the opt-out is 'all' so trailers stay off (PAN-6715). */
+function trailerProbeLines(optOut: TrailerOptOut): string[] {
+  return optOut === 'all' ? [] : ['case "$("$_OVERDECK_REAL_GIT" commit -h 2>&1)" in *--trailer*) _OVERDECK_GIT_TRAILERS=1 ;; esac'];
 }
 
 /**
@@ -653,7 +688,7 @@ function dropInheritedGuardDirLines(): string[] {
  * deny. The directory is named `git-guard` so the launcher prelude and
  * `pan restart` strip it from inherited PATHs.
  */
-export function buildConversationShimLines(conversationId: string, denyGrantLabels: boolean): string[] {
+export function buildConversationShimLines(conversationId: string, denyGrantLabels: boolean, trailerOptOut: TrailerOptOut = []): string[] {
   const guardDir = join(getOverdeckHome(), 'conversations', conversationId, 'git-guard');
   const gitPath = join(guardDir, 'git');
   const pathForDoubleQuotes = guardDir.replace(/([\\"$`])/g, '\\$1');
@@ -664,15 +699,18 @@ export function buildConversationShimLines(conversationId: string, denyGrantLabe
     '_OVERDECK_REAL_GIT="$(command -v git 2>/dev/null || true)"',
     'if [ -n "$_OVERDECK_REAL_GIT" ]; then',
     '_OVERDECK_GIT_TRAILERS=0',
-    'case "$("$_OVERDECK_REAL_GIT" commit -h 2>&1)" in *--trailer*) _OVERDECK_GIT_TRAILERS=1 ;; esac',
+    ...trailerProbeLines(trailerOptOut),
+    ...trailerOptOutLauncherLines(trailerOptOut),
     `cat > ${shellQuote(gitPath)} <<EOF`,
     '#!/bin/sh',
     '_OVERDECK_REAL_GIT="$_OVERDECK_REAL_GIT"',
     '_OVERDECK_GIT_TRAILERS="$_OVERDECK_GIT_TRAILERS"',
+    '_OVERDECK_TRAILER_OFF="$_OVERDECK_TRAILER_OFF"',
     'if [ "\\$OVERDECK_PAN_GIT_OP" = "1" ]; then',
     '  exec "\\$_OVERDECK_REAL_GIT" "\\$@"',
     'fi',
     ...FIND_COMMAND_SHIM_LINES,
+    ...commonDirShimLines(),
     '_overdeck_git_command="\\$(_overdeck_git_find_command "\\$@")"',
     ...trailerShimLines('Overdeck-Conversation', conversationId),
     'exec "\\$_OVERDECK_REAL_GIT" "\\$@"',
