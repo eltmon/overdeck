@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6714",
   "created": "2026-12-19T00:01:57.849Z",
-  "updated": "2026-12-19T01:07:59.479Z",
+  "updated": "2026-12-19T01:16:52.085Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "overflow-menu.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T01:07:59.479Z"
+    },
+    "width-spec": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6714",
+      "claimedAt": "2026-12-19T01:16:52.085Z"
     }
   }
 }
