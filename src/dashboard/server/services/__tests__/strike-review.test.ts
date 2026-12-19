@@ -251,6 +251,25 @@ describe('dispatchStrikeReviews', () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it('skips a polyrepo project without listing at its wrapper root, and logs the skip once (PAN-5791)', async () => {
+    const polyrepo = {
+      key: 'botland-strike-skip',
+      config: { name: 'botland', path: '/repos/botland', github_repo: 'eltmon/bot-land', workspace: { type: 'polyrepo' as const, repos: [{ name: 'web', path: 'web' }] } },
+    };
+    const start = vi.fn(async (issueId: string) => ({ started: true as const, headSha: `${issueId}-head` }));
+    const listPullRequests = vi.fn(async () => [strikeRow(1)]);
+    const log = vi.fn();
+    const deps = { listProjects: () => [polyrepo, project], forgeOf: () => 'github' as const, listPullRequests, start, env: {}, log };
+    await dispatchStrikeReviews(deps);
+    await dispatchStrikeReviews(deps);
+
+    expect(listPullRequests.mock.calls.map(([path]) => path)).toEqual(['/repos/overdeck', '/repos/overdeck']);
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(log.mock.calls.filter(([message]) => String(message).includes('polyrepo'))).toEqual([
+      ['[strike-review] botland-strike-skip is a polyrepo project; strikes are single-repo, so it has no strike PRs to review'],
+    ]);
+  });
+
   it('keeps going when one issue throws', async () => {
     const start = vi.fn(async (issueId: string) => {
       if (issueId === 'PAN-1') throw new Error('boom');

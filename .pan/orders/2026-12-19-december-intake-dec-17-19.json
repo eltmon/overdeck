@@ -694,8 +694,86 @@
       "reVerify": false,
       "addedAt": "2026-12-19T13:56:04.245Z",
       "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6816",
+      "lane": "A",
+      "order": 75,
+      "prereqs": [
+        "PAN-5791"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-19T14:16:17.348Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6817",
+      "lane": "A",
+      "order": 76,
+      "prereqs": [
+        "PAN-5791"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-19T14:26:31.547Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6818",
+      "lane": "A",
+      "order": 77,
+      "prereqs": [
+        "PAN-5791"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-19T14:26:31.547Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-5915",
+      "lane": "A",
+      "order": 78,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T14:27:20.200Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-5916",
+      "lane": "A",
+      "order": 79,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T14:27:20.200Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-5917",
+      "lane": "A",
+      "order": 80,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T14:27:20.200Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6007",
+      "lane": "A",
+      "order": 81,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T14:27:20.200Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6129",
+      "lane": "A",
+      "order": 82,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T14:27:20.200Z",
+      "addedBy": "conv-flywheel"
     }
   ],
   "createdAt": "2026-12-19T00:17:20.937Z",
-  "updatedAt": "2026-12-19T13:56:04.245Z"
+  "updatedAt": "2026-12-19T14:27:20.201Z"
 }

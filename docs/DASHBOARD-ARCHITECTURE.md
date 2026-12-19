@@ -865,7 +865,9 @@ door that does not exist; a real record read door would be a separate change.
   tombstone, and a `snapshot_json`. The pull-request sync sweep
   (`services/pull-request-sync-service.ts`, primary dashboard only, boot +30 s then
   every 60 s) reads each GitHub project's combined PR listing once per sweep
-  (`readRepoPullRequests` — PAN-5042: the open plus the closed read), links every PR
+  (`readRepoPullRequests` — PAN-5042: the open plus the closed read; for a polyrepo
+  project, the listings of its GitHub member repos, never its wrapper root, PAN-5791),
+  links every PR
   whose head branch equals a conversation's branch (`resolveConversationBranch`: a
   linked worktree's, an agent's, or — PAN-4457 — a live operator conversation's branch
   in the primary checkout, via the backend-agnostic pane inventory, `getBackendPanes`;

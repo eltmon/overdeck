@@ -34,6 +34,12 @@ export interface LoadedPr extends DerivedPrState {
   /** The PR's head branch, exactly as the forge reports it. */
   readonly headRef?: string;
   readonly isDraft?: boolean;
+  /**
+   * PAN-5791: set when this is a polyrepo issue's open GitHub member PRs
+   * combined into one: every member PR's head, `headSha` (the first member's)
+   * included. The issue is approved at head only when every one of them is.
+   */
+  readonly openHeadShas?: ReadonlyArray<string | null | undefined>;
 }
 
 export interface GlabMrRow {

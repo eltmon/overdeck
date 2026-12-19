@@ -38,6 +38,7 @@ import {
   type ProjectPrListingDeps,
   projectListingRepos,
   listProjectPullRequests,
+  readProjectGitHubRows,
 } from '../project-pr-listing.js';
 
 /** An open, approved, green, mergeable GitHub row. */
@@ -187,6 +188,49 @@ describe('listProjectPullRequests', () => {
 
     expect(readMergeRequests).not.toHaveBeenCalled();
     expect(rows).toEqual([expect.objectContaining({ pr: expect.objectContaining({ number: 70 }) })]);
+  });
+});
+
+describe('readProjectGitHubRows (PAN-5791)', () => {
+  const BOTLAND = { name: 'botland', path: '/repos/botland', workspace: { type: 'polyrepo' } } as ProjectConfig;
+  const BOTLAND_REPOS: ReadySetRepo[] = [
+    { repoKey: 'web', repoPath: '/repos/botland/web', forge: 'github', branchPrefix: 'feature/' },
+    { repoKey: 'api', repoPath: '/repos/botland/api', forge: 'gitlab', branchPrefix: 'feature/' },
+    { repoKey: 'infra', repoPath: '/repos/botland/infra', forge: 'github', branchPrefix: 'feature/' },
+  ];
+  const deps: ProjectPrListingDeps = { projectConfig: () => BOTLAND, memberRepos: () => BOTLAND_REPOS };
+
+  it('polyrepo: reads each GitHub member repo and never the wrapper root or a GitLab member', async () => {
+    const read = vi.fn(async (repoPath: string) => (
+      repoPath === '/repos/botland/web' ? [ghRow('feature/bot-1', 1)] : [ghRow('feature/bot-2', 2)]
+    ));
+
+    const rows = await readProjectGitHubRows('/repos/botland', read, deps);
+
+    expect(read.mock.calls.map(([repoPath]) => repoPath)).toEqual(['/repos/botland/web', '/repos/botland/infra']);
+    expect(rows?.map((row) => row.headRefName)).toEqual(['feature/bot-1', 'feature/bot-2']);
+  });
+
+  it('answers null when one member read failed, so "failed" is never read as "no PRs"', async () => {
+    const read = vi.fn(async (repoPath: string) => (repoPath === '/repos/botland/infra' ? null : [ghRow('feature/bot-1', 1)]));
+
+    await expect(readProjectGitHubRows('/repos/botland', read, deps)).resolves.toBeNull();
+  });
+
+  it('non-polyrepo GitHub project: reads the project path itself', async () => {
+    const read = vi.fn(async () => [ghRow('feature/pan-1', 1)]);
+
+    const rows = await readProjectGitHubRows('/repos/overdeck', read, { projectConfig: () => null, forgeOf: () => 'github' });
+
+    expect(read.mock.calls).toEqual([['/repos/overdeck']]);
+    expect(rows).toHaveLength(1);
+  });
+
+  it('a project with no GitHub repo reads nothing and answers an empty list', async () => {
+    const read = vi.fn(async () => [ghRow('feature/x-1', 1)]);
+
+    await expect(readProjectGitHubRows('/repos/gl', read, { projectConfig: () => null, forgeOf: () => 'gitlab' })).resolves.toEqual([]);
+    expect(read).not.toHaveBeenCalled();
   });
 });
 
