@@ -4,17 +4,17 @@
     "created": "2026-12-18T22:34:17Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6672: Release: publish @overdeck/timelapse to npm",
-    "updated": "2026-12-18T22:40:14.326Z"
+    "updated": "2026-12-19T00:03:12.567Z"
   },
   "plan": {
     "id": "pan-6672",
     "title": "Release: publish @overdeck/timelapse to npm",
-    "status": "proposed",
+    "status": "running",
     "uid": "1a45fa85-ffd3-4cfc-8b82-a26c7e441a3e",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-18T22:34:17Z",
-    "updated": "2026-12-18T22:40:14.326Z",
+    "updated": "2026-12-19T00:03:12.567Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6672",
@@ -456,5 +456,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
