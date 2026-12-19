@@ -64,15 +64,17 @@ const RAW_GITHUB_FETCH_MESSAGE =
   'Call the GitHub REST API through a metered door: githubApi() in src/lib/github-app.ts (App) or the GitHubClient service (PAT) (PAN-6698).';
 const RAW_GITHUB_SELECTORS = [
   {
-    selector: "CallExpression[callee.name=/^(execFile|execFileAsync|spawn)$/][arguments.0.value='gh']",
+    // Any execFile*/spawn* helper (execFileAsync, execFilePromise, spawnSync, …) run on the gh binary.
+    selector: "CallExpression[callee.name=/^(execFile|spawn)\\w*$/][arguments.0.value='gh']",
     message: RAW_GH_MESSAGE,
   },
   {
-    selector: 'CallExpression[callee.name=/^(exec|execAsync)$/][arguments.0.value=/^gh /]',
+    // Any exec* helper (exec, execAsync, execSync, …) given a `gh …` command line.
+    selector: 'CallExpression[callee.name=/^exec\\w*$/][arguments.0.value=/^gh /]',
     message: RAW_GH_MESSAGE,
   },
   {
-    selector: 'CallExpression[callee.name=/^(exec|execAsync)$/][arguments.0.quasis.0.value.raw=/^gh /]',
+    selector: 'CallExpression[callee.name=/^exec\\w*$/][arguments.0.quasis.0.value.raw=/^gh /]',
     message: RAW_GH_MESSAGE,
   },
   {
