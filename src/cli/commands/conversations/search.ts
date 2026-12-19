@@ -4,10 +4,12 @@
 
 import { Effect } from 'effect';
 import chalk from 'chalk';
+import { providerKeySettingsUrl } from '@overdeck/contracts';
 import { searchSessions, resolveSemanticProvider } from '../../../lib/conversations/search.js';
 import type { RawFilter, SearchResult } from '../../../lib/conversations/search.js';
 import { getConversationsConfig } from '../../../lib/config-yaml.js';
 import type { RuntimeConversationsConfig } from '../../../lib/config-yaml.js';
+import { getDashboardApiUrl } from '../../../lib/config.js';
 import { describeEmbeddingFailure } from '../../../lib/conversations/embeddings/failure.js';
 import type { EmbeddingFailureDescription } from '../../../lib/conversations/embeddings/failure.js';
 import { exitCli } from '../../exit.js';
@@ -82,7 +84,7 @@ export async function searchAction(
     });
   } catch (error) {
     const failure = semanticQuery?.trim() && config
-      ? describeEmbeddingFailure(error, resolveSemanticProvider(config))
+      ? describeEmbeddingFailure(error, resolveSemanticProvider(config), providerKeySettingsUrl(getDashboardApiUrl(), 'openai'))
       : null;
     if (!failure) throw error;
     console.error(chalk.red(formatSemanticSearchFailure(failure)));

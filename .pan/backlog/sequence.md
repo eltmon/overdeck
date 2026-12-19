@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T03:14:10.705679Z · model: claude-opus-5-5 · open: 843_
+_Last sequenced: 2026-12-19T03:44:00.794337Z · model: claude-opus-5-5 · open: 844_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -528,6 +528,7 @@ _Last sequenced: 2026-12-19T03:14:10.705679Z · model: claude-opus-5-5 · open: 
 | 455 | PAN-6216 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6212 reconciler fix: eventsImported undercount, oversized unterminated last line unreported. |
 | 455 | PAN-6323 | S | medium | ok |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
 | 455 | PAN-6757 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6689 CI warning: read all workflow pages before reporting absence, normalize repo identity. |
+| 455 | PAN-6770 | XS | medium | ok |  |  | 4 Minor CodeRabbit findings on merged PAN-6733 PR #6763: search watcher sync race, stale Settings intents, env key wording. |
 | 456 | PAN-5560 | S | medium | ok |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
 | 456 | PAN-5903 | M | medium | ok |  |  | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
 | 457 | PAN-2976 | L | medium | ok |  |  | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
@@ -1178,10 +1179,10 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T03:14:10.705679Z",
+  "generatedAt": "2026-12-19T03:44:00.794337Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 843,
+  "openCount": 844,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -7896,6 +7897,19 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
       "dependsOn": [],
       "why": "2 Minor CodeRabbit findings on merged PAN-6689 CI warning: read all workflow pages before reporting absence, normalize repo identity.",
       "rationale": "New auto-filed CodeRabbit follow-up with two Minor findings on the CI-presence warning; ranked with the other small Minor follow-ups at 455. Dependency PAN-6689 closed on 2026-12-19, so this is no longer waiting on it; rank held.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6770",
+      "rank": 455,
+      "size": "XS",
+      "importance": "medium",
+      "score": 44,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "4 Minor CodeRabbit findings on merged PAN-6733 PR #6763: search watcher sync race, stale Settings intents, env key wording.",
+      "rationale": "New auto-filed CodeRabbit follow-up to the merged PAN-6733 expired-key banner; four Minor findings, one a real watcher overlap race, so it joins the minor follow-up band at 455.",
       "gate": "auto",
       "planning": "auto"
     },

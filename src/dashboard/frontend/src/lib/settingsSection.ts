@@ -32,6 +32,12 @@ export function consumePendingSettingsSection(): string | null {
   }
 }
 
+/** A Settings section id from a URL hash (`#provider-openai` → `provider-openai`), or null (PAN-6733). */
+export function settingsSectionFromHash(hash: string): string | null {
+  const match = /^#([a-z0-9][a-z0-9-]*)$/.exec(hash);
+  return match ? match[1]! : null;
+}
+
 /**
  * Show Settings scrolled to `sectionId` from any page (PAN-4869): a dialog opened
  * by the Anywhere dialog host may sit over another tab. Uses the URL door, as
