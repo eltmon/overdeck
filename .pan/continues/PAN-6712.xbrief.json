@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6712",
   "created": "2026-12-19T00:11:41.668Z",
-  "updated": "2026-12-19T01:55:51.399Z",
+  "updated": "2026-12-19T01:55:52.773Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -31,7 +31,7 @@
       "status": "pending"
     },
     "edges-topics": {
-      "status": "blocked"
+      "status": "pending"
     },
     "boxes": {
       "status": "blocked"
