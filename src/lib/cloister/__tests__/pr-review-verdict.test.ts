@@ -218,6 +218,27 @@ describe('postReviewVerdict — self-review refusal fallback', () => {
   });
 });
 
+describe('postReviewVerdict — a read error on the PR facts (PAN-6710)', () => {
+  it('still posts when the only error is an unknown earlier verdict marker', async () => {
+    const runGh = vi.fn(async () => undefined);
+    const result = await postReviewVerdict({
+      issueId: 'PAN-1', verdict: 'approve', body: 'ok',
+      facts: ghFacts({ error: 'could not verify who posted a verdict marker', verdictUnknown: true }),
+    }, baseDeps({ runGh }));
+    expect(result.posted).toBe(true);
+    expect(runGh).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses when the PR itself could not be read', async () => {
+    const runGh = vi.fn(async () => undefined);
+    const result = await postReviewVerdict({
+      issueId: 'PAN-1', verdict: 'approve', body: 'ok', facts: ghFacts({ error: 'gh pr view failed' }),
+    }, baseDeps({ runGh }));
+    expect(result).toEqual({ posted: false, reason: 'gh pr view failed' });
+    expect(runGh).not.toHaveBeenCalled();
+  });
+});
+
 describe('postReviewVerdict — pinned head (PAN-4801)', () => {
   const head = 'b'.repeat(40);
 

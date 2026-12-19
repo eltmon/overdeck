@@ -1,0 +1,207 @@
+{
+  "version": "1",
+  "issueId": "PAN-6649",
+  "created": "2026-12-18T22:37:39.279Z",
+  "updated": "2026-12-18T23:32:28.867Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "filter-fixture": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6649",
+      "claimedAt": "2026-12-18T22:37:39.279Z",
+      "doneAt": "2026-12-18T22:48:39.163Z"
+    },
+    "filter-fixture.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:48:39.163Z"
+    },
+    "filter-fixture.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:48:39.163Z"
+    },
+    "filter-fixture.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:48:39.163Z"
+    },
+    "filter-fixture.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:48:39.163Z"
+    },
+    "filter-fixture.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:48:39.163Z"
+    },
+    "swift-filter-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6649",
+      "claimedAt": "2026-12-18T22:49:08.307Z",
+      "doneAt": "2026-12-18T22:55:25.624Z"
+    },
+    "swift-filter-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:55:25.624Z"
+    },
+    "swift-filter-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:55:25.624Z"
+    },
+    "swift-filter-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:55:25.624Z"
+    },
+    "swift-filter-rule.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:55:25.624Z"
+    },
+    "swift-filter-rule.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:55:25.624Z"
+    },
+    "swift-prefs-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6649",
+      "claimedAt": "2026-12-18T22:55:34.063Z",
+      "doneAt": "2026-12-18T22:56:38.726Z"
+    },
+    "swift-prefs-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:56:38.726Z"
+    },
+    "swift-prefs-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:56:38.726Z"
+    },
+    "swift-prefs-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:56:38.726Z"
+    },
+    "keys-plugin-mirror-method": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6649",
+      "claimedAt": "2026-12-18T22:56:50.079Z",
+      "doneAt": "2026-12-18T23:00:40.297Z"
+    },
+    "keys-plugin-mirror-method.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:00:40.297Z"
+    },
+    "keys-plugin-mirror-method.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:00:40.297Z"
+    },
+    "keys-plugin-mirror-method.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:00:40.297Z"
+    },
+    "keys-plugin-mirror-method.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:00:40.297Z"
+    },
+    "prefs-mirror-call-site": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6649",
+      "claimedAt": "2026-12-18T23:00:55.488Z",
+      "doneAt": "2026-12-18T23:05:35.678Z"
+    },
+    "prefs-mirror-call-site.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:05:35.678Z"
+    },
+    "prefs-mirror-call-site.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:05:35.678Z"
+    },
+    "prefs-mirror-call-site.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:05:35.678Z"
+    },
+    "prefs-mirror-call-site.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:05:35.678Z"
+    },
+    "prefs-mirror-call-site.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:05:35.678Z"
+    },
+    "nse-suppression": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6649",
+      "claimedAt": "2026-12-18T23:05:51.022Z",
+      "doneAt": "2026-12-18T23:08:55.808Z"
+    },
+    "nse-suppression.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:08:55.808Z"
+    },
+    "nse-suppression.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:08:55.808Z"
+    },
+    "nse-suppression.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:08:55.808Z"
+    },
+    "nse-suppression.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:08:55.808Z"
+    },
+    "docs-user": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6649",
+      "claimedAt": "2026-12-18T23:09:17.483Z",
+      "doneAt": "2026-12-18T23:12:58.358Z"
+    },
+    "docs-user.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:12:58.358Z"
+    },
+    "docs-user.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:12:58.358Z"
+    },
+    "docs-user.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:12:58.358Z"
+    },
+    "release-runbook": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6649",
+      "claimedAt": "2026-12-18T23:13:12.544Z",
+      "doneAt": "2026-12-18T23:16:28.449Z"
+    },
+    "release-runbook.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:16:28.449Z"
+    },
+    "release-runbook.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:16:28.449Z"
+    },
+    "release-runbook.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:16:28.449Z"
+    },
+    "rig-verification": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6649",
+      "claimedAt": "2026-12-18T23:16:55.556Z",
+      "doneAt": "2026-12-18T23:32:28.866Z"
+    },
+    "rig-verification.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:32:28.866Z"
+    },
+    "rig-verification.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:32:28.866Z"
+    },
+    "rig-verification.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:32:28.866Z"
+    }
+  }
+}

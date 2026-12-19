@@ -4,8 +4,7 @@
  * No chalk, no console, no execSync. Import and use from API routes or CLI.
  */
 
-import { existsSync } from 'node:fs';
-import { join, basename } from 'node:path';
+import { basename } from 'node:path';
 
 import {
   getProjectSync,
@@ -13,7 +12,7 @@ import {
   type ProjectConfig,
 } from './projects.js';
 import { ensureProjectLayer } from './context-layers/index.js';
-import { installGitHooksInDir } from './git-hooks.js';
+import { installGitHooksForRepo } from './git-hooks.js';
 
 export { installGitHooksInDir } from './git-hooks.js';
 
@@ -40,6 +39,8 @@ export interface RegisterProjectResult {
   config: ProjectConfig;
   seededContextLayer: boolean;
   hooksInstalled: number;
+  /** Set when the path is a linked worktree; the main checkout's hooks dir it shares. */
+  sharedHooksDir?: string | null;
 }
 
 /**
@@ -78,12 +79,14 @@ export async function registerProjectFromPath(
     await preTrustDirectory(fullPath);
   } catch { /* non-fatal */ }
 
-  // Install git hooks where .git exists.
-  let hooksInstalled = 0;
-  const rootGit = join(fullPath, '.git');
-  if (existsSync(rootGit)) {
-    hooksInstalled = installGitHooksInDir(rootGit);
-  }
+  // Install git hooks; a linked worktree shares its main checkout's and gets none (PAN-6652).
+  const hooks = await installGitHooksForRepo(fullPath);
 
-  return { key, config: projectConfig, seededContextLayer, hooksInstalled };
+  return {
+    key,
+    config: projectConfig,
+    seededContextLayer,
+    hooksInstalled: hooks.installed,
+    sharedHooksDir: hooks.sharedHooksDir,
+  };
 }

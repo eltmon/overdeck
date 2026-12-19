@@ -1,96 +1,93 @@
 /**
- * `defaultOverdeckLogins` resolves the authenticated `gh` user and the GitHub
- * App's bot login; a read missing either is not cached, and with
- * `requireComplete: true` it throws `OverdeckLoginsIncompleteError` naming
- * what is missing instead of silently returning a partial list (PAN-6694).
+ * Opt-in strictness in `forge-identity` (PAN-6694 WI-2/WI-3, landed with
+ * PAN-6710): `defaultOverdeckLogins({ requireComplete: true })` and
+ * `withAuthorKinds(…, { strict: true })` report an identity outage instead of
+ * an untrusted author. The defaults keep their fallbacks. No test runs `gh`.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { withAuthorKinds } from '../forge-identity.js';
 
-const childProcess = vi.hoisted(() => ({
-  execFile: vi.fn(),
-}));
-vi.mock('node:child_process', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:child_process')>();
-  return { ...actual, execFile: childProcess.execFile };
-});
+vi.mock('node:child_process', () => ({ execFile: vi.fn() }));
+vi.mock('../../github-app.js', () => ({ resolveAppBotLogin: vi.fn() }));
 
-const githubApp = vi.hoisted(() => ({
-  resolveAppBotLogin: vi.fn(),
-}));
-vi.mock('../../github-app.js', () => githubApp);
+import { execFile } from 'node:child_process';
+import { resolveAppBotLogin } from '../../github-app.js';
 
-// NOTE: the module promisifies the mocked `execFile`, and a bare vi.fn() has
-// no custom-promisify hook, so the promisified mock resolves with the single
-// callback value — pass a `{ stdout }` object to match the destructuring.
-type ExecFileCallback = (err: Error | null, out?: unknown) => void;
-function mockGhUser(login: string | null): void {
-  childProcess.execFile.mockImplementation((_file: string, _args: string[], _opts: unknown, cb: ExecFileCallback) => {
-    if (login === null) cb(new Error('gh: not authenticated'));
-    else cb(null, { stdout: `${login}\n` });
+type ExecCallback = (error: Error | null, result?: { stdout: string; stderr: string }) => void;
+
+const execFileMock = vi.mocked(execFile) as unknown as { mockImplementation: (fn: (...args: unknown[]) => void) => void };
+const botLoginMock = vi.mocked(resolveAppBotLogin);
+
+function userRead(ok: boolean): void {
+  execFileMock.mockImplementation((...args: unknown[]) => {
+    const cb = args[args.length - 1] as ExecCallback;
+    if (ok) cb(null, { stdout: 'eltmon\n', stderr: '' });
+    else cb(new Error('gh: not logged in'));
   });
 }
 
-beforeEach(() => {
+// A complete answer is cached for the process, so each case loads a fresh module.
+async function freshIdentity() {
   vi.resetModules();
-  childProcess.execFile.mockReset();
-  githubApp.resolveAppBotLogin.mockReset();
+  return import('../forge-identity.js');
+}
+
+beforeEach(() => {
+  botLoginMock.mockReset();
 });
 
 describe('defaultOverdeckLogins', () => {
-  it('resolves the gh user alone when no options are given and the App bot read fails', async () => {
-    mockGhUser('eltmon');
-    githubApp.resolveAppBotLogin.mockRejectedValue(new Error('App not configured'));
-    const { defaultOverdeckLogins } = await import('../forge-identity.js');
+  it('returns the partial list when the App bot login cannot be read', async () => {
+    userRead(true);
+    botLoginMock.mockRejectedValue(new Error('slug unreadable'));
+    const { defaultOverdeckLogins } = await freshIdentity();
     await expect(defaultOverdeckLogins()).resolves.toEqual(['eltmon']);
   });
 
-  it('rejects with missing ["bot"] when requireComplete is set and the App bot read fails', async () => {
-    mockGhUser('eltmon');
-    githubApp.resolveAppBotLogin.mockRejectedValue(new Error('App not configured'));
-    const { defaultOverdeckLogins, OverdeckLoginsIncompleteError } = await import('../forge-identity.js');
-    await expect(defaultOverdeckLogins({ requireComplete: true })).rejects.toMatchObject({
-      constructor: OverdeckLoginsIncompleteError,
-      logins: ['eltmon'],
-      missing: ['bot'],
-    });
+  it('with requireComplete throws OverdeckLoginsIncompleteError naming the bot when the App bot login cannot be read', async () => {
+    userRead(true);
+    botLoginMock.mockRejectedValue(new Error('slug unreadable'));
+    const { defaultOverdeckLogins, OverdeckLoginsIncompleteError } = await freshIdentity();
+    const error = await defaultOverdeckLogins({ requireComplete: true }).catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(OverdeckLoginsIncompleteError);
+    expect(error).toMatchObject({ missing: ['bot'], logins: ['eltmon'] });
   });
 
-  it('rejects with missing ["user"] when requireComplete is set and the gh user read fails', async () => {
-    mockGhUser(null);
-    githubApp.resolveAppBotLogin.mockResolvedValue('overdeck-agent[bot]');
-    const { defaultOverdeckLogins, OverdeckLoginsIncompleteError } = await import('../forge-identity.js');
-    await expect(defaultOverdeckLogins({ requireComplete: true })).rejects.toMatchObject({
-      constructor: OverdeckLoginsIncompleteError,
-      logins: ['overdeck-agent[bot]'],
-      missing: ['user'],
-    });
+  it('with requireComplete names the user when gh api user fails', async () => {
+    userRead(false);
+    botLoginMock.mockResolvedValue('overdeck-agent[bot]');
+    const { defaultOverdeckLogins, OverdeckLoginsIncompleteError } = await freshIdentity();
+    const error = await defaultOverdeckLogins({ requireComplete: true }).catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(OverdeckLoginsIncompleteError);
+    expect(error).toMatchObject({ missing: ['user'], logins: ['overdeck-agent[bot]'] });
   });
 
-  it('resolves both identities when requireComplete is set and both reads succeed', async () => {
-    mockGhUser('eltmon');
-    githubApp.resolveAppBotLogin.mockResolvedValue('overdeck-agent[bot]');
-    const { defaultOverdeckLogins } = await import('../forge-identity.js');
+  it('with requireComplete returns both logins when both reads succeed', async () => {
+    userRead(true);
+    botLoginMock.mockResolvedValue('overdeck-agent[bot]');
+    const { defaultOverdeckLogins } = await freshIdentity();
     await expect(defaultOverdeckLogins({ requireComplete: true })).resolves.toEqual(['eltmon', 'overdeck-agent[bot]']);
   });
 });
 
 describe('withAuthorKinds', () => {
-  const item = { id: 'node1', author: { login: 'someone' } };
+  const items = [{ id: 'IC_1', author: { login: 'overdeck-agent' } }];
+  const failing = vi.fn(async () => { throw new Error('graphql 502'); });
 
-  it('resolves the input items unchanged when readAuthorKinds rejects and strict is not set', async () => {
-    const readAuthorKinds = vi.fn().mockRejectedValue(new Error('graphql 502'));
-    await expect(withAuthorKinds([item], () => true, readAuthorKinds)).resolves.toEqual([item]);
+  beforeEach(() => { failing.mockClear(); });
+
+  it('leaves authors untyped when the read fails', async () => {
+    const { withAuthorKinds } = await import('../forge-identity.js');
+    await expect(withAuthorKinds(items, () => true, failing)).resolves.toEqual(items);
   });
 
-  it('rejects with the read failure when strict is set', async () => {
-    const readAuthorKinds = vi.fn().mockRejectedValue(new Error('graphql 502'));
-    await expect(withAuthorKinds([item], () => true, readAuthorKinds, { strict: true })).rejects.toThrow('graphql 502');
+  it('with strict rethrows a failed read', async () => {
+    const { withAuthorKinds } = await import('../forge-identity.js');
+    await expect(withAuthorKinds(items, () => true, failing, { strict: true })).rejects.toThrow('graphql 502');
   });
 
-  it('resolves the items without calling readAuthorKinds when strict is set but nothing needs typing', async () => {
-    const readAuthorKinds = vi.fn();
-    await expect(withAuthorKinds([item], () => false, readAuthorKinds, { strict: true })).resolves.toEqual([item]);
-    expect(readAuthorKinds).not.toHaveBeenCalled();
+  it('with strict makes no read when no item needs a kind', async () => {
+    const { withAuthorKinds } = await import('../forge-identity.js');
+    await expect(withAuthorKinds(items, () => false, failing, { strict: true })).resolves.toEqual(items);
+    expect(failing).not.toHaveBeenCalled();
   });
 });

@@ -66,20 +66,17 @@ export function isOverdeckIdentity(author: ForgeAuthor | null | undefined, trust
   return false;
 }
 
-/** Which of Overdeck's two identity reads ({@link readOverdeckLogins}) failed. */
+/** Which of Overdeck's identities a logins read could not resolve. */
 export type OverdeckIdentityKind = 'user' | 'bot';
 
 /**
- * Thrown by {@link defaultOverdeckLogins} with `requireComplete: true` when
- * either identity read failed: `logins` is what was read regardless, `missing`
- * names which read(s) failed.
+ * PAN-6694: Overdeck's logins could not all be read. `logins` is what was
+ * read; `missing` names the identities that were not. An approval proof
+ * judges a review by a missing identity as unknown, not as untrusted.
  */
 export class OverdeckLoginsIncompleteError extends Error {
-  constructor(
-    readonly logins: readonly string[],
-    readonly missing: readonly OverdeckIdentityKind[],
-  ) {
-    super(`Overdeck identity read incomplete: missing ${missing.join(', ')}`);
+  constructor(readonly logins: readonly string[], readonly missing: readonly OverdeckIdentityKind[]) {
+    super(`the GitHub identities Overdeck posts as could not be read (missing: ${missing.join(', ')})`);
     this.name = 'OverdeckLoginsIncompleteError';
   }
 }
@@ -116,14 +113,19 @@ async function readOverdeckLogins(): Promise<{ logins: readonly string[]; missin
   return { logins, missing };
 }
 
-export async function defaultOverdeckLogins(
-  options: { requireComplete?: boolean } = {},
-): Promise<readonly string[]> {
+/**
+ * Overdeck's logins. A partial answer (the `gh` user or the App's bot login
+ * unreadable) is not cached, and by default it is returned as is. PAN-6694:
+ * with `requireComplete`, a partial answer throws
+ * {@link OverdeckLoginsIncompleteError} carrying the partial list and what is
+ * missing.
+ */
+export async function defaultOverdeckLogins(options: { requireComplete?: boolean } = {}): Promise<readonly string[]> {
   overdeckLoginsPromise ??= readOverdeckLogins();
   const { logins, missing } = await overdeckLoginsPromise;
-  if (missing.length > 0) overdeckLoginsPromise = null;
-  if (options.requireComplete && missing.length > 0) {
-    throw new OverdeckLoginsIncompleteError(logins, missing);
+  if (missing.length > 0) {
+    overdeckLoginsPromise = null;
+    if (options.requireComplete) throw new OverdeckLoginsIncompleteError(logins, missing);
   }
   return logins;
 }
@@ -165,8 +167,8 @@ export async function defaultReadAuthorKinds(nodeIds: readonly string[]): Promis
 /**
  * #4066 review (R3-2): type the authors `needsKind` picks, by node id. Only
  * a typed author whose login is the one `gh` reported is taken. A failed read
- * leaves the authors untyped, and an untyped author is no Overdeck identity —
- * unless `options.strict`, which rethrows the read's failure instead.
+ * leaves the authors untyped, unless `strict`, when it throws, and an untyped
+ * author is no Overdeck identity.
  */
 export async function withAuthorKinds<T extends { id?: string | null; author?: ForgeAuthor | null }>(
   items: readonly T[],
@@ -182,6 +184,7 @@ export async function withAuthorKinds<T extends { id?: string | null; author?: F
   try {
     kinds = await readAuthorKinds(ids);
   } catch (cause) {
+    // PAN-6694: an approval proof must not read an outage as "untrusted".
     if (options.strict) throw cause;
     return [...items];
   }

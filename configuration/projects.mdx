@@ -114,7 +114,8 @@ cloned repository does not come back dirty. If you want the exclusion shared
 with your team, add it to `.gitignore` yourself. Creating an issue workspace
 does append any missing Overdeck runtime entries (`.pan/events/`,
 `.pan/review/`, `.pan/prompts/`, `.pan/test/` and `.claude/skills/`) to the
-project's `.gitignore`.
+project's `.gitignore`. For a linked worktree the file is the main checkout's
+`.git/info/exclude`, which git reads for every worktree.
 
 Single-repo issue workspaces also hide the files Overdeck copies into
 `.claude/` (skills, Overdeck's `pan-*.md` agents, `settings.json`,
@@ -226,6 +227,8 @@ pan project rename myn "Mind Your Now"
 pan project rename-key <oldKey> <newKey> --dry-run
 pan project rename-key <oldKey> <newKey>
 ```
+
+Files under a secondary target open read-only in the dashboard with `pan open <path>` or its `/open` link, under a `Folder <name> · read-only` header — there is no New file, rename, delete or git staging there, and a worktree of the project (detected by its common `.git` directory) gets the `pan project add-target` command suggested automatically when `pan open` or `/open` sees a path inside it that is not yet registered. See [File explorer: read-only targets](/features/file-explorer#read-only-targets) and [Open in Overdeck](/features/open-in-overdeck#paths-overdeck-cannot-open).
 
 The registration key is the stable identifier stored as the project's YAML map key. It is derived when the project is registered. To change it, run `pan project rename-key <oldKey> <newKey>` with the dashboard stopped (`pan down`): it moves every store keyed by the key (database rows, the memory home, triggers, machine records and more), records the old key in `former_keys`, and redirects old dashboard URLs to the new key. Run it with `--dry-run` first to see what would move. Record locks left behind by a process that is no longer running do not block the rename: the dry run lists each as a `stale lock:` line, and the real run removes it. A lock held by a running process stops the rename and names the issue and process id. The new key uses lower-case letters, digits, `-` and `_`. The display name is the human-facing label shown throughout Overdeck; it can be renamed, but it cannot match another project's registration key or display name, ignoring letter case.
 
@@ -784,8 +787,8 @@ When you register a project (`pan project add`, `pan project clone`, or the dash
 1. Writes the project to `projects.yaml` with the tracker, repository slug, issue prefix and default branch it detected.
 2. Seeds the project's context layer, `.overdeck/context/project.md`, when it does not exist yet. See [Context Layers](/configuration/context-layers).
 3. Pre-trusts the project directory for Claude Code.
-4. Installs Overdeck's git hooks, when the folder is a Git repository.
-5. Adds the workspaces directory (`workspaces/` by default) to `.git/info/exclude`.
+4. Installs Overdeck's git hooks, when the folder is a Git repository. A linked worktree (made by `git worktree add`) gets none: it shares its main checkout's hooks directory, and the branch guard only acts in a main checkout. `pan project add` says so with a `Git hooks: not installed` line.
+5. Adds the workspaces directory (`workspaces/` by default) to the repository's `info/exclude`. For a linked worktree that file belongs to the main checkout's `.git`, so the line applies there too.
 6. Creates the project's main workspace.
 
 If setup stops after step 1, `pan project finish-setup <key>` runs steps 2 to 6 again without cloning or registering twice.

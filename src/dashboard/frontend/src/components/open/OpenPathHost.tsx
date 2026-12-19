@@ -74,7 +74,12 @@ export function OpenPathHost() {
           return
         }
         if (body['error'] === 'outside-projects') {
-          setOutsideDir(folderOf(path, body['kind']))
+          const folder = typeof body['folder'] === 'string' ? body['folder'] : folderOf(path, body['kind'])
+          if (typeof body['worktreeOf'] === 'string') {
+            toast.error(`${folder} is a worktree of ${body['worktreeOf']}. Register it with: ${String(body['suggestion'])}`)
+          } else {
+            setOutsideDir(folder)
+          }
         } else if (body['error'] === 'no-root') {
           toast.error(`${path} is inside ${String(body['projectKey'])} but not in a feature or scratch workspace`)
         } else if (body['error'] === 'not-found') {

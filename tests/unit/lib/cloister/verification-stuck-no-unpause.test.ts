@@ -72,7 +72,7 @@ vi.mock('../../../../src/lib/cloister/work-agent-start.js', () => ({
   spawnWorkAgentThroughAgentsEndpoint: vi.fn(async () => ({ spawned: false, error: 'not in this test' })),
 }));
 vi.mock('../../../../src/lib/cloister/pr-facts.js', () => ({ getPrFacts: vi.fn(async () => ({ merged: false })) }));
-vi.mock('../../../../src/lib/activity-logger.js', () => ({ emitActivityEntry: h.emitActivity }));
+vi.mock('../../../../src/lib/activity-logger.js', () => ({ emitActivityEntry: h.emitActivity, emitActivityEntryOncePortable: h.emitActivity }));
 
 import {
   deliverVerificationFeedback,

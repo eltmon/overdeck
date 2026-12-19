@@ -128,7 +128,9 @@ repos leave branch protection off, so this read runs for the common
 undecided, open, green, mergeable row (PAN-5638). It is cached per
 `<repoPath>|<number>|<headSha>` for a minute, the same shape as the GitLab
 member cache, and a failed read throws `ReadySetUnavailableError` rather than
-answering "not ready". The merge-train board's polyrepo cars are not covered
+answering "not ready". That includes a failed identity read behind a
+bot-posted verdict marker: the facts carry an `error` and are not cached
+(PAN-6710). The merge-train board's polyrepo cars are not covered
 here; they are tracked in
 [PAN-5641](https://github.com/eltmon/overdeck/issues/5641).
 

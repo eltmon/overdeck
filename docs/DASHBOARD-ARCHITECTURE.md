@@ -842,7 +842,10 @@ door that does not exist; a real record read door would be a separate change.
   go through `conversation-pull-request-commands.ts`, which parses the ref
   (`packages/contracts/src/pull-request-ref.ts`, shared with the dashboard: PR/MR URL, `#42`, `owner/repo#42`) and refuses a
   repository not configured for the conversation's project
-  (`foreign_repository`). The dashboard routes
+  (`foreign_repository`). The check is skipped when no repository resolves at all
+  (PAN-6721): a full PR/MR URL is accepted outright, and a short ref returns
+  `invalid_ref` naming the resolved project key and its `github_repo`/`gitlab_repo`
+  setting, or that the conversation has no project and no origin remote. The dashboard routes
   (`GET/POST/DELETE /api/conversations/:name/pull-requests`, the DELETE takes
   `?ref=`) and `pan conv link-pr`/`unlink-pr`/`prs` both call it. An unlink always
   sets `dismissed_at` rather than deleting, so the sweep cannot re-add the PR. A
@@ -2351,7 +2354,7 @@ is replaced. The transcript link is appended with the async `appendSessionIdToHi
 
 ## Activity feed
 
-The feed renders in the desktop frame's right activity panel and on the **Feed** tab of `/activity`. The top bar's History button and the `]` shortcut outside editing toggle the frame panel on every desktop route, including Command Deck, backlog and God View. `DesktopApp` persists open state under `overdeck.ui.sessionFeedSidebarOpen` (missing or invalid means open). `RightColumn` (`components/frame/RightColumn.tsx`) persists width under `overdeck.ui.sessionFeedSidebarWidth`, starting at 320 px and clamping left-edge drag to 240–640 px. Below 900 px it renders a right overlay drawer within the viewport; its overlay or feed close button dismisses it. Feed entry navigation leaves it open. The `/activity` page remains available, and both feed hosts may be open together.
+The feed renders in the desktop frame's right activity panel and on the **Feed** tab of `/activity`. The top bar's History button and the `]` shortcut outside editing toggle the frame panel on every desktop route, including Command Deck, backlog and God View. `DesktopApp` persists open state under `overdeck.ui.sessionFeedSidebarOpen` (a saved `true` or `false` wins at every width; with no saved value, or an unrecognized one, `readSessionFeedSidebarOpen()` in `RightColumn.tsx` starts it closed below 900 px and open at 900 px and wider, PAN-6648; the default is read once at load and never written). `RightColumn` (`components/frame/RightColumn.tsx`) persists width under `overdeck.ui.sessionFeedSidebarWidth`, starting at 320 px and clamping left-edge drag to 240–640 px. Below 900 px it renders a right overlay drawer within the viewport; its overlay or feed close button dismisses it. Feed entry navigation leaves it open. The `/activity` page remains available, and both feed hosts may be open together.
 
 `ActivityPanel`
 (`components/ActivityPanel.tsx`) shows Feed first and selects it by default; the
@@ -5013,10 +5016,18 @@ resubscribes never receives a command published before it subscribed.
   (`src/dashboard/server/routes/ui-open.ts`, scope `operate`) realpaths and stats
   the absolute path, maps it to an explorer root with the shared
   `resolvePathRoot` (`packages/contracts/src/path-root.ts`; scratch workspace,
-  then feature workspace, then the longest project), and publishes unless
-  `dryRun`. It answers `delivered`, the subscriber count; 404 `outside-projects`
-  carries a `pan project add <dir>` suggestion, and 404 `no-root` a project key.
-  It never lists a directory or reads file contents.
+  then feature workspace, then the longest project, then the longest
+  registered target or `--target-path` scratch row outside every project,
+  PAN-6653), and publishes unless `dryRun`. It answers `delivered`, the
+  subscriber count; 404 `no-root` carries a project key. 404
+  `outside-projects` carries `folder` (the file's containing git repository
+  root, found by running `git rev-parse --show-toplevel --git-common-dir` in
+  its parent folder — `open-path-suggestion.ts`), `suggestion`
+  (`pan project add <folder>`, or `pan project add-target <key> --path
+  <folder>` plus a `worktreeOf: <key>` field when `folder`'s common `.git` dir
+  matches a registered project's, because the folder is a git worktree of a
+  project Overdeck already knows). It never lists a directory or reads file
+  contents.
 - **Leader tab:** `src/dashboard/frontend/src/lib/uiCommands/leaderTab.ts` records the most recently
   focused tab in `localStorage['overdeck.ui.leaderTab']`. `useUiCommands`
   (mounted once by `UiCommandsHost` inside `DeckNavigationProvider`) acts at
@@ -5059,6 +5070,19 @@ turns it into a realpath'd directory, and any failure is `ROOT_NOT_FOUND`:
   directory strictly inside the project's `workspaces/` dir and not the primary
   checkout. Without that rule a scratch row could turn the primary checkout
   into a writable root.
+- `target:<projectKey>:<encodeURIComponent(realPath)>` (PAN-6653) is a
+  project's registered secondary target (`project_targets`, `pan project
+  add-target`) or an active `--target-path` scratch row whose directory sits
+  outside the project's own folder — the two cases `workspace:<id>` refuses
+  under D-A4 above. `resolveTargetRoot` decodes the id with
+  `parseTargetRootValue` (`packages/contracts/src/path-root.ts`), requires a
+  known project, and requires the decoded path's realpath to equal both the
+  given value (so a symlink alias is refused) and the realpath of some row in
+  `listProjectTargets(key)` or `listWorkspaces({ projectId: key, kind:
+  'scratch' })`, and not the primary checkout. It is always `writable:
+  false`: `resolveInsideRoot` refuses any `forWrite` call on it with
+  `EDIT_WORKSPACE_REQUIRED`, the same refusal a `project` or `knowledge` root
+  gets.
 
 Paths inside a root are root-relative POSIX strings (`''` is the root itself).
 `resolveInsideRoot` (`paths.ts`) rejects absolute paths, backslashes, NUL
