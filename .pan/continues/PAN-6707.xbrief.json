@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6707",
   "created": "2026-12-19T04:14:05.112Z",
-  "updated": "2026-12-19T04:20:14.357Z",
+  "updated": "2026-12-19T04:20:30.494Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "code-link-entry-helpers.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T04:20:14.357Z"
+    },
+    "links-worker-package": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6707",
+      "claimedAt": "2026-12-19T04:20:30.494Z"
     }
   }
 }
