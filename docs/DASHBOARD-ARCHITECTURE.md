@@ -2505,7 +2505,7 @@ restart stay in `activity.entry`.
 `pipeline.journal`), never from Activity message text.
 `services/activity-feed-projection.ts` folds the stored events (7 days) at boot with
 `createActivityFeedFold`, keeps the last 24 hours of rows (and, for 7 days, issues that
-need the operator), then applies each new event and broadcasts the changed row as
+need the operator and machine conditions that have not cleared), then applies each new event and broadcasts the changed row as
 `activity.feed_row` (`emitOnly`; `row: null` when a row leaves). Nothing it holds is
 stored. The client loads `GET /api/activity/feed` at bootstrap, patches
 `activityFeedByKey` from the events, and calls `composeFeed` to build the sections,

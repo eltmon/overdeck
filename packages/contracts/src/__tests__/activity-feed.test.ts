@@ -353,6 +353,23 @@ describe("composeFeed", () => {
     expect(fold.prune(threeDays + 5 * 24 * 60 * 60 * 1000)).toEqual(["issue:PAN-1"])
   })
 
+  it("a machine condition stays while it lasts, however long ago it was reported", () => {
+    const day = 24 * 60 * 60 * 1000
+    const ids = ["memory-governor:e1", "supervisor-unreachable", "disk-alert:/", "runaway-process:500"]
+    const fold = createActivityFeedFold()
+    for (const id of ids) fold.apply(entry("10:00", { id, audience: "feed", needsYou: id === "memory-governor:e1", message: "Still so" }))
+    fold.apply(entry("10:00", { id: "harness-update:pi", audience: "feed", message: "pi was updated" }))
+    const threeDays = Date.parse(at("10:00")) + 3 * day
+    expect(fold.prune(threeDays)).toEqual(["entry:harness-update:pi"])
+    const feed = composeFeed(fold.rows(), { now: threeDays })
+    expect(feed.needsYou.map((row) => row.key)).toEqual(["entry:governor"])
+    expect(feed.system).toHaveLength(3)
+
+    const clear = (id: string): FeedSourceEvent => ({ ...entry("10:00", { id, audience: "diagnostic", message: "Over" }), timestamp: new Date(threeDays).toISOString() })
+    for (const id of ids) fold.apply(clear(id))
+    expect(fold.rows()).toEqual([])
+  })
+
   it("an issue that comes back after its row aged out reads the same as after a restart", () => {
     const day = 24 * 60 * 60 * 1000
     const merged = journal("10:00", "PAN-1", "merge.completed", { reason: "GitHub PR #12 is merged" })

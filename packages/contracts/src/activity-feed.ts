@@ -722,9 +722,20 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
   }
 }
 
-/** Issue rows that need the operator do not age out with the day; everything else does. */
+const CONDITION_FAMILIES: ReadonlySet<FeedFamily> = new Set<FeedFamily>(["memory", "cpu", "process", "disk"])
+
+/**
+ * A machine condition is reported once and cleared by its producer when it ends, also when that
+ * process restarted in between (PAN-6848). No report for a day means that it still lasts.
+ */
+function isLastingCondition(row: FeedEntryRow): boolean {
+  return CONDITION_FAMILIES.has(row.family) || row.key === "entry:supervisor-unreachable"
+}
+
+/** Issue rows that need the operator, and machine conditions, do not age out with the day; everything else does. */
 function isCurrent(row: FeedRow, now: number, windowMs: number): boolean {
-  const keepMs = row.kind === "issue" && row.needsYou ? Math.max(windowMs, ACTIVITY_FEED_RETENTION_MS) : windowMs
+  const stays = row.kind === "issue" ? row.needsYou : isLastingCondition(row)
+  const keepMs = stays ? Math.max(windowMs, ACTIVITY_FEED_RETENTION_MS) : windowMs
   return row.at >= new Date(now - keepMs).toISOString()
 }
 
