@@ -80,12 +80,21 @@ export async function releaseBlockedSlots(
       actions.push(`[swarm] needs-you ${issueId}: blocked slot ${slot.slotIndex} has ${reason}; preserving assignment`);
       continue;
     }
-    const archived = await (deps.archiveBlockedSlot ?? archiveBlockedSwarmSlot)(
-      issueId,
-      workspacePath,
-      slot.slotIndex,
-      slot.branch,
-    );
+    let archived: ArchivedBlockedSlot;
+    try {
+      archived = await (deps.archiveBlockedSlot ?? archiveBlockedSwarmSlot)(
+        issueId,
+        workspacePath,
+        slot.slotIndex,
+        slot.branch,
+      );
+    } catch (error) {
+      // PAN-6788: a refusal moved nothing, so the slot keeps its assignment and the operator decides.
+      // Any other failure (fetch, push, rename) still fails the tick, which drives the advance cooldown.
+      if (!(error instanceof SlotArchiveRefusedError)) throw error;
+      actions.push(`[swarm] needs-you ${issueId}: blocked slot ${slot.slotIndex} could not be archived (${error.message}); preserving assignment`);
+      continue;
+    }
     await releaseBlockedSwarmSlot(workspacePath, issueId, slot.slotIndex, slot.itemId, slot.branch, archived);
     await (deps.prepareReleasedSlot ?? prepareReleasedSwarmSlot)(
       issueId,
