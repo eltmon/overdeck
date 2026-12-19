@@ -1,0 +1,138 @@
+/**
+ * PAN-5967: a non-GitHub-tracked issue merged by hand reaches the post-merge
+ * lifecycle through the out-of-band merge sweep, once, and only when the merge
+ * oracle confirms it and the journal shows the work reached review.
+ */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { PipelineJournalEntry } from '../pipeline-journal.js';
+import {
+  __resetOutOfBandMergeStateForTests,
+  tickOutOfBandMerges,
+  type OutOfBandMergeDeps,
+} from '../out-of-band-merge-sweep.js';
+
+let workspaceDir: string;
+
+function entry(type: PipelineJournalEntry['type']): PipelineJournalEntry {
+  return { type, issueId: 'MIN-1142', at: '2026-12-01T10:00:00.000Z', source: 'test' } as PipelineJournalEntry;
+}
+
+function deps(overrides: Partial<OutOfBandMergeDeps> = {}): OutOfBandMergeDeps & {
+  verifyMerged: ReturnType<typeof vi.fn>;
+  runLifecycle: ReturnType<typeof vi.fn>;
+} {
+  return {
+    listWorkspaces: () => [{ issueId: 'MIN-1142', kind: 'issue' }],
+    isGitHubTracked: () => false,
+    resolveProjectPath: () => '/projects/myn',
+    workspacePath: () => workspaceDir,
+    readJournal: () => [entry('review.requested'), entry('review.verdict')],
+    verifyMerged: vi.fn(async () => ({ merged: true, reason: 'Forge confirms merge complete for api, infra' })),
+    runLifecycle: vi.fn(async () => undefined),
+    log: vi.fn(),
+    ...overrides,
+  } as OutOfBandMergeDeps & { verifyMerged: ReturnType<typeof vi.fn>; runLifecycle: ReturnType<typeof vi.fn> };
+}
+
+beforeEach(() => {
+  __resetOutOfBandMergeStateForTests();
+  workspaceDir = mkdtempSync(join(tmpdir(), 'oob-merge-'));
+});
+
+afterEach(() => {
+  rmSync(workspaceDir, { recursive: true, force: true });
+});
+
+describe('tickOutOfBandMerges', () => {
+  it('runs the post-merge lifecycle for a confirmed merge, then never again in this process', async () => {
+    const d = deps();
+
+    const actions = await tickOutOfBandMerges(d);
+
+    expect(d.verifyMerged).toHaveBeenCalledWith('MIN-1142', '/projects/myn');
+    expect(d.runLifecycle).toHaveBeenCalledExactlyOnceWith('MIN-1142', '/projects/myn');
+    expect(actions).toEqual([
+      'MIN-1142: merged outside Overdeck (Forge confirms merge complete for api, infra) — running the post-merge lifecycle',
+    ]);
+
+    await tickOutOfBandMerges(d);
+    expect(d.verifyMerged).toHaveBeenCalledOnce();
+    expect(d.runLifecycle).toHaveBeenCalledOnce();
+  });
+
+  it('does not run the lifecycle when the oracle says unmerged, and asks again next tick', async () => {
+    const d = deps({ verifyMerged: vi.fn(async () => ({ merged: false, reason: 'api has 2 commits ahead' })) });
+
+    expect(await tickOutOfBandMerges(d)).toEqual([]);
+    await tickOutOfBandMerges(d);
+
+    expect(d.verifyMerged).toHaveBeenCalledTimes(2);
+    expect(d.runLifecycle).not.toHaveBeenCalled();
+  });
+
+  it('skips GitHub-tracked issues, which the pull_request webhook covers', async () => {
+    const d = deps({ isGitHubTracked: () => true });
+    await tickOutOfBandMerges(d);
+    expect(d.verifyMerged).not.toHaveBeenCalled();
+  });
+
+  it('skips an issue whose journal never reached review (a recreated workspace of a reopened issue)', async () => {
+    const d = deps({ readJournal: () => [entry('planning.finalized')] });
+    await tickOutOfBandMerges(d);
+    expect(d.verifyMerged).not.toHaveBeenCalled();
+  });
+
+  it('skips an issue whose journal already records merge.completed', async () => {
+    const d = deps({ readJournal: () => [entry('review.requested'), entry('merge.completed')] });
+    await tickOutOfBandMerges(d);
+    expect(d.verifyMerged).not.toHaveBeenCalled();
+  });
+
+  it('skips non-issue workspaces, unresolved projects and missing workspace directories', async () => {
+    const mainRow = deps({ listWorkspaces: () => [{ issueId: null, kind: 'main' }] });
+    await tickOutOfBandMerges(mainRow);
+    expect(mainRow.verifyMerged).not.toHaveBeenCalled();
+
+    const noProject = deps({ resolveProjectPath: () => null });
+    await tickOutOfBandMerges(noProject);
+    expect(noProject.verifyMerged).not.toHaveBeenCalled();
+
+    const noDir = deps({ workspacePath: () => join(workspaceDir, 'gone') });
+    await tickOutOfBandMerges(noDir);
+    expect(noDir.verifyMerged).not.toHaveBeenCalled();
+  });
+
+  it('checks each issue once per tick even with several workspace rows', async () => {
+    const d = deps({
+      listWorkspaces: () => [{ issueId: 'MIN-1142', kind: 'issue' }, { issueId: 'min-1142', kind: 'issue' }],
+      verifyMerged: vi.fn(async () => ({ merged: false, reason: 'open' })),
+    });
+    await tickOutOfBandMerges(d);
+    expect(d.verifyMerged).toHaveBeenCalledOnce();
+  });
+
+  it('reports a failed check and goes on to the next issue', async () => {
+    const d = deps({
+      listWorkspaces: () => [{ issueId: 'MIN-1', kind: 'issue' }, { issueId: 'MIN-2', kind: 'issue' }],
+      verifyMerged: vi.fn(async (issueId: string) => {
+        if (issueId === 'MIN-1') throw new Error('glab timed out');
+        return { merged: true, reason: 'merged' };
+      }),
+    });
+
+    const actions = await tickOutOfBandMerges(d);
+
+    expect(actions[0]).toBe('MIN-1: out-of-band merge check failed: glab timed out');
+    expect(d.runLifecycle).toHaveBeenCalledExactlyOnceWith('MIN-2', '/projects/myn');
+  });
+
+  it('returns no actions when the workspace list cannot be read', async () => {
+    const d = deps({ listWorkspaces: () => { throw new Error('db locked'); } });
+    expect(await tickOutOfBandMerges(d)).toEqual([]);
+    expect(d.log).toHaveBeenCalledWith('[out-of-band-merge] could not list workspaces: db locked');
+  });
+});
