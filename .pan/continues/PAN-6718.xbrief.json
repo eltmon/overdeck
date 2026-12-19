@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6718",
   "created": "2026-12-18T23:56:23.277Z",
-  "updated": "2026-12-18T23:56:23.278Z",
+  "updated": "2026-12-19T00:01:38.679Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,22 @@
   "sessionHistory": [],
   "items": {
     "clip-code-pane-root": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6718",
-      "claimedAt": "2026-12-18T23:56:23.277Z"
+      "claimedAt": "2026-12-18T23:56:23.277Z",
+      "doneAt": "2026-12-19T00:01:38.678Z"
+    },
+    "clip-code-pane-root.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:01:38.678Z"
+    },
+    "clip-code-pane-root.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:01:38.678Z"
+    },
+    "clip-code-pane-root.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:01:38.678Z"
     }
   }
 }
