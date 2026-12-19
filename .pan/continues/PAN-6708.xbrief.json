@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6708",
   "created": "2026-12-19T05:16:20.334Z",
-  "updated": "2026-12-19T07:09:30.526Z",
+  "updated": "2026-12-19T07:09:34.223Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -436,6 +436,11 @@
     "toolbar-share-button.ac2": {
       "status": "completed",
       "doneAt": "2026-12-19T07:09:30.526Z"
+    },
+    "timelapse-hub-deps": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T07:09:34.223Z"
     }
   }
 }
