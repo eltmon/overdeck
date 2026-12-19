@@ -530,7 +530,7 @@ and the newest push (pending) run in full; each commit between them is
 covered by the newer run, whose commit contains it.
 
 PAN-6630 first gave each main push its own group (`github.sha`) so that no
-main run was ever replaced. That made every merge run all 23 jobs (~115
+main run was ever replaced. That made every merge run the full suite (~115
 runner-minutes) even though only the newest result decides anything, and it
 queued about 85 minutes of runs behind a merge burst on GitHub's free-tier
 concurrency (PAN-6765). The shared group keeps PAN-6630's guarantee (the
@@ -584,8 +584,8 @@ main's CI treat a commit without a decisive run as "keep looking," not
 #### CI job layout and runner cost (PAN-6765)
 
 The repo is public, so it gets GitHub's free-tier concurrency of about 20
-jobs at once, which is roughly one full `CI` run. A run is 23 jobs. Measured
-on 2026-12-19 (run 50429486879 on `main`), one run took 113 runner-minutes
+jobs at once, which is roughly one full `CI` run. Measured on 2026-12-19
+(run 50429486879 on `main`), one run had 22 jobs and took 113 runner-minutes
 and 32 minutes of wall time, and `test-e2e` alone took 27.6 minutes: the
 frontend vitest subset (11.7 minutes) and the Command Deck Playwright spec
 (11.4 minutes) ran one after the other. They now run as two jobs side by
