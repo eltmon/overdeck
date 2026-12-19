@@ -4,17 +4,17 @@
     "created": "2026-12-19T00:25:16Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6733: Expired API key banner should link to the configuration setting for that key",
-    "updated": "2026-12-19T00:33:59.501Z"
+    "updated": "2026-12-19T00:50:11.569Z"
   },
   "plan": {
     "id": "pan-6733",
     "title": "Expired API key banner should link to the configuration setting for that key",
-    "status": "proposed",
+    "status": "running",
     "uid": "30566630-783d-48a3-b4c0-0f47edec80dc",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-19T00:25:16Z",
-    "updated": "2026-12-19T00:33:59.501Z",
+    "updated": "2026-12-19T00:50:11.569Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6733",
@@ -600,5 +600,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
