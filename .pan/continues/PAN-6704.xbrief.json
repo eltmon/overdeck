@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6704",
   "created": "2026-12-19T00:38:00.668Z",
-  "updated": "2026-12-19T00:57:33.249Z",
+  "updated": "2026-12-19T00:57:40.362Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "popout-4xx-stop.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T00:57:33.249Z"
+    },
+    "popout-compare-without-summaries": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6704",
+      "claimedAt": "2026-12-19T00:57:40.362Z"
     }
   }
 }
