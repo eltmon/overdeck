@@ -3906,16 +3906,17 @@ Top to bottom:
    `newConversationTitle(summary, unscoped)` (PAN-6825) takes `unscoped =
    !projectKey`: with no project selected, or in the No project deck,
    `projectKey` is `undefined` (`newConversationProjectKey` returns `undefined`
-   for anything that isn't a real registered key), so the second line and the
-   title both put **No project** first — the one-argument call stays
-   byte-identical for a real project.
+   for anything that isn't a real registered key), so the second line starts
+   with **No project** and the title includes it — the one-argument call
+   stays byte-identical for a real project.
 4. **Conversations** (`ConversationsSection.tsx`). An **Active / All N** switch
    over `ConversationList`, persisted in `overdeck.ui.leftColumnConversationScope`
    (default Active). Active shows Needs you and Inbox; All adds Snoozed and
    Settled. Below it, a **Started by** row (Mine / Agents / All, default Mine)
    persisted in `overdeck.ui.leftColumnConversationOrigin` (PAN-6825). The
-   filter itself is `splitTreeByOrigin` in `components/CommandDeck/conversation-
-   origin.ts`: it runs on the tree `buildConversationTree` already produced, so
+   filter itself is `splitTreeByOrigin` in
+   `components/CommandDeck/conversation-origin.ts`: it runs on the tree
+   `buildConversationTree` already produced, so
    a nested conversation is never promoted to a top-level row; a group is kept
    when any conversation in it (root or descendant) matches the filter, needs
    you, or is the conversation you have open. `countConversations` counts a

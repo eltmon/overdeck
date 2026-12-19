@@ -15,8 +15,8 @@
  * project, and the second line starts with that project's name.
  *
  * PAN-6825: when `projectKey` is undefined — no project selected, or the No
- * project deck — the second line and the title both say No project first.
- * Project Home needs no change of its own: it already passes
+ * project deck — the second line starts with No project and the title
+ * includes it. Project Home needs no change of its own: it already passes
  * `newConversationProjectKey(api.deckKey)`, which is undefined there.
  */
 

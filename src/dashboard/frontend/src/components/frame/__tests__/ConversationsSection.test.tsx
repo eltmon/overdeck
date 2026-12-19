@@ -272,6 +272,37 @@ describe('ConversationsSection origin filter (PAN-6825)', () => {
 
     expect(mineN + hiddenN).toBe(allN);
   });
+
+  it('applies the filter in the All projects deck', () => {
+    renderOrigin([
+      originConv(1, 'op-1', 'operator'),
+      originConv(2, 'ag-1', 'agent'),
+    ], '__all-projects__');
+    expect(screen.getByTitle('op-1')).toBeInTheDocument();
+    expect(screen.queryByTitle('ag-1')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('conversation-origin-all'));
+    expect(screen.getByTitle('ag-1')).toBeInTheDocument();
+  });
+
+  it('applies the filter in the No project deck', () => {
+    renderOrigin([
+      originConv(1, 'op-unscoped', 'operator', { cwd: '/p/beta' }),
+      originConv(2, 'ag-unscoped', 'agent', { cwd: '/p/beta' }),
+    ], '__no-project__');
+    expect(screen.getByTitle('op-unscoped')).toBeInTheDocument();
+    expect(screen.queryByTitle('ag-unscoped')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('conversation-origin-all'));
+    expect(screen.getByTitle('ag-unscoped')).toBeInTheDocument();
+  });
+
+  it('never touches the palette filter\'s own storage key', () => {
+    renderOrigin([originConv(1, 'op-1', 'operator'), originConv(2, 'ag-1', 'agent')]);
+    fireEvent.click(screen.getByTestId('conversation-origin-agents'));
+    fireEvent.click(screen.getByTestId('conversation-origin-all'));
+    expect(localStorage.getItem('overdeck.ui.paletteConversationsOrigin')).toBeNull();
+  });
 });
 
 describe('ConversationsSection pane badges (PAN-5343 H-D18)', () => {

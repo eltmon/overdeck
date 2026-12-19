@@ -56,8 +56,12 @@ test.setTimeout(120_000);
 test.beforeAll(async () => { dashboard = await startIsolatedDashboard(); });
 test.afterAll(async () => { await dashboard?.stop(); });
 
-async function openDeck(page: Page, deckPath: string) {
+async function openDeck(page: Page, deckPath: string, width: number) {
   await page.addInitScript(() => localStorage.setItem('overdeck:bots-hint-seen', '1'));
+  // Must be set before the first navigation: an init script runs on the next
+  // navigation, not retroactively, so setting it after page.goto leaves the
+  // column at its 264 px default (PAN-6825 review finding).
+  await page.addInitScript((w) => localStorage.setItem('overdeck.ui.leftColumnWidth', String(w)), width);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
   await page.route('**/api/settings/conversation-search/status', (route) => route.fulfill({ json: { enabled: false } }));
@@ -81,9 +85,11 @@ const HEADER_TESTIDS = [
 ] as const;
 
 async function assertHeaderFits(page: Page, width: number) {
-  await page.addInitScript((w) => localStorage.setItem('overdeck.ui.leftColumnWidth', String(w)), width);
   const section = page.getByTestId('left-conversations');
   await expect(section).toBeVisible({ timeout: 30_000 });
+  // The column must actually be at the width this case claims to test, or
+  // every other assertion below is checking the wrong layout.
+  await expect.poll(() => page.getByTestId('left-column').evaluate((el) => el.getBoundingClientRect().width)).toBe(width);
   const pane = page.getByTestId('left-column-conversations');
   // Proves the list actually scrolls at this width, so the clientWidth check below isn't vacuous.
   await expect.poll(() => pane.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
@@ -125,7 +131,7 @@ test.describe('PAN-6825 left column header fits at 240 px', () => {
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
       try {
         const page = await context.newPage();
-        await openDeck(page, `/command-deck/${project.name}`);
+        await openDeck(page, `/command-deck/${project.name}`, width);
         await assertHeaderFits(page, width);
         await screenshotLeftColumn(page, `${screenshots}project-${width}.png`);
       } finally {
@@ -137,7 +143,7 @@ test.describe('PAN-6825 left column header fits at 240 px', () => {
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
       try {
         const page = await context.newPage();
-        await openDeck(page, '/command-deck/__no-project__');
+        await openDeck(page, '/command-deck/__no-project__', width);
         await assertHeaderFits(page, width);
         await expect(page.getByTestId('left-column').getByTestId('new-conversation-summary')).toHaveText(/^No project/);
         await screenshotLeftColumn(page, `${screenshots}no-project-${width}.png`);
