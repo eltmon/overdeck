@@ -64,6 +64,9 @@ interface TrackedAsk {
   offset: number
 }
 
+// Bytes read by carriedAsksBefore's alignment search and chunked scan, for tests only.
+let prefixBytesReadForTests = 0
+
 /**
  * Find the start of the next complete line at or after `rawFrom`, within
  * `[0, limit)`. Same alignment rule as `readPendingInputWindow`: if the byte
@@ -82,6 +85,7 @@ async function findNextLineStart(
     const buf = Buffer.alloc(length)
     const { bytesRead } = await handle.read(buf, 0, length, pos)
     if (bytesRead === 0) return limit
+    prefixBytesReadForTests += bytesRead
     const idx = buf.subarray(0, bytesRead).indexOf(0x0a)
     if (idx !== -1) return pos + idx + 1
     pos += bytesRead
@@ -132,49 +136,120 @@ function processCarryLine(line: Buffer, offset: number, tracked: Map<string, Tra
   }
 }
 
+/** Scan `[from, windowStart)` of an open handle, updating `tracked` in place. */
+async function scanCarryRange(
+  handle: FileHandle,
+  from: number,
+  windowStart: number,
+  chunkBytes: number,
+  tracked: Map<string, TrackedAsk>,
+): Promise<void> {
+  let pos = from
+  let lineOffset = from
+  let tail = Buffer.alloc(0)
+  while (pos < windowStart) {
+    const length = Math.min(chunkBytes, windowStart - pos)
+    const buf = Buffer.alloc(length)
+    const { bytesRead } = await handle.read(buf, 0, length, pos)
+    if (bytesRead === 0) break
+    prefixBytesReadForTests += bytesRead
+    pos += bytesRead
+    const chunk = tail.length ? Buffer.concat([tail, buf.subarray(0, bytesRead)]) : buf.subarray(0, bytesRead)
+
+    let searchStart = 0
+    let idx: number
+    while ((idx = chunk.indexOf(0x0a, searchStart)) !== -1) {
+      processCarryLine(chunk.subarray(searchStart, idx), lineOffset, tracked)
+      lineOffset += idx - searchStart + 1
+      searchStart = idx + 1
+    }
+    tail = chunk.subarray(searchStart)
+  }
+}
+
+/** Drop carried asks whose tool_use line is at or beyond the cold-carry horizon, so a warm
+ * continuation and a fresh cold scan agree on what is still "recent enough" to report. */
+function pruneBeforeThreshold(tracked: Map<string, TrackedAsk>, threshold: number): void {
+  for (const [id, entry] of tracked) {
+    if (entry.offset < threshold) tracked.delete(id)
+  }
+}
+
+// PAN-6682 — per-path memo of (ino, offset, tracked) so a rescan of the same
+// transcript only reads bytes appended since the last scan. Mirrors the LRU
+// pattern of pending-inputs-cache.ts. At most 512 entries.
+const CARRY_MEMO_MAX_ENTRIES = 512
+interface CarryMemoEntry { ino: number; offset: number; tracked: Map<string, TrackedAsk> }
+const carryMemo = new Map<string, CarryMemoEntry>()
+
+function storeCarryMemo(path: string, ino: number, offset: number, tracked: Map<string, TrackedAsk>): void {
+  const existing = carryMemo.get(path)
+  if (existing && existing.ino === ino && existing.offset >= offset) return
+  carryMemo.delete(path)
+  carryMemo.set(path, { ino, offset, tracked: structuredClone(tracked) })
+  if (carryMemo.size > CARRY_MEMO_MAX_ENTRIES) {
+    const oldest = carryMemo.keys().next().value
+    if (oldest !== undefined) carryMemo.delete(oldest)
+  }
+}
+
+/**
+ * Record that the operator answered as of `windowStart`: nothing is carried
+ * forward from before it. A later `carriedAsksBefore` for the same `(path,
+ * ino)` with a greater `windowStart` then only reads `[windowStart, newW)`.
+ */
+export function noteOperatorTurnInWindow(path: string, ino: number, windowStart: number): void {
+  storeCarryMemo(path, ino, windowStart, new Map())
+}
+
+export function _resetPendingInputCarryForTests(): void {
+  carryMemo.clear()
+  prefixBytesReadForTests = 0
+}
+
+export function _pendingInputCarryStatsForTests(): { prefixBytesRead: number } {
+  return { prefixBytesRead: prefixBytesReadForTests }
+}
+
 /**
  * AskUserQuestions still open (tool_use with no non-deny tool_result, and no
- * later operator-text turn) immediately before `windowStart`, scanned in a
- * capped, chunked pass over `[windowStart - coldCarryBytes, windowStart)` so
- * memory use stays bounded on multi-GB transcripts. `ino` is accepted for a
- * later memoization layer (carry-memo) and unused here.
+ * later operator-text turn) immediately before `windowStart`. A memoized
+ * `(ino, offset)` for `path` with `offset <= windowStart` lets this continue
+ * from `offset` instead of re-reading the last `coldCarryBytes`; otherwise it
+ * falls back to a capped, chunked cold scan over
+ * `[windowStart - coldCarryBytes, windowStart)` so memory use stays bounded
+ * on multi-GB transcripts.
  */
 export async function carriedAsksBefore(
   path: string,
-  _ino: number,
+  ino: number,
   windowStart: number,
   options?: CarryOptions,
 ): Promise<CarriedAsk[]> {
   if (windowStart === 0) return []
   const coldCarryBytes = options?.coldCarryBytes ?? PENDING_INPUT_COLD_CARRY_BYTES
   const chunkBytes = options?.chunkBytes ?? COLD_CARRY_CHUNK_BYTES
-  const rawFrom = Math.max(0, windowStart - coldCarryBytes)
+
+  const memoHit = carryMemo.get(path)
+  const warm = !!memoHit && memoHit.ino === ino && memoHit.offset <= windowStart
+
   const handle = await open(path, 'r')
   try {
-    const from = await findNextLineStart(handle, rawFrom, windowStart, chunkBytes)
-    const tracked = new Map<string, TrackedAsk>()
-    if (from >= windowStart) return []
-
-    let pos = from
-    let lineOffset = from
-    let tail = Buffer.alloc(0)
-    while (pos < windowStart) {
-      const length = Math.min(chunkBytes, windowStart - pos)
-      const buf = Buffer.alloc(length)
-      const { bytesRead } = await handle.read(buf, 0, length, pos)
-      if (bytesRead === 0) break
-      pos += bytesRead
-      const chunk = tail.length ? Buffer.concat([tail, buf.subarray(0, bytesRead)]) : buf.subarray(0, bytesRead)
-
-      let searchStart = 0
-      let idx: number
-      while ((idx = chunk.indexOf(0x0a, searchStart)) !== -1) {
-        processCarryLine(chunk.subarray(searchStart, idx), lineOffset, tracked)
-        lineOffset += idx - searchStart + 1
-        searchStart = idx + 1
-      }
-      tail = chunk.subarray(searchStart)
+    let from: number
+    let tracked: Map<string, TrackedAsk>
+    if (warm && memoHit) {
+      from = memoHit.offset
+      tracked = structuredClone(memoHit.tracked)
+    } else {
+      const rawFrom = Math.max(0, windowStart - coldCarryBytes)
+      from = await findNextLineStart(handle, rawFrom, windowStart, chunkBytes)
+      tracked = new Map()
     }
+
+    if (from < windowStart) await scanCarryRange(handle, from, windowStart, chunkBytes, tracked)
+
+    pruneBeforeThreshold(tracked, windowStart - coldCarryBytes)
+    storeCarryMemo(path, ino, windowStart, tracked)
 
     return Array.from(tracked.values(), ({ question, denied }) => ({ question, denied }))
   } finally {

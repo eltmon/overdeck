@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { carriedAsksBefore } from '../pending-input-window.js'
+import { _resetPendingInputCarryForTests, carriedAsksBefore } from '../pending-input-window.js'
 
 function writeJsonl(file: string, lines: ReadonlyArray<Record<string, unknown>>): number {
   const content = `${lines.map((l) => JSON.stringify(l)).join('\n')}\n`
@@ -61,6 +61,7 @@ describe('carriedAsksBefore (PAN-6682)', () => {
   let file: string
 
   beforeEach(() => {
+    _resetPendingInputCarryForTests()
     dir = mkdtempSync(join(tmpdir(), 'pending-input-carry-'))
     file = join(dir, 'session.jsonl')
   })
@@ -95,11 +96,13 @@ describe('carriedAsksBefore (PAN-6682)', () => {
   })
 
   it('ac2: a non-deny tool_result clears the ask; one with no result stays open and not denied', async () => {
-    const sizeA = writeJsonl(file, [askToolUse('t2'), answeredToolResult('t2')])
-    expect(await carriedAsksBefore(file, 0, sizeA)).toEqual([])
+    const fileA = join(dir, 'a.jsonl')
+    const sizeA = writeJsonl(fileA, [askToolUse('t2'), answeredToolResult('t2')])
+    expect(await carriedAsksBefore(fileA, 0, sizeA)).toEqual([])
 
-    const sizeB = writeJsonl(file, [askToolUse('t3')])
-    expect(await carriedAsksBefore(file, 0, sizeB)).toEqual([
+    const fileB = join(dir, 'b.jsonl')
+    const sizeB = writeJsonl(fileB, [askToolUse('t3')])
+    expect(await carriedAsksBefore(fileB, 0, sizeB)).toEqual([
       { question: { toolId: 't3', timestamp: '2026-12-18T10:00:00Z', questions: askToolUse('t3').message.content[0].input.questions }, denied: false },
     ])
   })
