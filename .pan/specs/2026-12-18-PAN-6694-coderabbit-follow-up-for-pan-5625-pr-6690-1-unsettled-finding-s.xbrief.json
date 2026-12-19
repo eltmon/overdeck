@@ -4,17 +4,17 @@
     "created": "2026-12-18T22:39:34Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6694: CodeRabbit follow-up for PAN-5625 (PR #6690): 1 unsettled finding(s)",
-    "updated": "2026-12-18T22:50:50.051Z"
+    "updated": "2026-12-18T23:22:21.617Z"
   },
   "plan": {
     "id": "pan-6694",
     "title": "CodeRabbit follow-up for PAN-5625 (PR #6690): 1 unsettled finding(s)",
-    "status": "proposed",
+    "status": "running",
     "uid": "9c4c4d34-cbe6-414d-a43e-cb18a6bc7599",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T22:39:34Z",
-    "updated": "2026-12-18T22:50:50.051Z",
+    "updated": "2026-12-18T23:22:21.617Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6694",
@@ -601,5 +601,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
