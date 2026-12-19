@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6720",
   "created": "2026-12-19T00:42:48.343Z",
-  "updated": "2026-12-19T02:02:07.873Z",
+  "updated": "2026-12-19T02:02:11.062Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,6 +114,11 @@
     "wi5-commanddeck-reconnect-hook.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T02:02:07.873Z"
+    },
+    "wi6-boundary-coalesced-refresh": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6720",
+      "claimedAt": "2026-12-19T02:02:11.062Z"
     }
   }
 }
