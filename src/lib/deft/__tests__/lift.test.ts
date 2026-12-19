@@ -6,7 +6,7 @@
  * changes the tracked package.json, and an isolated global git config.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -125,6 +125,29 @@ describe('withDeftInstallLifted', () => {
     });
 
     expect(during).toBe(1);
+    expect(git(wt, 'config', '--worktree', '--get', 'core.hooksPath').trim()).toBe('.githooks');
+  });
+
+  it('with a trusted git env, overrides the hooks path through the env and writes no config (PAN-6702)', async () => {
+    const gitDir = git(wt, 'rev-parse', '--absolute-git-dir').trim();
+    const configWorktree = join(gitDir, 'config.worktree');
+    // A hard link keeps the old inode alive, so a rewrite cannot reuse its number.
+    const held = join(gitDir, '..', '..', 'held-config-worktree');
+    linkSync(configWorktree, held);
+    const env = { ...process.env, GIT_DIR: gitDir, GIT_WORK_TREE: wt };
+    let seen: { hooksPath: string; worktreeValue: string } | undefined;
+
+    await withDeftInstallLifted(wt, 'main', async (liftedEnv) => {
+      seen = {
+        hooksPath: execFileSync('git', ['config', '--get', 'core.hooksPath'], { cwd: wt, env: liftedEnv, encoding: 'utf8' }).trim(),
+        worktreeValue: git(wt, 'config', '--worktree', '--get', 'core.hooksPath').trim(),
+      };
+    }, env);
+
+    // The operation's git sees the repository's own hooks dir, while config.worktree keeps Deft's value.
+    expect(seen).toEqual({ hooksPath: join(git(main, 'rev-parse', '--absolute-git-dir').trim(), 'hooks'), worktreeValue: '.githooks' });
+    // Git writes config by renaming a lock over it; the same inode means nothing was written.
+    expect(statSync(configWorktree).ino).toBe(statSync(held).ino);
     expect(git(wt, 'config', '--worktree', '--get', 'core.hooksPath').trim()).toBe('.githooks');
   });
 

@@ -4,7 +4,7 @@
  * workspace-state/sync-target paths regardless of ignore state.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync } from 'fs';
 import { execSync } from 'child_process';
 import { tmpdir } from 'os';
@@ -14,6 +14,9 @@ import {
   AUTO_COMMIT_EXCLUDED_PATHS,
   syncMainIntoWorkspace,
 } from '../../src/lib/cloister/merge-agent.js';
+
+// PAN-6702: these clones are no registered checkout, so sync-main uses the git dir found by discovery.
+vi.mock('../../src/lib/git/trusted-git-env.js', async () => ({ workspaceRootGitEnv: (await import('../helpers/discovered-git-env.js')).discoveredGitEnv }));
 
 describe('autoCommitWorkspaceChangesBeforeSync (PAN-1819)', () => {
   let repo: string;
