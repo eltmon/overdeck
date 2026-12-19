@@ -53,6 +53,8 @@ import { MobileBrowserScreen } from './browser/MobileBrowserScreen';
 import { MobileBrowserLinkProvider } from './browser/mobileLinkActions';
 import { MobileBrowserFloat } from './browser/MobileBrowserFloat';
 import { mobileBrowserPath, mobileTimelapsePath, navigateMobilePath, type MobileTimelapseTarget } from './mobileNavigation';
+import { MobileTimelapseEntryRow } from './timelapse/MobileTimelapseEntryRow';
+import { MobileTimelapseProjects } from './timelapse/MobileTimelapseProjects';
 import { installUrlParsePolyfill } from '../../lib/parseUrl';
 import { type PhoneCapabilities, PhoneCapabilitiesContext } from './phoneCapabilities';
 
@@ -292,12 +294,18 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
                     />
                   </Suspense>
                 ) : (
-                  <MobileEmptyState title="Codebase timelapse" />
+                  <MobileTimelapseProjects
+                    onOpen={(key) => navigateMobilePath(mobileTimelapsePath({ kind: 'project', projectKey: key }))}
+                  />
                 )
               ) : route.issueId ? (
                 <MobileIssueSheet issueId={route.issueId} event={route.issueEvent ?? null} onBack={closeIssue} />
               ) : (
-                <MobilePipeline onOpen={openIssue} />
+                <>
+                  {/* PAN-6709 D4a: the timelapse's entry point, above the unchanged pipeline list. */}
+                  <MobileTimelapseEntryRow onOpen={() => navigateMobilePath(mobileTimelapsePath(null))} />
+                  <MobilePipeline onOpen={openIssue} />
+                </>
               )}
             </main>
           </div>

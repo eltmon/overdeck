@@ -48,6 +48,11 @@ vi.mock('../timelapse/MobileTimelapseScreen', () => ({
     </div>
   ),
 }));
+vi.mock('../timelapse/MobileTimelapseProjects', () => ({
+  MobileTimelapseProjects: ({ onOpen }: { onOpen: (key: string) => void }) => (
+    <button type="button" onClick={() => onOpen('overdeck')}>timelapse-project-row</button>
+  ),
+}));
 vi.mock('../../push/TurnOnNotificationsButton', () => ({ TurnOnNotificationsButton: () => null }));
 // PAN-6264: MobileApp mounts useNotificationPauseSync() (D-11), which fetches on mount; the
 // shell's own behavior is under test here, not the pause poller, which has its own suite.
@@ -296,6 +301,24 @@ describe('MobileApp', () => {
     });
     expect(window.location.pathname).toBe('/m/pipeline');
     expect(screen.getByRole('button', { name: 'Pipeline' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('shows the Codebase timelapse row above the pipeline list and opens the project list (PAN-6709)', () => {
+    setSecureContext(false);
+    window.history.replaceState(null, '', '/m/pipeline');
+    render(<MobileApp />);
+
+    const entry = screen.getByTestId('mobile-timelapse-entry');
+    const row = screen.getByRole('button', { name: 'pipeline-row' });
+    expect(entry.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    act(() => {
+      entry.click();
+    });
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/m/timelapse');
+    act(() => {
+      screen.getByRole('button', { name: 'timelapse-project-row' }).click();
+    });
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/m/timelapse?project=overdeck');
   });
 
   it('opening a pipeline row shows the full-screen sheet, and Back restores the list and navigation', () => {
