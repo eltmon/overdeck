@@ -123,6 +123,22 @@ describe('classifyAgentHealth', () => {
     });
   });
 
+  it('PAN-6792: reports a live agent the caller found never started as stalled', () => {
+    const persisted = {
+      status: 'available' as const,
+      value: { role: 'work', status: 'starting', startedAt: '2026-07-16T11:54:59.000Z', kickoffDelivered: false },
+    };
+    expect(classifyAgentHealth(input({ persisted, runtime: { state: 'idle' }, neverStarted: true }))).toMatchObject({
+      status: 'stalled',
+      reasons: [{ code: 'agent.kickoff.never_started', severity: 'critical' }],
+    });
+    // The same record without the verdict (a transcript exists, or the launcher still runs) is not flagged.
+    expect(classifyAgentHealth(input({ persisted, runtime: { state: 'idle' } })).status).toBe('idle');
+    // No live pane: the dead-pane rules apply instead.
+    expect(classifyAgentHealth(input({ persisted, runtime: null, liveSessions: new Set(), neverStarted: true })).reasons[0]?.code)
+      .toBe('agent.tmux.missing');
+  });
+
   it.each([
     ['waiting-on-human', 'waiting'],
     ['idle', 'idle'],

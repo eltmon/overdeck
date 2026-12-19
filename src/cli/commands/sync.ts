@@ -11,6 +11,7 @@ import { installIsolationPrerequisites, isolationPrerequisitesReady } from '../.
 import { ensureBrowserEngineStep } from '../../lib/browser/engine-install-step.js';
 import { isXBriefFilename, parseXBriefFilename } from '../../lib/xbrief/lifecycle.js';
 import { resolveGitHubIssue } from '../../lib/tracker-utils.js';
+import { runGh } from '../../lib/github-quota/run-gh.js';
 import { backupBeforeSync, resolveBackupKeep } from '../../lib/backup.js';
 import {
   planSync,
@@ -822,10 +823,10 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
           const ghInfo = resolveGitHubIssue(issueId);
           if (ghInfo.isGitHub && hasGh) {
             try {
-              const state = execSync(
-                `gh issue view ${ghInfo.number} --repo ${ghInfo.owner}/${ghInfo.repo} --json state --jq '.state'`,
-                { encoding: 'utf-8', timeout: 10000, stdio: 'pipe' }
-              ).trim();
+              const state = (await runGh(
+                ['issue', 'view', String(ghInfo.number), '--repo', `${ghInfo.owner}/${ghInfo.repo}`, '--json', 'state', '--jq', '.state'],
+                { caller: 'cli', timeout: 10000 }
+              )).stdout.trim();
               if (state.toLowerCase() === 'closed') {
                 disagreements.push({
                   issueId,
@@ -885,10 +886,10 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
           const ghInfo = resolveGitHubIssue(worktreeIssueId);
           if (ghInfo.isGitHub && hasGh) {
             try {
-              const state = execSync(
-                `gh issue view ${ghInfo.number} --repo ${ghInfo.owner}/${ghInfo.repo} --json state --jq '.state'`,
-                { encoding: 'utf-8', timeout: 10000, stdio: 'pipe' }
-              ).trim();
+              const state = (await runGh(
+                ['issue', 'view', String(ghInfo.number), '--repo', `${ghInfo.owner}/${ghInfo.repo}`, '--json', 'state', '--jq', '.state'],
+                { caller: 'cli', timeout: 10000 }
+              )).stdout.trim();
               trackerOpen = state.toLowerCase() === 'open';
             } catch { /* skip if gh fails — fall through to heuristic */ }
           }

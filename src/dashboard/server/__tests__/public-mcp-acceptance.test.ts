@@ -108,7 +108,7 @@ afterAll(async () => {
 });
 
 describe('public MCP through Tailscale Funnel (PAN-4947, epic AC-18)', () => {
-  it('is 404 while off; while on, OAuth works, a plain token is 403, the 61st call is 429, and each call is audited without a token', async () => {
+  it('is 404 while off; while on, OAuth works, a plain token is 403, the 61st call is 429, and each refusal is audited without a token', async () => {
     const issued = await send('POST', '/api/mcp-oauth/issue', {
       'content-type': 'application/json', [INTERNAL_TOKEN_HEADER]: INTERNAL_TOKEN,
     }, JSON.stringify({ name: 'xAI', level: 'message' }));
@@ -141,8 +141,8 @@ describe('public MCP through Tailscale Funnel (PAN-4947, epic AC-18)', () => {
     expect(limited.status).toBe(429);
     expect(limited.headers['retry-after']).toBe('60');
 
-    // 4. One entry per Funnel surface request while on (GET /api/agents is not a surface), no token anywhere.
-    expect(audit).toHaveBeenCalledTimes(1 + 1 + 1 + 59 + 1);
+    // 4. One entry per refused or limited request (PAN-6731: routine traffic is counted, not logged).
+    expect(audit).toHaveBeenCalledTimes(2);
     for (const [entry] of audit.mock.calls) expect(entry.message).toMatch(/^Public MCP (POST \/mcp|GET \/\.well-known\/oauth-authorization-server) \d{3}$/);
     const logged = JSON.stringify(audit.mock.calls);
     expect(logged).not.toContain(oauthToken);

@@ -13,6 +13,7 @@ vi.setConfig({ testTimeout: 30_000 });
 // Use vi.hoisted to avoid initialization order issues
 const {
   mockExecAsync,
+  mockRunGh,
   mockClearReviewStatus,
   mockResetPostMergeState,
   mockMarkRecordPipelineClosedOutSync,
@@ -30,8 +31,10 @@ const {
   mockClearAgentOperatorGatesForIssueSync,
   mockArchiveIssueHandoffSuccessors,
   mockRemoveHandoffWorktrees,
+  mockGetIssuePause,
 } = vi.hoisted(() => ({
   mockExecAsync: vi.fn().mockResolvedValue({ stdout: '', stderr: '' }),
+  mockRunGh: vi.fn(),
   mockClearReviewStatus: vi.fn(),
   mockResetPostMergeState: vi.fn(),
   mockMarkRecordPipelineClosedOutSync: vi.fn(),
@@ -57,6 +60,7 @@ const {
   mockClearAgentOperatorGatesForIssueSync: vi.fn().mockReturnValue([]),
   mockArchiveIssueHandoffSuccessors: vi.fn(async () => ({ steps: [] as unknown[], archived: [] as unknown[] })),
   mockRemoveHandoffWorktrees: vi.fn(async () => [] as unknown[]),
+  mockGetIssuePause: vi.fn((): { status: string; reason?: string } => ({ status: 'unpaused' })),
 }));
 
 vi.mock('../../../../src/lib/lifecycle/handoff-successors.js', () => ({
@@ -85,6 +89,11 @@ vi.mock('../../../../src/lib/telemetry/pipeline.js', () => ({
   resolvePipelineTelemetryContext: mockResolvePipelineTelemetryContext,
 }));
 
+// PAN-6734: teardown deletes local branches through deleteLocalBranch; keep it off mockExecAsync's queue.
+vi.mock('../../../../src/lib/git/branch-delete.js', () => ({
+  deleteLocalBranch: vi.fn(async () => 'deleted'),
+}));
+
 vi.mock('child_process', () => ({
   exec: vi.fn(),
   execFile: vi.fn(),
@@ -94,6 +103,22 @@ vi.mock('util', async (importOriginal) => {
   return {
     ...actual,
     promisify: () => mockExecAsync,
+  };
+});
+// PAN-6698: every gh call goes through the metered door as an argument vector.
+// The stub records that vector and the door options on `mockRunGh`, then
+// answers from `mockExecAsync` with the joined `gh …` line, so each test's
+// command routing (and its "never ran" checks) covers gh as it covers git.
+// Assert what was sent to gh on `mockRunGh`: a joined line cannot show where
+// one argument ends.
+vi.mock('../../../../src/lib/github-quota/run-gh.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/github-quota/run-gh.js')>();
+  return {
+    ...actual,
+    runGh: (args: string[], options?: unknown) => {
+      mockRunGh(args, options);
+      return mockExecAsync(`gh ${args.join(' ')}`, options);
+    },
   };
 });
 
@@ -170,6 +195,7 @@ vi.mock('../../../../src/lib/agents/agent-state.js', async (importOriginal) => {
   return {
     ...actual,
     clearAgentOperatorGatesForIssue: mockClearAgentOperatorGatesForIssueSync,
+    getIssuePause: mockGetIssuePause,
   };
 });
 
@@ -236,6 +262,10 @@ function successfulTracker() {
   } as any;
 }
 
+/** PAN-6698: the argument vectors sent to gh, and the value after each use of a flag in one of them. */
+const ghArgv = (): string[][] => mockRunGh.mock.calls.map(([args]) => args as string[]);
+const flagValues = (args: string[], flag: string): string[] => args.flatMap((arg, i) => (arg === flag ? [args[i + 1]!] : []));
+
 function mockCurrentGitHubLabels(labels = ['verifying-on-main', 'needs-close-out', 'merged', 'ready']) {
   mockExecAsync.mockImplementation(async (command: string) => {
     if (command.includes('gh issue view') && command.includes('--json labels')) {
@@ -259,6 +289,7 @@ describe('workflows', () => {
     mockHealUatPromotionVerification.mockResolvedValue(null);
     mockGetReviewStatus.mockResolvedValue(null);
     mockReadIssueRecord.mockResolvedValue(null);
+    mockGetIssuePause.mockReturnValue({ status: 'unpaused' });
     mockEvaluateDodGate.mockResolvedValue({
       passed: true,
       misses: [],
@@ -411,6 +442,30 @@ describe('workflows', () => {
       });
       expect(result.steps.some(step => step.step.startsWith('archive-planning:'))).toBe(false);
       expect(tracker.transitionIssue).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [{ status: 'paused' }, 'operator paused'],
+      [{ status: 'unknown', reason: 'state.json is unparsable' }, 'could not be read'],
+    ])('stops an automatic close-out before cleanup when the pause reads %j after the gate (PAN-6809)', async (pause, text) => {
+      mockGetIssuePause.mockReturnValue(pause);
+      const tracker = successfulTracker();
+      const result = await closeOut({ issueId: 'PAN-100', projectPath: testDir, auto: true }, { tracker });
+
+      expect(result.success).toBe(false);
+      expect(mockGetIssuePause).toHaveBeenCalledWith('PAN-100');
+      expect(result.steps.at(-1)).toMatchObject({ step: 'close-out:operator-hold', error: expect.stringContaining(text) });
+      expect(result.steps.some(step => step.step.startsWith('archive-planning:'))).toBe(false);
+      expect(result.steps.some(step => step.step.startsWith('teardown:'))).toBe(false);
+      expect(tracker.transitionIssue).not.toHaveBeenCalled();
+    });
+
+    it('does not read the pause for an operator-run close-out (PAN-6809)', async () => {
+      mockGetIssuePause.mockReturnValue({ status: 'paused' });
+      const result = await closeOut({ issueId: 'PAN-100', projectPath: testDir }, { tracker: successfulTracker() });
+
+      expect(mockGetIssuePause).not.toHaveBeenCalled();
+      expect(result.steps.some(step => step.step === 'close-out:operator-hold')).toBe(false);
     });
 
     it('skips the gate and records the disposition for an abandoned issue (PAN-3211)', async () => {
@@ -569,6 +624,43 @@ describe('workflows', () => {
 
       expect(verifyStep.success).toBe(false);
       expect(verifyStep.error).toBe('2 unmerged commit(s) on feature/pan-100. Merge before closing out.');
+      // PAN-6698: the closed-issue probe is an argument vector; the jq filter is one argument.
+      expect(mockRunGh).toHaveBeenCalledWith(
+        ['issue', 'view', '100', '--repo', 'eltmon/overdeck', '--json', 'state', '--jq', '.state'],
+        { caller: 'lifecycle', cwd: testDir, timeout: 0 },
+      );
+    });
+
+    it('skips instead of failing when the GitHub issue is already closed', async () => {
+      mockExecAsync.mockImplementation(async (command: string) => {
+        if (command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
+          return { stdout: '  feature/pan-100\n', stderr: '' };
+        }
+        if (command.startsWith('git merge-base --is-ancestor feature/pan-100')) {
+          throw new Error('feature is not merged');
+        }
+        if (command.startsWith('git diff origin/main...feature/pan-100')) {
+          return { stdout: 'diff --git a/src/feature.ts b/src/feature.ts\n', stderr: '' };
+        }
+        if (command === 'git log origin/main..feature/pan-100 --oneline 2>/dev/null || true') {
+          return { stdout: 'feature-a\nfeature-b\n', stderr: '' };
+        }
+        if (command.startsWith('gh issue view')) {
+          return { stdout: 'CLOSED\n', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      });
+
+      const verifyStep = await verifyConventionBranchMerged(
+        { issueId: 'PAN-100', projectPath: testDir, github: { owner: 'eltmon', repo: 'overdeck', number: 100 } },
+        { repoKey: 'overdeck', dir: testDir, sourceBranch: 'feature/pan-100', targetBranch: 'main', forge: 'github' },
+      );
+
+      expect(verifyStep).toMatchObject({
+        success: true,
+        skipped: true,
+        details: ['Issue already closed on GitHub; 2 unmerged commit(s) remain on feature/pan-100'],
+      });
     });
 
     it('returns the branch-absence sentinel when both convention branches are absent', async () => {
@@ -1515,11 +1607,14 @@ describe('workflows', () => {
       const commands = mockExecAsync.mock.calls.map(([command, args]) => (Array.isArray(args) ? [command, ...args].join(' ') : String(command)));
       expect(commands.some(command => command.includes('gh issue close 100'))).toBe(true);
       // PAN-5702: the close comment carries teardown details (remote branch names); it goes to gh as argv.
-      const close = mockExecAsync.mock.calls.find(([file, args]) => file === 'gh' && Array.isArray(args) && args[0] === 'issue' && args[1] === 'close');
-      expect(close?.[1]).toEqual(expect.arrayContaining(['issue', 'close', '100', '--repo', 'eltmon/overdeck']));
-      expect(commands.some(command => command.includes('--add-label "closed-out"'))).toBe(true);
-      expect(commands.some(command => command.includes('--remove-label "verifying-on-main"'))).toBe(true);
-      expect(commands.some(command => command.includes('--remove-label "needs-close-out"'))).toBe(true);
+      const close = ghArgv().find(args => args[0] === 'issue' && args[1] === 'close');
+      expect(close).toEqual(expect.arrayContaining(['issue', 'close', '100', '--repo', 'eltmon/overdeck']));
+      // PAN-6698: one label edit, each flag and each label its own argument.
+      const edits = ghArgv().filter(args => args[0] === 'issue' && args[1] === 'edit');
+      expect(edits).toHaveLength(1);
+      expect(edits[0]!.slice(0, 5)).toEqual(['issue', 'edit', '100', '--repo', 'eltmon/overdeck']);
+      expect(flagValues(edits[0]!, '--add-label')).toEqual(['closed-out']);
+      expect(flagValues(edits[0]!, '--remove-label')).toEqual(expect.arrayContaining(['verifying-on-main', 'needs-close-out']));
     });
 
     describe('close-out honors settings written through writeCloseOutSetting', () => {
@@ -1789,10 +1884,10 @@ describe('workflows', () => {
 
       await closeOut(ctx);
 
-      const commands = mockExecAsync.mock.calls.map(([command, args]) => (Array.isArray(args) ? [command, ...args].join(' ') : String(command)));
-      expect(commands.some(command => command.includes('--add-label "closed-out"'))).toBe(true);
-      expect(commands.some(command => command.includes('--remove-label "verifying-on-main"'))).toBe(true);
-      expect(commands.some(command => command.includes('--remove-label "needs-close-out"'))).toBe(true);
+      const edits = ghArgv().filter(args => args[0] === 'issue' && args[1] === 'edit');
+      expect(edits.some(args => flagValues(args, '--add-label').includes('closed-out'))).toBe(true);
+      expect(edits.some(args => flagValues(args, '--remove-label').includes('verifying-on-main'))).toBe(true);
+      expect(edits.some(args => flagValues(args, '--remove-label').includes('needs-close-out'))).toBe(true);
     });
 
     it('idempotent guard is called on close-out workflow entry (PAN-3025 WI-4)', async () => {
@@ -1955,6 +2050,50 @@ describe('workflows', () => {
 
       const resetStep = result.steps.find(s => s.step === 'reset:reset-issue');
       expect(resetStep).toBeDefined();
+    });
+
+    it('resets a GitHub issue with one gh call per step, each label one argument (PAN-6698)', async () => {
+      // Every call fails: reopening an open issue and removing an absent label are both ignored.
+      mockExecAsync.mockImplementation(async (command: string) => {
+        if (command.startsWith('gh ')) throw new Error('gh refused');
+        return { stdout: '', stderr: '' };
+      });
+      const ctx = {
+        issueId: 'PAN-100',
+        projectPath: testDir,
+        github: { owner: 'eltmon', repo: 'overdeck', number: 100 },
+      };
+
+      const step = await Effect.runPromise(__testInternals.resetIssueToTodo(ctx));
+
+      expect(step).toMatchObject({ step: 'reset:reset-issue', success: true });
+      const door = { caller: 'lifecycle', timeout: 0 };
+      expect(mockRunGh.mock.calls).toEqual([
+        [['issue', 'reopen', '100', '--repo', 'eltmon/overdeck'], door],
+        ...['in-review', 'in-progress', 'planned', 'planning', 'Review: Approved', 'Review: Failed', 'ready-for-merge'].map(label => [
+          ['issue', 'edit', '100', '--repo', 'eltmon/overdeck', '--remove-label', label],
+          door,
+        ]),
+      ]);
+    });
+
+    it('marks a canceled GitHub issue wontfix through the door, ignoring a failed edit (PAN-6698)', async () => {
+      mockExecAsync.mockImplementation(async (command: string) => {
+        if (command.startsWith('gh ')) throw new Error('gh refused');
+        return { stdout: '', stderr: '' };
+      });
+      const ctx = {
+        issueId: 'PAN-100',
+        projectPath: testDir,
+        github: { owner: 'eltmon', repo: 'overdeck', number: 100 },
+      };
+
+      const step = await Effect.runPromise(__testInternals.resetIssueToCanceled(ctx));
+
+      expect(step).toMatchObject({ step: 'cancel:reset-issue', success: true });
+      expect(mockRunGh.mock.calls).toEqual([
+        [['issue', 'edit', '100', '--repo', 'eltmon/overdeck', '--add-label', 'wontfix'], { caller: 'lifecycle', timeout: 0 }],
+      ]);
     });
 
     it('should skip issue reset when resetIssue is false', async () => {

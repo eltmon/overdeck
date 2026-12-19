@@ -31,6 +31,14 @@ vi.mock('../workspaces.js', async (importOriginal) => {
   return { ...actual, getContainerStatusAsync: getContainerStatusAsyncMock };
 });
 
+// PAN-6698: the MR URL read asks `gh pr view` through the metered `runGh` door.
+const runGhMock = vi.hoisted(() => vi.fn());
+
+vi.mock('../../../../lib/github-quota/run-gh.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/github-quota/run-gh.js')>()),
+  runGh: runGhMock,
+}));
+
 import { readWorkspaceDetailFacts } from '../workspaces/workspace-data.js';
 
 describe('readWorkspaceDetailFacts (PAN-6174)', () => {
@@ -43,6 +51,8 @@ describe('readWorkspaceDetailFacts (PAN-6174)', () => {
     statusReader.readMrUrlCached.mockImplementation(async (_issueId: string, load: () => Promise<string | null>) => load());
     capturePaneMock.mockResolvedValue('pane output');
     getContainerStatusAsyncMock.mockResolvedValue({});
+    // `/w/pan-1` is not a checkout, so `gh pr view` fails there as it does for real.
+    runGhMock.mockRejectedValue(new Error('spawn gh ENOENT'));
   });
 
   const baseInput = {
@@ -73,6 +83,16 @@ describe('readWorkspaceDetailFacts (PAN-6174)', () => {
     await readWorkspaceDetailFacts(baseInput);
     expect(statusReader.readWorkspaceGitStatus).toHaveBeenCalledWith('/w/pan-1');
     expect(statusReader.readWorkspaceAheadBehind).toHaveBeenCalledWith('/w/pan-1');
+  });
+
+  it('reads the MR URL with gh pr view for the feature branch, as caller ui, in the workspace', async () => {
+    runGhMock.mockResolvedValue({ stdout: 'https://github.com/o/r/pull/1\n' });
+    const facts = await readWorkspaceDetailFacts(baseInput);
+    expect(facts.mrUrl).toBe('https://github.com/o/r/pull/1');
+    expect(runGhMock).toHaveBeenCalledWith(
+      ['pr', 'view', 'feature/pan-1', '--json', 'url', '--jq', '.url'],
+      { caller: 'ui', cwd: '/w/pan-1', timeout: 0 },
+    );
   });
 
   it('hasDocker false: neither readContainerStatusCached nor getContainerStatusAsync is called', async () => {

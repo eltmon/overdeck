@@ -71,7 +71,9 @@ async function readRuntimeProcessTable(): Promise<RuntimeProcessRecord[]> {
   const { stdout } = await execFileAsync(
     'ps',
     ['-eo', 'pid=,ppid=,pcpu=,rss=,comm=,args='],
-    { encoding: 'utf8', timeout: 10_000 },
+    // PAN-6476: SIGKILL, because procps ps catches SIGTERM; a ps that outlived its
+    // timeout would keep the census single-flight pending.
+    { encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL' },
   );
   return parseRuntimeProcessTable(String(stdout));
 }

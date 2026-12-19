@@ -18,6 +18,11 @@
  * presence names this viewer as controller. `sendCommand` and `sendControllerPrompt` resolve on the
  * host's `command-ack`, reject with the refusal text, after COMMAND_ACK_TIMEOUT_MS without an ack, or
  * when the peer is reset.
+ *
+ * Timelapse (PAN-6708 WI-16): `scope` is the negotiated share scope, and `timelapse` follows the
+ * host's `timelapse` payloads: waiting, building, ready or unavailable. A ready timelapse survives a
+ * renegotiation (a later `building` does not hide it, and a `data` for the same head keeps it, so the
+ * player does not restart); a `data` for another head replaces it. Leaving the live states resets both.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -30,7 +35,10 @@ import {
   type SharedCommandRefusal,
   type SharedControllerCommand,
   type SharedMessage,
+  type ShareScope,
   type TerminalPayload,
+  type TimelapseSharePayload,
+  type TimelapseShareUnavailableReason,
 } from '@overdeck/contracts';
 
 import * as joinApi from './joinApi';
@@ -52,6 +60,29 @@ export const DRAFT_SEND_MS = 150;
 /** How long a controller command or send waits for the host's ack (D-13). */
 export const COMMAND_ACK_TIMEOUT_MS = 10_000;
 
+/** What a viewer of a timelapse share has received from the host (PAN-6708). */
+export type SharedTimelapseState =
+  | { status: 'waiting' }
+  | { status: 'building'; phase: string }
+  | { status: 'ready'; title: string; headSha: string; forkT: number | null; data: unknown }
+  | { status: 'unavailable'; reason: TimelapseShareUnavailableReason };
+
+const TIMELAPSE_WAITING: SharedTimelapseState = { status: 'waiting' };
+
+/** The next timelapse state for a payload; a ready state ignores a later `building` (a renegotiation). */
+export function nextTimelapseState(current: SharedTimelapseState, payload: TimelapseSharePayload): SharedTimelapseState {
+  switch (payload.kind) {
+    case 'building':
+      return current.status === 'ready' ? current : { status: 'building', phase: payload.phase };
+    case 'data':
+      // A renegotiation resends the same head: keep the state, so the player does not restart.
+      if (current.status === 'ready' && current.headSha === payload.headSha) return current;
+      return { status: 'ready', title: payload.title, headSha: payload.headSha, forkT: payload.forkT, data: payload.data };
+    case 'unavailable':
+      return { status: 'unavailable', reason: payload.reason };
+  }
+}
+
 export interface SharedJoin {
   phase: SharedJoinPhase;
   view: JoinView | null;
@@ -60,6 +91,10 @@ export interface SharedJoin {
   messages: readonly SharedMessage[];
   /** True once a `history` (or later content) arrived from the host on the current peer. */
   hasHistory: boolean;
+  /** The negotiated share scope; null until a hello negotiates (PAN-6708). */
+  scope: ShareScope | null;
+  /** A timelapse share's content (PAN-6708). */
+  timelapse: SharedTimelapseState;
   presence: PresencePayload | null;
   notices: readonly ViewerNotice[];
   /** The other participants' drafts, one per author. */
@@ -157,6 +192,8 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
   const [peerPhase, setPeerPhase] = useState<ViewerPeerPhase>('waiting');
   const [messages, setMessages] = useState<readonly SharedMessage[]>([]);
   const [hasHistory, setHasHistory] = useState(false);
+  const [scope, setScope] = useState<ShareScope | null>(null);
+  const [timelapse, setTimelapse] = useState<SharedTimelapseState>(TIMELAPSE_WAITING);
   const [presence, setPresence] = useState<PresencePayload | null>(null);
   const [notices, setNotices] = useState<readonly ViewerNotice[]>([]);
   /** Bumped by each automatic try so the effect re-arms while the peer stays `lost`. */
@@ -216,6 +253,8 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
     setPeerPhase('waiting');
     setMessages([]);
     setHasHistory(false);
+    setScope(null);
+    setTimelapse(TIMELAPSE_WAITING);
     setPresence(null);
     setNotices([]);
     setDrafts([]);
@@ -273,6 +312,12 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
         },
         onTerminal: (payload) => {
           if (viewerRef.current === created && aliveRef.current) terminalListenerRef.current?.(payload);
+        },
+        onScope: (next) => {
+          if (viewerRef.current === created && aliveRef.current) setScope(next);
+        },
+        onTimelapse: (payload) => {
+          if (viewerRef.current === created && aliveRef.current) setTimelapse((prev) => nextTimelapseState(prev, payload));
         },
         onIdentity: (githubId) => {
           if (viewerRef.current === created && aliveRef.current) setSelfGithubId(githubId);
@@ -351,7 +396,11 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
         if (streamRef.current !== stream || !aliveRef.current) return;
         if (event.type === 'state') {
           setView(event.view);
-          if (!LIVE_JOIN_STATES.has(event.view.state)) closeLive();
+          if (!LIVE_JOIN_STATES.has(event.view.state)) {
+            closeLive();
+            setScope(null);
+            setTimelapse(TIMELAPSE_WAITING);
+          }
         } else if (event.type === 'signal') {
           ensureViewer().onSignal(event.data);
         } else if (event.type === 'replaced') {
@@ -476,6 +525,8 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
     peerPhase,
     messages,
     hasHistory,
+    scope,
+    timelapse,
     presence,
     notices,
     drafts,

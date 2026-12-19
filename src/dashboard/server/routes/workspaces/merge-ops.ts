@@ -34,6 +34,7 @@ import { resolveIssueWorkspaceSyncTarget } from '../../../../lib/workspaces/reso
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
 import { reviewedHeadsForMerge } from '../../../../lib/cloister/reviewed-heads-record.js';
 import { getIssueWorkspacePath } from '../../../../lib/overdeck/issue-projects.js';
+import { workspaceGitEnvFor, workspaceRootGitEnv } from '../../../../lib/git/trusted-git-env.js';
 import { toFeatureIdent } from '../../../../lib/workspace-config.js';
 import { loadWorkspaceEnvForProject } from '../../../../lib/workspace-env.js';
 import { restoreReclaimedStack } from '../../../../lib/workspace/stack-restore.js';
@@ -50,7 +51,7 @@ import { ensurePRExists } from './ensure-pr.js';
 import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
 import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
 import { freshMergeArtifact } from './merge-artifact.js';
-import { bringMembersUpToDate, DOOR_GIT_ENV, DOOR_GIT_MAX_BUFFER, DOOR_PUSH_TIMEOUT_MS, doorMergeChainRefusal, memberConflictMessage, type MemberToUpdate } from './polyrepo-member-update.js';
+import { bringMembersUpToDate, doorMemberGit, doorMergeChainRefusal, memberConflictMessage, type MemberToUpdate } from './polyrepo-member-update.js';
 import { awaitPolyrepoMergeReady, disarmPolyrepoMembers, disarmPolyrepoMembersOutcome, type PolyrepoMember } from './polyrepo-merge-readiness.js';
 import { mergeSetHead, mergeSetHeadChanged, resolveMergeSetMembers, unknownReviewedRepos } from './polyrepo-merge-members.js';
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
@@ -212,7 +213,31 @@ function dequeueNextMerge(projectKey: string, completedIssueId?: string): void {
   );
 }
 
+/** PAN-5917: issues with a `triggerMerge` call running, claimed before its first await. */
+const mergesInFlight = new Set<string>();
+
+/**
+ * PAN-5917: one merge per issue at a time. The queue walk, the Merge button and
+ * the auto-merge executor can overlap on an issue while its readiness is still
+ * being read, before any of them claims the project's merge slot. A second call
+ * runs nothing and gets the answer a merge already under way gives.
+ */
 export async function triggerMerge(issueId: string, request: TriggerMergeRequest = { kind: 'normal' }): Promise<TriggerMergeResult> {
+  const key = issueId.toUpperCase();
+  if (mergesInFlight.has(key)) {
+    return request.kind === 'strike'
+      ? { success: true, statusCode: 200, message: 'Strike merge already in progress', outcome: 'merging' }
+      : { success: false, statusCode: 400, error: 'Merge already in progress', outcome: 'merging', deferred: true };
+  }
+  mergesInFlight.add(key);
+  try {
+    return await runMerge(issueId, request);
+  } finally {
+    mergesInFlight.delete(key);
+  }
+}
+
+async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<TriggerMergeResult> {
   // FR-9: readiness is the forge's answer — approvals, green checks, and
   // mergeability — read fresh on every attempt. Nothing is remembered between
   // attempts except the progress of a run that is currently executing.
@@ -461,7 +486,14 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         testsStatus?: string;
       }> = [];
       // PAN-5815: the door's push runs the repo's pre-push hook, which may take minutes. PAN-5814: no replace refs.
-      const repoGit = (repoKey: string) => (args: string) => execAsync(`git ${args}`, { cwd: join(workspacePath, repoKey), encoding: 'utf-8', timeout: args.startsWith('push ') ? DOOR_PUSH_TIMEOUT_MS : 30000, env: { ...process.env, ...DOOR_GIT_ENV }, maxBuffer: DOOR_GIT_MAX_BUFFER });
+      // PAN-6735: each member's git and gh/glab run through the git dir its registered checkout records, never the member's .git file.
+      const memberEnvs = new Map<string, NodeJS.ProcessEnv>();
+      const memberEnv = (repoKey: string): NodeJS.ProcessEnv => {
+        const env = memberEnvs.get(repoKey);
+        if (!env) throw new Error(`Refused to run git in ${repoKey}: it has no trusted git environment`);
+        return env;
+      };
+      const repoGit = (repoKey: string) => async (args: string) => doorMemberGit(join(workspacePath, repoKey), memberEnv(repoKey))(args);
       // PAN-5815: the head each repo's review approval recorded; every check of what merges compares with it.
       const reviewedHeads = new Map<string, string>();
       const doorMembers: MemberToUpdate[] = [];
@@ -472,6 +504,11 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
           const error = `Workspace repo ${repo.repoKey} is missing`;
           mergeResults.push({ repo: repo.repoKey, success: false, message: error });
           continue;
+        }
+        try {
+          memberEnvs.set(repo.repoKey, await workspaceRootGitEnv(issueId, { repoKey: repo.repoKey, dir: repoWorkspacePath }));
+        } catch (envErr) {
+          return refuseMerge(envErr instanceof Error ? envErr.message : String(envErr));
         }
 
         // PAN-5780, PAN-5782, PAN-5815, PAN-5814: every repo must be at its recorded reviewed head, or that head plus clean merges of the target and bookkeeping-only commits.
@@ -592,7 +629,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       const strictPipeline = (repoKey: string) => !!approvedHead && projectConfig?.workspace?.repos?.find(configRepo => configRepo.name === repoKey)?.ci !== 'none';
       const members: PolyrepoMember[] = activeRepos.map(repo => ({
         repoKey: repo.repoKey, forge: repo.forge, artifactUrl: repo.artifactUrl, artifactId: repo.artifactId,
-        cwd: join(workspacePath, repo.repoKey), head: polyHeads.heads.get(repo.repoKey), ...(strictPipeline(repo.repoKey) ? { requirePipelineRun: true } : {}),
+        cwd: join(workspacePath, repo.repoKey), env: memberEnv(repo.repoKey), head: polyHeads.heads.get(repo.repoKey), ...(strictPipeline(repo.repoKey) ? { requirePipelineRun: true } : {}),
       }));
       // PAN-6070 review: an automatic attempt checks once, unless it just pushed a target merge, which it must land in this attempt (D9).
       const notReady = await awaitPolyrepoMergeReady(members, getForgeAdapter, approvedHead && update.merged.length === 0 ? { timeoutMs: 0 } : {});
@@ -615,6 +652,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
             url: repo.artifactUrl,
             id: repo.artifactId,
             cwd: repoWorkspacePath,
+            env: memberEnv(repo.repoKey),
             method: 'squash',
             matchHeadCommit: polyHeads.heads.get(repo.repoKey),
             ...(strictPipeline(repo.repoKey) ? { requirePipelineRun: true } : {}),
@@ -683,8 +721,18 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     const targetBranch = primaryRepo?.targetBranch || 'main';
     const primaryForge = primaryRepo?.forge || 'github';
 
+    // PAN-6735: git and gh in the workspace run through the git dir the registered checkout records for it.
+    const gitEnvFor = workspaceGitEnvFor(issueId, primaryRepo?.repoKey);
+    let wsEnv: NodeJS.ProcessEnv;
+    try {
+      wsEnv = await gitEnvFor(workspacePath);
+    } catch (envErr) {
+      return refuseMerge(envErr instanceof Error ? envErr.message : String(envErr));
+    }
+    const inWorkspace = (timeout: number) => ({ cwd: workspacePath, encoding: 'utf-8' as const, timeout, env: wsEnv });
+
     // Step 1: Ensure PR exists (creates if needed)
-    const prResult = await ensurePRExists(issueId, { cwd: workspacePath, branchName, targetBranch });
+    const prResult = await ensurePRExists(issueId, { cwd: workspacePath, branchName, targetBranch, env: wsEnv });
     if (!prResult.prUrl) {
       const error = `Failed to create PR: ${prResult.error || 'Unknown error'}`;
       setStatus(issueId, { phase: 'failed', notes: error });
@@ -773,11 +821,12 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     let rebaseResult: { success: boolean; reason?: string; conflictFiles?: string[]; newHead?: string; retryable?: boolean } | undefined;
     const canMergeCleanPrDirectly = preMergePrState?.mergeable === true && preMergePrState.mergeableState === 'clean' && !preMergePrState.checksFailed && !preMergePrState.checksPending && !preMergePrState.draft && !preMergePrState.merged;
 
-    const wsGit: GitRun = args => execAsync(`git ${args}`, { cwd: workspacePath, encoding: 'utf-8', timeout: 30000 });
+    const wsGit: GitRun = args => execAsync(`git ${args}`, inWorkspace(30000));
     const manualStart = approvedHead ? null : await manualMergeStart(wsGit, branchName, gate.facts?.headSha);
     if (manualStart && 'refusal' in manualStart) return refuseMerge(manualStart.refusal);
     const startRefusal = approvedHead
-      ? await automaticMergeStartRefusal(approvedHead, canMergeCleanPrDirectly ? preMergePrState!.headSha : null, workspacePath, branchName)
+      ? await automaticMergeStartRefusal(approvedHead, canMergeCleanPrDirectly ? preMergePrState!.headSha : null, workspacePath, branchName,
+        async (args, cwd) => (await execFileAsync('git', args, { cwd, encoding: 'utf-8', timeout: 15_000, env: wsEnv })).stdout.trim())
       : null;
     if (startRefusal?.retryable) rebaseResult = { success: false, reason: startRefusal.reason, retryable: true };
     else if (startRefusal) return refuseMerge(startRefusal.reason);
@@ -805,7 +854,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       // up-to-date approved head with the approved head itself.
       const { alreadyRebased, currentHead } = approvedHead
         ? { alreadyRebased: false, currentHead: undefined }
-        : await isBranchAlreadyRebased(workspacePath, branchName, targetBranch);
+        : await isBranchAlreadyRebased(workspacePath, branchName, targetBranch, wsEnv);
 
       if (alreadyRebased && currentHead) {
         const moved = manualMergeHeadMoved(request, gate.facts?.headSha, currentHead);
@@ -825,6 +874,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
           rebaseMsg,
           allowFreshStart: request.kind !== 'strike',
           liveAgentOnly: request.kind === 'strike',
+          gitEnvFor,
           ...(approvedHead ? { expectedHead: approvedHead } : manualStart ? { reviewedHead: manualStart.head } : {}),
           setStatus: update => setStatus(issueId, update),
         });
@@ -853,6 +903,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
             url: artifactUrl,
             id: artifactId,
             cwd: workspacePath,
+            env: wsEnv,
             body,
           });
         }
@@ -867,7 +918,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     try {
       const { stdout: hasPlanning } = await execAsync(
         'git ls-files -- .planning/ 2>/dev/null || true',
-        { cwd: workspacePath, encoding: 'utf-8', timeout: 10000 }
+        inWorkspace(10000)
       );
       // #4066 review: stripping pushes a new head, which an automatic merge's pin refuses.
       if (hasPlanning.trim() && approvedHead) return refuseMerge(`Cannot merge automatically: ${branchName} tracks .planning/ files, which only a manual merge strips`);
@@ -877,17 +928,11 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         const dirty = staged.length ? `Cannot merge: the workspace has staged changes (${staged.slice(0, 5).join(', ')}), which the .planning/ strip commit would land unreviewed; unstage them, then merge again` : await dirtyTreeRefusal(wsGit);
         if (dirty) return refuseMerge(dirty);
         console.log(`[merge] Stripping .planning/ artifacts from ${branchName} before merge...`);
-        await execAsync('git rm -r --cached .planning/', { cwd: workspacePath, encoding: 'utf-8', timeout: 10000 });
-        await execAsync(
-          `git commit -m "chore: strip .planning/ before merge"`,
-          { cwd: workspacePath, encoding: 'utf-8', timeout: 10000 }
-        );
-        await execAsync(
-          `git push --force-with-lease origin HEAD:${branchName}`,
-          { cwd: workspacePath, encoding: 'utf-8', timeout: 30000 }
-        );
+        await execAsync('git rm -r --cached .planning/', inWorkspace(10000));
+        await execAsync(`git commit -m "chore: strip .planning/ before merge"`, inWorkspace(10000));
+        await execAsync(`git push --force-with-lease origin HEAD:${branchName}`, inWorkspace(30000));
         // The strip is the head this manual merge now lands and pins.
-        rebaseResult.newHead = (await execAsync('git rev-parse HEAD', { cwd: workspacePath, encoding: 'utf-8', timeout: 10000 })).stdout.trim();
+        rebaseResult.newHead = (await execAsync('git rev-parse HEAD', inWorkspace(10000))).stdout.trim();
         console.log(`[merge] Stripped .planning/ from ${branchName}`);
       }
     } catch (stripErr: any) {
@@ -976,6 +1021,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
             url: artifactUrl,
             id: artifactId,
             cwd: workspacePath,
+            env: wsEnv,
             body: `## Merge Blocked — Post-Rebase Verification Failed\n\nFailed check: ${verifyResult.failedCheck}\n\nThe branch was rebased successfully but verification failed. The work agent needs to fix the errors and resubmit.`,
           });
         }
@@ -1066,6 +1112,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         url: artifactUrl,
         id: artifactId,
         cwd: workspacePath,
+        env: wsEnv,
         method: 'squash',
         ...mergeHeadPin(request, targetSha),
       });
@@ -1333,13 +1380,8 @@ const postForgeMergeRoute = HttpRouter.add(
       if (acceptanceRefusal) return jsonResponse({ error: acceptanceRefusal, refused: true }, { status: 409 });
 
       const results: Array<{ repoKey: string; merged: boolean; error?: string }> = [];
-      const isPolyrepoSet = mergeSet.workspaceType === 'polyrepo', projectPathForSet = mergeSet.projectPath;
-      const repoCwd = (repo: { repoKey: string; repoPath: string }): string => {
-        const workspacePath = isPolyrepoSet
-          ? join(projectPathForSet, 'workspaces', `feature-${issueId.toLowerCase()}`, repo.repoKey)
-          : join(projectPathForSet, 'workspaces', `feature-${issueId.toLowerCase()}`);
-        return existsSync(workspacePath) ? workspacePath : repo.repoPath;
-      };
+      // PAN-6735: gh/glab run git in their cwd, so they run in the registered checkout, never a workspace repo whose .git the agent may have replaced.
+      const repoCwd = (repo: { repoPath: string }): string => repo.repoPath;
       // PAN-5826: stop at the first repo that does not merge, so no later repo lands without it.
       const members: PolyrepoMember[] = [];
       let stoppedAt: { repoKey: string; error: string } | null = null;
@@ -1377,7 +1419,7 @@ const postForgeMergeRoute = HttpRouter.add(
             upsertMergeSet(mergeSet);
             console.log(`[forge-merge] Discovered artifact for ${issueId}/${repo.repoKey}: ${artifactUrl}`);
           } else {
-            const classification = await assessRepoMergeCompleteness(repo);
+            const classification = await assessRepoMergeCompleteness(repo, issueId);
             if (classification.state === 'merged') {
               mergeSet = withRepoState(mergeSet, repo.repoKey, { repoMerge: 'merged' });
               results.push({ repoKey: repo.repoKey, merged: true });
@@ -1506,10 +1548,21 @@ const postWorkspaceApproveRoute = HttpRouter.add(
           );
         }
 
+        // PAN-6735: git in the workspace runs through the git dir the registered checkout records for it.
+        const gitEnvFor = workspaceGitEnvFor(issueId);
+        let wsEnv: NodeJS.ProcessEnv;
+        try {
+          wsEnv = await gitEnvFor(workspacePath);
+        } catch (envErr) {
+          const error = envErr instanceof Error ? envErr.message : String(envErr);
+          completePendingOperation(issueId, error);
+          return jsonResponse({ error }, { status: 400 });
+        }
+
         try {
           const { stdout: status } = await execAsync(
             'git status --porcelain -uno',
-            { cwd: workspacePath, encoding: 'utf-8' }
+            { cwd: workspacePath, encoding: 'utf-8', env: wsEnv }
           );
           // STATE-PLANE-COMMIT-POLICY rules 3/6: state-plane-only dirt is not agent work.
           if (shouldBlockApproveForDirtyStatus(status)) {
@@ -1523,6 +1576,7 @@ const postWorkspaceApproveRoute = HttpRouter.add(
           await execAsync(`git push origin ${branchName}`, {
             cwd: workspacePath,
             encoding: 'utf-8',
+            env: wsEnv,
           });
         } catch (pushErr: any) {
           console.log(`Feature branch push note: ${pushErr.message}`);
@@ -1651,7 +1705,7 @@ const postWorkspaceApproveRoute = HttpRouter.add(
           );
           const workspacePathForRebase = join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`);
           const rebaseResult = await Effect.runPromise(
-            rebaseFeatureBranch(workspacePathForRebase, branchName, 'main', issueId),
+            rebaseFeatureBranch(workspacePathForRebase, branchName, 'main', issueId, { gitEnvFor }),
           );
 
           if (!rebaseResult.success) {

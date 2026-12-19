@@ -13,12 +13,25 @@
  * Bounds: `--directory` collapses each wholly ignored folder into one entry,
  * so `node_modules/` is never walked. A collapsed folder that is not build,
  * cache or Overdeck output (`backups/`, say) is listed once more on its own,
- * without its `node_modules/`. Every git call has a timeout and a buffer cap,
- * and too many such folders is itself a reason to keep the workspace. Git does
- * not list ignored files inside an untracked folder; such a folder's untracked
- * files keep the workspace through `git status` already.
+ * without its `node_modules/`. The rendered `.devcontainer/` is listed too
+ * (PAN-6006): people put an `.env` or a database dump beside the compose file.
+ * Every git call has a timeout and a buffer cap, and too many such folders is
+ * itself a reason to keep the workspace. Git does not list ignored files
+ * inside an untracked folder; such a folder's untracked files keep the
+ * workspace through `git status` already.
+ *
+ * PAN-6006: a git checkout inside an ignored folder (`vendor/x/`) is ignored
+ * with it, so no `git status` shows it and nothing above names it.
+ * `findIgnoredNestedCheckouts` walks the collapsed ignored folders for a
+ * `.git`, never into `node_modules/` or build and cache output, and not below
+ * a checkout it found. Overdeck's own folders are walked: `.claude/worktrees/`
+ * holds checkouts. The walk is bounded in folders and depth; past a
+ * bound it throws, and the caller keeps the workspace.
  */
 import { execFile } from 'node:child_process';
+import type { Dirent } from 'node:fs';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
@@ -27,13 +40,19 @@ const GIT_MAX_BUFFER = 32 * 1024 * 1024;
 /** Collapsed ignored folders listed one level further before the scan gives up. */
 const MAX_FOLDERS_TO_LIST = 50;
 
-/** Collapsed ignored folders that hold build, cache or Overdeck output, never kept. */
-const NOT_LISTED_FOLDERS = new Set([
+/** Bounds on one checkout's walk for nested checkouts; the largest ignored trees seen hold hundreds of folders, nine deep. */
+const MAX_NESTED_WALK_FOLDERS = 20_000;
+const MAX_NESTED_WALK_DEPTH = 16;
+
+/** Folders that hold build or cache output: never listed, and never walked for nested checkouts. */
+const BUILD_AND_CACHE_FOLDERS = [
   'node_modules', 'dist', 'build', 'out', 'target', 'coverage', '.nyc_output',
   '.vite', '.turbo', '.next', '.nuxt', '.svelte-kit', '.cache', '.parcel-cache',
   '.gradle', '.venv', 'venv', '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache',
-  '.swarm', '.devcontainer', '.overdeck', '.pan', '.claude',
-]);
+];
+const NOT_WALKED_FOLDERS = new Set(BUILD_AND_CACHE_FOLDERS);
+/** Collapsed ignored folders that hold build, cache or Overdeck output, never kept. */
+const NOT_LISTED_FOLDERS = new Set([...BUILD_AND_CACHE_FOLDERS, '.swarm', '.overdeck', '.pan', '.claude']);
 /** The generated git-hooks folder (`isGeneratedGitHookPath`). */
 const HOOKS_FOLDER = '.husky/_/';
 
@@ -42,11 +61,12 @@ const PRECIOUS_EXTENSIONS = ['.sql', '.dump', '.sqlite', '.db'];
 /** The `.claude/` folders the workspace sync writes into. */
 export const SYNC_CLAUDE_FOLDERS = ['.claude/skills', '.claude/commands', '.claude/agents'] as const;
 
-async function listIgnored(dir: string, extra: string[]): Promise<string[]> {
+/** PAN-6772: `env` is the checkout's trusted git environment (`trustedGitEnv`), when the caller has one. */
+async function listIgnored(dir: string, extra: string[], env: NodeJS.ProcessEnv | undefined): Promise<string[]> {
   const { stdout } = await execFileAsync(
     'git',
     ['--no-optional-locks', 'ls-files', '--others', '--ignored', '--exclude-standard', '-z', ...extra],
-    { cwd: dir, encoding: 'utf-8', timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER },
+    { cwd: dir, encoding: 'utf-8', timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER, ...(env ? { env } : {}) },
   );
   return stdout.split('\0').filter(Boolean);
 }
@@ -74,10 +94,14 @@ export function isPreciousIgnoredPath(path: string): boolean {
  * Overdeck wrote itself, which never count. Throws when a listing fails or
  * exceeds its bounds.
  */
-export async function findPreciousIgnoredFiles(dir: string, generated: ReadonlySet<string> = new Set()): Promise<string[]> {
+export async function findPreciousIgnoredFiles(
+  dir: string,
+  generated: ReadonlySet<string> = new Set(),
+  env?: NodeJS.ProcessEnv,
+): Promise<string[]> {
   const found: string[] = [];
   const toList: string[] = [];
-  for (const entry of await listIgnored(dir, ['--directory', '--no-empty-directory'])) {
+  for (const entry of await listIgnored(dir, ['--directory', '--no-empty-directory'], env)) {
     if (segments(entry).includes('node_modules')) continue;
     if (!entry.endsWith('/')) {
       if (isPreciousIgnoredPath(entry) && !generated.has(entry)) found.push(entry);
@@ -91,9 +115,48 @@ export async function findPreciousIgnoredFiles(dir: string, generated: ReadonlyS
     throw new Error(`${toList.length} ignored folders to inspect, more than ${MAX_FOLDERS_TO_LIST}`);
   }
   for (const folder of toList) {
-    for (const path of await listIgnored(dir, ['--', folder, ':(exclude,glob)**/node_modules/**'])) {
+    for (const path of await listIgnored(dir, ['--', folder, ':(exclude,glob)**/node_modules/**'], env)) {
       if (isPreciousIgnoredPath(path) && !generated.has(path)) found.push(path);
     }
+  }
+  return found;
+}
+
+/**
+ * The git checkouts (absolute paths) inside the gitignored folders of the
+ * checkout at `dir`: any folder there that holds a `.git`. `.tmp/` is left to
+ * `findPreciousIgnoredFiles`, which keeps it whatever it holds. Throws when
+ * the listing fails or the walk exceeds its bounds.
+ */
+export async function findIgnoredNestedCheckouts(dir: string, env?: NodeJS.ProcessEnv): Promise<string[]> {
+  const found: string[] = [];
+  let walked = 0;
+  const walk = async (folder: string, depth: number): Promise<void> => {
+    if (depth > MAX_NESTED_WALK_DEPTH) throw new Error(`${folder} is nested too deeply to look for git checkouts`);
+    if (++walked > MAX_NESTED_WALK_FOLDERS) {
+      throw new Error(`more than ${MAX_NESTED_WALK_FOLDERS} gitignored folders to look through for git checkouts`);
+    }
+    let entries: Dirent[];
+    try {
+      entries = await readdir(folder, { withFileTypes: true });
+    } catch (err) {
+      // Removed since the listing: nothing is left to lose.
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+      throw err;
+    }
+    if (entries.some((entry) => entry.name === '.git')) {
+      found.push(folder);
+      return;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || NOT_WALKED_FOLDERS.has(entry.name)) continue;
+      await walk(join(folder, entry.name), depth + 1);
+    }
+  };
+  for (const entry of await listIgnored(dir, ['--directory', '--no-empty-directory'], env)) {
+    if (!entry.endsWith('/') || isPreciousIgnoredPath(entry)) continue;
+    if (segments(entry).some((part) => NOT_WALKED_FOLDERS.has(part))) continue;
+    await walk(join(dir, ...segments(entry)), 0);
   }
   return found;
 }
@@ -103,7 +166,11 @@ export async function findPreciousIgnoredFiles(dir: string, generated: ReadonlyS
  * not write (`written`, from `loadOverdeckWrittenPaths`): an operator's own
  * skill, command or agent. Throws when the listing fails.
  */
-export async function findUnwrittenSyncFolderFiles(dir: string, written: ReadonlySet<string>): Promise<string[]> {
-  const paths = await listIgnored(dir, ['--', ...SYNC_CLAUDE_FOLDERS]);
+export async function findUnwrittenSyncFolderFiles(
+  dir: string,
+  written: ReadonlySet<string>,
+  env?: NodeJS.ProcessEnv,
+): Promise<string[]> {
+  const paths = await listIgnored(dir, ['--', ...SYNC_CLAUDE_FOLDERS], env);
   return paths.filter((path) => !written.has(path));
 }

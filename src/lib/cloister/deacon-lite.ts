@@ -19,6 +19,9 @@
  * (the closed-issue reaper) runs beside the patrol as a single-flight pass,
  * started by each tick and never awaited — a first pass after a deacon
  * restart revisits every closed issue and can take tens of minutes (PAN-6066).
+ * `runAutoCloseOutPass` (PAN-4547, in auto-close-out-patrol.ts) also runs beside
+ * it: it closes out a `verifying-on-main` issue whose Definition of Done passes
+ * once `close_out.auto_delay_minutes` have passed since its merge went live.
  * See docs/PIPELINE-GATES.md and the PAN-3917 PRD ("The patrol loop",
  * FR-11, D1/D4/D5/D6/D7).
  *
@@ -57,10 +60,13 @@ import { releaseHeldCodeRabbitFeedback } from './coderabbit-held-release.js';
 import { recoverAdvisoryFollowups } from './advisory-followup-patrol.js';
 import { resumeCrashedWorkAgents } from './crashed-work-resume.js';
 import { settleDeadAgentStates } from './dead-agent-settle.js';
+import { recoverNeverStartedWorkAgents } from './never-started-recovery.js';
 import { watchFlywheelLoop } from './flywheel-watchdog.js';
+import { runAutoCloseOutPass } from './auto-close-out-patrol.js';
+import { productionAutoCloseOutDeps } from './auto-close-out-deps.js';
 import { logDeaconEvent } from '../persistent-logger.js';
 
-export { checkApiErrorAgents, retryDeferredHandoffs, recoverUndispatchedReviews, recoverSilentReviewers, resumeCrashedWorkAgents, settleDeadAgentStates };
+export { checkApiErrorAgents, retryDeferredHandoffs, recoverUndispatchedReviews, recoverSilentReviewers, resumeCrashedWorkAgents, settleDeadAgentStates, recoverNeverStartedWorkAgents };
 
 // ============================================================================
 // checkStuckWorkAgents (FR-11): a work agent idle for N minutes whose feature
@@ -785,6 +791,14 @@ export async function runDeaconLite(): Promise<void> {
   await runRoutine('checkStuckWorkAgents', () => checkStuckWorkAgents(Date.now(), tick));
   await runRoutine('checkApiErrorAgents', () => checkApiErrorAgents(tick));
   await runRoutine('reconcileAgentLiveness', () => reconcileAgentLiveness(tick));
+  // PAN-6792: a live pane whose launcher died mid-kickoff. Shares the tick's
+  // first agent and inventory reads; dead panes stay the next two routines'.
+  let neverStartedActions: readonly string[] = [];
+  await runRoutine('recoverNeverStartedWorkAgents', async () => (neverStartedActions = await recoverNeverStartedWorkAgents(Date.now(), {
+    liveAgentInventory: inventory,
+    listAgents: () => tick.getAgentStates(),
+  })));
+  if (neverStartedActions.length > 0) tick.refreshAgents();
   // PAN-5354: resume a work agent the liveness pass above confirmed dead.
   await runRoutine('resumeCrashedWorkAgents', () => resumeCrashedWorkAgents(Date.now(), {
     liveAgentInventory: inventory,
@@ -802,6 +816,8 @@ export async function runDeaconLite(): Promise<void> {
   // after a deacon restart revisits every closed issue and took ~40 minutes,
   // holding every routine below (deferred hand-off retries among them).
   void runClosedIssueReapPass();
+  // PAN-4547: automatic close-out, also beside the patrol (a close-out tears down a workspace).
+  void runAutoCloseOutPass(productionAutoCloseOutDeps({ listWorkspaces: workspaces }), logActions);
   await runRoutine('recoverStalledReviews', () => recoverStalledReviews(Date.now(), tick));
   tick.refreshAgents();
   // PAN-5762: after the retry pass, so a refusal escalated there is announced this tick.

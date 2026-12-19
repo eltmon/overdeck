@@ -5,6 +5,7 @@ import { getForgeAdapter } from '../forge.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
 import { BRANCH_ABSENT_MERGE_ERROR } from './dod.js';
 import { isReviewFreeBookkeepingPath } from '../cloister/bookkeeping-paths.js';
+import { runGh } from '../github-quota/run-gh.js';
 
 const execAsync = promisify(exec);
 
@@ -50,7 +51,7 @@ export interface MergedPrFacts {
 }
 
 /** `gh` returns `mergeCommit` as `{ oid }` (or, from some callers, the bare sha). */
-function mergeCommitOidOf(mergeCommit: unknown): string | null {
+export function mergeCommitOidOf(mergeCommit: unknown): string | null {
   if (typeof mergeCommit === 'string') return mergeCommit || null;
   if (mergeCommit && typeof mergeCommit === 'object') {
     const oid = (mergeCommit as { oid?: unknown }).oid;
@@ -426,9 +427,9 @@ async function verifyConventionBranchAgainst(
 
       if (ctx.github && root.forge === 'github') {
         try {
-          const { stdout: issueState } = await execAsync(
-            `gh issue view ${ctx.github.number} --repo ${ctx.github.owner}/${ctx.github.repo} --json state --jq '.state'`,
-            { cwd: root.dir, encoding: 'utf-8' },
+          const { stdout: issueState } = await runGh(
+            ['issue', 'view', String(ctx.github.number), '--repo', `${ctx.github.owner}/${ctx.github.repo}`, '--json', 'state', '--jq', '.state'],
+            { caller: 'lifecycle', cwd: root.dir, timeout: 0 },
           );
           if (issueState.trim().toUpperCase() === 'CLOSED') {
             return stepSkipped(step, [`Issue already closed on GitHub; ${count} unmerged commit(s) remain on ${root.sourceBranch}`]);
@@ -527,8 +528,8 @@ async function verifySquashMergedMrByBranch(
  * target ref. A missing field is a refusal. PAN-5990: a merged GitLab MR is
  * judged the same way, under its own `label`.
  */
-async function mergedIntoTargetRefusal(
-  root: MergeVerificationRoot,
+export async function mergedIntoTargetRefusal(
+  root: Pick<MergeVerificationRoot, 'dir' | 'targetBranch'>,
   pr: MergedPrFacts,
   targetRef: string,
   label = typeof pr.number === 'number' ? `PR #${pr.number}` : 'the merged GitHub PR',
@@ -608,9 +609,9 @@ async function verifyRemoteBranchIfPresent(
 
     if (ctx.github && root.forge === 'github') {
       try {
-        const { stdout: issueState } = await execAsync(
-          `gh issue view ${ctx.github.number} --repo ${ctx.github.owner}/${ctx.github.repo} --json state --jq '.state'`,
-          { cwd: root.dir, encoding: 'utf-8' },
+        const { stdout: issueState } = await runGh(
+          ['issue', 'view', String(ctx.github.number), '--repo', `${ctx.github.owner}/${ctx.github.repo}`, '--json', 'state', '--jq', '.state'],
+          { caller: 'lifecycle', cwd: root.dir, timeout: 0 },
         );
         if (issueState.trim().toUpperCase() === 'CLOSED') {
           return stepSkipped(step, [`Issue already closed on GitHub; ${count} unmerged commit(s) remain on remote ${root.sourceBranch}`]);

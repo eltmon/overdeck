@@ -52,6 +52,12 @@ export interface ClassifyAgentHealthInput {
   liveSessions: ReadonlySet<string>;
   reviewLifecycle?: SpecialistLifecycle;
   observations?: AgentHealthObservations;
+  /**
+   * PAN-6792: the caller's `isNeverStarted` verdict (agents/never-started.ts).
+   * It needs the start claim and the transcript, which this pure classifier
+   * never reads itself.
+   */
+  neverStarted?: boolean;
   nowMs: number;
 }
 
@@ -196,6 +202,15 @@ export function classifyAgentHealth(
       'agent.tmux.missing',
       'critical',
       'The persisted agent is running but its tmux session is missing.',
+    )]);
+  }
+
+  // PAN-6792: a live pane whose launcher died mid-kickoff; the harness never received a turn.
+  if (hasLivePane && input.neverStarted === true) {
+    return buildSnapshot(input, state, 'stalled', [reason(
+      'agent.kickoff.never_started',
+      'critical',
+      'Work agent never started: its pane is up but the kickoff was never delivered',
     )]);
   }
 

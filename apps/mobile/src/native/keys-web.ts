@@ -47,4 +47,7 @@ export class OverdeckKeysWeb extends WebPlugin implements OverdeckKeysPlugin {
   async pushEnvironment() {
     return { apsEnvironment: 'sandbox' as const };
   }
+
+  /** A browser has no NotificationService extension, so there is nothing to mirror. */
+  async mirrorNotificationPrefs(): Promise<void> {}
 }

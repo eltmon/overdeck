@@ -27,6 +27,7 @@ import { promisify } from 'node:util';
 import { parseArtifactRef } from '../forge.js';
 import { isGitHubAppConfigured } from '../github-app.js';
 import { getRepoInstallationToken } from '../github-app-installations.js';
+import { runGh as runMeteredGh } from '../github-quota/run-gh.js';
 import {
   formatVerdictMarker,
   getPrFacts,
@@ -93,8 +94,8 @@ export interface PostReviewVerdictDeps {
 }
 
 async function defaultRunGh(args: string[], options: RunGhOptions = {}): Promise<void> {
-  await execFileAsync('gh', args, {
-    encoding: 'utf-8',
+  await runMeteredGh(args, {
+    caller: 'review',
     timeout: 60_000,
     maxBuffer: 8 * 1024 * 1024,
     ...(options.env ? { env: options.env } : {}),
@@ -163,7 +164,8 @@ export async function postReviewVerdict(
   deps: PostReviewVerdictDeps = {},
 ): Promise<PostReviewVerdictResult> {
   const facts = input.facts ?? await (deps.getFacts ?? getPrFacts)(input.issueId);
-  if (facts.error) return { posted: false, reason: facts.error };
+  // PAN-6710: an unknown earlier verdict does not stop posting a new one.
+  if (facts.error && !facts.verdictUnknown) return { posted: false, reason: facts.error };
   if (!facts.exists || !facts.url) return { posted: false, reason: 'no pull request to review' };
   if (facts.merged) return { posted: false, reason: 'PR is already merged' };
   if (facts.closed) return { posted: false, reason: 'PR is closed' };

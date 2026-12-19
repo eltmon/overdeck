@@ -10,6 +10,7 @@
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import type { StepResult } from './types.js';
+import { runGh } from '../github-quota/run-gh.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -79,13 +80,13 @@ export async function closeResidueConventionPrs(
     for (const githubRepo of ctx.github.repos) {
       for (const head of possibleHeads) {
         try {
-          const { stdout } = await execFileAsync('gh', [
+          const { stdout } = await runGh([
             'pr', 'list',
             '--repo', githubRepo,
             '--head', head,
             '--state', 'open',
             '--json', 'number',
-          ], { encoding: 'utf-8', timeout: 15_000 });
+          ], { caller: 'lifecycle', timeout: 15_000 });
 
           const prs = JSON.parse(stdout) as Array<{ number: number }>;
           if (prs.length === 0) {
@@ -93,12 +94,12 @@ export async function closeResidueConventionPrs(
           }
           for (const pr of prs) {
             try {
-              await execFileAsync('gh', [
+              await runGh([
                 'pr', 'close',
                 `${pr.number}`,
                 '--repo', githubRepo,
                 '--comment', 'Closing stale residue PR with no merge claim — issue closed out without merge landing.',
-              ], { encoding: 'utf-8', timeout: 15_000 });
+              ], { caller: 'lifecycle', timeout: 15_000 });
               evidence.push(`Closed GitHub PR #${pr.number} on ${githubRepo}/${head}`);
             } catch (err) {
               fatalErrors.push(`GitHub PR #${pr.number} close failed on ${githubRepo}: ${err instanceof Error ? err.message : String(err)}`);

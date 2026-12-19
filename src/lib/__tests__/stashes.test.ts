@@ -245,7 +245,7 @@ describe('stashes', () => {
       }
       if (cmd === 'git rev-parse --verify --end-of-options stash@{3}') return { stdout: 'abc123def456abc123def456abc123def456abcd\n' };
       if (cmd === 'git stash drop stash@{3}') return { stdout: '' };
-      if (cmd === 'git branch recovery/PAN-879-ui-draft-notes stash@{3}') return { stdout: '' };
+      if (cmd === 'git branch --no-track recovery/PAN-879-ui-draft-notes stash@{3}') return { stdout: '' };
       throw new Error(`unexpected command: ${cmd}`);
     });
 

@@ -135,7 +135,7 @@ projects:
 
 A few notes on these keys:
 
-- **Repos:** each repo can also set `forge` (`github` or `gitlab`), `remote` (a legacy alias for `forge`) and `pr_target` (the branch its PR targets). The Add-project dialog's **Add this folder as one project** writes this `workspace` block for you. Set `ci: none` on a repo that runs no CI. The merge train then counts a GitLab merge request in that repo with no pipeline as passing; a failing or pending pipeline still blocks the merge, and a repo without the field still needs a green pipeline. It has no effect on GitHub member repos. Remove it as soon as the repo gains CI.
+- **Repos:** each repo can also set `forge` (`github` or `gitlab`), `remote` (a legacy alias for `forge`) and `pr_target` (the branch its PR targets). The Add-project dialog's **Add this folder as one project** writes this `workspace` block for you. Set `ci: none` on a repo that runs no CI. The board and the merge train then count a pull request or merge request in that repo with no checks as passing; failing or pending checks still block the merge, and a repo without the field still needs green checks. If the project runs its tests on CI (`verification.tests: ci`), every GitHub pull request still needs the CI test job to merge, whatever this field says. Remove it as soon as the repo gains CI.
 - **Services:** each service needs its own `start_command`, and optionally `docker_command`, `health_url` and `port`.
 - **Docker:** setting `docker.traefik` makes Overdeck start its own Traefik from `~/.overdeck/traefik/docker-compose.yml` (installed by `pan install`) when a workspace starts its containers. It never reads a project compose file. See [Docker & HTTPS Setup](/guides/docker-setup).
 - **Agent templates:** templates that target `CLAUDE.md`, `AGENTS.md` or another harness-native instruction file are dropped. Put project instructions in `.overdeck/context/project.md` instead (see [Context Layers](/configuration/context-layers)). `symlinks:` is a deprecated alias for `copy_dirs:`.
@@ -152,7 +152,9 @@ The workspace root becomes a small local repository (no remote) when planning co
 
 If a workspace was created before Overdeck started writing these entries, the next agent start from the dashboard repairs it automatically; no manual step is needed. Anything else left uncommitted at the workspace root still stops a start, exactly as before.
 
-When a closed issue's workspace is cleaned up, the root repository's commits may touch only its `.gitignore` and Overdeck's pipeline records (such as `.pan/continues/` and `.pan/specs/`). A commit of anything else, such as a PRD draft under `.pan/drafts/`, keeps the workspace. Cleanup recognises the files Overdeck wrote at the root by exact path, even in a workspace created before the `.gitignore` entries: synced skills and agents that `.claude/.overdeck-manifest.json` lists and that are unchanged, the agent template's `copy_dirs` files and rendered templates such as `.mcp.json`, and an unchanged `.hume-config`. A file you add to `.claude/skills/` yourself keeps the workspace.
+When a closed issue's workspace is cleaned up, the root repository's commits may touch only its `.gitignore` and Overdeck's pipeline records (such as `.pan/continues/` and `.pan/specs/`). A commit of anything else, such as a PRD draft under `.pan/drafts/`, keeps the workspace. A stash entry or a merge commit there is judged the same way, by the paths it changed. Cleanup recognises the files Overdeck wrote at the root by exact path, even in a workspace created before the `.gitignore` entries: synced skills and agents that `.claude/.overdeck-manifest.json` lists and that are unchanged, the agent template's `copy_dirs` files and rendered templates such as `.mcp.json`, and an unchanged `.hume-config`. A file you add to `.claude/skills/` yourself keeps the workspace.
+
+Workspace setup records a content hash of each agent-template file and of the rendered `.env` in `.overdeck/written-files.json`. Cleanup treats such a file as Overdeck's own only while its content still matches the hash, so a template file or `.env` you edited keeps the workspace. A workspace created before this record existed has none; there these files are still recognised by path alone.
 
 ## Template Placeholders
 
@@ -169,7 +171,7 @@ When a closed issue's workspace is cleaned up, the root repository's commits may
 | `{{PROJECTS_DIR}}` | `/home/user/projects` | Parent directory of the project root |
 | `{{WORKSPACE_PATH}}` | `/home/user/projects/myapp/workspaces/feature-min-123` | Workspace directory |
 | `{{HOME}}` | `/home/user` | Home directory |
-| `{{CHANGED_BASE}}` | `origin/main` | Git ref quality gates diff against (set only when quality gates run) |
+| `{{CHANGED_BASE}}` | `origin/main` | Git ref quality gates diff against (set only when quality gates run); the merge base commit when verification did not merge the target branch |
 
 ## What Your Project Needs to Provide
 

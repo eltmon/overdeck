@@ -1,0 +1,270 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T23:43:14Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6718: Command Deck: side-by-side main-checkout code panes flicker endlessly (scrollbar ↔ Monaco automaticLayout ↔ banner rewrap loop)",
+    "updated": "2026-12-18T23:55:42.716Z"
+  },
+  "plan": {
+    "id": "pan-6718",
+    "title": "Command Deck: side-by-side main-checkout code panes flicker endlessly (scrollbar ↔ Monaco automaticLayout ↔ banner rewrap loop)",
+    "status": "running",
+    "uid": "83c37ca6-5f63-42c9-bf95-11ed07c472fe",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-18T23:43:14Z",
+    "updated": "2026-12-18T23:55:42.716Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6718",
+        "label": "PAN-6718",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6718.md",
+        "label": "PRD draft",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "command-deck",
+      "code-pane",
+      "monaco",
+      "layout",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "Two read-only main-checkout code panes split side by side in the Command Deck flicker without end at some widths. The deck pane (.pane in Stage/stage.module.css) is overflow:auto; CodePane's root does not clip, so Monaco's automaticLayout stale pixel size becomes scrollable overflow; the scrollbar's width rewraps the main-checkout editor bar (45 px <-> 61 px), Monaco relayouts, the scrollbars vanish and the cycle repeats. Reproduced during planning against the live dashboard: viewport widths 1383-1394 oscillated in both sweep directions.",
+      "Proposal": "Give CodePane's editor-branch root (data-testid=\"code-pane\", CodePane.tsx line 356) the classes `min-w-0 overflow-clip`, so no content of a code pane can ever overflow the deck pane, which removes the precondition of the loop. Do not clip the Monaco wrapper: that hides Monaco hovers on line 1, which paint above the wrapper over the editor bar (verified by screenshot). Guard it with a class-contract unit test in CodePane.test.tsx and a CI-run Playwright spec that seeds the workflow fixture in an isolated dashboard, drops --hide-scrollbars, sweeps two main-checkout panes 1 px at a time in both directions, proves its detector fires when the clip is removed, and checks a line-1 hover stays visible. Document the containment rule in docs/DASHBOARD-ARCHITECTURE.md and add changelog.d/pan-6718.md.",
+      "NonGoals": "- Changing .pane in src/dashboard/frontend/src/components/Stage/stage.module.css (no overflow:hidden, no scrollbar-gutter)\n- Clipping the Monaco wrapper, code-pane-changes, code-pane-markdown or either code-pane-viewer div\n- Changing Monaco options (automaticLayout, fixedOverflowWidgets) in MonacoCodeEditor.tsx or ChangesView.tsx\n- Editing EditorBar.tsx or rewording the main-checkout sentence\n- Other Monaco hosts: components/context/ContextEditor.tsx, Stage/panes/EditorPane.tsx, wiki panes\n- The separately filed console errors #6720 (WsTransport 1006 flood) and #6721 (conversation pull-requests 400)\n- Running the regression spec against the operator's dashboard on :3011"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Clip the code-pane root only (min-w-0 overflow-clip), not the Monaco wrapper as the issue suggested.",
+        "rationale": "Planning probe: both stop the loop (0 unstable widths in both sweep directions), but a wrapper clip hides Monaco's line-1 hover, which renders at y 184-210 above the wrapper top at y 211. The root clip keeps it visible."
+      },
+      {
+        "summary": "Use overflow: clip (Tailwind overflow-clip) rather than overflow: hidden on the root.",
+        "rationale": "overflow:hidden makes the root a scroll container that focus or scrollIntoView could scroll during a stale-size frame, hiding the header; overflow:clip cannot be scrolled. Tailwind 3.4 supports it."
+      },
+      {
+        "summary": "Skip the issue's optional .pane hardening (overflow:hidden or scrollbar-gutter:stable).",
+        "rationale": "Every other pane type relies on .pane overflow:auto to scroll, and scrollbar-gutter would reserve an empty gutter in every pane; the root clip removes the overflow at its source."
+      },
+      {
+        "summary": "Regression test is a Playwright spec against an isolated dashboard seeded with scripts/dev/seed-workflow-fixture.ts, plus a class-contract unit test.",
+        "rationale": "readFile goes over /ws/rpc so page.route stubs cannot feed a code pane; the pan-5290 spec already proves the seeding pattern. happy-dom has no layout, so only a real browser can show the loop."
+      },
+      {
+        "summary": "The spec runs in CI and includes a control run that removes the clip and must detect the loop.",
+        "rationale": "An excluded spec is a regression test nobody runs, and a sweep without scrollbars or without a control passes on broken code. Fallback if CI cannot run it: add the playwright-ci exclude marker and attach local red/green runs to the PR body."
+      },
+      {
+        "summary": "Leave the viewer-only CodePane branch (binary/large files) unchanged.",
+        "rationale": "It has no header, editor bar or Monaco, so it cannot loop; textEditable viewers inside the clipped root (SVG, notebook, Mermaid, CSV/TSV) each own their own overflow-auto scroll container."
+      }
+    ],
+    "items": [
+      {
+        "id": "clip-code-pane-root",
+        "title": "Clip CodePane's editor root with min-w-0 overflow-clip",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T23:43:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6718",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/code/CodePane.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/CodePane.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/explorer/code/__tests__/CodePane.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "CodePane.test.tsx passes, including 'clips the code-pane root so Monaco can never overflow the deck pane (PAN-6718)'",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/dashboard/frontend/src/components/explorer/code/CodePane.tsx, find `data-testid=\"code-pane\" onKeyDown={onPaneKeyDown}` (line 356) and change its className from `flex h-full min-h-0 flex-col` to `flex h-full min-h-0 min-w-0 flex-col overflow-clip`, with the 4-line PAN-6718 comment from the PRD above the return. Change nothing else: not the Monaco wrapper `min-h-0 flex-1`, not code-pane-changes, code-pane-markdown or either code-pane-viewer div, and no other file in src/. Add the PRD's unit test `clips the code-pane root so Monaco can never overflow the deck pane (PAN-6718)` to the describe('CodePane') block of __tests__/CodePane.test.tsx next to 'renders an editable editor and the editor bar on a project root'. The test asserts rendered DOM classes only (lint:source-introspection forbids tests that read source files)."
+        },
+        "items": [
+          {
+            "id": "clip-code-pane-root.ac1",
+            "title": "Given a CodePane on root project:overdeck, when it renders a text file, then the [data-testid=\"code-pane\"] element has the classes overflow-clip, min-w-0 and h-full (the new CodePane.test.tsx case passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clip-code-pane-root.ac2",
+            "title": "Given the same render, the Monaco wrapper (the parent of [data-testid=\"monaco\"]) renders without the overflow-hidden and overflow-clip classes, so line-1 hovers can paint over the editor bar",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clip-code-pane-root.ac3",
+            "title": "`git diff origin/main -- src/dashboard/frontend/src/components/Stage/stage.module.css src/dashboard/frontend/src/components/explorer/code/MonacoCodeEditor.tsx src/dashboard/frontend/src/components/explorer/code/ChangesView.tsx src/dashboard/frontend/src/components/explorer/edit/EditorBar.tsx` produces empty output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "flicker-regression-spec",
+        "title": "Playwright spec sweeping two main-checkout code panes with real scrollbars",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T23:43:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6718",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6718-code-pane-flicker.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6718-code-pane-flicker.spec.ts"
+          ],
+          "expected_outputs": [
+            "npm run build completes without errors (the isolated dashboard serves dist)",
+            "pan-6718-code-pane-flicker.spec.ts: 4 passed (shrink sweep and grow sweep stay still, control detects the loop, line-1 hover visible)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create src/dashboard/frontend/tests/pan-6718-code-pane-flicker.spec.ts with no `playwright-ci: exclude` first line. Copy the isolated setup from tests/pan-5290-editor-bar.spec.ts lines 150-169 (temp dir; seed with `node --import tsx scripts/dev/seed-workflow-fixture.ts --root <tmp>/fixture --home <fakeHome>` under OVERDECK_HOME/HOME env; startIsolatedDashboard({ home, env: { HOME } }); afterAll stop + rm). test.use({ viewport: { width: 1700, height: 900 }, launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } }) because headless Chromium otherwise gives scrollbars 0 px and the loop cannot happen; test.setTimeout(240_000). Seed pan-panes:workflow-fixture (home + code panes c1 src/app.ts and c2 docs/shared.md on project:workflow-fixture), pan-layout:workflow-fixture (row split, ratio 0.5) and pan-active-pane via addInitScript, exactly as the PRD lists. Implement the PRD's settle detector unstableWidths(page, from, to, stopAtFirst): 1 px viewport steps; per width sample once per rAF the string clientWidth x clientHeight / editor-bar offsetHeight / .monaco-editor offsetHeight / V,H overflow flags for each deck pane holding a code-pane; settled = 5 consecutive equal samples (max 40); unstable = never settles or settles with V or H. Planning ran this exact detector: current code 24 unstable widths, root clip 0 in both directions (~1 min per direction). Test 1a: [] for 1700->1100. Test 1b: [] for 1100->1700. Keep 1100-1700. Test 2: inject `[data-testid=\"code-pane\"]{overflow:visible !important}` and expect exactly one unstable width over 1700->800 with stopAtFirst; filter /ResizeObserver loop/ page errors in this test only. Test 3: hover `main` on line 1 of src/app.ts and assert document.elementFromPoint at the hover's centre is inside .monaco-hover. Checkpoints from the PRD: if test 2 finds nothing down to 800, fix the spec (scrollbars must take space), never weaken tests 1a/1b; run test 1a once without WI-1's change and record its failing output in the PR body; if CI cannot run the spec (~4 min), add `// playwright-ci: exclude <reason>` and attach local red/green runs to the PR body."
+        },
+        "items": [
+          {
+            "id": "flicker-regression-spec.ac1",
+            "title": "Given two main-checkout code panes split side by side with classic scrollbars, when the viewport is swept 1 px at a time from 1700 to 1100 (test 1a) and from 1100 to 1700 (test 1b), then every width settles within 40 frames with no deck-pane overflow and both tests return an empty list of unstable widths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flicker-regression-spec.ac2",
+            "title": "Given the clip is removed by an injected `[data-testid=\"code-pane\"]{overflow:visible !important}` style, when the same detector sweeps 1700 to 800 with stopAtFirst, then test 2 finds exactly one unstable width and passes, proving tests 1a and 1b are not vacuous",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flicker-regression-spec.ac3",
+            "title": "Given a code pane on src/app.ts, when the mouse hovers `main` on line 1, then test 3 shows document.elementFromPoint at the hover's centre returns an element inside .monaco-hover",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flicker-regression-spec.ac4",
+            "title": "The spec's test.use passes launchOptions.ignoreDefaultArgs containing '--hide-scrollbars', it starts its own dashboard through startIsolatedDashboard and never requests localhost:3011, and its first line is not a `playwright-ci: exclude` marker unless the PR body carries the local red and green runs (D-6 fallback)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-layout-containment",
+        "title": "Document the code-pane layout containment rule and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:43:14Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6718",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6718.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'Layout containment (PAN-6718)' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0",
+            "grep prints the new paragraph's line inside the '### Code pane, saves and conflicts (PAN-5187)' section"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In docs/DASHBOARD-ARCHITECTURE.md, section `### Code pane, saves and conflicts (PAN-5187)` (around line 5330), insert the PRD's `**Layout containment (PAN-6718).**` paragraph right after the first paragraph (which ends 'and the preview shows the live draft.'). Create changelog.d/pan-6718.md with the PRD's `#### Fixed` bullet linking https://github.com/eltmon/overdeck/issues/6718, in the format of changelog.d/README.md."
+        },
+        "items": [
+          {
+            "id": "docs-layout-containment.ac1",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when `grep -n 'Layout containment (PAN-6718)'` runs, then it returns a paragraph inside the code-pane section that names `min-w-0 overflow-clip` on the code pane root, says the Monaco wrapper stays unclipped so line-1 hovers render, and names tests/pan-6718-code-pane-flicker.spec.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-layout-containment.ac2",
+            "title": "changelog.d/pan-6718.md exists with one `#### Fixed` heading whose bullet links issue #6718, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "clip-code-pane-root",
+        "to": "flicker-regression-spec",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-6718-command-deck-side-by-side-main-checkout-code-panes-flicker-endlessly-scrollbar-monaco-automaticlayout-banner-rewrap-loop.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

@@ -10,8 +10,6 @@
 import { existsSync } from 'fs';
 import { copyFile, readFile, writeFile } from 'fs/promises';
 import { join } from 'path';
-import { exec } from 'child_process';
-import { promisify } from 'util';
 import { Effect } from 'effect';
 import { OVERDECK_HOME } from '../paths.js';
 import type {
@@ -34,7 +32,7 @@ import { resolveProjectReposForIssue } from '../project-repos.js';
 import { isTrackerIssueClosed } from '../cloister/issue-closed.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
-import { clearAgentOperatorGatesForIssue } from '../agents/agent-state.js';
+import { clearAgentOperatorGatesForIssue, getIssuePause } from '../agents/agent-state.js';
 import { evaluateDodGate, readCompletedCloseOut } from './dod-gate.js';
 import { closeResidueConventionPrs, extractGitHubCoordinates, extractGitLabProject } from './pr-residue.js';
 import {
@@ -44,8 +42,7 @@ import {
 } from '../telemetry/pipeline.js';
 import { acceptFlagFor, buildAbandonedDodGate, buildResidueDodGate, describeTeardownObserved, DOD_ROWS, type DodGateResult, type DodRowId, type DodRowResult } from './dod.js';
 import { verifyBranchMergedImpl } from './verify-merged.js';
-
-const execAsync = promisify(exec);
+import { runGh } from '../github-quota/run-gh.js';
 
 function trackerName(ctx: LifecycleContext, fallback: string): string {
   const name = ctx.tracker?.name ?? fallback;
@@ -303,6 +300,23 @@ export function closeOut(
         `Definition-of-Done gate blocked close-out: ${flags.join(', ')}. Re-run with the named --accept-<row> flag to record an explicit override.`,
       ));
       return buildResult('close-out', ctx.issueId, allSteps, start, dodGate);
+    }
+
+    // PAN-6809: automation never tears down an issue the operator holds. The
+    // patrol reads the pause before it calls closeOut, but the gate reads take
+    // time, so read it again here, before the first destructive step. An
+    // unreadable pause counts as a hold.
+    if (ctx.auto) {
+      const pause = getIssuePause(ctx.issueId);
+      if (pause.status !== 'unpaused') {
+        allSteps.push(stepFailed(
+          'close-out:operator-hold',
+          pause.status === 'paused'
+            ? 'Stopped — the operator paused this issue during automatic close-out; workspace and tracker issue preserved'
+            : `Stopped — the operator pause could not be read (${pause.reason}); workspace and tracker issue preserved`,
+        ));
+        return buildResult('close-out', ctx.issueId, allSteps, start, dodGate);
+      }
     }
 
     // 3. Move PRD + archive workspace artifacts
@@ -618,16 +632,16 @@ async function resetIssueToTodoImpl(ctx: LifecycleContext): Promise<StepResult> 
     if (ctx.github) {
       const { owner, repo, number } = ctx.github;
       // Reopen the issue
-      await execAsync(
-        `gh issue reopen ${number} --repo ${owner}/${repo}`,
-        { encoding: 'utf-8' },
+      await runGh(
+        ['issue', 'reopen', String(number), '--repo', `${owner}/${repo}`],
+        { caller: 'lifecycle', timeout: 0 },
       ).catch(() => {});  // May already be open
       // Remove lifecycle labels
       const labelsToRemove = ['in-review', 'in-progress', 'planned', 'planning', 'Review: Approved', 'Review: Failed', 'ready-for-merge'];
       for (const label of labelsToRemove) {
-        await execAsync(
-          `gh issue edit ${number} --repo ${owner}/${repo} --remove-label "${label}"`,
-          { encoding: 'utf-8' },
+        await runGh(
+          ['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, '--remove-label', label],
+          { caller: 'lifecycle', timeout: 0 },
         ).catch(() => {});  // Label may not exist
       }
       return stepOk(step, [`Reset GitHub issue #${number}: reopened and cleared labels`]);
@@ -725,9 +739,9 @@ async function resetIssueToCanceledImpl(ctx: LifecycleContext): Promise<StepResu
   try {
     if (ctx.github) {
       const { owner, repo, number } = ctx.github;
-      await execAsync(
-        `gh issue edit ${number} --repo ${owner}/${repo} --add-label "wontfix"`,
-        { encoding: 'utf-8' },
+      await runGh(
+        ['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, '--add-label', 'wontfix'],
+        { caller: 'lifecycle', timeout: 0 },
       ).catch(() => {});
       return stepOk(step, [`Marked GitHub issue #${number} as canceled/wontfix`]);
     }

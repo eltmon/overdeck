@@ -266,6 +266,43 @@ describe('POST /v1/rooms (PAN-658 share-rooms-http)', () => {
     }
   });
 
+  it('creates a room for a timelapse scope (PAN-6708)', async () => {
+    const rooms = fakeRooms(defaultRoom);
+    const scope = { kind: 'timelapse', targetId: 'project:alpha' };
+    const res = await call('POST', '/v1/rooms', makeEnv({ ROOMS: rooms.ns }), createBody(scope));
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { snapshot: RoomSnapshot };
+    expect(body.snapshot.scope).toEqual(scope);
+    const workspace = await call('POST', '/v1/rooms', makeEnv({ ROOMS: fakeRooms(defaultRoom).ns }), createBody({ kind: 'timelapse', targetId: 'workspace:ws-1' }));
+    expect(workspace.status).toBe(201);
+  });
+
+  it('refuses a timelapse target id without a known prefix, with a control character or over 200 characters', async () => {
+    const scopes: unknown[] = [
+      { kind: 'timelapse', targetId: 'issue:PAN-1' },
+      { kind: 'timelapse', targetId: 'alpha' },
+      { kind: 'timelapse', targetId: 'project:' },
+      { kind: 'timelapse', targetId: 'project:bad\nid' },
+      { kind: 'timelapse', targetId: 'workspace:bad\u0085id' },
+      { kind: 'timelapse', targetId: `project:${'x'.repeat(193)}` },
+      { kind: 'timelapse', conversationId: 'project:alpha' },
+      { kind: 'timelapse', targetId: 7 },
+    ];
+    for (const scope of scopes) {
+      const res = await call('POST', '/v1/rooms', makeEnv(), createBody(scope));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'invalid_request' });
+    }
+  });
+
+  it('drops extra keys from a timelapse scope', async () => {
+    const rooms = fakeRooms(defaultRoom);
+    const id = `workspace:${'w'.repeat(190)}`;
+    const res = await call('POST', '/v1/rooms', makeEnv({ ROOMS: rooms.ns }), createBody({ kind: 'timelapse', targetId: id, conversationId: 'c1', extra: 1 }));
+    expect(res.status).toBe(201);
+    expect((JSON.parse(rooms.calls[0]?.body ?? '') as RoomInitBody).scope).toEqual({ kind: 'timelapse', targetId: id });
+  });
+
   it('accepts a 200-character conversation id and drops extra scope keys', async () => {
     const rooms = fakeRooms(defaultRoom);
     const id = 'c'.repeat(200);
@@ -375,7 +412,8 @@ describe('GET /s/:code', () => {
     expect(csp).toBe(invitePageCsp(nonce as string));
     expect(csp).toContain(`script-src 'nonce-${nonce}'`);
     expect(csp).toContain('connect-src http://localhost:3011 http://127.0.0.1:3011');
-    expect(text).toContain('You were invited to a shared Overdeck conversation');
+    expect(text).toContain('You were invited to a shared Overdeck session');
+    expect(text).toContain('<title>Shared session');
     expect(text).toContain('"BCDFGHJK"');
     expect(text).toContain('href="http://localhost:3011/#/shared/BCDFGHJK"');
     expect(text).toContain('pan up');

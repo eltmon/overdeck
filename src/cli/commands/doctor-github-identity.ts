@@ -41,7 +41,7 @@ type ProblemKind = 'saml' | 'access' | 'login' | 'credfile';
 interface Problem { kind: ProblemKind; message: string; path?: string }
 
 async function defaultCanPush(repo: string): Promise<string> {
-  const { stdout } = await runGh(['api', `repos/${repo}`, '--jq', '.permissions.push'], { timeout: 15_000 });
+  const { stdout } = await runGh(['api', `repos/${repo}`, '--jq', '.permissions.push'], { caller: 'cli', timeout: 15_000 });
   return stdout;
 }
 
@@ -73,6 +73,7 @@ function fixFor(owner: string, problem: Problem): string {
     case 'login':
       return 'Run: gh auth login';
     case 'credfile':
+      // git-config-write-ok: advice text printed to the operator
       return `In ${problem.path} run: git config --unset credential.helper, then set origin back to your own remote URL`;
   }
 }

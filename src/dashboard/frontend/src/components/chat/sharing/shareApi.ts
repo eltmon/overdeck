@@ -5,7 +5,7 @@
  * poll is a local read.
  */
 import { useQuery } from '@tanstack/react-query';
-import type { ListSharesResponse, SendSharePromptRequest, ShareCommand, ShareView } from '@overdeck/contracts';
+import type { CreateShareRequest, ListSharesResponse, SendSharePromptRequest, ShareCommand, ShareView } from '@overdeck/contracts';
 
 import { fetchWithTimeout } from '../../../lib/apiFetch';
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
@@ -34,11 +34,12 @@ export async function listShares(): Promise<ShareView[]> {
   return ((await response.json()) as ListSharesResponse).shares.slice();
 }
 
-export async function createShare(conversationName: string): Promise<ShareView> {
+/** Creates a share for a conversation (`{ conversationName }`) or a timelapse (`{ timelapseTarget }`, PAN-6708). */
+export async function createShare(request: CreateShareRequest): Promise<ShareView> {
   const response = await fetch('/api/shares', {
     method: 'POST',
     headers: await dashboardMutationJsonHeaders(),
-    body: JSON.stringify({ conversationName }),
+    body: JSON.stringify(request),
   });
   if (!response.ok) throw await failure(response);
   return (await response.json()) as ShareView;

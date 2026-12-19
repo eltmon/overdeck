@@ -15,7 +15,7 @@ const api = vi.hoisted(() => ({
 vi.mock('../shareApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../shareApi')>()),
   useShares: () => api.shares,
-  createShare: (name: string) => api.createShare(name),
+  createShare: (request: unknown) => api.createShare(request),
   endShare: (code: string) => api.endShare(code),
   sendShareCommand: (code: string, command: unknown) => api.sendShareCommand(code, command),
 }));
@@ -70,7 +70,7 @@ describe('ShareDialog (PAN-4473 WI-8)', () => {
     wrap(<ShareDialog target={{ name: 'conv-a', title: 'Fix the deploy' }} onClose={vi.fn()} />);
     expect(screen.getByText('Create a link that people can use to ask to join. You admit each person.')).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Create link' })); });
-    expect(api.createShare).toHaveBeenCalledWith('conv-a');
+    expect(api.createShare).toHaveBeenCalledWith({ conversationName: 'conv-a' });
   });
 
   it('ac2: a 412 not_signed_in shows the signed-out panel with pan account login', async () => {
@@ -258,5 +258,41 @@ describe('ShareDialog controller handoff (PAN-4478 WI-8)', () => {
     expect(screen.queryByRole('button', { name: 'Admit @alice' })).toBeNull();
     expect(screen.getByText('Lint it')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Use suggestion from @bob' })).toBeNull();
+  });
+});
+
+describe('ShareDialog timelapse target (PAN-6708 WI-18)', () => {
+  const TARGET = { kind: 'timelapse' as const, targetId: 'project:alpha', title: 'Timelapse · Alpha' };
+  const LOBBY = { githubId: 100, login: 'alice', avatarUrl: 'https://avatars.githubusercontent.com/u/100', state: 'lobby' as const, contributor: false, connected: true };
+  const TIMELAPSE_SHARE: ShareView = {
+    ...SHARE,
+    scope: { kind: 'timelapse', targetId: 'project:alpha' },
+    snapshot: { ...SHARE.snapshot!, scope: { kind: 'timelapse', targetId: 'project:alpha' }, participants: [LOBBY] },
+    drafts: [{ githubId: 100, login: 'alice', avatarUrl: 'https://avatars.githubusercontent.com/u/100', text: 'a draft', updatedAt: 1 }],
+    queue: { agentWorking: true, delivering: false, items: [] },
+  };
+
+  it('creates a timelapse share and says what viewers see', async () => {
+    wrap(<ShareDialog target={TARGET} onClose={vi.fn()} />);
+    expect(screen.getByRole('dialog', { name: 'Share timelapse' })).toBeTruthy();
+    expect(screen.getByText(/Viewers see this history, its merged PRs and its daily token spend, with the agent or conversation, model, harness and issue/)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Create link' })); });
+    expect(api.createShare).toHaveBeenCalledWith({ timelapseTarget: 'project:alpha' });
+  });
+
+  it('finds the timelapse share and shows no contributor actions, queue or suggestions', () => {
+    api.shares = { data: [SHARE, TIMELAPSE_SHARE], isLoading: false, error: null };
+    wrap(<ShareDialog target={TARGET} onClose={vi.fn()} />);
+    expect((screen.getByLabelText('Join link') as HTMLInputElement).value).toBe(TIMELAPSE_SHARE.joinUrl);
+    expect(screen.getByRole('button', { name: 'Admit @alice' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Admit @alice as contributor' })).toBeNull();
+    expect(document.querySelector('[data-component="share-queue"]')).toBeNull();
+    expect(screen.queryByText('a draft')).toBeNull();
+  });
+
+  it('does not take the conversation share with the same id text', () => {
+    api.shares = { data: [{ ...SHARE, scope: { kind: 'conversation', conversationId: 'project:alpha' } }], isLoading: false, error: null };
+    wrap(<ShareDialog target={TARGET} onClose={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Create link' })).toBeTruthy();
   });
 });

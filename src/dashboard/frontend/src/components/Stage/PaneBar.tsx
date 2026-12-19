@@ -1,6 +1,6 @@
 import { Fragment, memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Home, CircleDot, Bot, Terminal, FileCode, GitCommit, ListTodo, FileText, Globe, Pencil, Plus, X, ChevronDown, BookOpen, type LucideIcon } from 'lucide-react'
+import { Home, CircleDot, Bot, Terminal, FileCode, GitCommit, ListTodo, FileText, Globe, Pencil, Plus, X, ChevronDown, BookOpen, Network, History, type LucideIcon } from 'lucide-react'
 import type { PaneType, WorkspacePane, PaneId } from '../../lib/panesStore'
 import { CodeTabDirtyDot } from '../explorer/code/CodeTabDirtyDot'
 import styles from './stage.module.css'
@@ -31,6 +31,8 @@ const PANE_ICONS: Record<PaneType, typeof Home> = {
   editor: Pencil,
   code: FileCode,
   wiki: BookOpen,
+  timelapse: History,
+  'arch-map': Network,
 }
 
 export interface PaneBarProps {
@@ -209,7 +211,7 @@ export const PaneBar = memo(function PaneBar({ panes, activePaneId, onSelect, on
             </span>
             {renderTabPrefix?.(pane)}
             <span className={`${styles.panetabLabel} ${pane.paneType === 'code' && pane.explorerPreview ? 'italic' : ''}`}>{pane.label}</span>
-            {pane.paneType === 'code' ? <CodeTabDirtyDot rootId={pane.explorerRootId} path={pane.explorerPath} /> : null}
+            {pane.paneType === 'code' && !pane.explorerRef ? <CodeTabDirtyDot rootId={pane.explorerRootId} path={pane.explorerPath} /> : null}
             {closable && (
               <button
                 type="button"

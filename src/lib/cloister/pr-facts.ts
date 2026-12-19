@@ -20,7 +20,6 @@ import { NON_ESSENTIAL_GITHUB_CALLERS } from '@overdeck/contracts';
 import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { isGitHubAppConfigured } from '../github-app.js';
 import { currentGitHubCaller } from '../github-quota/caller-context.js';
-import { runGh } from '../github-quota/run-gh.js';
 import { appCoversRepo } from '../github-app-installations.js';
 import { listOpenGitLabMergeRequests, type GitLabMergeRequestRow } from '../gitlab-merge-requests.js';
 import { bumpIssuePrTabCacheGeneration } from '../../dashboard/server/services/pr-tab-cache.js';
@@ -30,7 +29,18 @@ import { checksPass, withMemberCi } from './member-ci.js';
 import { approvalProvenAtHead, recordReadApprovalAtHead } from './approval-at-head.js';
 import { gitLabMergeable, undecidedMergeabilityReason } from './gitlab-merge-status.js';
 import {
+  defaultReadGitHubReviews,
+  forgeApprovalAtHead,
+  readForgeApprovalAtHead,
+  type ApprovalReadTarget,
+  type ForgeApprovalRead,
+  type GitHubReviewRecord,
+  type GitHubReviewsAtHead,
+  type ReadGitHubReviews,
+} from './forge-approval-at-head.js';
+import {
   NO_TRUSTED_AUTHORS,
+  OverdeckLoginsIncompleteError,
   defaultAppBotLogin,
   defaultOverdeckLogins,
   defaultReadAuthorKinds,
@@ -45,8 +55,8 @@ import {
 import { listFailedChecks, listFailedTestChecks, type FailedCheck } from './check-failures.js';
 import type { GitLabMrApprovals, GitLabMrView } from './gitlab-mr-types.js';
 import { parseGitLabHost, parseGitLabProjectPath, readGitLabMrApprovals, viewGitLabMr } from './gitlab-mr-readers.js';
-import { readReviewDatabaseIds, verdictOutranks } from './review-order.js';
 import { parseUatVerdict } from './uat-verdict-marker.js';
+import { parseVerdictMarker, parseVerdictMarkerWithSha, type MarkerVerdict } from './verdict-marker.js';
 import { isCiTestRollupCheck } from './verification-tests-mode.js';
 
 export type { ForgeAuthor, ReadAuthorKinds, TrustedAuthors } from './forge-identity.js';
@@ -119,12 +129,20 @@ export interface PrFacts {
    * applies to this head (none was posted, or the head moved since).
    */
   uatVerdict?: UatVerdict | null;
-  /** Set when the forge lookup itself failed; every flag is then conservative. */
+  /**
+   * Set when a read the facts depend on failed: the forge lookup itself (every
+   * flag is then conservative) or, on an open GitHub PR, PAN-6710, the identity
+   * of a marker author the review or UAT verdict hinges on (the flags are read
+   * as if that author were untrusted, so the verdict is unknown, not absent).
+   */
   error?: string;
+  /** PAN-6710: `error` is only that unknown verdict; the PR's URL, state and head were read. */
+  verdictUnknown?: true;
 }
 
 export { listFailedChecks, listFailedTestChecks, type FailedCheck } from './check-failures.js';
 export { formatUatMarker, parseUatVerdict } from './uat-verdict-marker.js';
+export { formatVerdictMarker, parseVerdictMarker, parseVerdictMarkerWithSha, type MarkerVerdict } from './verdict-marker.js';
 export { parseGitLabProjectPath } from './gitlab-mr-readers.js';
 export {
   approvalProvenAtHead,
@@ -181,42 +199,6 @@ export interface PrFactsOptions {
    * `fetchIssuePullRequest`); the fresh answer still refreshes them.
    */
   fresh?: boolean;
-}
-
-/**
- * The machine marker a verdict comment carries when the forge refuses a review.
- *
- * GitHub will not let an account approve or request changes on its own pull
- * request, so on a single-account install every `gh pr review` is rejected and
- * `reviewDecision` stays empty forever. `pr-review-verdict` then posts the
- * verdict as a PR comment whose first line is this marker, and the GitHub
- * branch below reads it back. A real forge review decision always wins.
- */
-export type MarkerVerdict = 'APPROVED' | 'CHANGES_REQUESTED';
-
-/**
- * #3853: the marker names the commit it judged (`sha=`), the way the UAT
- * marker does, so a reader can tie an approval to the exact head.
- */
-export function formatVerdictMarker(verdict: MarkerVerdict, sha?: string | null): string {
-  return `<!-- overdeck-verdict: ${verdict}${sha ? ` sha=${sha.toLowerCase()}` : ''} -->`;
-}
-
-const VERDICT_MARKER_RE = /^[ \t]*<!--[ \t]*overdeck-verdict:[ \t]*(APPROVED|CHANGES_REQUESTED)(?:[ \t]+sha=([0-9a-f]{7,40}))?[ \t]*-->[ \t]*(?:\r?\n|$)/i;
-
-/** The verdict a comment body declares as its whole first line, or null. */
-export function parseVerdictMarker(body: string | null | undefined): MarkerVerdict | null {
-  return parseVerdictMarkerWithSha(body)?.verdict ?? null;
-}
-
-/** The verdict and the commit it names (null for a marker without `sha=`). */
-export function parseVerdictMarkerWithSha(
-  body: string | null | undefined,
-): { verdict: MarkerVerdict; sha: string | null } | null {
-  const match = body?.match(VERDICT_MARKER_RE);
-  return match
-    ? { verdict: match[1].toUpperCase() as MarkerVerdict, sha: match[2]?.toLowerCase() ?? null }
-    : null;
 }
 
 export function emptyPrFacts(issueId: string, error?: string): PrFacts {
@@ -572,11 +554,26 @@ function markerNeedsIdentity(comment: PrComment): boolean {
   return carriesMarker(comment) && !TRUSTED_ASSOCIATIONS.has(normalize(comment.authorAssociation));
 }
 
+/**
+ * PAN-6710: an identity read the marker judgment needed and could not make.
+ * `unknown` picks the comments whose trust it leaves undecided.
+ */
+interface IdentityGap { cause: string; unknown: (comment: PrComment) => boolean }
+
+const causeText = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
+
 /** The PR with the account type of every marker author that needs one. */
-async function withCommentAuthorKinds(pr: IssuePullRequestData, deps: PrFactsDeps): Promise<IssuePullRequestData> {
+async function withCommentAuthorKinds(pr: IssuePullRequestData, deps: PrFactsDeps, gaps: IdentityGap[]): Promise<IssuePullRequestData> {
   const comments = pr.comments ?? [];
   if (!comments.some(markerNeedsIdentity)) return pr;
-  return { ...pr, comments: await withAuthorKinds(comments, markerNeedsIdentity, deps.readAuthorKinds ?? defaultReadAuthorKinds) };
+  try {
+    const read = deps.readAuthorKinds ?? defaultReadAuthorKinds;
+    return { ...pr, comments: await withAuthorKinds(comments, markerNeedsIdentity, read, { strict: true }) };
+  } catch (cause) {
+    // The authors stay untyped, so they match no identity: unknown, not untrusted.
+    gaps.push({ cause: `author types: ${causeText(cause)}`, unknown: (c) => markerNeedsIdentity(c) && !c.author?.__typename });
+    return pr;
+  }
 }
 
 /**
@@ -586,7 +583,7 @@ async function withCommentAuthorKinds(pr: IssuePullRequestData, deps: PrFactsDep
  * as the gh user), any trusted author does, logged once as operator-credential
  * trust. A failed read approves nothing. `CHANGES_REQUESTED` markers are unaffected.
  */
-async function markerApproversFor(pr: IssuePullRequestData, deps: PrFactsDeps): Promise<MarkerApprovers> {
+async function markerApproversFor(pr: IssuePullRequestData, deps: PrFactsDeps, gaps: IdentityGap[]): Promise<MarkerApprovers> {
   const hasApprovalMarker = (pr.comments ?? []).some((comment) => parseVerdictMarker(comment.body) === 'APPROVED');
   if (!hasApprovalMarker) return new Set();
   const repo = pr.url?.match(/github\.com\/([^/]+)\/([^/]+)\/pull\/\d+/);
@@ -595,8 +592,13 @@ async function markerApproversFor(pr: IssuePullRequestData, deps: PrFactsDeps): 
   if (covered) {
     try {
       bot = await (deps.appBotLogin ?? defaultAppBotLogin)();
-    } catch {
-      // The App is configured but its bot is unknown: no marker approves.
+    } catch (cause) {
+      // The App is configured but its bot is unknown: no marker approves, and
+      // a bot-typed author's APPROVED marker is unknown (PAN-6710).
+      gaps.push({
+        cause: `the GitHub App's bot login: ${causeText(cause)}`,
+        unknown: (c) => parseVerdictMarker(c.body) === 'APPROVED' && markerNeedsIdentity(c) && c.author?.__typename === 'Bot',
+      });
       return new Set();
     }
   }
@@ -617,19 +619,45 @@ async function markerApproversFor(pr: IssuePullRequestData, deps: PrFactsDeps): 
   return 'any-trusted';
 }
 
-/** Resolve Overdeck's own logins only when some marker's author needs it. */
-async function trustedAuthorsFor(pr: IssuePullRequestData, deps: PrFactsDeps): Promise<TrustedAuthors> {
+/**
+ * Resolve Overdeck's own logins only when some marker's author needs it.
+ * PAN-6710: a partial read judges with what was read; a marker by an author
+ * of a missing kind (`Bot`, `User`) is unknown.
+ */
+async function trustedAuthorsFor(pr: IssuePullRequestData, deps: PrFactsDeps, gaps: IdentityGap[]): Promise<TrustedAuthors> {
   if (!(pr.comments ?? []).some(markerNeedsIdentity)) return NO_TRUSTED_AUTHORS;
   try {
-    return trustedAuthorsFrom(await (deps.overdeckLogins ?? defaultOverdeckLogins)());
-  } catch {
-    return NO_TRUSTED_AUTHORS;
+    return trustedAuthorsFrom(await (deps.overdeckLogins ? deps.overdeckLogins() : defaultOverdeckLogins({ requireComplete: true })));
+  } catch (cause) {
+    const partial = cause instanceof OverdeckLoginsIncompleteError ? cause : null;
+    const missing: readonly string[] = partial?.missing ?? ['user', 'bot'];
+    const kind = (c: PrComment) => (c.author?.__typename === 'Bot' ? 'bot' : c.author?.__typename === 'User' ? 'user' : '');
+    gaps.push({ cause: `Overdeck's logins: ${causeText(cause)}`, unknown: (c) => markerNeedsIdentity(c) && missing.includes(kind(c)) });
+    return partial ? trustedAuthorsFrom(partial.logins) : NO_TRUSTED_AUTHORS;
   }
 }
+
+/**
+ * PAN-6710: on an open PR, the gaps that leave a judged marker unknown: a UAT
+ * marker, or a verdict marker when the forge reached no decision of its own.
+ */
+function identityGapError(pr: IssuePullRequestData, facts: PrFacts, gaps: readonly IdentityGap[]): string | undefined {
+  if (gaps.length === 0 || !facts.open) return undefined;
+  const decision = normalize(pr.reviewDecision);
+  const markerJudged = decision !== 'APPROVED' && decision !== 'CHANGES_REQUESTED';
+  const judged = (c: PrComment) => parseUatVerdict(c.body) !== null || (markerJudged && parseVerdictMarker(c.body) !== null);
+  const hit = gaps.filter((gap) => (pr.comments ?? []).some((c) => judged(c) && gap.unknown(c)));
+  if (hit.length === 0) return undefined;
+  return `could not verify who posted a verdict marker on ${facts.url ?? `PR #${facts.number}`} (${hit.map((gap) => gap.cause).join('; ')})`;
+}
+
 /** PAN-5638: one GitHub PR's facts from its `gh pr view` payload, under the marker trust rules. */
 export async function gitHubPrFacts(issueId: string, view: IssuePullRequestData, deps: PrFactsDeps = {}): Promise<PrFacts> {
-  const pr = await withCommentAuthorKinds(view, deps);
-  return gitHubFacts(issueId, pr, await trustedAuthorsFor(pr, deps), await markerApproversFor(pr, deps));
+  const gaps: IdentityGap[] = [];
+  const pr = await withCommentAuthorKinds(view, deps, gaps);
+  const facts = gitHubFacts(issueId, pr, await trustedAuthorsFor(pr, deps, gaps), await markerApproversFor(pr, deps, gaps));
+  const error = identityGapError(pr, facts, gaps);
+  return error ? { ...facts, error, verdictUnknown: true } : facts;
 }
 async function readPrFacts(issueId: string, deps: PrFactsDeps, options: PrFactsOptions = {}): Promise<PrFacts> {
   const fetchGitHubPr = deps.fetchGitHubPr ?? fetchIssuePullRequest;
@@ -697,153 +725,21 @@ export async function readGitLabMrFacts(
   }
 }
 
-/**
- * One GitHub review as `gh pr view --json reviews` reports it, with the
- * author's account type (`__typename`) added where the trust rule needs it.
- */
-export interface GitHubReviewRecord {
-  /** The review's GraphQL node id, by which its author's type is read. */
-  id?: string | null;
-  /** PAN-4702: the numeric review id, its posting order (`review-order.ts`). */
-  databaseId?: number | null;
-  state?: string;
-  submittedAt?: string | null;
-  authorAssociation?: string | null;
-  author?: ForgeAuthor | null;
-  commit?: { oid?: string } | null;
-}
-
-/** A PR's head and its reviews, each with the commit it judged, from one read. */
-export interface GitHubReviewsAtHead {
-  headRefOid?: string | null;
-  reviews?: ReadonlyArray<GitHubReviewRecord> | null;
-}
-
-export type ReadGitHubReviews = (repo: string, number: number) => Promise<GitHubReviewsAtHead>;
-
-/** Review states that are a verdict; `COMMENTED` and `PENDING` do not replace one. */
-const VERDICT_REVIEW_STATES = new Set(['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED']);
-
-/** A verdict review trusted only if its author is one of Overdeck's identities. */
-function reviewNeedsIdentity(review: GitHubReviewRecord): boolean {
-  return VERDICT_REVIEW_STATES.has(normalize(review.state))
-    && !TRUSTED_ASSOCIATIONS.has(normalize(review.authorAssociation));
-}
-
-export async function defaultReadGitHubReviews(
-  repo: string,
-  number: number,
-  readAuthorKinds: ReadAuthorKinds = defaultReadAuthorKinds,
-): Promise<GitHubReviewsAtHead> {
-  const { stdout } = await runGh(
-    [
-      'pr', 'view', String(number), '--repo', repo, '--json', 'headRefOid,reviews',
-      '--jq',
-      '{headRefOid, reviews: [.reviews[] | {id, state, submittedAt, authorAssociation, author: {login: .author.login}, commit: {oid: .commit.oid}}]}',
-    ],
-    { timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
-  );
-  const read = JSON.parse(stdout) as GitHubReviewsAtHead;
-  const ids = await readReviewDatabaseIds(repo, number);
-  const reviews = (read.reviews ?? []).map((review) => ({ ...review, databaseId: review.id ? ids.get(review.id) ?? null : null }));
-  // #4066 review (R3-2): the review agent's verdicts are the App bot's
-  // reviews (`CONTRIBUTOR`), trusted only as a typed `Bot`.
-  return { ...read, reviews: await withAuthorKinds(reviews, reviewNeedsIdentity, readAuthorKinds) };
-}
-
-/**
- * Whether a review may count toward a merge: the same rule verdict markers
- * follow (`isTrustedComment`). The repository is public, so any GitHub account
- * can submit an APPROVED review; only `OWNER` / `MEMBER` / `COLLABORATOR` or
- * the identity Overdeck posts as counts.
- */
-function isTrustedReview(review: GitHubReviewRecord, trusted: TrustedAuthors): boolean {
-  if (TRUSTED_ASSOCIATIONS.has(normalize(review.authorAssociation))) return true;
-  return isOverdeckIdentity(review.author, trusted);
-}
-
-/**
- * #4066 review: each trusted author's latest verdict review, by login. A
- * later `CHANGES_REQUESTED` or a dismissal replaces an earlier approval, the
- * way GitHub itself reads a reviewer's standing verdict; a `COMMENTED` review
- * does not. A review with no author login cannot be attributed, so it is
- * ignored. PAN-4702: "later" is posting order, ranked by `verdictOutranks`.
- */
-function latestTrustedVerdicts(
-  reviews: ReadonlyArray<GitHubReviewRecord>,
-  trusted: TrustedAuthors,
-  head: string,
-): GitHubReviewRecord[] {
-  const latest = new Map<string, { review: GitHubReviewRecord; index: number }>();
-  reviews.forEach((review, index) => {
-    if (!VERDICT_REVIEW_STATES.has(normalize(review.state))) return;
-    const login = review.author?.login;
-    if (!login || !isTrustedReview(review, trusted)) return;
-    // A person and a bot may share a login; each is its own reviewer.
-    const key = `${review.author?.__typename ?? ''}:${normalizeLogin(login)}`;
-    const current = latest.get(key);
-    if (!current || verdictOutranks({ review, index }, current, head)) latest.set(key, { review, index });
-  });
-  return [...latest.values()].map((entry) => entry.review);
-}
-
-/**
- * #3853: whether a GitHub review approved the exact head commit, by the
- * review's `commit.oid` (`latestReviews` reports that oid empty; `reviews`
- * does not). The verdict guard asks it for an agent's rejection, and the
- * merge gate asks it through {@link withForgeApprovalAtHead}.
- *
- * #4066 review: only a trusted author's review counts (the marker rule), and
- * only each author's latest verdict: an author whose newest review is
- * `CHANGES_REQUESTED` or dismissed has withdrawn the approval. Any trusted
- * author's standing `CHANGES_REQUESTED` leaves the head unapproved.
- *
- * The head is re-read in the same call: a push between the PR read and this
- * one leaves the approval unproven rather than proven against a stale head.
- *
- * `true` is proof. `false` means the reviews were read and none approved the
- * head, an empty list included. `undefined` means it could not be told: not
- * GitHub, no head, the head moved, or the read failed. Only `true` lets the
- * guard refuse.
- */
-export async function forgeApprovalAtHead(
-  facts: Pick<PrFacts, 'forge' | 'url' | 'number' | 'headSha'>,
-  readReviews: ReadGitHubReviews = defaultReadGitHubReviews,
-  overdeckLogins: () => Promise<readonly string[]> = defaultOverdeckLogins,
-): Promise<boolean | undefined> {
-  if (facts.forge !== 'github' || !facts.headSha || !facts.number) return undefined;
-  const repo = facts.url?.match(/github\.com\/([^/]+)\/([^/]+)\/pull\/\d+/);
-  if (!repo) return undefined;
-  const head = facts.headSha.toLowerCase();
-  try {
-    const read = await readReviews(`${repo[1]}/${repo[2]}`, facts.number);
-    if (read.headRefOid?.toLowerCase() !== head) return undefined;
-    const reviews = read.reviews ?? [];
-    // Overdeck's own logins are resolved only when some review's author is
-    // not trusted by association alone.
-    let trusted: TrustedAuthors = NO_TRUSTED_AUTHORS;
-    if (reviews.some(reviewNeedsIdentity)) {
-      try {
-        trusted = trustedAuthorsFrom(await overdeckLogins());
-      } catch {
-        trusted = NO_TRUSTED_AUTHORS;
-      }
-    }
-    const standing = latestTrustedVerdicts(reviews, trusted, head);
-    if (standing.some((review) => normalize(review.state) === 'CHANGES_REQUESTED')) return false;
-    return standing.some((review) => (
-      normalize(review.state) === 'APPROVED' && review.commit?.oid?.toLowerCase() === head
-    ));
-  } catch {
-    return undefined;
-  }
-}
+export type {
+  ApprovalReadTarget,
+  ForgeApprovalRead,
+  GitHubReviewRecord,
+  GitHubReviewsAtHead,
+  ReadGitHubReviews,
+};
+export { defaultReadGitHubReviews, forgeApprovalAtHead, readForgeApprovalAtHead };
 
 /**
  * #3983: the facts with a GitHub review approving the exact head folded into
  * `approvedAtHead`, for the merge gate. A marker naming the head already set
  * it, so the reviews are read only when it is not proven yet, no rework is
- * owed, and the PR is otherwise mergeable (open, not a draft, green, forge
+ * owed, and the PR is otherwise mergeable (open, not a draft, green or no
+ * checks in a `ci: none` member (`checksPass`, #6830), forge
  * `mergeable`): the gate refuses every other PR whatever its reviews say, so
  * the merge-ready walk costs no extra read for them. `forgeApprovalAtHead`
  * re-reads the head, so a push between the two reads leaves the approval
@@ -856,7 +752,7 @@ export async function withForgeApprovalAtHead(
 ): Promise<PrFacts> {
   if (
     facts.forge !== 'github' || facts.approvedAtHead === true || facts.changesRequested
-    || !facts.open || facts.draft || facts.checks !== 'green' || facts.mergeable !== true
+    || !facts.open || facts.draft || !checksPass(facts) || facts.mergeable !== true
   ) {
     return facts;
   }

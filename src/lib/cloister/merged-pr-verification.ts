@@ -1,14 +1,7 @@
-import { exec } from 'child_process';
-import { promisify } from 'util';
 import { listPullRequestsForHead } from '../github-app.js';
 import { appCoversRepo } from '../github-app-installations.js';
+import { runGh } from '../github-quota/run-gh.js';
 import { resolveGitHubPullRequestRepo } from '../tracker-utils.js';
-
-const execAsync = promisify(exec);
-
-function shellQuote(value: string): string {
-  return `'${value.replace(/'/g, `'"'"'`)}'`;
-}
 
 export async function verifyMergedBeforeLifecycle(
   issueId: string,
@@ -42,10 +35,9 @@ export async function verifyMergedBeforeLifecycle(
       return { merged: false, reason: `GitHub PR for ${branchName} is open and not merged` };
     }
 
-    const quotedBranch = shellQuote(branchName);
-    const { stdout } = await execAsync(
-      `gh pr list --repo ${shellQuote(`${owner}/${repo}`)} --state all --head ${quotedBranch} --json number,mergedAt,mergeCommit --limit 5`,
-      { cwd: projectPath },
+    const { stdout } = await runGh(
+      ['pr', 'list', '--repo', `${owner}/${repo}`, '--state', 'all', '--head', branchName, '--json', 'number,mergedAt,mergeCommit', '--limit', '5'],
+      { caller: 'merge', cwd: projectPath, timeout: 0 },
     );
     const prs = JSON.parse(stdout || '[]') as Array<{ number: number; state: 'open' | 'closed' | 'MERGED'; mergedAt: string | null }>;
     const mergedPr = prs.find((pr) => (pr.state === 'closed' || pr.state === 'MERGED') && pr.mergedAt != null);

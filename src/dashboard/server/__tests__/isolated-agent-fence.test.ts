@@ -64,7 +64,11 @@ describe('isolatedAgentFence (PAN-5754)', () => {
       expect(isolatedAgentFence(work, method, path, deps()), `${method} ${path}`).toBe(ISOLATED_FENCED);
     }
     // PAN-6231: reads are deny-by-default now, so a GET not on the allowlist is refused.
-    for (const path of ['/api/usage-limit-hold', '/api/activity', '/api/agent-directory', '/api/costs/summary']) {
+    // PAN-6711 D-6: the architecture map routes stay off the isolated allowlist.
+    for (const path of [
+      '/api/usage-limit-hold', '/api/activity', '/api/agent-directory', '/api/costs/summary',
+      '/api/projects/p/maps', '/api/projects/p/maps/architecture', '/api/projects/p/map-impact',
+    ]) {
       expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBe(ISOLATED_FENCED);
     }
   });

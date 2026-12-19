@@ -24,7 +24,7 @@ vi.mock('../../internal-token.js', async (importOriginal) => ({
   getInternalToken: mocks.getInternalToken,
 }));
 
-const { readPipelineJournal } = await import('../pipeline-journal.js');
+const { appendPipelineEntry, readPipelineJournal } = await import('../pipeline-journal.js');
 const { parseSpawnGuardrailAcknowledgement, unacknowledgedSpawnGuardrailWarnings } = await import(
   '../../../dashboard/server/routes/agents/shared.js'
 );
@@ -317,19 +317,135 @@ describe('retryDeferredHandoffs', () => {
     });
   });
 
-  it('stands down when the retried spawn reports the agent already starting or running', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+  // PAN-5983: an in-flight claim is another start that may still fail (a remote
+  // start that times out), so the retry waits it out instead of abandoning.
+  it('keeps retrying while another start holds the in-flight claim, then starts the agent once it clears', async () => {
+    const inFlight = new Response(JSON.stringify({
       success: false,
       error: 'Agent agent-pan-4155 is already starting or running.',
       code: 'AGENT_START_IN_FLIGHT',
-    }), { status: 409 }));
+    }), { status: 409 });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(inFlight)
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true, agentId: 'agent-pan-4155' }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const { spawn: _unused, ...withoutSpawn } = deps()!;
     await vi.advanceTimersByTimeAsync(2 * MINUTE);
     await deferred.retryDeferredHandoffs(Date.now(), withoutSpawn);
 
-    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'stood-down' } });
+    expect(handoffEntries().at(-1)).toMatchObject({
+      type: 'handoff.retried',
+      data: { attempt: 1, skipReason: 'start-in-flight' },
+    });
+
+    // The in-flight start failed and wrote no agent state, so nothing stands down.
+    await vi.advanceTimersByTimeAsync(4 * MINUTE);
+    await deferred.retryDeferredHandoffs(Date.now(), withoutSpawn);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.started', data: { attempt: 2 } });
     expect(appended).toEqual([]);
+  });
+
+  it('stands down after an in-flight refusal once that start brought the agent up', async () => {
+    spawn.mockResolvedValueOnce({ spawned: false, skippedReason: 'start-in-flight', error: 'already starting or running' });
+    await tick(2);
+    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.retried', data: { skipReason: 'start-in-flight' } });
+
+    liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [{ agentId: 'agent-pan-4155' }] });
+    await tick(4);
+
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'stood-down' } });
+  });
+
+  // PAN-5529: only a missing, spent or revoked consent stands the retry down.
+  it('waits on an unreadable consent instead of abandoning, and names it when it gives up', async () => {
+    readConsent.mockRejectedValue(new Error('Invalid auto-start consent state for PAN-4155'));
+
+    await tick(2);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.deferred' });
+
+    for (let minute = 0; minute < 120; minute += 1) await tick(1);
+    expect(handoffEntries().at(-1)).toMatchObject({
+      type: 'handoff.abandoned',
+      data: { outcome: 'gave-up', error: expect.stringContaining('could not be read') },
+    });
+    expect(appended.map((event) => event.type)).toContain('planning.failed');
+  });
+
+  it('waits while a live start holds the consent claim, then retries once it is granted again', async () => {
+    readConsent.mockResolvedValue('in-flight');
+    await tick(2);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.deferred' });
+
+    readConsent.mockResolvedValue('granted');
+    spawn.mockResolvedValueOnce({ spawned: true, agentId: 'agent-pan-4155' });
+    await tick(1);
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.started' });
+  });
+
+  it('stands down when the consent is gone', async () => {
+    readConsent.mockResolvedValue('gone');
+    await tick(2);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'stood-down' } });
+  });
+
+  // PAN-5529: the container wait of a queued start lives only in the dashboard.
+  describe('a queued container start', () => {
+    beforeEach(() => {
+      appendPipelineEntry(workspace, {
+        type: 'handoff.started',
+        issueId: ISSUE,
+        source: 'complete-planning',
+        data: { agentId: 'agent-pan-4155', queued: true, requestedAt: new Date(T0).toISOString() },
+      });
+    });
+
+    it('re-sends the start when no work agent started within the resume delay', async () => {
+      spawn.mockResolvedValueOnce({ spawned: true, agentId: 'agent-pan-4155' });
+
+      await tick(9);
+      expect(spawn).not.toHaveBeenCalled();
+
+      await tick(1);
+      expect(spawn).toHaveBeenCalledTimes(1);
+      expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.started', source: 'deacon-lite', data: { attempt: 1 } });
+    });
+
+    it('leaves a queued start alone once its work agent started, writing nothing', async () => {
+      getAgentState.mockImplementation((id: string) => (id === 'agent-pan-4155'
+        ? { id, status: 'running', startedAt: new Date(T0 + 4 * MINUTE).toISOString() }
+        : null));
+      const before = handoffEntries().length;
+
+      await tick(30);
+
+      expect(spawn).not.toHaveBeenCalled();
+      expect(readConsent).not.toHaveBeenCalled();
+      expect(handoffEntries()).toHaveLength(before);
+    });
+
+    it('gives up two hours after the first request when every retry is queued again and never starts', async () => {
+      spawn.mockResolvedValue({ spawned: true, queued: true, agentId: 'agent-pan-4155' });
+
+      for (let minute = 0; minute < 135; minute += 1) await tick(1);
+
+      expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'gave-up' } });
+      expect(appended.map((event) => event.type)).toContain('planning.failed');
+      const callsAtGiveUp = spawn.mock.calls.length;
+      await tick(30);
+      expect(spawn).toHaveBeenCalledTimes(callsAtGiveUp);
+    });
+
+    it('keeps retrying a queued start whose retry is refused, on the usual backoff', async () => {
+      await tick(10);
+      expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.retried', data: { attempt: 1, reason: 'interrupted' } });
+    });
   });
 
   // PAN-4399: a `stack-unhealthy` deferral carries its reason through every

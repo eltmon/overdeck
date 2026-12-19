@@ -72,7 +72,14 @@ export interface McpOAuthServiceDeps {
   onApprovalExpired(approval: PendingApprovalView): void;
   /** PAN-6240 D-16: the standing-approval level for gateway sign-ins, or null; default `publicMcpSharedAutoApprove`. */
   sharedAutoApprove(): SharedAutoApproveLevel | null;
+  /** PAN-6731 D-6: a sign-in was granted or ended; the production instance writes an Activity row. */
+  onSignInChange(event: SignInChange): void;
 }
+
+export type SignInEndReason = 'operator' | 'client' | 'code-reuse' | 'refresh-reuse' | 'access-token-revoked';
+export type SignInChange =
+  | { kind: 'granted'; via: 'authorization-code' | 'headless'; clientId: string; clientName: string; level: OAuthLevel }
+  | { kind: 'ended'; reason: SignInEndReason; clientId: string; clientName: string | null };
 
 type ErrorBody = { error: string; error_description?: string };
 
@@ -232,6 +239,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
   const randomBytes = deps.randomBytes ?? cryptoRandomBytes;
   const onApprovalExpired = deps.onApprovalExpired ?? (() => undefined);
   const sharedAutoApprove = deps.sharedAutoApprove ?? publicMcpSharedAutoApprove;
+  const onSignInChange = deps.onSignInChange ?? (() => undefined);
   const approvals = new Map<string, Approval>();
   const codes = new Map<string, AuthorizationCode>();
   let queue: Promise<unknown> = Promise.resolve();
@@ -249,17 +257,26 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
   }
 
   /** End a family: mark it revoked and revoke every access token it holds (D-9). True when it was active. Call inside `serialized`. */
-  async function endFamily(familyId: string): Promise<boolean> {
+  async function endFamily(familyId: string, reason: SignInEndReason): Promise<boolean> {
     const at = now();
+    let found: { clientId: string; clientName: string | null } | undefined;
     const ended = await mutateMcpOAuthData(at, (data) => {
       const index = data.families.findIndex((family) => family.familyId === familyId && family.revokedAt === undefined);
       if (index === -1) return { data, result: false, write: false };
       const families = data.families.slice();
       const family = families[index]!;
       families[index] = { ...family, revokedAt: iso(at) };
+      found = { clientId: family.clientId, clientName: data.clients.find((c) => c.clientId === family.clientId)?.name ?? null };
       return { data: { ...data, families }, result: Date.parse(family.refreshExpiresAt) > at };
     });
     await revokeAccessTokensMatching((record) => record.oauthFamilyId === familyId);
+    if (found) {
+      try {
+        onSignInChange({ kind: 'ended', reason, clientId: found.clientId, clientName: found.clientName });
+      } catch (error) {
+        logFailure(error);
+      }
+    }
     return ended;
   }
 
@@ -530,7 +547,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
     // expiry, because used codes are kept past expiry only to catch this.
     if (code.used) {
       const familyId = code.familyId;
-      if (familyId !== undefined) await serialized(() => endFamily(familyId)).catch(logFailure);
+      if (familyId !== undefined) await serialized(() => endFamily(familyId, 'code-reuse')).catch(logFailure);
       else code.reused = true;
       return failure(400, 'invalid_grant');
     }
@@ -553,8 +570,13 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
     code.familyId = minted.familyId;
     if (code.reused) {
       // The code was presented again while this exchange was minting: treat it as a reuse.
-      await serialized(() => endFamily(minted.familyId!)).catch(logFailure);
+      await serialized(() => endFamily(minted.familyId!, 'code-reuse')).catch(logFailure);
       return failure(400, 'invalid_grant');
+    }
+    try {
+      onSignInChange({ kind: 'granted', via: 'authorization-code', clientId: client.clientId, clientName: client.name, level: code.level });
+    } catch (error) {
+      logFailure(error);
     }
     return { ok: true, body: minted.body };
   }
@@ -575,7 +597,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
     const { family } = found;
     // D-8.2: a retired refresh token shows theft, so the whole sign-in ends.
     if (found.retired) {
-      await endFamily(family.familyId);
+      await endFamily(family.familyId, 'refresh-reuse');
       return failure(400, 'invalid_grant');
     }
     if (family.revokedAt !== undefined || Date.parse(family.refreshExpiresAt) <= at || clientId !== family.clientId) {
@@ -585,7 +607,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
     // was revoked from outside (Settings, `pan token revoke`). A pruned one was not.
     const current = (await listAccessTokens()).find((record) => record.id === family.accessTokenId);
     if (current?.revokedAt !== undefined) {
-      await endFamily(family.familyId);
+      await endFamily(family.familyId, 'access-token-revoked');
       return failure(400, 'invalid_grant');
     }
     const client = data.clients.find((c) => c.clientId === family.clientId);
@@ -632,12 +654,12 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
       } else if (token.startsWith(REFRESH_TOKEN_PREFIX)) {
         familyId = findByRefreshHash((await readMcpOAuthData(now())).families, Buffer.from(sha256Hex(token), 'hex'))?.family.familyId;
       }
-      if (familyId !== undefined) await endFamily(familyId);
+      if (familyId !== undefined) await endFamily(familyId, 'client');
     }).catch(logFailure);
   }
 
   function revokeFamily(familyId: string): Promise<boolean> {
-    return serialized(() => endFamily(familyId));
+    return serialized(() => endFamily(familyId, 'operator'));
   }
 
   async function issueHeadless(name: unknown, level: unknown): Promise<IssueResult> {
@@ -656,6 +678,11 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
     const minted = await mintFamily(client, level, at);
     if (!minted.ok) return { ok: false, status: 500, error: 'server_error' };
     const { access_token, refresh_token, expires_in } = minted.body;
+    try {
+      onSignInChange({ kind: 'granted', via: 'headless', clientId: client.clientId, clientName: client.name, level });
+    } catch (error) {
+      logFailure(error);
+    }
     return { ok: true, body: { clientId: client.clientId, familyId: minted.familyId!, level, access_token, refresh_token, expires_in } };
   }
 
@@ -699,4 +726,35 @@ export function emitApprovalExpiredEntry(approval: PendingApprovalView): void {
   });
 }
 
-export const mcpOAuthService: McpOAuthService = createMcpOAuthService({ onApprovalExpired: emitApprovalExpiredEntry });
+const SIGN_IN_ENDED: Record<SignInEndReason, { level: 'info' | 'warn'; message: (label: string) => string }> = {
+  operator: { level: 'info', message: (label) => `MCP sign-in for ${label} revoked` },
+  client: { level: 'info', message: (label) => `${label} ended its MCP sign-in` },
+  'code-reuse': { level: 'warn', message: (label) => `MCP sign-in for ${label} ended: an authorization code was used twice` },
+  'refresh-reuse': { level: 'warn', message: (label) => `MCP sign-in for ${label} ended: an old refresh token was used again` },
+  'access-token-revoked': { level: 'info', message: (label) => `MCP sign-in for ${label} ended: its access token was revoked` },
+};
+
+/** PAN-6731 FR-4, FR-5: the activity entry for a sign-in granted or ended. Never a token, code, refresh hash or family id. */
+export function emitSignInChangeEntry(event: SignInChange): void {
+  const label = event.clientName === null ? event.clientId : mcpClientLabel(event.clientName);
+  if (event.kind === 'granted') {
+    emitActivityEntry({
+      source: 'dashboard',
+      level: 'info',
+      message: event.via === 'authorization-code'
+        ? `MCP sign-in granted to ${label} (level ${event.level})`
+        : `MCP sign-in issued for ${label} (level ${event.level})`,
+      details: JSON.stringify({ clientId: event.clientId, level: event.level }),
+    });
+    return;
+  }
+  const { level, message } = SIGN_IN_ENDED[event.reason];
+  emitActivityEntry({
+    source: 'dashboard',
+    level,
+    message: message(label),
+    details: JSON.stringify({ clientId: event.clientId, reason: event.reason }),
+  });
+}
+
+export const mcpOAuthService: McpOAuthService = createMcpOAuthService({ onApprovalExpired: emitApprovalExpiredEntry, onSignInChange: emitSignInChangeEntry });

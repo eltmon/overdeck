@@ -1,8 +1,8 @@
 /**
  * PAN-4527: the one "is this the same head" rule for verification.
  *
- * Review verification runs in the agent's own workspace and merges the target
- * branch in before its gates run, so the workspace HEAD moves for two
+ * Review verification runs in the agent's own workspace and can merge the target
+ * branch in before its gates run (PAN-6113), so the workspace HEAD moves for two
  * different reasons while a worker is alive:
  *
  * - **synced** — the worker's own target-branch sync: a merge commit whose
@@ -20,22 +20,24 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { parseCompositeSnapshot } from '../git-utils.js';
-import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
+import { resolveTrustedWorkspaceRepoRoots } from '../git/trusted-git-env.js';
+import type { WorkspaceRepoRoot } from '../project-repos.js';
 
 const execFileAsync = promisify(execFile);
 
 export type VerificationHeadRelation = 'same' | 'synced' | 'moved' | 'unknown';
 
-type HeadRoot = Pick<WorkspaceRepoRoot, 'repoKey' | 'dir' | 'targetBranch'>;
+/** `gitEnv` (PAN-6772): the root's trusted git environment (`workspaceRootGitEnv`). */
+type HeadRoot = Pick<WorkspaceRepoRoot, 'repoKey' | 'dir' | 'targetBranch'> & { gitEnv?: NodeJS.ProcessEnv };
 
 /** True when a later head is still the head a verification launched on. */
 export function isSameVerificationHead(relation: VerificationHeadRelation): boolean {
   return relation === 'same' || relation === 'synced';
 }
 
-async function isAncestor(dir: string, ancestor: string, descendant: string): Promise<boolean> {
+async function isAncestor(root: HeadRoot, ancestor: string, descendant: string): Promise<boolean> {
   try {
-    await execFileAsync('git', ['merge-base', '--is-ancestor', ancestor, descendant], { cwd: dir, encoding: 'utf-8', timeout: 10_000 });
+    await execFileAsync('git', ['merge-base', '--is-ancestor', ancestor, descendant], { cwd: root.dir, encoding: 'utf-8', timeout: 10_000, ...(root.gitEnv ? { env: root.gitEnv } : {}) });
     return true;
   } catch (err) {
     if ((err as { code?: unknown }).code === 1) return false;
@@ -47,13 +49,13 @@ async function classifyRepoHead(root: HeadRoot, launchSha: string, currentSha: s
   if (launchSha === currentSha) return 'same';
   try {
     const target = `origin/${root.targetBranch}`;
-    const { stdout } = await execFileAsync('git', ['rev-list', '--parents', '-n', '1', currentSha], { cwd: root.dir, encoding: 'utf-8', timeout: 10_000 });
+    const { stdout } = await execFileAsync('git', ['rev-list', '--parents', '-n', '1', currentSha], { cwd: root.dir, encoding: 'utf-8', timeout: 10_000, ...(root.gitEnv ? { env: root.gitEnv } : {}) });
     const [, firstParent, secondParent, ...more] = stdout.trim().split(/\s+/);
-    if (more.length === 0 && firstParent === launchSha && secondParent && await isAncestor(root.dir, secondParent, target)) {
+    if (more.length === 0 && firstParent === launchSha && secondParent && await isAncestor(root, secondParent, target)) {
       return 'synced';
     }
     // `git merge` fast-forwards a branch that has no commits of its own.
-    if (await isAncestor(root.dir, launchSha, currentSha) && await isAncestor(root.dir, currentSha, target)) {
+    if (await isAncestor(root, launchSha, currentSha) && await isAncestor(root, currentSha, target)) {
       return 'synced';
     }
     return 'moved';
@@ -99,12 +101,16 @@ export async function classifyVerificationHead(
   return relation;
 }
 
-/** {@link classifyVerificationHead} over the issue's workspace repo roots. */
-export function classifyWorkspaceVerificationHead(
+/**
+ * {@link classifyVerificationHead} over the issue's workspace repo roots, each through its
+ * registered git dir (PAN-6772); `unknown` when a root is refused.
+ */
+export async function classifyWorkspaceVerificationHead(
   issueId: string,
   workspacePath: string,
   launch: string | undefined,
   current: string | undefined,
 ): Promise<VerificationHeadRelation> {
-  return classifyVerificationHead(resolveWorkspaceRepoRoots(issueId, workspacePath), launch, current);
+  const roots = await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath).catch(() => null);
+  return roots ? classifyVerificationHead(roots, launch, current) : 'unknown';
 }

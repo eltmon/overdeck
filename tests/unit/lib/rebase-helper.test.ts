@@ -234,7 +234,7 @@ describe('rebaseAndPushRepos', () => {
         throw new Error('conflict');
       }
       if (command === 'git status --porcelain') return { stdout: 'UU .pan/continue.json\n', stderr: '' };
-      if (command.startsWith('git checkout --ours') || command.startsWith('git add ')) return { stdout: '', stderr: '' };
+      if (command.startsWith('git checkout --theirs') || command.startsWith('git add ')) return { stdout: '', stderr: '' };
       if (command === 'git rebase --continue') return { stdout: '', stderr: '' };
       if (command.startsWith('git push')) return { stdout: '', stderr: '' };
       throw new Error(`unexpected command: ${command}`);
@@ -288,7 +288,7 @@ describe('rebaseAndPushRepos', () => {
         throw new Error('conflict');
       }
       if (command === 'git status --porcelain') return { stdout: 'UU .pan/continue.json\n', stderr: '' };
-      if (command.startsWith('git checkout --ours') || command.startsWith('git add ')) return { stdout: '', stderr: '' };
+      if (command.startsWith('git checkout --theirs') || command.startsWith('git add ')) return { stdout: '', stderr: '' };
       if (command === 'git rebase --continue') return { stdout: '', stderr: '' };
       if (command.startsWith('git push')) return { stdout: '', stderr: '' };
       throw new Error(`unexpected command: ${command}`);

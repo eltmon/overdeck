@@ -222,7 +222,7 @@ test('the composer shows the Send menu, Thinking and an enabled model button', a
   await expect(menu.getByRole('menuitemradio', { name: /^interrupt now/ })).toBeVisible();
   await page.keyboard.press('Escape');
 
-  await expect(page.getByTestId('effort-chip')).toHaveText(/^Thinking: /);
+  await expect(page.getByTestId('effort-chip')).toHaveText(/^Thinking: /, { useInnerText: true });
   await expect(page.getByRole('button', { name: 'Attach files' })).toBeVisible();
 });
 

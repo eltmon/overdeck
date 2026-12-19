@@ -17,6 +17,8 @@ import { DEFAULT_EXCLUDES } from './globs.js';
 export interface BuildTimelapseOptions {
   repo: string;
   ref?: string;
+  /** Exclusive base revision; see ReadGitEventsOptions.from. */
+  from?: string;
   excludes?: readonly string[];
   authorMap?: Readonly<Record<string, string>>;
   /** A captions file (`<epoch>|<label>` lines) or a `.json` Milestone[] file. */
@@ -25,8 +27,8 @@ export interface BuildTimelapseOptions {
 }
 
 export async function buildTimelapseData(options: BuildTimelapseOptions): Promise<TimelapseData> {
-  const { repo, ref = 'HEAD', excludes = DEFAULT_EXCLUDES, authorMap = {}, milestonesFile, title } = options;
-  const { events, refSha, refDate } = await readGitEvents({ repo, ref, excludes, authorMap });
+  const { repo, ref = 'HEAD', from, excludes = DEFAULT_EXCLUDES, authorMap = {}, milestonesFile, title } = options;
+  const { events, refSha, refDate } = await readGitEvents({ repo, ref, from, excludes, authorMap });
   const meta: TimelapseMeta = {};
   if (title !== undefined) meta.title = title;
   meta.ref = refSha;

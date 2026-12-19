@@ -1,9 +1,17 @@
 import { execFile, execFileSync } from 'child_process';
 import { promisify } from 'util';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { join } from 'path';
 import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
+
+// PAN-6698: the strike check asks the forge through the metered `runGh` door.
+const { runGhMock } = vi.hoisted(() => ({ runGhMock: vi.fn() }));
+vi.mock('../../../lib/github-quota/run-gh.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/github-quota/run-gh.js')>()),
+  runGh: runGhMock,
+}));
+
 import { augmentCommentWithWaiver, commitPendingIssueArtifacts, recordTestWaiver } from '../done.js';
 import { verifyStrikeBranchMergedIntoMain } from '../strike-merge-verification.js';
 import { readContinueState } from '../../../lib/xbrief/continue-state.js';
@@ -77,7 +85,7 @@ describe('recordTestWaiver', () => {
     mkdirSync(join(workspacePath, '.pan', 'continues'), { recursive: true });
     await execFileAsync('git', ['init', '-b', 'main'], { cwd: workspacePath });
 
-    await recordTestWaiver(workspacePath, 'covered by existing test at abc123');
+    await recordTestWaiver(workspacePath, 'covered by existing test at abc123', []);
 
     const state = readContinueState(workspacePath, 'PAN-1501');
     expect(state?.decisions).toHaveLength(1);
@@ -149,6 +157,12 @@ describe('commitPendingIssueArtifacts (PAN-4225)', () => {
 });
 
 describe('verifyStrikeBranchMergedIntoMain', () => {
+  beforeEach(() => {
+    // These repos have a local bare remote, so `gh pr list` fails as it does for real.
+    runGhMock.mockReset();
+    runGhMock.mockRejectedValue(new Error('none of the git remotes configured for this repository point to a known GitHub host'));
+  });
+
   it('accepts a strike branch contained in origin/main', async () => {
     const { projectPath } = await createStrikeRepo();
 
@@ -171,6 +185,33 @@ describe('verifyStrikeBranchMergedIntoMain', () => {
 
     await expect(verifyStrikeBranchMergedIntoMain('PAN-2013', projectPath)).resolves.toBe(
       'strike/pan-2013 has no commits missing from origin/main',
+    );
+    // The branch name is one argument, not a shell-quoted string.
+    expect(runGhMock).toHaveBeenCalledWith(
+      ['pr', 'list', '--head', 'strike/pan-2013', '--state', 'merged', '--json', 'headRefOid,mergeCommit', '--limit', '1'],
+      { caller: 'cli', cwd: projectPath, timeout: 15000 },
+    );
+  });
+
+  it('accepts a strike branch whose merged PR landed a merge commit on origin/main', async () => {
+    const { projectPath } = await createStrikeRepo();
+
+    await git(projectPath, ['checkout', 'strike/pan-2013']);
+    writeFileSync(join(projectPath, 'strike.txt'), 'squash merged\n');
+    await git(projectPath, ['add', 'strike.txt']);
+    await git(projectPath, ['commit', '-m', 'strike work']);
+    const { stdout: branchHead } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: projectPath });
+    await git(projectPath, ['checkout', 'main']);
+    await git(projectPath, ['merge', '--squash', 'strike/pan-2013']);
+    await git(projectPath, ['commit', '-m', 'squash strike work']);
+    await git(projectPath, ['push', 'origin', 'main']);
+    const { stdout: mainHead } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: projectPath });
+    runGhMock.mockResolvedValue({
+      stdout: JSON.stringify([{ headRefOid: branchHead.trim(), mergeCommit: { oid: mainHead.trim() } }]),
+    });
+
+    await expect(verifyStrikeBranchMergedIntoMain('PAN-2013', projectPath)).resolves.toBe(
+      `strike/pan-2013 was merged by PR at ${mainHead.trim()}`,
     );
   });
 

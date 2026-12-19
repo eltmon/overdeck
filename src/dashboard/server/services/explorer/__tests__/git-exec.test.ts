@@ -48,6 +48,13 @@ describe('runGit', () => {
     expect(result.stdout.toString('utf8')).toBe('');
   });
 
+  it('merges env over the defaults', async () => {
+    const r = await repo({ 'a.txt': 'a' });
+    const result = await runGit(r.dir, ['var', 'GIT_AUTHOR_IDENT'], { env: { GIT_AUTHOR_NAME: 'Envtest' } });
+    expect(result.code).toBe(0);
+    expect(result.stdout.toString('utf8')).toMatch(/^Envtest /);
+  });
+
   it('returns code 128 outside a repository', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'explorer-norepo-'));
     cleanups.push(() => rm(dir, { recursive: true, force: true }));

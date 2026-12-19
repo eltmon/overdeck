@@ -73,12 +73,22 @@ answers for three project shapes (PAN-4753 WI-4, PAN-3657):
 | --- | --- | --- |
 | GitHub monorepo | the cached open `gh pr list` rows | its checks are green, it is mergeable, and the row's review decision is approved; a row with no review decision at all (a repo without branch protection, such as a new standalone project) is judged by the PR's own facts, the same `readGitHubMemberReadyFacts` read a polyrepo GitHub member gets, cached per PR head for a minute (PAN-5625). A `REVIEW_REQUIRED` row costs no facts read |
 | GitLab monorepo | the cached MR listing: every page of open MRs plus the newest 100 merged | the MR is open, not a draft and has no conflicts on the listing, and its own facts (`readGitLabMrFacts`: `glab mr view` plus the approvals endpoint) show a named approver, a green pipeline and mergeability (`detailed_merge_status` `mergeable`; see `cloister/gitlab-merge-status.ts`) |
-| Polyrepo | every writable member repo, each with its own forge and branch prefix (`memberReposForProject`) | every open PR/MR for the issue, across the member repos, is ready by its forge's rule; a GitHub member PR with no forge review decision is judged by its own facts (`readGitHubMemberReadyFacts`: a trusted `overdeck-verdict: APPROVED` marker no older than the head commit, or a trusted standing review of the head); a GitLab member that declares `ci: none` in `projects.yaml` has its MRs' `none` checks counted as passing (`checksPass`, `src/lib/cloister/member-ci.ts`, PAN-5637); `red` and `pending` still block |
+| Polyrepo | every writable member repo, each with its own forge and branch prefix (`memberReposForProject`) | every open PR/MR for the issue, across the member repos, is ready by its forge's rule; a GitHub member PR with no forge review decision is judged by its own facts (`readGitHubMemberReadyFacts`: a trusted `overdeck-verdict: APPROVED` marker no older than the head commit, or a trusted standing review of the head); a member that declares `ci: none` in `projects.yaml` has its PRs' and MRs' `none` checks counted as passing (`checksPass`, `src/lib/cloister/member-ci.ts`, PAN-5637; GitHub members, whose listing reads an empty check rollup as `pending`, through `withCiNone`, #6830); `red` and `pending` still block |
 
 The merge gate (`evaluateMergeReadiness`, `src/lib/cloister/pr-facts.ts`) applies
 the same `ci: none` waiver to facts read from such a member, so the ready set
 and the gate agree. Admission to the ready set is not the same as merging:
 the batch promote checks each member again (see "Promote member check" below).
+
+A GitHub row judged by its own facts (`readGitHubMemberReadyFacts`) counts a
+trusted standing review of the head only when the reviews, their authors'
+account types and the Overdeck identity (the `gh` user or the App bot) each
+such review needs all read. If one of those reads fails, the facts carry an
+`error`. The ready set then throws `ReadySetUnavailableError` and skips the
+tick, and the failed read is not cached. A head that moved between reads is
+not an error: the row is not ready until the next tick reads the new head
+(PAN-6694). The polyrepo merge-set gate reads the same facts, so its refusal
+names the failed read.
 
 GitLab's list endpoint carries no `approved` and no `head_pipeline`, so a
 GitLab row is never ready from the listing alone. Each MR's facts are cached
@@ -101,16 +111,49 @@ GitLab repos in the merge gate's order (`gitLabMrSources`, using
 `gitLabReposInOrder` from `src/lib/project-repos.ts`), never from the polyrepo
 root, which is not a git repo. It returns an open MR from any member repo
 before a merged one, so a polyrepo merge that stopped partway still derives
-as not merged and its retry can resume.
+as not merged and its retry can resume. The issue derives `ready` only when the
+approval answer is `true` at every open writable member MR's head
+(`openHeads`, #6818), looked up by MR URL because two member MRs can share a
+commit (#6832).
 
 The approval refresher's `listOpenPullRequestsForProject` and the Flywheel
 strike lookup's `readStrikePrFromListings` read a polyrepo project the same
 way: through `src/lib/overdeck/project-pr-listing.ts`
 (`projectListingRepos`, `listProjectPullRequests`), which lists every
 writable member repo with its own forge and branch prefix and never the
-wrapper root (PAN-5789). #5791 tracks the remaining GitHub callers that
-still read a project's root listing directly instead of going through that
-module.
+wrapper root (PAN-5789). The refresher judges each GitHub member row by its
+own PR URL with `evaluateMemberPrApprovalAtHead`, not the one-PR merge gate,
+and answers are kept per PR (PAN-5794). A GitHub member row with no forge
+review decision is a candidate when its own facts approve it, the rule the
+ready set uses (#6817). A GitLab member row's answer is recorded from the MR's
+own facts (#6818).
+
+Every cached GitHub listing (`src/lib/overdeck/pr-listing.ts`) names its
+repository with `gh pr list --repo` (PAN-6813). With only a cwd, `gh` in a fork
+checkout that has an `upstream` remote lists the upstream's PRs.
+`gitHubRepoForListing` (`src/lib/overdeck/github-listing-repos.ts`) picks the
+repository: a single-repo project's `github_repo`, else the checkout's `origin`.
+A polyrepo member always uses its own `origin`, because the project's one
+`github_repo` names at most one member. A checkout with no `origin`, or one not
+on github.com, keeps `gh`'s own choice. A failed `origin` read fails the listing.
+
+The remaining GitHub readers follow the same rule (PAN-5791). Before it, each
+ran `gh pr list` at the polyrepo wrapper root, logged `[pr-cache] <root>: open
+PR listing failed: fatal: not a git repository`, and read the project as
+having no PRs:
+
+| Reader | What it reads for a polyrepo project |
+| --- | --- |
+| Derived issue state (`loadIssueStatesForProject`, `getDerivedIssueState`) with a GitHub project forge | Each GitHub member repo's listing once per batch (`loadGitHubMemberPrsForIssues` in `src/lib/overdeck/github-member-prs.ts`), in `gitHubPrSources` order: writable members first. It applies the GitLab rules above: an open PR in any member beats a merged one, several open PRs report the first one's identity with the worst checks and are mergeable only when every one is, changes requested on any member PR wins and the issue is approved only when every member PR is, the issue derives `ready` only when the merge gate's approval answer is `true` for every writable member PR at its head (`openHeads`, looked up by PR URL, since two member PRs can share a commit, #6832), a `ci: none` member with no checks passes, and a member whose listing failed rules out the merged answer. On either forge, when another member has an open PR or MR, a writable member whose listing failed leaves the issue's `mergeable` unknown (`null`), so it never derives `ready` (#6830). |
+| Pull-request sync, substrate stats and `GET /api/merge-train/auto-merge` | The raw `gh` rows of every GitHub member repo (`readProjectGitHubRows` in `project-pr-listing.ts`). For pull-request sync, one failed member read fails the whole listing, so "failed" is never read as "no PRs" and the project backs off. Substrate stats and the auto-merge route read a failed listing as an empty one, as they did for a single-repo project. Pull-request sync never matches a conversation on any member's default branch. |
+| Strike review (`dispatchStrikeReviews`) | Nothing. Strikes are single-repo, so a polyrepo project is skipped and the skip is logged once per process. |
+
+The scheduler (`listMergeSetCandidates`), the batch window
+(`batchWindowAppliesToProject`), the merge path owner (`mergeSetPrOf`), the
+board and the ready set already read member repos. A project whose forge
+resolves to GitLab still derives its state from its GitLab members only; a
+GitHub member PR of such a project is read by the ready set, the board and the
+merge-set gate, not by the derived state.
 
 A polyrepo GitHub member row is judged on the listing alone when GitHub
 reported a review decision (`approved` or `changes-requested`) — most member
@@ -118,9 +161,11 @@ repos leave branch protection off, so this read runs for the common
 undecided, open, green, mergeable row (PAN-5638). It is cached per
 `<repoPath>|<number>|<headSha>` for a minute, the same shape as the GitLab
 member cache, and a failed read throws `ReadySetUnavailableError` rather than
-answering "not ready". The merge-train board's polyrepo cars are not covered
-here; they are tracked in
-[PAN-5641](https://github.com/eltmon/overdeck/issues/5641).
+answering "not ready". That includes a failed identity read behind a
+bot-posted verdict marker: the facts carry an `error` and are not cached
+(PAN-6710). The merge-train board reads a polyrepo car's member PRs and MRs
+through these same per-head caches (`readMemberPrFacts`, PAN-5641); see
+"Cars" under [The board read model](#the-board-read-model).
 
 A polyrepo root is not a git repo, so its queue is ordered per member repo by
 `orderPolyrepoQueue` (`src/dashboard/server/services/polyrepo-queue.ts`).
@@ -139,16 +184,34 @@ per-issue merge route reads; see "Polyrepo reviewed heads" in
 - **Build.** The reconciler's polyrepo ready set passes through
   `pinReadySetToReviewedHeads` (`src/dashboard/server/services/uat-reviewed-heads.ts`).
   A member whose record refuses (no approval, an unproven one, a newer review
-  round), or one of whose repos' pushed branch (`origin/<branch>`) is not its
-  reviewed head, is left out of the batch with the reason `needs re-review: …`,
-  for example `needs re-review: api moved after approval (pushed 9f1c…,
-  reviewed 2b7e…)`. The reason is logged and posted to the activity feed once
-  per member and reason. The other members proceed. Each
-  kept contribution carries `reviewedSha`, and assembly merges that commit by
-  SHA (`mergeBranch(branch, sha)`), so a push after the check cannot change
-  what lands. Nothing falls back to the pushed branch. A left-out member
-  returns to the ready set once a new review records its heads, which
-  rebuilds the batch.
+  round), or one of whose repos' pushed branch (`origin/<branch>`) is not an
+  accepted head, is left out of the batch with the reason `needs re-review: …`,
+  for example `needs re-review: api's branch at 9f1c… is not its reviewed head
+  2b7e… plus bookkeeping-only commits and clean merges of main: commit 9f1c…
+  changes src/app.ts, …`. The reason is logged and posted to the activity feed
+  once per member and reason. The other members proceed.
+
+  An accepted head is the reviewed head, or (PAN-5926) the reviewed head
+  followed only by what the per-issue merge door accepts: commits that touch
+  only review-free bookkeeping paths (`.pan/**` such as a continue-file
+  commit, but not `.pan/skills/`, `.pan/skill-overrides/`, `.pan/context/` or
+  `.overdeck/memory/`, which `REVIEW_REQUIRED_BOOKKEEPING_PREFIXES` in
+  `src/lib/cloister/bookkeeping-paths.ts` still sends to review) and clean
+  merges of the target. The check is the door's own
+  (`doorMergeChainCheck` in
+  `src/dashboard/server/routes/workspaces/polyrepo-member-update.ts`), run in
+  the project's member checkout. A git failure during the check skips the
+  reconcile tick, the same as a pushed head that cannot be read, so an outage
+  never drops a member.
+
+  Each kept contribution carries `reviewedSha`, the pushed head that passed
+  the check, and assembly merges that commit by SHA (`mergeBranch(branch,
+  sha)`), so a push after the check cannot change what lands. The pin is the
+  pushed head, not the reviewed SHA, because the reconciler compares the
+  member anchor assembly stores with the branch head it reads live; a
+  reviewed-SHA pin under a branch with bookkeeping commits would read stale on
+  every tick. A left-out member returns to the ready set once a new review
+  records its heads, which rebuilds the batch.
 - **Promote.** See "Promote member check" below.
 
 The batch window and auto-promote still apply only to GitHub monorepo auto
@@ -186,7 +249,11 @@ wait read `manual` and `skipped` as pending for an automatic merge too
 (`requirePipelineRun`), except on a `ci: none` member. A member with a failed
 browser UAT at its head blocks when UAT is required, as in the one-PR gate. A
 member whose source branch is gone with no merged PR/MR found, but whose
-reviewed head its target does not contain, holds the whole set. The scheduler, the schedule door and
+reviewed head its target does not contain, holds the whole set. A merged PR/MR
+found by branch name alone (the member has no stored link) counts only when
+the member's reviewed head is an ancestor of that PR/MR's head; an earlier
+merge on the same branch name reads as no merged PR/MR found (PAN-5994, see
+"Single Merge Oracle" in [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)). The scheduler, the schedule door and
 the executor reach it through `automaticMergeGate` /
 `automaticMergeEligibility`; every other issue still gets the one-PR gate.
 
@@ -517,6 +584,30 @@ board never shows it twice. A ready car the scheduler skipped
 carries "Not scheduled: <reason>" in its notes (PAN-4772); a project the pass
 skipped whole (PAN-5036) carries it in the card's `notices`.
 
+A polyrepo car never reads `getPrFacts` (PAN-5641). That read finds one PR
+per issue through the project's `github_repo` or its GitLab members, so it
+cannot see a GitHub member PR of a Linear-tracked project, and no such car
+ever reached the board. Instead the car reads each of its open member PRs and
+MRs with `readMemberPrFacts` (`src/lib/overdeck/ready-set.ts`), through the
+ready set's own per-head caches, and judges them together:
+
+- The car is a candidate when any member's review is decided: approved,
+  approved at head, or changes requested.
+- It is in the ready set (so `held` on the batch route) only when every
+  member passes the ready set's rule: open, not a draft, approved, green (a
+  `ci: none` member's missing checks pass) and mergeable.
+- Its blockers are every member's blockers, each summary prefixed with the
+  member's label (`fe !11: CI checks are failing …`).
+- A `ready` car with a member not yet approved carries "Awaiting approval:
+  <members>" in its notes, and `readyAt` stays null until every member is
+  approved.
+- A failed auto-merge row stays a failure while its head is still one of the
+  members' heads. A car with no open member PR or MR left is gone (each merged
+  or closed), unless a merge run is in flight.
+- If any member's read fails, the car is unknown, as a failed `getPrFacts`
+  read leaves a monorepo car: it is not a candidate (a live row or run still
+  shows it, never as `held`), and the project card shows no error.
+
 The board trusts the run's phase, so the merge route keeps a run in flight
 only while something will carry the merge on (PAN-5774). A manual merge waits
 in flight only in the project merge queue (step `queued`), and an automatic
@@ -638,15 +729,33 @@ member before anything merges (PAN-5680):
 - A polyrepo member must also still be in the ready set
   (`listReadyIssuesForProject`), because the gate judges one MR per issue and
   the ready set requires every member-repo PR and MR to be ready.
+- The gate finds a polyrepo issue's PR through the project's `github_repo` or
+  its GitLab members. So a member whose contributions are all in GitHub member
+  repos (a Linear-tracked project has no `github_repo`) reads there as having
+  no PR at all (PAN-5641). For that member alone, when the gate's read found
+  no PR and did not fail, and every contribution the batch recorded is in a
+  configured GitHub member repo, `gitHubOnlyMemberRefusal`
+  (`src/dashboard/server/services/uat-promote-github-members.ts`) runs the
+  gate's checks per contribution instead. Each contribution's PR must be open
+  at the head the batch bundled and pass `evaluateMergeReadiness` on its own
+  facts (`readMemberPrFacts`): not a draft, no changes requested, approved by
+  the forge, green with the CI test job when tests run on CI, no failed
+  browser UAT when UAT is required, and mergeable. Then the repo guards and
+  the acceptance evidence decision (PAN-6514) at the bundled heads must pass.
+  A gate read that failed, or a member with a GitLab or unknown contribution,
+  keeps the gate's refusal.
 - A polyrepo member must have been merged into the batch at its reviewed
   heads (PAN-5786, `memberReviewedHeadsRefusal`). Each repo head the batch
-  merged (`uat_generation_member_repos.head_sha`) is compared with the head
-  the server recorded for the member's approval. A repo that moved, a member
-  with no record, or a member the batch recorded no repo head for is
-  ineligible with a `needs re-review: …` reason, for example `needs re-review:
-  api moved after approval (the batch merged 9f1c…, the review approved
-  2b7e…)`. The reconciler then rebuilds the batch without that member, and
-  the rest promote.
+  merged (`uat_generation_member_repos.head_sha`) must be the head the server
+  recorded for the member's approval, or that head plus only bookkeeping-only
+  commits and clean merges of the target (PAN-5926, the same chain check as at
+  build). A repo that moved otherwise, a member with no record, or a member
+  the batch recorded no repo head for is ineligible with a `needs re-review: …`
+  reason, and the reconciler then rebuilds the batch without that member, so
+  the rest promote. A head the check cannot read makes the member's state
+  unreadable instead: the promote stays blocked, the reconciler skips its
+  ticks while the read keeps failing, and the promote can be retried once git
+  reads recover.
 - All of these reads share one deadline, `PROMOTE_MEMBER_READ_DEADLINE_MS`
   (60 seconds). A member whose read fails or runs past it is ineligible with
   the reason `state could not be read (<error>)`.

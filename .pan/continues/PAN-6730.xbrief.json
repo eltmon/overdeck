@@ -1,0 +1,101 @@
+{
+  "version": "1",
+  "issueId": "PAN-6730",
+  "created": "2026-12-19T01:21:31.545Z",
+  "updated": "2026-12-19T02:01:39.195Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "capture-provider-error-code": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6730",
+      "claimedAt": "2026-12-19T01:21:31.545Z",
+      "doneAt": "2026-12-19T01:36:23.632Z"
+    },
+    "capture-provider-error-code.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:36:23.632Z"
+    },
+    "capture-provider-error-code.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:36:23.632Z"
+    },
+    "capture-provider-error-code.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:36:23.632Z"
+    },
+    "capture-provider-error-code.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:36:23.632Z"
+    },
+    "classify-embedding-failure": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6730",
+      "claimedAt": "2026-12-19T01:36:46.428Z",
+      "doneAt": "2026-12-19T01:45:29.257Z"
+    },
+    "classify-embedding-failure.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:45:29.257Z"
+    },
+    "classify-embedding-failure.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:45:29.257Z"
+    },
+    "classify-embedding-failure.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:45:29.257Z"
+    },
+    "classify-embedding-failure.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:45:29.257Z"
+    },
+    "classify-embedding-failure.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:45:29.257Z"
+    },
+    "cli-semantic-failure-exit": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6730",
+      "claimedAt": "2026-12-19T01:45:35.357Z",
+      "doneAt": "2026-12-19T01:59:56.783Z"
+    },
+    "cli-semantic-failure-exit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:59:56.783Z"
+    },
+    "cli-semantic-failure-exit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:59:56.783Z"
+    },
+    "cli-semantic-failure-exit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:59:56.783Z"
+    },
+    "cli-semantic-failure-exit.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:59:56.783Z"
+    },
+    "docs-semantic-failure": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6730",
+      "claimedAt": "2026-12-19T02:00:01.451Z",
+      "doneAt": "2026-12-19T02:01:39.195Z"
+    },
+    "docs-semantic-failure.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:01:39.195Z"
+    },
+    "docs-semantic-failure.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:01:39.195Z"
+    },
+    "docs-semantic-failure.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:01:39.195Z"
+    }
+  }
+}

@@ -9,10 +9,7 @@
  * these rules to verdict markers and reviews.
  */
 
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
-const execFileAsync = promisify(execFile);
+import { runGh } from '../github-quota/run-gh.js';
 
 /**
  * A comment's or review's author. `__typename` is GitHub's GraphQL account
@@ -66,6 +63,21 @@ export function isOverdeckIdentity(author: ForgeAuthor | null | undefined, trust
   return false;
 }
 
+/** Which of Overdeck's identities a logins read could not resolve. */
+export type OverdeckIdentityKind = 'user' | 'bot';
+
+/**
+ * PAN-6694: Overdeck's logins could not all be read. `logins` is what was
+ * read; `missing` names the identities that were not. An approval proof
+ * judges a review by a missing identity as unknown, not as untrusted.
+ */
+export class OverdeckLoginsIncompleteError extends Error {
+  constructor(readonly logins: readonly string[], readonly missing: readonly OverdeckIdentityKind[]) {
+    super(`the GitHub identities Overdeck posts as could not be read (missing: ${missing.join(', ')})`);
+    this.name = 'OverdeckLoginsIncompleteError';
+  }
+}
+
 /**
  * The logins Overdeck posts verdicts as: the authenticated `gh` user and, when
  * the GitHub App is configured, its bot (`<slug>[bot]`, resolved from the App,
@@ -73,19 +85,19 @@ export function isOverdeckIdentity(author: ForgeAuthor | null | undefined, trust
  * missing either (gh unreachable, the App's slug unreadable) is not cached,
  * so the next read tries again.
  */
-let overdeckLoginsPromise: Promise<{ logins: readonly string[]; complete: boolean }> | null = null;
+let overdeckLoginsPromise: Promise<{ logins: readonly string[]; missing: readonly OverdeckIdentityKind[] }> | null = null;
 
-async function readOverdeckLogins(): Promise<{ logins: readonly string[]; complete: boolean }> {
+async function readOverdeckLogins(): Promise<{ logins: readonly string[]; missing: readonly OverdeckIdentityKind[] }> {
   const logins: string[] = [];
-  let complete = true;
+  const missing: OverdeckIdentityKind[] = [];
   try {
-    const { stdout } = await execFileAsync('gh', ['api', 'user', '--jq', '.login'], {
-      encoding: 'utf-8', timeout: 15_000,
+    const { stdout } = await runGh(['api', 'user', '--jq', '.login'], {
+      caller: 'pr-facts', timeout: 15_000,
     });
     if (stdout.trim()) logins.push(stdout.trim());
   } catch {
     // Not authenticated as a user (or offline): association alone decides.
-    complete = false;
+    missing.push('user');
   }
   try {
     const { resolveAppBotLogin } = await import('../github-app.js');
@@ -93,15 +105,25 @@ async function readOverdeckLogins(): Promise<{ logins: readonly string[]; comple
     if (bot) logins.push(bot);
   } catch {
     // The App is configured but its bot login is unknown: trust no bot.
-    complete = false;
+    missing.push('bot');
   }
-  return { logins, complete };
+  return { logins, missing };
 }
 
-export async function defaultOverdeckLogins(): Promise<readonly string[]> {
+/**
+ * Overdeck's logins. A partial answer (the `gh` user or the App's bot login
+ * unreadable) is not cached, and by default it is returned as is. PAN-6694:
+ * with `requireComplete`, a partial answer throws
+ * {@link OverdeckLoginsIncompleteError} carrying the partial list and what is
+ * missing.
+ */
+export async function defaultOverdeckLogins(options: { requireComplete?: boolean } = {}): Promise<readonly string[]> {
   overdeckLoginsPromise ??= readOverdeckLogins();
-  const { logins, complete } = await overdeckLoginsPromise;
-  if (!complete) overdeckLoginsPromise = null;
+  const { logins, missing } = await overdeckLoginsPromise;
+  if (missing.length > 0) {
+    overdeckLoginsPromise = null;
+    if (options.requireComplete) throw new OverdeckLoginsIncompleteError(logins, missing);
+  }
   return logins;
 }
 
@@ -125,10 +147,9 @@ export async function defaultReadAuthorKinds(nodeIds: readonly string[]): Promis
   const kinds = new Map<string, ForgeAuthor>();
   for (let start = 0; start < nodeIds.length; start += 100) {
     const ids = nodeIds.slice(start, start + 100);
-    const { stdout } = await execFileAsync(
-      'gh',
+    const { stdout } = await runGh(
       ['api', 'graphql', '-f', `query=${AUTHOR_KINDS_QUERY}`, ...ids.flatMap((id) => ['-f', `ids[]=${id}`])],
-      { encoding: 'utf-8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
+      { caller: 'pr-facts', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
     );
     const nodes = (JSON.parse(stdout) as { data?: { nodes?: Array<{ id?: string; author?: ForgeAuthor | null } | null> } })
       .data?.nodes ?? [];
@@ -142,12 +163,14 @@ export async function defaultReadAuthorKinds(nodeIds: readonly string[]): Promis
 /**
  * #4066 review (R3-2): type the authors `needsKind` picks, by node id. Only
  * a typed author whose login is the one `gh` reported is taken. A failed read
- * leaves the authors untyped, and an untyped author is no Overdeck identity.
+ * leaves the authors untyped, unless `strict`, when it throws, and an untyped
+ * author is no Overdeck identity.
  */
 export async function withAuthorKinds<T extends { id?: string | null; author?: ForgeAuthor | null }>(
   items: readonly T[],
   needsKind: (item: T) => boolean,
   readAuthorKinds: ReadAuthorKinds,
+  options: { strict?: boolean } = {},
 ): Promise<T[]> {
   const ids = [...new Set(items
     .filter((item) => item.id && !item.author?.__typename && needsKind(item))
@@ -156,7 +179,9 @@ export async function withAuthorKinds<T extends { id?: string | null; author?: F
   let kinds: ReadonlyMap<string, ForgeAuthor>;
   try {
     kinds = await readAuthorKinds(ids);
-  } catch {
+  } catch (cause) {
+    // PAN-6694: an approval proof must not read an outage as "untrusted".
+    if (options.strict) throw cause;
     return [...items];
   }
   return items.map((item) => {

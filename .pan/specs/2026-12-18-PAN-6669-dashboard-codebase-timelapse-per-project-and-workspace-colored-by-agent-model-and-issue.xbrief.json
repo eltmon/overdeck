@@ -1,0 +1,1528 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T22:47:44Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6669: Dashboard: codebase timelapse per project and workspace, colored by agent, model and issue",
+    "updated": "2026-12-18T22:56:38.018Z"
+  },
+  "plan": {
+    "id": "pan-6669",
+    "title": "Dashboard: codebase timelapse per project and workspace, colored by agent, model and issue",
+    "status": "running",
+    "uid": "b91d18dd-3865-4af4-87ff-79c7253fad92",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-18T22:47:44Z",
+    "updated": "2026-12-18T22:56:38.018Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6669",
+        "label": "PAN-6669",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6708",
+        "label": "PAN-6708 (deferred: MP4 + Shared Sessions)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6709",
+        "label": "PAN-6709 (deferred: phone view)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "timelapse",
+      "frontend",
+      "server",
+      "git",
+      "costs",
+      "ws-rpc"
+    ],
+    "metadata": {
+      "sizeJustification": "The six issue ACs share one data contract (routes + caches) and one view; splitting by AC would leave each sibling unshippable without the same foundation. The finalize lint also counts every top-level doc file (features/*.mdx, changelog.d/*, docs/TELEMETRY.md, docs/DASHBOARD-ARCHITECTURE.md) and each route-list file as its own subsystem, so any route-adding slice exceeds 6. The work is instead split into 18 small items; MP4/Shared Sessions (#6708) and the phone view (#6709) were moved to filed sibling issues.",
+      "canonicalFilename": "2026-12-18-PAN-6669-dashboard-codebase-timelapse-per-project-and-workspace-colored-by-agent-model-and-issue.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck knows which issue, agent, model, harness and spend produced every change in a repository, but the only codebase timelapse (@overdeck/timelapse, PAN-6668) shows plain files and authors on the public spend report. The dashboard has no way to watch a project's or workspace's history with that knowledge layered on.",
+      "Proposal": "Server: src/lib/timelapse/ (commit metadata, D8 attribution, incremental daily spend index, overlays) composed by an in-memory, single-flight build service with git/attribution/spend layers; four GET routes (project and workspace data plus standalone HTML export, scope read:costs); a pan.subscribeTimelapseLive /ws/rpc stream fed by a 2 s server-side rev-parse watcher. Package: additive readGitEvents 'from' option and appendEvents(events, attributes?). Frontend: a shared TimelapseView (theme from dashboard tokens via canvas readback, Color by + legend, PR rail and spend strip, click-through to Files dock, issue view and conversation/agent session), a lazy 'timelapse' Stage pane opened from the project Home card and the workspace page, and live append for workspace panes. Docs: features/timelapse.mdx, changelog, DASHBOARD-ARCHITECTURE section.",
+      "NonGoals": "- MP4 clip export and Shared Sessions sharing of a timelapse (deferred to #6708)\n- The phone app timelapse screen (deferred to #6709)\n- Choosing a member repo of a polyrepo project; remote (Fly) workspaces whose path is not on this machine\n- Per-sub-commit model precision for squash merges on main\n- A disk cache of built timelapse data\n- GitHub or tracker API calls for PR or issue titles (titles come from squash subjects)\n- Live mode for project (default-branch) targets\n- Any change to the public token spend report page or its committed data\n- Client-side polling for new commits (live mode is server-pushed over /ws/rpc)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Deferred MP4 export and Shared Sessions sharing to filed issue #6708",
+        "rationale": "Neither appears in the issue's acceptance criteria, and each is its own subsystem (MediaRecorder capture; a new share kind across contracts, the share Worker, share-host and the viewer)."
+      },
+      {
+        "summary": "Deferred the phone app read-only view to filed issue #6709; routes stay phone-readable (read:costs) and the pane fits 390 px",
+        "rationale": "The phone /m screens have no project or workspace screen to host the view; it is a constraint, not an AC."
+      },
+      {
+        "summary": "Project timelapse uses the default branch; workspace timelapse uses full HEAD history opened at the fork point with a 'Left main' milestone",
+        "rationale": "The primary checkout's HEAD may be on another branch; full history costs ~1.7 s and needs no package range option for the initial view."
+      },
+      {
+        "summary": "GET-only API that starts or joins a single-flight build and returns 202 with a phase; client refetches every second while building",
+        "rationale": "Keeps builds off the request path with visible progress and avoids mutation-fence rows; precedent BrowserEngineInstall polling."
+      },
+      {
+        "summary": "In-memory LRU (6 targets) of git and attribution layers keyed by head sha, attribution refreshed after 10 min, no disk cache",
+        "rationale": "Builds take seconds; spend and session data change without HEAD moving, so they are cached separately."
+      },
+      {
+        "summary": "Spend comes from an incremental, process-wide daily fold of events.jsonl, never a per-request scan",
+        "rationale": "The archive is 1.09 GB with no project field and the usage ledger keeps only 91 days."
+      },
+      {
+        "summary": "PR rail built from squash-commit subjects on first-parent history",
+        "rationale": "Squash subjects carry PR number and issue title; no GitHub quota use."
+      },
+      {
+        "summary": "Attribution precedence ends in Unattributed/Unknown/No issue and uses the session active at commit time",
+        "rationale": "Every commit needs a value for the legend; squash merges keep only merge time."
+      },
+      {
+        "summary": "Live mode = parameterized /ws/rpc stream with a 2 s server-side git rev-parse watcher per watched workspace",
+        "rationale": "Broadcast domain events give no watcher signal; rev-parse handles worktree .git files and packed-refs; meets the 5 s target."
+      },
+      {
+        "summary": "Theme tokens converted to rgba with a 1x1 canvas readback; player remounted on theme change",
+        "rationale": "The player parses only hex/rgb and has no setTheme; dashboard tokens are hsl/oklch/color-mix."
+      },
+      {
+        "summary": "Frontend and server consume @overdeck/timelapse through dist/; pretypecheck builds it; Vitest aliases to source",
+        "rationale": "Avoids compiling package source under the frontend's stricter ratcheted options; mirrors how contracts is consumed."
+      },
+      {
+        "summary": "Export HTML rendered server-side from the cached data with the IIFE copied into dist/extensions/ by build-cli",
+        "rationale": "Packed installs ship dist/ only; same two-candidate resolution as the ohmypi extension bundle."
+      }
+    ],
+    "items": [
+      {
+        "id": "deps-wiring",
+        "title": "Wire @overdeck/timelapse into the server, frontend and build",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:47:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6669",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "src/dashboard/server/package.json",
+            "src/dashboard/frontend/package.json",
+            "src/dashboard/frontend/vitest.config.ts",
+            "scripts/build-cli.mjs",
+            "bun.lock"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:timelapse",
+            "node -e \"import('@overdeck/timelapse/node').then(m=>console.log(typeof m.buildTimelapseData))\"",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the node command prints 'function'",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Add \"@overdeck/timelapse\": \"workspace:*\" to root devDependencies and to the dependencies of src/dashboard/server/package.json and src/dashboard/frontend/package.json. Change root pretypecheck to 'npm run build:contracts && npm run build:timelapse'. Add the '@overdeck/timelapse' -> packages/timelapse/src/core/index.ts alias beside the @overdeck/contracts alias in src/dashboard/frontend/vitest.config.ts (line ~120; also the specifier check near line 23). Add ['timelapse/dist/timelapse.global.js','timelapse.global.js','build:timelapse'] to copyExtensionBundles in scripts/build-cli.mjs (line ~121). Run bun install and commit bun.lock."
+        },
+        "items": [
+          {
+            "id": "deps-wiring.ac1",
+            "title": "Given a fresh checkout, when `npm run typecheck` runs, then its pretypecheck step builds packages/timelapse/dist before any tsc lane starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deps-wiring.ac2",
+            "title": "Given `npm run build`, when it finishes, then dist/extensions/timelapse.global.js exists and equals packages/timelapse/dist/timelapse.global.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deps-wiring.ac3",
+            "title": "Given bun install has run, when node imports '@overdeck/timelapse/node' from the repo root, then buildTimelapseData resolves as a function",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pkg-git-range",
+        "title": "Add a from (exclusive base) option to readGitEvents and buildTimelapseData",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:47:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6669",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/node/git-events.ts",
+            "packages/timelapse/src/node/build-data.ts",
+            "packages/timelapse/src/__tests__/git-events.test.ts",
+            "packages/timelapse/README.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/timelapse/src/__tests__/git-events.test.ts",
+            "npm run typecheck:timelapse",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "git-events.test.ts passes",
+            "typecheck:timelapse exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 / D14. Add optional `from?: string` to ReadGitEventsOptions and BuildTimelapseOptions. Resolve it with resolveRef and pass the log range `<fromSha>..<refSha>` instead of `<refSha>`; refSha/refDate stay those of ref. Document the option in the README Node section."
+        },
+        "items": [
+          {
+            "id": "pkg-git-range.ac1",
+            "title": "Given a temp repo with three commits, when readGitEvents runs with from = commit 1, then it returns only the events of commits 2 and 3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pkg-git-range.ac2",
+            "title": "Given from equal to ref, when readGitEvents runs, then it returns an empty events array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pkg-git-range.ac3",
+            "title": "Given an unknown from revision, when readGitEvents runs, then it rejects with an error that names the revision",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pkg-append-attributes",
+        "title": "Let appendEvents take the attribute values of the appended commits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:47:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6669",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/mount.ts",
+            "packages/timelapse/src/core/context.ts",
+            "packages/timelapse/README.md",
+            "tests/e2e/timelapse-overlays.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/e2e/timelapse-overlays.spec.ts",
+            "npm run typecheck:timelapse",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-overlays.spec.ts passes",
+            "typecheck:timelapse exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 / D14. In mount(): `data.attributes ??= {}` before new Scene(...). appendEvents(events, attributes?): validate attributes via validateTimelapseData({schemaVersion:1, events:[], attributes}), Object.assign them into data.attributes, then apply the events. Update the TimelapseController type in context.ts and the README controller table."
+        },
+        "items": [
+          {
+            "id": "pkg-append-attributes.ac1",
+            "title": "Given a player mounted with colorBy 'agent', when appendEvents adds a file for commit c2 with attributes {c2:{agent:'beta'}}, then getLegend() contains an entry labelled 'beta'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pkg-append-attributes.ac2",
+            "title": "Given appendEvents is called without attributes, when it runs, then existing callers behave as before and the overlays spec's earlier cases still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pkg-append-attributes.ac3",
+            "title": "Given a non-string attribute value, when appendEvents is called, then it throws TimelapseDataError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "commit-meta",
+        "title": "Read per-commit metadata (issue, PR number, attribution) from first-parent git history",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:47:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6669",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/timelapse/commit-meta.ts",
+            "tests/unit/lib/timelapse/commit-meta.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/timelapse/commit-meta.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "commit-meta.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. New readCommitMeta({repo, ref, from?}) -> Map<sha, CommitMeta> via async execFile `git -C <repo> -c log.showSignature=false log --first-parent --no-color --format=<fmt> <range> --`, format as listBranchCommits in src/lib/overdeck/project-changes.ts (lines 79-83) plus %ct. Reuse attributeCommit. Copy ISSUE_PATTERN /^([A-Z]+-\\d+)[:\\s]/ and PR_PATTERN /\\(#(\\d+)\\)\\s*$/ from src/lib/factory-release-git.ts (do not import it). t = %ct."
+        },
+        "items": [
+          {
+            "id": "commit-meta.ac1",
+            "title": "Given a commit 'PAN-12: Add a thing (#34)' with body 'Overdeck-Agent: agent-pan-12', when readCommitMeta runs, then its entry has subjectIssue 'PAN-12', prNumber 34 and attribution {source:'agent', value:'agent-pan-12'}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit-meta.ac2",
+            "title": "Given a commit with an 'Overdeck-Conversation: conv-abc' trailer, when readCommitMeta runs, then its attribution is {source:'conversation', value:'conv-abc'}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit-meta.ac3",
+            "title": "Given from set to an earlier sha, when readCommitMeta runs, then the map contains only commits after it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "attribution",
+        "title": "Resolve agent, model, harness and issue attributes per commit",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:47:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6669",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/timelapse/attribution.ts",
+            "tests/unit/lib/timelapse/attribution.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/timelapse/attribution.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "attribution.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 / D8 exactly. attributeCommits(commits, deps?) -> Attributes with keys agent, model, harness, issue (never empty) plus hidden sessionId/conversation. sessionsFor(agentId) defaults to readSessionIndexFile(join(getOverdeckHome(),'agents',id,'sessions.json')).entries through createPromiseConcurrencyLimiter(4), called once per distinct agent id. Session choice: sort by at ascending, first entry with at >= t, else the greatest at. Fallbacks: conversation row (getConversationByTmuxSession), Co-Authored-By display name with harness claude-code, then Unknown/Unattributed/No issue."
+        },
+        "items": [
+          {
+            "id": "attribution.ac1",
+            "title": "Given an agent with sessions whose at values fall before and after the commit time, when attributeCommits runs, then model and harness come from the first session with at >= t and sessionId is that session's id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attribution.ac2",
+            "title": "Given an agent with no sessions and a body line 'Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>', when attributeCommits runs, then model is 'Claude Opus 5.5' and harness is 'claude-code'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attribution.ac3",
+            "title": "Given an unattributed commit with subject 'chore: x', when attributeCommits runs, then agent is 'Unattributed', model 'Unknown', harness 'Unknown' and issue 'No issue'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attribution.ac4",
+            "title": "Given ten commits by the same agent, when attributeCommits runs, then sessionsFor is called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "spend-index",
+        "title": "Fold the cost archive into an incremental daily spend index",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:47:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6669",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/timelapse/spend-index.ts",
+            "tests/unit/lib/timelapse/spend-index.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/timelapse/spend-index.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "spend-index.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 / D9. createSpendIndex({file?, open?, stat?}) with catchUp() and days(): Map<utcDayStartSeconds, Map<bucketKey, usd>>. Async 64 KiB chunked read (loop of readEventsSince, src/lib/costs/events.ts 274-312) that never retains events; remembers offset, inode and size; reads only appended bytes; a changed inode or smaller size rescans. bucketKeyOf: upper-cased issueId when it matches /^[A-Z][A-Z0-9]*-\\d+$/i, else 'agent:<agentId>'. Concurrent catchUp calls share one promise. getSpendIndex() is process-wide on getEventsFilePath(). Never readFileSync the archive."
+        },
+        "items": [
+          {
+            "id": "spend-index.ac1",
+            "title": "Given cost lines on two UTC days for two issues, when catchUp runs, then days() returns the per-day per-issue USD sums",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spend-index.ac2",
+            "title": "Given lines appended after a first catchUp, when catchUp runs again, then the injected open spy reads only from the previous end offset and the new costs are added",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spend-index.ac3",
+            "title": "Given the file was truncated to a smaller size, when catchUp runs, then the index rescans from offset 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spend-index.ac4",
+            "title": "Given a line with issueId 'UNKNOWN' and agentId 'conv-x', when catchUp runs, then its cost lands in bucket 'agent:conv-x'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "overlays",
+        "title": "Build the PR markers track, the spend heat track and the fork milestone",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:47:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6669",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/timelapse/overlays.ts",
+            "tests/unit/lib/timelapse/overlays.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/timelapse/overlays.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "overlays.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 / D10 / D9 / D3. prTrack(commits) -> markers track id 'prs' label 'Merged PRs', one point per commit with a prNumber: {t, label: subject, href: '/issues/<ISSUE>'} (href omitted without an issue). spendTrack(days, belongs, {startT,endT}) -> heat track id 'spend' label 'Daily spend' with labels from formatUsd (@overdeck/contracts); null when every value is 0. forkMilestone(forkT) -> [] or [{t, label:'Left main'}]. Points sorted by t."
+        },
+        "items": [
+          {
+            "id": "overlays.ac1",
+            "title": "Given commits with and without '(#N)' subjects, when prTrack runs, then it emits one marker per PR commit and only issue-prefixed subjects carry an '/issues/<ID>' href",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overlays.ac2",
+            "title": "Given spend days outside [startT, endT], when spendTrack runs, then those days are dropped and each kept point's label is the formatUsd string of its value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overlays.ac3",
+            "title": "Given spend that is zero for every day in range, when spendTrack runs, then it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overlays.ac4",
+            "title": "Given forkT null, when forkMilestone runs, then it returns an empty array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "build-service",
+        "title": "Build service: resolve targets, cache layers and run single-flight builds with phases",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:47:44Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6669",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/timelapse-builds.ts",
+            "src/dashboard/server/services/usage-spend.ts",
+            "src/dashboard/server/services/__tests__/timelapse-builds.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/timelapse-builds.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-builds.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "routes-data",
+            "routes-export"
+          ],
+          "parallelSafeReason": "Touches only its new service file, its new test and one export line in usage-spend.ts; no other item edits those files."
+        },
+        "narrative": {
+          "Action": "PRD WI-8 / D2-D6. createTimelapseBuildService(deps?) with get(target) -> ready | building{phase,startedAt} | failed | not-found | not-git. Project: getProjectSync(key), ref = resolveDefaultBranchForRepo(path, key). Workspace: getWorkspaceById(id); isGitRepository false -> not-git; missing path -> not-found; ref HEAD; forkT from git merge-base HEAD (origin/<default> if it verifies, else <default>). Layers: git (buildTimelapseData + readCommitMeta, keyed by repo+headSha), attribution (attributeCommits, rebuilt after 10 min), spend (getSpendIndex().catchUp(), series via exported buildProjectResolver + projectOf, or the workspace issue bucket). Assemble pack({...data, attributes, tracks, milestones}). LRU of 6, 30 s failure memo, single-flight. Export buildProjectResolver from usage-spend.ts. All git via async execFile."
+        },
+        "items": [
+          {
+            "id": "build-service.ac1",
+            "title": "Given two concurrent get calls for one target, when the build is running, then both return status 'building' and the injected builder runs once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "build-service.ac2",
+            "title": "Given a finished build, when get is called again with an unchanged head sha, then it returns 'ready' after exactly one git rev-parse, no builder or git log call, and one spend catchUp() call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "build-service.ac3",
+            "title": "Given a new head sha, when get is called, then it starts a rebuild and returns 'building' with phase 'git'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "build-service.ac4",
+            "title": "Given a builder that throws, when get is called, then it returns 'failed', and after advancing fake timers by 30 s the next get retries the build",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "build-service.ac5",
+            "title": "Given a workspace row with isGitRepository false, when get is called, then it returns 'not-git'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "routes-data",
+        "title": "GET timelapse data routes for projects and workspaces with their route-list rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:47:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6669",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/timelapse.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "packages/contracts/src/timelapse.ts",
+            "packages/contracts/src/index.ts",
+            "src/dashboard/server/__tests__/timelapse-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/timelapse-route.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/telemetry-docs.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all five test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9 / D7 / D17. New routes/timelapse.ts modeled on routes/delivery-metrics.ts: GET /api/projects/:projectKey/timelapse and GET /api/workspace-registry/:id/timelapse; authorize via rejectUnauthorizedDashboardRequest first; map ready->200 {status:'ready', headSha, forkT, data}, building->202 {status:'building', phase, startedAt}, failed->500, not-found->404, not-git->409 {error:'not-a-git-repo'}. Register timelapseRouteLayer in server.ts (import ~line 116, makeRoutesLayer ~line 658). ROUTE_SCOPES rows scope read:costs (placed before any broader workspace-registry row), NO_LOSS_MATRIX rows, TELEMETRY_CLIENT_ROUTES (sorted) and docs/TELEMETRY.md client_route cell. Contracts: packages/contracts/src/timelapse.ts with TimelapseBuildResponse (data: unknown), exported from index.ts."
+        },
+        "items": [
+          {
+            "id": "routes-data.ac1",
+            "title": "Given a ready build, when GET /api/projects/<key>/timelapse is called, then it returns 200 with status 'ready', headSha and the packed data",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-data.ac2",
+            "title": "Given a running build, when either data route is called, then it returns 202 with status 'building' and the current phase",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-data.ac3",
+            "title": "Given a not-git target, when the route is called, then it returns 409 with error 'not-a-git-repo'; an unknown project returns 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-data.ac4",
+            "title": "Given the route-list tests (no-loss-matrix, route-scopes, telemetry-docs, telemetry-client-route), when they run, then each passes with the two new paths present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "routes-export",
+        "title": "Standalone HTML export routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:47:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6669",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/timelapse.ts",
+            "src/lib/timelapse/player-asset.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/__tests__/timelapse-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/timelapse-route.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/telemetry-docs.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all five test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10 / D15. player-asset.ts: timelapsePlayerCandidates() = [<packageRoot>/dist/extensions/timelapse.global.js, <packageRoot>/packages/timelapse/dist/timelapse.global.js] (packageRoot from src/lib/paths.ts); readTimelapsePlayer() reads the first existing one asynchronously, memoized, and rejects with a clear error when none exists. Routes GET .../timelapse/export.html for both targets: ready -> 200 renderStandalonePage({data: copy with attribute keys sessionId/conversation and every track point href removed, playerJs, title}) with Content-Type text/html; charset=utf-8 and Content-Disposition attachment; filename=\"<target>-timelapse.html\"; building -> 202 JSON; other results as routes-data. Add the route-list rows."
+        },
+        "items": [
+          {
+            "id": "routes-export.ac1",
+            "title": "Given a ready target, when GET .../timelapse/export.html is called, then it returns text/html with an attachment filename and a body containing the inlined data script element and the injected player text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-export.ac2",
+            "title": "Given a building target, when the export route is called, then it returns 202 with status 'building'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-export.ac3",
+            "title": "Given a ready target whose data has sessionId/conversation attributes and /issues/ hrefs, when the export route is called, then the HTML body contains none of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes-export.ac4",
+            "title": "Given neither player candidate path exists, when readTimelapsePlayer runs, then it rejects with an error naming both paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-stream",
+        "title": "pan.subscribeTimelapseLive: stream new workspace commits over /ws/rpc",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:47:44Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6669",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/rpc.ts",
+            "packages/contracts/src/timelapse.ts",
+            "src/dashboard/server/services/timelapse-live.ts",
+            "src/dashboard/server/ws-rpc-timelapse.ts",
+            "src/dashboard/server/ws-rpc.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/services/__tests__/timelapse-live.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/timelapse-live.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-live.test.ts and no-loss-matrix.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-4",
+            "NFR-6"
+          ],
+          "foundationFor": [
+            "live-client"
+          ],
+          "parallelSafeReason": "Its shared files (contracts timelapse.ts, no-loss-matrix.ts) are ordered after routes-data and routes-export by blocks edges; ws-rpc.ts gets a two-line spread no other item touches."
+        },
+        "narrative": {
+          "Action": "PRD WI-11 / D13. Contracts: WS_METHODS.subscribeTimelapseLive = 'pan.subscribeTimelapseLive'; TimelapseLiveBatch union of {kind:'append', headSha, events, attributes} and {kind:'reset', headSha}; SubscribeTimelapseLiveRpc (payload {workspaceId, fromSha}, stream: true) added to the RPC group. timelapse-live.ts: createTimelapseLiveHub({intervalMs=2000, git, attribute}) with subscribe(workspaceId, fromSha, onBatch) -> unsubscribe; one interval per workspace while subscribed, ticks never overlap; each subscriber has its own cursor starting at fromSha, gets an immediate catch-up batch on subscribe when fromSha differs from the current head, and per tick gets a batch from its own cursor (batches memoized per (last, head) within a tick); descendant head (merge-base --is-ancestor) -> readGitEvents/readCommitMeta with from=last + attributeCommits -> append; other change -> reset. ws-rpc-timelapse.ts wraps it exactly like the explorerWatch handler in ws-rpc-explorer.ts lines 60-78 (Stream.callback + Effect.acquireRelease + Queue.offerUnsafe, Effect.catch -> Queue.fail), spread into PanRpcGroup.of in ws-rpc.ts beside ...explorerRpcHandlers. No RPC_METHOD_SCOPES row. NO_LOSS_MATRIX rpc row."
+        },
+        "items": [
+          {
+            "id": "live-stream.ac1",
+            "title": "Given a subscriber whose fromSha differs from the current head, when it subscribes, then it receives a catch-up batch before any tick",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-stream.ac2",
+            "title": "Given a subscriber and a new descendant head, when fake timers advance 2000 ms, then the hub emits one 'append' batch carrying the injected events and attributes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-stream.ac3",
+            "title": "Given a head that is not a descendant of the last head, when the next tick runs, then the hub emits a 'reset' batch with the new headSha",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-stream.ac4",
+            "title": "Given the last subscriber unsubscribes, when fake timers advance further, then revParse is not called again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timelapse-view",
+        "title": "Shared TimelapseView: data fetch, mount, theme, color-by, detail strip",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:47:44Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6669",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/timelapse/TimelapseView.tsx",
+            "src/dashboard/frontend/src/components/timelapse/timelapseTheme.ts",
+            "src/dashboard/frontend/src/components/timelapse/useTimelapseData.ts",
+            "src/dashboard/frontend/src/components/timelapse/timelapse.module.css",
+            "src/dashboard/frontend/src/components/timelapse/__tests__/TimelapseView.test.tsx",
+            "src/dashboard/frontend/src/components/timelapse/__tests__/timelapseTheme.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/timelapse/__tests__/TimelapseView.test.tsx src/components/timelapse/__tests__/timelapseTheme.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both frontend test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-9",
+            "NFR-3",
+            "NFR-5",
+            "NFR-7"
+          ],
+          "foundationFor": [
+            "stage-pane",
+            "live-client",
+            "e2e-pane"
+          ],
+          "parallelSafeReason": "All files are new under components/timelapse/ except frontend-test-subset.txt, which is merge=union and ordered by blocks edges against the other frontend items."
+        },
+        "narrative": {
+          "Action": "PRD WI-12 / D11 / D12. useTimelapseData(target): useQuery ['timelapse', target] with refetchInterval 1000 while status 'building', refetchOnWindowFocus false, staleTime Infinity; the view keeps the last ready data mounted while a later fetch returns 202 and remounts only for a ready response with a different headSha; events/attributes appended live are kept in a ref and re-applied after any remount. TimelapseView({target, actions}) renders a toolbar (Color by select: Extension/Agent/Model/Harness/Issue -> setColorBy; Export HTML link, disabled until ready), phase text while building, 404/409/failure messages with Retry, and a host div; mounts @overdeck/timelapse with theme: timelapseTheme(), autoplay (false when forkT is set, then seek(forkT) and play()), wheelZoom 'modifier', onSelectFile (actions.revealFile + detail strip with Open file/Open issue/Open conversation or agent session, model, harness, short sha), onTrackClick ('/issues/<ID>' -> actions.openIssue, else seek). Sets data-theme-background on the host. MutationObserver on <html> (class, data-theme, style) remounts keeping t, colorBy and speed. Destroys on unmount. No horizontal overflow at 390 px. timelapseTheme(probe?) converts tokens through a 1x1 canvas readback. Add both test files to scripts/frontend-test-subset.txt (sorted). No useMemo/useCallback; no setState in useEffect."
+        },
+        "items": [
+          {
+            "id": "timelapse-view.ac1",
+            "title": "Given a 202 response, when TimelapseView renders, then it shows the phase text and does not call mount",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timelapse-view.ac2",
+            "title": "Given a ready response, when TimelapseView renders, then mount is called once with the response data, and choosing 'Model' in Color by calls setColorBy('model')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timelapse-view.ac3",
+            "title": "Given the mocked player fires onSelectFile with lastCommit 'c1', when the detail strip renders, then actions.revealFile receives the path and its Open issue button calls actions.openIssue with c1's issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timelapse-view.ac4",
+            "title": "Given a 409 response, when TimelapseView renders, then it shows 'Timelapse needs a git repository.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timelapse-view.ac5",
+            "title": "Given a probe that converts some tokens, when timelapseTheme runs, then it returns rgba values for the converted tokens and omits the token the probe cannot convert",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stage-pane",
+        "title": "Add the timelapse Stage pane type and its opener",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:47:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6669",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/panesStore.ts",
+            "src/dashboard/frontend/src/components/Stage/renderPane.tsx",
+            "src/dashboard/frontend/src/components/Stage/PaneBar.tsx",
+            "src/dashboard/frontend/src/components/Stage/index.tsx",
+            "src/dashboard/frontend/src/components/timelapse/TimelapsePaneSlot.tsx",
+            "src/dashboard/frontend/src/components/timelapse/TimelapsePane.tsx",
+            "src/dashboard/frontend/src/components/timelapse/openTimelapsePane.ts",
+            "src/dashboard/frontend/src/components/timelapse/__tests__/openTimelapsePane.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/timelapse/__tests__/openTimelapsePane.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "openTimelapsePane.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. PaneType gains 'timelapse'; WorkspacePane gains flat fields timelapseKind ('project'|'workspace'), timelapseId (registered project key or workspace id) and timelapseRootId (explorer root id); addPane dedupes timelapse panes by timelapseKind+timelapseId; a pane missing them renders 'This timelapse tab has no target. Open it again from the project Home.' renderPane: case 'timelapse' -> TimelapsePaneSlot (lazy + Suspense 'Loading timelapse…', copy WikiPaneSlot). PANE_ICONS.timelapse = lucide History (add to the PaneBar.tsx line-3 import); PANE_LABELS.timelapse = 'Timelapse'. TimelapsePane renders TimelapseView with actions on deckKey = ctx.workspaceId: revealFile -> useWorkDockStore.getState().openDock(deckKey,{tab:'files', reveal:{rootId,path}}); openFile -> openCodePane; openIssue -> navigateToIssue; openConversation -> openConversationTab(deckKey,name,name); openAgentSession -> openSessionPaneIn. rootId = pane.timelapseRootId; deckKey = ctx.workspaceId (the project NAME, not key). openTimelapsePane(deckKey, target, rootId, label) -> addPane id."
+        },
+        "items": [
+          {
+            "id": "stage-pane.ac1",
+            "title": "Given openTimelapsePane is called twice with the same target, when the store is read, then one timelapse pane exists and both calls return its id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-pane.ac2",
+            "title": "Given a second, different target, when openTimelapsePane is called, then a second timelapse pane is added with its own label and timelapseRootId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-pane.ac3",
+            "title": "Given a timelapse pane with no timelapseId, when it renders, then it shows the no-target text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stage-pane.ac4",
+            "title": "Given a timelapse pane, when renderPane dispatches it, then it renders TimelapsePaneSlot and not the 'pane is not implemented yet' fallback",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-card",
+        "title": "Project Home card that opens the timelapse pane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:47:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6669",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/TimelapseHomeCard.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/TimelapseHomeCard.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/HomePane/TimelapseHomeCard.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "TimelapseHomeCard.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14. TimelapseHomeCard styled like KnowledgeHomeCard with text 'Watch this project's history, colored by agent, model and issue.' and an 'Open timelapse' button. In ProjectHome.tsx after the KnowledgeHomeCard block: {projectKey && <TimelapseHomeCard onOpen={() => openTimelapsePane(api.deckKey, {kind:'project', projectKey}, `project:${projectKey}`, 'Timelapse')} />}."
+        },
+        "items": [
+          {
+            "id": "home-card.ac1",
+            "title": "Given the card renders, when 'Open timelapse' is clicked, then the onOpen prop is called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-card.ac2",
+            "title": "Given ProjectHome renders for a project key, when the Home pane mounts, then a 'Timelapse' card is present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "workspace-button",
+        "title": "Workspace page Timelapse button",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:47:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6669",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/workspace/WorkspaceView.tsx",
+            "src/dashboard/frontend/src/components/workspace/__tests__/WorkspaceView.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/workspace/__tests__/WorkspaceView.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "WorkspaceView.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15. Header button 'Timelapse', shown when workspace.isGitRepository !== false. workspace.projectId is the registered project KEY; deckKey = the ['registered-projects'] entry with key === projectId -> rp.name ?? rp.key (rule of CommandDeck/index.tsx line 227; fallback projectId). rootId: issue row -> 'issue:<ISSUE>', scratch -> 'workspace:<id>', main -> 'project:<projectId>'. On click: usePanesStore.getState().ensureHome(deckKey); openTimelapsePane(deckKey, {kind:'workspace', workspaceId}, rootId, `Timelapse · ${workspace.name}`); useDeckNavigation().openInDeck({projectKey: deckKey})."
+        },
+        "items": [
+          {
+            "id": "workspace-button.ac1",
+            "title": "Given an issue workspace of project key 'alpha' registered with name 'Alpha', when 'Timelapse' is clicked, then deck 'Alpha' gains a timelapse pane with timelapseId = the workspace id and timelapseRootId = 'issue:<ISSUE>', and openInDeck is called with projectKey 'Alpha'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-button.ac2",
+            "title": "Given a workspace with isGitRepository false, when WorkspaceView renders, then no 'Timelapse' button is present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-client",
+        "title": "Apply live batches in workspace timelapse panes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:47:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6669",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/timelapse/useTimelapseLive.ts",
+            "src/dashboard/frontend/src/components/timelapse/TimelapseView.tsx",
+            "src/dashboard/frontend/src/components/timelapse/__tests__/useTimelapseLive.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/timelapse/__tests__/useTimelapseLive.test.ts src/components/timelapse/__tests__/TimelapseView.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both frontend test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16. useTimelapseLive: for a workspace target with ready data, getTransport().subscribe(client => client[WS_METHODS.subscribeTimelapseLive]({workspaceId, fromSha: headSha}), onBatch) (pattern of useSessionTreeSubscription.ts line 84). append -> controller.appendEvents(events, attributes) and record them in the view's live-append ref; reset -> queryClient.invalidateQueries({queryKey:['timelapse', target]}). Unsubscribe on unmount or target change. Muted 'Live' text while subscribed. Add the test to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "live-client.ac1",
+            "title": "Given an 'append' batch from a fake transport, when the hook receives it, then controller.appendEvents is called with its events and attributes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-client.ac2",
+            "title": "Given a 'reset' batch, when the hook receives it, then the ['timelapse', target] query is invalidated",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-client.ac3",
+            "title": "Given a project target, when the hook mounts, then it never subscribes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-client.ac4",
+            "title": "Given the component unmounts, when cleanup runs, then the transport unsubscribe function is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "e2e-pane",
+        "title": "Playwright spec for the timelapse pane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:47:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6669",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/timelapse-pane.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/timelapse-pane.spec.ts"
+          ],
+          "expected_outputs": [
+            "timelapse-pane.spec.ts passes in an isolated Chromium context"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17. Stub GET /api/projects/<key>/timelapse with a small packed fixture (attributes with two distinct model values, a 'prs' markers track with href '/issues/PAN-12', a 'spend' heat track) using fetchForRoute/closeContextQuietly; seed the store through localStorage['pan-snapshot-cache-v1']. Launch Chromium with test.use({ launchOptions: { args: ['--enable-unsafe-swiftshader','--ignore-gpu-blocklist'] } }) (CHROMIUM_ARGS of tests/e2e/fixtures/timelapse-harness.ts line 20; do not edit playwright.config.ts). Open the deck, click 'Open timelapse'. Isolated browser context only; never reuse another agent's browser. Attach screenshots at 1280 px and 390 px to the PR."
+        },
+        "items": [
+          {
+            "id": "e2e-pane.ac1",
+            "title": "Given the stubbed project, when 'Open timelapse' is clicked, then a canvas renders inside the timelapse pane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-pane.ac2",
+            "title": "Given the pane is ready, when 'Model' is chosen in Color by, then the player legend lists both fixture model values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-pane.ac3",
+            "title": "Given the pane is ready, when the host element is read, then its data-theme-background attribute starts with 'rgba('",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-pane.ac4",
+            "title": "Given the PR tick for PAN-12, when it is clicked, then the page URL becomes /issues/PAN-12",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-pane.ac5",
+            "title": "Given a 390 px viewport, when the pane renders, then document.documentElement.scrollWidth is at most 390",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Feature page, changelog entry and architecture docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:47:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6669",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/timelapse.mdx",
+            "docs.json",
+            "changelog.d/pan-6669.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            ".overdeck/context/codebase/architecture.md",
+            "packages/timelapse/README.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-18. features/timelapse.mdx (title 'Codebase timelapse', sidebarTitle 'Timelapse'): opening from Home and from a workspace page, Color by and where values come from (trailers, session index, Co-Authored-By, Unattributed/Unknown), PR rail, spend strip (token cost by UTC day), click-through, live mode for workspace panes, Export HTML, limits (git only; polyrepo roots and remote workspaces unsupported; MP4/sharing in #6708; phone in #6709). docs.json: 'features/timelapse' after 'features/file-explorer'. changelog.d/pan-6669.md: '#### New' with one bullet linking #6669. docs/DASHBOARD-ARCHITECTURE.md: 'Codebase timelapse (PAN-6669)' section with the 4 GET routes (read:costs), the RPC, the caches (D5), spend index (D9) and live hub (D13). architecture.md: extend the packages/timelapse row with the dashboard consumers (keep the last-verified line unchanged). README: point the '#6669 uses' sentence to features/timelapse.mdx."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs.json, when the Features group is read, then it lists 'features/timelapse' directly after 'features/file-explorer'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given features/timelapse.mdx, when it is read, then it states that Color by offers Agent, Model, Harness and Issue and that unknown values show as 'Unknown' or 'Unattributed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given changelog.d/pan-6669.md, when npm run lint:docs runs, then it passes and the file has a '#### New' bullet linking https://github.com/eltmon/overdeck/issues/6669",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when it is read, then a 'Codebase timelapse (PAN-6669)' section lists the four GET routes with scope read:costs and the pan.subscribeTimelapseLive RPC",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "deps-wiring",
+        "to": "attribution",
+        "type": "blocks"
+      },
+      {
+        "from": "commit-meta",
+        "to": "attribution",
+        "type": "blocks"
+      },
+      {
+        "from": "deps-wiring",
+        "to": "overlays",
+        "type": "blocks"
+      },
+      {
+        "from": "commit-meta",
+        "to": "overlays",
+        "type": "blocks"
+      },
+      {
+        "from": "attribution",
+        "to": "build-service",
+        "type": "blocks"
+      },
+      {
+        "from": "spend-index",
+        "to": "build-service",
+        "type": "blocks"
+      },
+      {
+        "from": "overlays",
+        "to": "build-service",
+        "type": "blocks"
+      },
+      {
+        "from": "commit-meta",
+        "to": "build-service",
+        "type": "blocks"
+      },
+      {
+        "from": "build-service",
+        "to": "routes-data",
+        "type": "blocks"
+      },
+      {
+        "from": "routes-data",
+        "to": "routes-export",
+        "type": "blocks"
+      },
+      {
+        "from": "deps-wiring",
+        "to": "routes-export",
+        "type": "blocks"
+      },
+      {
+        "from": "pkg-git-range",
+        "to": "live-stream",
+        "type": "blocks"
+      },
+      {
+        "from": "attribution",
+        "to": "live-stream",
+        "type": "blocks"
+      },
+      {
+        "from": "commit-meta",
+        "to": "live-stream",
+        "type": "blocks"
+      },
+      {
+        "from": "routes-data",
+        "to": "live-stream",
+        "type": "blocks"
+      },
+      {
+        "from": "routes-export",
+        "to": "live-stream",
+        "type": "blocks"
+      },
+      {
+        "from": "pkg-git-range",
+        "to": "pkg-append-attributes",
+        "type": "blocks"
+      },
+      {
+        "from": "deps-wiring",
+        "to": "timelapse-view",
+        "type": "blocks"
+      },
+      {
+        "from": "routes-data",
+        "to": "timelapse-view",
+        "type": "blocks"
+      },
+      {
+        "from": "timelapse-view",
+        "to": "stage-pane",
+        "type": "blocks"
+      },
+      {
+        "from": "stage-pane",
+        "to": "home-card",
+        "type": "blocks"
+      },
+      {
+        "from": "stage-pane",
+        "to": "workspace-button",
+        "type": "blocks"
+      },
+      {
+        "from": "timelapse-view",
+        "to": "live-client",
+        "type": "blocks"
+      },
+      {
+        "from": "live-stream",
+        "to": "live-client",
+        "type": "blocks"
+      },
+      {
+        "from": "pkg-append-attributes",
+        "to": "live-client",
+        "type": "blocks"
+      },
+      {
+        "from": "stage-pane",
+        "to": "e2e-pane",
+        "type": "blocks"
+      },
+      {
+        "from": "home-card",
+        "to": "e2e-pane",
+        "type": "blocks"
+      },
+      {
+        "from": "pkg-append-attributes",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "pkg-git-range",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "timelapse-view",
+        "to": "home-card",
+        "type": "blocks"
+      },
+      {
+        "from": "stage-pane",
+        "to": "live-client",
+        "type": "blocks"
+      },
+      {
+        "from": "home-card",
+        "to": "live-client",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

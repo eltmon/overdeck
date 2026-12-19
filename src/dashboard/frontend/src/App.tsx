@@ -1,6 +1,7 @@
 import { withDeckHistoryMode } from './lib/deckHistory';
 import { lazy, Suspense, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { BRANCH_REVIEW_PATHNAME } from '@overdeck/contracts';
 import { Toaster, toast } from 'sonner';
 import { capture, capturePageview } from './lib/telemetry';
 import { useVisualViewportVars } from './lib/visualViewport';
@@ -72,6 +73,7 @@ import { AppChrome } from './App/AppChrome';
 import { DeckNavigationProvider, type DeckNavigation } from './components/frame/deck/deckNavigation';
 import { UiCommandsHost } from './components/open/UiCommandsHost';
 import { OpenPathHost } from './components/open/OpenPathHost';
+import { ArchMapLinkHost } from './components/arch-map/ArchMapLinkHost';
 import { ConversationLinkOpenerProvider } from './components/chat/ConversationLinkOpener';
 import { useUiMode } from './lib/simple/uiMode';
 import { AppLiveStoreHost } from './App/AppLiveStoreHost';
@@ -96,6 +98,8 @@ export type { ConversationViewModeMap } from './App/routes';
 // PAN-2355 (D-4) — the phone shell loads in its own chunk; the desktop bundle
 // carries only this lazy import.
 const MobileApp = lazy(() => import('./components/mobile/MobileApp'));
+// PAN-6703 — the branch review page loads in its own chunk.
+const BranchReviewPage = lazy(() => import('./components/review/BranchReviewPage'));
 
 // Auto-start nag toast for desktop app (launched 2-5 times without enabling)
 function showAutoStartNag(count: number, max: number): void {
@@ -151,12 +155,16 @@ export default function App() {
   if (terminalPath === '/popout/diff') {
     return <Suspense fallback={null}><StandaloneDiffPopoutRoute /></Suspense>;
   }
+  if (terminalPath === BRANCH_REVIEW_PATHNAME) {
+    return <Suspense fallback={null}><BranchReviewPage /></Suspense>;
+  }
   if (terminalPath === '/popout/pane') return <Suspense fallback={null}><StandalonePaneRoute /></Suspense>;
 
-  // PAN-6051: /m/browser is the phone browser (D-3).
+  // PAN-6051: /m/browser is the phone browser (D-3); PAN-6709: /m/timelapse is the phone timelapse.
   if (
     terminalPath === '/m' || terminalPath === '/m/' || terminalPath === '/m/pipeline' || terminalPath === '/m/pipeline/'
     || terminalPath === '/m/browser' || terminalPath === '/m/browser/'
+    || terminalPath === '/m/timelapse' || terminalPath === '/m/timelapse/'
   ) {
     return <Suspense fallback={null}><MobileApp /></Suspense>;
   }
@@ -628,6 +636,7 @@ function DesktopApp() {
         {isSessionFeedSidebarOpen && <RightColumn selectedProjectKey={selectedProjectKey} onClose={() => setSessionFeedSidebarOpen(false)} />}
         <UiCommandsHost />
         <OpenPathHost />
+        <ArchMapLinkHost />
         </DeckNavigationProvider>
       </div>
 

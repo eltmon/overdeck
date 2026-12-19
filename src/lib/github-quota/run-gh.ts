@@ -5,7 +5,8 @@
  * `execFile('gh', …)` directly. One call:
  *
  *   1. resolves the caller (`opts.caller`, else the `withGitHubCaller` context,
- *      else `other`) and the bucket the subcommand spends;
+ *      else `opts.fallbackCaller`; with none it records `other`, or throws
+ *      under a test runner) and the bucket the subcommand spends;
  *   2. checks the pause gate, so a non-essential caller skips GitHub while its
  *      user-pool bucket is paused (throws `GitHubQuotaPausedError`);
  *   3. execs `gh` asynchronously;
@@ -23,9 +24,10 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import type { GitHubQuotaBucket, GitHubQuotaCaller } from '@overdeck/contracts';
-import { currentGitHubCaller } from './caller-context.js';
+import type { GitHubQuotaBucket, GitHubQuotaCaller, GitHubQuotaPool } from '@overdeck/contracts';
+import { currentGitHubCaller, unlabelledGitHubCaller } from './caller-context.js';
 import { classifyGitHubRefusal } from './classify.js';
+import { familyForGhArgs, ghApiEndpoint, opForGhArgs } from './family.js';
 import { priceGhListCall } from './gh-cost.js';
 import { queueLedgerEntry, type LedgerEntry, type LedgerEntryInput } from './ledger.js';
 import { assertGitHubCallAllowed, GitHubRateLimitedError, recordGitHubRefusal } from './pause-gate.js';
@@ -39,16 +41,36 @@ export interface GhExecOptions {
   cwd?: string;
   timeout: number;
   maxBuffer: number;
+  /** Extra environment, merged over `process.env` by the default exec. */
+  env?: Record<string, string | undefined>;
+  /** The signal sent when `timeout` passes; Node's default is `SIGTERM`. */
+  killSignal?: NodeJS.Signals;
 }
 
 /** The injectable exec seam; the default is async `execFile('gh', args)`. */
 export type GhExecFn = (args: string[], options: GhExecOptions) => Promise<{ stdout: string }>;
 
 export interface RunGhOptions {
+  /** The caller to record. It wins over an enclosing `withGitHubCaller`. */
   caller?: GitHubQuotaCaller;
+  /** PAN-6698: the caller to record when neither `caller` nor an enclosing `withGitHubCaller` names one. */
+  fallbackCaller?: GitHubQuotaCaller;
   cwd?: string;
+  /** Milliseconds before the exec is killed; default 30 s. `0` means no limit. */
   timeout?: number;
   maxBuffer?: number;
+  /**
+   * PAN-6698: environment for this exec, merged over `process.env` (a full
+   * copy of `process.env` plus additions is fine). A `GH_TOKEN` here that
+   * differs from this process's own makes `gh` act as that token, so the call
+   * spends that identity's limit: `pool` names it (default `app`, the only
+   * token Overdeck hands to `gh` this way).
+   */
+  env?: Record<string, string | undefined>;
+  /** PAN-6698: the pool this exec spends; default `user`, or `app` when `env` adds its own `GH_TOKEN`. */
+  pool?: GitHubQuotaPool;
+  /** PAN-6698: the signal sent when `timeout` passes (default `SIGTERM`); `SIGKILL` for a `gh` that must not outlive it. */
+  killSignal?: NodeJS.Signals;
   exec?: GhExecFn;
   /** Extra ledger fields read from a successful stdout (e.g. GraphQL `rateLimit`). */
   onSuccess?: (stdout: string) => Partial<LedgerEntry>;
@@ -60,30 +82,12 @@ export interface RunGhOptions {
  * shell is not counted twice.
  */
 function defaultExec(args: string[], options: GhExecOptions): Promise<{ stdout: string }> {
+  const { env, ...rest } = options;
   return execFileAsync('gh', args, {
     encoding: 'utf-8',
-    ...options,
-    env: { ...process.env, OVERDECK_GH_METERED: '1' },
+    ...rest,
+    env: { ...process.env, ...env, OVERDECK_GH_METERED: '1' },
   });
-}
-
-/** `gh api` flags that consume the following argument. */
-const GH_API_VALUE_FLAGS = new Set([
-  '-H', '--header', '-f', '--raw-field', '-F', '--field', '-q', '--jq', '-t', '--template',
-  '-X', '--method', '--input', '--hostname', '--cache', '-p', '--preview',
-]);
-
-function ghApiEndpoint(args: string[]): string | undefined {
-  for (let i = 1; i < args.length; i += 1) {
-    const arg = args[i]!;
-    if (GH_API_VALUE_FLAGS.has(arg)) {
-      i += 1;
-      continue;
-    }
-    if (arg.startsWith('-')) continue;
-    return arg;
-  }
-  return undefined;
 }
 
 /**
@@ -95,7 +99,7 @@ function ghApiEndpoint(args: string[]): string | undefined {
 export function classifyGhInvocation(args: readonly string[]): { bucket: GitHubQuotaBucket; estimated: boolean } {
   const [command] = args;
   if (command === 'api') {
-    const endpoint = ghApiEndpoint([...args]);
+    const endpoint = ghApiEndpoint(args);
     if (endpoint === 'graphql') return { bucket: 'graphql', estimated: true };
     return { bucket: 'rest', estimated: args.includes('--paginate') };
   }
@@ -112,12 +116,18 @@ interface GhExecFailure {
 
 /** Exec `gh` through the quota meter and pause gate. */
 export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ stdout: string }> {
-  const caller = opts.caller ?? currentGitHubCaller() ?? 'other';
+  const caller = opts.caller ?? currentGitHubCaller() ?? opts.fallbackCaller ?? unlabelledGitHubCaller('runGh', 'other');
   const { bucket, estimated } = classifyGhInvocation(args);
-  assertGitHubCallAllowed(caller, 'user', bucket);
+  // A token the caller adds is an App token; one copied from this process's own environment is not.
+  const addsToken = opts.env?.GH_TOKEN !== undefined && opts.env.GH_TOKEN !== process.env.GH_TOKEN;
+  const pool: GitHubQuotaPool = opts.pool ?? (addsToken ? 'app' : 'user');
+  // PAN-6698 FR-1: every line names the endpoint family and the operation.
+  const family = familyForGhArgs(args);
+  const op = opForGhArgs(args);
+  assertGitHubCallAllowed(caller, pool, bucket, Date.now(), family);
 
   const exec = opts.exec ?? defaultExec;
-  const base: LedgerEntryInput = { kind: 'call', caller, pool: 'user', bucket, cost: 1, estimated, outcome: 'ok' };
+  const base: LedgerEntryInput = { kind: 'call', caller, pool, bucket, cost: 1, estimated, outcome: 'ok', family, op };
 
   let result: { stdout: string };
   try {
@@ -125,16 +135,23 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
       ...(opts.cwd ? { cwd: opts.cwd } : {}),
       timeout: opts.timeout ?? DEFAULT_TIMEOUT_MS,
       maxBuffer: opts.maxBuffer ?? DEFAULT_MAX_BUFFER,
+      ...(opts.env ? { env: opts.env } : {}),
+      ...(opts.killSignal ? { killSignal: opts.killSignal } : {}),
     });
   } catch (error) {
     // Classify on stderr, not on the exec message: the message repeats the
     // command line, whose arguments may contain arbitrary text.
     const { message, stderr } = (error ?? {}) as GhExecFailure;
     const refusal = typeof stderr === 'string'
-      ? classifyGitHubRefusal({ stderr })
-      : classifyGitHubRefusal({ message: typeof message === 'string' ? message : String(error) });
+      ? classifyGitHubRefusal({ stderr, family })
+      : classifyGitHubRefusal({ message: typeof message === 'string' ? message : String(error), family });
     if (refusal) {
-      const pause = await recordGitHubRefusal({ pool: 'user', bucket, caller, refusal });
+      // `gh` prints the HTTP status in stderr; it is the only response fact an exec exposes.
+      const status = typeof stderr === 'string' ? /\bHTTP (\d{3})\b/.exec(stderr)?.[1] : undefined;
+      const pause = await recordGitHubRefusal({
+        pool, bucket, caller, refusal,
+        ledger: { family, op, ...(status === undefined ? {} : { status: Number(status) }) },
+      });
       throw new GitHubRateLimitedError(pause, { cause: error });
     }
     // A failure GitHub never saw (bad args, no git remote, ENOENT, …) spent
@@ -159,6 +176,6 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
       // NFR-2: a metering parse failure never fails the call.
     }
   }
-  queueLedgerEntry({ ...base, cost, ...extra, kind: 'call', caller, pool: 'user', bucket, outcome: 'ok' });
+  queueLedgerEntry({ ...base, cost, ...extra, kind: 'call', caller, pool, bucket, outcome: 'ok' });
   return result;
 }

@@ -1,10 +1,9 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-const execFileAsync = promisify(execFile);
+import { editGitConfig } from '../git/config-in-place.js';
 
-const CONFIG_LOCK_RETRY_DELAY_MS = 25;
-const CONFIG_WRITE_ATTEMPTS = 3;
+const execFileAsync = promisify(execFile);
 
 interface ProcessError extends Error {
   code?: number | string;
@@ -27,10 +26,6 @@ function isMissingConfigValue(error: unknown): boolean {
     && (error as ProcessError).code === 1;
 }
 
-function isConfigLockError(error: unknown): boolean {
-  return errorText(error).includes('could not lock config file');
-}
-
 async function readConfigValues(repoRoot: string, key: string): Promise<string[]> {
   try {
     const { stdout } = await execFileAsync(
@@ -50,39 +45,15 @@ function isExpectedValue(values: readonly string[], expected: string): boolean {
   return values.length === 1 && values[0] === expected;
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
+/** Set `key` to `expected` unless it already holds exactly that, without replacing the config file (PAN-6734). */
 async function ensureConfigValue(
   repoRoot: string,
   key: string,
   expected: string,
-  initialValues: string[],
+  values: string[],
 ): Promise<void> {
-  let values = initialValues;
-  for (let attempt = 1; attempt <= CONFIG_WRITE_ATTEMPTS; attempt += 1) {
-    if (isExpectedValue(values, expected)) return;
-
-    try {
-      await execFileAsync(
-        'git',
-        ['config', '--replace-all', key, expected],
-        { cwd: repoRoot, encoding: 'utf-8' },
-      );
-      return;
-    } catch (error) {
-      if (!isConfigLockError(error)) throw error;
-      if (attempt === CONFIG_WRITE_ATTEMPTS) {
-        throw new Error(
-          `Failed to configure ${key} in ${repoRoot} after ${CONFIG_WRITE_ATTEMPTS} attempts: ${errorText(error).trim()}`,
-          { cause: error },
-        );
-      }
-      await delay(CONFIG_LOCK_RETRY_DELAY_MS);
-      values = await readConfigValues(repoRoot, key);
-    }
-  }
+  if (isExpectedValue(values, expected)) return;
+  await editGitConfig(repoRoot, [{ op: 'set', key, value: expected }]);
 }
 
 async function readUpstreamState(repoRoot: string, branch: string): Promise<UpstreamState> {

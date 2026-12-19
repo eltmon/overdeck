@@ -1,0 +1,96 @@
+---
+title: "Codebase timelapse"
+sidebarTitle: "Timelapse"
+description: "Watch a project's or a workspace's history grow, colored by the agent, model, harness and issue behind each change, with merged PRs and daily spend on the timeline."
+---
+
+# Codebase timelapse
+
+The timelapse plays a repository's history as an animated map: files appear, change and disappear as their commits land, grouped by folder. Overdeck adds what it knows about each commit: which agent or conversation made it, with which model and harness, for which issue, and what the work cost.
+
+## Opening a timelapse
+
+- **For a project:** open the project's Home in the Command Deck and click **Open timelapse** on the **Timelapse** card. The timelapse shows the project's default branch.
+- **For a workspace:** open the workspace page and click **Timelapse** in its header. The timelapse opens as a tab in the project's deck and shows the workspace's current `HEAD`. It starts where the branch left the default branch (the **Left main** marker) and plays from there; scrub back to see the history before it.
+
+The first time a timelapse opens, Overdeck reads the history and attributes the commits. The tab shows what it is doing ("Building timelapse: reading history…") and starts playing when it is ready, usually within a few seconds. Opening the same timelapse again is instant until the branch moves.
+
+## Color by
+
+The **Color by** menu chooses what a file's color means. The color comes from the commit that last touched the file.
+
+| Choice | What the colors show |
+| --- | --- |
+| **Extension** | The file type (the default). |
+| **Agent** | The agent or conversation that made the commit, from the commit's `Overdeck-Agent` or `Overdeck-Conversation` trailer. |
+| **Model** | The model that agent was running when it committed, from its session history. |
+| **Harness** | The harness (for example `claude-code`, `codex` or `pi`) the agent ran in. |
+| **Issue** | The issue the commit belongs to: the issue id at the start of a merged PR's title, the agent's issue, or the conversation's issue. |
+
+For Agent, Model, Harness and Issue the player shows a legend of the most common values. Values Overdeck cannot determine show plainly instead of being guessed:
+
+- a commit without an Overdeck trailer shows as **Unattributed**;
+- a model or harness that no session, conversation or `Co-Authored-By` line names shows as **Unknown**;
+- a commit with no issue shows as **No issue**.
+
+A commit with a `Co-Authored-By: <Name> <noreply@anthropic.com>` line and no other source gets that name as its model and `claude-code` as its harness.
+
+## Merged PRs and daily spend
+
+The strip above the timeline has two tracks:
+
+- **Merged PRs** marks every squash-merged PR on the branch. Hover a mark to read the PR title; click it to open the issue.
+- **Daily spend** shades each day by the token cost recorded for the target that day (UTC days). A project counts every issue and conversation that belongs to it; a workspace counts its issue. Hover a day to read the amount.
+
+## Click-through
+
+Click a file in the map to show it in the **Files** dock. A strip under the player then shows the commit that last touched the file, with buttons to open the file, open the issue, and open the conversation or the agent session that made the change.
+
+## Live mode
+
+A workspace timelapse stays live while its tab is open: a new commit in the workspace appears in the player within a few seconds, already colored by its agent, model and issue. A rebase or reset reloads the timelapse. Project timelapses do not update live; reload the page to see new commits on the default branch.
+
+## Export HTML
+
+**Export → HTML page** downloads the timelapse as one self-contained HTML file. It opens in any browser without Overdeck or a network connection, and keeps the colors, legends, PR marks and spend strip. Links back into the dashboard are left out.
+
+## Save a video clip
+
+**Export → Video clip…** records the player into a video file:
+
+1. Choose **From** and **To** (whole days, in UTC) and a **Speed** (0.5×, 1×, 2× or 4×). The defaults are the whole history, or from the **Left main** marker for a workspace, at the current speed.
+2. Click **Record**. The player jumps to the start and plays the range while the dialog counts the seconds.
+3. The clip saves when playback reaches the end of the range. **Stop and save** ends it early and keeps what was recorded; **Discard** throws it away.
+
+The file is an MP4 (H.264) where the browser can record one, as in Chrome and Edge, and a WebM elsewhere. It is named after the tab and the dates, for example `timelapse-overdeck-timelapse-2026-01-05-to-2026-02-01.mp4`. The clip shows the map, the folder names, the month and, when coloring by something other than the extension, the legend. The controls, the PR strip and captions are not in it.
+
+Keep the tab visible while recording: the browser pauses the player in a hidden tab, and the recording waits with it. A clip stops after 5 minutes of recording and keeps the first 5 minutes. When the browser cannot record video at all, **Video clip…** is disabled.
+
+## Share a timelapse
+
+**Share** in the timelapse toolbar shares the timelapse through [Shared Sessions](/configuration/shared-sessions):
+
+1. Click **Share**, then **Create link**, and send the link to the people you want to show it to.
+2. Each person who opens the link waits in the lobby until you click **Admit** for them.
+3. An admitted viewer sees the same player, read-only, with its own **Color by** menu. They can play, scrub and zoom; nothing they do changes your view.
+
+Viewers get the same data as the **HTML page** export: the history, its merged PRs and its daily token spend, with the agent or conversation name, model, harness and issue behind each change and the commit authors' names. Links back into your dashboard are left out. A viewer sees the history as it was when they connected; reconnecting loads it again. A timelapse share takes no prompts, so the share dialog has no contributor actions, queue or suggestions. **Kick**, **Revoke** and **End share** work as for a conversation.
+
+Viewers need Overdeck: the browser page at the link says so and shows the `npx @overdeck/core join <code>` command. Until the share service is updated for timelapse shares, **Create link** answers "The share service does not accept timelapse shares yet."
+
+## On your phone
+
+The phone app and the `/m` phone view show a read-only timelapse. There are two ways in:
+
+- **From the Pipeline tab:** tap the **Codebase timelapse** row at the top of the list, then a project. The timelapse shows the project's default branch.
+- **From an issue:** open the issue's sheet and tap a link in its **Timelapse** row. **Workspace** opens the issue's workspace at the point where its branch left the default branch; the project's name opens the project's timelapse. **Back** returns to the issue.
+
+The timelapse fills the screen. Tap the play button to play or pause, drag the timeline slider to scrub, pinch with two fingers to zoom, and drag with one finger to pan. **Color by** works as on the desktop, legend included. A PR mark opens that issue's sheet.
+
+The phone view is read-only: tapping a file does not open it, a workspace timelapse does not follow new commits live (reopen it to see them), and there is no **Export HTML**.
+
+## Limits
+
+- The timelapse needs a git repository. A polyrepo project's wrapper folder and a workspace that is not a git checkout show "Timelapse needs a git repository."
+- Workspaces that run on another machine have no timelapse here.
+- The phone shows a read-only timelapse; see [On your phone](#on-your-phone).

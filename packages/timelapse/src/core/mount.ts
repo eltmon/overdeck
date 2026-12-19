@@ -12,9 +12,10 @@
  */
 
 import { Camera } from './camera.js';
+import { startPlayerCapture } from './capture.js';
 import { attachCaptionStack } from './caption-stack.js';
 import { legendFor, type LegendEntry } from './colors.js';
-import type { MountOptions, PlayerContext, PlayerEvent, PlayerState, PlayerStats, TimelapseController } from './context.js';
+import type { MountOptions, PlayerContext, PlayerEvent, PlayerState, PlayerStats, TimelapseCapture, TimelapseController } from './context.js';
 import { attachControls } from './controls.js';
 import { buildPlayerDom } from './dom.js';
 import { attachGestures } from './gestures.js';
@@ -22,16 +23,27 @@ import { attachLabels } from './labels.js';
 import { Layout } from './layout.js';
 import { monthIndex, monthLabel } from './months.js';
 import { attachOverlays } from './overlays.js';
-import { isPacked, unpack, type PackedTimelapseData } from './packed.js';
+import { isPacked, packedEnvelopeErrors, unpack, type PackedTimelapseData } from './packed.js';
 import { advance } from './playback.js';
 import { attachRail } from './rail.js';
 import { createRenderer } from './renderer.js';
 import { Scene } from './scene.js';
-import { TimelapseDataError, validateTimelapseData, type TimelapseData, type TimelapseEvent } from './schema.js';
+import { TimelapseDataError, validateTimelapseData, type Attributes, type TimelapseData, type TimelapseEvent } from './schema.js';
 import { DEFAULT_THEME, parseColorOr, resolveTheme } from './theme.js';
 import { Timeline } from './timeline.js';
 
-export type { MountOptions, PlayerContext, PlayerEvent, PlayerState, PlayerStats, SelectFileInfo, TimelapseController } from './context.js';
+export type {
+  CaptureOptions,
+  MountOptions,
+  PlaybackState,
+  PlayerContext,
+  PlayerEvent,
+  PlayerState,
+  PlayerStats,
+  SelectFileInfo,
+  TimelapseCapture,
+  TimelapseController,
+} from './context.js';
 
 export const DEFAULT_SPEEDS = [0.5, 1, 2, 4];
 export const DEFAULT_NO_WEBGL = 'This view needs WebGL2. Watch the video above instead.';
@@ -41,6 +53,8 @@ const MAX_FRAME_MS = 250;
 export function normalizeData(input: TimelapseData | PackedTimelapseData): TimelapseData {
   let data: unknown = input;
   if (isPacked(input)) {
+    const envelope = packedEnvelopeErrors(input);
+    if (envelope.length > 0) throw new TimelapseDataError(envelope);
     try {
       data = unpack(input);
     } catch (error) {
@@ -82,6 +96,9 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
   const timeline = new Timeline(data.events);
   const layout = new Layout();
   const camera = new Camera();
+  // appendEvents merges attribute values into this object, which the scene and
+  // the legend read, so it must exist before the scene captures it.
+  data.attributes ??= {};
   const scene = new Scene(timeline, layout, theme, data.attributes);
   const secondsPerDay = options.secondsPerDay ?? 0.3;
   const background = parseColorOr(theme.background, DEFAULT_THEME.background);
@@ -108,6 +125,8 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
   /** D34: playback clock, wall ms × speed, advancing only while playing. Glow age is measured on it. */
   let playClockMs = 0;
   const listeners = new Map<PlayerEvent, Set<() => void>>();
+  /** PAN-6708: captures still recording; destroy() stops them. */
+  const captures = new Set<TimelapseCapture>();
   const emit = (event: PlayerEvent): void => {
     for (const listener of listeners.get(event) ?? []) listener();
   };
@@ -169,6 +188,14 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     }
   };
 
+  /** Drops a focus whose directory no longer exists; the camera leaves focus mode. */
+  const reconcileFocus = (): void => {
+    if (state.focusPath !== null && layout.directoryIndexOf(state.focusPath) === -1) {
+      state.focusPath = null;
+      if (camera.mode === 'focus') camera.mode = 'auto';
+    }
+  };
+
   /** Applies history up to `t` incrementally (forward playback). */
   const stepTo = (t: number): void => {
     const changes = timeline.applyUntil(t);
@@ -187,10 +214,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
       scene.touch(path, playClockMs);
     }
     if (changes.added.length + changes.removed.length + changes.touched.length > 0) layoutAwake = true;
-    if (state.focusPath !== null && layout.directoryIndexOf(state.focusPath) === -1) {
-      state.focusPath = null;
-      if (camera.mode === 'focus') camera.mode = 'auto';
-    }
+    reconcileFocus();
     updateMonth(true);
   };
 
@@ -208,10 +232,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     layoutAwake = layout.maxSpeed > 0;
     scene.recolorAll(state.colorBy);
     scene.resetRecent(t, secondsPerDay, playClockMs);
-    if (state.focusPath !== null && layout.directoryIndexOf(state.focusPath) === -1) {
-      state.focusPath = null;
-      if (camera.mode === 'focus') camera.mode = 'auto';
-    }
+    reconcileFocus();
     if (camera.mode !== 'user') camera.snap(targetBounds());
     updateMonth(false);
     resetStats();
@@ -225,14 +246,17 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     rafId = 0;
     if (destroyed) return;
     currentNow = now;
-    const dt = lastNow === 0 ? 1000 / 60 : Math.min(now - lastNow, MAX_FRAME_MS);
+    /** Wall time since the last frame; the first frame after idle counts as one 60 Hz frame. */
+    const wallMs = lastNow === 0 ? 1000 / 60 : now - lastNow;
+    /** History advances by at most MAX_FRAME_MS per frame; the stats keep the real interval. */
+    const dt = Math.min(wallMs, MAX_FRAME_MS);
     lastNow = now;
     if (state.playing) {
       playClockMs += dt * state.speed;
       const next = advance(state, dt, timeline.nextEventT, { secondsPerDay, endT: timeline.endT });
       stepTo(next);
-      frameTimes.push(dt);
-      playElapsed += dt;
+      frameTimes.push(wallMs);
+      playElapsed += wallMs;
       if (state.t >= timeline.endT) {
         state.playing = false;
         endedByPlay = true;
@@ -258,7 +282,8 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
 
   const controller: TimelapseController = {
     play() {
-      if (destroyed) return;
+      // No renderer (no WebGL2) or a lost context: nothing can draw, so stay paused.
+      if (destroyed || !renderer || renderer.lost) return;
       if (state.t >= timeline.endT) seekInternal(timeline.firstT);
       state.playing = true;
       endedByPlay = false;
@@ -275,6 +300,12 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
       if (destroyed) return;
       endedByPlay = false;
       seekInternal(t);
+      // D24: only playback that runs into endT counts as ending by play. A seek that lands
+      // there stops playback now, so the next frame does not record a natural stop.
+      if (state.playing && state.t >= timeline.endT) {
+        state.playing = false;
+        emit('state');
+      }
       options.onSeek?.(state.t);
     },
     setSpeed(x) {
@@ -305,11 +336,12 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
       emit('state');
       requestFrame();
     },
-    appendEvents(events: TimelapseEvent[]) {
+    appendEvents(events: TimelapseEvent[], attributes?: Attributes) {
       if (destroyed || events.length === 0) return;
       const sorted = [...events].sort((a, b) => a.t - b.t);
-      const check = validateTimelapseData({ schemaVersion: 1, events: sorted });
+      const check = validateTimelapseData({ schemaVersion: 1, events: sorted, attributes });
       if (!check.ok) throw new TimelapseDataError(check.errors);
+      if (attributes !== undefined) Object.assign(data.attributes ??= {}, attributes);
       const oldEnd = timeline.endT;
       const { rebuilt } = timeline.append(sorted);
       if (rebuilt) {
@@ -317,6 +349,8 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
         layoutAwake = layout.maxSpeed > 0;
         scene.recolorAll(state.colorBy);
         scene.resetRecent(state.t, secondsPerDay, playClockMs);
+        reconcileFocus();
+        syncAttributes();
       }
       if (timeline.endT > oldEnd && endedByPlay) {
         state.playing = true;
@@ -333,6 +367,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
       if (rafId !== 0) view?.cancelAnimationFrame(rafId);
       resizeObserver?.disconnect();
       for (const detach of detachers) detach();
+      for (const capture of [...captures]) capture.stop();
       listeners.clear();
       renderer?.destroy();
       dom.root.remove();
@@ -347,11 +382,39 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     getStats(): PlayerStats {
       const sorted = [...frameTimes].sort((a, b) => a - b);
       const p95 = sorted.length === 0 ? 0 : sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))];
-      return { frames: frameTimes.length, elapsedMs: playElapsed, p95FrameMs: p95, playing: state.playing, t: state.t, endT: timeline.endT };
+      return {
+        frames: frameTimes.length,
+        elapsedMs: playElapsed,
+        p95FrameMs: p95,
+        playing: state.playing,
+        t: state.t,
+        endT: timeline.endT,
+        startT: timeline.firstT,
+        speed: state.speed,
+      };
+    },
+    getPlayback() {
+      return { t: state.t, startT: timeline.firstT, endT: timeline.endT, playing: state.playing, speed: state.speed };
     },
     getLegend(): LegendEntry[] {
       const files = [...timeline.alive].map(([path, s]) => ({ path, lastAuthor: s.lastAuthor, lastCommit: s.lastCommit }));
       return legendFor(files, state.colorBy, data.attributes, theme);
+    },
+    startCapture(captureOptions) {
+      if (destroyed || !renderer || renderer.lost) throw new Error('Recording needs WebGL2');
+      // attachLabels inserts its canvas right after the GL canvas.
+      const labelsCanvas = dom.stage.querySelector<HTMLCanvasElement>('canvas.tl-labels');
+      const capture = startPlayerCapture(ctx, labelsCanvas, captureOptions);
+      const stop = capture.stop;
+      const tracked: TimelapseCapture = {
+        ...capture,
+        stop() {
+          captures.delete(tracked);
+          stop();
+        },
+      };
+      captures.add(tracked);
+      return tracked;
     },
   };
 

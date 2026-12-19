@@ -1,0 +1,10 @@
+{
+  "name": "overdeck-links",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-09-01",
+  "routes": [{ "pattern": "links.overdeck.ai", "custom_domain": true }],
+  // The Worker runs first so /links.js carries its headers and nothing else in public/ is served directly.
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "build": { "command": "npm run build:web" }
+  // No secrets, vars, storage or other bindings (PAN-6707 D-2). Deploying is operator-only: docs/LINKS-SERVICE.md "Deploy".
+}

@@ -21,6 +21,11 @@
  * (no Blocked section, no un-revoke), each sent over `control` and answered by the host's ack. The
  * controller's composer sends prompts as controller sends and can pick the others' suggestions.
  * Every viewer's header says who has control while a viewer holds it.
+ *
+ * Timelapse shares (PAN-6708 WI-17): when the negotiated scope is a timelapse, the admitted screen
+ * shows only the banner, the notices, `SharedTimelapseView` (the read-only player) and, for a viewer
+ * handed control, the room controls without contributor actions. There is no Conversation/Terminal
+ * toggle, no timeline, no prompt box and no composer.
  */
 import {
   sharedPromptRefusal,
@@ -35,6 +40,7 @@ import type { ChatMessage } from '../chat-types';
 import { MessagesTimeline } from '../MessagesTimeline';
 import { ParticipantRoster } from './factory-roster';
 import { SharedTerminalView } from './SharedTerminalView';
+import { SharedTimelapseView } from './SharedTimelapseView';
 import { LobbyRoster } from './SharingLobbyPanel';
 import { queueStatusText, SuggestionList, type SuggestionItem } from './SuggestionList';
 import { LIVE_JOIN_STATES, useSharedJoin, type SharedJoin } from './useSharedJoin';
@@ -128,6 +134,7 @@ function SharedControllerPanel(props: SharedJoin) {
         canAct
         disabled={pending}
         onCommand={run}
+        allowContributors={props.scope?.kind !== 'timelapse'}
       />
     </div>
   );
@@ -365,6 +372,18 @@ function AdmittedScreen(props: SharedJoin) {
       </div>
     );
   }
+  if (props.scope?.kind === 'timelapse') {
+    return (
+      <>
+        {banner}
+        {props.notices.map((notice) => (
+          <p key={notice.kind} className="border-b border-border px-4 py-1.5 text-xs text-muted-foreground">{noticeText(notice)}</p>
+        ))}
+        <SharedTimelapseView timelapse={props.timelapse} />
+        <SharedControllerPanel {...props} />
+      </>
+    );
+  }
   if (surface === 'terminal' && !lost) {
     // Stays mounted through a renegotiation, so the new peer re-sends the watch (FR-7).
     return (
@@ -410,6 +429,11 @@ function viewToggle(toggle: (value: 'conversation' | 'terminal', label: string) 
   );
 }
 
+/** The host already sent content worth keeping on screen: a history, or a ready timelapse (PAN-6708). */
+function hasContent(props: SharedJoin): boolean {
+  return props.hasHistory || props.timelapse.status === 'ready';
+}
+
 function body(props: SharedJoin & { code: string }): ReactNode {
   if (props.phase === 'checking') return <Panel><Note>Loading…</Note></Panel>;
   if (props.phase === 'replaced-here') return <Panel heading="This share is open in another tab or on another device." />;
@@ -423,7 +447,7 @@ function body(props: SharedJoin & { code: string }): ReactNode {
     case 'connecting':
       // History means a restart of an admitted join (an automatic or manual retry keeps it, PAN-4479
       // D-8): keep the admitted screen and its surface instead of blanking to "Connecting…".
-      return props.hasHistory ? <AdmittedScreen {...props} /> : <Panel><Note>Connecting…</Note></Panel>;
+      return hasContent(props) ? <AdmittedScreen {...props} /> : <Panel><Note>Connecting…</Note></Panel>;
     case 'lobby':
       return (
         <Panel heading="Waiting for the host to let you in">
@@ -434,7 +458,7 @@ function body(props: SharedJoin & { code: string }): ReactNode {
     case 'host-disconnected':
       return <AdmittedScreen {...props} />;
     case 'reconnecting':
-      return props.hasHistory ? <AdmittedScreen {...props} /> : <Panel><Note>Reconnecting to the share service…</Note></Panel>;
+      return hasContent(props) ? <AdmittedScreen {...props} /> : <Panel><Note>Reconnecting to the share service…</Note></Panel>;
     default:
       return terminalScreen(props);
   }

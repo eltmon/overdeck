@@ -19,7 +19,9 @@
  *   hold anything, and every local branch and the stash are judged too.
  * - The polyrepo wrapper has no remote, target or feature branch: Overdeck
  *   commits its `.gitignore` and pipeline records there. Any commit on any of
- *   its branches or in its stash that touches another path keeps it.
+ *   its branches or in its stash that touches another path keeps it. A merge
+ *   commit (every stash entry is one) is judged by what it changed against its
+ *   first parent (PAN-6006).
  *
  * Fail closed: a git call that fails or times out is a reason to keep.
  */
@@ -59,11 +61,22 @@ export type CheckoutRole =
   | { kind: 'member'; rootDir: string; branches: CheckoutBranches }
   | { kind: 'wrapper' };
 
-async function git(dir: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', ['--no-optional-locks', ...args], {
-    cwd: dir, encoding: 'utf-8', timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER,
-  });
-  return stdout;
+/**
+ * PAN-6772: the trusted git environment of a checkout (`trustedGitEnv`), or undefined for plain git
+ * (a polyrepo wrapper, which the host initialised).
+ */
+export type CheckoutGitEnvOf = (dir: string) => NodeJS.ProcessEnv | undefined;
+
+type Git = (dir: string, args: string[]) => Promise<string>;
+
+function gitWith(envOf: CheckoutGitEnvOf): Git {
+  return async (dir, args) => {
+    const env = envOf(dir);
+    const { stdout } = await execFileAsync('git', ['--no-optional-locks', ...args], {
+      cwd: dir, encoding: 'utf-8', timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER, ...(env ? { env } : {}),
+    });
+    return stdout;
+  };
 }
 
 function lines(stdout: string): string[] {
@@ -80,17 +93,17 @@ function listCommits(commits: string[]): string {
 }
 
 /** Every stash entry (the ref's tip and its reflog), which die with a repository inside the folder. */
-async function stashEntries(dir: string): Promise<string[]> {
+async function stashEntries(git: Git, dir: string): Promise<string[]> {
   if (!(await git(dir, ['for-each-ref', '--format=%(refname)', 'refs/stash'])).trim()) return [];
   return lines(await git(dir, ['log', '--walk-reflogs', '--format=%H', 'refs/stash']));
 }
 
-async function commonDir(dir: string): Promise<string> {
+async function commonDir(git: Git, dir: string): Promise<string> {
   return realpath((await git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim());
 }
 
 /** The refs that hold a member checkout's commits, of those that exist (only `origin/` ones when local refs die). */
-async function holdingRefs(dir: string, branches: CheckoutBranches, localRefsSurvive: boolean): Promise<{ target: string[]; source: string[] }> {
+async function holdingRefs(git: Git, dir: string, branches: CheckoutBranches, localRefsSurvive: boolean): Promise<{ target: string[]; source: string[] }> {
   const existing = new Set(lines(await git(dir, [
     'for-each-ref', '--format=%(refname)',
     `refs/remotes/origin/${branches.targetBranch}`, `refs/heads/${branches.targetBranch}`,
@@ -101,20 +114,20 @@ async function holdingRefs(dir: string, branches: CheckoutBranches, localRefsSur
   return { target: pick(branches.targetBranch), source: pick(branches.sourceBranch) };
 }
 
-async function memberUnheldReason(dir: string, role: Extract<CheckoutRole, { kind: 'member' }>, workspacePath: string): Promise<string | null> {
+async function memberUnheldReason(git: Git, dir: string, role: Extract<CheckoutRole, { kind: 'member' }>, workspacePath: string): Promise<string | null> {
   const { branches } = role;
-  const common = await commonDir(dir);
-  if (dir !== role.rootDir && common !== await commonDir(role.rootDir)) {
+  const common = await commonDir(git, dir);
+  if (dir !== role.rootDir && common !== await commonDir(git, role.rootDir)) {
     return `cannot tell which branch holds the commits in ${dir}: it is not a worktree of ${role.rootDir}'s repository`;
   }
   const workspace = await realpath(workspacePath);
   const localRefsSurvive = common !== workspace && !common.startsWith(`${workspace}${sep}`);
-  const refs = await holdingRefs(dir, branches, localRefsSurvive);
+  const refs = await holdingRefs(git, dir, branches, localRefsSurvive);
   if (refs.target.length === 0) {
     return `cannot tell which commits in ${dir} are kept: no ${localRefsSurvive ? `${branches.targetBranch} or ` : ''}origin/${branches.targetBranch} ref`;
   }
   // A repository inside the folder loses every local branch and its stash too.
-  const tips = localRefsSurvive ? ['HEAD'] : ['HEAD', '--branches', ...await stashEntries(dir)];
+  const tips = localRefsSurvive ? ['HEAD'] : ['HEAD', '--branches', ...await stashEntries(git, dir)];
   const commits = lines(await git(dir, ['rev-list', ...tips, '--not', ...refs.target, ...refs.source]));
   if (commits.length === 0) return null;
   let head = 'HEAD';
@@ -126,10 +139,17 @@ async function memberUnheldReason(dir: string, role: Extract<CheckoutRole, { kin
   return `${head} in ${dir} holds ${commits.length} commit(s) on neither ${branches.targetBranch} nor ${branches.sourceBranch}: ${listCommits(commits)}`;
 }
 
-async function wrapperUnheldReason(dir: string): Promise<string | null> {
+async function wrapperUnheldReason(git: Git, dir: string): Promise<string | null> {
   // `--format=%x00%H` marks each commit; the paths it touches follow it.
   // `--all` covers every branch and the stash, which die with the folder.
-  const log = await git(dir, ['log', '--no-renames', '--format=%x00%H', '--name-only', '--all', ...await stashEntries(dir), '--not', '--remotes']);
+  // PAN-6006: by default `git log` lists no paths for a merge commit, and every
+  // stash entry is one; `--diff-merges=first-parent` lists what it changed
+  // against its first parent. `--root` lists a root commit's paths even when
+  // `log.showRoot` is off.
+  const log = await git(dir, [
+    'log', '--no-renames', '--format=%x00%H', '--name-only', '--diff-merges=first-parent', '--root',
+    '--all', ...await stashEntries(git, dir), '--not', '--remotes',
+  ]);
   const commits: string[] = [];
   for (const block of log.split('\0').filter((entry) => entry.trim())) {
     const [sha, ...paths] = lines(block);
@@ -139,8 +159,17 @@ async function wrapperUnheldReason(dir: string): Promise<string | null> {
   return `the workspace repo ${dir} holds ${commits.length} local commit(s) beyond its .gitignore and pipeline records: ${listCommits(commits)}`;
 }
 
-/** Why the checkout at `dir`, inside `workspacePath`, holds committed work the reap would lose, or null. */
-export async function findUnheldCommitWork(dir: string, role: CheckoutRole | null, workspacePath: string): Promise<string | null> {
+/**
+ * Why the checkout at `dir`, inside `workspacePath`, holds committed work the reap would lose, or null.
+ * `envOf` gives each checkout's git environment (PAN-6772); plain git when it gives none.
+ */
+export async function findUnheldCommitWork(
+  dir: string,
+  role: CheckoutRole | null,
+  workspacePath: string,
+  envOf: CheckoutGitEnvOf = () => undefined,
+): Promise<string | null> {
+  const git = gitWith(envOf);
   try {
     const gitDir = (await git(dir, ['rev-parse', '--absolute-git-dir'])).trim();
     for (const [marker, operation] of IN_PROGRESS_MARKERS) {
@@ -154,7 +183,7 @@ export async function findUnheldCommitWork(dir: string, role: CheckoutRole | nul
       throw err;
     }
     if (!role) return `cannot tell which branch holds the commits in ${dir}`;
-    return role.kind === 'wrapper' ? await wrapperUnheldReason(dir) : await memberUnheldReason(dir, role, workspacePath);
+    return role.kind === 'wrapper' ? await wrapperUnheldReason(git, dir) : await memberUnheldReason(git, dir, role, workspacePath);
   } catch (err) {
     return `cannot check the commits in ${dir}: ${firstLine(err)}`;
   }

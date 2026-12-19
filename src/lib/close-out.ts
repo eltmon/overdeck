@@ -90,7 +90,7 @@ async function isSquashMergedViaPr(
   try {
     const { stdout } = await runGh(
       ['pr', 'list', '--head', branchName, '--state', 'merged', '--json', 'headRefOid,mergeCommit', '--limit', '1'],
-      { cwd: projectPath, timeout: 15_000 },
+      { fallbackCaller: 'lifecycle', cwd: projectPath, timeout: 15_000 },
     );
     prs = JSON.parse(stdout) as Array<{ headRefOid?: string; mergeCommit?: { oid?: string } }>;
   } catch {

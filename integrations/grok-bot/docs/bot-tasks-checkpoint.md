@@ -59,13 +59,14 @@ downloading anything. The reported size proves nothing.
 
 **Pass** needs all three:
 
-- The activity log shows `Public MCP GET /mcp/bot-file 200` or
-  `Public MCP GET /mcp/bot-file 206` entries during the bot's run. These are
-  the audit entries `public-mcp-funnel.ts` writes for public requests.
+- Settings → Anywhere → Public MCP for hosted bots → Requests by client shows
+  the *No client (sign-in pages, file links)* row's **Last hour** count go up
+  during the bot's run. File downloads carry no OAuth token, so they count in
+  that row (PAN-6731).
 - The reported length matches the video.
 - The reported link opens the uploaded video.
 
-**Fail:** no `GET /mcp/bot-file` entry, a refusal, or no upload. Record the
+**Fail:** no rise in that count, a refusal, or no upload. Record the
 reason the bot gave.
 
 ## Check 3: end to end (Grok Bot)

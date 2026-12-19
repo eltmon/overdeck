@@ -43,7 +43,7 @@ export async function readLiveTrackerIssueState(issueId: string): Promise<LiveTr
     }
 
     // PAN-4264: metered with the caller from context — the reaper's
-    // `close-out` (non-essential) or, for closeOut()/`pan close`, `other`.
+    // `close-out` (non-essential) or, for closeOut()/`pan close`, `lifecycle`.
     const { stdout } = await runGh([
       'issue',
       'view',
@@ -52,7 +52,7 @@ export async function readLiveTrackerIssueState(issueId: string): Promise<LiveTr
       `${resolved.owner}/${resolved.repo}`,
       '--json',
       'state',
-    ], { timeout: 10_000 });
+    ], { fallbackCaller: 'lifecycle', timeout: 10_000 });
     const parsed = JSON.parse(stdout) as { state?: unknown };
     if (typeof parsed.state !== 'string') {
       throw new Error(`Tracker state response for ${issueId} did not contain a state`);
@@ -105,7 +105,7 @@ export async function isTrackerIssueClosed(issueId: string): Promise<boolean> {
     }
 
     // PAN-4264: metered with the caller from context — the reaper's
-    // `close-out` (non-essential) or, for closeOut()/`pan close`, `other`.
+    // `close-out` (non-essential) or, for closeOut()/`pan close`, `lifecycle`.
     const { stdout } = await runGh([
       'issue',
       'view',
@@ -114,7 +114,7 @@ export async function isTrackerIssueClosed(issueId: string): Promise<boolean> {
       `${resolved.owner}/${resolved.repo}`,
       '--json',
       'state',
-    ], { timeout: 10_000 });
+    ], { fallbackCaller: 'lifecycle', timeout: 10_000 });
     const parsed = JSON.parse(stdout) as { state?: unknown };
     const closed = typeof parsed.state === 'string' && parsed.state.toLowerCase() === 'closed';
     trackerClosedCache.set(issueId, { closed, checkedAt: now });

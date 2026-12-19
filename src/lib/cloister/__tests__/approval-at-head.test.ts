@@ -163,3 +163,58 @@ describe('approvalAtHeadNeedsRefresh (PAN-4597)', () => {
     expect(approvalAtHeadNeedsRefresh('PAN-1', HEAD)).toBe(true);
   });
 });
+
+describe('answers per PR (PAN-5794)', () => {
+  const URL_A = 'https://github.com/eltmon/overdeck/pull/1';
+  const URL_B = 'https://github.com/eltmon/myn-skills/pull/2';
+
+  it('ac1: a second PR of the same issue never evicts the first PR\'s answer', () => {
+    recordApprovalAtHead(facts({ url: URL_A, headSha: HEAD }));
+    recordApprovalAtHead(facts({ url: URL_B, headSha: OTHER }));
+    expect(cachedApprovalAtHead('PAN-1', HEAD)).toBe(true);
+    expect(cachedApprovalAtHead('PAN-1', OTHER)).toBe(true);
+  });
+
+  it('ac2: recording the same PR again at a new head drops its old-head answer', () => {
+    recordApprovalAtHead(facts({ url: URL_A, headSha: HEAD }));
+    recordApprovalAtHead(facts({ url: URL_A, headSha: OTHER }));
+    expect(cachedApprovalAtHead('PAN-1', HEAD)).toBeUndefined();
+    expect(cachedApprovalAtHead('PAN-1', OTHER)).toBe(true);
+  });
+
+  it('ac3: needsRefresh is false for each PR at its own fresh head, true once stale', () => {
+    vi.useFakeTimers();
+    recordApprovalAtHead(facts({ url: URL_A, headSha: HEAD }));
+    recordApprovalAtHead(facts({ url: URL_B, headSha: OTHER }));
+    expect(approvalAtHeadNeedsRefresh('PAN-1', HEAD)).toBe(false);
+    expect(approvalAtHeadNeedsRefresh('PAN-1', OTHER)).toBe(false);
+    vi.advanceTimersByTime(GATE_ANSWER_REFRESH_AFTER_MS);
+    expect(approvalAtHeadNeedsRefresh('PAN-1', HEAD)).toBe(true);
+    expect(approvalAtHeadNeedsRefresh('PAN-1', OTHER)).toBe(true);
+  });
+
+  it('ac5: when two PRs answer the same head, the newest answer wins', () => {
+    vi.useFakeTimers();
+    recordApprovalAtHead(facts({ url: URL_A, headSha: HEAD, approvedAtHead: true }));
+    vi.advanceTimersByTime(1000);
+    recordApprovalAtHead(facts({ url: URL_B, headSha: HEAD, approvedAtHead: undefined }));
+    expect(cachedApprovalAtHead('PAN-1', HEAD)).toBe(false);
+  });
+
+  // #6832: member repos forked from one another can have PRs at the same commit.
+  it('answers for one PR when asked by its URL, though another PR shares the head', () => {
+    recordApprovalAtHead(facts({ url: URL_A, headSha: HEAD, approvedAtHead: true }));
+
+    expect(cachedApprovalAtHead('PAN-1', HEAD, URL_A.toUpperCase())).toBe(true);
+    expect(cachedApprovalAtHead('PAN-1', HEAD, URL_B)).toBeUndefined();
+    expect(approvalAtHeadNeedsRefresh('PAN-1', HEAD, URL_A)).toBe(false);
+    expect(approvalAtHeadNeedsRefresh('PAN-1', HEAD, URL_B)).toBe(true);
+  });
+
+  it('a read proof of one PR does not answer for another at the same head', () => {
+    recordReadApprovalAtHead(facts({ url: URL_A, headSha: HEAD, approvedAtHead: true }));
+
+    expect(cachedApprovalAtHead('PAN-1', HEAD, URL_A)).toBe(true);
+    expect(cachedApprovalAtHead('PAN-1', HEAD, URL_B)).toBeUndefined();
+  });
+});

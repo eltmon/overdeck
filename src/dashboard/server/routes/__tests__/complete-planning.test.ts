@@ -187,6 +187,9 @@ afterEach(() => {
 });
 
 describe('commitCompletePlanningWorkspaceGit', () => {
+  // PAN-6735: git runs plain at these fixtures; trust resolution is tested in tests/unit/lib/merge-workspace-git-dir.test.ts.
+  const PLAIN_GIT = { gitFor: async () => ({ run: true as const }), repoDirs: [] as string[] };
+
   it('never git-inits a pre-worktree metadata-only directory', async () => {
     const { workspacePath } = makeProject('PAN-3901');
     mkdirSync(join(workspacePath, '.pan'), { recursive: true });
@@ -219,7 +222,7 @@ describe('commitCompletePlanningWorkspaceGit', () => {
       return { stdout: '', stderr: '' };
     });
 
-    const result = await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-3902', null, execSpy as never);
+    const result = await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-3902', null, execSpy as never, undefined, PLAIN_GIT);
 
     expect(result).toEqual({ taskWarning: null });
     expect(calls).toEqual([
@@ -229,6 +232,25 @@ describe('commitCompletePlanningWorkspaceGit', () => {
       ['commit', '-m', 'chore(plan): complete planning for PAN-3902', '--no-verify'],
     ]);
     expect(calls.some((args) => args[0] === 'push')).toBe(false);
+  });
+
+  it('never git-inits a populated root that has no .gitignore (PAN-6135)', async () => {
+    const { workspacePath } = makeProject('PAN-6135');
+    mkdirSync(join(workspacePath, 'fe'), { recursive: true });
+    writeFileSync(join(workspacePath, 'fe', 'index.ts'), 'export {};\n');
+
+    const calls: string[][] = [];
+    const execSpy = vi.fn(async (_cmd: string, args: string[]) => {
+      calls.push(args);
+      return { stdout: '', stderr: '' };
+    });
+
+    const result = await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-6135', null, execSpy as never, undefined, PLAIN_GIT);
+
+    expect(result).toEqual({ taskWarning: null });
+    expect(calls.some((args) => args.length === 1 && args[0] === 'init')).toBe(false);
+    expect(calls.some((args) => args[0] === 'commit')).toBe(false);
+    expect(existsSync(join(workspacePath, '.git'))).toBe(false);
   });
 
   // PAN-1728: the finalize commit carries the Plan-Finalized trailer in the repo that holds the spec.
@@ -259,7 +281,7 @@ describe('commitCompletePlanningWorkspaceGit', () => {
     const { workspacePath, specPath, hash } = makeGitWorkspace('PAN-1801', '');
     const { calls, execSpy } = gitSpy(workspacePath);
 
-    await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-1801', null, execSpy as never, specPath);
+    await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-1801', null, execSpy as never, specPath, PLAIN_GIT);
 
     const commits = calls.filter((call) => call.args[0] === 'commit');
     expect(commits).toEqual([{
@@ -273,7 +295,7 @@ describe('commitCompletePlanningWorkspaceGit', () => {
     const specRepo = join(workspacePath, 'infra');
     const { calls, execSpy } = gitSpy(specRepo);
 
-    await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-1802', null, execSpy as never, specPath);
+    await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-1802', null, execSpy as never, specPath, { ...PLAIN_GIT, repoDirs: [specRepo] });
 
     expect(calls.filter((call) => call.args[0] === 'commit')).toEqual([
       { args: ['commit', '-m', 'chore(plan): complete planning for PAN-1802', '--no-verify'], cwd: workspacePath },
@@ -286,7 +308,7 @@ describe('commitCompletePlanningWorkspaceGit', () => {
     const { workspacePath } = makeGitWorkspace('PAN-1803', '');
     const { calls, execSpy } = gitSpy(workspacePath);
 
-    await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-1803', null, execSpy as never);
+    await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-1803', null, execSpy as never, undefined, PLAIN_GIT);
 
     expect(calls.map((call) => call.args)).toEqual([
       ['add', '.pan/'],
@@ -602,6 +624,22 @@ describe('completePlanningArtifacts', () => {
       workAgentDeferred: true,
     });
     expect(resolveCompletePlanningTerminalStatus(true, result)).toBe('failure');
+  });
+
+  // PAN-5983: another start holds the route's in-flight claim. It may still fail
+  // (a remote start that times out), so the hand-off is retried, not failed.
+  it('defers an AGENT_START_IN_FLIGHT refusal so deacon-lite retries it', async () => {
+    const result = await completePlanningAutoSpawn({
+      issueId: 'PAN-5983',
+      autoSpawn: true,
+      dashboardOrigin: 'http://127.0.0.1:3011',
+      fetchImpl: async () => new Response(JSON.stringify({
+        error: 'Agent agent-pan-5983 is already starting or running.',
+        code: 'AGENT_START_IN_FLIGHT',
+      }), { status: 409 }),
+    });
+
+    expect(result).toMatchObject({ workAgentSpawned: false, workAgentSkipReason: 'guardrails', workAgentDeferred: true });
   });
 
   // PAN-4155: only a response carrying a guardrail decision is deferred. The

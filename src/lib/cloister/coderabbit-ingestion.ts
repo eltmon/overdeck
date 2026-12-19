@@ -10,12 +10,9 @@
  * which `coderabbit-feedback.ts` routes to the work agent. It never gates.
  */
 
-import { exec } from 'node:child_process';
-import { promisify } from 'node:util';
 import { lookupPullRequestNumberForBranch } from '../github-pr-lookup.js';
+import { runGh } from '../github-quota/run-gh.js';
 import type { PullRequestSettlementFacts, SettlementCommit } from './advisory-followup-settlement.js';
-
-const execAsync = promisify(exec);
 
 const CODERABBIT_BOT_LOGIN = 'coderabbitai[bot]';
 
@@ -28,9 +25,9 @@ export interface CodeRabbitFinding {
 
 async function resolveOwnerRepo(workspace: string): Promise<{ owner: string; repo: string } | null> {
   try {
-    const { stdout } = await execAsync('gh repo view --json owner,name', {
+    const { stdout } = await runGh(['repo', 'view', '--json', 'owner,name'], {
+      caller: 'review',
       cwd: workspace,
-      encoding: 'utf-8',
       timeout: 15000,
     });
     const parsed = JSON.parse(stdout) as { owner?: { login?: string }; name?: string };
@@ -48,9 +45,9 @@ async function fetchFindingsFromReviews(
   repo: string,
   prNumber: number,
 ): Promise<CodeRabbitFinding[]> {
-  const { stdout } = await execAsync(
-    `gh api "repos/${owner}/${repo}/pulls/${prNumber}/reviews?per_page=100"`,
-    { encoding: 'utf-8', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
+  const { stdout } = await runGh(
+    ['api', `repos/${owner}/${repo}/pulls/${prNumber}/reviews?per_page=100`],
+    { caller: 'review', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
   );
   const arr = JSON.parse(stdout) as Array<{
     user?: { login?: string } | null;
@@ -71,9 +68,9 @@ async function fetchFindingsFromComments(
   repo: string,
   prNumber: number,
 ): Promise<CodeRabbitFinding[]> {
-  const { stdout } = await execAsync(
-    `gh api "repos/${owner}/${repo}/pulls/${prNumber}/comments?per_page=100"`,
-    { encoding: 'utf-8', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
+  const { stdout } = await runGh(
+    ['api', `repos/${owner}/${repo}/pulls/${prNumber}/comments?per_page=100`],
+    { caller: 'review', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
   );
   const arr = JSON.parse(stdout) as Array<{
     user?: { login?: string } | null;

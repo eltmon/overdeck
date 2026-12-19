@@ -211,6 +211,11 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   since closed, so a server close (which fails every request) still
   resubscribes each stream once. EventRouter's domain stream opts out
   (`restartOnSilentReconnect: false`) and keeps its staleness watchdog.
+  Retries log through `lib/wsOutageLog.ts` (PAN-6720): one "connection lost"
+  line per outage per `TransportPool`, then one "reconnected after N s" line
+  when a subscription proves the socket is back, instead of one warning per
+  retry per subscription. A silent reconnect logs one line naming the
+  re-issued count, not one per subscription.
 - Outage handling never blocks the UI: see [Degraded mode (PAN-4279)](#degraded-mode-pan-4279).
 - Store: Zustand with shared reducers from `@overdeck/contracts`
 - The Command Deck project list (`command-deck-projects`), project registry
@@ -219,6 +224,8 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   backoff (1s, 2s, 4s, 8s, 16s) and, when EventRouter re-bootstraps after a
   `/ws/rpc` reconnect, cancels in-flight fetches and refetches them, so a failed
   or hung fetch during a dashboard restart does not leave the left column empty.
+  The reconnect refetch follows EventRouter's settled re-bootstrap (PAN-6720):
+  it fires once the automatic reconnect has held, not on every flap.
 - The Command Deck's pipeline-membership banner (`ProjectMembershipBoundary`,
   PAN-3527) tells a temporary outage from a settled answer. While a restarted
   server's snapshot warms, `GET /api/pipeline/membership` returns 503 with
@@ -311,6 +318,37 @@ editor. Browser coverage lives in
 the composer through `components/home/homeComposerSeed.ts` (a zustand store with
 a nonce; the one consumer in `HomeComposer` writes the text into the editor and
 focuses it).
+
+**Conversation composer toolbar** (PAN-6714): `ComposerToolbar.tsx` wraps its
+row in `.composerToolbarContainer`, the size container named
+`conversation-composer` (`container: conversation-composer / inline-size`).
+The container sits on this wrapper and not on `ComposerFooter`'s card
+(`.composerBox`, which only carries `data-testid="conversation-composer-card"`):
+a size container is the containing block for `position: fixed` descendants,
+and the editor's `/`, `$` and `@` menus (`TriggerMenu`, positioned from
+viewport coordinates) render inside the card and must stay unaffected
+(NFR-5). The model, Thinking, Send and readout controls each sit in a slot
+div (`composerModelSlot`, `composerEffortSlot`, `composerSendSlot`,
+`composerReadoutSlot`); a `composerToolbarEnd` group (`margin-left: auto`)
+replaced the old spacer so Send stays pinned right when the row wraps
+(`flex-wrap` on `.composerToolbar`, the safety wrap of last resort). Three
+container-query tiers, by toolbar container width: below 720px
+`LimitsReadout`'s `[data-limits-readout-text]` hides (its title/aria-label
+still name every value) and `ModelPicker`'s `collapsible` prop shows the
+short name (`lib/model-names.ts` `shortModelLabel`); below 600px
+`EffortPicker` and `SendModeMenu`'s `collapsible` prop swaps in their
+icon-plus-value `pickerLabelCompact` span; below 480px the Thinking and Send
+slots hide and `ComposerOverflowMenu` (a small `…` button plus a
+non-portaled panel) holds a second, non-collapsible `EffortPicker` and
+`SendModeMenu`, titled from `composerControlLabels.ts`'s `effortButtonLabel`
+and `sendModeButtonLabel`. The panel closes on `Escape` or an outside
+pointerdown, except when the pointerdown lands inside a portaled picker
+dropdown (`.pickerDropdown`, appended to `document.body`): closing on that
+would unmount the picker before its own click handler runs.
+`tests/pan-6714-composer-toolbar-width.spec.ts` proves a 560px card keeps
+every value visible, sweeps 760 down to 360px, and checks the overflow menu,
+long values, a long catalog model name and the NFR-5 trigger-menu
+regression.
 
 **Home sheet** (PAN-6033): Simple and Advanced Home are one sheet with the same
 order — heading and status line, composer, Get set up while a required check
@@ -766,6 +804,11 @@ door that does not exist; a real record read door would be a separate change.
     instead of one pair per turn, and caches its result for 30 seconds keyed by the
     transcript's size and mtime (repo `HEAD` is not part of the key, since `git diff
     <base> -- <paths>` compares against the working tree either way).
+  - The diffs and changes routes' `:name` accepts the conversation's name, its numeric
+    row id, or its session id `conv-<name>` (the value of `$OVERDECK_CONVERSATION`): an
+    exact name match wins, and only then does a `conv-<name>` id resolve by the name
+    without `conv-` — the same two spellings the isolated-agent fence authorizes
+    (PAN-6704).
   - `/diffs/vs-main` (conversations and agents) diffs the repository three-dot
     (`<base>...HEAD`, committed changes only) against the project's configured default
     branch (`workspace.repos[].default_branch`, then `workspace.default_branch`, then
@@ -822,7 +865,9 @@ door that does not exist; a real record read door would be a separate change.
   tombstone, and a `snapshot_json`. The pull-request sync sweep
   (`services/pull-request-sync-service.ts`, primary dashboard only, boot +30 s then
   every 60 s) reads each GitHub project's combined PR listing once per sweep
-  (`readRepoPullRequests` — PAN-5042: the open plus the closed read), links every PR
+  (`readRepoPullRequests` — PAN-5042: the open plus the closed read; for a polyrepo
+  project, the listings of its GitHub member repos, never its wrapper root, PAN-5791),
+  links every PR
   whose head branch equals a conversation's branch (`resolveConversationBranch`: a
   linked worktree's, an agent's, or — PAN-4457 — a live operator conversation's branch
   in the primary checkout, via the backend-agnostic pane inventory, `getBackendPanes`;
@@ -842,7 +887,10 @@ door that does not exist; a real record read door would be a separate change.
   go through `conversation-pull-request-commands.ts`, which parses the ref
   (`packages/contracts/src/pull-request-ref.ts`, shared with the dashboard: PR/MR URL, `#42`, `owner/repo#42`) and refuses a
   repository not configured for the conversation's project
-  (`foreign_repository`). The dashboard routes
+  (`foreign_repository`). The check is skipped when no repository resolves at all
+  (PAN-6721): a full PR/MR URL is accepted outright, and a short ref returns
+  `invalid_ref` naming the resolved project key and its `github_repo`/`gitlab_repo`
+  setting, or that the conversation has no project and no origin remote. The dashboard routes
   (`GET/POST/DELETE /api/conversations/:name/pull-requests`, the DELETE takes
   `?ref=`) and `pan conv link-pr`/`unlink-pr`/`prs` both call it. An unlink always
   sets `dismissed_at` rather than deleting, so the sweep cannot re-add the PR. A
@@ -859,7 +907,7 @@ door that does not exist; a real record read door would be a separate change.
   (`routes/workspaces/review-pipeline.ts`) calls
   `refreshIssuePullRequestStateNow` (`services/issue-pr-refresh.ts`) right
   after journalling an accepted review request, which invalidates the repo's
-  cached PR listing and schedules a derived-state refresh for the issue, so
+  cached PR listing (every GitHub member repo's for a polyrepo project, PAN-6816) and schedules a derived-state refresh for the issue, so
   the badge appears within seconds of `pan done` opening the PR. Other reads,
   all in `routes/conversation-pull-requests.ts`: `POST …/pull-requests/sync`
   (forced `gh pr view` refresh of every live, unmerged link), `GET
@@ -1496,7 +1544,62 @@ The helpers live in `src/lib/diffs/diff-output.ts` (`DiffOptions`,
 `diffHead` and `diffMode` (plus the usual `diffFilePath`). `DiffPanel` shows the
 "Compare…" chip only when it gets a `repoPath` prop: `ConversationPanel` passes
 the conversation cwd, and the `/popout/diff` route passes its `repo` param. The
-panel's pop-out button carries `repo` and the compare keys.
+panel's pop-out button carries `repo` and the compare keys. `/popout/diff`
+renders compare mode at once, without waiting for or requiring `prefix`, and
+shows a one-line "Turn list unavailable" notice when the summaries source
+failed or is missing; outside compare mode a 4xx from `prefix` shows the
+server's `error` text and stops the 5 s poll, while a 5xx or network error
+keeps polling (PAN-6704).
+
+**Branch review routes (PAN-6703).** Two more routes in `diff-compare.ts` feed
+the branch review page. They use the same origin check and, for `repo`, the
+same allowed-roots rule as the compare route, so they need no `ROUTE_SCOPES`
+row:
+
+- `GET /api/diffs/review-repos` returns `{ projects: [{ key, name, repos: [{
+  name, path }] }] }`: every registered project with its review repositories,
+  one per `workspace.repos[]` member of a polyrepo, else the project root named
+  `.`. Paths are realpath'd; a path that does not exist is left out
+  (`listReviewRepos` in `src/lib/diffs/review-base.ts`).
+- `GET /api/diffs/branches?repo=` returns `{ repoRoot, defaultBase: { ref, sha }
+  | null, branches, truncated }`. `branches` are the local branches ahead of
+  the default base, newest commit first; each has `name`, `sha`, `subject`,
+  `date`, `ahead` (capped at 1000, `aheadCapped`), `parent`, `base`,
+  `aheadOfBase` and `upstream: { ref, ahead, behind, gone } | null`
+  (`listReviewBranches` in `src/lib/diffs/branch-review.ts`). At most 200
+  branches are read, with at most 8 git processes at once; `truncated` is set
+  when more exist. Failures are the compare route's `INVALID_REPO`,
+  `REPO_NOT_ALLOWED` and `NOT_A_GIT_REPO`.
+
+The **default base** is the first candidate name that exists: the configured
+PR target (`repo.pr_target ?? workspace.pr_target ?? repo.default_branch ??
+workspace.default_branch`, repo-level fields only for a polyrepo member), the
+branch `origin/HEAD` points at, `main`, `master`. For each name
+`origin/<name>` wins over the local `<name>`, because a pull request targets
+the remote branch. The local branch that is the default base itself is never
+listed.
+
+A branch's **stack parent** is the nearest other local branch whose tip is one
+of the branch's own commits (`git rev-list --topo-order --max-count=1001
+<head> ^<default base>`; the lowest index wins, a tie at one sha goes to the
+name that sorts first). The local branch that is the default base itself
+(`main` for `origin/main`) is never a stack parent, so a branch built on a
+local `main` that is ahead of `origin/main` is still reviewed against
+`origin/main`, the branch its pull request targets. A stacked branch's `base` is its parent and
+`aheadOfBase` counts its commits on top of the parent; otherwise `base` is the
+default base and `aheadOfBase` equals `ahead`.
+
+**Branch review page (PAN-6703).** `/review` is a standalone route matched in
+`App()` like `/popout/diff`, with no dashboard chrome
+(`components/review/BranchReviewPage.tsx`). The URL is the only selection
+state: `project`, `repo`, `diffBase`, `diffHead`, `diffMode` and
+`diffFilePath`, built only by `branchReviewPath()` in `@overdeck/contracts`.
+The page lists each review repo's ready-to-PR branches and mounts
+`DiffPanel` with `compareOnly`, which reads the URL as a compare selection
+without `diff`/`diffTurnId`, defaults to three-dot, hides the turn strip and
+the pop-out button, and calls `onCompareChange` after the compare bar applies.
+`pan review-branch` runs the same library functions in-process and opens this
+URL.
 
 ## Supervisor deployment (PAN-5729)
 
@@ -1576,7 +1679,9 @@ The watchdog (`src/supervisor/watchdog.ts`) polls `/api/health` every 10 s
 and tells a dead dashboard from a starved one.
 
 - **Hard failures** (connection refused or reset, a non-OK status) restart
-  after `failThreshold` (3) in a row. Before the first healthy answer, the
+  after `failThreshold` (3) in one failure streak. Timeouts between them do
+  not reset the count (PAN-5987), so a server that alternates refused and
+  timed-out probes restarts at its third refusal. Before the first healthy answer, the
   boot grace (`OVERDECK_SUPERVISOR_BOOT_GRACE_MS`, 5 min) defers them. CPU
   pressure never holds them.
 - **A verified foreign dashboard** (a health answer whose `repoRoot` or `mode`
@@ -1594,10 +1699,27 @@ and tells a dead dashboard from a starved one.
   watchdog logs the dashboard as starved and waits until the timeout streak
   has lasted `OVERDECK_SUPERVISOR_STARVED_MAX_MS` (15 min). A pressure reading
   that fails counts as not saturated.
-- **A spawned restart resets the failure streak**, also when `pan restart`
-  then fails its own health wait, because that path leaves the new server
-  running. A spawn that never started a child keeps the streak and the grace
-  as they were.
+- **Timeout restarts back off (PAN-3522).** The first successor after a
+  timeout restart gets the 5 min grace. Each further timeout restart without
+  sustained health doubles it (10, 20, 40 min) up to
+  `OVERDECK_SUPERVISOR_BACKOFF_CAP_MS` (60 min), and the watchdog logs a
+  `NEEDS YOU` line when a restart reaches the cap. Without this, a successor
+  that never answered was restarted every grace window forever: the restart
+  cap (`maxRestarts` within `windowMs`) never trips, because `windowMs` is as
+  long as the grace. Only 5 min of uninterrupted healthy answers reset the
+  backoff, because a fresh server can answer once before its boot work starts.
+  The backoff holds only timeouts: a refused or non-OK probe still restarts
+  as described above.
+- **A restart that replaced the server resets the failure streak**, also
+  when `pan restart` then fails its own health wait, because that path leaves
+  the new server running. The watchdog lists the PIDs listening on the port
+  (`pidsOnPort`) before the spawn and again after `pan restart` exits
+  (PAN-5987). When the same PIDs still hold the port and no new one does,
+  `pan restart` exited before it replaced the hung server: that server keeps
+  its streak and gets no new grace, so the next timeout retries and the
+  restart cap (`maxRestarts` within `windowMs`) gives up after three tries.
+  An empty or failed lookup proves nothing, so it keeps the grace. A spawn
+  that never started a child keeps the streak and the grace as they were.
 - **A healthy answer** clears the streak, the restart attempts and a previous
   give-up, so a later crash is recovered again.
 
@@ -2014,8 +2136,11 @@ Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`
   Retry) only when the tab has no snapshot at all (no cache, no bootstrap) and
   the phase is `unreachable` or `restarting`. It is the only full-page outage
   state. With a snapshot, the boundary always renders its children. It keeps
-  one duty: when the phase leaves `unreachable`/`restarting`, it invalidates
-  every React Query so queries that failed during the outage refetch.
+  one duty: when the phase leaves `unreachable`/`restarting`, it requests a
+  coalesced refresh through `lib/fullQueryRefresh.ts` (PAN-6720) — a 1 s
+  trailing window shared with CommandDeck's reconnect refresh, so a flapping
+  recovery refetches every React Query once instead of once per boundary —
+  and cancels a refresh still waiting when a new outage starts.
 - **Bootstrap.** EventRouter races `getSnapshot` against a 20 s timeout
   (`BOOTSTRAP_TIMEOUT_MS`). A timed-out or failed attempt sets the stream
   down, probes health, and schedules a reconnect on a fresh transport with the
@@ -2043,6 +2168,11 @@ Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`
   stream sets `restartOnSilentReconnect: false`, so the transport never
   re-issues it: it recovers through the 35 s staleness watchdog, which
   resubscribes it on the live socket and bootstraps once.
+- **Settled reconnect (PAN-6720).** An automatic reconnect re-bootstraps only
+  after it has held for `RECONNECT_SETTLE_MS` (2 s) with no new stream
+  failure, capped by `RECONNECT_SETTLE_MAX_WAIT_MS` (15 s) under endless
+  flapping. Retry, the staleness watchdog and failed-bootstrap reconnects stay
+  immediate.
 - **Retry.** The banner's and first-load screen's Retry calls
   `requestReconnect()`. EventRouter registers that on mount: it abandons any
   in-flight attempt (even one that will never settle), resets the backoff, and
@@ -2500,6 +2630,24 @@ window while the question it copies, and its answer, are not. Reading the
 copy re-showed an answered question dated "now". Every record type other
 than `assistant` and `user` is skipped for this reason.
 
+**Questions older than the scan window (PAN-6682).** The window is the last
+512 KB of the transcript, aligned to a line start `W`
+(`readPendingInputWindow` in `src/lib/pending-input-window.ts`). A
+hook-denied AskUserQuestion whose `tool_use` line falls before `W` stays
+pending until an operator turn — the same rule as above — but more than
+512 KB of non-operator records (task notifications, `api-request-blob`
+copies, large attachments) between the denial and `W` used to push it out of
+the window and drop it from Needs-You. `carriedAsksBefore`, also in
+`pending-input-window.ts`, closes that gap with a second, capped scan over
+`[W - 16 MiB, W)` that `scanPendingInputs` merges ahead of the window's own
+questions. The carry adds only AskUserQuestions; it never carries
+`EnterPlanMode`/`ExitPlanMode` state, which stays scoped to the live window.
+A per-transcript memo (`(path, ino, offset)`, 512-entry LRU) makes a rescan
+of an unchanged transcript read only the bytes appended since the last
+scan; a cold scan (no memo hit, or a different inode) reads at most 16 MiB
+before `W`. An operator turn found inside the window resolves everything
+before it too, so the scan skips the carry entirely for that turn.
+
 **Detection.** `src/dashboard/server/services/needs-you-push-service.ts` feeds
 one dispatcher from four sources:
 
@@ -2608,6 +2756,25 @@ exactly, never a `/m/` prefix. The tab reads `selectIssues`,
 fills, and groups with `groupPipelineIssues` in `lib/pipeline-state.ts`,
 which the desktop `PipelineView` shares — one definition of "active issue",
 one phase order, one sort. It adds no API route and no HTTP request.
+
+**The phone timelapse screen (PAN-6709).** The shell adds `/m/timelapse` (the
+project list, reached from the Pipeline tab's **Codebase timelapse** row),
+`/m/timelapse?project=<key>` and `/m/timelapse?workspace=<id>`, each with an
+optional `&issue=<ID>` that Back returns to; `workspace` wins over `project`.
+`App.tsx` matches `/m/timelapse` and `/m/timelapse/` exactly, like the other
+`/m` paths. The issue sheet's **Timelapse** row finds the issue's workspace
+through `GET /api/issues/:id/workspace` (`read:state`, `routes/issue-workspace.ts`),
+which returns `{ workspace: { id, name, isGitRepository } | null }` from
+`getWorkspaceForIssue`: the workspace list route is admin-only, and agent events
+carry a directory basename, not the registry id. The screen reads PAN-6669's
+`GET /api/projects/:projectKey/timelapse` and
+`GET /api/workspace-registry/:id/timelapse` (`read:costs`, which phone tokens
+carry) through `useTimelapseData`. `MobileApp` lazy-loads
+`components/mobile/timelapse/MobileTimelapseScreen.tsx`, so the player is not in
+the `/m` start-up bundle, and the phone app's build maps `@overdeck/timelapse` to
+its browser core source (`apps/mobile/vite.config.ts`, `tsconfig.json`). There is
+no live mode: `pan.subscribeTimelapseLive` needs admin, so a phone token cannot
+open it.
 
 **Pipeline row verbs (PAN-5934, PAN-6067).** The desktop `PipelineView` row
 verb comes from `lib/pipeline-state.ts`: `reviewPhaseVerb` for the Review lane
@@ -3732,10 +3899,31 @@ Top to bottom:
    options…**. `newConversationDefaults.ts` asks for the settings' default
    conversation model once at load, so the line names the real default on
    routes without a model picker; a stored manual pick still wins (PAN-5370).
+   Project home renders the same `NewConversationControl` (PAN-6736). The
+   control registers no shortcut and uses no deck navigation, because Home
+   also runs in a detached window. The Retrospective button navigates with
+   `openPath`, which a detached window forwards to the dashboard.
+   `newConversationTitle(summary, unscoped)` (PAN-6825) takes `unscoped =
+   !projectKey`: with no project selected, or in the No project deck,
+   `projectKey` is `undefined` (`newConversationProjectKey` returns `undefined`
+   for anything that isn't a real registered key), so the second line starts
+   with **No project** and the title includes it — the one-argument call
+   stays byte-identical for a real project.
 4. **Conversations** (`ConversationsSection.tsx`). An **Active / All N** switch
    over `ConversationList`, persisted in `overdeck.ui.leftColumnConversationScope`
    (default Active). Active shows Needs you and Inbox; All adds Snoozed and
-   Settled.
+   Settled. Below it, a **Started by** row (Mine / Agents / All, default Mine)
+   persisted in `overdeck.ui.leftColumnConversationOrigin` (PAN-6825). The
+   filter itself is `splitTreeByOrigin` in
+   `components/CommandDeck/conversation-origin.ts`: it runs on the tree
+   `buildConversationTree` already produced, so
+   a nested conversation is never promoted to a top-level row; a group is kept
+   when any conversation in it (root or descendant) matches the filter, needs
+   you, or is the conversation you have open. `countConversations` counts a
+   kept group's root and every descendant, which is what **All N** and the
+   hidden-count control both report. `ConversationList`'s `originFilter` prop
+   is optional and defaults to `all` when absent, so `WorkspaceView` — which
+   passes no filter — keeps showing every row, unfiltered.
 5. **Issues** (`IssuesSection.tsx`). `ProjectNode` in its `frame` variant inside
    `ProjectMembershipBoundary`: the eyebrow "Issues", the issue count, the CI,
    deploy and identity chips, and the filter menu (`IssuesFilterMenu.tsx`: All,
@@ -4252,9 +4440,21 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   sample, and publishes transitions without blocking the next collection.
   Signals the newest collection could not measure are `null` in the
   compatibility admission at once, whatever the hysteresis state, so the
-  spawn guardrail refuses with 503. Timeouts on the tmux and `ps` leaf reads
-  are [#6476](https://github.com/eltmon/overdeck/issues/6476); the inotify
-  scan's bound is PAN-6482 (above).
+  spawn guardrail refuses with 503. The leaf reads under those phases are
+  killed after 10 s with SIGKILL (PAN-6476): `tmux list-panes -a`
+  (`listAllPaneRecords`), every child of the managed tmux preflight
+  (`BOUNDED_TMUX_CHILD` in `src/lib/tmux-managed-server.ts`), the process-tree
+  `ps` (`readProcessTreeSnapshot`) and both reads of the inventory's tmux
+  fallback probe (`listSessions({ bounded: true })` and `list-panes`). A
+  killed read settles its single-flight, so the next collection reads fresh.
+  A `list-sessions` that times out means a wedged server, so the preflight
+  gives up instead of founding a second one, and the first tmux command runs
+  10 s after it started. A killed probe read rejects the inventory, which
+  PAN-6177 treats as unanswered, never as zero agents. Under a tmux policy
+  that rejection comes at about 20 s (the adapter's read, then the probe's),
+  or about 30 s on the first tmux call after a restart, which also waits for
+  the preflight. The runtime census's own `ps` is killed with SIGKILL at 10 s
+  too. The inotify scan's bound is PAN-6482 (above).
 - **Metrics stuck set is single-flight.** `getStuckIssueIdsCached`
   (`routes/metrics.ts`) shares one in-flight computation across concurrent
   requests and dates its 5 s cache from when the reads settle.
@@ -4510,7 +4710,9 @@ per agent. PRD: `.pan/drafts/pan-6440.md`.
 - **Pending-input scans**: `scanPendingInputs()` stats the transcript
   asynchronously and returns a cached result while its `(size, mtimeMs)` holds
   (`src/lib/pending-inputs-cache.ts`, 512-entry LRU, structured clones). A
-  failed read is never cached.
+  failed read is never cached. A second, separate 512-entry LRU in
+  `src/lib/pending-input-window.ts` memoizes the PAN-6682 carry scan by
+  `(path, ino, offset)` so a rescan reads only newly appended bytes.
 - **Needs-You**: `buildNeedsYou()` and the push service share one
   pending-input conversation read (`readConversationsPendingInputShared()` in
   `services/needs-you-feed.ts`): one read in flight, a success reused 5 s, a
@@ -4869,6 +5071,93 @@ Tests: `src/lib/cloister/__tests__/delivery-facts.test.ts`, `factory-release-git
 `src/dashboard/frontend/tests/pan-6519-delivery-metrics.spec.ts` (stubbed route; it proves
 rendering, never a live measurement).
 
+## Architecture map routes (PAN-6711)
+
+The dashboard serves PAN-6658's architecture maps and impact results for the map view that
+PAN-6725 builds (design: `docs/design/architecture-map/`). Routes:
+`src/dashboard/server/routes/arch-maps.ts`. Each runs the per-route dashboard guard before any
+read, and a failed read logs only `[arch-maps] <route> failed for <projectKey>`. None is on the
+isolated GET allowlist, so an isolated agent token is refused (it runs `pan map impact` locally).
+
+| Route | Scope | Answers |
+| --- | --- | --- |
+| `GET /api/projects/:projectKey/maps` | `read:state` | `ArchMapListResponse`: `listArchMaps` summaries and `defaultMap` from `loadArchMap(planHome, null)`. `404 unknown-project`, `500 maps-list-failed`. |
+| `GET /api/projects/:projectKey/maps/:mapName` | `read:state` | `ArchMapShowResponse`: the validated map and its file. `404 unknown-project`, `404 map-unavailable` with `errors` (the name is checked before it becomes a path), `500 map-show-failed`. |
+| `GET /api/projects/:projectKey/map-impact?map=&issue=&plan=&range=&repo=&since=` | `read:state` | `MapImpactResponse`: the impact result with `open` on every change. `issue`, `plan`, `range` repeat; `map`, `repo`, `since` are single; an empty value is absent. At most 10 issues, 5 plans, 5 ranges, 1024 characters a value. `400 invalid-input` with `errors`, `404 unknown-project`, `404 map-unavailable`, `500 map-impact-failed`. |
+
+**Plan home.** The routes read maps from `resolvePlanHome(project.path)`: the project's primary
+checkout. A map on a feature branch is not visible until it merges. (`pan map` uses the cwd's
+checkout when the cwd is inside the project.)
+
+**One request builder.** `buildImpactRequest` (`src/lib/arch-map/request.ts`) turns raw inputs
+into the `ImpactRequest` that `computeImpact` takes: project lookup, repo keys, issue ids and
+their project ownership, ranges, the repo key, `since`, and the map load, collecting every input
+error. `pan map impact` and the route both call it, so the route's boxes, states and counts equal
+the CLI's for the same map and inputs. The route adds only its own checks: `resolvePlanParam`
+requires each `plan` to resolve, after symlinks, to a regular file of at most 2 MiB inside the
+project directory, and the input caps.
+
+**Open targets.** `attachOpenTargets` (`src/lib/arch-map/open-targets.ts`) gives every change an
+`open: { rootId, path } | null`, first match wins: a glob path is `null`; a workspace, plan-item or
+open-PR change of a requested issue whose file exists in that issue's workspace opens from
+`issue:<ID>`; a canonical `absolutePath` inside the project root opens from `project:<key>`; else
+`null`. The roots come from the explorer's own `resolveExplorerRoot`, and the per-repo directories
+inside an issue root from `computeWorkspaceRepoRoots`, so a code pane opened from a target shows
+the directory the explorer shows. Merged-PR and commit changes skip the workspace copy.
+
+Tests: `src/lib/arch-map/__tests__/request.test.ts`, `open-targets.test.ts`,
+`src/dashboard/server/__tests__/arch-maps-route.test.ts` (including parity with `pan map impact`
+over a two-repo git fixture) and `isolated-agent-fence.test.ts`.
+
+## Architecture map tab (PAN-6725)
+
+The Command Deck draws architecture maps in an `'arch-map'` deck pane. It reads only the three
+routes above; there is no server code of its own. Files are in
+`src/dashboard/frontend/src/components/arch-map/`:
+
+| File | Role |
+| --- | --- |
+| `archMapPaneSpec.ts` | The one pane spec every entry point opens. |
+| `ArchMapPaneSlot.tsx` | Lazy entry from `Stage/renderPane.tsx`; reactflow loads with the first tab. |
+| `ArchMapPane.tsx` | The tab body: list, show and impact queries, empty and error states, the default-name rewrite. |
+| `ArchMapCanvas.tsx`, `archMapLayout.ts`, `archMap.css` | reactflow canvas; the pure region-and-column layout from the mockup; the state colours. |
+| `ArchMapToolbar.tsx` | Map picker, input chips, Add issue, Changed since presets, legend. |
+| `ArchMapBoxPanel.tsx`, `changeMeta.ts`, `ArchMapStateBadge.tsx`, `archMapStates.ts` | Click-through side panel; source grouping and meta lines; state badges; state words and count lines. |
+| `ArchMapBelow.tsx` | Unmapped list, warnings, computed line. |
+| `ArchitectureHomeCard.tsx` | The project Home Architecture card. |
+| `ArchMapMenuItem.tsx` | "Show on architecture map" in the conversation header menu. |
+| `useDeckProjectKey.ts` | The registered project key of a deck, for the issue tab's Architecture map quick tool. |
+| `ArchMapLinkHost.tsx` | The `/architecture-map` view link host, mounted in `App.tsx`. |
+| `archMapApi.ts` | Plain `fetch` of the routes through the contracts path builders. |
+
+**Pane fields.** `archMapProjectKey` (the registered key the routes take, which can differ from
+the deck key), `archMapName` (`null` is the project's default map) and `archMapInputs`
+(`ImpactInputs`). `addPane` treats two `'arch-map'` panes as one tab when the project key and
+map name (`undefined` read as `null`) match. An opener whose spec carries `archMapInputs` replaces
+the open tab's inputs; a spec without them only focuses. The default map is always stored as
+`null`: the Home card and the picker store it that way, and the tab rewrites a stored name equal
+to `defaultMap` once the list answers.
+
+**One codec.** `@overdeck/contracts` `arch-map.ts` holds the route paths, the impact query
+(`archMapImpactSearch`), `archMapViewUrl` and `parseArchMapViewSearch`. `pan map impact` builds
+`viewUrl` with them, the tab fetches with them and the link host parses with them, so a link opens
+exactly the inputs the CLI computed.
+
+**View link.** `/architecture-map?project=<key>&map=&issue=&plan=&range=&repo=&since=`.
+`ArchMapLinkHost` acts once on load at that path, like `OpenPathHost` does for `/open`: it parses
+the query, looks the project up in `/api/registered-projects`, opens or focuses the deck tab, then
+`history.replaceState` to `/command-deck/<deckKey>`. No route or server change was needed: the
+router sends unknown paths to Home and the server's SPA fallback serves `index.html`.
+
+**Fetch policy.** Each query uses `retry: false` and `refetchOnWindowFocus: false`, with no polling.
+Keys: `['arch-maps', projectKey]` and `['arch-map', projectKey, name]` (60 s stale time), and
+`['arch-map-impact', projectKey, name, query]` (30 s), enabled only when the inputs are not
+empty. The view renders `boxes[].state` and `counts` as the route gives them; it never re-derives
+them from the changes. Lists render at most 200 rows, then "and <n> more".
+
+**Not poppable.** `'arch-map'` is in neither `POPPABLE_PANE_TYPES` nor `RESTORABLE_PANE_TYPES`.
+The Home card still works from a popped-out Home window, because it opens through `api.openPane`.
+
 ## Customer feedback proposals (PAN-6522)
 
 An opted-in project (`feedback.enabled: true`) collects operator-selected customer feedback, groups
@@ -4953,6 +5242,35 @@ behavior" and "signals preserves state on refusal or retry"),
 `src/dashboard/frontend/tests/pan-6522-feedback.spec.ts` (stubbed routes; it proves rendering, not a
 tracker call).
 
+## Codebase timelapse (PAN-6669)
+
+A project's default branch or a workspace's `HEAD`, played by the `@overdeck/timelapse` player in a `timelapse` Stage tab, with Overdeck's attribution layered on. User docs: `features/timelapse.mdx`.
+
+| Route | Scope | Answer |
+| --- | --- | --- |
+| `GET /api/projects/:projectKey/timelapse` | `read:costs` | 200 `{ status: 'ready', headSha, forkT, data }` (packed schema v1), 202 `{ status: 'building', phase, startedAt }`, 500 `failed`, 404 `unknown-project`, 409 `not-a-git-repo`. |
+| `GET /api/workspace-registry/:id/timelapse` | `read:costs` | The same for a workspace checkout at `HEAD`; `forkT` is the fork point; 404 `unknown-workspace` / `workspace-path-missing`. |
+| `GET /api/projects/:projectKey/timelapse/export.html` | `read:costs` | `renderStandalonePage` with the player bundle inlined, as an attachment; drops the hidden `sessionId`/`conversation` attribute keys and every track `href`. 202 while building. |
+| `GET /api/workspace-registry/:id/timelapse/export.html` | `read:costs` | The same for a workspace. |
+
+The scope is `read:costs` because the data carries daily spend. All four live in `routes/timelapse.ts` and call the per-route dashboard guard first.
+
+**Builds (`services/timelapse-builds.ts`).** Every GET runs one `git rev-parse` of the target's ref. The response is assembled per request from three caches:
+
+1. the **git layer** per `(target, head sha)`: `buildTimelapseData` plus `readCommitMeta` (`src/lib/timelapse/commit-meta.ts`: squash subject issue, PR number, trailer attribution) and, for a workspace, the fork-point time (`merge-base HEAD origin/<default>`);
+2. the **attribution layer** (`src/lib/timelapse/attribution.ts`): `agent`, `model`, `harness`, `issue` per commit, plus hidden `sessionId`/`conversation`; rebuilt in the background once older than 10 minutes, because running agents' session indexes change while `HEAD` stays put;
+3. the **spend index** (`src/lib/timelapse/spend-index.ts`): one process-wide incremental fold of `~/.overdeck/costs/events.jsonl` into `UTC day -> bucket -> USD`, read in awaited 64 KiB chunks and caught up on every ready GET (it reads only appended bytes; a new inode or a shorter file rescans).
+
+The git and attribution layers share one in-memory LRU of 6 targets; nothing is written to disk. A head without layers starts or joins one single-flight build off the request path (phases `git`, `attribution`, `spend`, `assemble`); a failed build is remembered for 30 s. The tracks come from `src/lib/timelapse/overlays.ts`: merged-PR markers from squash subjects (no GitHub calls) and the daily spend heat track, filtered to the project through `projectOf` or to the workspace's issue.
+
+**Live mode (`pan.subscribeTimelapseLive`).** A stream RPC (`ws-rpc-timelapse.ts`, no `RPC_METHOD_SCOPES` row, so `admin`) backed by `services/timelapse-live.ts`. While a workspace has subscribers, one shared interval runs `git rev-parse HEAD` every 2 s; each subscriber keeps its own cursor from its `fromSha` and is caught up on subscribe. A descendant head yields `{ kind: 'append', headSha, events, attributes }` for `<cursor>..<head>` (`readGitEvents` with `from`); any other change yields `{ kind: 'reset', headSha }`. The client (`components/timelapse/useTimelapseLive.ts`) calls `appendEvents(events, attributes)` on append and refetches on reset; it never polls for commits.
+
+**Frontend.** `components/timelapse/TimelapseView.tsx` fetches the data (polling once a second only while the server answers 202) and renders `TimelapsePlayer.tsx` (PAN-6708), the data-in player: it mounts the player themed from the dashboard tokens (`timelapseTheme.ts` converts them to `rgba()` through a 1x1 canvas and remounts on a theme switch), reports each controller through `onController`, and defers theme remounts while `holdRemount` is true. The view offers Color by, the Export menu (HTML page, Video clip…), Share and the commit detail strip. The `timelapse` pane type (`timelapseKind`, `timelapseId`, `timelapseRootId`) is opened by `openTimelapsePane` from the project Home card and the workspace page's header button.
+
+**Clip recording (PAN-6708).** The player's `controller.startCapture({ fps, maxWidth })` (`packages/timelapse/src/core/capture.ts`) redraws a 2D compositor on the player's own `frame` and `seek` events, because the GL buffer is readable only in the task that drew it: background, GL canvas, folder labels, month and (unless coloring by extension) the legend, at most 1920 px wide with even dimensions. `components/timelapse/clipRecorder.ts` (`recordClip`) pauses, seeks to the start, sets the speed, records the capture stream with `MediaRecorder` (the first of MP4 H.264, MP4, WebM VP9, WebM the browser supports, 1 s timeslices), plays, and ends at the range end, at the end of history, on Stop (kept), after 5 minutes of wall time (kept, truncated) or on Discard; then it restores the player's time, speed and play state. `ClipExportDialog.tsx` is the From/To/Speed dialog; its state lives in `TimelapseView`, which holds theme remounts while a clip records and cancels it before the player is destroyed (a remount for new data or an unmount).
+
+**Timelapse shares (PAN-6708).** The pane's **Share** opens the Shared Sessions dialog for `{ kind: 'timelapse', targetId: 'project:<key>' | 'workspace:<id>' }`. The host hub sends the build's export data (`src/lib/timelapse/export-data.ts`, the same sanitizer as the HTML export) on the share's `timelapse` channel through `sharing/timelapse-bridge.ts`, which waits for the build; `sharing/timelapse-share.ts` builds the read-only hub. The viewer renders `components/chat/sharing/SharedTimelapseView.tsx`, which lazy-loads `TimelapsePlayer`. Details in `docs/SHARED-SESSIONS.md`, "Timelapse shares (PAN-6708)".
+
 ## Project home (PAN-5294)
 
 The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `CommandDeck/index.tsx` through `renderHome`. One component tree, three states:
@@ -4968,7 +5286,7 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 | `Stage/ProjectHome.tsx` | Assembles Home: registered-project lookup, the shared selectors, the data hooks, refs for fact scrolling, the Start an issue dialog. `ProjectHomeProps` is the mount contract. |
 | `Stage/HomePane/HomeHeader.tsx` | Title (`display-lg`) with rename, repository subtitle, Settings modal (`ProjectSettingsSection`). |
 | `Stage/HomePane/HomeMetaLine.tsx` | Path · branch · release (popover with `ProjectReleasePanel`) · CI word · deploy chip · identity chip. |
-| `Stage/HomePane/HomeActions.tsx` | The action row and its New conversation and More ▾ menus. Registers no shortcut. |
+| `Stage/HomePane/HomeActions.tsx` | Home shares the sidebar’s `NewConversationControl` and its model, harness and effort defaults. Only the sidebar registers `N`. Home passes creation to the host so a detached window can open the conversation in the dashboard. |
 | `Stage/HomePane/StartIssueDialog.tsx`, `Stage/HomePane/startIssue.ts` | Plan or start an issue; `startIssue.ts` holds the `/api/agents` request sequence and returns a tagged result. |
 | `Stage/HomePane/useHomeData.ts` | `useProjectChanges` and `useProjectSpend`. |
 | `Stage/HomePane/HomeFacts.tsx` | The five facts; exports `landedSummary` and `formatCost`. |
@@ -5006,17 +5324,50 @@ resubscribes never receives a command published before it subscribed.
 - **Stream:** `pan.subscribeUiCommands` (`WS_METHODS.subscribeUiCommands`,
   payload `{}`, success `UiCommand` from `packages/contracts/src/ui-commands.ts`),
   scope `read:events`. The only command type today is `open-path`, carrying a
-  `UiOpenResolution` (`projectKey`, `deckKey`, `rootId`, `relPath`, `kind`, `line?`, `column?`).
+  `UiOpenResolution` (`projectKey`, `deckKey`, `rootId`, `relPath`, `kind`, `line?`, `column?`,
+  `refNotice?`).
   `projectKey` and `rootId` use the registered key; `deckKey` is the project's name, or its key
   when it has none (`projectDeckKey`), because the dashboard keys decks by name (PAN-5398).
 - **Route:** `POST /api/ui/open { path, line?, column?, dryRun? }`
   (`src/dashboard/server/routes/ui-open.ts`, scope `operate`) realpaths and stats
   the absolute path, maps it to an explorer root with the shared
   `resolvePathRoot` (`packages/contracts/src/path-root.ts`; scratch workspace,
-  then feature workspace, then the longest project), and publishes unless
-  `dryRun`. It answers `delivered`, the subscriber count; 404 `outside-projects`
-  carries a `pan project add <dir>` suggestion, and 404 `no-root` a project key.
-  It never lists a directory or reads file contents.
+  then feature workspace, then the longest project, then the longest
+  registered target or `--target-path` scratch row outside every project,
+  PAN-6653), and publishes unless `dryRun`. It answers `delivered`, the
+  subscriber count; 404 `no-root` carries a project key. 404
+  `outside-projects` carries `folder` (the file's containing git repository
+  root, found by running `git rev-parse --show-toplevel --git-common-dir` in
+  its parent folder — `open-path-suggestion.ts`), `suggestion`
+  (`pan project add <folder>`, or `pan project add-target <key> --path
+  <folder>` plus a `worktreeOf: <key>` field when `folder`'s common `.git` dir
+  matches a registered project's, because the folder is a git worktree of a
+  project Overdeck already knows). It never lists a directory or reads file
+  contents.
+- **Repo form (PAN-6657):** `POST /api/ui/open { repo, path?, line?, column?, ref?, dryRun? }`
+  opens a portable code link. `parseRepoForm` in
+  `src/dashboard/server/services/ui-open-repo.ts` validates `repo`, `path` and `ref`
+  with the `isSafe*` checks in `packages/contracts/src/code-link.ts` before any git
+  call; a bad field answers 400 `{ error: 'invalid-link', field }`. `locateRepoLink`
+  reads the git top level and `origin` repo key of each project path and each
+  polyrepo `join(path, repo.path)` (`readRepoIdentity` in `src/lib/code-links.ts`),
+  keeps the matches, and returns the first checkout whose real path holds the
+  repo-relative path: matching primaries in registry order, then each match's
+  `workspaces/feature-*` dirs in ascending order. No match answers 404
+  `{ error: 'repo-not-found', repo }`; a match without the path, or a path outside
+  every explorer root, answers 404 `{ error: 'not-in-checkout', repo, path,
+  projectKey }`. With `ref`, `checkLinkRef` (`git rev-parse` and
+  `git diff --quiet <ref> -- <path>`) adds `refNotice` (`state: 'missing' | 'changed'`)
+  when the commit is absent or the file differs from it, and on `'changed'` also
+  `linkCommit` — the ref resolved to a full commit id (PAN-6706); `openPathInDeck`
+  shows the notice as a warning toast with `refNoticeText`, and for a `file`
+  resolution with `linkCommit` set adds a 20 s **View at `<ref>`** action that
+  opens a read-only commit tab (`openCodePane(..., { ref: linkCommit })`) at the
+  link's line and column. A `'missing'` notice, a folder resolution, or a
+  `'changed'` notice without `linkCommit` gets the toast with no action.
+  `pan open --link` and the code pane's **Copy link** build these links locally
+  with `codeLinkForPath`; the link base is `PORTABLE_LINK_BASE`
+  (`http://localhost:3011`).
 - **Leader tab:** `src/dashboard/frontend/src/lib/uiCommands/leaderTab.ts` records the most recently
   focused tab in `localStorage['overdeck.ui.leaderTab']`. `useUiCommands`
   (mounted once by `UiCommandsHost` inside `DeckNavigationProvider`) acts at
@@ -5026,15 +5377,18 @@ resubscribes never receives a command published before it subscribed.
   `openPathInDeck`, focuses the window and calls the desktop bridge's
   `raiseWindow`. The toast and the CLI success line after an open are both
   `uiOpenSummary(resolution)` (PAN-5398).
-- **Link:** `/open?path=…` is handled by `OpenPathHost`, which resolves with
+- **Link:** `/open?path=…` and `/open?repo=…` are handled by `OpenPathHost`, which resolves with
   `dryRun: true` so other tabs do not act too, then replaces the URL with
-  `/command-deck/<deckKey>`. `pan open` opens this link when `delivered` is 0 or
+  `/command-deck/<deckKey>`. A `repo-not-found` answer shows `MissingRepoDialog`
+  (clone with the HTTPS URL prefilled, then retry; or open the file on its forge). `pan open` opens this link when `delivered` is 0 or
   with `--new-tab`.
 
 ## File explorer server (PAN-5183)
 
 The file explorer's server half lives in `src/dashboard/server/services/explorer/`
-and is reached only through the 14 `pan.explorer*` RPC methods on `/ws/rpc`. Their
+and is reached only through the 15 `pan.explorer*` RPC methods on `/ws/rpc`, the newest
+being `pan.explorerCodeLink` (PAN-6657), which returns a file's portable code link
+through `codeLinkForPath`. Their
 handlers are in `src/dashboard/server/ws-rpc-explorer.ts`, which ws-rpc.ts spreads
 into `PanRpcGroup.of`. Schemas are in `packages/contracts/src/explorer.ts`. The
 methods have no `RPC_METHOD_SCOPES` entry, so they default to the `admin` scope.
@@ -5059,6 +5413,19 @@ turns it into a realpath'd directory, and any failure is `ROOT_NOT_FOUND`:
   directory strictly inside the project's `workspaces/` dir and not the primary
   checkout. Without that rule a scratch row could turn the primary checkout
   into a writable root.
+- `target:<projectKey>:<encodeURIComponent(realPath)>` (PAN-6653) is a
+  project's registered secondary target (`project_targets`, `pan project
+  add-target`) or an active `--target-path` scratch row whose directory sits
+  outside the project's own folder — the two cases `workspace:<id>` refuses
+  under D-A4 above. `resolveTargetRoot` decodes the id with
+  `parseTargetRootValue` (`packages/contracts/src/path-root.ts`), requires a
+  known project, and requires the decoded path's realpath to equal both the
+  given value (so a symlink alias is refused) and the realpath of some row in
+  `listProjectTargets(key)` or `listWorkspaces({ projectId: key, kind:
+  'scratch' })`, and not the primary checkout. It is always `writable:
+  false`: `resolveInsideRoot` refuses any `forWrite` call on it with
+  `EDIT_WORKSPACE_REQUIRED`, the same refusal a `project` or `knowledge` root
+  gets.
 
 Paths inside a root are root-relative POSIX strings (`''` is the root itself).
 `resolveInsideRoot` (`paths.ts`) rejects absolute paths, backslashes, NUL
@@ -5076,7 +5443,7 @@ t3code).
 | Method | Kind | Owner | What it does |
 | --- | --- | --- | --- |
 | `pan.explorerListDir` | read | PAN-5185 | One directory, unsorted, with git-ignore flags; capped at 10,000 entries |
-| `pan.explorerReadFile` | read | PAN-5185 | A file as text, binary or large-text (over 5 MiB), with a disk signature; `ref: 'HEAD'` reads the committed version |
+| `pan.explorerReadFile` | read | PAN-5185 | A file as text, binary or large-text (over 5 MiB), with a disk signature; `ref: 'HEAD'` or a full commit id reads that committed version, `REF_NOT_FOUND` when the checkout lacks the commit (PAN-6706) |
 | `pan.explorerGitStatus` | read | PAN-5185 | Per-path status from `git status --porcelain=v2`, the branch, and files committed since the default branch |
 | `pan.explorerGitStage` | write (index) | PAN-5185, PAN-5195 | Stage, unstage or discard paths; a discard returns the trash ids of new files it moved to the Overdeck trash |
 | `pan.explorerSearchFiles` | read | PAN-5185 | Fuzzy file-name search over tracked and untracked, non-ignored files (30 s cache) |
@@ -5345,6 +5712,16 @@ PAN-5188's `pickViewer` how to show a file: a binary or large-text read renders
 the `FileViewer` host (images, PDF, audio, fonts, archives, large text); a text
 file a viewer can show (CSV, TSV, SVG) opens in Preview with an Edit tab that
 switches to Monaco, and the preview shows the live draft.
+
+**Layout containment (PAN-6718).** The deck pane (`.pane` in `Stage/stage.module.css`) is
+`overflow: auto`, and Monaco's `automaticLayout` keeps its DOM at the last measured pixel
+size until its ResizeObserver runs. The code pane's root is therefore `min-w-0
+overflow-clip`: no stale editor size can give the deck pane a scrollbar. Without it, a
+scrollbar's width rewraps the editor bar, Monaco relayouts, the scrollbar goes away, and
+the pane flickers forever at some widths. The Monaco wrapper is deliberately not clipped,
+so hovers on line 1 still paint over the editor bar.
+`tests/pan-6718-code-pane-flicker.spec.ts` sweeps two main-checkout panes 1 px at a time
+with real scrollbars (`--hide-scrollbars` dropped) to guard it.
 
 **Preview tabs.** Every caller opens files through `openCodePane(deck,
 { rootId, path, line?, column?, preview? })`. A single click on a file row in
@@ -5675,6 +6052,24 @@ query answers `ROOT_NOT_FOUND` (`isRootNotFound` checks both the RPC and the
 HTTP error class) shows a sentence by root kind instead of "Couldn't open
 file", with **Open on main** (retargets the pane to the deck's registered
 project; disabled when there is none) and **Close tab**.
+
+**Commit tabs** (`code/CodeAtRefPane.tsx`, PAN-6706). A pane with
+`explorerRef` set (a full commit id) renders this component instead of the
+normal `CodePaneForFile`, keyed on `(explorerRootId, explorerPath, explorerRef)`
+everywhere a working-copy tab is keyed on `(explorerRootId, explorerPath)` —
+`panesStore.ts`'s `addPane` dedupe, `CodePaneSlot`'s remount key, and every
+match site in `PaneBar.tsx`, `preview-navigation.ts`, `edit-workspace-switch.ts`
+and `openPaneWindow.ts` that would otherwise treat it as the same tab as the
+working copy. Its Monaco model URI is
+`overdeck-explorer-at://<rootId>/<ref>/<path>` (`code/model-uri.ts`), distinct
+from the working copy's `overdeck-explorer://<rootId>/<path>`. It mounts no
+draft, no save path, no external-change watch and no editor bar: the file is
+read once and shown read-only. `pan.explorerReadFile`'s `REF_NOT_FOUND` and
+`NOT_FOUND` map to "This checkout doesn't have commit `<short>`." and
+"`<path>` doesn't exist at `<short>`."; `ROOT_NOT_FOUND` falls through to
+`StaleCodeTab`. `paneUrlSpec.ts`'s URL restore accepts `explorerRef` only as a
+full commit id, refusing the whole spec otherwise, so a tampered or branch-name
+ref never restores as the editable working copy.
 
 ### Viewers tier 2: Office, notebooks and Mermaid (PAN-5189)
 

@@ -4,7 +4,8 @@
 // sharing.ts; this file is separate because the share Worker imports sharing.ts by relative path and
 // must never pull runtime code. The host dashboard server (slice 3) and the viewer browser (slice 4)
 // both use these helpers. PAN-4476 (slice 5) adds the shared-prompt rule, the draft payload reader
-// and a smaller reassembly cap for what a host reads from a viewer.
+// and a smaller reassembly cap for what a host reads from a viewer. PAN-6708 adds the timelapse scope
+// kind and channel, the scope id and timelapse target id helpers, and a per-kind hello check.
 
 import type { ChatMessage } from "./rpc"
 import type {
@@ -18,8 +19,8 @@ import type {
 } from "./sharing"
 
 export const SHARED_WIRE_VERSION = 1
-export const SHARED_SCOPE_KINDS: readonly ShareScope["kind"][] = ["conversation"]
-export const SHARED_CHANNELS: readonly SharedChannel[] = ["control", "conversation", "drafts", "terminal", "presence"]
+export const SHARED_SCOPE_KINDS: readonly ShareScope["kind"][] = ["conversation", "timelapse"]
+export const SHARED_CHANNELS: readonly SharedChannel[] = ["control", "conversation", "drafts", "terminal", "presence", "timelapse"]
 /** The longest data-channel message: 32,768 UTF-16 code units, at most 96 KiB of UTF-8. Longer envelopes are fragmented. */
 export const SHARE_MAX_MESSAGE_CHARS = 32_768
 /** The longest encoded envelope ever sent or reassembled. */
@@ -229,7 +230,47 @@ export class SeqTracker {
   }
 }
 
-/** Agrees on `min(local.v, remote.v)` when the remote hello is well formed and both sides support the shared scope. */
+/** A timelapse target id: `project:<projectKey>` or `workspace:<workspaceId>`, 1 to 190 non-control characters after the prefix (PAN-6708). */
+// eslint-disable-next-line no-control-regex
+export const TIMELAPSE_TARGET_ID_RE = /^(project|workspace):[^\u0000-\u001f\u007f-\u009f]{1,190}$/
+
+export type TimelapseTargetRef = { readonly kind: "project"; readonly projectKey: string } | { readonly kind: "workspace"; readonly workspaceId: string }
+
+/** The one string that names a share's scope: a conversation's name or a timelapse target id. */
+export function shareScopeId(scope: ShareScope): string {
+  return scope.kind === "conversation" ? scope.conversationId : scope.targetId
+}
+
+/** The target a timelapse target id names, or `null` when `id` is not one. */
+export function parseTimelapseTargetId(id: string): TimelapseTargetRef | null {
+  if (!TIMELAPSE_TARGET_ID_RE.test(id)) return null
+  const colon = id.indexOf(":")
+  const rest = id.slice(colon + 1)
+  return id.slice(0, colon) === "project" ? { kind: "project", projectKey: rest } : { kind: "workspace", workspaceId: rest }
+}
+
+/** The timelapse target id of `target`. */
+export function timelapseTargetId(target: TimelapseTargetRef): string {
+  return target.kind === "project" ? `project:${target.projectKey}` : `workspace:${target.workspaceId}`
+}
+
+/** The remote hello's scope rebuilt for a kind this side knows, or `null` when its id is missing. */
+function knownScope(scope: Record<string, unknown>): ShareScope | null {
+  if (scope.kind === "conversation") {
+    return typeof scope.conversationId === "string" ? { kind: "conversation", conversationId: scope.conversationId } : null
+  }
+  if (scope.kind === "timelapse") {
+    return typeof scope.targetId === "string" ? { kind: "timelapse", targetId: scope.targetId } : null
+  }
+  return null
+}
+
+/**
+ * Agrees on `min(local.v, remote.v)` when the remote hello is well formed and both sides support the shared scope.
+ * Checks, in order: the record and its integer `v`; `scopeKinds`; a `scope` record with a string `kind`; the
+ * version; the scope kind on both sides; then the id for that kind (`conversationId` or `targetId`) and its
+ * equality with the local scope (PAN-6708 D19).
+ */
 export function negotiateHello(
   local: SharedHello,
   remote: unknown,
@@ -240,15 +281,14 @@ export function negotiateHello(
   if (!Array.isArray(scopeKinds) || !scopeKinds.every((kind) => typeof kind === "string")) {
     return { ok: false, code: "invalid_hello" }
   }
-  if (!isRecord(scope) || typeof scope.kind !== "string" || typeof scope.conversationId !== "string") {
-    return { ok: false, code: "invalid_hello" }
-  }
+  if (!isRecord(scope) || typeof scope.kind !== "string") return { ok: false, code: "invalid_hello" }
   const agreed = Math.min(local.v, v)
   if (agreed < 1) return { ok: false, code: "version_unsupported" }
   if (!(scopeKinds as string[]).includes(local.scope.kind) || !(local.scopeKinds as readonly string[]).includes(scope.kind)) {
     return { ok: false, code: "scope_kind_unsupported" }
   }
-  if (scope.kind !== local.scope.kind || scope.conversationId !== local.scope.conversationId) {
+  const remoteScope = knownScope(scope)
+  if (!remoteScope || remoteScope.kind !== local.scope.kind || shareScopeId(remoteScope) !== shareScopeId(local.scope)) {
     return { ok: false, code: "invalid_hello" }
   }
   return { ok: true, v: agreed }

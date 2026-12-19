@@ -143,4 +143,16 @@ describe('rootLabelFor (PAN-5287 §6.4)', () => {
     expect(rootLabelFor('nonsense', labelCtx)).toBe('nonsense')
     expect(rootLabelFor('other:thing', labelCtx)).toBe('other:thing')
   })
+
+  it('labels a target root with the project name and the path’s last segment', () => {
+    expect(rootLabelFor('target:od-registry:%2Fa%2Fb', labelCtx)).toBe('overdeck · b')
+  })
+
+  it('falls back to the project key for a target of an unnamed project', () => {
+    expect(rootLabelFor('target:krux:%2Fhome%2Fu%2Fouter%2Fkrux-feature', labelCtx)).toBe('krux · krux-feature')
+  })
+
+  it('returns the raw id for a target whose value does not parse', () => {
+    expect(rootLabelFor('target:od-registry:relative', labelCtx)).toBe('target:od-registry:relative')
+  })
 })

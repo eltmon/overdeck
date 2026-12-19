@@ -7,29 +7,32 @@
  *   - `workspace:<id>` a scratch edit workspace, writable, accepted only
  *     under the D-A4 rule (see resolveWorkspaceRoot);
  *   - `knowledge:<key>` the project's OKF bundle when it lies outside the project, read-only (PAN-6388).
+ *   - `target:<key>:<enc>` a project's registered secondary target, or an active
+ *     scratch row's directory refused by D-A4, read-only (PAN-6653).
  * Any failure to resolve is ROOT_NOT_FOUND.
  */
 import { realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Effect } from 'effect';
+import { parseTargetRootValue } from '@overdeck/contracts';
 import { parseIssueId } from '../../../../lib/issue-id.js';
 import { resolveKnowledgeBundleRoot } from '../../../../lib/memory/injection.js';
 import { defaultBranchForRepo } from '../../../../lib/project-repos.js';
 import { listProjectsAsync, resolveProjectFromIssue } from '../../../../lib/projects.js';
 import { isWikiRoot } from '../../../../lib/wiki/scan.js';
-import { getWorkspaceById } from '../../../../lib/workspaces/resolver.js';
+import { getWorkspaceById, listProjectTargets, listWorkspaces } from '../../../../lib/workspaces/resolver.js';
 import { getWorkspacePathForIssue } from '../../workspace-paths.js';
 import { isInsidePath } from '../file-at-path.js';
 import { explorerError } from './errors.js';
 
 export interface ExplorerRoot {
-  kind: 'project' | 'issue' | 'workspace' | 'knowledge';
-  /** Canonical root id: project:<key> | issue:<UPPER-ID> | workspace:<id> | knowledge:<key>. */
+  kind: 'project' | 'issue' | 'workspace' | 'knowledge' | 'target';
+  /** Canonical root id: project:<key> | issue:<UPPER-ID> | workspace:<id> | knowledge:<key> | target:<key>:<enc>. */
   id: string;
   /** realpath of the root directory. */
   absPath: string;
-  /** false for project and knowledge roots. */
+  /** false for project, knowledge and target roots. */
   writable: boolean;
   projectKey: string;
   issueId?: string;
@@ -148,6 +151,34 @@ async function resolveWorkspaceRoot(id: string): Promise<ExplorerRoot> {
   };
 }
 
+/**
+ * PAN-6653: a project's secondary target, or the directory of an active scratch row
+ * (a `--target-path` workspace that D-A4 refuses as a writable root), as a read-only root.
+ */
+async function resolveTargetRoot(value: string): Promise<ExplorerRoot> {
+  const parsed = parseTargetRootValue(value);
+  if (!parsed) notFound(`invalid target root ${value}`);
+  const project = await findProject(parsed.projectKey);
+  if (!project) notFound(`unknown project ${parsed.projectKey}`);
+  const absPath = await realDirectory(parsed.path);
+  if (absPath !== parsed.path) notFound(`target path ${parsed.path} is not a real path`);
+  if (absPath === (await realpath(project.config.path))) notFound(`target ${absPath} is the primary checkout`);
+  const registered = [
+    ...listProjectTargets(parsed.projectKey).map((t) => t.path),
+    ...listWorkspaces({ projectId: parsed.projectKey, kind: 'scratch' }).map((w) => w.path),
+  ];
+  const reals = await Promise.all(registered.map((p) => realpath(p).catch(() => null)));
+  if (!reals.includes(absPath)) notFound(`${absPath} is not a registered target of ${parsed.projectKey}`);
+  return {
+    kind: 'target',
+    id: `target:${value}`,
+    absPath,
+    writable: false,
+    projectKey: parsed.projectKey,
+    defaultBranch: defaultBranchForRepo(project.config, absPath),
+  };
+}
+
 export async function resolveExplorerRoot(rootId: string): Promise<ExplorerRoot> {
   const colon = rootId.indexOf(':');
   const prefix = colon < 0 ? '' : rootId.slice(0, colon);
@@ -163,6 +194,8 @@ export async function resolveExplorerRoot(rootId: string): Promise<ExplorerRoot>
         return await resolveWorkspaceRoot(rest);
       case 'knowledge':
         return await resolveKnowledgeRoot(rest);
+      case 'target':
+        return await resolveTargetRoot(rest);
       default:
         return notFound(`unknown root kind ${JSON.stringify(prefix)}`);
     }

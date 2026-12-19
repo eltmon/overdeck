@@ -40,6 +40,8 @@ export async function getConversationSearchStatus() {
     enabled: config.enabled,
     dbPath: config.dbPath,
     ...stats,
+    provider: provider.provider,
+    ...(provider.apiKeySource ? { apiKeySource: provider.apiKeySource } : {}),
     health: getConversationSearchHealth(),
   };
 }

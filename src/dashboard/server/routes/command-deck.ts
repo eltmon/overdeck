@@ -13,7 +13,7 @@ import { buildChildEnv } from '../../../lib/child-env.js';
  *   GET  /api/command-deck/projects
  */
 
-import { exec, execFile } from 'node:child_process';
+import { exec } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import {
   access,
@@ -53,6 +53,7 @@ import { resolveStatusReviewModel } from '../../../lib/status-review-model.js';
 import { getAgentCommand } from '../../../lib/settings.js';
 import { getGitHubConfig } from '../services/tracker-config.js';
 import { resolveGitHubIssue } from '../../../lib/tracker-utils.js';
+import { runGh } from '../../../lib/github-quota/run-gh.js';
 import { LinearClient } from '../services/linear-client.js';
 import { IssueDataService } from '../services/issue-data-service.js';
 import { loadConfigSync as loadYamlConfig } from '../../../lib/config-yaml.js';
@@ -71,7 +72,6 @@ import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../lib/pan-dir/types.j
 import { isPlanningComplete, readWorkspacePlan } from '../../../lib/xbrief/io.js';
 
 const execAsync = promisify(exec);
-const execFileAsync = promisify(execFile);
 
 // ─── Shared IssueDataService (via singleton) ────────────────────────────────
 
@@ -1133,15 +1133,14 @@ const postMissionControlSyncDiscussionsRoute = HttpRouter.add(
 
       yield* Effect.promise(async () => {
         try {
-          const { stdout } = await execFileAsync(
-            'gh',
+          const { stdout } = await runGh(
             [
               'issue', 'view', String(ghIssue.number),
               '--repo', ghRepoSlug,
               '--json', 'comments',
               '--jq', '.comments[] | "## " + .author.login + " (" + .createdAt + ")\n\n" + .body + "\n\n---\n"',
             ],
-            { encoding: 'utf-8', timeout: 30000 }
+            { caller: 'ui', timeout: 30000 }
           );
           if (stdout.trim()) {
             const filename = `github-${issueId}-comments.md`;
@@ -1151,8 +1150,7 @@ const postMissionControlSyncDiscussionsRoute = HttpRouter.add(
         } catch (err) { console.warn(`Failed to sync GitHub comments for ${issueId}:`, err); }
 
         try {
-          const { stdout: prList } = await execFileAsync(
-            'gh',
+          const { stdout: prList } = await runGh(
             [
               'pr', 'list',
               '--repo', ghRepoSlug,
@@ -1160,19 +1158,18 @@ const postMissionControlSyncDiscussionsRoute = HttpRouter.add(
               '--json', 'number,title',
               '--jq', '.[].number',
             ],
-            { encoding: 'utf-8', timeout: 15000 }
+            { caller: 'ui', timeout: 15000 }
           );
           for (const prNum of prList.trim().split('\n').filter(Boolean)) {
             try {
-              const { stdout: prComments } = await execFileAsync(
-                'gh',
+              const { stdout: prComments } = await runGh(
                 [
                   'pr', 'view', prNum,
                   '--repo', ghRepoSlug,
                   '--json', 'comments',
                   '--jq', '.comments[] | "## " + .author.login + " (" + .createdAt + ")\n\n" + .body + "\n\n---\n"',
                 ],
-                { encoding: 'utf-8', timeout: 15000 }
+                { caller: 'ui', timeout: 15000 }
               );
               if (prComments.trim()) {
                 const filename = `pr-${prNum}-discussion.md`;

@@ -152,13 +152,10 @@ function makeGitHubClientImpl(token: string): GitHubClientShape {
   let rateLimitResetAt = 0; // Unix timestamp in seconds
 
   async function ghFetch(url: string, init?: RequestInit): Promise<Response> {
-    // If we're near the rate limit, wait until reset time
+    // PAN-6698 FR-5: never hold a caller until the hourly reset; fail fast instead.
     if (rateLimitRemaining < 5 && rateLimitResetAt > 0) {
-      const nowSec = Math.floor(Date.now() / 1000);
-      const waitSec = rateLimitResetAt - nowSec;
-      if (waitSec > 0) {
-        await new Promise((r) => setTimeout(r, waitSec * 1000));
-      }
+      const waitSec = rateLimitResetAt - Math.floor(Date.now() / 1000);
+      if (waitSec > 0) throw new RateLimited({ retryAfter: waitSec });
     }
 
     const res = await fetch(url, { ...init, headers: { ...headers, ...init?.headers } });
@@ -173,7 +170,7 @@ function makeGitHubClientImpl(token: string): GitHubClientShape {
 
     // PAN-4264: meter the PAT pool; a 403/429 rate-limit refusal also pauses
     // the PAT REST bucket for non-essential callers.
-    const quotaPause = await recordPatResponse(res);
+    const quotaPause = await recordPatResponse(res, url, init?.method);
 
     if (res.status === 404) throw new IssueNotFound({ id: url });
     if (res.status === 429) {

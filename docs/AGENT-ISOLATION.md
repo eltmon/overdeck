@@ -147,9 +147,114 @@ per request — a stdio server serves one caller for its whole life.
   repository, so a replaced `.git` file is never read. The file is mounted read-only, but in a polyrepo workspace
   the agent can rename its repository directory and create a new `.git` beside the moved mount (probed with
   bubblewrap, 2026-12-18). A workspace repository that is not a worktree of the registered checkout is refused
-  before any git runs. Residual ([#6702](https://github.com/eltmon/overdeck/issues/6702)): `pan sync-main` and
-  `pan done`'s preflight, artifact commit and PR steps still run git through the workspace's `.git` file, and
-  host git that writes a repository's `config` while an isolated agent runs is not yet audited.
+  before any git runs.
+- **`pan sync-main` and the rest of `pan done` (PAN-6702).** `trustedGitEnv` (`src/lib/git/trusted-git-env.ts`)
+  returns `process.env` plus `GIT_DIR` (from `trustedGitDir`) and `GIT_WORK_TREE`, so the `GIT_CONFIG_*` guard
+  still applies; `workspaceRootGitEnv` and `resolveTrustedWorkspaceRepoRoots` find the registered checkout per
+  repository root and throw, naming the root, when the project is not registered or the root is not a worktree
+  of it (no fallback to discovery). `syncMainAcrossWorkspaceRepos` resolves it per root and every git process
+  on the sync path takes it: `runSyncGitCommand`'s `env`, `probeGitOperationHeads`, `ensureSyncGitQuiescent`,
+  `cleanupStaleLocks` (`gitDir`; a linked worktree's own git dir is skipped, as before), the mount-point exclude
+  lookup (`readExcludeBlock`), and `withDeftInstallLifted`. Given an env, the lift writes no config: it
+  overrides `core.hooksPath` through one `GIT_CONFIG_*` entry (the value the repository has without its
+  worktree config) and hands that env to the operation. `pan done` resolves the roots once, refuses before any
+  git runs (`--force` does not skip it), and passes them to `runPreflightChecks` (status and the test-gate
+  and contract-gate diffs, per root), `commitPendingIssueArtifacts`/`recordTestWaiver` (`gitEnvForWorkspaceDir`)
+  and `openOrUpdatePullRequests` (git, and `gh`/`glab` through `CreateReviewArtifactInput.env`). No git runs at
+  a polyrepo workspace's wrapper: the sandbox write-denies `<workspace>/.git` only when it existed at launch
+  (`findRepoRoots`, `policy-input.ts`), and a workspace created before PAN-6735 got its wrapper `git init` only
+  at planning completion, so the agent may have created that `.git`. A wrapper plan home is left uncommitted
+  (`pan done` neither rebases nor pushes the wrapper), and any other plan home inside the workspace that is no
+  root is refused. Residual: a
+  nested repository the agent commits as a gitlink still runs its own config: git enters it with its own `.git`
+  during `git status` and `git add -A` ([#6747](https://github.com/eltmon/overdeck/issues/6747)).
+- **Merge door, approve route, server rebase and merge train (PAN-6735).** The polyrepo merge door resolves each
+  member's `workspaceRootGitEnv` before it runs any git in that member, refuses the merge when one cannot be
+  resolved, and runs the member's git (with `DOOR_GIT_ENV` on top) and its `gh`/`glab` readiness, merge and
+  cleanup calls with it (`MergeReviewArtifactInput.env`, `PolyrepoMember.env`, `GitLabMrTarget.env`). The
+  monorepo path resolves the workspace's environment once (`workspaceGitEnvFor`) and passes it to the PR lookup
+  (`ensurePRExists`), the start checks, `isBranchAlreadyRebased`, `rebaseWithAgentFallback`, the `.planning/`
+  strip, and the forge merge and comments. `rebaseFeatureBranch` takes `gitEnvFor`: it resolves the workspace's
+  environment before the Deft lift, and the approved-head rebase's temporary worktree gets its own git dir from
+  the registered checkout (the workspace's `GIT_DIR` would make the rebase act on the agent's worktree). The
+  approve route and the merge train (`TrainIo.gitEnvFor`) resolve it the same way, so a polyrepo wrapper, which
+  is no worktree of the registered checkout, is refused there. The forge-merge route runs `gh`/`glab` in the
+  registered checkout. A polyrepo wrapper is git-initialised when the workspace is created
+  (`initPolyrepoWorkspaceGitAsync`), before any launch, so the sandbox write-denies its whole git dir; a failed
+  init fails the creation. Planning completion (`resolvePlanningWorkspaceGit`, `planning-workspace-git.ts`)
+  runs git at a workspace that is a repository root through its trusted environment, at a polyrepo wrapper only
+  when every member present resolves to a worktree of its registered checkout (a repository with no member
+  checkout runs no git and is allowed; PAN-6788), and refuses any other `.git`, such as one
+  an isolated planning agent made in a pre-worktree metadata directory; the plan-artifact commit and the branch
+  push (`pushFeatureBranch`'s `env`) use the same environment. A wrapper `.git` in a workspace created before
+  this change may still be the agent's.
+- **Workspace observers (PAN-6772).** The paths that read a workspace run git through the same trusted git dir.
+  `buildReviewContext` (`review-context.ts`) resolves `resolveTrustedWorkspaceRepoRoots` before any git runs, so a
+  refused root fails the manifest (reviewers block on it), and passes each root's env to the head, branch,
+  merge-base and diff reads and to `scanStubUi`. `snapshotWorkspaceHeads` (`git-utils.ts`) reads each root's
+  HEAD with `workspaceRootGitEnv` and returns no snapshot when a root is refused, like a degraded resolution.
+  `checkWorkspaceUncommittedWork` settles every checkout's env with `registeredWorktreeGitEnv` (a worktree of any
+  repository the project registers, which covers `.swarm` worktrees) before any git runs, passes it to `git
+  status`, `findUnheldCommitWork` and the ignored-file listings, and answers `clean: false` for a checkout that
+  is none, so the reaper keeps the folder; a polyrepo wrapper there runs plain git only after every member
+  checkout it finds has resolved (a wrapper with no member checkouts left runs plain git, unlike planning, which
+  refuses it; only a wrapper from before PAN-6735 can be the agent's). Verification does the same: `syncWorkspaceRootsToPrHead`
+  (fetch, status, fast-forward or reset), `readPrHeadIdentity`, `skipCleanTargetMerge` (the trial merge, PAN-6113),
+  `syncSingleRepo` (the merge of the target) and `workspaceChangesetHasContent` take each root's `workspaceRootGitEnv`, and a refused root fails the
+  `sync-target-branch` check; the head classification (`classifyWorkspaceVerificationHead`, `readVerifiedHead`)
+  runs on trusted roots. Reads at the workspace path itself (`readWorkspaceHeadShort`, the check run's HEAD)
+  and the start gate's `git status` and `git diff HEAD --stat` (`spawn-issue.ts`) use `workspacePathGitEnv`:
+  the registered git dir for a repository root, plain git at a polyrepo wrapper whose present members all
+  resolve (an absent member is allowed), and
+  a refusal otherwise, which skips the start gate's wrapper `.gitignore` heal, its `.claude/` exclude write
+  and its dirty check (`start-gate-git.ts`). The exclude write itself still runs plain git at a monorepo root,
+  whose `.git` the sandbox write-denies. The swarm slot checks (`defaultIsSlotWorktreeClean`, `defaultGetSlotBranchAheadCount`,
+  `defaultIsSlotBranchPushed`) use `workspaceRootGitEnv` per root, and a slot path that is no `<workspace>-slot-<n>`
+  reads not clean. `archiveBlockedSwarmSlot` refuses a slot (`SlotArchiveRefusedError`) before any fetch, push or
+  rename when a member has no base repository, is no worktree of its registered checkout, or has a `.git` that is
+  no regular file naming the admin the registered checkout records. It runs fetch, push, branch and switch with
+  `workspaceRootGitEnv` per root. After the rename it writes that admin's `gitdir` itself instead of running
+  `git worktree repair <path>`, which follows the moved root's `.git` and could rewrite another repository's
+  admin (PAN-6788). The swarm reports a refusal as a needs-you action and keeps the slot's assignment.
+  `DiscoverArtifactInput.env` carries the env to `gh`/`glab` in
+  `discoverArtifact` and `findMergedArtifact`; the sast gate's PR lookup passes it. Residual: a wrapper `.git`
+  in a workspace created before PAN-6735 may still be the agent's. The review context's CodeRabbit lookup (`gh
+  repo view`) and the UAT context diff (`workspace-data.ts`) still run at the workspace path. The verification
+  gate's own commands (the quality gates, including git a `{{CHANGED_BASE}}` gate runs, and the sast gate's git)
+  run agent-edited files on the host anyway (epic [#6004](https://github.com/eltmon/overdeck/issues/6004)).
+- **Host git never replaces a repository's config (PAN-6734).** Git writes `config` and `config.worktree` by
+  renaming `config.lock` over them, and the shared `config` is one file for every worktree, so a host write from
+  any worktree detached the running sandbox's read-only mount of it. `editGitConfig`
+  (`src/lib/git/config-in-place.ts`) is the one writer: it takes git's own `config.lock` (`O_EXCL`, bounded
+  retry), applies the edits to a private copy with `git config --file`, and writes the result into the original
+  file (same inode) padded with newlines to the old length, then truncates. It writes nothing when the bytes are
+  unchanged, and a `--worktree` edit that sets a value turns `extensions.worktreeConfig` on the same way. Bot
+  workspace setup (`configureWorkspaceForBot`: identity, HTTPS origin, credential helper in one write), the
+  feature-branch upstream repair, Deft install/lift/uninstall and the worktree exclude file use it.
+  `deleteLocalBranch` (`src/lib/git/branch-delete.ts`) replaces `git branch -d/-D`, which rewrites `config` on
+  every call: it refuses a branch checked out in a worktree (and, without `force`, one not merged into its
+  upstream or HEAD), runs `git update-ref -d refs/heads/<b> <sha>`, and removes a `branch.<b>` section in place.
+  `renameLocalBranch` does the same for `git branch -m`. Every branch-creating `git worktree add -b/-B`,
+  `checkout -b`, `switch -c` and `git branch <name> <start>` passes `--no-track` (a tracking start point, or a
+  `worktree add <path> <b>` for a branch found only on `origin`, writes `branch.<b>.*`); `worktree add <path>
+  <b>` without it is used only after a `refs/heads/<b>` check, because git rejects `--no-track` for an
+  existing branch and sets no upstream for one. Host pushes never pass `-u`/`--set-upstream`; an upstream that
+  is needed is set through `editGitConfig`. A lane's `sparse-checkout set` turns `extensions.worktreeConfig` on
+  in place first, so git writes only the new lane's own `config.worktree`, before its agent starts. The
+  writer edits its private copy under `<OVERDECK_HOME>/git-config-scratch`, never `/tmp`, which an isolated
+  agent can write. `npm run lint:git-config-writes` (`scripts/guard-git-config-writes.mjs`) refuses these forms
+  in `src/`; a line that is not git on a project repository (a remote Fly shell, a private clone, message text,
+  a checked existing branch) carries `git-config-write-ok: <reason>`.
+- **Review verdict artifact lookup (PAN-6782).** `pan admin specialists done`, a forwarded `review`/`test` verb,
+  finds the issue's PR or MR with `discoverArtifact` and posts a test or UAT comment with `commentOnArtifact`.
+  `resolveReviewArtifactTargets` (`src/lib/cloister/review-artifact-targets.ts`) gives a single-repo target, whose
+  `cwd` is the issue workspace, the workspace's `trustedGitEnv` from the project's registered checkout
+  (`ReviewArtifactTarget.env`). `gh`/`glab` and the `git remote get-url origin` read (a project that configures no
+  forge) run with it, so a decoy `.git` cannot choose the forge or the repository. An issue with no registered
+  project, or a workspace that is no worktree of the registered checkout, is refused (exit 1). A polyrepo member's
+  `cwd` is the registered checkout itself and needs no env. The close-out merge check (`verify-merged.ts`) runs
+  its git and `gh`/`glab` only in the registered checkout (`ResolvedProjectRepo.repoPath`, or the project path),
+  never in a workspace.
 - **Token fence.** `isolatedAgentFence` (`src/dashboard/server/isolated-agent-fence.ts`) runs beside
   `linkActorFence` in the remote request gate and the `/ws/terminal` upgrade. While isolation is on, an
   isolated-role token (or an agent token with no role) is refused on `/ws/terminal` and `/ws/forward`, on
@@ -313,6 +418,12 @@ browser must not become a way around isolation:
 
 Residual: a harness's own loopback server on an ephemeral port (for example OpenCode `serve`) is
 not named by any rule; `browser.agent_access.private_network: none` blocks all loopback.
+
+PAN-6755: the operator's claude.ai connectors (the claude.ai "Overdeck" connector among them) act with the
+operator's claude.ai OAuth grant, not the agent token, so the fence never sees them. `claudeLaunchEnv`
+(`src/lib/terminal-backends/launch.ts`) sets `ENABLE_CLAUDEAI_MCP_SERVERS=false` on every Claude Code pane whose
+role is not `conversation`, whatever the isolation switch says. That variable drops only the claude.ai connectors
+(Claude Code 2.1.353); `--strict-mcp-config` would also drop the user-scope servers.
 
 ## Residual risks
 

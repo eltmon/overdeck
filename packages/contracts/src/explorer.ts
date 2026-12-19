@@ -45,10 +45,26 @@ export const ExplorerListDirResult = Schema.Struct({
 })
 export type ExplorerListDirResult = typeof ExplorerListDirResult.Type
 
+/** `HEAD`, a 40-hex SHA-1 commit id, or a 64-hex SHA-256 commit id. */
+export const EXPLORER_READ_REF_PATTERN = /^(?:HEAD|[0-9a-f]{40}|[0-9a-f]{64})$/
+
+export const ExplorerReadRef = Schema.String.check(Schema.isPattern(EXPLORER_READ_REF_PATTERN))
+export type ExplorerReadRef = typeof ExplorerReadRef.Type
+
+/** True for a 40- or 64-hex commit id; false for `HEAD` or anything else. */
+export function isFullCommitId(ref: string): boolean {
+  return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(ref)
+}
+
+/** The first 7 characters of a full commit id; any other ref (e.g. `HEAD`) unchanged. */
+export function shortCommitId(ref: string): string {
+  return isFullCommitId(ref) ? ref.slice(0, 7) : ref
+}
+
 export const ExplorerReadFileInput = Schema.Struct({
   rootId: ExplorerRootId,
   path: Schema.String,
-  ref: Schema.optional(Schema.Literals(["HEAD"])),
+  ref: Schema.optional(ExplorerReadRef),
 })
 export type ExplorerReadFileInput = typeof ExplorerReadFileInput.Type
 
@@ -247,6 +263,25 @@ export const ExplorerBeginEditResult = Schema.Struct({
 })
 export type ExplorerBeginEditResult = typeof ExplorerBeginEditResult.Type
 
+/** A file or folder in a root, for its portable code link (PAN-6657). */
+export const ExplorerCodeLinkInput = Schema.Struct({
+  rootId: ExplorerRootId,
+  path: Schema.String,
+  line: Schema.optional(Schema.Number),
+  column: Schema.optional(Schema.Number),
+})
+export type ExplorerCodeLinkInput = typeof ExplorerCodeLinkInput.Type
+
+/** The portable link, its repo key and repo-relative path, and why other checkouts may differ. */
+export const ExplorerCodeLinkResult = Schema.Struct({
+  url: Schema.String,
+  repo: Schema.String,
+  path: Schema.String,
+  ref: Schema.optional(Schema.String),
+  warnings: Schema.Array(Schema.Literals(["untracked", "unpushed"])),
+})
+export type ExplorerCodeLinkResult = typeof ExplorerCodeLinkResult.Type
+
 /** An explorer edit workspace, as GET /api/explorer/edit-workspaces/:workspaceId reports it (PAN-5191). */
 export interface EditWorkspaceInfo {
   id: string
@@ -333,6 +368,7 @@ export const EXPLORER_ERROR_CODES = [
   "EDIT_WORKSPACE_REQUIRED",
   "FILE_TOO_LARGE",
   "NOT_A_GIT_REPO",
+  "REF_NOT_FOUND",
   "NOTHING_TO_COMMIT",
   "NOT_IMPLEMENTED",
   "INVALID_QUERY",

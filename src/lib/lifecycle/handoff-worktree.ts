@@ -6,7 +6,7 @@
  * not an issue workspace, not the working directory of any unarchived
  * conversation, not in use by any process, clean, has no commit missing
  * from every remote, and holds no gitignored file outside the rebuildable
- * build and cache directories (`git worktree remove` deletes ignored files,
+ * build and cache directories and the handoff brief (PAN-6828) (`git worktree remove` deletes ignored files,
  * and plain `git status` does not list them). Removal is `git worktree remove <path>` run from the main
  * checkout: never `--force`, never `rm -rf`, and the branch is kept. Every
  * outcome is one `close-out:remove-handoff-worktree` step, ok or skipped.
@@ -28,6 +28,11 @@ const ISSUE_WORKSPACE = /\/workspaces\/feature-[^/]+$/;
 // Directories only: git reports an ignored directory with a trailing slash, so a
 // regular file named e.g. `notes/target` never matches and stays protected.
 const REBUILDABLE_IGNORED = /(^|\/)(node_modules|dist|\.cache|target|coverage|\.wrangler|\.turbo)\/|(^|\/)\.husky\/_\//;
+/**
+ * PAN-6828: exact paths from the worktree root. The handoff's transcript keeps the
+ * brief's content, and a build recreates the Android directories.
+ */
+const DISPOSABLE_IGNORED = /^\.pan\/handoff-[^/]*\.md$|^apps\/mobile\/android\/(build|\.gradle)\//;
 const LISTED_IGNORED_PATHS = 3;
 
 export interface HandoffWorktreeDeps {
@@ -82,6 +87,17 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** The files inside the ignored `entries`: git reports a wholly ignored directory as one entry. */
+async function ignoredFiles(entries: string[], path: string, deps: Required<HandoffWorktreeDeps>): Promise<string[]> {
+  try {
+    const listed = await deps.git(['--literal-pathspecs', 'ls-files', '--others', '--ignored', '--exclude-standard', '-z', '--', ...entries], path);
+    const files = listed.split('\0').filter(Boolean);
+    return files.length > 0 ? files : entries;
+  } catch {
+    return entries; // Too many files to list: the directory names still say what is kept.
+  }
+}
+
 /** Why the worktree at `path` must be kept, or null when it may be removed. */
 async function keepReason(path: string, deps: Required<HandoffWorktreeDeps>): Promise<string | null> {
   const [gitDir, commonDir] = (await deps.git(['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'], path))
@@ -106,10 +122,11 @@ async function keepReason(path: string, deps: Required<HandoffWorktreeDeps>): Pr
     .split('\0')
     .filter((entry) => entry.startsWith('!! '))
     .map((entry) => entry.slice(3))
-    .filter((entry) => !REBUILDABLE_IGNORED.test(entry));
+    .filter((entry) => !REBUILDABLE_IGNORED.test(entry) && !DISPOSABLE_IGNORED.test(entry));
   if (ignored.length > 0) {
-    const more = ignored.length > LISTED_IGNORED_PATHS ? ` (+${ignored.length - LISTED_IGNORED_PATHS} more)` : '';
-    return `ignored files would be deleted: ${ignored.slice(0, LISTED_IGNORED_PATHS).join(', ')}${more}`;
+    const files = await ignoredFiles(ignored, path, deps);
+    const more = files.length > LISTED_IGNORED_PATHS ? ` (+${files.length - LISTED_IGNORED_PATHS} more)` : '';
+    return `ignored files would be deleted: ${files.slice(0, LISTED_IGNORED_PATHS).join(', ')}${more}`;
   }
   const unpushed = Number.parseInt((await deps.git(['rev-list', '--count', 'HEAD', '--not', '--remotes'], path)).trim(), 10);
   if (!Number.isFinite(unpushed)) return 'could not count commits missing from the remotes';

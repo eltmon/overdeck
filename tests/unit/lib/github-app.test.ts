@@ -218,7 +218,8 @@ describe('getMergeBackendStatus', () => {
       available: false,
       mode: 'none',
     });
-    expect(execFileMock).toHaveBeenCalledWith('gh', ['auth', 'status'], { timeout: 5000 });
+    // PAN-6698: the check execs through the metered runGh door, which adds its own exec options.
+    expect(execFileMock).toHaveBeenCalledWith('gh', ['auth', 'status'], expect.objectContaining({ timeout: 5000 }));
   });
 });
 
@@ -775,11 +776,69 @@ describe('App REST quota metering (PAN-4264)', () => {
 
     await expect(getIssueState('eltmon', 'overdeck', 4264)).resolves.toEqual({ state: 'open' });
 
-    const [line] = await readLedgerLines();
+    // PAN-6698: the token mint is recorded at cost 0; the issue read carries the door's default caller.
+    const lines = await readLedgerLines();
+    expect(lines.filter((l) => l.cost === 0)).toEqual([expect.objectContaining({
+      pool: 'app', family: 'core', op: 'POST app/installations/:n/access_tokens', status: 201, outcome: 'ok',
+    })]);
+    const [line] = lines.filter((l) => l.cost !== 0);
     expect(line).toMatchObject({
-      kind: 'call', caller: 'app-rest', pool: 'app', bucket: 'rest', cost: 1, estimated: false, outcome: 'ok',
+      kind: 'call', caller: 'lifecycle', pool: 'app', bucket: 'rest', cost: 1, estimated: false, outcome: 'ok',
       remaining: 4990, limit: 5000, resetAt: new Date(1790000000 * 1000).toISOString(),
+      family: 'core', op: 'GET repos/:o/:r/issues/:n', status: 200,
     });
+  });
+
+  it('throws under a test runner for an App call nobody named (PAN-6698 FR-3)', async () => {
+    const { githubApi } = await import('../../../src/lib/github-app.js');
+    fetchMock.mockResolvedValueOnce(tokenResponse());
+
+    await expect(githubApi('/repos/eltmon/overdeck/topics')).rejects.toThrow('beginAppRestCall: no GitHub caller');
+    // Only the token mint reached GitHub.
+    expect(fetchMock.mock.calls.every(([url]) => String(url).includes('/access_tokens'))).toBe(true);
+  });
+
+  it('records the merge PUT as merge even inside a read-model poller context, so a pause never skips it (PAN-6698)', async () => {
+    const { withGitHubCaller } = await import('../../../src/lib/github-quota/caller-context.js');
+    fetchMock
+      .mockResolvedValueOnce(tokenResponse())
+      .mockResolvedValueOnce(new Response(JSON.stringify({ merged: true }), { status: 200 }));
+
+    // `close-out` is a non-essential caller; only non-essential callers are skipped during a pause.
+    await expect(withGitHubCaller('close-out', () => mergePullRequestWithApp('eltmon', 'overdeck', 7, 'squash', 'abc123')))
+      .resolves.toEqual({ merged: true, message: undefined });
+
+    const merge = (await readLedgerLines()).find((l) => l.op === 'PUT repos/:o/:r/pulls/:n/merge');
+    expect(merge).toMatchObject({ caller: 'merge', pool: 'app', family: 'core', status: 200, outcome: 'ok' });
+  });
+
+  it('records a refused merge PUT and keeps the merge error the merge loop reads (PAN-6698)', async () => {
+    fetchMock
+      .mockResolvedValueOnce(tokenResponse())
+      .mockResolvedValueOnce(new Response('{"message":"You have exceeded a secondary rate limit."}', {
+        status: 403, headers: { 'retry-after': '30' },
+      }));
+
+    await expect(mergePullRequestWithApp('eltmon', 'overdeck', 7))
+      .rejects.toThrow('GitHub merge failed: 403 {"message":"You have exceeded a secondary rate limit."}');
+
+    const { readFile } = await import('fs/promises');
+    const { getGitHubQuotaDir } = await import('../../../src/lib/github-quota/ledger.js');
+    const pauseFile = JSON.parse(await readFile(`${getGitHubQuotaDir()}/pause.json`, 'utf8'));
+    expect(pauseFile.pauses['app:rest:core']).toMatchObject({ pool: 'app', bucket: 'rest', family: 'core', kind: 'secondary', caller: 'merge' });
+    const refused = (await readLedgerLines()).find((l) => l.outcome === 'secondary_limited');
+    expect(refused).toMatchObject({ caller: 'merge', op: 'PUT repos/:o/:r/pulls/:n/merge', status: 403, retryAfterSec: 30 });
+  });
+
+  it('records the caller that named itself instead of the door default (PAN-6698)', async () => {
+    const { withGitHubCaller } = await import('../../../src/lib/github-quota/caller-context.js');
+    fetchMock
+      .mockResolvedValueOnce(tokenResponse())
+      .mockResolvedValueOnce(new Response(JSON.stringify({ state: 'open' }), { status: 200 }));
+
+    await withGitHubCaller('close-out', () => getIssueState('eltmon', 'overdeck', 4264));
+
+    expect((await readLedgerLines()).filter((l) => l.cost !== 0).map((l) => l.caller)).toEqual(['close-out']);
   });
 
   it('throws GitHubRateLimitedError and writes an app REST pause for a 403 with zero remaining', async () => {
@@ -796,8 +855,8 @@ describe('App REST quota metering (PAN-4264)', () => {
     const { readFile } = await import('fs/promises');
     const { getGitHubQuotaDir } = await import('../../../src/lib/github-quota/ledger.js');
     const pauseFile = JSON.parse(await readFile(`${getGitHubQuotaDir()}/pause.json`, 'utf8'));
-    expect(pauseFile.pauses['app:rest']).toMatchObject({ pool: 'app', bucket: 'rest', kind: 'primary', caller: 'app-rest' });
-    expect((await readLedgerLines()).map((l) => l.outcome)).toEqual(['rate_limited']);
+    expect(pauseFile.pauses['app:rest']).toMatchObject({ pool: 'app', bucket: 'rest', kind: 'primary', caller: 'lifecycle' });
+    expect((await readLedgerLines()).filter((l) => l.cost !== 0).map((l) => l.outcome)).toEqual(['rate_limited']);
   });
 
   it('keeps the existing error for a non-rate-limit failure and records an error line', async () => {
@@ -807,7 +866,7 @@ describe('App REST quota metering (PAN-4264)', () => {
 
     await expect(getIssueState('eltmon', 'overdeck', 4264))
       .rejects.toThrow('GitHub API GET /repos/eltmon/overdeck/issues/4264 failed: 404 Not Found');
-    expect((await readLedgerLines()).map((l) => l.outcome)).toEqual(['error']);
+    expect((await readLedgerLines()).filter((l) => l.cost !== 0).map((l) => l.outcome)).toEqual(['error']);
   });
 });
 

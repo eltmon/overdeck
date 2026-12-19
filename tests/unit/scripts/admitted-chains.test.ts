@@ -16,6 +16,7 @@ const TYPECHECK_LANES = [
   'npm run typecheck:share',
   'npm run typecheck:connect',
   'npm run typecheck:mcp-relay', // PAN-5491
+  'npm run typecheck:links', // PAN-6707
   'npm run typecheck:contracts',
   'npm run typecheck:anywhere-channel',
   'npm run typecheck:mobile',

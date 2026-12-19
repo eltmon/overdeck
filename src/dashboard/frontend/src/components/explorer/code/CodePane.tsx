@@ -26,6 +26,7 @@ import { draftKey, isDraftDirty, useCodeDrafts } from './code-drafts'
 import { MonacoCodeEditor, type CodeEditorInstance, type CodePosition } from './MonacoCodeEditor'
 import { ChangesView } from './ChangesView'
 import { CodePaneHeader, isMarkdownPath, type CodePaneView } from './CodePaneHeader'
+import { copyCodeLink } from './copyCodeLink'
 import { ExternalChangeBanner } from './ExternalChangeBanner'
 import { useCodePaneSave } from './useCodePaneSave'
 import { ChangedLineMarks } from './useChangedLineMarks'
@@ -37,6 +38,7 @@ import { DocLinkNavigatorProvider, type DocLinkNavigator } from '../../chat/docL
 import { selectCanStep, useDocHistoryStore } from '../../../lib/docHistory'
 import { navigatePreviewInPlace, stepPreviewHistory } from './preview-navigation'
 import { applyPreviewScrollRatio, takePendingPreviewScroll } from './preview-scroll'
+import { CodeAtRefPane } from './CodeAtRefPane'
 
 type LoadState =
   | { status: 'loading' }
@@ -61,6 +63,7 @@ export function CodePane({ pane, ctx }: PaneWrapperProps) {
   const rootId = pane.explorerRootId
   const path = pane.explorerPath
   if (!rootId || !path) return <Placeholder title="No file" hint="This code tab has no file path." testId="code-pane-no-file" />
+  if (pane.explorerRef) return <CodeAtRefPane rootId={rootId} path={path} commit={pane.explorerRef} pane={pane} workspaceId={ctx.workspaceId} />
   return <CodePaneForFile rootId={rootId} path={path} pane={pane} workspaceId={ctx.workspaceId} />
 }
 
@@ -352,8 +355,12 @@ function CodePaneForFile({
   // Compare shows the disk text only while the banner reports it.
   const diskDiff = diff === 'disk' && externalState.kind === 'changed' ? externalState.diskText : undefined
 
+  // PAN-6718: the deck pane (.pane) is overflow:auto. Monaco's automaticLayout leaves its DOM at the
+  // last measured pixel size for a frame, and the editor bar rewraps when a scrollbar takes width, so
+  // any overflow here toggles the deck pane's scrollbars forever. Clip at the root, never at the
+  // Monaco wrapper: Monaco hovers on line 1 paint above the wrapper, over the editor bar.
   return (
-    <div className="flex h-full min-h-0 flex-col" data-testid="code-pane" onKeyDown={onPaneKeyDown}>
+    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-clip" data-testid="code-pane" onKeyDown={onPaneKeyDown}>
       <CodePaneHeader
         path={path}
         rootLabel={rootLabel}
@@ -367,6 +374,9 @@ function CodePaneForFile({
         onToggleChanges={toggleChanges}
         preview={preview}
         onKeepOpen={keepOpen}
+        onCopyLink={() =>
+          void copyCodeLink(rootId, path, showPreview || diff !== null ? undefined : editor?.getPosition()?.lineNumber)
+        }
         history={history}
       />
       <ExternalChangeBanner

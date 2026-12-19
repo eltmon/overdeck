@@ -1,11 +1,19 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Schema } from 'effect';
 import { HygieneReport } from '@overdeck/contracts';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import { mkdtempSync, mkdirSync, rmSync, utimesSync } from 'fs';
+import { mkdtempSync, mkdirSync, rmSync, statSync, utimesSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
+
+// PAN-6698: the default runner sends `gh` through the metered `runGh` door.
+const { runGhMock } = vi.hoisted(() => ({ runGhMock: vi.fn() }));
+vi.mock('../github-quota/run-gh.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../github-quota/run-gh.js')>()),
+  runGh: runGhMock,
+}));
+
 import {
   classifyPullRequest,
   collectHygieneReport,
@@ -99,9 +107,23 @@ describe('hygiene finding logic', () => {
       },
       agents: () => [], sessions: () => [],
     };
+    // PAN-6734: deleting the branch keeps the shared config file (same inode).
+    const configInode = statSync(join(root, '.git', 'config')).ino;
     const report = await collectHygieneReport({ root, fixSafe: true, since: '0h' }, runner);
     expect(report.fixes.branchesDeleted).toEqual(['feature/pan-1504']);
+    expect(statSync(join(root, '.git', 'config')).ino).toBe(configInode);
     const { stdout } = await execFileAsync('git', ['branch', '--list', 'feature/pan-1504'], { cwd: root });
     expect(stdout.trim()).toBe('');
+  });
+
+  it('the default runner sends gh through the metered door and execs other binaries directly', async () => {
+    runGhMock.mockReset();
+    runGhMock.mockResolvedValue({ stdout: '[]' });
+
+    await expect(defaultHygieneRunner.run('gh', ['pr', 'list', '--state', 'all'], '/repo')).resolves.toBe('[]');
+    expect(runGhMock).toHaveBeenCalledWith(['pr', 'list', '--state', 'all'], { caller: 'cli', cwd: '/repo', timeout: 30_000 });
+
+    await expect(defaultHygieneRunner.run('git', ['--version'], process.cwd())).resolves.toMatch(/^git version/);
+    expect(runGhMock).toHaveBeenCalledTimes(1);
   });
 });

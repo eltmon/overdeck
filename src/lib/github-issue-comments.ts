@@ -9,7 +9,10 @@
  * only: GitHub's answer can repeat what was sent, so its text never leaves this module.
  */
 import { generateAppJwt, loadGitHubAppConfig, withGitHubTimeout } from './github-app-auth.js';
+import type { GitHubQuotaCaller } from '@overdeck/contracts';
 import { githubApi, githubApiAllPages } from './github-app.js';
+import { withGitHubCaller } from './github-quota/caller-context.js';
+import { appAuthFetch } from './github-quota/rest-meter.js';
 
 /** `transient`: try again later. `not_found`: the object is gone or hidden. `refused`: trying again does not help. */
 export type GitHubIssueApiErrorKind = 'transient' | 'not_found' | 'refused';
@@ -33,10 +36,12 @@ function errorFor(operation: string, status: number | null): GitHubIssueApiError
 /**
  * Runs one App REST call. `githubApi` throws `GitHub API <method> <path> failed: <status> <text>`;
  * a network error, a timeout, a rate limit and a quota pause carry no status, so they are transient.
+ * The call is recorded as `caller` (PAN-6698). These callers are essential, so a comment write
+ * is never skipped during a quota pause, whatever context it runs in.
  */
-async function call<T>(operation: string, run: () => Promise<T>): Promise<T> {
+async function call<T>(operation: string, caller: GitHubQuotaCaller, run: () => Promise<T>): Promise<T> {
   try {
-    return await run();
+    return await withGitHubCaller(caller, run);
   } catch (error) {
     const match = / failed: (\d{3}) /.exec(error instanceof Error ? error.message : '');
     throw errorFor(operation, match ? Number(match[1]) : null);
@@ -53,14 +58,14 @@ function withBody(method: 'POST' | 'PATCH', body: string): RequestInit {
 
 /** Posts a comment on an issue and returns its id. */
 export async function createIssueComment(owner: string, repo: string, number: number, body: string): Promise<number> {
-  const created = await call('comment create', () =>
+  const created = await call('comment create', 'mirror', () =>
     githubApi<{ id: number }>(`${repoPath(owner, repo)}/issues/${number}/comments`, withBody('POST', body)),
   );
   return created.id;
 }
 
 export async function updateIssueComment(owner: string, repo: string, commentId: number, body: string): Promise<void> {
-  await call('comment edit', () =>
+  await call('comment edit', 'mirror', () =>
     githubApi(`${repoPath(owner, repo)}/issues/comments/${commentId}`, withBody('PATCH', body)),
   );
 }
@@ -73,7 +78,7 @@ export async function findAppIssueComment(
   marker: string,
   botLogin: string,
 ): Promise<number | null> {
-  const comments = await call('comment search', () =>
+  const comments = await call('comment search', 'mirror', () =>
     githubApiAllPages<{ id: number; body?: string | null; user?: { login?: string } | null }>(
       `${repoPath(owner, repo)}/issues/${number}/comments`,
     ),
@@ -90,7 +95,7 @@ export type GitHubRepoPermission = 'admin' | 'write' | 'read' | 'none';
  */
 export async function repoPermission(owner: string, repo: string, login: string): Promise<GitHubRepoPermission> {
   try {
-    const { permission } = await call('access lookup', () =>
+    const { permission } = await call('access lookup', 'review', () =>
       githubApi<{ permission?: unknown }>(`${repoPath(owner, repo)}/collaborators/${encodeURIComponent(login)}/permission`),
     );
     return permission === 'admin' || permission === 'write' || permission === 'read' ? permission : 'none';
@@ -118,7 +123,7 @@ export async function repoInstallationAccess(owner: string, repo: string): Promi
   let body: { permissions?: Record<string, string>; events?: string[] } | null;
   try {
     ({ status, body } = await withGitHubTimeout(operation, async (signal) => {
-      const response = await fetch(`https://api.github.com${repoPath(owner, repo)}/installation`, {
+      const response = await appAuthFetch(`${repoPath(owner, repo)}/installation`, {
         headers: { Authorization: `Bearer ${jwt}`, Accept: 'application/vnd.github+json', 'User-Agent': 'overdeck' },
         signal,
       });

@@ -23,12 +23,18 @@ vi.mock('child_process', () => {
 
 vi.mock('../../../lib/project-repos.js', () => ({
   resolveProjectReposForIssue: () => null,
-  computeWorkspaceRepoRoots: (_repos: unknown, issueId: string, workspacePath: string) => [{
+}));
+
+// PAN-6702: each root carries the git dir the registered checkout records for it.
+const TRUSTED_GIT_DIR = '/projects/overdeck/.git/worktrees/feature-pan-1';
+vi.mock('../../../lib/git/trusted-git-env.js', () => ({
+  resolveTrustedWorkspaceRepoRoots: async (issueId: string, workspacePath: string) => [{
     repoKey: issueId.toLowerCase(),
     dir: workspacePath,
     sourceBranch: `feature/${issueId.toLowerCase()}`,
     targetBranch: 'main',
     isPolyrepo: false,
+    gitEnv: { GIT_DIR: TRUSTED_GIT_DIR, GIT_WORK_TREE: workspacePath },
   }],
 }));
 
@@ -85,5 +91,18 @@ describe('openOrUpdatePullRequests PR title (PAN-6130)', () => {
     expect(mocks.createReviewArtifact).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'PAN-1' }),
     );
+  });
+
+  it('runs git and the forge CLI with the registered git dir, never the workspace .git file (PAN-6702)', async () => {
+    mocks.readPlanIssueTitle.mockResolvedValue(null);
+
+    await openOrUpdatePullRequests('PAN-1', workspacePath);
+
+    const trusted = expect.objectContaining({ GIT_DIR: TRUSTED_GIT_DIR, GIT_WORK_TREE: workspacePath });
+    expect(mocks.createReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ cwd: workspacePath, env: trusted }));
+    expect(mocks.execFile.mock.calls.length).toBeGreaterThanOrEqual(3);
+    for (const [file, args, options] of mocks.execFile.mock.calls) {
+      expect(options?.env, `${file} ${args.join(' ')}`).toEqual(trusted);
+    }
   });
 });

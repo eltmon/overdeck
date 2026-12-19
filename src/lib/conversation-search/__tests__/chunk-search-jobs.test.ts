@@ -16,6 +16,12 @@ vi.mock('../embedding-provider.js', async (importOriginal) => ({
   createConversationEmbeddingProvider: vi.fn(),
 }));
 
+vi.mock('../../config-yaml.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../config-yaml.js')>();
+  return { ...actual, clearConfigCache: vi.fn(actual.clearConfigCache) };
+});
+
+import { clearConfigCache } from '../../config-yaml.js';
 import { dimensionsForModel, openEmbeddingsDb } from '../../overdeck/conversations-search.js';
 import { createConversationEmbeddingProvider } from '../embedding-provider.js';
 import {
@@ -289,6 +295,7 @@ describe('chunk-search jobs', () => {
     beforeEach(() => {
       vi.mocked(createConversationEmbeddingProvider).mockReset();
       vi.mocked(createConversationEmbeddingProvider).mockImplementation(() => fakeProvider());
+      vi.mocked(clearConfigCache).mockClear();
     });
 
     it('indexConversationFileJob indexes transcripts into a temp DB through one cached handle and provider', async () => {
@@ -317,9 +324,11 @@ describe('chunk-search jobs', () => {
       await indexConversationFileJob({ filePath: first, config: jobConfig(dbPath), providerGeneration: 1 });
       await indexConversationFileJob({ filePath: second, config: jobConfig(dbPath), providerGeneration: 1 });
       expect(createConversationEmbeddingProvider).toHaveBeenCalledTimes(1);
+      expect(clearConfigCache).toHaveBeenCalledTimes(1);
 
       await indexConversationFileJob({ filePath: third, config: jobConfig(dbPath), providerGeneration: 2 });
       expect(createConversationEmbeddingProvider).toHaveBeenCalledTimes(2);
+      expect(clearConfigCache).toHaveBeenCalledTimes(2);
     });
 
     it('indexConversationFileJob reports disabled with the reason when the DB cannot open', async () => {

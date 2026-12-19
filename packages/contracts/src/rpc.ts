@@ -21,6 +21,8 @@ import { UiCommand } from "./ui-commands"
 import {
   ExplorerBeginEditInput,
   ExplorerBeginEditResult,
+  ExplorerCodeLinkInput,
+  ExplorerCodeLinkResult,
   ExplorerCopyInput,
   ExplorerCreateInput,
   ExplorerDeleteInput,
@@ -47,6 +49,7 @@ import {
   ExplorerWriteFileResult,
 } from "./explorer"
 import { WikiIndexInput, WikiIndexResult, WikiRootsInput, WikiRootsResult } from "./wiki"
+import { SubscribeTimelapseLiveInput, TimelapseLiveBatch } from "./timelapse"
 
 // ─── RPC method names ─────────────────────────────────────────────────────────
 
@@ -104,6 +107,11 @@ export const WS_METHODS = {
   explorerSearchContent: "pan.explorerSearchContent",
   explorerWatch: "pan.explorerWatch",
   explorerBeginEdit: "pan.explorerBeginEdit",
+  // Portable code link for a file or folder (PAN-6657)
+  explorerCodeLink: "pan.explorerCodeLink",
+
+  // Codebase timelapse live mode (PAN-6669)
+  subscribeTimelapseLive: "pan.subscribeTimelapseLive",
 
   // Wiki browse (PAN-6388)
   wikiRoots: "pan.wikiRoots",
@@ -630,9 +638,24 @@ export const ExplorerWatchRpc = Rpc.make(WS_METHODS.explorerWatch, {
   stream: true,
 })
 
+/** Stream new commits of a workspace into an open timelapse (PAN-6669 D13). */
+export const SubscribeTimelapseLiveRpc = Rpc.make(WS_METHODS.subscribeTimelapseLive, {
+  payload: SubscribeTimelapseLiveInput,
+  success: TimelapseLiveBatch,
+  error: PanRpcError,
+  stream: true,
+})
+
 export const ExplorerBeginEditRpc = Rpc.make(WS_METHODS.explorerBeginEdit, {
   payload: ExplorerBeginEditInput,
   success: ExplorerBeginEditResult,
+  error: PanRpcError,
+})
+
+/** The portable code link for a file or folder in a root (PAN-6657). */
+export const ExplorerCodeLinkRpc = Rpc.make(WS_METHODS.explorerCodeLink, {
+  payload: ExplorerCodeLinkInput,
+  success: ExplorerCodeLinkResult,
   error: PanRpcError,
 })
 
@@ -968,6 +991,8 @@ export const PanRpcGroup = RpcGroup.make(
   ExplorerSearchContentRpc,
   ExplorerWatchRpc,
   ExplorerBeginEditRpc,
+  ExplorerCodeLinkRpc,
+  SubscribeTimelapseLiveRpc,
   WikiRootsRpc,
   WikiIndexRpc,
   TerminalOpenRpc,

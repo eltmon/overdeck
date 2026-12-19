@@ -16,7 +16,7 @@
  * file through `readWorkspacePlan`).
  */
 
-import { exec, execFile } from 'child_process';
+import { execFile } from 'child_process';
 import { existsSync, readFileSync } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
@@ -30,11 +30,13 @@ import { exitCli } from '../exit.js';
 import { emitActivityEntry, emitActivityTts } from '../../lib/activity-logger.js';
 import { cleanupWorkflowLabels } from '../../core/state-mapping.js';
 import { getForgeAdapter } from '../../lib/forge.js';
+import { runGh } from '../../lib/github-quota/run-gh.js';
 import { extractNumber, resolveIssueId } from '../../lib/issue-id.js';
 import { findWorkspacePath } from '../../lib/lifecycle/archive-planning.js';
 import { buildMergeSetForIssue } from '../../lib/merge-set.js';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
-import { computeWorkspaceRepoRoots, resolveProjectReposForIssue } from '../../lib/project-repos.js';
+import { gitEnvForWorkspaceDir, resolveTrustedWorkspaceRepoRoots, type TrustedWorkspaceRepoRoot } from '../../lib/git/trusted-git-env.js';
+import { resolveProjectReposForIssue } from '../../lib/project-repos.js';
 import { resolveProjectFromIssueSync } from '../../lib/projects.js';
 import { getLinearApiKey } from '../../lib/shadow-utils.js';
 import { runPreflightChecks } from '../../lib/work/done-preflight.js';
@@ -46,7 +48,6 @@ import { linkCreatedPullRequestToIssueConversations } from '../../lib/overdeck/c
 import { formatReviewArtifactTitle, readPlanIssueTitle } from '../../lib/review-artifact-title.js';
 import { refuseIfJiraIssueClosed, updateJiraToInReview } from './done-jira.js';
 
-const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 
 interface DoneOptions {
@@ -107,6 +108,24 @@ function getGitHubConfig(): { token: string; repos: { owner: string; repo: strin
   return { token: tokenMatch[1].trim(), repos };
 }
 
+/**
+ * True when Octokit threw because GitHub answered with an error status. A
+ * network failure or a timeout carries no `response` (PAN-6698).
+ */
+function isGitHubErrorStatus(error: unknown): boolean {
+  const { status, response } = (error ?? {}) as { status?: unknown; response?: unknown };
+  return typeof status === 'number' && response !== undefined;
+}
+
+/** Run one Octokit write and ignore an error status, as `fetch` did; a network failure or timeout still throws. */
+async function ignoringGitHubErrorStatus(request: () => Promise<unknown>): Promise<void> {
+  try {
+    await request();
+  } catch (error) {
+    if (!isGitHubErrorStatus(error)) throw error;
+  }
+}
+
 async function updateGitHubToInReview(issueId: string, comment?: string): Promise<boolean> {
   try {
     const ghConfig = getGitHubConfig();
@@ -114,30 +133,33 @@ async function updateGitHubToInReview(issueId: string, comment?: string): Promis
     const number = extractNumber(issueId);
     if (number === null) return false;
     const { owner, repo } = ghConfig.repos.find((r) => r.prefix === 'PAN') ?? ghConfig.repos[0];
-    const headers = {
-      Authorization: `token ${ghConfig.token}`,
-      Accept: 'application/vnd.github.v3+json',
-      'Content-Type': 'application/json',
-    };
+    // PAN-6698: the metered Octokit door, loaded on demand so `@octokit/rest` stays out of CLI startup.
+    const { createMeteredOctokit } = await import('../../lib/github-quota/octokit-meter.js');
+    const octokit = createMeteredOctokit({ auth: ghConfig.token }, 'cli');
+    const issue = { owner, repo, issue_number: number };
 
-    const labelsRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/issues/${number}/labels`, {
-      headers, signal: AbortSignal.timeout(15_000),
-    });
-    const currentLabels = labelsRes.ok ? (await labelsRes.json() as { name: string }[]).map((l) => l.name) : [];
+    // A label read that GitHub answers with an error status counts as "no labels".
+    let currentLabels: string[] = [];
+    try {
+      const { data } = await octokit.issues.listLabelsOnIssue({ ...issue, request: { signal: AbortSignal.timeout(15_000) } });
+      currentLabels = data.map((l) => l.name);
+    } catch (error) {
+      if (!isGitHubErrorStatus(error)) throw error;
+    }
     if (currentLabels.some((l) => l.toLowerCase() === 'closed-out')) {
       console.error(chalk.red(`\n✖ ${issueId} has already been closed out. Cannot mark work as done.\n`));
       return false;
     }
 
-    await fetch(`https://api.github.com/repos/${owner}/${repo}/issues/${number}/labels`, {
-      method: 'PUT', headers, signal: AbortSignal.timeout(15_000),
-      body: JSON.stringify({ labels: cleanupWorkflowLabels(currentLabels, 'in_review') }),
-    });
+    await ignoringGitHubErrorStatus(() => octokit.issues.setLabels({
+      ...issue, request: { signal: AbortSignal.timeout(15_000) },
+      labels: cleanupWorkflowLabels(currentLabels, 'in_review'),
+    }));
     if (comment) {
-      await fetch(`https://api.github.com/repos/${owner}/${repo}/issues/${number}/comments`, {
-        method: 'POST', headers, signal: AbortSignal.timeout(15_000),
-        body: JSON.stringify({ body: `🤖 **Agent completed work:**\n\n${comment}` }),
-      });
+      await ignoringGitHubErrorStatus(() => octokit.issues.createComment({
+        ...issue, request: { signal: AbortSignal.timeout(15_000) },
+        body: `🤖 **Agent completed work:**\n\n${comment}`,
+      }));
     }
     return true;
   } catch (error) {
@@ -153,9 +175,9 @@ async function refuseIfIssueClosed(issueId: string): Promise<string | null> {
   const ghInfo = resolveGitHubIssue(issueId);
   if (ghInfo.isGitHub) {
     try {
-      const { stdout } = await execAsync(
-        `gh issue view ${ghInfo.number} --repo ${ghInfo.owner}/${ghInfo.repo} --json state,labels --jq '[.state, (.labels | map(.name) | join(","))] | @tsv'`,
-        { encoding: 'utf-8' },
+      const { stdout } = await runGh(
+        ['issue', 'view', String(ghInfo.number), '--repo', `${ghInfo.owner}/${ghInfo.repo}`, '--json', 'state,labels', '--jq', '[.state, (.labels | map(.name) | join(","))] | @tsv'],
+        { caller: 'cli', timeout: 0 },
       );
       const [state, labelsStr] = stdout.trim().split('\t');
       if ((state || '').toLowerCase() === 'closed') return `${issueId} is already closed.`;
@@ -210,11 +232,11 @@ export interface OpenedPr {
 }
 
 /** True when the repo checkout has commits the target branch does not. */
-async function repoHasChanges(dir: string, targetBranch: string): Promise<boolean> {
+async function repoHasChanges(dir: string, targetBranch: string, env: NodeJS.ProcessEnv): Promise<boolean> {
   if (!existsSync(join(dir, '.git'))) return false;
-  await execFileAsync('git', ['fetch', 'origin', targetBranch], { cwd: dir, timeout: 30_000 }).catch(() => {});
+  await execFileAsync('git', ['fetch', 'origin', targetBranch], { cwd: dir, timeout: 30_000, env }).catch(() => {});
   try {
-    await execFileAsync('git', ['diff', '--quiet', `origin/${targetBranch}...HEAD`], { cwd: dir, timeout: 15_000 });
+    await execFileAsync('git', ['diff', '--quiet', `origin/${targetBranch}...HEAD`], { cwd: dir, timeout: 15_000, env });
     return false;
   } catch {
     return true;
@@ -224,18 +246,23 @@ async function repoHasChanges(dir: string, targetBranch: string): Promise<boolea
 /**
  * Open the PR for every repo with changes, or return the one already open.
  * The forge adapter is the GitHub (`gh`) and GitLab (`glab`) door; nothing
- * about the result is stored.
+ * about the result is stored. Git, `gh` and `glab` run with each repository's
+ * trusted git environment (PAN-6702), resolved here when the caller has none.
  */
-export async function openOrUpdatePullRequests(issueId: string, workspacePath: string): Promise<OpenedPr[]> {
+export async function openOrUpdatePullRequests(
+  issueId: string,
+  workspacePath: string,
+  gitRoots?: readonly TrustedWorkspaceRepoRoot[],
+): Promise<OpenedPr[]> {
   const repos = resolveProjectReposForIssue(issueId);
-  const roots = computeWorkspaceRepoRoots(repos, issueId, workspacePath);
+  const roots = gitRoots ?? await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath);
   const forgeByKey = new Map((repos ?? []).map((repo) => [repo.repoKey, repo.forge]));
   const body = await buildPrBody(issueId, workspacePath);
   const title = formatReviewArtifactTitle(issueId, await readPlanIssueTitle(workspacePath));
   const opened: OpenedPr[] = [];
 
   for (const root of roots) {
-    if (!(await repoHasChanges(root.dir, root.targetBranch))) continue;
+    if (!(await repoHasChanges(root.dir, root.targetBranch, root.gitEnv))) continue;
     const adapter = getForgeAdapter(forgeByKey.get(root.repoKey) ?? 'github');
     const artifact = await adapter.createReviewArtifact({
       title,
@@ -243,6 +270,7 @@ export async function openOrUpdatePullRequests(issueId: string, workspacePath: s
       sourceBranch: root.sourceBranch,
       targetBranch: root.targetBranch,
       cwd: root.dir,
+      env: root.gitEnv,
     });
     opened.push({ repoKey: root.repoKey, url: artifact.url, id: artifact.id, created: artifact.created });
     // PAN-3822/PAN-4457: the issue's agent conversations and operator conversations in its workspace show this PR at once.
@@ -252,14 +280,18 @@ export async function openOrUpdatePullRequests(issueId: string, workspacePath: s
     // there is no reviewer row to write. `gh pr ready` is a no-op on a PR that
     // is already ready.
     if (adapter.forge === 'github' && artifact.url) {
-      await execFileAsync('gh', ['pr', 'ready', artifact.url], { cwd: root.dir }).catch(() => {});
+      await runGh(['pr', 'ready', artifact.url], { caller: 'cli', cwd: root.dir, timeout: 0, env: root.gitEnv }).catch(() => {});
     }
   }
   return opened;
 }
 
 /** The test-gate waiver is a decision on the issue's continue file, not a record. */
-export async function recordTestWaiver(workspacePath: string, reason: string): Promise<void> {
+export async function recordTestWaiver(
+  workspacePath: string,
+  reason: string,
+  gitRoots: readonly TrustedWorkspaceRepoRoot[],
+): Promise<void> {
   const issueId = workspacePath.match(/feature-([a-z]+-\d+)$/i)?.[1]?.toUpperCase();
   if (!issueId) return;
   const planHome = resolvePlanHome(workspacePath);
@@ -270,10 +302,14 @@ export async function recordTestWaiver(workspacePath: string, reason: string): P
       { id: 'D-test-waived', summary: `Test gate waived: ${reason}`, recordedAt: new Date().toISOString() },
     ],
   }));
+  // PAN-6702: a polyrepo wrapper plan home keeps the decision uncommitted; no git runs there.
+  const git = await gitEnvForWorkspaceDir(planHome, workspacePath, gitRoots);
+  if (!git.run) return;
   await commitPlanArtifacts({
     cwd: planHome,
     paths: [join('.pan', 'continues')],
     message: planArtifactCommitMessage(issueId),
+    ...(git.env ? { env: git.env } : {}),
   });
 }
 
@@ -356,8 +392,18 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     return exitCli(1);
   }
 
+  // PAN-6702: every git step below runs through the git dir the registered checkout records for
+  // each repository, never the workspace's `.git` file. --force does not skip this.
+  let gitRoots: TrustedWorkspaceRepoRoot[];
+  try {
+    gitRoots = await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath);
+  } catch (error) {
+    console.error(chalk.red(`\n✖ ${(error as Error).message}\n`));
+    return exitCli(1);
+  }
+
   if (!options.force) {
-    const failures = await runPreflightChecks(workspacePath, issueId, options.testWaived);
+    const failures = await runPreflightChecks(workspacePath, issueId, options.testWaived, gitRoots);
     if (failures.length > 0) {
       console.error(chalk.red(`\n✖ Work completion checks failed for ${issueId}:\n`));
       for (const line of failures) console.error(line);
@@ -374,7 +420,7 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     }
 
     if (options.testWaived) {
-      await recordTestWaiver(workspacePath, options.testWaived);
+      await recordTestWaiver(workspacePath, options.testWaived, gitRoots);
       options.comment = augmentCommentWithWaiver(options.comment, options.testWaived);
     }
   }
@@ -382,7 +428,7 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
   const spinner = ora('Marking work as done...').start();
 
   try {
-    await commitPendingIssueArtifacts(workspacePath, issueId);
+    await commitPendingIssueArtifacts(workspacePath, issueId, gitRoots);
 
     // Step 1: rebase onto the target branch and push. `pan done` is one command
     // for the agent; the fetch/rebase/push it used to do by hand lives here.
@@ -414,7 +460,7 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
 
     // Step 2: open or update the PR, and mark it ready for review.
     spinner.text = 'Opening the pull request...';
-    const opened = await openOrUpdatePullRequests(issueId, workspacePath);
+    const opened = await openOrUpdatePullRequests(issueId, workspacePath, gitRoots);
     if (opened.length === 0) {
       spinner.fail(`No repo under ${issueId}'s workspace has commits the target branch does not.`);
       console.error(chalk.dim(`  Commit the work, push it with pan task push ${issueId}, then run pan done again.`));

@@ -10,6 +10,7 @@ import {
   type ConnectionInputs,
   type ConnectionPhase,
 } from '../lib/connectionState';
+import { cancelFullQueryRefresh, requestFullQueryRefresh } from '../lib/fullQueryRefresh';
 
 /**
  * Degraded mode (PAN-4279) never hides mounted content: the route views stay
@@ -38,7 +39,10 @@ export function BackendConnectionBoundary({ children }: { children: ReactNode })
   const queryClient = useQueryClient();
   const wasOutage = useRef(outage);
   useEffect(() => {
-    if (wasOutage.current && !outage) void queryClient.invalidateQueries();
+    // PAN-6720: coalesced with CommandDeck's reconnect refresh; a new outage
+    // drops a refresh still waiting, so it never refetches against a dead server.
+    if (!wasOutage.current && outage) cancelFullQueryRefresh(queryClient);
+    if (wasOutage.current && !outage) requestFullQueryRefresh(queryClient, 'server answering again');
     wasOutage.current = outage;
   }, [outage, queryClient]);
 

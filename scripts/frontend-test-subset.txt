@@ -77,6 +77,7 @@ src/components/CommandDeck/__tests__/DeckEmptyState.test.tsx
 src/components/CommandDeck/__tests__/ForkModal.test.tsx
 src/components/CommandDeck/__tests__/TriageMenuItems.test.tsx
 src/components/CommandDeck/__tests__/UnscopedConversationChip.test.tsx
+src/components/CommandDeck/__tests__/conversation-origin.test.ts
 src/components/CommandDeck/__tests__/conversation-tree.test.ts
 src/components/CommandDeck/__tests__/conversation-triage.test.ts
 src/components/CommandDeck/__tests__/conversationMeta.test.ts
@@ -91,6 +92,7 @@ src/components/CommandDeck/__tests__/useConversationMutations.retitle.test.tsx
 src/components/CommandDeck/__tests__/useConversationMutations.stop.test.tsx
 src/components/CommandDeck/__tests__/useConversationMutations.triage.test.tsx
 src/components/CommandDeck/__tests__/useDefaultDeckSelection.test.ts
+src/components/CommandDeck/__tests__/useReconnectQueryRefresh.test.tsx
 src/components/CommandPalette.test.tsx
 src/components/DeaconPauseToggle.test.tsx
 src/components/DialogProvider.test.tsx
@@ -104,6 +106,7 @@ src/components/PlanDialog.test.tsx
 src/components/PrdViewer.test.tsx
 src/components/Settings/browser/__tests__/AgentsPanel.test.tsx
 src/components/Settings/browser/__tests__/NetworkPanel.test.tsx
+src/components/Stage/HomePane/TimelapseHomeCard.test.tsx
 src/components/Stage/panes/browser/BrowserEgressChip.test.tsx
 src/components/Settings/browser/__tests__/CapturesSection.test.tsx
 src/components/Settings/browser/__tests__/PasswordEntryDialog.test.tsx
@@ -136,6 +139,14 @@ src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordFillDropdo
 src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordSavePrompt.test.tsx
 src/components/Stage/panes/browser/passwords/__tests__/SystemPasswordDialog.test.tsx
 src/components/__tests__/ActivityFeedTab.test.tsx
+src/components/arch-map/__tests__/ArchMapBoxPanel.test.tsx
+src/components/arch-map/__tests__/ArchMapCanvas.test.tsx
+src/components/arch-map/__tests__/ArchMapLinkHost.test.tsx
+src/components/arch-map/__tests__/ArchMapMenuItem.test.tsx
+src/components/arch-map/__tests__/ArchMapPane.test.tsx
+src/components/arch-map/__tests__/ArchMapToolbar.test.tsx
+src/components/arch-map/__tests__/ArchitectureHomeCard.test.tsx
+src/components/arch-map/__tests__/archMapLayout.test.ts
 src/components/browser-import/__tests__/ConfigureStep.test.tsx
 src/components/browser-import/__tests__/DoneStep.test.tsx
 src/components/browser-import/__tests__/ProgressStep.test.tsx
@@ -322,6 +333,7 @@ src/components/ShutdownBanner.test.tsx
 src/components/ShutdownDialog.test.tsx
 src/components/Stage/__tests__/openBeside.test.tsx
 src/components/Stage/__tests__/openConversationInDeck.test.ts
+src/components/Stage/HomePane/ActionDock.test.tsx
 src/components/Stage/HomePane/HomeActions.test.tsx
 src/components/Stage/HomePane/HomeFacts.test.tsx
 src/components/Stage/HomePane/HomeHeader.rename.test.tsx
@@ -411,9 +423,11 @@ src/components/__tests__/AskUserQuestionDialog.test.tsx
 src/components/__tests__/BackendRestartCard.test.tsx
 src/components/__tests__/BudgetHoldCard.test.tsx
 src/components/__tests__/ConnectorRequestCard.test.tsx
+src/components/__tests__/ConversationSearchBanner.test.tsx
 src/components/__tests__/DecisionsPanel.test.tsx
 src/components/__tests__/DegradedModeBanner.test.tsx
 src/components/__tests__/DeliveryMetricsPanel.test.tsx
+src/components/__tests__/DiffPanel.compare.test.tsx
 src/components/__tests__/DiffPanel.preview.test.tsx
 src/components/__tests__/DiskAlertCard.test.tsx
 src/components/__tests__/GitHubQuotaPill.test.tsx
@@ -463,6 +477,8 @@ src/components/chat/__tests__/ComposerFooter.schedule.test.tsx
 src/components/chat/__tests__/ComposerFooter.send-now.test.tsx
 src/components/chat/__tests__/ComposerFooter.send-queue.test.tsx
 src/components/chat/__tests__/ComposerFooter.streaming-render-count.test.tsx
+src/components/chat/__tests__/ComposerOverflowMenu.test.tsx
+src/components/chat/__tests__/composerControlLabels.test.ts
 src/components/chat/__tests__/composerHeight.test.ts
 src/components/chat/__tests__/ComposerPromptEditor.files.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.menuChrome.test.tsx
@@ -549,13 +565,16 @@ src/components/chat/messagesTimeline/__tests__/CommandResultRow.test.tsx
 src/components/chat/messagesTimeline/__tests__/TurnChangesCard.test.tsx
 src/components/chat/messagesTimeline/__tests__/UserMessageAttachments.test.tsx
 src/components/chat/messagesTimeline/__tests__/attachmentRefs.test.ts
+src/components/chat/messagesTimeline/__tests__/flywheelTickRow.test.tsx
 src/components/chat/messagesTimeline/__tests__/forkAnchors.test.ts
+src/components/chat/messagesTimeline/__tests__/rowSearchText.test.ts
 src/components/chat/messagesTimeline/__tests__/turnChanges.test.ts
 src/components/chat/messagesTimeline/__tests__/workLogRows.test.tsx
 src/components/chat/messagesTimeline/messageRows.test.tsx
 src/components/chat/sharing/__tests__/ShareDialog.test.tsx
 src/components/chat/sharing/__tests__/SharedConversationView.test.tsx
 src/components/chat/sharing/__tests__/SharedTerminalView.test.tsx
+src/components/chat/sharing/__tests__/SharedTimelapseView.test.tsx
 src/components/chat/sharing/__tests__/SharingLobbyPanel.test.tsx
 src/components/chat/sharing/__tests__/SuggestionList.test.tsx
 src/components/chat/sharing/__tests__/factory-roster.test.tsx
@@ -596,6 +615,7 @@ src/components/explorer/actions/__tests__/useExplorerActions.test.ts
 src/components/explorer/actions/__tests__/useOsFileDrop.test.ts
 src/components/explorer/actions/__tests__/useTreeActionKeys.test.ts
 src/components/explorer/actions/__tests__/useTreeDragMove.test.tsx
+src/components/explorer/code/__tests__/CodeAtRefPane.test.tsx
 src/components/explorer/code/__tests__/CodePane.markdown-links.test.tsx
 src/components/explorer/code/__tests__/CodePane.preview-navigation.test.tsx
 src/components/explorer/code/__tests__/CodePane.save.test.tsx
@@ -607,7 +627,9 @@ src/components/explorer/code/__tests__/autosave.test.ts
 src/components/explorer/code/__tests__/changed-lines.test.ts
 src/components/explorer/code/__tests__/changes-view.test.tsx
 src/components/explorer/code/__tests__/code-drafts.test.ts
+src/components/explorer/code/__tests__/copyCodeLink.test.ts
 src/components/explorer/code/__tests__/external-change.test.ts
+src/components/explorer/code/__tests__/model-uri.test.ts
 src/components/explorer/code/__tests__/monaco-language.test.ts
 src/components/explorer/code/__tests__/preview-navigation.test.ts
 src/components/explorer/code/__tests__/preview-scroll.test.ts
@@ -685,6 +707,7 @@ src/components/issue-detail/IssueDetail.test.tsx
 src/components/issue-detail/IssueDetailSections.test.tsx
 src/components/issue-detail/IssueDetailTabBodies.test.tsx
 src/components/issue-detail/IssueDrawerDetails.test.tsx
+src/components/issue-detail/useIssueConversations.test.ts
 src/components/issue-detail/SpecialistStrip.test.tsx
 src/components/issue-detail/issue-session-tabs.no-loss.test.tsx
 src/components/issue-detail/issueTabs.test.ts
@@ -741,6 +764,8 @@ src/components/mobile/__tests__/MobileNeedsYou.test.tsx
 src/components/mobile/__tests__/MobileNotificationsPaused.test.tsx
 src/components/mobile/__tests__/MobilePipeline.test.tsx
 src/components/mobile/__tests__/MobileSheet.test.tsx
+src/components/mobile/__tests__/MobileTimelapseProjects.test.tsx
+src/components/mobile/__tests__/MobileTimelapseScreen.test.tsx
 src/components/mobile/__tests__/MobileUsage.test.tsx
 src/components/mobile/__tests__/brand.test.tsx
 src/components/mobile/__tests__/conversationGroups.test.ts
@@ -791,6 +816,7 @@ src/components/resources/PaidResourcesSection.test.tsx
 src/components/resources/ResourceActionDialog.test.tsx
 src/components/resources/Sections.test.tsx
 src/components/resources/VitalsStrip.test.tsx
+src/components/review/__tests__/BranchReviewPage.test.tsx
 src/components/search/SearchModal.test.tsx
 src/components/sessionFeed/__tests__/ActivityFeedCard.test.tsx
 src/components/sessionFeed/__tests__/BucketSection.test.tsx
@@ -833,6 +859,13 @@ src/components/team-social/TaskNotesPanel.test.tsx
 src/components/team-social/TeamInboxPanel.test.tsx
 src/components/terminal/TerminalDrawer.pending.test.tsx
 src/components/terminal/terminalControlFrames.test.ts
+src/components/timelapse/__tests__/ClipExportDialog.test.tsx
+src/components/timelapse/__tests__/TimelapsePlayer.test.tsx
+src/components/timelapse/__tests__/TimelapseView.test.tsx
+src/components/timelapse/__tests__/clipRecorder.test.ts
+src/components/timelapse/__tests__/openTimelapsePane.test.tsx
+src/components/timelapse/__tests__/timelapseTheme.test.ts
+src/components/timelapse/__tests__/useTimelapseLive.test.tsx
 src/components/tts/TtsControl.test.tsx
 src/components/tts/ttsControlModel.test.ts
 src/components/usage/__tests__/deepLinks.test.tsx
@@ -862,6 +895,7 @@ src/components/wiki/standalone/__tests__/httpWikiSource.test.ts
 src/components/wiki/standalone/__tests__/viewerDocHost.test.ts
 src/components/wiki/standalone/__tests__/viewerLocation.test.ts
 src/components/workspace-rail-filter.test.tsx
+src/components/workspace/__tests__/WorkspaceView.test.tsx
 src/components/workspace/new/__tests__/smartField.test.ts
 src/components/workspace/new/__tests__/useWorkspaceCreateIntent.test.ts
 src/hooks/__tests__/useColorTheme.test.ts
@@ -900,7 +934,9 @@ src/lib/__tests__/docHistory.test.ts
 src/lib/__tests__/explorer-drag-paths.test.ts
 src/lib/__tests__/flywheelNeedsYou.test.ts
 src/lib/__tests__/flywheelNeedsYouLinks.test.ts
+src/lib/__tests__/flywheelTickLine.test.ts
 src/lib/__tests__/frontMatter.test.ts
+src/lib/__tests__/fullQueryRefresh.test.ts
 src/lib/__tests__/issue-actions-surface-parity.test.tsx
 src/lib/__tests__/issue-pipeline-state.test.ts
 src/lib/__tests__/issueActions.menu-by-state.test.ts
@@ -914,6 +950,7 @@ src/lib/__tests__/markdownDocAssets.test.ts
 src/lib/__tests__/markdownDocLinks.test.ts
 src/lib/__tests__/markdownDocSanitize.test.ts
 src/lib/__tests__/markdownSectionAnchors.test.ts
+src/lib/__tests__/model-names.test.ts
 src/lib/__tests__/monaco-setup.test.ts
 src/lib/__tests__/nativeQuietReads.test.tsx
 src/lib/__tests__/navigateToDecision.test.ts
@@ -922,6 +959,7 @@ src/lib/__tests__/notificationPause.test.ts
 src/lib/__tests__/noteDelivery.test.ts
 src/lib/__tests__/noteSendTargets.test.ts
 src/lib/__tests__/paneLayout.preset.test.ts
+src/lib/__tests__/panesStore.archMap.test.ts
 src/lib/__tests__/panesStore.code.test.ts
 src/lib/__tests__/panesStore.explorer.test.ts
 src/lib/__tests__/panesStore.homeless.test.ts
@@ -940,6 +978,7 @@ src/lib/__tests__/settingsSection.test.ts
 src/lib/__tests__/simple-derive.test.ts
 src/lib/__tests__/simple-feed.test.ts
 src/lib/__tests__/snapshotCache.test.ts
+src/lib/__tests__/socketGenerations.test.ts
 src/lib/__tests__/syntaxTheme.test.ts
 src/lib/__tests__/telemetry.test.ts
 src/lib/__tests__/uiTokenStyles.test.ts
@@ -949,8 +988,10 @@ src/lib/__tests__/useDecisions.fleet.test.tsx
 src/lib/__tests__/useDecisions.test.ts
 src/lib/__tests__/useSharedTick.test.tsx
 src/lib/__tests__/useVirtualList.test.tsx
+src/lib/__tests__/wsOutageLog.test.ts
 src/lib/__tests__/wsTransport-dispose.test.ts
 src/lib/__tests__/wsTransport-native.test.ts
+src/lib/__tests__/wsTransport-outage-log.test.ts
 src/lib/__tests__/wsTransport-pairing.test.ts
 src/lib/decisionContext.test.ts
 src/lib/desktopWebLinks.test.tsx

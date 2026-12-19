@@ -3,16 +3,13 @@
  * issue branch, or open one with a body built from the xBRIEF plan. Split out of
  * merge-ops.ts, which re-exports both functions.
  */
-import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { promisify } from 'node:util';
 import { Effect } from 'effect';
+import { runGh } from '../../../../lib/github-quota/run-gh.js';
 import { extractNumber } from '../../../../lib/issue-id.js';
 import { findPlan } from '../../../../lib/xbrief/io.js';
 import { formatReviewArtifactTitle, readPlanIssueTitle } from '../../../../lib/review-artifact-title.js';
-
-const execFileAsync = promisify(execFile);
 
 /**
  * Build a rich PR body with issue link, tasks task summary, and AC checklist
@@ -55,14 +52,14 @@ export async function buildRichPRBody(issueId: string, workspacePath: string): P
 
 export async function ensurePRExists(
   issueId: string,
-  options?: { cwd?: string; branchName?: string; targetBranch?: string; issueTitle?: string }
+  /** `env` (PAN-6735): the workspace's trusted git environment, for `gh`, which runs git in `cwd`. */
+  options?: { cwd?: string; branchName?: string; targetBranch?: string; issueTitle?: string; env?: NodeJS.ProcessEnv }
 ): Promise<{ created: boolean; prUrl?: string; error?: string }> {
   try {
     const issueLower = issueId.toLowerCase();
     const branchName = options?.branchName ?? `feature/${issueLower}`;
     const targetBranch = options?.targetBranch ?? 'main';
-    const execOptions: Parameters<typeof execFileAsync>[2] = { encoding: 'utf-8' };
-    if (options?.cwd) execOptions.cwd = options.cwd;
+    const execOptions = { caller: 'merge', cwd: options?.cwd, timeout: 0, env: options?.env } as const;
     const title = formatReviewArtifactTitle(
       issueId,
       options?.issueTitle ?? (options?.cwd ? await readPlanIssueTitle(options.cwd) : null),
@@ -71,7 +68,7 @@ export async function ensurePRExists(
     // Reuse an open PR for this head/base pair, or a merged PR for terminal reconciliation.
     // A closed unmerged PR must not prevent a fresh PR for new branch commits.
     try {
-      const { stdout } = await execFileAsync('gh', ['pr', 'list', '--head', branchName, '--base', targetBranch, '--state', 'all', '--json', 'url,state', '--limit', '100'], execOptions);
+      const { stdout } = await runGh(['pr', 'list', '--head', branchName, '--base', targetBranch, '--state', 'all', '--json', 'url,state', '--limit', '100'], execOptions);
       const pullRequests = JSON.parse(String(stdout)) as Array<{ url?: string; state?: string }>;
       const existing = pullRequests.find(pr => pr.state === 'OPEN') ?? pullRequests.find(pr => pr.state === 'MERGED');
       if (existing?.url) return { created: false, prUrl: existing.url };
@@ -88,7 +85,7 @@ export async function ensurePRExists(
     await writeFileAsync(bodyFile, prBody, 'utf-8');
 
     try {
-      const { stdout: rawOut } = await execFileAsync('gh', ['pr', 'create', '--head', branchName, '--base', targetBranch, '--title', title, '--body-file', bodyFile], execOptions);
+      const { stdout: rawOut } = await runGh(['pr', 'create', '--head', branchName, '--base', targetBranch, '--title', title, '--body-file', bodyFile], execOptions);
       const createOut = String(rawOut);
       // gh pr create prints the PR URL as the last line of stdout
       const prUrl = createOut.trim().split('\n').pop()?.trim() || createOut.trim();

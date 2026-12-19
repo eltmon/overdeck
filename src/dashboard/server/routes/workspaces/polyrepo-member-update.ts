@@ -30,7 +30,12 @@
  * This module imports nothing from `merge-target.ts`, which imports it.
  */
 
+import { exec } from 'node:child_process';
+import { promisify } from 'node:util';
+
 import { changedGitlinks, parseGitlinks, parseRawDiffZ, pathsNeedingReview } from '../../../../lib/cloister/bookkeeping-paths.js';
+
+const execAsync = promisify(exec);
 
 /**
  * Runs `git <args>` in one repo's workspace; rejects on a nonzero exit, with
@@ -68,6 +73,21 @@ export const MAX_BOOKKEEPING_COMMITS = 32;
  * would fail a push that is only slow.
  */
 export const DOOR_PUSH_TIMEOUT_MS = 6 * 60 * 1000;
+
+/**
+ * The door's git in one member's workspace `dir`. PAN-6735: `gitEnv` is the member's trusted git
+ * environment (`workspaceRootGitEnv`), so git runs through the git dir the registered checkout
+ * records for the member, never the member's `.git` file; {@link DOOR_GIT_ENV} goes on top.
+ */
+export function doorMemberGit(dir: string, gitEnv: NodeJS.ProcessEnv): MemberGitRun {
+  return (args) => execAsync(`git ${args}`, {
+    cwd: dir,
+    encoding: 'utf-8',
+    timeout: args.startsWith('push ') ? DOOR_PUSH_TIMEOUT_MS : 30000,
+    env: { ...gitEnv, ...DOOR_GIT_ENV },
+    maxBuffer: DOOR_GIT_MAX_BUFFER,
+  });
+}
 
 function short(sha: string | null | undefined): string {
   return sha?.trim() ? sha.trim().slice(0, 12) : 'unknown';
@@ -158,58 +178,70 @@ export async function doorMergeChainRefusal(
   git: MemberGitRun,
   check: { repoKey: string; reviewedHead: string; head: string; targetBranch: string },
 ): Promise<string | null> {
+  try {
+    return await doorMergeChainCheck(git, check);
+  } catch (error) {
+    return `Cannot merge: could not check ${check.repoKey}'s branch at ${short(check.head)} against its reviewed head ${short(check.reviewedHead)} (${errorText(error)}); merge again`;
+  }
+}
+
+/**
+ * {@link doorMergeChainRefusal}, except that a git step that fails throws
+ * instead of refusing. PAN-5926: the UAT ready set needs that difference,
+ * because an outage must skip its tick, never drop a member.
+ */
+export async function doorMergeChainCheck(
+  git: MemberGitRun,
+  check: { repoKey: string; reviewedHead: string; head: string; targetBranch: string },
+): Promise<string | null> {
   const { repoKey, reviewedHead, head, targetBranch } = check;
   if (same(head, reviewedHead)) return null;
   const refuse = (detail: string) => `Cannot merge: ${repoKey}'s branch at ${short(head)} is not its reviewed head ${short(reviewedHead)} `
     + `plus bookkeeping-only commits and clean merges of ${targetBranch}: ${detail}`;
   if (!isSha(head) || !isSha(reviewedHead)) return refuse('a head is not a commit sha');
   const target = `origin/${targetBranch}`;
-  try {
-    await git(`fetch origin ${targetBranch}`);
-    let commit = head.trim();
-    let merges = 0;
-    let bookkeeping = 0;
-    for (;;) {
-      const parents = (await git(`rev-list --parents -n 1 ${commit}`)).stdout.trim().split(/\s+/).slice(1);
-      if (parents.length === 1) {
-        const [parent] = parents;
-        // NUL-separated and untrimmed (` .pan/x` is not `.pan/x`), with modes, and with every submodule shown.
-        const touched = parseRawDiffZ((await git(`diff-tree -r -z --raw --no-renames --ignore-submodules=none ${parent} ${commit}`)).stdout);
-        const pointers = changedGitlinks(parseGitlinks((await git(`ls-tree -r -z ${parent}`)).stdout), parseGitlinks((await git(`ls-tree -r -z ${commit}`)).stdout));
-        if (touched.length === 0 && pointers.length === 0) return refuse(`commit ${short(commit)} shows no change, so nothing proves it holds only bookkeeping`);
-        const code = [...new Set([...pointers, ...pathsNeedingReview(touched)])];
-        if (code.length > 0) {
-          return refuse(`commit ${short(commit)} changes ${code.slice(0, 5).join(', ')}${code.length > 5 ? ` and ${code.length - 5} more` : ''}, `
-            + 'which is not bookkeeping, so it holds changes nobody reviewed');
-        }
-        bookkeeping += 1;
-        if (bookkeeping > MAX_BOOKKEEPING_COMMITS) return refuse(`it holds more than ${MAX_BOOKKEEPING_COMMITS} bookkeeping commits above the reviewed head`);
-        if (same(parent, reviewedHead)) return null;
-        commit = parent;
-        continue;
+  await git(`fetch origin ${targetBranch}`);
+  let commit = head.trim();
+  let merges = 0;
+  let bookkeeping = 0;
+  for (;;) {
+    const parents = (await git(`rev-list --parents -n 1 ${commit}`)).stdout.trim().split(/\s+/).slice(1);
+    if (parents.length === 1) {
+      const [parent] = parents;
+      // NUL-separated and untrimmed (` .pan/x` is not `.pan/x`), with modes, and with every submodule shown.
+      const touched = parseRawDiffZ((await git(`diff-tree -r -z --raw --no-renames --ignore-submodules=none ${parent} ${commit}`)).stdout);
+      const pointers = changedGitlinks(parseGitlinks((await git(`ls-tree -r -z ${parent}`)).stdout), parseGitlinks((await git(`ls-tree -r -z ${commit}`)).stdout));
+      if (touched.length === 0 && pointers.length === 0) return refuse(`commit ${short(commit)} shows no change, so nothing proves it holds only bookkeeping`);
+      const code = [...new Set([...pointers, ...pathsNeedingReview(touched)])];
+      if (code.length > 0) {
+        return refuse(`commit ${short(commit)} changes ${code.slice(0, 5).join(', ')}${code.length > 5 ? ` and ${code.length - 5} more` : ''}, `
+          + 'which is not bookkeeping, so it holds changes nobody reviewed');
       }
-      if (parents.length !== 2) {
-        return refuse(`commit ${short(commit)} is neither a bookkeeping-only commit nor a merge of ${targetBranch}, so it holds changes nobody reviewed`);
-      }
-      merges += 1;
-      if (merges > MAX_DOOR_MERGES) return refuse(`it is more than ${MAX_DOOR_MERGES} merges above the reviewed head`);
-      const [ours, theirs] = parents;
-      if (!await isAncestor(git, theirs, target)) {
-        return refuse(`merge ${short(commit)} brings in ${short(theirs)}, which is not on ${targetBranch}`);
-      }
-      const merged = await cleanMergeTree(git, ours, theirs);
-      if ('conflicts' in merged) {
-        return refuse(`merge ${short(commit)} resolves a conflict (${merged.conflicts.slice(0, 5).join(', ') || 'unnamed paths'}), and a resolution needs a review`);
-      }
-      const tree = (await git(`rev-parse ${commit}^{tree}`)).stdout.trim();
-      if (tree !== merged.tree) {
-        return refuse(`merge ${short(commit)} changes content beyond a clean merge of ${targetBranch}`);
-      }
-      if (same(ours, reviewedHead)) return null;
-      commit = ours;
+      bookkeeping += 1;
+      if (bookkeeping > MAX_BOOKKEEPING_COMMITS) return refuse(`it holds more than ${MAX_BOOKKEEPING_COMMITS} bookkeeping commits above the reviewed head`);
+      if (same(parent, reviewedHead)) return null;
+      commit = parent;
+      continue;
     }
-  } catch (error) {
-    return `Cannot merge: could not check ${repoKey}'s branch at ${short(head)} against its reviewed head ${short(reviewedHead)} (${errorText(error)}); merge again`;
+    if (parents.length !== 2) {
+      return refuse(`commit ${short(commit)} is neither a bookkeeping-only commit nor a merge of ${targetBranch}, so it holds changes nobody reviewed`);
+    }
+    merges += 1;
+    if (merges > MAX_DOOR_MERGES) return refuse(`it is more than ${MAX_DOOR_MERGES} merges above the reviewed head`);
+    const [ours, theirs] = parents;
+    if (!await isAncestor(git, theirs, target)) {
+      return refuse(`merge ${short(commit)} brings in ${short(theirs)}, which is not on ${targetBranch}`);
+    }
+    const merged = await cleanMergeTree(git, ours, theirs);
+    if ('conflicts' in merged) {
+      return refuse(`merge ${short(commit)} resolves a conflict (${merged.conflicts.slice(0, 5).join(', ') || 'unnamed paths'}), and a resolution needs a review`);
+    }
+    const tree = (await git(`rev-parse ${commit}^{tree}`)).stdout.trim();
+    if (tree !== merged.tree) {
+      return refuse(`merge ${short(commit)} changes content beyond a clean merge of ${targetBranch}`);
+    }
+    if (same(ours, reviewedHead)) return null;
+    commit = ours;
   }
 }
 

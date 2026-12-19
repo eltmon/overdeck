@@ -17,7 +17,7 @@ import { promisify } from 'util';
 import { Effect } from 'effect';
 import { runQualityGates, DEFAULT_GATES } from './validation.js';
 import { verificationPassDescription } from './verification-status-text.js';
-import { resolveVerificationTestsModeDecision, selectLocalVerificationGates } from './verification-tests-mode.js';
+import { resolveVerificationTestsModeDecision, selectLocalVerificationGates, targetMergeSkipLimit } from './verification-tests-mode.js';
 import {
   markRunningVerificationArtifactSkipped,
   readVerificationArtifact,
@@ -52,11 +52,12 @@ import { restoreReclaimedStack } from '../workspace/stack-restore.js';
 import { resolveIssueFeedbackTarget } from './feedback-target.js';
 import { isAdoptedWorkspaceWithoutPlan, withAdoptedPlanChecklistSkip } from './adopted-plan-checklist.js';
 import { checkWorkspaceIsWorktree, refuseVerificationOutsideWorktree } from './workspace-worktree-check.js';
-import { readPrHeadIdentity, syncSingleRepo, syncWorkspaceRootsToPrHead, type SyncResult } from './workspace-pr-head-sync.js';
+import { readPrHeadIdentity, skipCleanTargetMerge, syncSingleRepo, syncWorkspaceRootsToPrHead, type SyncResult } from './workspace-pr-head-sync.js';
 import { buildSyncFailureFeedback, getSyncTargetBranch } from './verification-sync.js';
 import { messageAgent } from '../agents.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
+import { workspacePathGitEnv, workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { getXBriefACStatus } from '../xbrief/acceptance-criteria.js';
 import { XBriefMergeConflictError } from '../xbrief/io.js';
 import { isXBriefFilename } from '../xbrief/lifecycle.js';
@@ -138,9 +139,11 @@ export async function workspaceChangesetHasContent(
 
   for (const root of roots) {
     try {
+      // PAN-6772: through the registered git dir; a refused root counts as a failed diff.
+      const env = await workspaceRootGitEnv(issueId, root);
       const { stdout } = await execAsync(
         `git diff --name-only origin/${root.targetBranch}...HEAD`,
-        { cwd: root.dir, encoding: 'utf-8', timeout: 15_000 },
+        { cwd: root.dir, encoding: 'utf-8', timeout: 15_000, env },
       );
       if (!changesetHasNoContent(stdout.split('\n'))) return true;
     } catch {
@@ -176,7 +179,9 @@ async function reportVerificationCheckRun(
     const repo = project?.github_repo;
     if (!repo || !repo.includes('/')) return;
     const [owner, name] = repo.split('/');
-    const { stdout } = await execAsync('git rev-parse HEAD', { cwd: workspacePath, encoding: 'utf-8', timeout: 10_000 });
+    // PAN-6772: the workspace's own git dir only when it is trusted (`workspacePathGitEnv`).
+    const env = await workspacePathGitEnv(issueId, workspacePath);
+    const { stdout } = await execAsync('git rev-parse HEAD', { cwd: workspacePath, encoding: 'utf-8', timeout: 10_000, ...(env ? { env } : {}) });
     const headSha = stdout.trim();
     if (!headSha) return;
     await postVerificationCheckRun({ owner: owner!, repo: name!, headSha, conclusion, title, summary });
@@ -204,7 +209,7 @@ export async function runVerificationForIssueInProcess(
 
   // PAN-3917: how many failed runs are already recorded against this exact
   // HEAD. A new commit resets the breaker by construction.
-  const headShort = await readWorkspaceHeadShort(workspacePath);
+  const headShort = await readWorkspaceHeadShort(workspacePath, issueId);
   const cycles = readVerificationCycleState(workspacePath, headShort);
   const currentCycles = cycles.cycleCount;
 
@@ -265,23 +270,40 @@ export async function runVerificationForIssueInProcess(
     const isPolyrepo = repoRoots.some(root => root.isPolyrepo);
 
     // PAN-3906: the head a test-skip waiver is pinned to. Snapshotted BEFORE the
-    // sync below, which merges `origin/<target>` in and moves HEAD — that would
+    // sync below, which can merge `origin/<target>` in and move HEAD — that would
     // expire a waiver the operator just recorded. The gate diff is three-dot.
     // PAN-4527: it is also the launch head later heads are classified against.
     const launchHead = await snapshotWorkspaceHeads(issueId, workspacePath);
 
     // === Sync target branch ===
+    // PAN-6113: set when the target was left unmerged; the gates then diff from here.
+    let unmergedBase: string | undefined;
     if (options.syncTargetBranch !== false) {
       if (repoRoots.length === 0) {
         console.log(`[${logPrefix}] No git directories found in workspace ${workspacePath} — skipping sync`);
       } else {
         const syncResults: SyncResult[] = [...prHeadFailures];
+        // PAN-6113: pushing a merge commit cancels the CI run already testing this PR merged with the target.
+        const maxBehind = isPolyrepo ? null : targetMergeSkipLimit(projectConfig);
         for (const root of repoRoots) {
           if (prHeadFailures.some(f => f.repoDir === root.dir)) continue;
           const repoName = isPolyrepo ? root.repoKey : undefined;
           const displayName = repoName || basename(workspacePath);
           console.log(`[${logPrefix}] Syncing ${root.targetBranch} into ${displayName} for ${issueId}...`);
-          syncResults.push(await syncSingleRepo(root.dir, root.targetBranch));
+          // PAN-6772: the merge runs through the root's registered git dir; a refused root fails the sync.
+          let rootEnv: NodeJS.ProcessEnv;
+          try {
+            rootEnv = await workspaceRootGitEnv(issueId, root);
+          } catch (err) {
+            syncResults.push({
+              repoDir: root.dir, repoName: displayName, targetBranch: root.targetBranch, success: false,
+              errorOutput: err instanceof Error ? err.message : String(err),
+            });
+            continue;
+          }
+          const skipped = maxBehind === null ? null : await skipCleanTargetMerge(root.dir, root.targetBranch, maxBehind, rootEnv);
+          unmergedBase = skipped?.mergeBase;
+          syncResults.push(skipped ?? await syncSingleRepo(root.dir, root.targetBranch, rootEnv));
         }
 
         const postSyncMergedOutcome = await skipMergedVerification(issueId, logPrefix);
@@ -329,6 +351,8 @@ export async function runVerificationForIssueInProcess(
           const displayName = isPolyrepo ? result.repoName : basename(workspacePath);
           if (result.alreadyUpToDate) {
             console.log(`[${logPrefix}] ${displayName}: Already up to date with ${result.targetBranch}`);
+          } else if (result.commitsBehind) {
+            console.log(`[${logPrefix}] ${displayName}: ${result.commitsBehind} commit(s) behind ${result.targetBranch}, merges cleanly — verifying the PR head; CI tests the merge`);
           } else {
             console.log(`[${logPrefix}] ${displayName}: Merged latest ${result.targetBranch}`);
           }
@@ -363,11 +387,11 @@ export async function runVerificationForIssueInProcess(
     const featureName = featureFolder.replace(/^feature-/, '');  // e.g., 'min-574'
     const projectPath = projectConfig?.path || dirname(dirname(workspacePath));
     const domain = projectConfig?.workspace?.dns?.domain || 'localhost';
-    // PAN-666: the ref a changed-file-scoped gate diffs against. The gate already
-    // merged this branch into the workspace above, so `origin/<target>` is the
+    // PAN-666: the ref a changed-file-scoped gate diffs against: `origin/<target>`
+    // once it is merged in above, else the merge base (PAN-6113). Both are the
     // pre-PR baseline; `vitest run --changed {{CHANGED_BASE}}` then runs only the
     // tests affected by the PR and ignores pre-existing failures elsewhere.
-    const changedBase = `origin/${repoRoots[0]?.targetBranch ?? getSyncTargetBranch(workspacePath, projectConfig, undefined)}`;
+    const changedBase = unmergedBase ?? `origin/${repoRoots[0]?.targetBranch ?? getSyncTargetBranch(workspacePath, projectConfig, undefined)}`;
     const placeholders: TemplatePlaceholders = {
       FEATURE_NAME: featureName,
       FEATURE_IDENT: toFeatureIdent(featureName),
@@ -620,11 +644,8 @@ export async function runVerificationForIssueInProcess(
     // Test/Lint node (replaces the incremental 'running' writes above).
     // PAN-3847 (FR-11): also written to an immutable per-run file named by run
     // time and head, so feedback references a path later runs cannot overwrite.
-    let head8: string | undefined;
-    try {
-      const { stdout } = await execAsync('git rev-parse --short=8 HEAD', { cwd: workspacePath, encoding: 'utf-8', timeout: 10_000 });
-      head8 = stdout.trim() || undefined;
-    } catch { /* non-fatal — fall back to the latest-only write */ }
+    // PAN-6772: read through the workspace's trusted git dir (`readWorkspaceHeadShort`).
+    const head8 = await readWorkspaceHeadShort(workspacePath, issueId);
     let runArtifactPath: string | undefined;
     try {
       const finalArtifact = writeVerificationArtifact(workspacePath, issueId, gateResults, {

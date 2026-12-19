@@ -1,10 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { createHash } from 'crypto';
 import { existsSync, mkdtempSync, rmSync, writeFileSync, mkdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 
-const { mockExecAsync, mockCheckDiskFloor, mockReserveDiskFloor, mockEstimateWorkspaceDiskCost } = vi.hoisted(() => ({
+const { mockExecAsync, mockCheckDiskFloor, mockReserveDiskFloor, mockEstimateWorkspaceDiskCost, mockEditGitConfig } = vi.hoisted(() => ({
   mockExecAsync: vi.fn().mockResolvedValue({ stdout: '', stderr: '' }),
+  mockEditGitConfig: vi.fn().mockResolvedValue(true),
   mockCheckDiskFloor: vi.fn(),
   mockReserveDiskFloor: vi.fn(),
   mockEstimateWorkspaceDiskCost: vi.fn(),
@@ -33,6 +35,11 @@ const isWorktreeAddCall = (command: unknown, args?: unknown): boolean =>
   (typeof command === 'string' && command.includes('git worktree add'))
   || (command === 'git' && Array.isArray(args) && args[0] === 'worktree' && args[1] === 'add');
 
+/** PAN-6778: stand in for the polyrepo wrapper `git init`, whose `.git` creation checks it made. */
+const standInForGitInit = (command: unknown, options?: unknown): void => {
+  if (command === 'git init --quiet') mkdirSync(join((options as { cwd: string }).cwd, '.git'), { recursive: true });
+};
+
 vi.mock('os', async () => {
   const actual = await vi.importActual<typeof import('os')>('os');
   return {
@@ -49,6 +56,12 @@ vi.mock('../../src/lib/disk-floor.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/disk-floor.js')>()),
   checkDiskFloor: mockCheckDiskFloor,
   reserveDiskFloor: mockReserveDiskFloor,
+}));
+
+// PAN-6734: config writes go through the in-place writer.
+vi.mock('../../src/lib/git/config-in-place.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/git/config-in-place.js')>()),
+  editGitConfig: mockEditGitConfig,
 }));
 
 vi.mock('../../src/lib/workspace/disk-cost.js', () => ({
@@ -357,16 +370,8 @@ describe('createWorkspace', () => {
         ['worktree', 'add', '--no-track', '-b', 'feature/pan-2050', workspacePath, 'origin/main'],
         expect.objectContaining({ cwd: tempDir }),
       );
-      expect(mockExecAsync).toHaveBeenCalledWith(
-        'git',
-        ['config', '--replace-all', 'branch.feature/pan-2050.remote', 'origin'],
-        expect.objectContaining({ cwd: workspacePath }),
-      );
-      expect(mockExecAsync).toHaveBeenCalledWith(
-        'git',
-        ['config', '--replace-all', 'branch.feature/pan-2050.merge', 'refs/heads/feature/pan-2050'],
-        expect.objectContaining({ cwd: workspacePath }),
-      );
+      expect(mockEditGitConfig).toHaveBeenCalledWith(workspacePath, [{ op: 'set', key: 'branch.feature/pan-2050.remote', value: 'origin' }]);
+      expect(mockEditGitConfig).toHaveBeenCalledWith(workspacePath, [{ op: 'set', key: 'branch.feature/pan-2050.merge', value: 'refs/heads/feature/pan-2050' }]);
       expect(readFileSync(recordPath, 'utf8')).toBe('{"issueId":"PAN-2050"}\n');
     } finally {
       unregisterProject('workspace-manager-test-project');
@@ -377,6 +382,7 @@ describe('createWorkspace', () => {
     const workspacePath = join(tempDir, 'workspaces', 'feature-min-1135');
 
     mockExecAsync.mockImplementation(async (command: string, args?: string[]) => {
+      standInForGitInit(command, args);
       if (isWorktreeAddCall(command, args)) {
         const targetPath = Array.isArray(args) ? args[args.length - 2] : workspacePath;
         mkdirSync(targetPath, { recursive: true });
@@ -419,16 +425,8 @@ describe('createWorkspace', () => {
           ['worktree', 'add', '--no-track', '-b', 'feature/min-1135', repoWorkspacePath, 'origin/main'],
           expect.anything(),
         );
-        expect(mockExecAsync).toHaveBeenCalledWith(
-          'git',
-          ['config', '--replace-all', 'branch.feature/min-1135.remote', 'origin'],
-          expect.objectContaining({ cwd: repoWorkspacePath }),
-        );
-        expect(mockExecAsync).toHaveBeenCalledWith(
-          'git',
-          ['config', '--replace-all', 'branch.feature/min-1135.merge', 'refs/heads/feature/min-1135'],
-          expect.objectContaining({ cwd: repoWorkspacePath }),
-        );
+        expect(mockEditGitConfig).toHaveBeenCalledWith(repoWorkspacePath, [{ op: 'set', key: 'branch.feature/min-1135.remote', value: 'origin' }]);
+        expect(mockEditGitConfig).toHaveBeenCalledWith(repoWorkspacePath, [{ op: 'set', key: 'branch.feature/min-1135.merge', value: 'refs/heads/feature/min-1135' }]);
       }
       const docsWorkspacePath = join(workspacePath, 'docs');
       expect(mockExecAsync.mock.calls.some(
@@ -437,6 +435,7 @@ describe('createWorkspace', () => {
           && args[0] === 'config'
           && (options as { cwd?: string } | undefined)?.cwd === docsWorkspacePath,
       )).toBe(false);
+      expect(mockEditGitConfig.mock.calls.some(([dir]) => dir === docsWorkspacePath)).toBe(false);
     } finally {
       unregisterProject('wm-test-polyrepo-skip');
     }
@@ -468,6 +467,43 @@ describe('createWorkspace', () => {
       expect(mockExecAsync).toHaveBeenCalledWith('npm install', expect.objectContaining({ cwd: workspacePath }));
     } finally {
       unregisterProject('wm-test-monorepo-install');
+    }
+  });
+
+  it('records the hash of the .env and agent template files it writes (PAN-6006)', async () => {
+    const workspacePath = join(tempDir, 'workspaces', 'feature-pan-6006');
+    mkdirSync(join(tempDir, 'tpl', '.claude', 'commands'), { recursive: true });
+    writeFileSync(join(tempDir, 'tpl', '.mcp.json.template'), '{"name":"{{FEATURE_FOLDER}}"}\n', 'utf8');
+    writeFileSync(join(tempDir, 'tpl', '.claude', 'commands', 'work.md'), '# work in {{FEATURE_FOLDER}}\n', 'utf8');
+    const workspace = {
+      env: { template: 'NAME={{FEATURE_FOLDER}}\n' },
+      agent: { template_dir: 'tpl', copy_dirs: ['.claude/commands'] },
+    };
+
+    mockExecAsync.mockImplementation(async (command: string, args?: string[]) => {
+      if (isWorktreeAddCall(command, args)) mkdirSync(workspacePath, { recursive: true });
+      return { stdout: '', stderr: '' };
+    });
+
+    const { registerProject, unregisterProject } = await import('../../src/lib/projects.js');
+    registerProject('wm-test-written-files', { name: 'Test', path: tempDir, workspace });
+
+    try {
+      const { createWorkspace } = await import('../../src/lib/workspace-manager.js');
+      await createWorkspace({ projectConfig: { name: 'Test', path: tempDir, workspace }, featureName: 'pan-6006' });
+
+      const sha256 = (file: string) => `sha256:${createHash('sha256').update(readFileSync(join(workspacePath, file))).digest('hex')}`;
+      expect(readFileSync(join(workspacePath, '.env'), 'utf8')).toBe('NAME=feature-pan-6006\n');
+      expect(JSON.parse(readFileSync(join(workspacePath, '.overdeck', 'written-files.json'), 'utf8'))).toEqual({
+        version: 1,
+        files: {
+          '.env': sha256('.env'),
+          '.mcp.json': sha256('.mcp.json'),
+          '.claude/commands/work.md': sha256('.claude/commands/work.md'),
+        },
+      });
+    } finally {
+      unregisterProject('wm-test-written-files');
     }
   });
 
@@ -510,6 +546,7 @@ describe('createWorkspace', () => {
     mkdirSync(join(tempDir, 'docs'), { recursive: true });
 
     mockExecAsync.mockImplementation(async (command: string, args?: string[]) => {
+      standInForGitInit(command, args);
       if (isWorktreeAddCall(command, args)) {
         const targetPath = Array.isArray(args) ? args[args.length - 2] : workspacePath;
         mkdirSync(targetPath, { recursive: true });
@@ -555,6 +592,7 @@ describe('createWorkspace', () => {
     const workspacePath = join(tempDir, 'workspaces', 'feature-pan-9011');
 
     mockExecAsync.mockImplementation(async (command: string, args?: string[]) => {
+      standInForGitInit(command, args);
       if (isWorktreeAddCall(command, args)) {
         const targetPath = Array.isArray(args) ? args[args.length - 2] : workspacePath;
         mkdirSync(targetPath, { recursive: true });

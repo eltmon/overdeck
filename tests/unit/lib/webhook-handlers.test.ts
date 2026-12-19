@@ -27,6 +27,7 @@ import {
 
 const mockBumpIssuePrTabCacheGeneration = vi.fn();
 const mockExecFile = vi.fn();
+const mockRunGh = vi.fn();
 const mockPostMergeLifecycle = vi.fn();
 const mockAppendDomainEventAsync = vi.fn(async () => true);
 const mockResolveCiHead = vi.fn(async () => 'abc123');
@@ -71,6 +72,7 @@ vi.mock('../../../src/lib/cloister/merge-agent.js', () => ({
 }));
 
 vi.mock('../../../src/lib/projects.js', () => ({
+  listProjectsAsync: async () => [],
   resolveProjectFromIssueSync: () => ({ projectKey: 'test-project', projectPath: '/tmp/test-project' }),
   listProjectsSync: () => [{
     key: 'test-project',
@@ -119,6 +121,11 @@ vi.mock('../../../src/lib/ci/project-ci-github.js', () => ({
 
 vi.mock('node:child_process', () => ({ execFile: (...args: unknown[]) => mockExecFile(...args) }));
 vi.mock('child_process', () => ({ execFile: (...args: unknown[]) => mockExecFile(...args) }));
+// PAN-6698: the PR head-branch read goes through the metered door.
+vi.mock('../../../src/lib/github-quota/run-gh.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/github-quota/run-gh.js')>()),
+  runGh: (...args: unknown[]) => mockRunGh(...args),
+}));
 
 beforeEach(() => {
   mockResolveCiHead.mockResolvedValue('abc123');
@@ -679,14 +686,16 @@ describe('handlePullRequestReview / ReviewComment / ReviewThread', () => {
 
 describe('handleIssueComment', () => {
   it('asks the forge which issue the commented PR belongs to', async () => {
-    mockExecFile.mockImplementation((_cmd: string, _args: string[], _opts: unknown, cb: Function) => {
-      cb(null, { stdout: JSON.stringify({ headRefName: 'feature/pan-123' }), stderr: '' });
-    });
+    mockRunGh.mockResolvedValue({ stdout: JSON.stringify({ headRefName: 'feature/pan-123' }) });
 
     await handleIssueComment(makePayload({
       issue: { number: 9, pull_request: {} },
     }));
 
+    expect(mockRunGh).toHaveBeenCalledExactlyOnceWith(
+      ['pr', 'view', '9', '--repo', 'test-owner/test-repo', '--json', 'headRefName'],
+      { caller: 'review', timeout: 15000 },
+    );
     expect(mockBumpIssuePrTabCacheGeneration).toHaveBeenCalledWith('PAN-123');
   });
 

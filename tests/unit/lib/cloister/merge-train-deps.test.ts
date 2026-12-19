@@ -55,9 +55,13 @@ function patchIds(before: string, after: string) {
   return vi.fn(async (_cwd: string, base: string) => (base === FORK_POINT ? before : after));
 }
 
+/** PAN-6735: the sibling workspace's trusted git environment, as `gitEnvFor` resolves it. */
+const TRUSTED_ENV = { GIT_DIR: '/project/.git/worktrees/feature-pan-2', GIT_WORK_TREE: WS };
+
 function io(overrides: Partial<TrainIo> = {}): Partial<TrainIo> {
   return {
     workspacePathFor: () => WS,
+    gitEnvFor: async () => TRUSTED_ENV,
     patchId: patchIds('p1', 'p2'),
     log: () => undefined,
     waitsForBatch: async () => false,
@@ -141,6 +145,19 @@ describe('merge-train real deps: rebaseSibling (PAN-4801)', () => {
       `push --force-with-lease=refs/heads/feature/pan-2:${PR_HEAD} origin ${NEW_HEAD}:refs/heads/feature/pan-2`,
     ]);
     expect(git.mock.calls.every(([cwd]) => cwd === WS)).toBe(true);
+    // PAN-6735: every git command runs through the trusted git dir, never the workspace's .git file.
+    expect(git.mock.calls.every((call) => (call as unknown[])[2] === TRUSTED_ENV)).toBe(true);
+  });
+
+  it('runs no git when the workspace has no trusted git dir (PAN-6735)', async () => {
+    const { git } = gitDouble();
+    const deps = buildRealReconcileDeps(io({
+      git,
+      gitEnvFor: async () => { throw new Error('Refused to run git in /project/workspaces/feature-pan-2: it is not a worktree of /project'); },
+    }));
+
+    await expect(deps.rebaseSibling('PAN-2')).rejects.toThrow('Refused to run git');
+    expect(git).not.toHaveBeenCalled();
   });
 
   it('offers to carry the approval when the PR patch-id is the same before and after the rebase', async () => {
@@ -152,8 +169,8 @@ describe('merge-train real deps: rebaseSibling (PAN-4801)', () => {
       status: 'clean',
       carry: { from: PR_HEAD, to: NEW_HEAD, patchId: 'same' },
     });
-    expect(patchId).toHaveBeenCalledWith(WS, FORK_POINT, PR_HEAD);
-    expect(patchId).toHaveBeenCalledWith(WS, MAIN, NEW_HEAD);
+    expect(patchId).toHaveBeenCalledWith(WS, FORK_POINT, PR_HEAD, TRUSTED_ENV);
+    expect(patchId).toHaveBeenCalledWith(WS, MAIN, NEW_HEAD, TRUSTED_ENV);
   });
 
   it('offers no carry when either patch-id is empty', async () => {

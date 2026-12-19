@@ -136,3 +136,47 @@ export async function startComposeService(project: string, service: string): Pro
   const result = await runDocker(['compose', '-p', project, 'start', service], COMPOSE_START_TIMEOUT_MS);
   return result.ok ? { ok: true } : result;
 }
+
+const COMPOSE_DOWN_TIMEOUT_MS = 120_000;
+
+/**
+ * PAN-6752: `docker compose -p <project> down --remove-orphans`, found by its
+ * labels so it needs no compose file. Never `-v`: named volumes are kept.
+ */
+export async function composeDownProject(project: string): Promise<DockerResult> {
+  if (!COMPOSE_PROJECT_RE.test(project)) return { ok: false, error: 'invalid compose project name' };
+  const result = await runDocker(['compose', '-p', project, 'down', '--remove-orphans'], COMPOSE_DOWN_TIMEOUT_MS);
+  return result.ok ? { ok: true } : result;
+}
+
+/** Docker's zero time (`0001-01-01T00:00:00Z`) marks a container that never ran. */
+const NEVER_FINISHED_YEAR = 1;
+
+/**
+ * PAN-6752 D5: parses `docker inspect --format '{{.Name}}\t{{.State.FinishedAt}}'`
+ * into container name (leading `/` stripped) → epoch ms. A never-started
+ * container (year 1) or an unparsable time maps to 0.
+ */
+export function parseFinishedAt(stdout: string): Map<string, number> {
+  const finished = new Map<string, number>();
+  for (const line of stdout.split('\n')) {
+    const [rawName, rawAt] = line.split('\t');
+    const name = rawName?.trim().replace(/^\//, '');
+    if (!name || rawAt === undefined) continue;
+    const at = Date.parse(rawAt.trim());
+    const never = !Number.isFinite(at) || new Date(at).getUTCFullYear() <= NEVER_FINISHED_YEAR;
+    finished.set(name, never ? 0 : at);
+  }
+  return finished;
+}
+
+/**
+ * PAN-6752 D5: name → epoch ms of each container's `State.FinishedAt`; `null`
+ * when the inspect failed. An empty input spawns nothing.
+ */
+export async function readContainersFinishedAt(ids: readonly string[]): Promise<Map<string, number> | null> {
+  const valid = ids.filter((id) => CONTAINER_NAME_RE.test(id));
+  if (valid.length === 0) return new Map();
+  const result = await runDocker(['inspect', '--format', '{{.Name}}\t{{.State.FinishedAt}}', ...valid], LIST_TIMEOUT_MS);
+  return result.ok ? parseFinishedAt(result.stdout) : null;
+}

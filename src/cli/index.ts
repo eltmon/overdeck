@@ -242,7 +242,18 @@ program
   .option('--line <n>', 'Open a file at this line')
   .option('--column <n>', 'Open a file at this column')
   .option('--new-tab', 'Open in a new browser tab instead of the focused dashboard tab')
+  .option('--link', 'Print a portable link to the file or folder instead of opening it')
   .action(lazyAction(() => import('./commands/open.js'), 'openCommand'));
+
+// pan review-branch <repo> <head> — PR-shaped review of a local branch (PAN-6703)
+program
+  .command('review-branch <repo> <head>')
+  .description('Open a PR-shaped diff of a local branch in Overdeck, without a pull request')
+  .option('--base <ref>', 'Compare against this ref (default: the stack parent, else the PR target branch)')
+  .option('--mode <mode>', 'three-dot (default, what a pull request shows) or two-dot')
+  .option('--no-open', 'Print the URL without opening a browser')
+  .option('--json', 'Print the result as JSON')
+  .action(lazyAction(() => import('./commands/review-branch.js'), 'reviewBranchCommand'));
 
 // pan integrate file-manager — right-click "Open in Overdeck" (PAN-5349)
 await groups.register('integrate');
@@ -495,6 +506,7 @@ await groups.register('install');
 // Register caveman commands (pan caveman-compress)
 await groups.register('caveman');
 await groups.register('scope');
+await groups.register('map');
 await groups.register('spawn');
 await groups.register('worker');
 await groups.register('lane');

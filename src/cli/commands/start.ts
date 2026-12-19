@@ -24,6 +24,7 @@ import { resolveWorkspaceRepoRoots } from '../../lib/project-repos.js';
 import { resolveProjectFromIssueSync, hasProjects, type ResolvedProject } from '../../lib/projects.js';
 import { hasPRDDraft, getPRDDraftPath } from '../../lib/prd-draft.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../../lib/tracker-utils.js';
+import { runGh } from '../../lib/github-quota/run-gh.js';
 import { createJiraTrackerForIssue } from '../../lib/tracker/factory.js';
 import { Effect } from 'effect';
 import { getLinearApiKey } from '../../lib/shadow-utils.js';
@@ -243,8 +244,8 @@ export async function fetchIssueForAutoStart(issueId: string): Promise<AutoSynth
   const github = resolveGitHubIssue(issueId);
   if (github.isGitHub) {
     try {
-      const { stdout } = await execFileAsync('gh', ['issue', 'view', String(github.number), '--repo', `${github.owner}/${github.repo}`, '--json', 'title,body,url'], {
-        encoding: 'utf-8',
+      const { stdout } = await runGh(['issue', 'view', String(github.number), '--repo', `${github.owner}/${github.repo}`, '--json', 'title,body,url'], {
+        caller: 'cli',
         timeout: 15000,
       });
       const parsed = JSON.parse(stdout) as { title?: string; body?: string; url?: string };
@@ -498,7 +499,7 @@ async function repairMainBranchWorkspace(workspace: string, normalizedId: string
       .map((line) => line.replace(/^[*+\s]+/, '').trim())
       .includes(featureBranch);
 
-    await execFileAsync('git', branchExists ? ['switch', featureBranch] : ['switch', '-c', featureBranch], {
+    await execFileAsync('git', branchExists ? ['switch', '--no-guess', featureBranch] : ['switch', '--no-track', '-c', featureBranch], {
       cwd: workspace,
       encoding: 'utf-8',
     });
@@ -885,6 +886,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
             console.log('');
             console.log(chalk.bold('To fix:'));
             console.log(`  1. Create a proper workspace: ${chalk.cyan(`pan workspace ${id}`)}`);
+            // git-config-write-ok: printed advice, not run
             console.log(`  2. Or checkout a feature branch: ${chalk.cyan(`git checkout -b feature/${normalizedId}`)}`);
           },
         });

@@ -954,7 +954,48 @@ describe('Definition-of-Done post-merge row', () => {
     });
 
     expect(row).toMatchObject({ status: 'miss' });
-    expect(row.observed).toContain('running agents: agent-pan-2715');
+    // PAN-5863: the blocker comes first, so a shortened message still names it.
+    expect(row.observed).toMatch(/^running agents: agent-pan-2715; /);
+    expect(row.observed).toContain('forge merge complete: fe merged (u)');
+  });
+
+  // PAN-5863: MIN-1203's shape — no merge request in the primary repo.
+  it('passes a polyrepo issue whose primary repo has no branch work and whose other members merged', async () => {
+    const row = await checkPostMergeRow(nonGitHubCtx, undefined, {
+      readCanonicalState: async () => null,
+      readMergedAt: () => undefined,
+      listAgents: clearAgents,
+      isAlive: aliveAgent,
+    }, {
+      forgeMerge: async () => ({
+        repos: [
+          { repoKey: 'fe', state: 'no-branch-work', reason: 'fe: no feature/min-1203 branch' },
+          { repoKey: 'api', state: 'merged', url: 'mr/124', reason: '' },
+          { repoKey: 'infra', state: 'merged', url: 'mr/30', reason: '' },
+        ],
+      }),
+    });
+
+    expect(row).toMatchObject({ status: 'pass' });
+    expect(row.observed).toContain('fe no branch work, api merged (mr/124), infra merged (mr/30)');
+  });
+
+  it('misses a polyrepo issue when one member with branch work is unmerged', async () => {
+    const row = await checkPostMergeRow(nonGitHubCtx, undefined, {
+      readCanonicalState: async () => null,
+      readMergedAt: () => undefined,
+      listAgents: clearAgents,
+      isAlive: aliveAgent,
+    }, {
+      forgeMerge: async () => ({
+        repos: [
+          { repoKey: 'api', state: 'merged', url: 'mr/124', reason: '' },
+          { repoKey: 'infra', state: 'unlanded', reason: 'infra: not on origin/main' },
+        ],
+      }),
+    });
+
+    expect(row).toMatchObject({ status: 'miss' });
   });
 });
 

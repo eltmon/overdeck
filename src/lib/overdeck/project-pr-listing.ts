@@ -6,6 +6,8 @@
  * lookup ran `glab`/`gh` there and always failed. This module reads each
  * writable member repo with its own forge instead — the same repos the ready
  * set reads (`memberReposForProject`) — and never the polyrepo root itself.
+ * PAN-5791: `readProjectGitHubRows` gives the callers that need raw `gh` rows
+ * (PR sync, substrate stats, the auto-merge policy route) the same rule.
  *
  * This module imports from `ready-set.ts`, `derived-issue-state.ts`,
  * `gitlab-mr-listing.ts` and `pr-listing.ts`; neither of the first two may
@@ -15,6 +17,7 @@ import type { ForgeType } from '../forge.js';
 import { findProjectByPath, type ProjectConfig } from '../projects.js';
 import { forgeForProject, prFromGhRow } from './derived-issue-state.js';
 import { type GlabMrRow, type LoadedPr, mrFromGlabRow, readRepoMergeRequests } from './gitlab-mr-listing.js';
+import { withCiNone } from './github-member-prs.js';
 import { type GhPrRow, readOpenRepoPullRequests, readRepoPullRequests } from './pr-listing.js';
 import { issueIdForBranch, memberReposForProject, type ReadySetRepo } from './ready-set.js';
 
@@ -80,7 +83,8 @@ export function projectListingRepos(
  * with `readMergeRequests`, GitHub members with `readOpenPullRequests`
  * (`scope: 'open'`) or `readAllPullRequests` (`scope: 'all'`). A member whose
  * reader returns null contributes nothing — never throws. `'open'` drops
- * merged rows; `'all'` keeps them.
+ * merged rows; `'all'` keeps them. A `ci: none` GitHub member's PR with no
+ * checks reads `green` (`withCiNone`, #6830).
  */
 export async function listProjectPullRequests(
   projectPath: string,
@@ -109,7 +113,7 @@ export async function listProjectPullRequests(
       for (const row of rows) {
         const pr = prFromGhRow(row);
         if (!pr || (scope === 'open' && pr.merged)) continue;
-        out.push({ repo, branch: row.headRefName, draft: row.isDraft === true, pr });
+        out.push({ repo, branch: row.headRefName, draft: row.isDraft === true, pr: withCiNone(pr, row, repo.ciNone) });
       }
     }
   }
@@ -117,11 +121,34 @@ export async function listProjectPullRequests(
 }
 
 /**
+ * PAN-5791: the project's raw GitHub listing rows, read with `read` at each
+ * GitHub listing repo (`projectListingRepos`) and never at a polyrepo wrapper
+ * root, where `gh` always fails. Null when any repo's read answered null, so
+ * a caller that backs off can tell "failed" from "no PRs". A project with no
+ * GitHub repo reads nothing and answers an empty list.
+ */
+export async function readProjectGitHubRows(
+  projectPath: string,
+  read: (repoPath: string) => Promise<readonly GhPrRow[] | null>,
+  deps: ProjectPrListingDeps = {},
+): Promise<readonly GhPrRow[] | null> {
+  const repos = projectListingRepos(projectPath, deps).filter((repo) => repo.forge === 'github');
+  const listings = await Promise.all(repos.map((repo) => read(repo.repoPath)));
+  const rows: GhPrRow[] = [];
+  for (const listing of listings) {
+    if (listing === null) return null;
+    rows.push(...listing);
+  }
+  return rows;
+}
+
+/**
  * PAN-4597 (PAN-5789 WI-2): the project's open, non-draft PRs/MRs by issue,
  * read from the member repos' own listings (never the polyrepo root), so the
  * approval refresher sees exactly the heads the board looks up. No per-issue
  * dedup: an issue with an open PR/MR in more than one member repo reports
- * once per repo, in repo order — the refresher's own gate call limits that.
+ * once per repo, in repo order — the refresher judges each member
+ * row on its own, a GitHub one by its own URL (PAN-5794).
  */
 export async function listOpenPullRequestsForProject(
   projectPath: string,

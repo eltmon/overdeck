@@ -3,13 +3,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Effect } from 'effect';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PanRpcError } from '@overdeck/contracts';
+import { PanRpcError, targetRootId } from '@overdeck/contracts';
 import type { WorkspaceRow } from '../../../../../lib/workspaces/types.js';
 
 const mocks = vi.hoisted(() => ({
   listProjectsAsync: vi.fn(),
   resolveProjectFromIssue: vi.fn(),
   getWorkspaceById: vi.fn(),
+  listProjectTargets: vi.fn(),
+  listWorkspaces: vi.fn(),
   resolveKnowledgeBundleRoot: vi.fn(),
   homedir: vi.fn(),
 }));
@@ -30,6 +32,8 @@ vi.mock('../../../../../lib/projects.js', () => ({
 }));
 vi.mock('../../../../../lib/workspaces/resolver.js', () => ({
   getWorkspaceById: mocks.getWorkspaceById,
+  listProjectTargets: mocks.listProjectTargets,
+  listWorkspaces: mocks.listWorkspaces,
 }));
 
 const { resolveExplorerRoot, resolveProjectBundle } = await import('../roots.js');
@@ -37,6 +41,9 @@ const { resolveExplorerRoot, resolveProjectBundle } = await import('../roots.js'
 let base: string;
 let projectPath: string;
 let outsidePath: string;
+let targetDirPath: string;
+let scratchDirPath: string;
+let targetLinkPath: string;
 /** Stands in for the operator's home directory: an ancestor of every knowledge fixture. */
 let homePath: string;
 let bundlePath: string;
@@ -83,6 +90,12 @@ beforeAll(async () => {
   await mkdir(join(projectPath, 'workspaces', 'feature-pan-1'), { recursive: true });
   await mkdir(join(projectPath, 'workspaces', 'edit-1'), { recursive: true });
   await mkdir(outsidePath, { recursive: true });
+  targetDirPath = join(base, 'target-dir');
+  scratchDirPath = join(base, 'scratch-dir');
+  targetLinkPath = join(base, 'target-link');
+  await mkdir(targetDirPath, { recursive: true });
+  await mkdir(scratchDirPath, { recursive: true });
+  await symlink(targetDirPath, targetLinkPath);
   homePath = join(base, 'home');
   bundlePath = join(homePath, 'proj-knowledge');
   noLogBundlePath = join(homePath, 'no-log-knowledge');
@@ -107,6 +120,8 @@ beforeEach(() => {
     Effect.succeed(/^pan-\d+$/i.test(id) ? { projectKey: 'p', projectName: 'P', projectPath } : null),
   );
   mocks.getWorkspaceById.mockReturnValue(row({}));
+  mocks.listProjectTargets.mockReturnValue([]);
+  mocks.listWorkspaces.mockReturnValue([]);
   mocks.homedir.mockReturnValue(homePath);
   mocks.resolveKnowledgeBundleRoot.mockResolvedValue(bundlePath);
 });
@@ -211,5 +226,55 @@ describe('knowledge roots (PAN-6388)', () => {
   it('resolveProjectBundle returns the realpath of a symlinked bundle', async () => {
     mocks.resolveKnowledgeBundleRoot.mockResolvedValue(bundleLink);
     await expect(resolveProjectBundle('p')).resolves.toBe(await realpath(bundlePath));
+  });
+});
+
+describe('target roots (PAN-6653)', () => {
+  it('resolves a registered project target directory outside the project, read-only', async () => {
+    mocks.listProjectTargets.mockReturnValue([
+      { projectId: 'p', path: targetDirPath, isPrimary: false, createdAt: 0, lastUsedAt: 0 },
+    ]);
+    const id = targetRootId('p', targetDirPath);
+    await expect(resolveExplorerRoot(id)).resolves.toEqual({
+      kind: 'target',
+      id,
+      absPath: targetDirPath,
+      writable: false,
+      projectKey: 'p',
+      defaultBranch: 'trunk',
+    });
+  });
+
+  it("resolves an active scratch row's directory, outside workspaces/, as a target", async () => {
+    mocks.listWorkspaces.mockReturnValue([row({ path: scratchDirPath, branchName: null, parentBranch: null })]);
+    const id = targetRootId('p', scratchDirPath);
+    await expect(resolveExplorerRoot(id)).resolves.toMatchObject({
+      kind: 'target',
+      writable: false,
+      projectKey: 'p',
+    });
+  });
+
+  it('rejects a directory that is neither a registered target nor a scratch row', async () => {
+    expect(await codeOf(targetRootId('p', outsidePath))).toBe('ROOT_NOT_FOUND');
+  });
+
+  it('rejects the primary checkout path', async () => {
+    mocks.listProjectTargets.mockReturnValue([
+      { projectId: 'p', path: projectPath, isPrimary: false, createdAt: 0, lastUsedAt: 0 },
+    ]);
+    expect(await codeOf(targetRootId('p', projectPath))).toBe('ROOT_NOT_FOUND');
+  });
+
+  it('rejects an id carrying a symlink path (not the real path)', async () => {
+    mocks.listProjectTargets.mockReturnValue([
+      { projectId: 'p', path: targetDirPath, isPrimary: false, createdAt: 0, lastUsedAt: 0 },
+    ]);
+    expect(await codeOf(targetRootId('p', targetLinkPath))).toBe('ROOT_NOT_FOUND');
+  });
+
+  it('rejects an unknown project and a malformed value', async () => {
+    expect(await codeOf(targetRootId('missing', targetDirPath))).toBe('ROOT_NOT_FOUND');
+    expect(await codeOf('target:demo')).toBe('ROOT_NOT_FOUND');
   });
 });

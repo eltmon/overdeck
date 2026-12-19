@@ -1,0 +1,105 @@
+{
+  "version": "1",
+  "issueId": "PAN-6135",
+  "created": "2026-12-19T09:33:27.640Z",
+  "updated": "2026-12-19T09:47:42.000Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "polyrepo-resume-members": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6135",
+      "claimedAt": "2026-12-19T09:33:27.640Z",
+      "doneAt": "2026-12-19T09:34:13.364Z"
+    },
+    "polyrepo-resume-members.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:34:13.364Z"
+    },
+    "polyrepo-resume-members.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:34:13.364Z"
+    },
+    "polyrepo-resume-members.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:34:13.364Z"
+    },
+    "polyrepo-resume-members.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:34:13.364Z"
+    },
+    "polyrepo-resume-members.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:34:13.364Z"
+    },
+    "polyrepo-resume-members.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:34:13.364Z"
+    },
+    "planning-gitignore-repair": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6135",
+      "claimedAt": "2026-12-19T09:34:20.681Z",
+      "doneAt": "2026-12-19T09:40:41.491Z"
+    },
+    "planning-gitignore-repair.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:40:41.491Z"
+    },
+    "planning-gitignore-repair.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:40:41.491Z"
+    },
+    "planning-gitignore-repair.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:40:41.491Z"
+    },
+    "planning-gitignore-repair.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:40:41.491Z"
+    },
+    "planning-no-empty-init": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6135",
+      "claimedAt": "2026-12-19T09:40:47.321Z",
+      "doneAt": "2026-12-19T09:45:22.756Z"
+    },
+    "planning-no-empty-init.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:45:22.756Z"
+    },
+    "planning-no-empty-init.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:45:22.756Z"
+    },
+    "planning-no-empty-init.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:45:22.756Z"
+    },
+    "planning-no-empty-init.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:45:22.756Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6135",
+      "claimedAt": "2026-12-19T09:45:26.359Z",
+      "doneAt": "2026-12-19T09:47:42.000Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:47:42.000Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:47:42.000Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:47:42.000Z"
+    }
+  }
+}

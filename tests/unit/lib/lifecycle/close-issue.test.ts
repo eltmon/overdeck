@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 let mockExecAsync: ReturnType<typeof vi.fn>;
+let mockRunGh: ReturnType<typeof vi.fn>;
 
 const { mockLinearIssues, mockLinearIssueLabels } = vi.hoisted(() => ({
   mockLinearIssues: vi.fn().mockResolvedValue({ nodes: [] }),
@@ -13,6 +14,10 @@ vi.mock('child_process', () => ({
 }));
 vi.mock('util', () => ({
   promisify: () => (...args: any[]) => mockExecAsync(...args),
+}));
+// PAN-6698: every gh call goes through the metered door, as an argument vector.
+vi.mock('../../../../src/lib/github-quota/run-gh.js', () => ({
+  runGh: (...args: any[]) => mockRunGh(...args),
 }));
 vi.mock('../../../../src/lib/agents.js', async () => {
   const { Effect } = await import('effect');
@@ -54,10 +59,10 @@ const closeIssue = (...args: Parameters<typeof closeIssueProgram>) =>
 describe('close-issue', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockExecAsync = vi.fn().mockImplementation(async (...args: any[]) => {
-      const command = String(args[0] ?? '');
-      if (command.includes('gh pr list')) return { stdout: '', stderr: '' };
-      return { stdout: '', stderr: '' };
+    mockExecAsync = vi.fn().mockResolvedValue({ stdout: '', stderr: '' });
+    mockRunGh = vi.fn().mockImplementation(async (args: string[]) => {
+      if (args[0] === 'pr' && args[1] === 'list') return { stdout: '' };
+      return { stdout: '' };
     });
     mockLinearIssues.mockResolvedValue({ nodes: [] });
     mockLinearIssueLabels.mockResolvedValue({ nodes: [] });
@@ -69,7 +74,7 @@ describe('close-issue', () => {
 
   describe('GitHub issue close', () => {
     it('should close a GitHub issue via gh CLI', async () => {
-      mockExecAsync.mockResolvedValue({ stdout: '', stderr: '' });
+      mockRunGh.mockResolvedValue({ stdout: '' });
 
       const ctx = {
         issueId: 'PAN-100',
@@ -81,6 +86,52 @@ describe('close-issue', () => {
       const closeResult = results.find(r => r.step === 'close-issue:transition');
       expect(closeResult).toBeDefined();
       expect(closeResult!.success).toBe(true);
+      expect(mockRunGh).toHaveBeenCalledWith(
+        ['pr', 'list', '--repo', 'eltmon/overdeck', '--head', 'feature/pan-100', '--state', 'open', '--json', 'number,mergedAt,mergeCommit', '--jq', '.[0]'],
+        { caller: 'lifecycle', timeout: 0 },
+      );
+      expect(mockRunGh).toHaveBeenCalledWith(
+        ['issue', 'close', '100', '--repo', 'eltmon/overdeck'],
+        { caller: 'lifecycle', timeout: 0 },
+      );
+    });
+
+    it('passes a close comment with spaces and quotes as one argument', async () => {
+      const comment = 'Closed out. Deleted "feature/pan-100" and $HOME stays literal';
+      const ctx = {
+        issueId: 'PAN-100',
+        projectPath: '/tmp/test',
+        github: { owner: 'eltmon', repo: 'overdeck', number: 100 },
+      };
+
+      await closeIssue(ctx, { comment, applyLabel: false });
+
+      expect(mockRunGh).toHaveBeenCalledWith(
+        ['issue', 'close', '100', '--repo', 'eltmon/overdeck', '--comment', comment],
+        { caller: 'lifecycle', timeout: 0 },
+      );
+    });
+
+    it('closes a merged open PR with the lifecycle comment as one argument', async () => {
+      mockRunGh.mockImplementation(async (args: string[]) => {
+        if (args[0] === 'pr' && args[1] === 'list') {
+          return { stdout: JSON.stringify({ number: 77, mergedAt: '2026-07-26T12:00:00Z', mergeCommit: { oid: 'abc' } }) };
+        }
+        return { stdout: '' };
+      });
+      const ctx = {
+        issueId: 'PAN-100',
+        projectPath: '/tmp/test',
+        github: { owner: 'eltmon', repo: 'overdeck', number: 100 },
+      };
+
+      const results = await closeIssue(ctx, { applyLabel: false });
+
+      expect(results.find(r => r.step === 'close-issue:close-pr')).toMatchObject({ success: true, skipped: false });
+      expect(mockRunGh).toHaveBeenCalledWith(
+        ['pr', 'close', '77', '--repo', 'eltmon/overdeck', '--comment', 'Merged via Overdeck lifecycle'],
+        { caller: 'lifecycle', timeout: 0 },
+      );
     });
 
     it('should include the PR-close step for GitHub issues', async () => {
@@ -97,10 +148,9 @@ describe('close-issue', () => {
     });
 
     it('should skip PR close when no open PR exists', async () => {
-      mockExecAsync.mockImplementation(async (...args: any[]) => {
-        const command = String(args[0] ?? '');
-        if (command.includes('gh pr list')) return { stdout: '', stderr: '' };
-        return { stdout: '', stderr: '' };
+      mockRunGh.mockImplementation(async (args: string[]) => {
+        if (args[0] === 'pr' && args[1] === 'list') return { stdout: '' };
+        return { stdout: '' };
       });
 
       const ctx = {
@@ -128,7 +178,7 @@ describe('close-issue', () => {
     });
 
     it('should apply labels on GitHub', async () => {
-      mockExecAsync.mockResolvedValue({ stdout: '', stderr: '' });
+      mockRunGh.mockResolvedValue({ stdout: '' });
 
       const ctx = {
         issueId: 'PAN-100',
@@ -140,14 +190,48 @@ describe('close-issue', () => {
       const labelResult = results.find(r => r.step === 'close-issue:label');
       expect(labelResult).toBeDefined();
       expect(labelResult!.success).toBe(true);
+      expect(mockRunGh).toHaveBeenCalledWith(
+        ['label', 'create', 'closed-out', '--repo', 'eltmon/overdeck', '--color', '1d4ed8', '--description', 'Verified and closed out', '--force'],
+        { caller: 'lifecycle', timeout: 0 },
+      );
+      expect(mockRunGh).toHaveBeenCalledWith(
+        ['issue', 'view', '100', '--repo', 'eltmon/overdeck', '--json', 'labels', '--jq', '[.labels[].name]'],
+        { caller: 'lifecycle', timeout: 0 },
+      );
+      // No workflow label is on the issue, so the edit carries no --remove-label.
+      expect(mockRunGh).toHaveBeenCalledWith(
+        ['issue', 'edit', '100', '--repo', 'eltmon/overdeck', '--add-label', 'closed-out'],
+        { caller: 'lifecycle', timeout: 0 },
+      );
+    });
+
+    it('still edits the issue when creating the closed-out label fails', async () => {
+      mockRunGh.mockImplementation(async (args: string[]) => {
+        if (args[0] === 'label' && args[1] === 'create') throw new Error('label create refused');
+        return { stdout: '' };
+      });
+
+      const ctx = {
+        issueId: 'PAN-100',
+        projectPath: '/tmp/test',
+        github: { owner: 'eltmon', repo: 'overdeck', number: 100 },
+      };
+
+      const results = await closeIssue(ctx, { applyLabel: true });
+
+      expect(results.find(r => r.step === 'close-issue:label')).toMatchObject({ success: true, skipped: false });
+      expect(mockRunGh).toHaveBeenCalledWith(
+        ['issue', 'edit', '100', '--repo', 'eltmon/overdeck', '--add-label', 'closed-out'],
+        { caller: 'lifecycle', timeout: 0 },
+      );
     });
 
     it('adds closed-out and removes workflow labels in one GitHub edit', async () => {
-      mockExecAsync.mockImplementation(async (command: string) => {
-        if (command.includes('gh issue view') && command.includes('--json labels')) {
-          return { stdout: JSON.stringify(['verifying-on-main', 'needs-close-out', 'merged', 'ready']), stderr: '' };
+      mockRunGh.mockImplementation(async (args: string[]) => {
+        if (args[0] === 'issue' && args[1] === 'view' && args[args.indexOf('--json') + 1] === 'labels') {
+          return { stdout: JSON.stringify(['verifying-on-main', 'needs-close-out', 'merged', 'ready']) };
         }
-        return { stdout: '', stderr: '' };
+        return { stdout: '' };
       });
 
       const ctx = {
@@ -158,18 +242,24 @@ describe('close-issue', () => {
 
       await closeIssue(ctx, { applyLabel: true });
 
-      const editCalls = mockExecAsync.mock.calls
-        .map((call: any[]) => String(call[0]))
-        .filter(command => command.includes('gh issue edit 100') && command.includes('--add-label "closed-out"'));
+      const editCalls = mockRunGh.mock.calls
+        .filter(([args]: [string[]]) => args[0] === 'issue' && args[1] === 'edit' && args[2] === '100');
       expect(editCalls).toHaveLength(1);
-      expect(editCalls[0]).toContain('--remove-label "verifying-on-main"');
-      expect(editCalls[0]).toContain('--remove-label "needs-close-out"');
-      expect(editCalls[0]).toContain('--remove-label "merged"');
-      expect(editCalls[0]).toContain('--remove-label "ready"');
+      // Each flag and each label is its own argument, in CLOSE_OUT_LABELS_TO_REMOVE order.
+      expect(editCalls[0]).toEqual([
+        [
+          'issue', 'edit', '100', '--repo', 'eltmon/overdeck', '--add-label', 'closed-out',
+          '--remove-label', 'needs-close-out',
+          '--remove-label', 'verifying-on-main',
+          '--remove-label', 'merged',
+          '--remove-label', 'ready',
+        ],
+        { caller: 'lifecycle', timeout: 0 },
+      ]);
     });
 
     it('should skip labels when applyLabel is false', async () => {
-      mockExecAsync.mockResolvedValue({ stdout: '', stderr: '' });
+      mockRunGh.mockResolvedValue({ stdout: '' });
 
       const ctx = {
         issueId: 'PAN-100',
@@ -185,7 +275,7 @@ describe('close-issue', () => {
 
   describe('labelOnly mode', () => {
     it('should skip issue transition when labelOnly is true', async () => {
-      mockExecAsync.mockResolvedValue({ stdout: '', stderr: '' });
+      mockRunGh.mockResolvedValue({ stdout: '' });
 
       const ctx = {
         issueId: 'PAN-100',

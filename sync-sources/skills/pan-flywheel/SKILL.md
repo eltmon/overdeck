@@ -143,7 +143,7 @@ Every tick, before picking anything new, walk every in-flight issue and ask
 | PR conflicts with `main` | `gh pr view <pr> --json mergeable` is `CONFLICTING` | tell the work agent to merge `main`; `pan sync-main` stops at conflicts and does not resolve them |
 | Review never reports | review requested, no verdict, no reviewer activity | `pan review restart <id>` |
 | Checks red | the PR's checks fail | if `main` is green, the PR broke it: tell the agent |
-| Merged, not closed out | PR merged, issue still open, issue NOT labeled `epic` | `pan close <id>`; a close-out refused on the deploy row needs `pan reload` first. Never `pan close` an `epic` issue because a PR merged: an epic lands in slices, a merged PR is one slice, and the close-out gate refuses it until the operator accepts `--accept-merged`. Close-out archives the issue's Claude Code handoff conversations (the successors you created with `pan handoff`) once their turns ended (other harnesses are kept), and removes their clean, pushed worktrees. Archive one by hand with `pan conversations archive <name>`, for example a successor whose issue was closed out earlier; for a GitHub issue already labelled `closed-out`, re-running `pan close <id> --force` also cleans it |
+| Merged, not closed out | PR merged, issue still open, issue NOT labeled `epic` | With `close_out.auto` on (the default), the Deacon closes a GitHub issue out on its own `close_out.auto_delay_minutes` after its deploy once every DoD row passes (after its merge for a project the dashboard does not serve, so that project may not be deployed yet); act only on one it left open (an activity entry names the missed row) or on a non-GitHub issue. Then `pan close <id>`; a close-out refused on the deploy row needs `pan reload` first. Never `pan close` an `epic` issue because a PR merged: an epic lands in slices, a merged PR is one slice, and the close-out gate refuses it until the operator accepts `--accept-merged`. Close-out archives the issue's Claude Code handoff conversations (the successors you created with `pan handoff`) once their turns ended (other harnesses are kept), and removes their clean, pushed worktrees. Archive one by hand with `pan conversations archive <name>`, for example a successor whose issue was closed out earlier; for a GitHub issue already labelled `closed-out`, re-running `pan close <id> --force` also cleans it |
 | Merged, not deployed (Overdeck) | the deployed build lacks the merge | `pan reload` once the newest CI run on `main` succeeded (deploy rule); it waits for the operator's restart approval, so say so in `needs-you` |
 
 For every stall: form the root-cause hypothesis first (Doctrine), act once,
@@ -191,8 +191,12 @@ parked on purpose.
 If nothing is pickable — every remaining item is blocked, parked, or the
 book/backlog is empty — do not invent work. If anything is still in flight,
 keep ticking and draining it (`phase=watch`). Only when nothing is pickable
-**and** nothing is in flight, say so plainly in the tick marker (`phase=idle
-needs-you=pipeline idle — nothing pickable`) and stop the loop.
+**and** nothing is in flight, stop the loop the way "Stop conditions" says:
+write, commit and push the report, then print the tick marker with
+`phase=stopping needs-you=pipeline idle — nothing pickable` and schedule no
+next tick. Do not end an idle stop with `phase=idle`: the Deacon's Flywheel
+watchdog treats only `phase=stopping` as a stopped loop, and it re-sends
+`/pan-flywheel` every 20 minutes after any other stale tick.
 
 ## Phase 3 — Launch
 
@@ -363,8 +367,22 @@ git commit -m "chore(workspace): flywheel report"
 git push
 ```
 
-When stopping, print the tick marker with `phase=stopping` and end the loop.
-When only asked for a report, print it with `phase=watch` and continue.
+`git commit` exits non-zero with "nothing to commit" when the report did not
+change. That is not a failure: run `git push` anyway. If `git commit` fails
+for any other reason, or `git push` fails, the report is not on the remote.
+Do not retry in a loop, and do not rebase or force-push. Add the needs-you
+item `report not pushed: <reason>`, where `<reason>` is the first line of
+git's error with every `;` replaced by `,`. Separate it from other items
+with `; `, for example `needs-you=pipeline idle — nothing pickable; report
+not pushed: ! [rejected] main -> main (fetch first)`. A later run carries the
+item forward like any other and drops it once `git push` succeeds and
+`git log @{u}..HEAD -- .pan/flywheel/report.md` prints nothing.
+
+When stopping, print the tick marker with `phase=stopping` and end the loop,
+whether or not the push succeeded: any other phase brings back the
+watchdog's 20-minute `/pan-flywheel` nudges. When only asked for a report,
+print it with `phase=watch` and continue, with the same needs-you item if
+the push failed.
 
 ## Guardrails
 

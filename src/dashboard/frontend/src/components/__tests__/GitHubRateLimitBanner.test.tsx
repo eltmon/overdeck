@@ -54,6 +54,16 @@ describe('GitHubRateLimitBanner (PAN-4264)', () => {
     expect(screen.queryByTestId('github-rate-limit-banner')).toBeNull();
   });
 
+  it('names the paused endpoint family for a family-scoped secondary limit (PAN-6698)', () => {
+    useDashboardStore.setState({
+      githubQuota: quota({ pauses: [{ ...pause('secondary'), bucket: 'rest', family: 'actions' }] }),
+    });
+    render(<GitHubRateLimitBanner />);
+    expect(bannerText()).toBe(
+      `GitHub secondary rate limit for octo-login on actions calls: those calls paused until ${HHMM}. Other GitHub calls continue.`,
+    );
+  });
+
   it('explains a secondary limit', () => {
     useDashboardStore.setState({ githubQuota: quota({ pauses: [pause('secondary')] }) });
     render(<GitHubRateLimitBanner />);

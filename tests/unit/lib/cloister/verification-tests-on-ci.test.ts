@@ -28,6 +28,25 @@ const { mockResolveProjectFromIssue, mockGetProjectSync } = vi.hoisted(() => ({
   mockGetProjectSync: vi.fn((): unknown => null),
 }));
 
+// PAN-6772: head snapshots read through the registered git dir; each fixture repository is its own
+// registered checkout here.
+vi.mock('../../../../src/lib/git/trusted-git-env.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/git/trusted-git-env.js')>();
+  const own = (_issueId: string, root: { dir: string }) => actual.trustedGitEnv(root.dir, root.dir);
+  const { resolveWorkspaceRepoRoots } = await import('../../../../src/lib/project-repos.js');
+  const trustedRoots = async (issueId: string, workspacePath: string) => {
+    const roots = resolveWorkspaceRepoRoots(issueId, workspacePath);
+    return Promise.all(roots.map(async (root) => ({ ...root, gitEnv: await own(issueId, root) })));
+  };
+  return {
+    ...actual,
+    workspaceRootGitEnv: own,
+    resolveTrustedWorkspaceRepoRoots: trustedRoots,
+    workspacePathGitEnv: async (issueId: string, workspacePath: string) =>
+      (await trustedRoots(issueId, workspacePath)).find((root) => root.dir === workspacePath)?.gitEnv,
+  };
+});
+
 vi.mock('../../../../src/lib/projects.js', () => ({
   findProjectByPath: mockFindProject,
   resolveProjectFromIssueSync: mockResolveProjectFromIssue,
@@ -97,6 +116,7 @@ import { runVerificationForIssueInProcess } from '../../../../src/lib/cloister/v
 import { ciVerdictHead8 } from '../../../../src/lib/cloister/verified-head.js';
 import { ciTestGateVerdict } from '../../../../src/lib/cloister/verification-decided-stop.js';
 import type { HeadAnchor } from '../../../../src/lib/git-utils.js';
+import { pushLocalReviewBranches } from '../../../../src/lib/cloister/review-branch-push.js';
 import { readVerificationArtifact, writeVerificationArtifact } from '../../../../src/lib/cloister/verification-artifact.js';
 import { readPipelineJournal } from '../../../../src/lib/cloister/pipeline-journal.js';
 import {
@@ -107,6 +127,7 @@ import {
   resolveVerificationTestsMode,
   resolveVerificationTestsModeDecision,
   selectLocalVerificationGates,
+  targetMergeSkipLimit,
   type WorkflowFile,
 } from '../../../../src/lib/cloister/verification-tests-mode.js';
 
@@ -458,6 +479,135 @@ describe('a red head whose verification merges the target branch in (PAN-4527)',
     expect(outcome).toMatchObject({ outcome: 'deferred', superseded: { to: execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], { cwd: workspacePath, encoding: 'utf-8' }).trim() } });
     expect(mockGateBody.mock.calls.map(([name]) => name)).toEqual(['typecheck']);
     expect(readPipelineJournal(workspacePath).map((entry) => entry.type)).toEqual(['verification.started']);
+  });
+});
+
+describe('the verified head is the PR head CI is already testing (PAN-6113)', () => {
+  let root: string;
+  let origin: string;
+  let upstream: string;
+  let prHead: string;
+  const BRANCH = 'feature/pan-3965';
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf-8' }).trim();
+  const commitFile = (cwd: string, file: string, content: string) => {
+    writeFileSync(join(cwd, file), content);
+    git(cwd, 'add', file);
+    git(cwd, 'commit', '-q', '-m', `edit ${file}`);
+  };
+  const verifyWithSync = () => runVerificationForIssueInProcess(
+    'PAN-3965', workspacePath, { isRemote: false }, 'test', { skipPlanChecklist: true },
+  );
+  const changedBase = () => (mockRunQualityGates.mock.calls[0]![3] as { placeholders: { CHANGED_BASE: string } }).placeholders.CHANGED_BASE;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    root = mkdtempSync(join(tmpdir(), 'pan-6113-verify-'));
+    origin = join(root, 'origin.git');
+    upstream = join(root, 'upstream');
+    workspacePath = join(root, 'workspace');
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+    execFileSync('git', ['clone', '-q', origin, upstream], { stdio: 'ignore' });
+    git(upstream, 'checkout', '-q', '-b', 'main');
+    commitFile(upstream, 'shared.txt', 'base\n');
+    git(upstream, 'push', '-q', 'origin', 'main');
+    execFileSync('git', ['clone', '-q', origin, workspacePath], { stdio: 'ignore' });
+    git(workspacePath, 'config', 'user.name', 't');
+    git(workspacePath, 'config', 'user.email', 't@t');
+    git(workspacePath, 'checkout', '-q', '-b', BRANCH);
+    commitFile(workspacePath, 'feature.txt', 'work\n');
+    git(workspacePath, 'push', '-q', 'origin', BRANCH);
+    prHead = git(workspacePath, 'rev-parse', 'HEAD');
+    // The registered checkout holds the workflow; `true install` keeps the dependency step instant.
+    mkdirSync(join(upstream, '.github', 'workflows'), { recursive: true });
+    writeFileSync(join(upstream, '.github', 'workflows', 'ci.yml'), PR_TEST_WORKFLOW);
+    mockFindProject.mockReturnValue({ ...project(), path: upstream, package_manager: 'true' });
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const moveMain = (file = 'other.txt') => {
+    commitFile(upstream, file, 'main moved\n');
+    git(upstream, 'push', '-q', 'origin', 'main');
+  };
+
+  it('makes no merge commit for a PR that merges cleanly, so the review push moves nothing', async () => {
+    const base = git(upstream, 'rev-parse', 'main');
+    moveMain();
+
+    await expect(verifyWithSync()).resolves.toEqual({ outcome: 'passed' });
+    await pushLocalReviewBranches('PAN-3965', workspacePath);
+
+    expect(git(workspacePath, 'rev-parse', 'HEAD')).toBe(prHead);
+    expect(git(origin, 'rev-parse', BRANCH)).toBe(prHead);
+    expect(readPipelineJournal(workspacePath).at(-1)).toMatchObject({ type: 'verification.passed', data: { head: prHead.slice(0, 8) } });
+    // main is not in the tree, so a gate that diffs two-dot must start at the merge base.
+    expect(changedBase()).toBe(base);
+  });
+
+  it('still fails the sync check on a conflict with the target branch', async () => {
+    commitFile(workspacePath, 'shared.txt', 'mine\n');
+    moveMain('shared.txt');
+
+    await expect(verifyWithSync()).resolves.toMatchObject({ outcome: 'failed', failedCheck: 'sync-target-branch' });
+    expect(mockRunQualityGates).not.toHaveBeenCalled();
+  });
+
+  it('merges when the branch is further behind than verification.max_commits_behind', async () => {
+    mockFindProject.mockReturnValue({ ...project(), path: upstream, package_manager: 'true', verification: { max_commits_behind: 1 } });
+    moveMain();
+    moveMain('another.txt');
+
+    await expect(verifyWithSync()).resolves.toEqual({ outcome: 'passed' });
+
+    expect(git(workspacePath, 'rev-list', '--parents', '-n', '1', 'HEAD').split(' ')).toHaveLength(3);
+    expect(changedBase()).toBe('origin/main');
+  });
+
+  it('merges when tests run on the host: nothing else would test the merged tree', async () => {
+    mockFindProject.mockReturnValue({ ...project({ tests: 'local' }), path: upstream, package_manager: 'true' });
+    moveMain();
+
+    await expect(verifyWithSync()).resolves.toEqual({ outcome: 'passed' });
+
+    expect(git(workspacePath, 'rev-list', '--parents', '-n', '1', 'HEAD').split(' ')).toHaveLength(3);
+  });
+});
+
+describe('targetMergeSkipLimit (PAN-6113: only when CI tests the PR merged with its target)', () => {
+  const base = { path: '/p', github_repo: 'o/r' };
+  const withWorkflow = (content: string) => ({ readWorkflowFiles: () => [{ name: 'ci.yml', content }] });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('allows the default number of commits for a pull_request test job', () => {
+    expect(targetMergeSkipLimit(base, withWorkflow(PR_TEST_WORKFLOW))).toBe(50);
+    expect(targetMergeSkipLimit({ ...base, verification: { tests: 'ci' } }, withWorkflow(PR_TEST_WORKFLOW))).toBe(50);
+  });
+
+  it('never skips when no CI run tests the merged tree', () => {
+    const pushOnly = PR_TEST_WORKFLOW.replace('    branches: [main]\n  pull_request:\n    branches: [main]', "    branches: ['feature/**']");
+    const targetEvent = PR_TEST_WORKFLOW.replace('pull_request:', 'pull_request_target:');
+    const pathFiltered = PR_TEST_WORKFLOW.replace('pull_request:\n', "pull_request:\n    paths: ['src/**']\n");
+    const headCheckout = PR_TEST_WORKFLOW.replace('[{ run: npm test }]', '[{ uses: actions/checkout@v4, with: { ref: "${{ github.event.pull_request.head.sha }}" } }, { run: npm test }]');
+    for (const workflow of [pushOnly, targetEvent, pathFiltered, headCheckout, DOCS_WORKFLOW]) {
+      expect(targetMergeSkipLimit({ ...base, verification: { tests: 'ci' } }, withWorkflow(workflow)), workflow).toBeNull();
+    }
+    expect(targetMergeSkipLimit({ ...base, verification: { tests: 'local' } }, withWorkflow(PR_TEST_WORKFLOW))).toBeNull();
+    expect(targetMergeSkipLimit({ path: '/p', verification: { tests: 'ci' } }, withWorkflow(PR_TEST_WORKFLOW))).toBeNull();
+    expect(targetMergeSkipLimit(null, withWorkflow(PR_TEST_WORKFLOW))).toBeNull();
+  });
+
+  it('reads verification.max_commits_behind, and ignores an invalid value with a warning', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(targetMergeSkipLimit({ ...base, verification: { max_commits_behind: 0 } }, withWorkflow(PR_TEST_WORKFLOW))).toBe(0);
+    expect(targetMergeSkipLimit({ ...base, verification: { max_commits_behind: 5 } }, withWorkflow(PR_TEST_WORKFLOW))).toBe(5);
+    expect(warn).not.toHaveBeenCalled();
+    expect(targetMergeSkipLimit({ ...base, verification: { max_commits_behind: -1 } }, withWorkflow(PR_TEST_WORKFLOW))).toBe(50);
+    expect(warn).toHaveBeenCalledOnce();
   });
 });
 

@@ -2154,9 +2154,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 8px 4px 16px;
+  padding: 4px 8px;
   border-bottom: 1px solid var(--border);
-  gap: 8px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -2164,17 +2164,18 @@
 .convTabBar {
   display: flex;
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .convTab {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
+  padding: 2px 6px;
   border: none;
   background: none;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--muted-foreground);
   border-radius: 4px;
   transition: background 0.1s, color 0.1s;
@@ -2211,17 +2212,18 @@
 .convSortSelect {
   appearance: none;
   -webkit-appearance: none;
-  padding: 2px 20px 2px 6px;
+  padding: 2px 16px 2px 4px;
   border: 1px solid var(--border);
   border-radius: 4px;
   background: var(--muted) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%236b7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 5px center;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--muted-foreground);
   font-family: var(--font-sans), system-ui, sans-serif;
   cursor: pointer;
   outline: none;
-  flex-shrink: 0;
-  min-width: 96px;
+  flex-shrink: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 
 .convSortSelect:hover {
@@ -4316,10 +4318,6 @@
   padding: 0 8px 12px;
 }
 
-.composerToolbarSpacer {
-  flex: 1;
-}
-
 /*
  * Model drift hint (PAN-1523). Surfaces when the picker disagrees with
  * the running session's last assistant model — e.g. the user ran /model
@@ -4746,6 +4744,63 @@
 @container home-composer (max-width: 739px) {
   .homeCollapsibleSlot .pickerLabelFull { display: none; }
   .homeCollapsibleSlot .pickerLabelCompact { display: inline-flex; }
+}
+
+/* PAN-6714: the conversation composer toolbar sits in a size container (on a
+   wrapper, not the card: a size container is the containing block for fixed
+   descendants, and the editor's / $ @ menus are fixed). Tiers: < 720 px the
+   readout text hides and the model shows its short name; < 600 px Thinking
+   and Send show compact labels; < 480 px they move into the … menu. The row
+   wraps before any control is cut. */
+.composerToolbarContainer {
+  container: conversation-composer / inline-size;
+}
+
+.composerToolbarContainer .composerToolbar {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.composerToolbarSlot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.composerToolbarEnd {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* PAN-6714 FR-2: below 720px of toolbar container width the readout's
+   "5h N% wk M%" text hides; its gauge icon (and the click panel) stay. The
+   button's title/aria-label still name every value. */
+@container conversation-composer (max-width: 719px) {
+  .composerReadoutSlot [data-limits-readout-text] { display: none; }
+  .composerModelSlot .pickerLabelFull { display: none; }
+  .composerModelSlot .pickerLabelCompact { display: inline-flex; }
+}
+
+/* PAN-6714 FR-3: below 600px of toolbar container width the Thinking and
+   Send buttons swap their full label for an icon-plus-value compact one. */
+@container conversation-composer (max-width: 599px) {
+  .composerEffortSlot .pickerLabelFull,
+  .composerSendSlot .pickerLabelFull { display: none; }
+  .composerEffortSlot .pickerLabelCompact,
+  .composerSendSlot .pickerLabelCompact { display: inline-flex; }
+}
+
+/* PAN-6714 FR-4: below 480px of toolbar container width, Thinking and Send
+   leave the row for the "…" overflow menu. */
+.composerOverflowSlot { display: none; }
+
+@container conversation-composer (max-width: 479px) {
+  .composerEffortSlot,
+  .composerSendSlot { display: none; }
+  .composerOverflowSlot { display: flex; }
 }
 
 /* Provider icon inside picker trigger button */

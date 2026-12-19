@@ -1,8 +1,10 @@
 /**
  * PAN-5786: a UAT batch lands each polyrepo member only at the heads its
  * review approved. At build, a member whose pushed branch moved after the
- * approval is left out and the rest are pinned to their reviewed heads; at
+ * approval is left out and the rest are pinned to their pushed heads; at
  * promote, a member whose merged head is not its reviewed head is refused.
+ * PAN-5926: a head that is the reviewed head plus only bookkeeping commits and
+ * clean merges of the target (the merge door's chain check) has not moved.
  */
 import { describe, expect, it, vi } from 'vitest';
 
@@ -18,6 +20,10 @@ const API_1 = '2'.repeat(40);
 const FE_2 = '3'.repeat(40);
 const API_2 = '4'.repeat(40);
 const MOVED = '9'.repeat(40);
+/** API_1 plus a bookkeeping-only commit, which the chain check accepts. */
+const API_1_BOOKKEEPING = '5'.repeat(40);
+/** A head the chain check cannot read. */
+const UNCHECKABLE = '6'.repeat(40);
 
 const contribution = (repoKey: string, issue: string): PolyrepoRepoContribution => ({
   repoKey, repoPath: `/myn/${repoKey}`, branch: `feature/${issue.toLowerCase()}`, targetBranch: 'main', mergeOrder: repoKey === 'fe' ? 0 : 1,
@@ -46,6 +52,11 @@ function deps(pushed: Record<string, string> = {}, reviewed: Record<string, Prov
       if (head === undefined) throw new Error(`fatal: ambiguous argument 'origin/${c.branch}'`);
       return head;
     },
+    chainRefusal: async ({ repoKey, reviewedHead, head }) => {
+      if (head === UNCHECKABLE) throw new Error('fatal: unable to access origin');
+      if (reviewedHead === API_1 && head === API_1_BOOKKEEPING) return null;
+      return `Cannot merge: ${repoKey}'s branch at ${head.slice(0, 12)} is not its reviewed head ${reviewedHead.slice(0, 12)} plus bookkeeping-only commits and clean merges of main: commit ${head.slice(0, 12)} changes src/a.ts`;
+    },
   };
 }
 
@@ -66,7 +77,27 @@ describe('pinReadySetToReviewedHeads (build)', () => {
     const kept = await pinReadySetToReviewedHeads([feature('MIN-1'), feature('MIN-2')], dropped, deps({ 'feature/min-1:api': MOVED }));
 
     expect(kept.map((f) => f.issueId)).toEqual(['MIN-2']);
-    expect(dropped).toHaveBeenCalledWith('MIN-1', `needs re-review: api moved after approval (pushed ${MOVED.slice(0, 12)}, reviewed ${API_1.slice(0, 12)})`);
+    expect(dropped).toHaveBeenCalledWith('MIN-1', `needs re-review: api's branch at ${MOVED.slice(0, 12)} is not its reviewed head ${API_1.slice(0, 12)} `
+      + `plus bookkeeping-only commits and clean merges of main: commit ${MOVED.slice(0, 12)} changes src/a.ts`);
+  });
+
+  it('keeps a member whose pushed head is its reviewed head plus bookkeeping commits, pinned to the pushed head (PAN-5926)', async () => {
+    const dropped = vi.fn();
+    const kept = await pinReadySetToReviewedHeads([feature('MIN-1'), feature('MIN-2')], dropped, deps({ 'feature/min-1:api': API_1_BOOKKEEPING }));
+
+    expect(dropped).not.toHaveBeenCalled();
+    // The pushed head, which the reconciler's live member anchor also reads.
+    expect(kept.map((f) => f.repoContributions!.map((c) => [c.repoKey, c.reviewedSha]))).toEqual([
+      [['fe', FE_1], ['api', API_1_BOOKKEEPING]],
+      [['fe', FE_2], ['api', API_2]],
+    ]);
+  });
+
+  it('rejects when a moved head cannot be checked, so an outage never drops a member (PAN-5926)', async () => {
+    const dropped = vi.fn();
+    await expect(pinReadySetToReviewedHeads([feature('MIN-1'), feature('MIN-2')], dropped, deps({ 'feature/min-1:api': UNCHECKABLE })))
+      .rejects.toThrow('MIN-1: api at 666666666666 could not be checked against its reviewed head 222222222222 (fatal: unable to access origin)');
+    expect(dropped).not.toHaveBeenCalled();
   });
 
   it('never falls back to the pushed branch: no record, or a repo with no reviewed head, drops the member', async () => {
@@ -103,8 +134,17 @@ describe('memberReviewedHeadsRefusal (promote)', () => {
 
   it('refuses a member whose merged head is not its reviewed head', async () => {
     await expect(memberReviewedHeadsRefusal(member('MIN-1', [['fe', FE_1], ['api', MOVED]]), deps())).resolves.toBe(
-      `needs re-review: api moved after approval (the batch merged ${MOVED.slice(0, 12)}, the review approved ${API_1.slice(0, 12)})`,
+      `needs re-review: api's branch at ${MOVED.slice(0, 12)} is not its reviewed head ${API_1.slice(0, 12)} `
+        + `plus bookkeeping-only commits and clean merges of main: commit ${MOVED.slice(0, 12)} changes src/a.ts`,
     );
+  });
+
+  it('passes a member the batch merged at its reviewed head plus bookkeeping commits (PAN-5926)', async () => {
+    await expect(memberReviewedHeadsRefusal(member('MIN-1', [['fe', FE_1], ['api', API_1_BOOKKEEPING]]), deps())).resolves.toBeNull();
+  });
+
+  it('throws when a merged head cannot be checked, so the promote reads the member as unreadable (PAN-5926)', async () => {
+    await expect(memberReviewedHeadsRefusal(member('MIN-1', [['fe', FE_1], ['api', UNCHECKABLE]]), deps())).rejects.toThrow('could not be checked');
   });
 
   it('refuses a member with no record, or no per-repo heads in the batch', async () => {

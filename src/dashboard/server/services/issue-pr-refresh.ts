@@ -8,6 +8,7 @@
  */
 import { recordReviewVerdictFact } from '../../../lib/cloister/delivery-facts.js';
 import { invalidateRepoPullRequests } from '../../../lib/overdeck/derived-issue-state.js';
+import { gitHubListingPaths } from '../../../lib/overdeck/github-listing-repos.js';
 import { invalidateOpenPullRequestsSnapshot } from '../../../lib/pipeline-membership-gather.js';
 import { listProjectsSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
@@ -26,10 +27,13 @@ function resolveProjectConfig(issueId: string): ResolvedProjectRefresh | undefin
   return project ? { project, routedPath: resolved.projectPath } : undefined;
 }
 
-/** The derived refresh reads the issue's routed path, so an `issue_routing` project needs both invalidated. */
+/**
+ * The derived refresh reads the issue's routed path, so an `issue_routing` project needs both invalidated.
+ * PAN-6816: a polyrepo project's listings are its GitHub member repos', never its root's.
+ */
 function invalidateListing({ project, routedPath }: ResolvedProjectRefresh): void {
-  invalidateRepoPullRequests(project.path);
-  if (routedPath !== project.path) invalidateRepoPullRequests(routedPath);
+  const paths = new Set([project.path, routedPath].flatMap((root) => gitHubListingPaths(root, project)));
+  for (const path of paths) invalidateRepoPullRequests(path);
 }
 
 function invalidateMembershipSnapshot(project: ProjectConfig): void {
@@ -65,8 +69,8 @@ export function invalidatePullRequestListingOnApproval(entry: { type: string; is
   if (entry.type === 'review.verdict') {
     if (entry.data?.verdict !== 'APPROVED') return;
     try {
-      const project = resolveProjectFromIssueSync(entry.issueId);
-      if (project) invalidateRepoPullRequests(project.projectPath);
+      const resolved = resolveProjectConfig(entry.issueId);
+      if (resolved) invalidateListing(resolved);
     } catch (error) {
       console.warn(`[issue-pr-refresh] ${entry.issueId}: listing invalidation failed:`, error);
     }

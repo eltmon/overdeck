@@ -27,6 +27,7 @@ import { openIssueTabIn, useIssueSessionActions } from '../frame/deck/useIssueSe
 import { useCreateConversation } from '../frame/deck/useCreateConversation';
 import { readDeckHistoryEntry, withDeckHistoryMode, writeDeckDestination } from '../../lib/deckHistory';
 import { getCockpitRouteFromPath, getConversationRouteState } from '../../App/routes';
+import { useReconnectQueryRefresh } from './useReconnectQueryRefresh';
 
 interface CommandDeckProps {
   /** Deep-link conversation ID — selects this conversation on mount */
@@ -275,14 +276,7 @@ export function CommandDeck({
   // Re-fetch all query caches when the WebSocket transport reconnects after
   // a dashboard restart. Without this, the Command Deck operates on stale
   // data — conversations vanish, session trees freeze, costs go stale.
-  useEffect(() => {
-    const handler = () => {
-      console.log('[CommandDeck] transport reconnected — invalidating query caches');
-      queryClient.invalidateQueries();
-    };
-    window.addEventListener('overdeck:reconnected', handler);
-    return () => window.removeEventListener('overdeck:reconnected', handler);
-  }, [queryClient]);
+  useReconnectQueryRefresh(queryClient);
 
   // ── Project-scoped deck data (PAN-1561) ── from useProjectScope above.
   const isNoProject = selectedProject === NO_PROJECT_KEY;
@@ -338,12 +332,11 @@ export function CommandDeck({
                   projectName={isNoProject ? NO_PROJECT_LABEL : selectedProject}
                   projectKey={selectedRegisteredProject?.key}
                   conversations={projectConvs}
-                  onCreateConversation={createDeckConversation}
                   features={visibleFeatures}
                   issueCosts={issueCosts}
                   issueCostDetails={issueCostDetails}
                   onSelectFeature={(feature) => handleSelectFeature(feature.issueId)}
-                  onNewConversation={(projectKey) => void createInDeck(projectKey)}
+                  onNewConversation={createInDeck}
                   api={api}
                 />
               )}

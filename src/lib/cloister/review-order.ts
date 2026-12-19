@@ -7,10 +7,7 @@
  * reviews sorted by that timestamp. The review's numeric id is assigned when it
  * is posted, so it is the order this module ranks by.
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
-const execFileAsync = promisify(execFile);
+import { runGh } from '../github-quota/run-gh.js';
 
 /** The fields of a review that rank it against the same reviewer's others. */
 export interface OrderedReview {
@@ -53,10 +50,9 @@ function submittedAt(review: OrderedReview): number {
  * so the approval stays unproven rather than ranked by wall-clock.
  */
 export async function readReviewDatabaseIds(repo: string, number: number): Promise<Map<string, number>> {
-  const { stdout } = await execFileAsync(
-    'gh',
+  const { stdout } = await runGh(
     ['api', `repos/${repo}/pulls/${number}/reviews`, '--paginate', '--jq', '.[] | [.node_id, .id] | @tsv'],
-    { encoding: 'utf-8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
+    { caller: 'merge', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
   );
   const ids = new Map<string, number>();
   for (const line of stdout.split('\n')) {

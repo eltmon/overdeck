@@ -15,6 +15,9 @@
  *   per 60 s per socket+home, and again right after a founding;
  * - the async variant never calls a sync subprocess, so `createSession` does
  *   not block the dashboard's event loop.
+ * - every child (probe, pin, founding, pid lookup) is killed after 10 s
+ *   (`BOUNDED_TMUX_CHILD`, PAN-6476); a `list-sessions` that times out rejects
+ *   the preflight instead of founding a second server.
  *
  * tmux.ts re-exports the public symbols, so callers keep importing them from
  * there. This module imports nothing from tmux.ts.
@@ -37,6 +40,20 @@ const SERVER_ALIVE_POLL_MS = 50;
 const SERVER_ALIVE_TIMEOUT_MS = 5000;
 /** How long a socket's global-env pins are trusted before the next spawn re-pins them. */
 const SANITIZE_TTL_MS = 60_000;
+/** PAN-6476: the longest one tmux preflight or leaf-read child may run. */
+const TMUX_CHILD_TIMEOUT_MS = 10_000;
+/**
+ * PAN-6476: execFile options for a bounded tmux child. SIGKILL, because the tmux
+ * client and procps `ps` catch SIGTERM, which then cannot end a killable kernel
+ * wait; a child that outlives its timeout keeps its promise (and every
+ * single-flight sharing it) pending.
+ */
+export const BOUNDED_TMUX_CHILD = { timeout: TMUX_CHILD_TIMEOUT_MS, killSignal: 'SIGKILL' } as const;
+
+/** PAN-6476: true when Node killed the child (the timeout above), not when the command failed. */
+function isTimeoutKill(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { killed?: unknown }).killed === true;
+}
 const DEFAULT_MANAGED_TMUX_SOCKET = DEFAULT_INSTANCE_NAME;
 const TEST_ONLY_ENV_KEYS = ['OVERDECK_FRONTEND_DIR', 'OVERDECK_TEST_HOME_ROOT', 'OVERDECK_TEST_REAL_HOME', 'OVERDECK_TEST_POLL_MS'];
 
@@ -153,7 +170,7 @@ export function sanitizeManagedServerGlobalEnv(cleanEnv: NodeJS.ProcessEnv): voi
 
 async function sanitizeManagedServerGlobalEnvAsync(cleanEnv: NodeJS.ProcessEnv): Promise<void> {
   // Each failure is best-effort, as in the sync variant.
-  await Promise.allSettled(sanitizeCommands(cleanEnv).map((args) => execFileAsync('tmux', args)));
+  await Promise.allSettled(sanitizeCommands(cleanEnv).map((args) => execFileAsync('tmux', args, BOUNDED_TMUX_CHILD)));
 }
 
 /**
@@ -170,11 +187,16 @@ function isManagedServerAliveSync(): boolean {
   }
 }
 
+/**
+ * A probe killed at its timeout throws: a wedged server is not a missing one.
+ */
 async function isManagedServerAliveAsync(): Promise<boolean> {
   try {
-    await execFileAsync('tmux', ['-L', getManagedTmuxSocketName(), 'list-sessions']);
+    await execFileAsync('tmux', ['-L', getManagedTmuxSocketName(), 'list-sessions'], BOUNDED_TMUX_CHILD);
     return true;
-  } catch {
+  } catch (error) {
+    // PAN-6476 D-4: a list-sessions that hangs means a wedged server, not a missing one.
+    if (isTimeoutKill(error)) throw error;
     return false;
   }
 }
@@ -213,7 +235,7 @@ export function findManagedServerPid(): number | undefined {
 async function findManagedServerPidNoBlock(): Promise<number | undefined> {
   for (const [file, args] of [['systemctl', MAIN_PID_ARGS], ['pgrep', pgrepArgs()]] as const) {
     try {
-      const out = await execFileAsync(file, [...args], { encoding: 'utf-8' });
+      const out = await execFileAsync(file, [...args], { encoding: 'utf-8', ...BOUNDED_TMUX_CHILD });
       const pid = firstPid(String(out?.stdout ?? ''));
       if (pid !== undefined) return pid;
     } catch {
@@ -400,7 +422,7 @@ async function foundManagedServerAsync(cleanEnv: NodeJS.ProcessEnv): Promise<voi
   let startedBySystemd = false;
   if (plan.useManagedUnit) {
     try {
-      await execFileAsync('systemd-run', plan.systemdRun, { env: cleanEnv });
+      await execFileAsync('systemd-run', plan.systemdRun, { env: cleanEnv, ...BOUNDED_TMUX_CHILD });
       startedBySystemd = true;
     } catch {
       startedBySystemd = false;
@@ -409,10 +431,10 @@ async function foundManagedServerAsync(cleanEnv: NodeJS.ProcessEnv): Promise<voi
 
   if (!startedBySystemd) {
     try {
-      await execFileAsync('setsid', ['tmux', ...plan.tmuxArgs], { env: cleanEnv });
+      await execFileAsync('setsid', ['tmux', ...plan.tmuxArgs], { env: cleanEnv, ...BOUNDED_TMUX_CHILD });
     } catch {
       // setsid unavailable: a plain start-server is still better than no server.
-      await execFileAsync('tmux', plan.tmuxArgs, { env: cleanEnv });
+      await execFileAsync('tmux', plan.tmuxArgs, { env: cleanEnv, ...BOUNDED_TMUX_CHILD });
     }
     if (plan.useManagedUnit) warnNoSystemdScope();
   }

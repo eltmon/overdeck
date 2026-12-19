@@ -3,8 +3,8 @@
 - **Language:** TypeScript (strict), ESM throughout.
 - **Runtime:** Node.js 22 for everything that ships (CLI, dashboard server,
   PTY supervisor). Bun is the *package manager / dev scratchpad* only
-  (`bun install`; root plus 16 bun workspaces: `packages/{contracts,effect-acp,
-  anywhere-channel,moonshine-linux-x64,qwen-tts-linux-x64,pi-extension,ohmypi-extension,okf}`,
+  (`bun install`; root plus 17 bun workspaces: `packages/{contracts,effect-acp,
+  anywhere-channel,moonshine-linux-x64,qwen-tts-linux-x64,pi-extension,ohmypi-extension,okf,timelapse}`,
   `src/dashboard/server`, `src/dashboard/frontend`, `apps/desktop`, `apps/mobile`,
   `services/{account,share,connect,mcp-relay}`).
 - **Build:** tsdown (rolldown) for CLI / server / contracts (`tsdown.config.ts`
@@ -36,6 +36,8 @@
   (pinned `10.0.1`, PAN-4640), always constructed `paused: true`.
 - **Tests:** Vitest (`npm test` = root + frontend projects). Fake timers
   mandatory for delay-based logic. Playwright MCP for browser UAT.
+  Browser specs (Vite + Chromium) are `tests/e2e/browser/*.slow.test.ts`, run by
+  `npm run test:e2e:browser` in the `test-browser` CI job; the test shards install no browser.
 - **Evals:** Evalite (`npm run eval` = `cd evals && evalite .`), not in CI. Anthropic models can run through the `claude` CLI on a subscription with `OVERDECK_EVAL_ANTHROPIC_VIA=claude-cli` (`evals/lib/claude-cli.ts`).
   Live-model evals call `runPromptScenario` in `evals/lib/prompt-harness.ts` and
   need `OVERDECK_EVAL_MODEL` (no fallback); `typecheck:evals` covers `evals/**`.

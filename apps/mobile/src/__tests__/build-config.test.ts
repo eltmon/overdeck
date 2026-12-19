@@ -11,10 +11,11 @@ describe('phone app build config', () => {
     );
   });
 
-  it('aliases contracts, events and sodium-native to files that exist', () => {
+  it('aliases contracts, timelapse, events and sodium-native to files that exist', () => {
     const aliases = viteConfig.resolve?.alias as Array<{ find: RegExp; replacement: string }>;
     expect(aliases.map((alias) => alias.find.source)).toEqual([
       '^@overdeck\\/contracts$',
+      '^@overdeck\\/timelapse$',
       '^events$',
       '^sodium-native$',
     ]);

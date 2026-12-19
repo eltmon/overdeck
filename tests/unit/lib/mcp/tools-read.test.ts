@@ -120,6 +120,103 @@ describe('MCP read tools (PAN-4649 W-5)', () => {
     expect(hits.some((hit) => 'projectRegistrationKey' in hit)).toBe(false);
   });
 
+  it('PAN-3771: zero hits with a conversationIndex adds a reason block naming the indexed chunk and transcript counts', async () => {
+    const api = fakeApi({
+      'GET /api/palette/search?q=flywheel&limit=20': {
+        status: 200,
+        json: {
+          conversations: [],
+          conversationIndex: {
+            enabled: true,
+            available: true,
+            unavailableReason: null,
+            chunkCount: 10,
+            indexedFileCount: 2,
+            lastIndexedAt: null,
+            recentFailure: null,
+          },
+        },
+      },
+      'GET /api/fleet/search?q=flywheel&limit=20': { status: 200, json: { machines: [] } },
+    });
+    const client = await connectClient(api, SCOPES);
+    const result = await callTool(client, 'search_conversations', { query: 'flywheel' });
+    expect(result.content).toHaveLength(2);
+    expect(JSON.parse(resultText(result))).toEqual([]);
+    expect(result.content[1]).toMatchObject({ type: 'text' });
+    expect((result.content[1] as { text: string }).text).toContain('in 10 indexed transcript chunks from 2 transcripts');
+  });
+
+  it('PAN-3771: zero hits with no conversationIndex gives the bare no-match sentence', async () => {
+    const api = fakeApi({
+      'GET /api/palette/search?q=zzqqxx&limit=20': { status: 200, json: { conversations: [] } },
+      'GET /api/fleet/search?q=zzqqxx&limit=20': { status: 200, json: { machines: [] } },
+    });
+    const client = await connectClient(api, SCOPES);
+    const result = await callTool(client, 'search_conversations', { query: 'zzqqxx' });
+    expect(result.content).toHaveLength(2);
+    expect((result.content[1] as { text: string }).text).toBe('No conversations matched "zzqqxx".');
+  });
+
+  it('PAN-6774: zero hits with one answered linked machine labels the local explanation and counts it', async () => {
+    const api = fakeApi({
+      'GET /api/palette/search?q=flywheel&limit=20': {
+        status: 200,
+        json: {
+          conversations: [],
+          conversationIndex: {
+            enabled: false,
+            available: false,
+            unavailableReason: null,
+            chunkCount: 0,
+            indexedFileCount: 0,
+            lastIndexedAt: null,
+            recentFailure: null,
+          },
+        },
+      },
+      'GET /api/fleet/search?q=flywheel&limit=20': { status: 200, json: { machines: [{ label: 'laptop', conversations: [] }] } },
+    });
+    const client = await connectClient(api, SCOPES);
+    const result = await callTool(client, 'search_conversations', { query: 'flywheel' });
+    expect(result.content).toHaveLength(2);
+    expect((result.content[1] as { text: string }).text).toBe(
+      'On this machine: No conversations matched "flywheel". Transcript search is off (conversationSearch.enabled is false in ~/.overdeck/config.yaml), so only conversation titles were searched. 1 linked machine also searched its conversations and found no match.',
+    );
+  });
+
+  it('PAN-6774: zero hits with two answered and one failed linked machine counts both', async () => {
+    const api = fakeApi({
+      'GET /api/palette/search?q=flywheel&limit=20': { status: 200, json: { conversations: [] } },
+      'GET /api/fleet/search?q=flywheel&limit=20': {
+        status: 200,
+        json: {
+          machines: [
+            { label: 'laptop', conversations: [] },
+            { label: 'rig', conversations: [] },
+            { label: 'desk', conversations: [], error: 'did not answer within 2.5 s' },
+          ],
+        },
+      },
+    });
+    const client = await connectClient(api, SCOPES);
+    const result = await callTool(client, 'search_conversations', { query: 'flywheel' });
+    expect(result.content).toHaveLength(2);
+    expect((result.content[1] as { text: string }).text.endsWith(
+      '2 linked machines also searched their conversations and found no match. 1 linked machine could not be searched.',
+    )).toBe(true);
+  });
+
+  it('PAN-3771: at least one hit still returns exactly one content block', async () => {
+    const api = fakeApi({
+      'GET /api/palette/search?q=deploy&limit=20': { status: 200, json: { conversations: [{ name: 'conv-b' }] } },
+    });
+    const client = await connectClient(api, SCOPES);
+    const result = await callTool(client, 'search_conversations', { query: 'deploy' });
+    expect(result.content).toHaveLength(1);
+    expect(resultJson(result)).toEqual([{ name: 'conv-b', projectName: null, projectKey: null }]);
+  });
+
   it('search_conversations requires a query', async () => {
     const api = fakeApi({});
     const client = await connectClient(api, SCOPES);

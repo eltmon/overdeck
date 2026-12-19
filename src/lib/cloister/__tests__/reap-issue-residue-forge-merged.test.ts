@@ -58,6 +58,13 @@ vi.mock('../../overdeck/pull-requests.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../overdeck/pull-requests.js')>()),
   fetchIssuePullRequest: vi.fn(async (issueId: string) => ({ issueId, pr: mocks.mergedPr })),
 }));
+// PAN-6772: the reaper's git runs through the git dir the registered checkout records; the
+// fixture's project repository is that checkout.
+const registered = vi.hoisted(() => ({ checkout: '' }));
+vi.mock('../../git/trusted-git-env.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../git/trusted-git-env.js')>();
+  return { ...actual, registeredWorktreeGitEnv: (_issueId: string, dir: string) => actual.trustedGitEnv(dir, registered.checkout) };
+});
 vi.mock('../../project-repos.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../project-repos.js')>()),
   // A monorepo: the verifier falls back to the project root.
@@ -108,6 +115,7 @@ describe('reapIssueResidue when the forge reports a merged PR (PAN-5959)', () =>
     git(root, 'init', '-q', '--bare', '-b', 'main', origin);
 
     projectPath = join(root, 'project');
+    registered.checkout = projectPath;
     mkdirSync(projectPath);
     git(projectPath, 'init', '-q', '-b', 'main');
     // Tracked, as in a real repo, so the worktree ignores `.swarm/` too.

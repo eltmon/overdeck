@@ -6,6 +6,7 @@ import {
   type MergeSet,
 } from '../merge-set.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
+import { reviewedHeadsForMerge } from './reviewed-heads-record.js';
 
 const execAsync = promisify(exec);
 
@@ -98,7 +99,65 @@ function buildSummary(repos: MergeCompletenessRepoResult[], complete: boolean): 
   return blockers.map((repo) => repo.reason).join('; ');
 }
 
-export async function assessRepoMergeCompleteness(repo: RepoToAssess): Promise<MergeCompletenessRepoResult> {
+/** A full commit SHA (SHA-1 or SHA-256 object format). */
+const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
+
+/** Whether `ancestor` is an ancestor of `head`. Throws when git cannot answer (a commit it does not have). */
+async function isAncestor(repoPath: string, ancestor: string, head: string): Promise<boolean> {
+  try {
+    await execAsync(`git merge-base --is-ancestor ${ancestor} ${head}`, { cwd: repoPath, encoding: 'utf-8', timeout: 10000 });
+    return true;
+  } catch (error) {
+    // Exit 1 is git's "not an ancestor"; 128 is a commit it does not have.
+    if ((error as { code?: unknown } | null)?.code === 1) return false;
+    throw error;
+  }
+}
+
+/**
+ * PAN-5994: whether a merged artifact found by branch name alone is this
+ * issue's merge. A branch name can be used again (a reopened issue), so an
+ * earlier merged MR on it would otherwise count. The server's reviewed head
+ * for the repo must be an ancestor of the merged artifact's head: the merge
+ * door merges the target into each member and pushes before it merges, so the
+ * head is often the door's merge commit on top of the reviewed head, never
+ * required to equal it.
+ *
+ * `null` when the server recorded no proven reviewed head for the repo (a
+ * single-repo issue, an approval made before PAN-5786, a merge made outside
+ * the door): there is nothing to compare, and the artifact counts as before.
+ * Throws when the artifact has no usable head or git cannot compare the two
+ * commits even after fetching the artifact's head; the caller reports that as
+ * unverifiable, never as merged.
+ */
+async function reviewedHeadInMergedArtifact(
+  repo: RepoToAssess,
+  issueId: string,
+  merged: { url?: string; id?: string; headSha?: string },
+): Promise<{ covered: boolean; reviewedHead: string } | null> {
+  const reviewed = await reviewedHeadsForMerge(issueId);
+  const reviewedHead = 'heads' in reviewed ? reviewed.heads[repo.repoKey]?.trim() : undefined;
+  if (!reviewedHead) return null;
+
+  const artifact = merged.url ?? merged.id ?? 'the merged review artifact';
+  const mergedHead = merged.headSha?.trim() ?? '';
+  if (!FULL_SHA.test(reviewedHead) || !FULL_SHA.test(mergedHead)) {
+    throw new Error(`cannot tell whether ${artifact} holds the reviewed head ${reviewedHead.slice(0, 12)}: the forge reported ${mergedHead ? `the head "${mergedHead.slice(0, 80)}"` : 'no head commit'} for it`);
+  }
+  try {
+    return { covered: await isAncestor(repo.repoPath, reviewedHead, mergedHead), reviewedHead };
+  } catch {
+    // The branch is gone, so its commits may never have been fetched here: ask origin for the merged head once.
+  }
+  try {
+    await execAsync(`git fetch origin ${mergedHead}`, { cwd: repo.repoPath, encoding: 'utf-8', timeout: 30000 });
+    return { covered: await isAncestor(repo.repoPath, reviewedHead, mergedHead), reviewedHead };
+  } catch (error) {
+    throw new Error(`cannot tell whether ${artifact} (head ${mergedHead.slice(0, 12)}) holds the reviewed head ${reviewedHead.slice(0, 12)}: ${errorMessage(error)}`);
+  }
+}
+
+export async function assessRepoMergeCompleteness(repo: RepoToAssess, issueId: string): Promise<MergeCompletenessRepoResult> {
   if (!repo.required) {
     return {
       repoKey: repo.repoKey,
@@ -122,6 +181,16 @@ export async function assessRepoMergeCompleteness(repo: RepoToAssess): Promise<M
         cwd: repo.repoPath,
       });
       if (merged) {
+        // PAN-5994: with no stored link the lookup matched the branch name only.
+        const reviewed = repo.artifactUrl || repo.artifactId ? null : await reviewedHeadInMergedArtifact(repo, issueId, merged);
+        if (reviewed && !reviewed.covered) {
+          return {
+            repoKey: repo.repoKey,
+            state: 'no-changes',
+            aheadCount: 0,
+            reason: `${repo.repoKey} source branch ${repo.sourceBranch} does not exist on origin, and the merged review artifact on that branch name (${merged.url ?? merged.id ?? 'no link'}) does not hold the reviewed head ${reviewed.reviewedHead.slice(0, 12)}, so it is an earlier merge`,
+          };
+        }
         return {
           repoKey: repo.repoKey,
           state: 'merged',
@@ -220,7 +289,7 @@ export async function assessMergeCompleteness(
     return { complete: false, repos, summary: buildSummary(repos, false) };
   }
 
-  const repos = await Promise.all(resolved.repos.map(assessRepoMergeCompleteness));
+  const repos = await Promise.all(resolved.repos.map((repo) => assessRepoMergeCompleteness(repo, issueId)));
   const complete = repos.every((repo) => repo.state === 'merged' || repo.state === 'no-changes');
   return { complete, repos, summary: buildSummary(repos, complete) };
 }

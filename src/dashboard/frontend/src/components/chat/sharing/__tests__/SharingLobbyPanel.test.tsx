@@ -137,3 +137,16 @@ describe('SharingLobbyPanel controller handoff (PAN-4478 WI-7)', () => {
     expect(onCommand.mock.calls[0]?.[0]).toStrictEqual({ type: 'set-controller', githubId: 300 });
   });
 });
+
+describe('SharingLobbyPanel without contributors (PAN-6708)', () => {
+  it('hides Admit as contributor and Grant/Remove contributor, and keeps the other actions', () => {
+    render(<SharingLobbyPanel share={share()} onCommand={vi.fn()} allowContributors={false} />);
+    expect(screen.getByRole('button', { name: 'Admit @alice' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Admit @alice as contributor' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove contributor from @bob' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Grant contributor to @carol' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Kick @bob' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Hand control to @bob' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Revoke @alice' })).toBeTruthy();
+  });
+});

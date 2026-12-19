@@ -23,6 +23,18 @@ vi.mock('node:child_process', () => ({
   execFile: vi.fn(),
 }));
 
+// PAN-6698: every gh call goes through the metered door. The door stub answers
+// from the same `execFile` stub (file `gh`, the argument vector, the door's
+// options), so each test's gh answers and call counts read as before.
+vi.mock('../../../../src/lib/github-quota/run-gh.js', () => ({
+  runGh: (args: string[], options: unknown) => new Promise<{ stdout: string }>((resolve, reject) => {
+    (execFile as unknown as (...call: unknown[]) => void)('gh', args, options, (error: Error | null, stdout?: string) => {
+      if (error) reject(error);
+      else resolve({ stdout: stdout ?? '' });
+    });
+  }),
+}));
+
 const mockGetAgentStateSync = vi.fn();
 const mockMessageAgent = vi.fn();
 
@@ -189,6 +201,20 @@ describe('relayCiFailureFeedback', () => {
       outcome: 'failed',
     }));
     expect(surfaceNeedsYou).not.toHaveBeenCalled();
+    // PAN-6698: the workflow-run reads go through the door as ci-feedback, with
+    // the timeout and buffer each had before.
+    expect(execFile).toHaveBeenCalledWith(
+      'gh',
+      ['run', 'list', '--repo', 'test-owner/test-repo', '--branch', 'feature/pan-1801', '--status', 'failure', '--json', 'databaseId,name,workflowName,headSha,conclusion', '--limit', '100'],
+      { caller: 'ci-feedback', timeout: 30000 },
+      expect.any(Function),
+    );
+    expect(execFile).toHaveBeenCalledWith(
+      'gh',
+      ['run', 'view', '20', '--repo', 'test-owner/test-repo', '--log-failed'],
+      { caller: 'ci-feedback', timeout: 30000, maxBuffer: 2 * 1024 * 1024 },
+      expect.any(Function),
+    );
   });
 
   it('surfaces needs-you when the CI FAILED message is not delivered (PAN-4432)', async () => {

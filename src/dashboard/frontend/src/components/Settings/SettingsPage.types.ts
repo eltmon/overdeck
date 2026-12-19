@@ -36,7 +36,6 @@ export type CloseOutSource = 'default' | 'cloister.toml';
 export interface CloseOutSettingView<T> {
   value: T;
   source: CloseOutSource;
-  inert?: true;
 }
 
 export interface CloseOutSettingsView {

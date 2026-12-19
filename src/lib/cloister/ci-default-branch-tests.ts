@@ -17,8 +17,7 @@
  * read through `commitStatusAsCheckRun` and judged by the same verdict
  * (PAN-4589).
  */
-import { execFile } from 'node:child_process';
-
+import { runGh } from '../github-quota/run-gh.js';
 import { isCiTestCheckName, isDaggerCloudTestCheck } from './verification-tests-mode.js';
 
 /** How many default-branch commits with a still-running test check to walk back past. */
@@ -57,38 +56,16 @@ export function commitStatusAsCheckRun(status: CommitStatus): CheckRun {
   };
 }
 
-function ghJson<T>(args: string[]): Promise<T> {
-  return new Promise((resolve, reject) => {
-    execFile('gh', args, { encoding: 'utf-8', timeout: 30000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
-      if (error) {
-        reject(error);
-        return;
-      }
-      try {
-        resolve(JSON.parse(stdout as string) as T);
-      } catch (parseError) {
-        reject(parseError);
-      }
-    });
-  });
+async function ghJson<T>(args: string[]): Promise<T> {
+  const { stdout } = await runGh(args, { caller: 'ci-feedback', timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
+  return JSON.parse(stdout) as T;
 }
 
 /** Like `ghJson`, but each stdout line is one page's array; pages are flattened. */
-function ghJsonPages<T>(args: string[]): Promise<T[]> {
-  return new Promise((resolve, reject) => {
-    execFile('gh', args, { encoding: 'utf-8', timeout: 30000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
-      if (error) {
-        reject(error);
-        return;
-      }
-      try {
-        const pages = (stdout as string).split('\n').filter((line) => line.trim().length > 0).map((line) => JSON.parse(line) as T[]);
-        resolve(pages.flat());
-      } catch (parseError) {
-        reject(parseError);
-      }
-    });
-  });
+async function ghJsonPages<T>(args: string[]): Promise<T[]> {
+  const { stdout } = await runGh(args, { caller: 'ci-feedback', timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
+  const pages = stdout.split('\n').filter((line) => line.trim().length > 0).map((line) => JSON.parse(line) as T[]);
+  return pages.flat();
 }
 
 /**

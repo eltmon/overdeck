@@ -47,6 +47,7 @@ import type { CommitCheckRuns } from '../../../lib/overdeck/pull-requests.js';
 import type { PromoteResult, UatPromoteDeps } from '../../../lib/cloister/uat-promote.js';
 import type { ReleaseHold } from '../../../lib/cloister/factory-release-store.js';
 import { isAdvisoryCheckName } from '../../../lib/advisory-checks.js';
+import { runGh } from '../../../lib/github-quota/run-gh.js';
 import {
   CANCELLED_BATCH_CI_PREFIX,
   COMBINED_CI_DROP_PREFIX,
@@ -180,9 +181,9 @@ async function originRepo(projectPath: string): Promise<{ owner: string; name: s
 
 async function defaultWorkflowRuns(projectPath: string, sha: string): Promise<WorkflowRunSummary[]> {
   const { owner, name } = await originRepo(projectPath);
-  const { stdout } = await execFileAsync('gh', [
+  const { stdout } = await runGh([
     'api', `repos/${owner}/${name}/actions/runs?head_sha=${encodeURIComponent(sha)}&event=push&per_page=20`,
-  ], { encoding: 'utf-8', timeout: 20_000, maxBuffer: 8 * 1024 * 1024 });
+  ], { caller: 'merge', timeout: 20_000, maxBuffer: 8 * 1024 * 1024 });
   return (JSON.parse(stdout) as { workflow_runs?: WorkflowRunSummary[] }).workflow_runs ?? [];
 }
 

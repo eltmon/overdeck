@@ -58,13 +58,14 @@ describe('pull-requests gh reads go through runGh (PAN-6442)', () => {
     const viewArgs = ['pr', 'view', '42', '--repo', 'o/r', '--json', expect.any(String)];
     const checkRunsArgs = ['api', 'repos/o/r/commits/abc123/check-runs?per_page=100', '-H', 'Accept: application/vnd.github+json'];
     expect(mocks.runGh.mock.calls).toEqual([
-      [viewArgs, { timeout: 15000, maxBuffer: 8 * MB }],
-      [['pr', 'diff', '42', '--repo', 'o/r', '--patch'], { timeout: 30000, maxBuffer: 16 * MB }],
-      [viewArgs, { timeout: 15000, maxBuffer: 8 * MB }],
-      [checkRunsArgs, { timeout: 15000, maxBuffer: 8 * MB }],
-      [checkRunsArgs, { timeout: 15000, maxBuffer: 8 * MB }],
+      // PAN-6698: PR reads default to `pr-facts`; the DoD commit reads are always `lifecycle`.
+      [viewArgs, { fallbackCaller: 'pr-facts', timeout: 15000, maxBuffer: 8 * MB }],
+      [['pr', 'diff', '42', '--repo', 'o/r', '--patch'], { fallbackCaller: 'pr-facts', timeout: 30000, maxBuffer: 16 * MB }],
+      [viewArgs, { fallbackCaller: 'pr-facts', timeout: 15000, maxBuffer: 8 * MB }],
+      [checkRunsArgs, { fallbackCaller: 'pr-facts', timeout: 15000, maxBuffer: 8 * MB }],
+      [checkRunsArgs, { caller: 'lifecycle', timeout: 15000, maxBuffer: 8 * MB }],
       [['api', 'repos/o/r/branches/main/protection/required_status_checks', '-H', 'Accept: application/vnd.github+json'],
-        { timeout: 15000, maxBuffer: MB }],
+        { caller: 'lifecycle', timeout: 15000, maxBuffer: MB }],
     ]);
   });
 });
