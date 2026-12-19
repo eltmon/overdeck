@@ -4,17 +4,17 @@
     "created": "2026-12-19T13:58:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6814: Conversation view shows the raw flywheel-tick marker line in every Flywheel message",
-    "updated": "2026-12-19T14:01:56.142Z"
+    "updated": "2026-12-19T14:02:18.058Z"
   },
   "plan": {
     "id": "pan-6814",
     "title": "Conversation view shows the raw flywheel-tick marker line in every Flywheel message",
-    "status": "proposed",
+    "status": "running",
     "uid": "74b787b2-8b86-4b8c-b1c2-1a832f17ceda",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-19T13:58:00Z",
-    "updated": "2026-12-19T14:01:56.142Z",
+    "updated": "2026-12-19T14:02:18.058Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6814",
@@ -403,5 +403,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
