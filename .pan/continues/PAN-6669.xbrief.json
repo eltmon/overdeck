@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6669",
   "created": "2026-12-18T22:56:58.874Z",
-  "updated": "2026-12-19T00:03:11.219Z",
+  "updated": "2026-12-19T00:03:12.749Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -194,6 +194,11 @@
     "routes-data.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T00:03:11.218Z"
+    },
+    "routes-export": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-19T00:03:12.748Z"
     }
   }
 }
