@@ -10,6 +10,7 @@ import { shellQuoteModelId } from './model-validation.js';
 import { colorFgBgForTheme, getUiThemeSync } from './ui-theme.js';
 import { getOverdeckHome, packageRoot } from './paths.js';
 import { buildConversationShimLines, buildGitGuardLines, type GitGuardMode } from './launcher-git-guard.js';
+import { resolveCommitTrailerOptOut } from './projects/commit-trailers.js';
 import { buildCodexCommand, type CodexNativeEndpointOption } from './launcher-codex-command.js';
 import { shellQuote } from './shell-quote.js';
 import { overdeckMcpArgs } from './mcp/overdeck-mcp-args.js';
@@ -394,8 +395,11 @@ export function generateLauncherScript(config: LauncherConfig): string {
     }
   }
 
-  if (config.spawnMode === 'conversation') lines.push(...(config.ghShim ? buildConversationShimLines(config.ghShim.id, config.ghShim.denyGrantLabels) : []));
-  else if (config.overdeckEnv?.agentId) lines.push(...buildGitGuardLines(config.overdeckEnv.agentId, config.workingDir, config.gitGuardMode ?? 'default', config.role));
+  if (config.spawnMode === 'conversation') {
+    lines.push(...(config.ghShim ? buildConversationShimLines(config.ghShim.id, config.ghShim.denyGrantLabels, resolveCommitTrailerOptOut()) : []));
+  } else if (config.overdeckEnv?.agentId) {
+    lines.push(...buildGitGuardLines(config.overdeckEnv.agentId, config.workingDir, config.gitGuardMode ?? 'default', config.role, resolveCommitTrailerOptOut()));
+  }
 
   // Extra env exports
   lines.push(...(config.extraEnvExports ?? []));

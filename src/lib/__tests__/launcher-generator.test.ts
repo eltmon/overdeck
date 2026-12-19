@@ -413,6 +413,7 @@ describe('generateLauncherScript', () => {
       _OVERDECK_REAL_GIT="$(command -v git)"
       _OVERDECK_GIT_TRAILERS=0
       case "$("$_OVERDECK_REAL_GIT" commit -h 2>&1)" in *--trailer*) _OVERDECK_GIT_TRAILERS=1 ;; esac
+      _OVERDECK_TRAILER_OFF=""
       _OVERDECK_GUARD_ROOT="$(cd '/workspace/project' 2>/dev/null && pwd -P)"
       [ -n "$_OVERDECK_GUARD_ROOT" ] || _OVERDECK_GUARD_ROOT='/workspace/project'
       _OVERDECK_GUARD_COMMON="$(cd '/workspace/project' 2>/dev/null && _overdeck_c="$("$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "$_overdeck_c" ] && cd "$_overdeck_c" 2>/dev/null && pwd -P)" || _OVERDECK_GUARD_COMMON=""
@@ -423,6 +424,7 @@ describe('generateLauncherScript', () => {
       _OVERDECK_GUARD_ROOT="$_OVERDECK_GUARD_ROOT"
       _OVERDECK_GIT_TRAILERS="$_OVERDECK_GIT_TRAILERS"
       _OVERDECK_GUARD_COMMON="$_OVERDECK_GUARD_COMMON"
+      _OVERDECK_TRAILER_OFF="$_OVERDECK_TRAILER_OFF"
       if [ "\\$OVERDECK_PAN_GIT_OP" = "1" ]; then
         exec "\\$_OVERDECK_REAL_GIT" "\\$@"
       fi
@@ -533,7 +535,14 @@ describe('generateLauncherScript', () => {
       _overdeck_git_command="\\$(_overdeck_git_find_command "\\$@")"
       _OVERDECK_TRAILER_KEY=Overdeck-Agent
       _OVERDECK_TRAILER_VALUE='plan-abc'
-      if [ "\\$_overdeck_git_command" = "commit" ] && [ "\\$_OVERDECK_GIT_TRAILERS" = "1" ]; then
+      _ot_on="\\$_OVERDECK_GIT_TRAILERS"
+      if [ "\\$_overdeck_git_command" = "commit" ] && [ "\\$_ot_on" = "1" ] && [ -n "\\$_OVERDECK_TRAILER_OFF" ]; then
+        _ot_dir="\\$(_overdeck_common_dir "\\$@")"
+        if [ -n "\\$_ot_dir" ]; then
+          case "\\$_OVERDECK_TRAILER_OFF" in *":\\$_ot_dir:"*) _ot_on=0 ;; esac
+        fi
+      fi
+      if [ "\\$_overdeck_git_command" = "commit" ] && [ "\\$_ot_on" = "1" ]; then
         _ot_n=\\$#
         _ot_state=opts
         while [ "\\$_ot_n" -gt 0 ]; do
@@ -987,6 +996,7 @@ describe('generateLauncherScript', () => {
       _OVERDECK_REAL_GIT="$(command -v git)"
       _OVERDECK_GIT_TRAILERS=0
       case "$("$_OVERDECK_REAL_GIT" commit -h 2>&1)" in *--trailer*) _OVERDECK_GIT_TRAILERS=1 ;; esac
+      _OVERDECK_TRAILER_OFF=""
       _OVERDECK_GUARD_ROOT="$(cd '/workspace/project' 2>/dev/null && pwd -P)"
       [ -n "$_OVERDECK_GUARD_ROOT" ] || _OVERDECK_GUARD_ROOT='/workspace/project'
       _OVERDECK_GUARD_COMMON="$(cd '/workspace/project' 2>/dev/null && _overdeck_c="$("$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "$_overdeck_c" ] && cd "$_overdeck_c" 2>/dev/null && pwd -P)" || _OVERDECK_GUARD_COMMON=""
@@ -997,6 +1007,7 @@ describe('generateLauncherScript', () => {
       _OVERDECK_GUARD_ROOT="$_OVERDECK_GUARD_ROOT"
       _OVERDECK_GIT_TRAILERS="$_OVERDECK_GIT_TRAILERS"
       _OVERDECK_GUARD_COMMON="$_OVERDECK_GUARD_COMMON"
+      _OVERDECK_TRAILER_OFF="$_OVERDECK_TRAILER_OFF"
       if [ "\\$OVERDECK_PAN_GIT_OP" = "1" ]; then
         exec "\\$_OVERDECK_REAL_GIT" "\\$@"
       fi
@@ -1107,7 +1118,14 @@ describe('generateLauncherScript', () => {
       _overdeck_git_command="\\$(_overdeck_git_find_command "\\$@")"
       _OVERDECK_TRAILER_KEY=Overdeck-Agent
       _OVERDECK_TRAILER_VALUE='spec-123'
-      if [ "\\$_overdeck_git_command" = "commit" ] && [ "\\$_OVERDECK_GIT_TRAILERS" = "1" ]; then
+      _ot_on="\\$_OVERDECK_GIT_TRAILERS"
+      if [ "\\$_overdeck_git_command" = "commit" ] && [ "\\$_ot_on" = "1" ] && [ -n "\\$_OVERDECK_TRAILER_OFF" ]; then
+        _ot_dir="\\$(_overdeck_common_dir "\\$@")"
+        if [ -n "\\$_ot_dir" ]; then
+          case "\\$_OVERDECK_TRAILER_OFF" in *":\\$_ot_dir:"*) _ot_on=0 ;; esac
+        fi
+      fi
+      if [ "\\$_overdeck_git_command" = "commit" ] && [ "\\$_ot_on" = "1" ]; then
         _ot_n=\\$#
         _ot_state=opts
         while [ "\\$_ot_n" -gt 0 ]; do
