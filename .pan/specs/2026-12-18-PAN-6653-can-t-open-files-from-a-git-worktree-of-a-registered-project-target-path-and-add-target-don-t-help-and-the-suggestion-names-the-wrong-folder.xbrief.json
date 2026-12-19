@@ -4,17 +4,17 @@
     "created": "2026-12-18T22:32:29Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6653: Can't open files from a git worktree of a registered project; --target-path and add-target don't help, and the suggestion names the wrong folder",
-    "updated": "2026-12-18T22:39:27.031Z"
+    "updated": "2026-12-18T22:39:58.488Z"
   },
   "plan": {
     "id": "pan-6653",
     "title": "Can't open files from a git worktree of a registered project; --target-path and add-target don't help, and the suggestion names the wrong folder",
-    "status": "proposed",
+    "status": "running",
     "uid": "6b1daa00-85e3-4326-9b42-6dcc70676c8a",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T22:32:29Z",
-    "updated": "2026-12-18T22:39:27.031Z",
+    "updated": "2026-12-18T22:39:58.488Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6653",
@@ -673,5 +673,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
