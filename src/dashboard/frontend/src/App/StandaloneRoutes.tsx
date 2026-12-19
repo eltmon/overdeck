@@ -98,6 +98,19 @@ export function StandaloneConversationPopoutRoute({ conversationId }: { conversa
  * base and mounts a bare full-width DiffPanel. Theme is applied at module load
  * from localStorage, and diffs are REST-driven, so no EventRouter is needed.
  */
+/** The summaries fetch's HTTP failure, with the server's own `error` text (PAN-6704). */
+class DiffSourceHttpError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+    this.name = 'DiffSourceHttpError';
+  }
+}
+
+/** A 4xx cannot heal by waiting; 5xx and network errors can (dashboard restart). */
+function isDiffSourceClientError(error: unknown): error is DiffSourceHttpError {
+  return error instanceof DiffSourceHttpError && error.status >= 400 && error.status < 500;
+}
+
 export function StandaloneDiffPopoutRoute() {
   useCodexAutoRetry();
   const search = new URLSearchParams(window.location.search);
@@ -105,25 +118,34 @@ export function StandaloneDiffPopoutRoute() {
   const agentId = search.get('agentId') ?? prefix;
   const repo = search.get('repo') ?? undefined;
   const root = search.get('root');
-  const { data, isError } = useQuery({
+  const { data, isError, error } = useQuery({
     queryKey: ['popout-diff-summaries', prefix],
     queryFn: async () => {
       const res = await fetch(prefix);
-      if (!res.ok) throw new Error(`Failed to load diff summaries: ${res.status}`);
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+        const message = typeof body?.error === 'string' && body.error.length > 0 ? body.error : 'Request failed';
+        throw new DiffSourceHttpError(res.status, message);
+      }
       return (await res.json()) as { summaries: TurnDiffSummary[] };
     },
     enabled: prefix.length > 0,
     // Same cadence as the inline panel (ConversationPanel) — keeps summaries
     // fresh as turns complete AND self-heals after a transient backend outage
     // (e.g. a watchdog dashboard restart) instead of dead-ending on the error
-    // state after the default 3 retries.
-    refetchInterval: 5000,
+    // state after the default 3 retries. A 4xx can't heal by waiting, so it
+    // stops the poll instead of retrying forever (PAN-6704).
+    refetchInterval: (query) => (isDiffSourceClientError(query.state.error) ? false : 5000),
   });
   return (
     <div className="h-screen overflow-hidden bg-background">
       {prefix.length === 0 || (isError && data === undefined) ? (
         <div className="flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
-          {prefix.length === 0 ? 'Missing diff source.' : 'Failed to load this diff — retrying…'}
+          {prefix.length === 0
+            ? 'Missing diff source.'
+            : isDiffSourceClientError(error)
+              ? `Couldn't load this diff: ${error.message} (HTTP ${error.status})`
+              : 'Failed to load this diff — retrying…'}
         </div>
       ) : data === undefined ? (
         // The summaries endpoint shells out to git per turn and can take seconds

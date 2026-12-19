@@ -84,3 +84,58 @@ describe('StandaloneDiffPopoutRoute Markdown preview (PAN-5338)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Title' })).toBeInTheDocument();
   });
 });
+
+describe('StandaloneDiffPopoutRoute bad diff source (PAN-6704)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    window.history.pushState({}, '', '/popout/diff?diff=1&prefix=%2Fapi%2Fconversations%2Fconv-x%2Fdiffs');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    window.history.pushState({}, '', '/');
+  });
+
+  function countPrefixFetches(fetchMock: ReturnType<typeof vi.fn>): number {
+    return fetchMock.mock.calls.filter(([input]) => {
+      const url = new URL(String(input), 'http://localhost');
+      return url.pathname === '/api/conversations/conv-x/diffs';
+    }).length;
+  }
+
+  it('stops polling and shows the server reason on a 404', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: false,
+      status: 404,
+      json: async () => ({ error: 'Conversation not found' }),
+    }) as unknown as Response);
+    globalThis.fetch = fetchMock;
+
+    renderRoute();
+
+    expect(await screen.findByText("Couldn't load this diff: Conversation not found (HTTP 404)")).toBeInTheDocument();
+    expect(screen.queryByText(/retrying/)).not.toBeInTheDocument();
+
+    await vi.advanceTimersByTimeAsync(15_000);
+
+    expect(countPrefixFetches(fetchMock)).toBe(1);
+  });
+
+  it('keeps polling and shows the retrying message on a 500', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: false,
+      status: 500,
+      json: async () => ({ error: 'boom' }),
+    }) as unknown as Response);
+    globalThis.fetch = fetchMock;
+
+    renderRoute();
+
+    expect(await screen.findByText('Failed to load this diff — retrying…')).toBeInTheDocument();
+
+    await vi.advanceTimersByTimeAsync(5_100);
+
+    expect(countPrefixFetches(fetchMock)).toBeGreaterThanOrEqual(2);
+  });
+});
