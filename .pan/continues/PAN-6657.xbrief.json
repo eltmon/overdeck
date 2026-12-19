@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6657",
   "created": "2026-12-19T00:04:17.039Z",
-  "updated": "2026-12-19T00:14:54.188Z",
+  "updated": "2026-12-19T00:15:01.461Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "code-links-contract.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T00:14:54.188Z"
+    },
+    "ref-notice-contract": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6657",
+      "claimedAt": "2026-12-19T00:15:01.460Z"
     }
   }
 }
