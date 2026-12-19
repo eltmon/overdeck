@@ -7,7 +7,7 @@
  * terminal, as `timelapse-share.ts` does) and a fake timelapse source that sends a literal packed
  * fixture, so no PAN-6669 build runs. The share URL is the loopback Miniflare Worker, never
  * share.overdeck.ai. The viewer joins through `mf.dispatchFetch` and answers with a werift
- * LoopbackViewer. Every wait resolves on an event or `vi.waitFor`; nothing sleeps.
+ * LoopbackViewer. Every wait resolves on an event or `eventually()`; nothing sleeps.
  */
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -29,6 +29,7 @@ import { createRoom, deleteRoom } from '../../../../src/lib/sharing/share-servic
 import { defaultOpenSocket, ShareManager } from '../../../../src/dashboard/server/services/share-host.js';
 import { PeerHub, type HubPeerConnection } from '../../../../src/dashboard/server/sharing/peer-hub.js';
 import { LoopbackViewer } from '../../../../src/dashboard/server/sharing/__tests__/loopback-viewer.js';
+import { eventually } from '../../../helpers/eventually.js';
 
 const execFileAsync = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, '../../../..');
@@ -178,15 +179,13 @@ async function joinAsViewer(shortCode: string, viewer: LoopbackViewer): Promise<
   return new JoinSocket(res.webSocket as WebSocket, viewer);
 }
 
-const WAIT = { timeout: 20_000, interval: 25 };
-
 async function snapshotWhere(manager: ShareManager, shortCode: string, match: (s: RoomSnapshot) => boolean): Promise<RoomSnapshot> {
-  return vi.waitFor(async () => {
+  return eventually(async () => {
     const view = (await manager.list()).find((v) => v.shortCode === shortCode);
     const snapshot = view?.snapshot;
     if (view?.connection !== 'connected' || !snapshot || !match(snapshot)) throw new Error(`waiting: ${JSON.stringify(view)}`);
     return snapshot;
-  }, WAIT);
+  });
 }
 
 /** A small packed timelapse, as a literal: the test never imports the timelapse package. */
