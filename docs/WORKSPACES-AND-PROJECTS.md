@@ -1198,7 +1198,9 @@ merge queue, stops nothing.
 
 **Open reclaim is a union.** `openStackReclaim` merges every `stack.reclaimed`
 entry after the newest `stack.restored`, with their distinct reasons (an entry
-without `reason` is a memory reclaim, `gate-starvation`). The restore door
+without `reason` is a memory reclaim, `gate-starvation`). A `stack.evicted`
+entry (PAN-6752) closes every earlier open reclaim the same way, because the
+eviction removed the reclaimed containers. The restore door
 starts the whole union. Which trigger restores which reason:
 
 | Trigger | Restores |
@@ -1217,8 +1219,49 @@ idle-stop config, so changing the config never strands a stopped container.
 
 **Pins.** `pan workspace pin <issue>` writes
 `<workspace>/.overdeck/stack-pin.json`; `pan workspace unpin <issue>` removes
-it. A pin holds the idle stop, the PAN-5623 memory reclaim and the old
-reaper. Pinning does not start a stopped stack.
+it. A pin holds the idle stop, the PAN-5623 memory reclaim, the old reaper
+and bridge-pool eviction (PAN-6752). Pinning does not start a stopped stack.
+
+### Freeing a network for a new stack (PAN-6752)
+
+Every workspace stack owns one bridge network (`<project>_devnet`). The idle
+stop and the reaper use `docker stop`, which keeps that network, and
+`overdeck-traefik` stays attached to it, so stopped stacks hold Docker's
+bridge pool until Docker refuses new networks with "all predefined address
+pools have been fully subnetted".
+
+When `rebuildWorkspaceStack` (`src/lib/workspace/rebuild-stack.ts`; the spawn
+gate, `pan workspace rebuild`, verification and self-heal all use it) gets that
+refusal from `docker compose up`, it records the refusal in
+`~/.overdeck/cache/docker-bridge-pool-refusal.json` and brings down one stopped
+workspace stack of another issue (`src/lib/workspace/bridge-pool-eviction.ts`),
+then runs `up` once more. A stack qualifies only when all of these hold:
+
+- it is a workspace stack of any project, named `<prefix>-feature-<issue>`;
+  swarm slot stacks (`-slot-<n>`) and UAT stacks never qualify;
+- it owns a bridge network and has containers, none of them running,
+  restarting or paused;
+- its issue resolves to an existing workspace whose own compose project it is,
+  and that workspace is not pinned;
+- no live agent pane belongs to the issue, and the issue is not merging.
+
+Any fact that cannot be read means no eviction. The longest idle stack goes
+first: the one whose newest container `State.FinishedAt` is oldest. Eviction
+takes that stack's lock (5 s timeout), re-checks its containers and agent
+panes, runs `docker compose -p <project> down --remove-orphans` without `-v`
+(named volumes and their data are kept), and removes its networks. At most one
+stack is brought down per rebuild, and `up` runs again only when its network
+was removed.
+
+The evicted issue's journal gets a `stack.evicted` entry and the activity feed
+shows `stack-evicted: <ISSUE>`. Its next agent start rebuilds the stack;
+`pan workspace up <issue>` prints when and why it was brought down and names
+`pan workspace rebuild <issue>`; `pan workspace up --ui`, the browser wake and
+the dashboard start-app action recreate it. `pan workspace pin <issue>`
+protects one stack, and `OVERDECK_DISABLE_STACK_EVICTION=1` turns eviction off
+on the host. First-time workspace creation never evicts: when its `up` is
+refused, the issue's first work spawn rebuilds the stack, and that rebuild
+evicts.
 
 **`pan workspace up <issue>`** runs `wakeWorkspaceStack`
 (`src/lib/workspace/stack-restore.ts`): the restore door, then every exited
