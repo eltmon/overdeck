@@ -17,8 +17,10 @@
  *   …), every file under its `copy_dirs` (`create.ts`,
  *   `copyProjectTemplateDirs`) and `<workspace>/.env` when
  *   `workspace.env.template` renders it. A file whose hash no longer matches
- *   was edited, and counts as work. A workspace set up before PAN-6006 has no
- *   record: there the same files are recognised by path alone, as before.
+ *   was edited, and counts as work. The record only narrows the paths the
+ *   config names: an entry for any other path exempts nothing. A workspace
+ *   set up before PAN-6006 has no record: there the same files are recognised
+ *   by path alone, as before.
  * - `.hume-config` when it holds exactly the two lines `create.ts` writes. The
  *   content, not the config, decides: a project may drop `hume` later.
  * - `.claude/skills/<rel>` identical to `skills/<rel>`: `pan sync` run in a
@@ -144,20 +146,21 @@ export async function recordWorkspaceSetupFiles(
 
 /**
  * The files setup wrote from the project's `workspace` config that are still
- * as written: the recorded ones whose hash matches. Without a record (a
- * workspace set up before PAN-6006) every path the config names counts.
+ * as written: the paths the config names whose recorded hash matches. The
+ * record lives in the workspace, which an agent can write, so it only narrows
+ * what the config names and never adds a path. Without a record (a workspace
+ * set up before PAN-6006) every path the config names counts.
  */
 async function setupWrittenFiles(workspacePath: string, issueId: string): Promise<string[]> {
   const recorded = await readWrittenFilesRecord(workspacePath);
-  if (recorded === null) {
-    const project = resolveProjectFromIssueSync(issueId);
-    const workspace = project ? getProjectSync(project.projectKey)?.workspace : undefined;
-    return project && workspace ? workspaceSetupPaths(project.projectPath, workspace) : [];
-  }
+  const project = resolveProjectFromIssueSync(issueId);
+  const workspace = project ? getProjectSync(project.projectKey)?.workspace : undefined;
+  const named = project && workspace ? await workspaceSetupPaths(project.projectPath, workspace) : [];
+  if (recorded === null) return named;
   const files: string[] = [];
-  for (const [path, hash] of Object.entries(recorded)) {
-    if (path.startsWith('/') || path.split('/').includes('..')) continue;
-    if (await sha256(join(workspacePath, path)) === hash) files.push(path);
+  for (const path of named) {
+    const hash = recorded[path];
+    if (hash !== undefined && await sha256(join(workspacePath, path)) === hash) files.push(path);
   }
   return files;
 }

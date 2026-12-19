@@ -1278,16 +1278,20 @@ workspace for what `git status` cannot show (PAN-5990, PAN-6006):
   is judged by its diff against its first parent.
 - A known-precious gitignored file: `.env*`, a database dump, anything under
   `.tmp/` (`ignored-work.ts`). A gitignored `.devcontainer/` is inspected too.
-- A git checkout inside a gitignored folder (`vendor/x/`). The walk skips
-  `node_modules/`, build, cache and Overdeck output and is bounded at 20,000
-  folders and 16 levels; past a bound the workspace is kept. A checkout found
-  there has its git dir settled (PAN-6772) before any git runs in it.
+- A git checkout inside a gitignored folder (`vendor/x/`,
+  `.claude/worktrees/x/`). The walk skips `node_modules/` and build and cache
+  output and is bounded at 20,000 folders and 16 levels; past a bound the
+  workspace is kept. A checkout found there has its git dir settled (PAN-6772)
+  before any git runs in it. A worktree of the project's repository is judged
+  by its commits; a separate clone is kept outright.
 - A file Overdeck wrote at setup that was edited since
   (`overdeck-written-paths.ts`). Setup records the hash of the rendered `.env`
   and the agent template's files in `<workspace>/.overdeck/written-files.json`
   (`written-files-record.ts`), and the dashboard's `.env` repair refreshes its
-  entry. A workspace without the record, set up before PAN-6006, keeps the
-  older rule: those paths are exempt whatever they hold.
+  entry. The record only narrows the paths the project config names; an
+  entry for any other path exempts nothing. A workspace without the record,
+  set up before PAN-6006, keeps the older rule: those paths are exempt
+  whatever they hold.
 
 When the merge-train flag (`merge_train.enabled`, falling back to the legacy
 `flywheel.merge_train_enabled`; off when neither is set; the **Merge train**

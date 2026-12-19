@@ -23,8 +23,9 @@
  * PAN-6006: a git checkout inside an ignored folder (`vendor/x/`) is ignored
  * with it, so no `git status` shows it and nothing above names it.
  * `findIgnoredNestedCheckouts` walks the collapsed ignored folders for a
- * `.git`, never into `node_modules/`, build, cache or Overdeck output, and not
- * below a checkout it found. The walk is bounded in folders and depth; past a
+ * `.git`, never into `node_modules/` or build and cache output, and not below
+ * a checkout it found. Overdeck's own folders are walked: `.claude/worktrees/`
+ * holds checkouts. The walk is bounded in folders and depth; past a
  * bound it throws, and the caller keeps the workspace.
  */
 import { execFile } from 'node:child_process';
@@ -43,13 +44,15 @@ const MAX_FOLDERS_TO_LIST = 50;
 const MAX_NESTED_WALK_FOLDERS = 20_000;
 const MAX_NESTED_WALK_DEPTH = 16;
 
-/** Collapsed ignored folders that hold build, cache or Overdeck output, never kept. */
-const NOT_LISTED_FOLDERS = new Set([
+/** Folders that hold build or cache output: never listed, and never walked for nested checkouts. */
+const BUILD_AND_CACHE_FOLDERS = [
   'node_modules', 'dist', 'build', 'out', 'target', 'coverage', '.nyc_output',
   '.vite', '.turbo', '.next', '.nuxt', '.svelte-kit', '.cache', '.parcel-cache',
   '.gradle', '.venv', 'venv', '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache',
-  '.swarm', '.overdeck', '.pan', '.claude',
-]);
+];
+const NOT_WALKED_FOLDERS = new Set(BUILD_AND_CACHE_FOLDERS);
+/** Collapsed ignored folders that hold build, cache or Overdeck output, never kept. */
+const NOT_LISTED_FOLDERS = new Set([...BUILD_AND_CACHE_FOLDERS, '.swarm', '.overdeck', '.pan', '.claude']);
 /** The generated git-hooks folder (`isGeneratedGitHookPath`). */
 const HOOKS_FOLDER = '.husky/_/';
 
@@ -146,13 +149,13 @@ export async function findIgnoredNestedCheckouts(dir: string, env?: NodeJS.Proce
       return;
     }
     for (const entry of entries) {
-      if (!entry.isDirectory() || entry.name === 'node_modules' || NOT_LISTED_FOLDERS.has(entry.name)) continue;
+      if (!entry.isDirectory() || NOT_WALKED_FOLDERS.has(entry.name)) continue;
       await walk(join(folder, entry.name), depth + 1);
     }
   };
   for (const entry of await listIgnored(dir, ['--directory', '--no-empty-directory'], env)) {
     if (!entry.endsWith('/') || isPreciousIgnoredPath(entry)) continue;
-    if (segments(entry).some((part) => part === 'node_modules' || NOT_LISTED_FOLDERS.has(part))) continue;
+    if (segments(entry).some((part) => NOT_WALKED_FOLDERS.has(part))) continue;
     await walk(join(dir, ...segments(entry)), 0);
   }
   return found;

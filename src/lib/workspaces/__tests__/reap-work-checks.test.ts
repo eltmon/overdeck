@@ -204,6 +204,16 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
         expect((await verdict(ws)).reason).toContain(`detached HEAD in ${worktree}`);
       });
 
+      it('finds a worktree under a gitignored .claude/worktrees/', async () => {
+        writeFileSync(join(projectPath, '.git', 'info', 'exclude'), '.claude/worktrees/\n');
+        const worktree = join(ws, '.claude', 'worktrees', 'scratch');
+        git(projectPath, ['worktree', 'add', '-q', '--detach', worktree, BRANCH]);
+        expect(await verdict(ws)).toEqual({ clean: true });
+
+        commitFile(worktree, 'lost.ts', 'lost\n', 'detached work');
+        expect((await verdict(ws)).reason).toContain(`detached HEAD in ${worktree}`);
+      });
+
       it('does not look inside node_modules or build output', async () => {
         git(root, ['clone', '-q', join(root, 'origin.git'), join(ws, 'node_modules', 'dep')]);
         git(root, ['clone', '-q', join(root, 'origin.git'), join(ws, 'vendor', 'dist', 'dep')]);
@@ -410,6 +420,28 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
     it('starts no record when a rewrite is refreshed in a workspace without one (PAN-6006)', async () => {
       await refreshRecordedFiles(ws, ['.env']);
       expect(existsSync(join(ws, '.overdeck', 'written-files.json'))).toBe(false);
+    });
+
+    it('exempts nothing for a record entry the project config does not name (PAN-6006)', async () => {
+      const workspace = { env: { template: 'PORT=1\n' } };
+      mocks.project = { path: projectPath, workspace };
+      write(join(ws, '.env'), 'PORT=1\n');
+      write(join(ws, 'notes.md'), 'my notes\n');
+      write(join(ws, 'backups', 'prod.dump'), 'precious\n');
+      write(join(ws, '.overdeck', 'written-files.json'), JSON.stringify({
+        version: 1,
+        files: {
+          '.env': sha256(join(ws, '.env')),
+          'notes.md': sha256(join(ws, 'notes.md')),
+          'backups/prod.dump': sha256(join(ws, 'backups', 'prod.dump')),
+        },
+      }));
+
+      expect((await verdict(ws)).reason).toContain('uncommitted changes');
+      rmSync(join(ws, 'notes.md'));
+      expect((await verdict(ws)).reason).toContain('backups/prod.dump');
+      rmSync(join(ws, 'backups'), { recursive: true });
+      expect(await verdict(ws)).toEqual({ clean: true });
     });
 
     it('keeps the workspace when the written-files record cannot be read (PAN-6006)', async () => {

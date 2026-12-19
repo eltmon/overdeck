@@ -1078,7 +1078,10 @@ const postWorkspaceStartRoute = HttpRouter.add(
           }
           yield* Effect.promise(() => writeFile(envFilePath, envContent));
           // PAN-6006: the closed-issue reaper judges the rewritten .env by its recorded hash.
-          yield* Effect.promise(() => refreshRecordedFiles(workspacePath, ['.env']));
+          // A refresh that fails only makes the reaper keep the workspace.
+          yield* Effect.promise(() => refreshRecordedFiles(workspacePath, ['.env']).catch((refreshErr: unknown) => {
+            console.warn(`[workspace/start] Could not record the repaired .env for ${issueId}: ${refreshErr}`);
+          }));
           console.log(
             `[workspace/start] Repaired: created .env with port assignments for ${issueId}`
           );
