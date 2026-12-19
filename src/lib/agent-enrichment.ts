@@ -33,7 +33,7 @@ import {
   type OperatorDecision,
 } from './cloister/operator-decision.js'
 import { isAskUserQuestionHookDenyToolResult, isUserTextEntry } from './ask-user-question-signals.js'
-import { readPendingInputWindow } from './pending-input-window.js'
+import { carriedAsksBefore, noteOperatorTurnInWindow, readPendingInputWindow, type CarriedAsk } from './pending-input-window.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -466,7 +466,7 @@ function turnRecordTimestamp(entry: unknown): string | undefined {
  */
 export async function scanPendingInputs(jsonlPath: string): Promise<PendingInputsScan> {
   // PAN-6440: async stat, and a cached result while the transcript's (size, mtimeMs) hold.
-  let info: { size: number; mtimeMs: number }
+  let info: { size: number; mtimeMs: number; ino: number }
   try { info = await stat(jsonlPath) } catch { return { askUserQuestions: [], enterPlanModeOpen: false, exitPlanModePending: false } }
   const hit = getCachedScan<PendingInputsScan>(jsonlPath, info.size, info.mtimeMs)
   if (hit) return hit
@@ -480,6 +480,11 @@ export async function scanPendingInputs(jsonlPath: string): Promise<PendingInput
     // PAN-1520 — AUQs the hook denied but the operator hasn't yet answered as
     // plain text. The next user-text turn resolves all of them.
     const askDeniedAwaitingUser = new Set<string>()
+    // PAN-6682 — a hook-deny tool_result inside the window for a toolId whose
+    // AskUserQuestion tool_use fell just before the window: the carried scan's
+    // own view of this id may still show it as unanswered.
+    const orphanDenyIds = new Set<string>()
+    let sawOperatorTurn = false
     const exitPlanModeIds = new Set<string>()
     const exitPlanModeAnswered = new Set<string>()
     const exitPlanModeCalls = new Map<string, { timestamp: string; plan: string }>()
@@ -505,6 +510,7 @@ export async function scanPendingInputs(jsonlPath: string): Promise<PendingInput
         // that was hook-denied and then answered via the dashboard modal (or
         // by the operator typing in the terminal) would appear pending forever.
         if (isUserTextEntry(entry)) {
+          sawOperatorTurn = true
           for (const id of askDeniedAwaitingUser) askAnswered.add(id)
           askDeniedAwaitingUser.clear()
         }
@@ -546,6 +552,8 @@ export async function scanPendingInputs(jsonlPath: string): Promise<PendingInput
                 askAnswered.add(item.tool_use_id)
                 askDeniedAwaitingUser.delete(item.tool_use_id)
               }
+            } else if (isAskUserQuestionHookDenyToolResult(item)) {
+              orphanDenyIds.add(item.tool_use_id)
             }
             if (exitPlanModeIds.has(item.tool_use_id)) {
               exitPlanModeAnswered.add(item.tool_use_id)
@@ -555,9 +563,24 @@ export async function scanPendingInputs(jsonlPath: string): Promise<PendingInput
       } catch { /* malformed JSONL line — skip */ }
     }
 
-    const askUserQuestions = Array.from(askToolCalls.entries())
+    const windowAskUserQuestions = Array.from(askToolCalls.entries())
       .filter(([id]) => !askAnswered.has(id))
       .map(([, question]) => question)
+
+    // PAN-6682 — a hook-denied AskUserQuestion whose tool_use fell out of the
+    // window stays pending until an operator turn resolves it. An operator
+    // turn inside this window resolves everything before it too, so nothing
+    // needs carrying forward; otherwise pull it from the cold-carry scan.
+    let carried: CarriedAsk[] = []
+    if (sawOperatorTurn) {
+      noteOperatorTurnInWindow(jsonlPath, info.ino, window.start)
+    } else if (window.start > 0) {
+      carried = await carriedAsksBefore(jsonlPath, info.ino, window.start)
+    }
+    const carriedPending = carried
+      .filter((c) => c.denied || orphanDenyIds.has(c.question.toolId))
+      .map((c) => c.question)
+    const askUserQuestions = [...carriedPending, ...windowAskUserQuestions]
 
     const exitPlanModePending = Array.from(exitPlanModeIds).some(id => !exitPlanModeAnswered.has(id))
 
