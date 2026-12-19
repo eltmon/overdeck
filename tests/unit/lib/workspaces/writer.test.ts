@@ -7,6 +7,7 @@ import {
   createWorkspace,
   deleteWorkspace,
   pinDoc,
+  removeProjectTarget,
   setWorkspaceFavorite,
   touchWorkspaceAccessed,
   unarchiveWorkspace,
@@ -189,6 +190,41 @@ describe('workspaces writer', () => {
     const targets = listProjectTargets(projectId);
     expect(targets.filter((t) => t.isPrimary)).toHaveLength(1);
     expect(targets.find((t) => t.isPrimary)?.path).toBe('/repo/overdeck-secondary');
+  });
+
+  it('removeProjectTarget removes only the named row and returns true', () => {
+    const projectId = seedProject();
+    addProjectTarget(projectId, '/repo/overdeck', true);
+    addProjectTarget(projectId, '/repo/overdeck-secondary', false);
+
+    expect(removeProjectTarget(projectId, '/repo/overdeck-secondary')).toBe(true);
+
+    const targets = listProjectTargets(projectId);
+    expect(targets).toHaveLength(1);
+    expect(targets[0]?.path).toBe('/repo/overdeck');
+  });
+
+  it('removeProjectTarget returns false and changes nothing for an unknown path or project id', () => {
+    const projectId = seedProject();
+    addProjectTarget(projectId, '/repo/overdeck', true);
+
+    expect(removeProjectTarget(projectId, '/repo/unknown')).toBe(false);
+    expect(removeProjectTarget('unknown-project-id', '/repo/overdeck')).toBe(false);
+
+    expect(listProjectTargets(projectId)).toHaveLength(1);
+  });
+
+  it('removeProjectTarget leaves the remaining row with isPrimary false when the primary row is removed', () => {
+    const projectId = seedProject();
+    addProjectTarget(projectId, '/a', true);
+    addProjectTarget(projectId, '/b', false);
+
+    expect(removeProjectTarget(projectId, '/a')).toBe(true);
+
+    const targets = listProjectTargets(projectId);
+    expect(targets).toHaveLength(1);
+    expect(targets[0]?.path).toBe('/b');
+    expect(targets[0]?.isPrimary).toBe(false);
   });
 
   it('pinDoc is idempotent and unpinDoc removes the pin', async () => {

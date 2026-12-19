@@ -103,7 +103,16 @@ pan project add-target myproject --path /path/to/secondary/checkout
 pan project add-target myproject --path /path/to/primary/checkout --primary
 ```
 
-A project can have multiple target paths (e.g. a secondary worktree or mirror). `--primary` marks the given path as the primary target, demoting any previously-primary target — exactly one target is primary at a time.
+A project can have multiple target paths (e.g. a secondary worktree or mirror). `--primary` marks the given path as the primary target, demoting any previously-primary target — at most one target is primary at a time.
+
+### Remove a Target Path (PAN-6697)
+
+```bash
+pan project remove-target myproject --path /path/to/secondary/checkout
+pan project remove-target myproject --path /path/to/primary/checkout --primary
+```
+
+The target directory need not exist on disk — this is how you clear a stale row after the worktree behind it is gone. Removing the primary target needs `--primary`, since it leaves the project with no primary target. Either form only deletes the registry row; it never deletes files.
 
 ## Project Requirements
 

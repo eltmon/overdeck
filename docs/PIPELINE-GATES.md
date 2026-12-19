@@ -2288,9 +2288,13 @@ read when the question is asked. The PR is merge-ready when, in order:
    approver in `approved_by` (what `glab mr approve` records); a `mergeable`
    merge status, or GitLab's own `approved` with zero approvals required, is
    not an approval. GitLab ties no approval to a commit, so a push after the
-   approval is caught only by GitLab's own approval-reset setting;
+   approval is caught only by GitLab's own approval-reset setting. If the
+   reviews, or the Overdeck identity a review needs, cannot be read, the
+   approval is unproven, never judged with fewer trusted authors (PAN-6694);
 2. its checks on the head are all green (`none` and `pending` are not green;
-   a GitLab pipeline that `skipped` is green, as the board reads it);
+   a GitLab pipeline that `skipped` is green, as the board reads it). Project
+   registration warns when a GitHub repository has no CI, because its PRs
+   would only ever report `none` (PAN-6689);
 3. **the CI test job passed on the head** when the project runs
    `verification.tests: ci` (resolved from `projects.yaml` or detected, as
    above, and cached per project until `projects.yaml` or a workflow file

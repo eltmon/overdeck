@@ -619,16 +619,24 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   or reads any record's content sees old turns twice. Real tool calls live only in
   `type: 'assistant'` records and real results only in `type: 'user'` records; select
   by top-level `type` (PAN-5850 indexer, PAN-6640 pending-input scan, PAN-6641).
-- AskUserQuestion modal = deny-reason markers: `scanPendingInputs`
-  (`src/lib/agent-enrichment.ts`) treats an `is_error` AUQ tool_result as pending
+- AskUserQuestion modal = deny-reason markers: `isAskUserQuestionHookDenyToolResult`
+  (`src/lib/ask-user-question-signals.ts`) treats an `is_error` AUQ tool_result as pending
   only if it contains `PAN-1520` or `surfaced to the operator`. Any hook deny that
   must NOT surface (the PAN-4514 junk guard) must omit both strings; any that must
   surface must keep one.
 - A hook-denied AUQ resolves only on an operator turn: `isUserTextEntry`
-  (`src/lib/agent-enrichment.ts`) counts `origin.kind: 'human'` records, and for
+  (`src/lib/ask-user-question-signals.ts`) counts `origin.kind: 'human'` records, and for
   origin-less records drops `isMeta`, `isCompactSummary` and
   `<task-notification>`/`<system-reminder>`/`<local-command` text (PAN-5802). A
   new injected-turn kind must not be `human`.
+- State from before the 512 KB scan window needs its own carry: a hook-denied
+  AskUserQuestion whose `tool_use` line falls before the window start can't be
+  seen by the window loop at all, so `scanPendingInputs` can't resolve it by
+  re-reading the window. `carriedAsksBefore` (`src/lib/pending-input-window.ts`,
+  PAN-6682) runs a second, capped scan over the 16 MiB before the window and a
+  per-`(path, ino, offset)` memo to avoid re-reading it every poll; a reader
+  that only widens the window (instead of carrying) reintroduces the drop once
+  the gap exceeds 16 MiB too.
 - Text that reaches Herdr must be well-formed UTF-16 (PAN-4506) — a lone
   surrogate (e.g. from a naive `.slice(0, N)` cut through an emoji) makes
   `JSON.stringify` emit an unpaired `\udXXX` escape, and Herdr's `serde_json`

@@ -1,0 +1,194 @@
+{
+  "version": "1",
+  "issueId": "PAN-6682",
+  "created": "2026-12-18T23:10:02.286Z",
+  "updated": "2026-12-19T01:09:58.618Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T00:54Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-19T00:54:34.002Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T01:09Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-19T01:09:48.129Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T01:09Z] coderabbit → FINDINGS — seq 3",
+      "timestamp": "2026-12-19T01:09:58.618Z"
+    }
+  ],
+  "items": {
+    "extract-auq-signals": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6682",
+      "claimedAt": "2026-12-18T23:10:02.286Z",
+      "doneAt": "2026-12-18T23:21:11.850Z"
+    },
+    "extract-auq-signals.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:21:11.850Z"
+    },
+    "extract-auq-signals.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:21:11.850Z"
+    },
+    "extract-auq-signals.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:21:11.850Z"
+    },
+    "extract-auq-signals.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:21:11.850Z"
+    },
+    "aligned-window-read": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6682",
+      "claimedAt": "2026-12-18T23:21:30.167Z",
+      "doneAt": "2026-12-18T23:36:05.444Z"
+    },
+    "aligned-window-read.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:36:05.444Z"
+    },
+    "aligned-window-read.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:36:05.444Z"
+    },
+    "aligned-window-read.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:36:05.444Z"
+    },
+    "aligned-window-read.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:36:05.444Z"
+    },
+    "aligned-window-read.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:36:05.444Z"
+    },
+    "cold-carry-scan": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:51:48.478Z"
+    },
+    "cold-carry-scan.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:51:48.478Z"
+    },
+    "cold-carry-scan.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:51:48.478Z"
+    },
+    "cold-carry-scan.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:51:48.478Z"
+    },
+    "cold-carry-scan.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:51:48.478Z"
+    },
+    "cold-carry-scan.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:51:48.478Z"
+    },
+    "carry-memo": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6682",
+      "claimedAt": "2026-12-18T23:52:16.726Z",
+      "doneAt": "2026-12-19T00:09:53.974Z"
+    },
+    "carry-memo.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:53.974Z"
+    },
+    "carry-memo.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:53.974Z"
+    },
+    "carry-memo.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:53.974Z"
+    },
+    "carry-memo.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:53.974Z"
+    },
+    "carry-memo.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:53.974Z"
+    },
+    "scan-merges-carry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6682",
+      "claimedAt": "2026-12-19T00:10:13.442Z",
+      "doneAt": "2026-12-19T00:39:35.791Z"
+    },
+    "scan-merges-carry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:39:35.791Z"
+    },
+    "scan-merges-carry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:39:35.791Z"
+    },
+    "scan-merges-carry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:39:35.791Z"
+    },
+    "scan-merges-carry.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:39:35.791Z"
+    },
+    "scan-merges-carry.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:39:35.791Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6682",
+      "claimedAt": "2026-12-19T00:39:46.655Z",
+      "doneAt": "2026-12-19T00:45:00.398Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:45:00.398Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:45:00.398Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:45:00.398Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-19T00:54:34Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6682\n\nPull request: https://github.com/eltmon/overdeck/pull/6739 (head `ba3f5769`)\n\nSource: check_run:build (22)\n\n## Failing checks (1)\n\n### build (22)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/155571455649/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50421135729/job/155571455649  \n```\nn 'any' type.\n##[error]src/lib/overdeck/conversation-reads.ts(384,36): error TS7006: Parameter 'q' implicitly has an 'any' type.\n##[error]src/lib/overdeck/conversation-reads.ts(388,30): error TS7006: Parameter 'o' implicitly has an 'any' type.\n##[error]src/lib/pi-ask-modal.ts(149,53): error TS7006: Parameter 'o' implicitly has an 'any' type.\n##[error]Process completed with exit code 2.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/f31ca0c8-64d3-499a-95cf-58ecfa80f839' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-19T01:09:48Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6682\n\n# Review — PAN-6682\n## Verdict: CHANGES REQUESTED — `npm run typecheck` fails at HEAD: agent-enrichment.ts uses `PendingQuestion`/`Question`/`QuestionOption` it only re-exports, never imports (CI `build (22)` red)\n\n## Context\n- Run ID: agent-pan-6682-review-ba3f5769\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6682/.pan/review/agent-pan-6682-review-ba3f5769/context.json\n- Branch / workspace: feature/pan-6682 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6682\n- PR: https://github.com/eltmon/overdeck/pull/6739\n- HEAD reviewed: ba3f57691f36cd64614c5c960bf4da03a034229d\n- Base / prior cycle SHA: merge-base 7776d4e9953942e6b1b6d64ecb23da3dcf23af96; no prior review cycle\n\n## Blocking Findings\n\n### [correctness] Moved types are re-exported but never imported, so typecheck fails — `src/lib/agent-enrichment.ts:52`\n- Severity: ! (MUST)\n- Classification / requirement scope: implementation defect; in_pr_scope (extract-auq-signals, AC \"files that import `type PendingQuestion` from agent-enrichment.js … `npm run typecheck` completes with no errors\")\n- Trigger and changed-code connection: commit 11f4274395a replaced the three local interfaces with\n  `export type { QuestionOption, Question, PendingQuestion } from './ask-user-question-signals.js'`.\n  An `export … from` re-export does not create local bindings, but agent-enrichment.ts still uses all three\n  names in its own code: `getPendingQuestions` (line 344), `scanPendingInputs` (`new Map<string, PendingQuestion>()`),\n  the pi `ask` mapper (`Question`, `QuestionOption`, around lines 384–409), and others at 478, 625–642, 706 and 743.\n- Expected / observed / impact: expected: typecheck stays clean. Observed: CI job `build (22)` on this exact HEAD\n  (run 50421135729, job 155571455649) fails `typecheck:lanes` with `TS2304: Cannot find name 'PendingQuestion'`\n  (and `'Question'`, `'QuestionOption'`) at 11 sites in agent-enrichment.ts. Because those names resolve to error\n  types, the failure spreads as `TS7006` implicit-any and `TS2345` errors into unchanged files that consume them:\n  `src/dashboard/server/routes/agents/permissions.ts:182,200`, `src/lib/overdeck/conversation-reads.ts:384,388`,\n  `src/lib/pi-ask-modal.ts:149`. These are one root cause, not separate bugs. The CI build check is red on the PR head. `main` has no\n  GitHub branch protection (`gh api …/branches/main/protection` returns 404), so whether this red blocks the merge is up\n  to Overdeck's merge door, not GitHub. Either way, AC 4 fails. Runtime behavior is not affected, because types are erased and every Vitest shard passed.\n- Evidence: CI log at exact HEAD (quoted above). The workspace has an uncommitted change that fixes it\n  (`import type { QuestionOption, Question, PendingQuestion } from './ask-user-question-signals.js'` followed by\n  `export type { QuestionOption, Question, PendingQuestion }`), which confirms the diagnosis. That change isn't\n  committed, so it isn't part of the reviewed HEAD.\n- Fix: commit and push that import-then-export pair (or add a separate `import type` line next to the existing\n  re-export), then confirm with `npm run typecheck` and a green CI `build (22)`.\n\n## Non-blocking Findings\n\n- `~` [performance, spec concern] Warm-memo gap is unbounded — `src/lib/pending-input-window.ts:233-249`. A warm hit\n  continues from `memo.offset` however far behind `windowStart` that is. If a transcript sits in the 512-entry memo\n  without being rescanned while it grows by hundreds of MB, the next scan reads that whole gap, chunked so memory stays\n  bounded. While `tracked` is non-empty, it `JSON.parse`s every line, so the event loop pays for it. This matches NFR-1\n  as written (\"reads the bytes between the memo offset and the new W\"), so it isn't an implementation defect. A cheap\n  hardening is to treat `memo.offset < windowStart - coldCarryBytes` as a cold scan: the threshold prune would discard\n  everything older than that anyway, and NFR-8 parity is kept. The realistic trigger is rare, because the poller rescans\n  live transcripts every few seconds and the memo dies with the process.\n- `?` [correctness] A single user record that has both a human-text block and a hook-deny `tool_result` is handled\n  differently by the two scans. In the window loop, `isUserTextEntry` clears first and then the deny re-adds the id, so\n  the ask stays pending. In `processCarryLine`, `tracked.clear()` runs and returns before tool_results are processed, so\n  the ask is dropped. Claude Code writes the hook-deny tool_result in its own user record, so I found no reachable\n  trigger. A test with that mixed shape would show whether it matters.\n- `?` [correctness] `readPendingInputWindow` ignores `bytesRead`. If the file shrank between `stat` and `read`, the\n  buffer's trailing zero bytes become a final line that fails `JSON.parse` and is skipped. Transcripts are append-only,\n  so this has no practical impact.\n- `?` [performance] Cold-scan I/O fan-out. `countPendingAskUserQuestionsForAgent` (agent-enrichment.ts:285–302) scans every\n  `.jsonl` in an agent's Claude project directory. The carry raises each large, operator-turn-free file's first-scan read\n  from 512 KB to as much as 16.5 MiB. Its only callers are the planning-promotion guard (`planning-promotion.ts:622`) and\n  `routes/issues.ts`, which run once per finalize and not on a poll. Planning workspaces hold few transcripts, and the\n  memo makes later scans incremental. So this is bounded and not a current defect, but it would matter if a\n  primary-checkout directory (5,203 transcripts on this machine) ever became an agent's workspace.\n- Marker fast path measured on real data. I took the 16 MiB prefix before the window of seven large local transcripts\n  (30 MB to 2 GB). Only 0 to 25 lines per prefix contain `AskUserQuestion`, at most 1.5 MB of them, mostly\n  `attachment`, `api-request-shape` and `api-request-blob` records. So NFR-4's fast path skips almost every line, and a\n  cold scan is mostly I/O, not JSON parsing.\n- `?` [validation gap] AC 20 asks for the >600 KB case to be pending both warm and cold. In\n  `scan-pending-inputs-window-carry.test.ts` ac1, the first scan is cold (both caches reset in `beforeEach`) and shows it\n  pending. The warm rescan only shows it cleared after a human turn. Warm-pending is covered at the helper level by\n  `pending-input-carry-memo.test.ts` ac1, but not through `scanPendingInputs`. Minor.\n- `≉` `storeCarryMemo` returns early when the stored offset is equal or greater, so it doesn't refresh LRU recency on a\n  repeat scan at the same W. This is harmless: a later eviction only costs one cold scan.\n- CodeRabbit: pending (\"Review in progress\") with no findings posted at review time. Nothing to verify.\n\n## Coverage\n\nChanged-file ledger:\n| File | Status |\n| --- | --- |\n| src/lib/agent-enrichment.ts | Reviewed: blocker above. Carry merge logic (sawOperatorTurn → memo note, the `else if` orphanDenyIds branch after `askToolCalls.has`, carried-first order) is correct. The window loop and `processCarryLine` build `PendingQuestion` the same way: assistant-only tool_use, user-only tool_result (PAN-6640), and `timestamp \\|\\| now`. The only difference is that a non-array `input.questions` passes through in the window loop but becomes `[]` in the carry, which has no practical effect |\n| src/lib/ask-user-question-signals.ts | Reviewed: a scripted comparison against `11f4274395a^:src/lib/agent-enrichment.ts` shows `askUserQuestionDenySignalPresent`, `isAskUserQuestionHookDenyToolResult`, `isInjectedUserText`, `isUserTextEntry` and `INJECTED_USER_TEXT_PREFIXES` are byte-identical (PAN-5802 rule unchanged); no agent-enrichment import |\n| src/lib/pending-input-window.ts | Reviewed: alignment, chunked scan with line tails across chunks, marker fast path, threshold prune, memo semantics; advisories above |\n| src/lib/pending-inputs-cache.ts | Reviewed: comment only |\n| sync-sources/hooks/ask-user-question-hook | Reviewed: comment path update only; deny reason text and behavior unchanged (non-goal 1 respected) |\n| .overdeck/context/codebase/concerns.md | Reviewed: paths updated, new carry note, one last-verified line |\n| docs/DASHBOARD-ARCHITECTURE.md | Reviewed: PAN-6682 paragraph states 16 MiB cap and no plan-mode carry |\n| changelog.d/pan-6682.md | Reviewed: single `#### Fixed`, links #6682 |\n| src/lib/__tests__/pending-input-carry.test.ts | Reviewed: 6 tests map to cold-carry AC 10–14; temp dirs via mkdtemp; no skip/only/skipIf, no source reads, no timers |\n| src/lib/__tests__/pending-input-carry-memo.test.ts | Reviewed: 6 tests map to AC 15–19 (513-path eviction asserts a cold read >100 bytes; prune parity checks warm vs post-reset); gate-clean |\n| src/lib/__tests__/pending-input-window-read.test.ts | Reviewed: 5 tests map to AC 5–8; gate-clean |\n| src/lib/__tests__/scan-pending-inputs-window-carry.test.ts | Reviewed: 7 tests map to AC 20–24 (ac4 asserts prefixBytesRead delta 0); minor AC 20 gap noted; gate-clean |\n| .pan/drafts/PAN-6682.md, .pan/specs/…xbrief.json, .pan/continues/PAN-6682.xbrief.json | Not applicable (planning artifacts); PRD read for FR/NFR mapping |\n\nDimensions:\n- Correctness: one blocker (typecheck); carry logic traced against FR-1..FR-7 and NFR-1..NFR-8; window/prefix line split (FR-7) and carried-first ordering (FR-6, Map insertion order survives structuredClone) verified.\n- Security: no new trust boundary; reads local transcript paths already scanned today; no new route, no shell, no writes. No findings.\n- Performance: cold scan capped at 16 MiB in 1 MiB chunks; marker fast path while carry state is empty; zero prefix reads when the window holds an operator turn; memo makes rescans incremental. One spec-level advisory (warm gap).\n- Requirements/UX: no UI or route change (non-goal 7). All non-goals respected: 512 KB window and (size, mtimeMs) cache unchanged; plan-mode state not carried; never-denied asks carried only when the window holds their deny (FR-4).\n\nAC matrix:\n| # | AC | Status | Evidence |\n| --- | --- | --- | --- |\n| 1 | agent-enrichment.ts < 972 lines | met | `wc -l` = 886 |\n| 2 | lint:circular clean; no agent-enrichment import in new module | met | grep finds no import; CI `lint-group (core)` / `lint` pass at HEAD |\n| 3 | five regression files pass, unedited | met | diff edits no existing test file; CI test-shard 1–4 pass at HEAD |\n| 4 | typecheck clean | **unmet** | CI `build (22)` TS2304 at HEAD |\n| 5–8 | window read: small file, alignment, UTF-8, missing path | met | code trace + pending-input-window-read tests (CI pass) |\n| 9 | `grep -c readFileTail` = 0 | met | prints 0 |\n| 10–14 | cold carry semantics, blob/attachment ignored, chunked emoji, cap | met | code trace + pending-input-carry tests (CI pass) |\n| 15–19 | memo growth, operator-turn note, ino/backwards fallback, 513-path LRU, warm/cold prune parity | met | code trace + carry-memo tests (CI pass) |\n| 20–24 | scanPendingInputs end-to-end, orphan deny, plan-mode not carried, zero prefix read, ordering | met | code trace + scan-pending-inputs-window-carry tests (CI pass) |\n| 25 | DASHBOARD-ARCHITECTURE PAN-6682 lines | met | `grep -n PAN-6682` prints 2 lines (2506, 4535); paragraph states 16 MiB cap and plan-mode exclusion |\n| 26 | concerns.md + hook mention ask-user-question-signals, one last-verified | met | `grep -c`: concerns.md 2 + hook 2 = 4; one last-verified line |\n| 27 | changelog lint:docs | met | single `#### Fixed` heading linking #6682; CI lint groups pass |\n\n## Verification\n- `gh pr checks` at HEAD ba3f5769: `build (22)` **fail** (typecheck:lanes TS2304, read from the job log via `gh api …/jobs/155571455649/logs`); test-shard 1–4, lint, lint-group core/effect/skills/state, clean install smoke and prompt-trailer gate pass; test-e2e pending; CodeRabbit pending.\n- `npm run lint:effect-diagnostics`: reused CI `lint-group (effect)` pass at exact HEAD.\n- Full test suite: not run (CI owns it). Focused tests: not re-run locally. The CI shard logs at exact HEAD show `pending-input-carry` (6), `pending-input-carry-memo` (6), `pending-input-window-read` (5), `scan-pending-inputs-window-carry` (7), `scan-pending-inputs-cache-failure` (1) and `tests/scripts/ask-user-question-hook.test.ts` (14) all passing, so the new tests run in the normal test command.\n- Real-data probe: a read-only Python measurement of marker-line counts in local transcripts (script in the session scratchpad); nothing was written to tracked files.\n- HEAD re-checked before signaling: local HEAD and PR head both `ba3f57691f36…`.\n- Static checks run: `wc -l`, `grep -c readFileTail`, grep for agent-enrichment imports in new modules, concerns.md last-verified count.\n\n## Scope Note\n`overdeck/test` on this PR reports \"Verification gate passed (install+typecheck)\" for HEAD ba3f5769, but CI typecheck fails on the same commit. Hypothesis, not verified: the workspace has an uncommitted fix to agent-enrichment.ts, so the local gate may have type-checked the dirty working tree rather than the committed HEAD, which would give a false green. Its timing and inputs aren't checked here. Worth a look at whether the verification gate should refuse or stash-free-check a dirty tree.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6682/.pan/review/agent-pan-6682-review-ba3f5769/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6682 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 3,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-19T01:09:58Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6682 (PR #6739)\n\nCodeRabbit posted 2 inline finding(s). CodeRabbit is advisory.\n\n- Thread 4985317871 · src/lib/agent-enrichment.ts:52 [Major]: Import the types that this module still uses.\n  https://github.com/eltmon/overdeck/pull/6739#discussion_r4985317871\n- Thread 4985317875 · src/lib/pending-input-window.ts:241 [Minor]: Apply the carry horizon before a warm scan.\n  https://github.com/eltmon/overdeck/pull/6739#discussion_r4985317875\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6739/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6682 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #6739 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

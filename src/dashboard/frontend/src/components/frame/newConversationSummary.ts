@@ -8,7 +8,7 @@ import { getProviderForPickerModel, pickerEffortLevels, type Harness, type Model
 import { MODEL_EFFORT_SUPPORT } from '../chat/ModelPicker';
 import { SHORT_LABELS, type EffortLevel } from '../chat/EffortPicker';
 import { nonDefaultHarnessLabel } from '../CommandDeck/conversationMeta';
-import { compactModelName } from '../../lib/model-names';
+import { compactModelName, shortModelLabel } from '../../lib/model-names';
 
 export interface NewConversationSummary {
   provider: string | undefined;
@@ -17,11 +17,6 @@ export interface NewConversationSummary {
   shortName: string;
   harnessLabel: string | null;
   effortLabel: string | null;
-}
-
-/** "Claude Opus 5.5 (1M context)" -> "Opus 5.5". */
-export function shortModelLabel(label: string): string {
-  return label.replace(/^Claude /, '').replace(/ \([^)]*\)$/, '');
 }
 
 export function newConversationSummary(input: {

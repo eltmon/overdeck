@@ -194,6 +194,12 @@ export function attachGestures(ctx: PlayerContext): () => void {
     if (!pointer) return;
     pointers.delete(event.pointerId);
     canvas.releasePointerCapture?.(event.pointerId);
+    if (pinched && pointers.size === 1) {
+      const rest = [...pointers.values()][0];
+      rest.startX = rest.x;
+      rest.startY = rest.y;
+      dragging = true;
+    }
     if (event.type === 'pointerup' && pointers.size === 0 && !dragging && !pinched && !swiped) {
       const { x, y } = local(event);
       setEngaged(true); // a completed tap (D28)
@@ -231,7 +237,7 @@ export function attachGestures(ctx: PlayerContext): () => void {
 
   const onFocusOut = (event: FocusEvent): void => {
     const next = event.relatedTarget;
-    if (!(next instanceof Node && dom.root.contains(next))) setEngaged(false);
+    if (!(view && next instanceof view.Node && dom.root.contains(next))) setEngaged(false);
   };
 
   syncTouchAction();
