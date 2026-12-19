@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6708",
+  "created": "2026-12-19T05:16:20.334Z",
+  "updated": "2026-12-19T05:16:20.334Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "gate-pan-6669": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T05:16:20.334Z"
+    }
+  }
+}
