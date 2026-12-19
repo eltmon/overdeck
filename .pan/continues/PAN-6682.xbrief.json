@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6682",
   "created": "2026-12-18T23:10:02.286Z",
-  "updated": "2026-12-19T00:39:35.791Z",
+  "updated": "2026-12-19T00:39:46.656Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "scan-merges-carry.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T00:39:35.791Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6682",
+      "claimedAt": "2026-12-19T00:39:46.655Z"
     }
   }
 }
