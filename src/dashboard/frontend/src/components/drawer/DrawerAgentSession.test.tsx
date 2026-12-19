@@ -127,6 +127,12 @@ describe('pickDefaultSessionId (PAN-6824)', () => {
     expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [live])).toBe('20261219-6193');
   });
 
+  it('never lets an unlinked chat displace an agent, and uses it when there is none (PAN-6829)', () => {
+    const chat = linkedConversation({ name: '20261219-9034', issueId: null });
+    expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [chat])).toBe('agent-work');
+    expect(pickDefaultSessionId([], [chat])).toBe('20261219-9034');
+  });
+
   it('prefers any agent over an ended conversation, and an ended conversation over nothing', () => {
     expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [ended])).toBe('agent-work');
     expect(pickDefaultSessionId([], [ended])).toBe('20261218-3353');

@@ -82,12 +82,13 @@ export function pickDefaultDrawerAgent(agents: readonly SessionAgent[]): Session
 /**
  * Pick the session to show by default: a live work agent, then a live linked
  * conversation, then the agent rules above, then the latest conversation.
- * `conversations` is ordered by `linkedIssueConversations` (PAN-6824).
+ * `conversations` is ordered by `linkedIssueConversations` (PAN-6824). One that
+ * is not linked to an issue only worked on it, so it never displaces an agent.
  */
 export function pickDefaultSessionId(agents: readonly SessionAgent[], conversations: readonly Conversation[]): string | null {
   const agent = pickDefaultDrawerAgent(agents);
   if (agent?.role === 'work' && !isEndedAgent(agent)) return agent.id;
-  return conversations.find((conversation) => conversation.sessionAlive)?.name ?? agent?.id ?? conversations[0]?.name ?? null;
+  return conversations.find((conversation) => conversation.sessionAlive && (conversation.issueId || !agent))?.name ?? agent?.id ?? conversations[0]?.name ?? null;
 }
 
 function conversationLabel(conversation: Conversation): string {
