@@ -222,12 +222,28 @@ export async function advanceMergeQueue(
   projectKey: string,
   completedIssueId?: string,
 ): Promise<void> {
-  // PAN-5876: a walk is waiting for a head's CI. It goes on with the queue when
-  // the wait ends; this call only removes the entry that completed.
-  if (waitingQueues.has(projectKey)) {
+  // PAN-5916: one walk per project, claimed before the first await. The running
+  // walk goes on with the queue, so this call only removes the entry that completed.
+  if (walkingQueues.has(projectKey)) {
     deps.dequeue(projectKey, completedIssueId);
     return;
   }
+  walkingQueues.add(projectKey);
+  try {
+    await walkMergeQueue(deps, projectKey, completedIssueId);
+  } finally {
+    walkingQueues.delete(projectKey);
+  }
+}
+
+/** PAN-5916: projects whose merge queue is being walked, a wait for a head's CI (PAN-5876) included. */
+const walkingQueues = new Set<string>();
+
+async function walkMergeQueue(
+  deps: MergeQueueAdvanceDeps,
+  projectKey: string,
+  completedIssueId?: string,
+): Promise<void> {
   // `dropped` guarantees termination even if a dequeue keeps handing back the
   // same entry — the queue must never be able to spin this loop.
   const dropped = new Set<string>();
@@ -239,21 +255,17 @@ export async function advanceMergeQueue(
     let verdict = ineligible ? null : await checkMergeGate(issueId);
     let waited = false;
     if (verdict && checksStillRunning(verdict)) {
-      waitingQueues.add(projectKey);
-      try {
-        verdict = await awaitQueuedChecks(issueId, verdict, checkMergeGate, deps);
-      } finally {
-        waitingQueues.delete(projectKey);
-      }
+      verdict = await awaitQueuedChecks(issueId, verdict, checkMergeGate, deps);
       waited = true;
-      // The entry may have left the queue during the wait (an auto-merge
-      // cancel, an operator): then it is neither started nor dropped here.
-      const head = deps.dequeue(projectKey);
-      if (head !== issueId) {
-        deps.log(`[merge] ${issueId} left the ${projectKey} merge queue while it waited for CI`);
-        nextIssueId = head;
-        continue;
-      }
+    }
+    // The entry may have left the queue during the reads or the wait (it
+    // completed, an auto-merge cancel, an operator): then it is neither started
+    // nor dropped here.
+    const head = deps.dequeue(projectKey);
+    if (head !== issueId) {
+      deps.log(`[merge] ${issueId} left the ${projectKey} merge queue while its readiness was checked`);
+      nextIssueId = head;
+      continue;
     }
     const unstartable = ineligible ?? (verdict ? mergeGateRefusal(verdict) : null);
     if (!unstartable) {
@@ -273,9 +285,6 @@ export async function advanceMergeQueue(
     nextIssueId = deps.dequeue(projectKey, issueId);
   }
 }
-
-/** PAN-5876: projects whose queue walk is waiting for a head's CI. */
-const waitingQueues = new Set<string>();
 
 /** PAN-5876: the gate refuses only because CI on the head is still running. */
 function checksStillRunning(verdict: MergeGateVerdict): boolean {

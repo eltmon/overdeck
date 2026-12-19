@@ -750,7 +750,9 @@ prove approval at the head are read only for a green, mergeable PR.
 Merges are serialized per project. A Merge clicked while another merge holds
 the project's slot is queued, and when a merge finishes the queue advances
 (`advanceMergeQueue` in `routes/workspaces/merge-strike.ts`): it drops every
-entry that cannot start and triggers the first one that can. Every entry
+entry that cannot start and triggers the first one that can. Only one walk
+runs per project: an advance that arrives during a walk only removes its
+completed entry, and the walk goes on with the queue (PAN-5916). Every entry
 passes the same gate as a direct Merge (every condition in Flow step 3) and
 merges its feature PR (#4016). The queue once landed
 an entry's `strike/<issue>` branch instead whenever one existed, without that
