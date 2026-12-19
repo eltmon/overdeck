@@ -323,7 +323,12 @@ bypasses it.
    passing UAT, at that head or a newer one, restores readiness. Verdict
    markers in PR comments (review approval, UAT pass or fail) count only
    from the repository's owners, members and collaborators, or from
-   Overdeck's own posting identity; anyone else's are ignored.
+   Overdeck's own posting identity; anyone else's are ignored. When a read
+   of that identity fails (the comment author's account type, the `gh`
+   user, or the GitHub App's bot login) and a marker the open PR's verdict
+   depends on hinges on it, the PR facts carry an `error` instead of reading
+   the marker as untrusted, so the merge gate and the ready set hold on an
+   unknown verdict rather than read it as "not approved" (PAN-6710).
 4. **Human clicks the dashboard Merge button** (or `gh pr merge`), or the
    auto-merge executor merges a scheduled entry. Both go through
    `triggerMerge`, which re-reads readiness from the merge gate alone and
