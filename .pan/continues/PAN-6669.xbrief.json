@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6669",
   "created": "2026-12-18T22:56:58.874Z",
-  "updated": "2026-12-19T00:44:16.827Z",
+  "updated": "2026-12-19T00:44:18.296Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -264,6 +264,11 @@
     "timelapse-view.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T00:44:16.827Z"
+    },
+    "stage-pane": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-19T00:44:18.296Z"
     }
   }
 }
