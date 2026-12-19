@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu'
 import { ClipExportDialog, type ClipExportDeps } from './ClipExportDialog'
+import { COLOR_BY_OPTIONS, type ColorByKey } from './colorByOptions'
 import { pickClipMimeType, type ClipRecording } from './clipRecorder'
 import { TimelapsePlayer } from './TimelapsePlayer'
 import { useTimelapseLive, type LiveAppend } from './useTimelapseLive'
@@ -40,16 +41,6 @@ export interface TimelapseViewProps {
   /** Test seam for the clip dialog (PAN-6708). */
   clipDeps?: Partial<ClipExportDeps>
 }
-
-export const COLOR_BY_OPTIONS = [
-  { key: 'extension', label: 'Extension' },
-  { key: 'agent', label: 'Agent' },
-  { key: 'model', label: 'Model' },
-  { key: 'harness', label: 'Harness' },
-  { key: 'issue', label: 'Issue' },
-] as const
-
-type ColorByKey = (typeof COLOR_BY_OPTIONS)[number]['key']
 
 const PHASE_TEXT = {
   git: 'reading history',

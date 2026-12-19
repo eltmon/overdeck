@@ -21,6 +21,11 @@ vi.mock('../SharedTerminalView', () => ({
   },
 }));
 
+// The real timelapse screen loads the WebGL player; this stand-in only marks where it renders (PAN-6708).
+vi.mock('../SharedTimelapseView', () => ({
+  SharedTimelapseView: ({ timelapse }: { timelapse: { status: string } }) => <div data-testid="shared-timelapse-view">{timelapse.status}</div>,
+}));
+
 vi.mock('@tanstack/react-virtual', () => ({
   useVirtualizer: ({ count, getItemKey, estimateSize }: {
     count: number;
@@ -71,6 +76,8 @@ function props(overrides: Partial<SharedJoin> = {}): SharedJoin & { code: string
     peerPhase: 'waiting',
     messages: [],
     hasHistory: false,
+    scope: null,
+    timelapse: { status: 'waiting' },
     presence: null,
     notices: [],
     drafts: [],
@@ -500,5 +507,26 @@ describe('SharedConversationView controller (PAN-4478 WI-9)', () => {
     expect(screen.getByText('@alice has control')).toBeTruthy();
     rerender(<SharedConversationView {...controller({ isController: false, selfGithubId: 200, presence: PRESENCE })} />);
     expect(screen.queryByText(/has control/)).toBeNull();
+  });
+});
+
+describe('SharedConversationView timelapse scope (PAN-6708)', () => {
+  const TIMELAPSE = { kind: 'timelapse' as const, targetId: 'project:alpha' };
+  const READY = { status: 'ready' as const, title: 'Timelapse · Alpha', headSha: 'abcdef1', forkT: null, data: {} };
+
+  it('shows only the timelapse screen: no toggle, no timeline, no composer', () => {
+    const p = live('admitted', { scope: TIMELAPSE, timelapse: READY, peerPhase: 'connected', hasHistory: true, messages: MESSAGES });
+    render(<SharedConversationView {...p} />);
+    expect(screen.getByTestId('shared-timelapse-view').textContent).toBe('ready');
+    expect(screen.queryByRole('button', { name: 'Terminal' })).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send prompt' })).toBeNull();
+    expect(screen.queryByTestId('shared-conversation-timeline')).toBeNull();
+  });
+
+  it('keeps a ready timelapse on screen while the join reconnects', () => {
+    const p = live('reconnecting', { scope: TIMELAPSE, timelapse: READY });
+    render(<SharedConversationView {...p} />);
+    expect(screen.getByTestId('shared-timelapse-view')).toBeTruthy();
   });
 });
