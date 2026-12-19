@@ -149,7 +149,7 @@ export function EventRouter() {
     function scheduleSettledRebootstrap() {
       stopSettleTimer()
       const now = Date.now()
-      settleEpisodeStartedAt ??= now
+      if (settleEpisodeStartedAt === null) settleEpisodeStartedAt = now
       const untilMaxWait = settleEpisodeStartedAt + RECONNECT_SETTLE_MAX_WAIT_MS - now
       settleTimeout = setTimeout(() => {
         settleTimeout = null
