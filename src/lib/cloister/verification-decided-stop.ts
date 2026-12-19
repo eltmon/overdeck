@@ -15,6 +15,7 @@ import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { snapshotWorkspaceHeads, type HeadAnchor } from '../git-utils.js';
+import { resolveTrustedWorkspaceRepoRoots, workspacePathGitEnv } from '../git/trusted-git-env.js';
 import type { WorkspaceRepoRoot } from '../project-repos.js';
 import { readLatestCiTestResult } from './verification-cycles.js';
 import { skipMergedVerification } from './verification-escalation.js';
@@ -24,10 +25,14 @@ import { ciVerdictHead8 } from './verified-head.js';
 
 const execAsync = promisify(exec);
 
-/** The workspace's current HEAD, eight chars, or undefined when git cannot say. */
-export async function readWorkspaceHeadShort(workspacePath: string): Promise<string | undefined> {
+/**
+ * The workspace's current HEAD, eight chars, or undefined when git cannot say. PAN-6772: read
+ * through the workspace's trusted git dir (`workspacePathGitEnv`); undefined when it is refused.
+ */
+export async function readWorkspaceHeadShort(workspacePath: string, issueId: string): Promise<string | undefined> {
   try {
-    const { stdout } = await execAsync('git rev-parse --short=8 HEAD', { cwd: workspacePath, encoding: 'utf-8', timeout: 10_000 });
+    const env = await workspacePathGitEnv(issueId, workspacePath);
+    const { stdout } = await execAsync('git rev-parse --short=8 HEAD', { cwd: workspacePath, encoding: 'utf-8', timeout: 10_000, ...(env ? { env } : {}) });
     return stdout.trim() || undefined;
   } catch {
     return undefined;
@@ -48,9 +53,11 @@ export async function readVerifiedHead(
   workspacePath: string,
 ): Promise<{ relation: VerificationHeadRelation; short: string | undefined }> {
   const current = await snapshotWorkspaceHeads(issueId, workspacePath);
-  const relation = await classifyVerificationHead(repoRoots, launchHead, current);
+  // PAN-6772: the classification's git runs through each root's registered git dir.
+  const trusted = await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath).catch(() => null);
+  const relation = trusted ? await classifyVerificationHead(trusted, launchHead, current) : 'unknown';
   if (isSameVerificationHead(relation)) return { relation, short: launchHeadShort };
-  return { relation, short: ciVerdictHead8(repoRoots, current, await readWorkspaceHeadShort(workspacePath)) ?? launchHeadShort };
+  return { relation, short: ciVerdictHead8(repoRoots, current, await readWorkspaceHeadShort(workspacePath, issueId)) ?? launchHeadShort };
 }
 
 /** Why a run stopped before its remaining local gates. */

@@ -17,6 +17,12 @@ vi.mock('../../../../src/lib/project-repos.js', async () => {
   };
 });
 
+// PAN-6772: each sub-repo is its own registered checkout, so the diff runs through its git dir.
+vi.mock('../../../../src/lib/git/trusted-git-env.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/git/trusted-git-env.js')>();
+  return { ...actual, workspaceRootGitEnv: (_issueId: string, root: { dir: string }) => actual.trustedGitEnv(root.dir, root.dir) };
+});
+
 import { workspaceChangesetHasContent } from '../../../../src/lib/cloister/verification-runner.js';
 
 const git = (cwd: string, command: string) =>

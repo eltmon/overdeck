@@ -230,6 +230,7 @@ describe('runSastGate: Platform policy', () => {
       targets: ['index.js', 'app/[id]/page.js', '-leading.ts', 'src/a*b?.ts'],
     }));
     expect(h.resolvePlatformArtifact).toHaveBeenCalledWith({
+      issueId: 'PAN-1',
       root: ROOT,
       repoName: 'eltmon/overdeck',
       repoUrl: 'git@github.com:eltmon/overdeck.git',
