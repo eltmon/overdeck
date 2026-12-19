@@ -38,6 +38,7 @@ import { DocLinkNavigatorProvider, type DocLinkNavigator } from '../../chat/docL
 import { selectCanStep, useDocHistoryStore } from '../../../lib/docHistory'
 import { navigatePreviewInPlace, stepPreviewHistory } from './preview-navigation'
 import { applyPreviewScrollRatio, takePendingPreviewScroll } from './preview-scroll'
+import { CodeAtRefPane } from './CodeAtRefPane'
 
 type LoadState =
   | { status: 'loading' }
@@ -62,6 +63,7 @@ export function CodePane({ pane, ctx }: PaneWrapperProps) {
   const rootId = pane.explorerRootId
   const path = pane.explorerPath
   if (!rootId || !path) return <Placeholder title="No file" hint="This code tab has no file path." testId="code-pane-no-file" />
+  if (pane.explorerRef) return <CodeAtRefPane rootId={rootId} path={path} commit={pane.explorerRef} pane={pane} workspaceId={ctx.workspaceId} />
   return <CodePaneForFile rootId={rootId} path={path} pane={pane} workspaceId={ctx.workspaceId} />
 }
 

@@ -25,10 +25,13 @@ vi.mock('../../explorer-rpc', async (importOriginal) => ({
   writeFile: mocks.writeFile,
 }))
 
+vi.mock('../model-uri', () => ({
+  codeModelUri: (rootId: string, path: string) => `overdeck-explorer://${rootId}/${path}`,
+}))
+
 vi.mock('../MonacoCodeEditor', async () => {
   const React = await import('react')
   return {
-    codeModelUri: (rootId: string, path: string) => `overdeck-explorer://${rootId}/${path}`,
     codeLanguageForPath: () => 'typescript',
     MonacoCodeEditor: (props: { value: string; onChange(text: string): void; onMount(editor: unknown): void }) => {
       React.useEffect(

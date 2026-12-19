@@ -18,6 +18,7 @@ import { typescript } from 'monaco-editor/esm/vs/editor/editor.main.js'
 import { useCallback, useMemo, useRef } from 'react'
 import { useTheme } from '../../../hooks/useTheme'
 import { ensureMonaco } from '../../../lib/monaco-setup'
+import { codeModelUri } from './model-uri'
 import { monacoLanguageForPath } from './monaco-language'
 
 ensureMonaco()
@@ -37,17 +38,14 @@ export function codeLanguageForPath(path: string): string {
   return monacoLanguageForPath(path, monaco.languages.getLanguages())
 }
 
-/** The model URI of a file, unique per (root, path), so two roots never share a model. */
-export function codeModelUri(rootId: string, path: string): string {
-  return `overdeck-explorer://${encodeURIComponent(rootId)}/${path}`
-}
-
 export interface MonacoCodeEditorProps {
   rootId: string
   path: string
   value: string
   wordWrap: 'on' | 'off'
   readOnly: boolean
+  /** A full commit id (PAN-6706): the model is keyed on (rootId, path, modelRef) instead of (rootId, path). */
+  modelRef?: string
   onChange(text: string): void
   onBlur(): void
   onSaveShortcut(): void
@@ -56,7 +54,7 @@ export interface MonacoCodeEditorProps {
 }
 
 export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
-  const { rootId, path, value, wordWrap, readOnly } = props
+  const { rootId, path, value, wordWrap, readOnly, modelRef } = props
   const theme = useTheme((s) => s.resolvedTheme)
   const language = useMemo(() => codeLanguageForPath(path), [path])
 
@@ -85,13 +83,13 @@ export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
   return (
     <Editor
       height="100%"
-      path={codeModelUri(rootId, path)}
+      path={codeModelUri(rootId, path, modelRef)}
       language={language}
       theme={theme === 'dark' ? 'vs-dark' : 'vs'}
       value={value}
       loading={<div className="p-4 text-sm text-muted-foreground">Loading editor…</div>}
       options={{
-        ariaLabel: `Edit ${path}`,
+        ariaLabel: readOnly ? `${path} (read-only)` : `Edit ${path}`,
         minimap: { enabled: false },
         wordWrap,
         readOnly,

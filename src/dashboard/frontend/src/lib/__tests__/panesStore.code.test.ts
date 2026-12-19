@@ -38,4 +38,18 @@ describe('addPane — code panes dedupe on (explorerRootId, explorerPath)', () =
     expect(b).not.toBe(a)
     expect(panes().filter((p) => p.paneType === 'code')).toHaveLength(2)
   })
+
+  it('adds a second pane for the same root and path but a different explorerRef, and focuses a repeat of the same ref', () => {
+    const { addPane, setActivePane } = usePanesStore.getState()
+    const working = addPane(WS, { paneType: 'code', label: 'a.ts', explorerRootId: 'issue:PAN-1', explorerPath: 'src/a.ts' })
+    const atRef = addPane(WS, { paneType: 'code', label: 'a.ts @ 0123456', explorerRootId: 'issue:PAN-1', explorerPath: 'src/a.ts', explorerRef: 'a'.repeat(40) })
+    expect(atRef).not.toBe(working)
+    expect(panes().filter((p) => p.paneType === 'code')).toHaveLength(2)
+
+    setActivePane(WS, panes()[0].paneId)
+    const repeat = addPane(WS, { paneType: 'code', label: 'a.ts @ 0123456', explorerRootId: 'issue:PAN-1', explorerPath: 'src/a.ts', explorerRef: 'a'.repeat(40) })
+    expect(repeat).toBe(atRef)
+    expect(panes().filter((p) => p.paneType === 'code')).toHaveLength(2)
+    expect(activeId()).toBe(atRef)
+  })
 })

@@ -58,6 +58,8 @@ https://links.overdeck.ai/open#repo=github.com%2Facme%2Fwidget&path=src%2Fserver
 
 When a dashboard opens a portable link, it looks for a checkout whose `origin` remote is that repository: first each registered project's own checkout, in registry order, then each of those projects' feature workspaces in name order. The first one that holds the path opens it. If the file has changed since the link's commit, the dashboard warns `This file is at <commit>; the link was made at <commit>, and the file has changed since.` If this checkout doesn't have the commit, it warns `The link was made at <commit>, which this checkout doesn't have. Showing the file at <commit>.` A link to a file that is unchanged opens without a warning, even if newer commits exist.
 
+When the file changed and this checkout has the linked commit, the warning adds a **View at `<ref>`** action. Clicking it opens a read-only tab titled `<file> @ <short>`, its header reading `At <short> · read-only`, showing the file exactly as it was at that commit — typing in it does nothing. When this checkout doesn't have the linked commit, the warning shows no View action: Overdeck never fetches to satisfy a link. Run `git fetch` yourself in that checkout, then reopen the link.
+
 When the link can't open:
 
 - **No checkout of the repository.** A dialog asks **Open this repository?** **Clone and add as a project** opens the add-project dialog with the repository's HTTPS clone URL filled in (you can change it, for example to an SSH URL), and opens the link once the project is added. **Open on GitHub** (or GitLab, or the repository's host) opens the file on its website instead. Nothing is cloned without your click.

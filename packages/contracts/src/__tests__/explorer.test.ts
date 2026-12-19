@@ -17,6 +17,7 @@ import {
   ExplorerSearchFilesInput,
   ExplorerWatchInput,
   ExplorerWriteFileInput,
+  shortCommitId,
 } from "../explorer"
 import { PanRpcGroup, WS_METHODS } from "../rpc"
 
@@ -32,6 +33,12 @@ const CASES: ReadonlyArray<{
 }> = [
   { name: "ExplorerListDirInput", schema: ExplorerListDirInput, valid: { rootId: ROOT, path: "src" }, invalid: { rootId: ROOT } },
   { name: "ExplorerReadFileInput", schema: ExplorerReadFileInput, valid: { rootId: ROOT, path: "a.ts", ref: "HEAD" }, invalid: { rootId: ROOT, path: "a.ts", ref: "main" } },
+  {
+    name: "ExplorerReadFileInput (commit ref)",
+    schema: ExplorerReadFileInput,
+    valid: { rootId: ROOT, path: "a.ts", ref: "a".repeat(40) },
+    invalid: { rootId: ROOT, path: "a.ts", ref: "0123456" },
+  },
   {
     name: "ExplorerWriteFileInput",
     schema: ExplorerWriteFileInput,
@@ -72,10 +79,18 @@ describe("explorer input schemas", () => {
 })
 
 describe("explorer contract surface", () => {
-  it("defines 14 error codes", () => {
-    expect(EXPLORER_ERROR_CODES).toHaveLength(14)
-    expect(new Set(EXPLORER_ERROR_CODES).size).toBe(14)
+  it("defines 15 error codes", () => {
+    expect(EXPLORER_ERROR_CODES).toHaveLength(15)
+    expect(new Set(EXPLORER_ERROR_CODES).size).toBe(15)
     expect(EXPLORER_ERROR_CODES).toContain("INVALID_TARGET")
+    expect(EXPLORER_ERROR_CODES).toContain("REF_NOT_FOUND")
+  })
+
+  it("shortCommitId shortens a full commit id but leaves other refs unchanged", () => {
+    expect(shortCommitId("a".repeat(40))).toBe("aaaaaaa")
+    expect(shortCommitId("b".repeat(64))).toBe("bbbbbbb")
+    expect(shortCommitId("HEAD")).toBe("HEAD")
+    expect(shortCommitId("0123456")).toBe("0123456")
   })
 
   it("adds 15 pan.explorer* methods to WS_METHODS and PanRpcGroup", () => {

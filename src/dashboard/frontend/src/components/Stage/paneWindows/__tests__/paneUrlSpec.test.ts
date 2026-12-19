@@ -99,6 +99,20 @@ describe('paneUrlSpec (PAN-6404 D9)', () => {
     expect(restorablePaneSpec({ ...WIKI, wikiKind: 'other' })).not.toHaveProperty('wikiKind')
   })
 
+  it('a commit tab round-trips with its explorerRef preserved (PAN-6706)', () => {
+    const atCommit = { ...CODE, explorerRef: 'a'.repeat(40) } as PaneSpec
+    expect(roundTrip(atCommit)).toEqual(atCommit)
+  })
+
+  it('refuses the whole spec when explorerRef is not a full commit id', () => {
+    expect(decodePaneSpec(JSON.stringify({ ...CODE, explorerRef: 'main' }))).toBeNull()
+  })
+
+  it('a spec without explorerRef decodes with no explorerRef key added', () => {
+    const decoded = roundTrip(CODE)
+    expect(decoded).not.toHaveProperty('explorerRef')
+  })
+
   it('bad JSON gives null', () => {
     expect(decodePaneSpec('not json')).toBeNull()
     expect(decodePaneSpec(null)).toBeNull()

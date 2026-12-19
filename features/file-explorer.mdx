@@ -92,6 +92,10 @@ The header shows where the file lives as a breadcrumb: the project or workspace 
 
 When a conversation is open beside the file, a blue bar in the margin marks each line that conversation changed, whether it committed the change or not. Lines another session wrote in the same file get no bar. The marks follow the conversation's changes as it works.
 
+### Commit tabs
+
+[View at `<ref>`](/features/open-in-overdeck#portable-links) opens a commit tab: a read-only view of one file as it was at a full commit id, its header reading `At <short> · read-only` instead of the usual **File / Changes** and **Edit / Preview** switches. It is a separate tab from the file's normal, editable tab — opening both shows the same file twice, one pinned to the commit, the other to the working copy — and it never gets a dirty dot, a Changes view, an editor bar, or a draft: it has nothing to save. If the checkout doesn't have the linked commit, it shows "This checkout doesn't have commit `<short>`."; if the file didn't exist there yet, "`<path>` doesn't exist at `<short>`."
+
 ## Markdown preview
 
 A `.md`, `.mdx` or `.markdown` file can be previewed as rendered text instead of source. The switch appears in two places: the diff view and the dock's deck view show a **Diff** / **Preview** switch next to an **Open file** button when a deck is open; the code pane shows an **Edit** / **Preview** switch instead. In the diff view the choice resets to its default whenever you pick another file. A code pane remembers its choice, including across a page reload; picking another file in the tree opens that file in Edit.

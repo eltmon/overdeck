@@ -59,3 +59,45 @@ describe('openCodePane', () => {
     expect(codePanes()[0].explorerRevealColumn).toBe(7)
   })
 })
+
+describe('openCodePane — ref (commit) tabs (PAN-6706)', () => {
+  const SHA = '0123456789abcdef0123456789abcdef01234567'
+
+  it('opens a read-only commit tab, and a second open focuses it without adding another', () => {
+    const id = openCodePane(WS, { rootId: 'issue:PAN-1', path: 'src/a.ts', ref: SHA })
+    const [pane] = codePanes()
+    expect(pane.paneId).toBe(id)
+    expect(pane.explorerRef).toBe(SHA)
+    expect(pane.explorerPreview).toBe(false)
+    expect(pane.label).toBe('a.ts @ 0123456')
+    usePanesStore.getState().setActivePane(WS, panes()[0].paneId)
+
+    const second = openCodePane(WS, { rootId: 'issue:PAN-1', path: 'src/a.ts', ref: SHA })
+    expect(second).toBe(id)
+    expect(codePanes()).toHaveLength(1)
+  })
+
+  it('keeps a commit tab separate from the working-copy tab of the same path, and still reveals a line', () => {
+    const refId = openCodePane(WS, { rootId: 'issue:PAN-1', path: 'src/a.ts', ref: SHA })
+    const workingId = openCodePane(WS, { rootId: 'issue:PAN-1', path: 'src/a.ts' })
+    expect(workingId).not.toBe(refId)
+    expect(codePanes()).toHaveLength(2)
+    const working = codePanes().find((p) => p.paneId === workingId)
+    expect(working?.explorerRef).toBeUndefined()
+
+    openCodePane(WS, { rootId: 'issue:PAN-1', path: 'src/a.ts', ref: SHA, line: 7 })
+    const refPane = codePanes().find((p) => p.paneId === refId)
+    expect(refPane?.explorerRevealLine).toBe(7)
+  })
+
+  it('never previews a ref open: no italic pane, and the root preview pane is untouched', () => {
+    const previewId = openCodePane(WS, { rootId: 'issue:PAN-1', path: 'src/b.ts', preview: true })
+    const refId = openCodePane(WS, { rootId: 'issue:PAN-1', path: 'src/a.ts', ref: SHA, preview: true })
+    expect(refId).not.toBe(previewId)
+    const refPane = codePanes().find((p) => p.paneId === refId)
+    expect(refPane?.explorerPreview).toBe(false)
+    const previewPane = codePanes().find((p) => p.paneId === previewId)
+    expect(previewPane?.explorerPath).toBe('src/b.ts')
+    expect(previewPane?.explorerPreview).toBe(true)
+  })
+})
