@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6689",
   "created": "2026-12-18T23:49:50.192Z",
-  "updated": "2026-12-19T00:27:53.441Z",
+  "updated": "2026-12-19T00:27:58.731Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "cli-print-warnings.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T00:27:53.441Z"
+    },
+    "docs-no-ci-warning": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6689",
+      "claimedAt": "2026-12-19T00:27:58.731Z"
     }
   }
 }
