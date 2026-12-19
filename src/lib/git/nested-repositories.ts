@@ -85,8 +85,14 @@ export async function nestedRepositoryPaths(dir: string, git: NestedRepoGit): Pr
  * Pathspecs that keep every nested repository out of `git add -A` run in `dir`: gitlinks that hold a
  * repository (so a moved submodule pointer is not staged) and untracked ones (so none becomes a
  * gitlink). `git` must read the index that `git add` writes. The paths are relative to `dir`, as git
- * lists them, so `dir` may be a folder below the top of the repository.
+ * lists them, so `dir` may be a folder below the top of the repository. Throws
+ * `NestedRepositoryError` for a path that is not UTF-8: no pathspec built from it would match.
  */
 export async function nestedRepositoryExcludes(dir: string, git: NestedRepoGit): Promise<string[]> {
-  return (await nestedRepositoryPaths(dir, git)).map((path) => `:(exclude,literal)${path}`);
+  const paths = await nestedRepositoryPaths(dir, git);
+  const unnameable = paths.find((path) => path.includes('\uFFFD'));
+  if (unnameable !== undefined) {
+    throw new NestedRepositoryError(`it holds a nested git repository at ${unnameable}, a path that is not UTF-8, so git cannot be kept out of it`);
+  }
+  return paths.map((path) => `:(exclude,literal)${path}`);
 }

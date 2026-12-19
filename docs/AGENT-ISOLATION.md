@@ -190,7 +190,8 @@ per request — a stdio server serves one caller for its whole life.
     setting stops it, so each caller passes the pathspec from `nestedRepositoryExcludes`, listed from the index
     that the `git add` writes: conversation snapshots (`checkpoint-manager.ts`, both passes), vault WIP capture
     (`wip-capture.ts`) and edit workspaces (`edit-workspace-git.ts`). The paths are relative to the folder git
-    runs in, because a conversation's folder can lie below the top of its repository. So a snapshot or an edit
+    runs in, because a conversation's folder can lie below the top of its repository. A nested repository
+    whose path is not UTF-8 cannot be named in a pathspec, so the caller takes no snapshot or commit. So a snapshot or an edit
     workspace's PR never carries a moved submodule pointer or an untracked nested repository. `pan lane reap`
     runs git in the lane through `trustedGitEnv` and refuses to park a lane that holds a nested repository: a
     patch cannot hold its work, and `git worktree remove` would refuse it after the tree was already reset.

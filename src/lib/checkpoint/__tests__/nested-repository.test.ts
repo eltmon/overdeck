@@ -109,6 +109,19 @@ describe('captureCheckpoint and a nested repository (PAN-6845)', () => {
     expect(git(repo, 'show', `refs/pan/turn/${AGENT}/turn-1:pkg/a.txt`)).toBe('changed');
   });
 
+  it('takes no snapshot when a nested repository has a path no exclude can name', async () => {
+    createNested(join(repo, 'sub'));
+    // 0xff is not UTF-8, so the path git lists cannot be turned back into the path on disk.
+    const inRepo = (script: string) => execFileSync('sh', ['-c', `bad=$(printf 's\\377'); ${script}`], { cwd: repo, stdio: 'pipe' });
+    inRepo('mv sub "$bad" && git add -A && git commit -q -m gitlink && touch -d 2001-09-09 "$bad/f.txt"');
+    rmSync(marker, { force: true });
+
+    await expect(capture(repo, 'turn-1')).rejects.toThrow();
+
+    expect(existsSync(marker)).toBe(false);
+    expect(git(repo, 'for-each-ref', 'refs/pan/turn')).toBe('');
+  });
+
   it('leaves an untracked nested repository out of the snapshot', async () => {
     const sub = join(repo, 'pkg', 'sub');
     createNested(sub);
