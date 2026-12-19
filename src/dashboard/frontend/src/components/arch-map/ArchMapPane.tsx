@@ -16,7 +16,7 @@ import {
 } from '@overdeck/contracts'
 import { usePanesStore } from '../../lib/panesStore'
 import type { PaneWrapperProps } from '../Stage/types'
-import { ArchMapHttpError, archMapListQuery, fetchArchMap, fetchMapImpact } from './archMapApi'
+import { ArchMapHttpError, ArchMapResponseError, archMapListQuery, fetchArchMap, fetchMapImpact } from './archMapApi'
 import { ArchMapCanvas } from './ArchMapCanvas'
 import { ArchMapBelow } from './ArchMapBelow'
 import { ArchMapToolbar } from './ArchMapToolbar'
@@ -27,7 +27,8 @@ import { openCodePane } from '../explorer/openCodePane'
 const NO_INPUTS_HINT = 'Add an issue, or pick Changed since, to see what changed.'
 
 function statusOf(error: unknown): string {
-  return error instanceof ArchMapHttpError ? String(error.status) : 'network error'
+  if (error instanceof ArchMapHttpError) return String(error.status)
+  return error instanceof ArchMapResponseError ? 'unexpected response' : 'network error'
 }
 
 /** The route's own error lines for the errors the view explains (PAN-6711 D-7), else null. */

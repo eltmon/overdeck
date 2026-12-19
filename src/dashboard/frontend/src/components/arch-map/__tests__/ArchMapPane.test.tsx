@@ -158,6 +158,12 @@ describe('ArchMapPane (PAN-6725)', () => {
     await waitFor(() => expect(getPane().archMapName).toBeNull())
   })
 
+  it('shows a load message instead of crashing when the list body has an unexpected shape', async () => {
+    routes['/api/projects/ovd/maps'] = () => json({})
+    renderPane(openPane(null))
+    expect(await screen.findByText(/Couldn.t load the architecture maps \(unexpected response\)/)).toBeInTheDocument()
+  })
+
   it('caps the Unmapped list at 200 rows', async () => {
     routes['/api/projects/ovd/maps'] = () => json(LIST)
     routes['/api/projects/ovd/maps/architecture'] = () => json({ projectKey: 'ovd', map: MAP, file: LIST.maps[0].file })

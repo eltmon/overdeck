@@ -24,7 +24,29 @@ export class ArchMapHttpError extends Error {
   }
 }
 
-async function getJson<T>(path: string): Promise<T> {
+/** A 2xx answer whose body is not the route's documented shape. */
+export class ArchMapResponseError extends Error {
+  constructor(readonly path: string) {
+    super(`architecture map response has an unexpected shape (${path})`)
+  }
+}
+
+type Body = Record<string, unknown> | null
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+const isArray = (value: unknown) => Array.isArray(value)
+
+/** Callers index these fields directly, so a body without them must fail the query, not a render. */
+const SHAPES = {
+  list: (body: Body) => isArray(body?.maps),
+  show: (body: Body) => {
+    const map = body?.map
+    return isObject(map) && isArray(map.boxes)
+  },
+  impact: (body: Body) => isObject(body?.map) && isArray(body?.boxes) && isArray(body?.unmapped) && isArray(body?.warnings),
+}
+
+async function getJson<T>(path: string, valid: (body: Body) => boolean): Promise<T> {
   const response = await fetch(path)
   if (!response.ok) {
     let body: ArchMapRouteError | null = null
@@ -35,19 +57,21 @@ async function getJson<T>(path: string): Promise<T> {
     }
     throw new ArchMapHttpError(response.status, body)
   }
-  return response.json() as Promise<T>
+  const body: unknown = await response.json()
+  if (!valid(isObject(body) ? body : null)) throw new ArchMapResponseError(path)
+  return body as T
 }
 
 export function fetchArchMapList(projectKey: string): Promise<ArchMapListResponse> {
-  return getJson(archMapListPath(projectKey))
+  return getJson(archMapListPath(projectKey), SHAPES.list)
 }
 
 export function fetchArchMap(projectKey: string, name: string): Promise<ArchMapShowResponse> {
-  return getJson(archMapShowPath(projectKey, name))
+  return getJson(archMapShowPath(projectKey, name), SHAPES.show)
 }
 
 export function fetchMapImpact(projectKey: string, name: string | null, inputs: ImpactInputs): Promise<MapImpactResponse> {
-  return getJson(archMapImpactPath(projectKey, name, inputs))
+  return getJson(archMapImpactPath(projectKey, name, inputs), SHAPES.impact)
 }
 
 /** D-13: the list query's key and options, shared by the tab and the Home card. */

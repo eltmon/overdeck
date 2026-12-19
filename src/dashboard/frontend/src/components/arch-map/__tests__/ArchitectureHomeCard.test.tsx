@@ -57,6 +57,15 @@ describe('ArchitectureHomeCard (PAN-6725 FR-8)', () => {
     expect(within(row).queryByRole('button', { name: 'Open map' })).toBeNull()
   })
 
+  it('renders nothing, and does not throw, when the list answers 200 with an unexpected body', async () => {
+    answer = () => json({})
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const view = render(createElement(QueryClientProvider, { client }, createElement(ArchitectureHomeCard, { projectKey: 'ovd', onOpenMap: vi.fn() })))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(view.container.innerHTML).toBe('')
+  })
+
   it('renders nothing when the list fetch fails', async () => {
     const { view } = renderCard(null, 500)
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
