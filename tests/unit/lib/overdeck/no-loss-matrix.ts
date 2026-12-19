@@ -348,6 +348,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/projects/:projectKey/delivery-metrics/review-activity', kind: 'http', disposition: 'WRITE', door: 'delivery-facts.recordDeliveryFact review-minute (PAN-6519)' },
   { surface: 'GET /api/projects/:projectKey/maps',          kind: 'http', disposition: 'READ',        door: 'arch-map store listArchMaps + loadArchMap default (PAN-6711)' },
   { surface: 'GET /api/projects/:projectKey/maps/:mapName', kind: 'http', disposition: 'READ',        door: 'arch-map store loadArchMap (PAN-6711)' },
+  { surface: 'GET /api/projects/:projectKey/map-impact',    kind: 'http', disposition: 'READ',        door: 'arch-map buildImpactRequest + computeImpact + attachOpenTargets (PAN-6711)' },
   { surface: 'GET /api/projects/feedback-enabled', kind: 'http', disposition: 'READ', door: 'factory-signals.resolveFeedbackConfig over the feedback store (PAN-6522)' },
   { surface: 'GET /api/projects/:projectKey/feedback', kind: 'http', disposition: 'READ', door: 'factory-signals.readFeedbackView over the feedback store (PAN-6522)' },
   { surface: 'GET /api/projects/:projectKey/feedback/sources/:sourceId/preview', kind: 'http', disposition: 'READ', door: 'factory-signals.previewSource over the feedback store (PAN-6522)' },
