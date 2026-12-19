@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6725",
   "created": "2026-12-19T04:44:14.549Z",
-  "updated": "2026-12-19T04:54:18.477Z",
+  "updated": "2026-12-19T04:54:23.088Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "layout.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T04:54:18.477Z"
+    },
+    "canvas": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6725",
+      "claimedAt": "2026-12-19T04:54:23.088Z"
     }
   }
 }
