@@ -181,28 +181,6 @@ export async function checkWorkspaceUncommittedWork(
   }
   const envOf: CheckoutGitEnvOf = (dir) => envs.get(dir);
 
-  // PAN-6006: a checkout inside a gitignored folder (`vendor/x/`) shows in no
-  // `git status`. Each settled checkout lists its ignored folders, and a
-  // checkout found there is settled in turn before any git runs in it; the
-  // loop reaches those it appends.
-  for (const dir of checkouts) {
-    let nested: string[];
-    try {
-      nested = await findIgnoredNestedCheckouts(dir, envOf(dir));
-    } catch (err) {
-      return { clean: false, reason: `cannot look for git checkouts in the gitignored folders of ${dir}: ${errorLine(err)}` };
-    }
-    for (const found of nested) {
-      if (checkouts.includes(found)) continue;
-      try {
-        envs.set(found, await resolveGitEnv(issueId, found));
-      } catch (err) {
-        return { clean: false, reason: `cannot check ${found} safely: ${errorLine(err)}` };
-      }
-      checkouts.push(found);
-    }
-  }
-
   let written: Set<string>;
   try {
     written = await loadOverdeckWrittenPaths(workspacePath, issueId);
@@ -240,6 +218,25 @@ export async function checkWorkspaceUncommittedWork(
       }
     } catch (err) {
       return { clean: false, reason: `cannot list the gitignored files in ${dir}: ${errorLine(err)}` };
+    }
+
+    // PAN-6006: a checkout inside a gitignored folder (`vendor/x/`) shows in
+    // no `git status`. A checkout found there has its git dir settled before
+    // any git runs in it, and this loop reaches it once it is appended.
+    let nested: string[];
+    try {
+      nested = await findIgnoredNestedCheckouts(dir, envOf(dir));
+    } catch (err) {
+      return { clean: false, reason: `cannot look for git checkouts in the gitignored folders of ${dir}: ${errorLine(err)}` };
+    }
+    for (const found of nested) {
+      if (checkouts.includes(found)) continue;
+      try {
+        envs.set(found, await resolveGitEnv(issueId, found));
+      } catch (err) {
+        return { clean: false, reason: `cannot check ${found} safely: ${errorLine(err)}` };
+      }
+      checkouts.push(found);
     }
   }
   return { clean: true, checked: checkouts };
