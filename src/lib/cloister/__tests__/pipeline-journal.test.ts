@@ -19,6 +19,7 @@ vi.mock('../../pipeline-notifier.js', () => ({
 const {
   appendPipelineEntry,
   clearPipelineJournalCache,
+  isHousekeepingEntry,
   isPipelineStepEntry,
   lastPipelineEntry,
   lastPipelineStep,
@@ -475,5 +476,28 @@ describe('openStackReclaim and reclaimedInEpisode (PAN-5623)', () => {
     expect(reclaimedInEpisode(entries, '2026-11-23T00:00:00.000Z')).toBe(true);
     expect(reclaimedInEpisode(entries, '2026-11-23T01:00:00.000Z')).toBe(false);
     expect(reclaimedInEpisode([], '2026-11-23T00:00:00.000Z')).toBe(false);
+  });
+});
+
+describe('stack.evicted (PAN-6752)', () => {
+  const at = (n: number) => `2026-12-19T00:00:0${n}.000Z`;
+  const reclaim = (n: number, containers: string[]) =>
+    ({ at: at(n), type: 'stack.reclaimed' as const, issueId: 'MIN-1209', data: { containers } });
+  const evicted = (n: number) =>
+    ({ at: at(n), type: 'stack.evicted' as const, issueId: 'MIN-1209', data: { reason: 'bridge-pool-exhausted' } });
+
+  it('closes every earlier open reclaim', () => {
+    expect(openStackReclaim([reclaim(0, ['myn-feature-min-1209-api-1']), evicted(1)])).toBeNull();
+  });
+
+  it('leaves a later reclaim open', () => {
+    expect(openStackReclaim([evicted(0), reclaim(1, ['myn-feature-min-1209-fe-1'])])?.containers)
+      .toEqual(['myn-feature-min-1209-fe-1']);
+  });
+
+  it('is a housekeeping entry with an activity label', async () => {
+    expect(isHousekeepingEntry({ type: 'stack.evicted' })).toBe(true);
+    const { JOURNAL_ACTIVITY_LABELS } = await import('../../flywheel/board.js');
+    expect(JOURNAL_ACTIVITY_LABELS['stack.evicted']).toBe('stack brought down to free a network');
   });
 });
