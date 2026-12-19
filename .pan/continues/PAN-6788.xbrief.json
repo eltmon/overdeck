@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6788",
   "created": "2026-12-19T07:09:44.228Z",
-  "updated": "2026-12-19T07:29:31.364Z",
+  "updated": "2026-12-19T07:29:37.442Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "archive-refusal-needs-you.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T07:29:31.364Z"
+    },
+    "docs-and-thread-replies": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6788",
+      "claimedAt": "2026-12-19T07:29:37.442Z"
     }
   }
 }
