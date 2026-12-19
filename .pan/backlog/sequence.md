@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T16:33:31.455051Z · model: claude-opus-5-5 · open: 795_
+_Last sequenced: 2026-12-19T16:51:02.331410Z · model: claude-opus-5-5 · open: 796_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -9,8 +9,10 @@ _Last sequenced: 2026-12-19T16:33:31.455051Z · model: claude-opus-5-5 · open: 
 | 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
 | 1 | PAN-6825 | M | medium | ok |  |  | Left column hides the operator's conversations among agents'; add Mine / Agents / All and say No project on New conversation. |
 | 1 | PAN-6829 | S | medium | ok |  |  | PR #6833 open: list unlinked chats in an issue's Conversation tab and keep the pick-up fix visible beside an idle conversation. |
+| 1 | PAN-6837 | S | high | ok |  |  | Close-out can judge an old closing PR instead of a newer landing without a PR, and returns the whole PR body in its result. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
-| 10 | PAN-6698 | L | critical | ok |  |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
+| 10 | PAN-6698 | L | critical | ok | ✓ |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
+| 11 | PAN-6839 | L | critical | ok |  |  | Phase 2 of PAN-6698: pan pr wait, pan ci wait and MCP wait tools, so agents and the Flywheel stop polling GitHub. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
 | 15 | PAN-5863 | S | high | ok |  |  | pan close refuses a merged polyrepo issue with no primary-repo MR; use the member-repo forge-merge evidence it already has. |
@@ -65,7 +67,6 @@ _Last sequenced: 2026-12-19T16:33:31.455051Z · model: claude-opus-5-5 · open: 
 | 20 | PAN-6334 | S | high | ok |  |  | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
 | 20 | PAN-6504 | XS | high | ok |  |  | Negative 'harness not installed' result is cached for the process life; spawns fail after install until dashboard restart. |
 | 20 | PAN-6556 | M | high | ok |  |  | Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release. |
-| 20 | PAN-6824 | M | high | ok |  |  | Issue Conversation tab ignores linked conversations and says to detach a worktree a live conversation uses; board repeats it. |
 | 21 | PAN-6494 | S | high | ok |  |  | 8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline. |
 | 21 | PAN-6499 | S | high | ok |  |  | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
 | 21 | PAN-6502 | S | high | ok |  |  | 7 Minor CodeRabbit findings on merged PAN-6483 PR #6501: git-dir-fs fast-path fingerprint misses upstream/remote refs and inherited config. |
@@ -819,6 +820,10 @@ New in-pipeline issue with no prior rank, so it is pinned at rank 1; an operator
 
 New in-pipeline follow-up to PAN-6824, pinned at rank 1 as prior runs did for new in-pipeline work; PR #6833 is in review.
 
+### PAN-6837 (rank 1)
+
+New in-pipeline issue with no prior rank, pinned at rank 1 as earlier runs did; a substrate follow-up to the review of #6834 that keeps the close-out gate from judging the wrong landing.
+
 ### PAN-6133 (rank 8)
 
 Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
@@ -826,6 +831,10 @@ Rank held but condition set to needs-refinement and score lowered: PAN-6134 merg
 ### PAN-6698 (rank 10)
 
 New substrate-improvement issue: on 2026-12-18 the Actions API's secondary limit returned 403 for 20 minutes and stalled merges and deploys, so GitHub polling now caps pipeline throughput. The first phase is a PRD that inventories every GitHub caller and replaces agent and Flywheel polling with a webhook-fed store and wait verbs; it ranks with the other critical pipeline blockers because every merge, review and close-out caller depends on that quota.
+
+### PAN-6839 (rank 11)
+
+New substrate issue ranked directly after its parent PAN-6698: agent and Flywheel polling feeds the GitHub limit that stalled merges and deploys on 2026-12-18. Its prerequisite, Phase 1 attribution, landed in #6700, and the PRD already specifies WI-6 to WI-10 and WI-24, so it can be picked up now.
 
 ### PAN-5527 (rank 14)
 
@@ -1043,10 +1052,6 @@ New issue: a verified one-function fix in src/lib/harness-resolve.ts (cache only
 
 New issue ranked with the other lane-lifecycle fixes (PAN-6258, PAN-6016) because leaked app-servers held about 11 GiB of RAM and squeezed quality-gate admission for every project; the body has clear acceptance checks and asks for supervised review.
 
-### PAN-6824 (rank 20)
-
-New bug that ranks with the agent-safety follow-ups at 20: pan show and the Flywheel board repeat the detach instruction, so an agent could follow it and disrupt a live session, and issue-linked conversations rose to 87 in December.
-
 ### PAN-6494 (rank 21)
 
 New follow-up on a critical substrate performance fix. Two Major findings could bring back stale or failed lanes reads, so it ranks with the other high CodeRabbit follow-ups on merged substrate work.
@@ -1119,10 +1124,6 @@ New: misleading review artifacts caused no bad merge, but readers and tools misr
 
 New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate vault syncs after a restart. Small fix with a ready regression test, but no label and limited blast radius, so medium.
 
-### PAN-6623 (rank 27)
-
-PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unblocked; rank held with other CI-test repairs.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1130,10 +1131,10 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T16:33:31.455051Z",
+  "generatedAt": "2026-12-19T16:51:02.331410Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 795,
+  "openCount": 796,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1189,6 +1190,19 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
+      "issue": "PAN-6837",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Close-out can judge an old closing PR instead of a newer landing without a PR, and returns the whole PR body in its result.",
+      "rationale": "New in-pipeline issue with no prior rank, pinned at rank 1 as earlier runs did; a substrate follow-up to the review of #6834 that keeps the close-out gate from judging the wrong landing.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-6133",
       "rank": 8,
       "size": "S",
@@ -1211,6 +1225,20 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "dependsOn": [],
       "why": "GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API.",
       "rationale": "New substrate-improvement issue: on 2026-12-18 the Actions API's secondary limit returned 403 for 20 minutes and stalled merges and deploys, so GitHub polling now caps pipeline throughput. The first phase is a PRD that inventories every GitHub caller and replaces agent and Flywheel polling with a webhook-fed store and wait verbs; it ranks with the other critical pipeline blockers because every merge, review and close-out caller depends on that quota.",
+      "gate": "auto",
+      "planning": "auto",
+      "isEpic": true
+    },
+    {
+      "issue": "PAN-6839",
+      "rank": 11,
+      "size": "L",
+      "importance": "critical",
+      "score": 81,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Phase 2 of PAN-6698: pan pr wait, pan ci wait and MCP wait tools, so agents and the Flywheel stop polling GitHub.",
+      "rationale": "New substrate issue ranked directly after its parent PAN-6698: agent and Flywheel polling feeds the GitHub limit that stalled merges and deploys on 2026-12-18. Its prerequisite, Phase 1 attribution, landed in #6700, and the PRD already specifies WI-6 to WI-10 and WI-24, so it can be picked up now.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1913,19 +1941,6 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "dependsOn": [],
       "why": "Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release.",
       "rationale": "New issue ranked with the other lane-lifecycle fixes (PAN-6258, PAN-6016) because leaked app-servers held about 11 GiB of RAM and squeezed quality-gate admission for every project; the body has clear acceptance checks and asks for supervised review.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6824",
-      "rank": 20,
-      "size": "M",
-      "importance": "high",
-      "score": 68,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Issue Conversation tab ignores linked conversations and says to detach a worktree a live conversation uses; board repeats it.",
-      "rationale": "New bug that ranks with the agent-safety follow-ups at 20: pan show and the Flywheel board repeat the detach instruction, so an agent could follow it and disrupt a live session, and issue-linked conversations rose to 87 in December.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12097,6 +12112,13 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "confidence": 0.4
     },
     {
+      "from": "PAN-5999",
+      "to": "PAN-6837",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-6004",
       "to": "PAN-6284",
       "type": "informs",
@@ -12440,8 +12462,15 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "confidence": 0.6
     },
     {
-      "from": "PAN-6824",
-      "to": "PAN-6829",
+      "from": "PAN-6698",
+      "to": "PAN-6839",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6828",
+      "to": "PAN-6837",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
@@ -12452,6 +12481,13 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6839",
+      "to": "PAN-6339",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
