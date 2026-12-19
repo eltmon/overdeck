@@ -357,17 +357,19 @@ describe('forge adapters', () => {
 
     it('runs gh and glab with the caller env, so they read the trusted git dir (PAN-6772)', async () => {
       const env = { GIT_DIR: '/repo/.git/worktrees/x', GIT_WORK_TREE: '/tmp/repo' };
-      execMock.mockResolvedValueOnce({ stdout: '{"url":"https://github.com/o/r/pull/1","number":1,"state":"OPEN"}', stderr: '' });
+      // PAN-6698: gh runs through the metered runGh door; glab still execs a shell command.
+      runGhMock.mockResolvedValueOnce({ stdout: '{"url":"https://github.com/o/r/pull/1","number":1,"state":"OPEN"}' });
       await getForgeAdapter('github').discoverArtifact({ sourceBranch: 'feature/x', cwd: '/tmp/repo', env });
       execMock.mockResolvedValueOnce({ stdout: '[]', stderr: '' });
       await getForgeAdapter('gitlab').discoverArtifact({ sourceBranch: 'feature/x', cwd: '/tmp/repo', env });
-      execMock.mockResolvedValueOnce({ stdout: '[]', stderr: '' });
+      runGhMock.mockResolvedValueOnce({ stdout: '[]' });
       await getForgeAdapter('github').findMergedArtifact({ sourceBranch: 'feature/x', cwd: '/tmp/repo', env });
       execMock.mockResolvedValueOnce({ stdout: '[]', stderr: '' });
       await getForgeAdapter('gitlab').findMergedArtifact({ sourceBranch: 'feature/x', cwd: '/tmp/repo', env });
 
-      expect(execMock).toHaveBeenCalledTimes(4);
-      for (const [, options] of execMock.mock.calls) {
+      expect(runGhMock).toHaveBeenCalledTimes(2);
+      expect(execMock).toHaveBeenCalledTimes(2);
+      for (const [, options] of [...runGhMock.mock.calls, ...execMock.mock.calls]) {
         expect(options).toMatchObject({ cwd: '/tmp/repo', env });
       }
     });
