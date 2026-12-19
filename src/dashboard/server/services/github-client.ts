@@ -152,13 +152,10 @@ function makeGitHubClientImpl(token: string): GitHubClientShape {
   let rateLimitResetAt = 0; // Unix timestamp in seconds
 
   async function ghFetch(url: string, init?: RequestInit): Promise<Response> {
-    // If we're near the rate limit, wait until reset time
+    // PAN-6698 FR-5: never hold a caller until the hourly reset; fail fast instead.
     if (rateLimitRemaining < 5 && rateLimitResetAt > 0) {
-      const nowSec = Math.floor(Date.now() / 1000);
-      const waitSec = rateLimitResetAt - nowSec;
-      if (waitSec > 0) {
-        await new Promise((r) => setTimeout(r, waitSec * 1000));
-      }
+      const waitSec = rateLimitResetAt - Math.floor(Date.now() / 1000);
+      if (waitSec > 0) throw new RateLimited({ retryAfter: waitSec });
     }
 
     const res = await fetch(url, { ...init, headers: { ...headers, ...init?.headers } });
