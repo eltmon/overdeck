@@ -22,7 +22,7 @@ import type { ArchMap, ImpactResult, ImpactState } from '@overdeck/contracts';
 
 import { computeImpact, projectRepoRefs } from '../../lib/arch-map/impact.js';
 import type { ProjectRepoRef } from '../../lib/arch-map/match.js';
-import { buildImpactRequest, ISSUE_ID_TARGET, SINCE_ERROR } from '../../lib/arch-map/request.js';
+import { buildImpactRequest, ISSUE_ID_TARGET, NOTHING_TO_COMPUTE_ERROR, SINCE_ERROR } from '../../lib/arch-map/request.js';
 import type { ImpactQueryError } from '../../lib/arch-map/request.js';
 import { isValidRange } from '../../lib/arch-map/source-history.js';
 import { listArchMaps, loadArchMap, readArchMapFile } from '../../lib/arch-map/store.js';
@@ -210,6 +210,7 @@ export function impactErrorLines(error: ImpactQueryError, projectKey: string, op
   return error.errors.map((line) => {
     if (line === SINCE_ERROR) return `--since ${JSON.stringify(options.since ?? '')}: --${SINCE_ERROR}`;
     if (line.startsWith('repo "')) return `--${line}`;
+    if (line === NOTHING_TO_COMPUTE_ERROR) return line.replace(/pass since$/, 'pass --since');
     return line;
   });
 }

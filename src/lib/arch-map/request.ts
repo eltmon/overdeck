@@ -28,6 +28,9 @@ export const ISSUE_ID_TARGET = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
 /** The error for a `since` value `parseSince` refuses. Exported so the CLI can name its flag. */
 export const SINCE_ERROR = 'since takes <n>d, <n>h or a date at most 90 days back';
 
+/** The error for a query with no input. Exported so the CLI can name its flag. */
+export const NOTHING_TO_COMPUTE_ERROR = 'nothing to compute: name an issue, a plan file or a range, or pass since';
+
 export interface ImpactQuery {
   projectKey: string;
   /** Where maps and the project's plans are read; the caller decides (CLI: PAN-6658 D-3; route: resolvePlanHome(project.path)). */
@@ -104,7 +107,7 @@ export async function buildImpactRequest(query: ImpactQuery): Promise<ImpactQuer
   }
 
   if (query.issues.length === 0 && query.plans.length === 0 && query.ranges.length === 0 && query.since === null) {
-    errors.push('nothing to compute: name an issue, a plan file or a range, or pass since');
+    errors.push(NOTHING_TO_COMPUTE_ERROR);
   }
 
   if (errors.length > 0) return { ok: false, error: { kind: 'invalid-input', errors } };
