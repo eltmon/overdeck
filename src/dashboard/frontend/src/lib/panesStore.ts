@@ -14,7 +14,7 @@
  * under `pan-panes:{workspaceId}` and `pan-active-pane:{workspaceId}`.
  */
 
-import type { BrowserTabOwner } from '@overdeck/contracts'
+import type { BrowserTabOwner, ImpactInputs } from '@overdeck/contracts'
 import { create } from 'zustand'
 import { closeBrowserTab, listOwnerTabs } from './browserTabsApi'
 import { ALL_PROJECTS_KEY } from './deckKeys'
@@ -37,6 +37,7 @@ export type PaneType =
   | 'code'
   | 'wiki'
   | 'timelapse'
+  | 'arch-map'
 
 export interface WorkspacePane {
   paneId: PaneId
@@ -88,6 +89,9 @@ export interface WorkspacePane {
   explorerPath?: string
   // code pane: a reusable single-click tab, one per root; italic label (PAN-5187)
   explorerPreview?: boolean
+  // code pane: a full commit id — a read-only tab on that commit's version of the
+  // file, separate from the (root, path) working-copy tab (PAN-6706)
+  explorerRef?: string
   // code pane reveal target, set by content search; the nonce re-triggers a
   // reveal of the same line (same pattern as targetMessageNonce)
   explorerRevealLine?: number
@@ -112,6 +116,10 @@ export interface WorkspacePane {
   timelapseKind?: 'project' | 'workspace'
   timelapseId?: string
   timelapseRootId?: string
+  // architecture map pane (PAN-6725): the registered project key, the map (null = the project's default map), the impact inputs
+  archMapProjectKey?: string
+  archMapName?: string | null
+  archMapInputs?: ImpactInputs
 }
 
 /** Fields a caller supplies when opening a pane; paneId/createdAt are generated. */
@@ -409,9 +417,11 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
     // (type, issueId) so each issue gets at most one. Browser panes of a
     // conversation or an issue key on that owner (PAN-6038 D-11); floating ones
     // are exempt — several are legitimate.
-    // Explorer panes key on their root, code panes on (root, path) (PAN-5186).
-    // Wiki panes key on (root, base path): one tab per wiki (PAN-6388 D4).
-    // Timelapse panes key on their target (PAN-6669).
+    // Explorer panes key on their root, code panes on (root, path, ref) — a
+    // commit tab (PAN-6706) is a separate pane from the working-copy tab of
+    // the same (root, path). Wiki panes key on (root, base path): one tab
+    // per wiki (PAN-6388 D4). Timelapse panes key on their target (PAN-6669).
+    // Architecture map panes key on (project, map); a spec with inputs replaces the tab's inputs (PAN-6725 D-5).
     const SINGLETON_TYPES: PaneType[] = ['commits', 'plan', 'docs']
     const existingPanes = get().panesByWorkspace[workspaceId] ?? []
     const dup = existingPanes.find(
@@ -425,15 +435,24 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
           p.wikiRootId === spec.wikiRootId && (p.wikiBasePath ?? '') === (spec.wikiBasePath ?? '')) ||
         (spec.paneType === 'timelapse' && p.paneType === 'timelapse' && !!spec.timelapseId &&
           p.timelapseKind === spec.timelapseKind && p.timelapseId === spec.timelapseId) ||
+        (spec.paneType === 'arch-map' && p.paneType === 'arch-map' && !!spec.archMapProjectKey &&
+          p.archMapProjectKey === spec.archMapProjectKey && (p.archMapName ?? null) === (spec.archMapName ?? null)) ||
         (spec.paneType === 'files' && p.paneType === 'files' && !!spec.explorerRootId && p.explorerRootId === spec.explorerRootId) ||
         (spec.paneType === 'code' && p.paneType === 'code' && !!spec.explorerRootId && !!spec.explorerPath &&
-          p.explorerRootId === spec.explorerRootId && p.explorerPath === spec.explorerPath),
+          p.explorerRootId === spec.explorerRootId && p.explorerPath === spec.explorerPath &&
+          (p.explorerRef ?? null) === (spec.explorerRef ?? null)),
     )
     if (dup) {
+      // PAN-6725 D-5: an architecture map opener with inputs replaces the tab's inputs.
+      const nextInputs = spec.paneType === 'arch-map' ? spec.archMapInputs : undefined
+      const panes = nextInputs
+        ? existingPanes.map((p) => (p.paneId === dup.paneId ? { ...p, archMapInputs: nextInputs } : p))
+        : existingPanes
       set((s) => ({
+        ...(nextInputs ? { panesByWorkspace: { ...s.panesByWorkspace, [workspaceId]: panes } } : {}),
         activePaneByWorkspace: { ...s.activePaneByWorkspace, [workspaceId]: dup.paneId },
       }))
-      schedulePersist(workspaceId, existingPanes, dup.paneId)
+      schedulePersist(workspaceId, panes, dup.paneId)
       publishPaneNavigation(workspaceId, dup, previous)
       return dup.paneId
     }

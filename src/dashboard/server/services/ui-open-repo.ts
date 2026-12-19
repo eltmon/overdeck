@@ -172,5 +172,5 @@ export async function checkLinkRef(
   const targetCommit = target.stdout.toString('utf8').trim();
   if (targetCommit === localCommit) return null;
   const diff = await run(dir, ['diff', '--quiet', '--no-ext-diff', '--no-textconv', targetCommit, '--', path || '.']);
-  return diff.code === 1 ? { linkRef: ref, localCommit, state: 'changed' } : null;
+  return diff.code === 1 ? { linkRef: ref, localCommit, state: 'changed', linkCommit: targetCommit } : null;
 }

@@ -1,12 +1,13 @@
 /** Sections of the issue sheet moved out of MobileIssueSheet.tsx to keep it small (PAN-5219 WI-5 to WI-9). */
 import { useMutation, useQuery } from '@tanstack/react-query';
-import type { DerivedIssueState, DirectoryEntry } from '@overdeck/contracts';
+import type { DerivedIssueState, DirectoryEntry, IssueWorkspaceResponse } from '@overdeck/contracts';
 import { useState } from 'react';
 
 import { ChatMarkdown } from '../chat/ChatMarkdown';
 import { openOwnerTabs, useOwnerTabs } from './browser/MobileBrowserEntry';
 import { openBrowserTab } from './browser/mobileBrowserApi';
-import { mobileBrowserPath, navigateMobilePath } from './mobileNavigation';
+import { mobileBrowserPath, mobileTimelapsePath, navigateMobilePath } from './mobileNavigation';
+import { fetchMobileProjects, MOBILE_PROJECTS_QUERY_KEY, projectKeyForIssue } from './mobileProjects';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { useMoneyFormat } from '../../lib/displayCurrency';
 import type { Agent } from '../../types';
@@ -256,3 +257,62 @@ export function BrowserSection({ issueId }: { issueId: string }) {
   );
 }
 
+
+async function fetchIssueWorkspace(issueId: string): Promise<IssueWorkspaceResponse> {
+  const res = await fetch(`/api/issues/${encodeURIComponent(issueId)}/workspace`);
+  if (!res.ok) throw new Error(`issue workspace read failed: ${res.status}`);
+  const body: unknown = await res.json();
+  if (!body || typeof body !== 'object' || !('workspace' in body)) throw new Error('issue workspace read returned a malformed body');
+  return body as IssueWorkspaceResponse;
+}
+
+/**
+ * PAN-6709 D6: links to the codebase timelapse of the issue's workspace (a git
+ * workspace registry row) and of its project (the issue prefix's project).
+ */
+export function TimelapseSection({ issueId }: { issueId: string }) {
+  const workspaceQuery = useQuery({
+    queryKey: ['mobile-issue-workspace', issueId],
+    queryFn: () => fetchIssueWorkspace(issueId),
+    retry: false,
+  });
+  const projectsQuery = useQuery({ queryKey: MOBILE_PROJECTS_QUERY_KEY, queryFn: fetchMobileProjects, staleTime: 60_000 });
+  const workspace = workspaceQuery.data?.workspace?.isGitRepository ? workspaceQuery.data.workspace : null;
+  const projects = projectsQuery.data ?? [];
+  const projectKey = projectKeyForIssue(issueId, projects);
+  const project = projectKey ? projects.find((p) => p.key === projectKey) : undefined;
+  const loading = workspaceQuery.isLoading || projectsQuery.isLoading;
+  return (
+    <div>
+      <dt className="text-xs text-muted-foreground">Timelapse</dt>
+      <dd className="flex flex-wrap items-center gap-x-4 break-words text-sm">
+        {workspace || projectKey ? (
+          <>
+            {workspace && (
+              <button
+                type="button"
+                onClick={() => navigateMobilePath(mobileTimelapsePath({ kind: 'workspace', workspaceId: workspace.id }, issueId))}
+                className={LINK_CLASS}
+              >
+                Workspace
+              </button>
+            )}
+            {projectKey && (
+              <button
+                type="button"
+                onClick={() => navigateMobilePath(mobileTimelapsePath({ kind: 'project', projectKey }, issueId))}
+                className={LINK_CLASS}
+              >
+                {project?.name ?? projectKey}
+              </button>
+            )}
+          </>
+        ) : loading ? (
+          'Loading…'
+        ) : (
+          'Not available'
+        )}
+      </dd>
+    </div>
+  );
+}

@@ -3,7 +3,7 @@ import { usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
 import { draftKey, useCodeDrafts } from '../../../explorer/code/code-drafts'
 import { registerCodeEditor, resetViewStateRegistryForTests } from '../../../explorer/code/view-state-registry'
 import { setPaneDirty } from '../dirtyPanes'
-import { CONVERSATION_WINDOW_FEATURES, openPaneWindow, PANE_WINDOW_FEATURES } from '../openPaneWindow'
+import { codePaneDraftKey, CONVERSATION_WINDOW_FEATURES, openPaneWindow, PANE_WINDOW_FEATURES, paneHasUnsavedText } from '../openPaneWindow'
 
 const toastMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }))
 vi.mock('sonner', () => ({ toast: toastMock }))
@@ -132,5 +132,20 @@ describe('openPaneWindow (PAN-6387)', () => {
     const agent = { paneId: 'a1', paneType: 'agent', label: 'Conv', createdAt: 1, conversationId: 'conv-a' } as WorkspacePane
     expect(openPaneWindow('proj', agent, { kind: 'conversation', id: 7 })).toBe(true)
     expect(openSpy).toHaveBeenCalledWith('/popout/conversation/7', '_blank', CONVERSATION_WINDOW_FEATURES)
+  })
+})
+
+describe('codePaneDraftKey / paneHasUnsavedText (PAN-6706)', () => {
+  it('returns the draft key for a working-copy code pane and null for a commit tab', () => {
+    expect(codePaneDraftKey(codePane())).toBe(draftKey('issue:PAN-1', 'docs/a.md'))
+    expect(codePaneDraftKey(codePane({ explorerRef: 'a'.repeat(40) }))).toBeNull()
+  })
+
+  it('a commit tab never reports unsaved text, even while the same file has a dirty draft', () => {
+    const key = draftKey('issue:PAN-1', 'docs/a.md')
+    useCodeDrafts.getState().loaded(key, '# A\n', 'sig-a')
+    useCodeDrafts.getState().edited(key, '# A changed\n')
+    expect(paneHasUnsavedText(codePane())).toBe(true)
+    expect(paneHasUnsavedText(codePane({ explorerRef: 'a'.repeat(40) }))).toBe(false)
   })
 })

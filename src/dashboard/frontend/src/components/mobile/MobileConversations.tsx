@@ -21,12 +21,12 @@ import { parseLinkedConversationName } from '@overdeck/contracts';
 import { ConversationPanel } from '../chat/ConversationPanel';
 import { MOBILE_ROW_AGE_CLASS, MOBILE_ROW_CLASS, MOBILE_ROW_META_CLASS, MOBILE_ROW_TITLE_CLASS, MobileEmptyState } from './brand';
 import type { Conversation } from '../CommandDeck/ConversationList';
-import type { RegisteredProjectLite } from '../CommandDeck/projectsData';
 import { fetchWithTimeout } from '../../lib/apiFetch';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { conversationRouteKey, findLinkedConversationRow } from '../../lib/linkedConversation';
 import { groupMobileConversations, readExpandedProjects, recencyAt, writeExpandedProjects } from './conversationGroups';
 import { ConversationBrowserButton } from './browser/MobileBrowserEntry';
+import { fetchMobileProjects, MOBILE_PROJECTS_QUERY_KEY } from './mobileProjects';
 
 type ConversationRow = Conversation & { archivedAt?: string | null };
 
@@ -35,14 +35,6 @@ async function fetchConversationList(): Promise<ConversationRow[]> {
   if (!res.ok) throw new Error(`Failed to load conversations: ${res.status}`);
   const rows = (await res.json()) as unknown;
   return Array.isArray(rows) ? (rows as ConversationRow[]) : [];
-}
-
-async function fetchProjectList(): Promise<RegisteredProjectLite[]> {
-  const res = await fetchWithTimeout('/api/registered-projects');
-  if (!res.ok) throw new Error(`Failed to load registered projects: ${res.status}`);
-  const body = (await res.json()) as unknown;
-  if (!Array.isArray(body)) throw new Error('Failed to load registered projects: not an array');
-  return body as RegisteredProjectLite[];
 }
 
 /** Starts a conversation in `projectKey` with the machine's default model/harness. */
@@ -66,8 +58,8 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
     refetchInterval: 15_000,
   });
   const projectsQuery = useQuery({
-    queryKey: ['mobile-registered-projects'],
-    queryFn: fetchProjectList,
+    queryKey: MOBILE_PROJECTS_QUERY_KEY,
+    queryFn: fetchMobileProjects,
     staleTime: 60_000,
   });
   const [expanded, setExpanded] = useState(readExpandedProjects);

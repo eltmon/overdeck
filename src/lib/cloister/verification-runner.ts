@@ -57,6 +57,7 @@ import { buildSyncFailureFeedback, getSyncTargetBranch } from './verification-sy
 import { messageAgent } from '../agents.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
+import { workspacePathGitEnv, workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { getXBriefACStatus } from '../xbrief/acceptance-criteria.js';
 import { XBriefMergeConflictError } from '../xbrief/io.js';
 import { isXBriefFilename } from '../xbrief/lifecycle.js';
@@ -138,9 +139,11 @@ export async function workspaceChangesetHasContent(
 
   for (const root of roots) {
     try {
+      // PAN-6772: through the registered git dir; a refused root counts as a failed diff.
+      const env = await workspaceRootGitEnv(issueId, root);
       const { stdout } = await execAsync(
         `git diff --name-only origin/${root.targetBranch}...HEAD`,
-        { cwd: root.dir, encoding: 'utf-8', timeout: 15_000 },
+        { cwd: root.dir, encoding: 'utf-8', timeout: 15_000, env },
       );
       if (!changesetHasNoContent(stdout.split('\n'))) return true;
     } catch {
@@ -176,7 +179,9 @@ async function reportVerificationCheckRun(
     const repo = project?.github_repo;
     if (!repo || !repo.includes('/')) return;
     const [owner, name] = repo.split('/');
-    const { stdout } = await execAsync('git rev-parse HEAD', { cwd: workspacePath, encoding: 'utf-8', timeout: 10_000 });
+    // PAN-6772: the workspace's own git dir only when it is trusted (`workspacePathGitEnv`).
+    const env = await workspacePathGitEnv(issueId, workspacePath);
+    const { stdout } = await execAsync('git rev-parse HEAD', { cwd: workspacePath, encoding: 'utf-8', timeout: 10_000, ...(env ? { env } : {}) });
     const headSha = stdout.trim();
     if (!headSha) return;
     await postVerificationCheckRun({ owner: owner!, repo: name!, headSha, conclusion, title, summary });
@@ -204,7 +209,7 @@ export async function runVerificationForIssueInProcess(
 
   // PAN-3917: how many failed runs are already recorded against this exact
   // HEAD. A new commit resets the breaker by construction.
-  const headShort = await readWorkspaceHeadShort(workspacePath);
+  const headShort = await readWorkspaceHeadShort(workspacePath, issueId);
   const cycles = readVerificationCycleState(workspacePath, headShort);
   const currentCycles = cycles.cycleCount;
 
@@ -281,7 +286,18 @@ export async function runVerificationForIssueInProcess(
           const repoName = isPolyrepo ? root.repoKey : undefined;
           const displayName = repoName || basename(workspacePath);
           console.log(`[${logPrefix}] Syncing ${root.targetBranch} into ${displayName} for ${issueId}...`);
-          syncResults.push(await syncSingleRepo(root.dir, root.targetBranch));
+          // PAN-6772: the merge runs through the root's registered git dir; a refused root fails the sync.
+          let rootEnv: NodeJS.ProcessEnv;
+          try {
+            rootEnv = await workspaceRootGitEnv(issueId, root);
+          } catch (err) {
+            syncResults.push({
+              repoDir: root.dir, repoName: displayName, targetBranch: root.targetBranch, success: false,
+              errorOutput: err instanceof Error ? err.message : String(err),
+            });
+            continue;
+          }
+          syncResults.push(await syncSingleRepo(root.dir, root.targetBranch, rootEnv));
         }
 
         const postSyncMergedOutcome = await skipMergedVerification(issueId, logPrefix);
@@ -620,11 +636,8 @@ export async function runVerificationForIssueInProcess(
     // Test/Lint node (replaces the incremental 'running' writes above).
     // PAN-3847 (FR-11): also written to an immutable per-run file named by run
     // time and head, so feedback references a path later runs cannot overwrite.
-    let head8: string | undefined;
-    try {
-      const { stdout } = await execAsync('git rev-parse --short=8 HEAD', { cwd: workspacePath, encoding: 'utf-8', timeout: 10_000 });
-      head8 = stdout.trim() || undefined;
-    } catch { /* non-fatal — fall back to the latest-only write */ }
+    // PAN-6772: read through the workspace's trusted git dir (`readWorkspaceHeadShort`).
+    const head8 = await readWorkspaceHeadShort(workspacePath, issueId);
     let runArtifactPath: string | undefined;
     try {
       const finalArtifact = writeVerificationArtifact(workspacePath, issueId, gateResults, {

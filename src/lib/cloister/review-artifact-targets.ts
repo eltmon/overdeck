@@ -12,11 +12,20 @@
  * from the project's own checkout of that repo. The workspace's remote is read
  * only for a project that configures no forge, and a failed read is an error,
  * never GitHub.
+ *
+ * PAN-6782: a single-repo target's `cwd` is the issue workspace, so forge CLIs
+ * and the remote read there run with its trusted git environment
+ * (`trustedGitEnv`): the git dir the project's registered checkout records for
+ * the workspace, never the workspace's own `.git` file, which could name a
+ * repository whose `origin` the agent chose. An issue with no registered
+ * project, or a workspace that is no worktree of the registered checkout, is
+ * refused. A polyrepo member's `cwd` is the registered checkout itself.
  */
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { parseArtifactRef, type ForgeType } from '../forge.js';
+import { trustedGitEnv } from '../git/trusted-git-env.js';
 import { inferProjectForge, normalizeForge, resolveConfiguredRepos } from '../project-repos.js';
 import { findProjectByPath, getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
 import { readGitHubMemberPrFacts } from './github-member-pr-facts.js';
@@ -31,6 +40,11 @@ export interface ReviewArtifactTarget {
   /** A checkout whose `origin` is this repository; forge CLIs run here. */
   cwd: string;
   sourceBranch: string;
+  /**
+   * PAN-6782: the environment forge CLIs run with in `cwd`, set when `cwd` is the issue workspace:
+   * its trusted git environment. Absent for a polyrepo member, whose `cwd` is the registered checkout.
+   */
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface ReviewArtifactTargets {
@@ -50,8 +64,10 @@ export class ForgeResolutionError extends Error {
 export interface ReviewArtifactTargetDeps {
   /** The issue's project, by issue prefix and then by workspace path. */
   projectFor?: (issueId: string, workspacePath: string) => { key: string; config: ProjectConfig } | null;
-  /** `git remote get-url origin` in `cwd`; throws when there is none. */
-  remoteUrl?: (cwd: string) => Promise<string>;
+  /** `git remote get-url origin` in `cwd` with `env`; throws when there is none. */
+  remoteUrl?: (cwd: string, env: NodeJS.ProcessEnv) => Promise<string>;
+  /** The trusted git environment of `workspacePath`, a worktree of `registeredCheckout`; throws when it is none. */
+  gitEnv?: (workspacePath: string, registeredCheckout: string) => Promise<NodeJS.ProcessEnv>;
 }
 
 function defaultProjectFor(issueId: string, workspacePath: string): { key: string; config: ProjectConfig } | null {
@@ -62,8 +78,8 @@ function defaultProjectFor(issueId: string, workspacePath: string): { key: strin
   return byPath ? { key: byPath.name, config: byPath } : null;
 }
 
-async function defaultRemoteUrl(cwd: string): Promise<string> {
-  const { stdout } = await execFileAsync('git', ['remote', 'get-url', 'origin'], { cwd, encoding: 'utf-8' });
+async function defaultRemoteUrl(cwd: string, env: NodeJS.ProcessEnv): Promise<string> {
+  const { stdout } = await execFileAsync('git', ['remote', 'get-url', 'origin'], { cwd, env, encoding: 'utf-8' });
   return stdout.trim();
 }
 
@@ -77,7 +93,8 @@ function configuredForge(config: ProjectConfig): ForgeType | null {
  * The repositories to look for the issue's review artifact in. A single-repo
  * issue has one target at the workspace; a polyrepo issue has one per writable
  * member, in configured order. Throws {@link ForgeResolutionError} when no
- * forge can be determined.
+ * forge can be determined, and refuses (PAN-6782) a single-repo workspace with
+ * no registered project or that is no worktree of the registered checkout.
  */
 export async function resolveReviewArtifactTargets(
   issueId: string,
@@ -92,23 +109,34 @@ export async function resolveReviewArtifactTargets(
     return { targets, polyrepo: true };
   }
 
+  if (!project) {
+    throw new ForgeResolutionError(
+      `no project is configured for ${issueId}, so there is no registered checkout to read ${workspacePath}'s git through`,
+    );
+  }
   const sourceBranch = `feature/${issueId.toLowerCase()}`;
-  const repoKey = project?.key ?? issueId.toLowerCase();
-  const configured = project ? configuredForge(project.config) : null;
-  if (configured) return { targets: [{ repoKey, forge: configured, cwd: workspacePath, sourceBranch }], polyrepo: false };
+  const repoKey = project.key;
+  const registeredCheckout = resolveConfiguredRepos(project.key, project.config.path, project.config, issueId)[0]!.repoPath;
+  let env: NodeJS.ProcessEnv;
+  try {
+    env = await (deps.gitEnv ?? trustedGitEnv)(workspacePath, registeredCheckout);
+  } catch (error) {
+    throw new Error(`Refused to run git in ${workspacePath}: ${(error as Error).message}. Overdeck runs host git in a workspace only through the git dir the project's registered checkout records for it.`);
+  }
+  const configured = configuredForge(project.config);
+  if (configured) return { targets: [{ repoKey, forge: configured, cwd: workspacePath, sourceBranch, env }], polyrepo: false };
 
   let url: string;
   try {
-    url = await (deps.remoteUrl ?? defaultRemoteUrl)(workspacePath);
+    url = await (deps.remoteUrl ?? defaultRemoteUrl)(workspacePath, env);
   } catch (cause) {
     const reason = cause instanceof Error ? cause.message : String(cause);
     throw new ForgeResolutionError(
-      `${project ? `project ${project.key} configures no forge` : `no project is configured for ${issueId}`}, `
-      + `and reading the git remote in ${workspacePath} failed: ${reason.trim()}`,
+      `project ${project.key} configures no forge, and reading the git remote in ${workspacePath} failed: ${reason.trim()}`,
     );
   }
   const forge: ForgeType = /gitlab/i.test(url) ? 'gitlab' : 'github';
-  return { targets: [{ repoKey, forge, cwd: workspacePath, sourceBranch }], polyrepo: false };
+  return { targets: [{ repoKey, forge, cwd: workspacePath, sourceBranch, env }], polyrepo: false };
 }
 
 /**

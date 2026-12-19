@@ -111,8 +111,11 @@ export function applyPaneWindowMessage(
       const before = store.activePaneByWorkspace[deckKey] ?? null
       placeInSplit(deckKey, before, store.addPane(deckKey, message.spec))
       // addPane may focus a code tab already shown here, whose editor is mounted: restore it now.
-      const { explorerRootId, explorerPath } = message.spec
-      if (message.spec.paneType === 'code' && explorerRootId && explorerPath) restoreAdoptedViewState(draftKey(explorerRootId, explorerPath))
+      // A commit tab (PAN-6706) is read-only and keeps no draft-keyed view state.
+      const { explorerRootId, explorerPath, explorerRef } = message.spec
+      if (message.spec.paneType === 'code' && explorerRootId && explorerPath && !explorerRef) {
+        restoreAdoptedViewState(draftKey(explorerRootId, explorerPath))
+      }
       getPaneWindowLink().post({ kind: 'adopted', deckKey, paneId: message.paneId })
       reveal()
       return

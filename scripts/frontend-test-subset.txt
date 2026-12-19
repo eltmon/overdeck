@@ -138,6 +138,14 @@ src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordFillDropdo
 src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordSavePrompt.test.tsx
 src/components/Stage/panes/browser/passwords/__tests__/SystemPasswordDialog.test.tsx
 src/components/__tests__/ActivityFeedTab.test.tsx
+src/components/arch-map/__tests__/ArchMapBoxPanel.test.tsx
+src/components/arch-map/__tests__/ArchMapCanvas.test.tsx
+src/components/arch-map/__tests__/ArchMapLinkHost.test.tsx
+src/components/arch-map/__tests__/ArchMapMenuItem.test.tsx
+src/components/arch-map/__tests__/ArchMapPane.test.tsx
+src/components/arch-map/__tests__/ArchMapToolbar.test.tsx
+src/components/arch-map/__tests__/ArchitectureHomeCard.test.tsx
+src/components/arch-map/__tests__/archMapLayout.test.ts
 src/components/browser-import/__tests__/ConfigureStep.test.tsx
 src/components/browser-import/__tests__/DoneStep.test.tsx
 src/components/browser-import/__tests__/ProgressStep.test.tsx
@@ -324,6 +332,7 @@ src/components/ShutdownBanner.test.tsx
 src/components/ShutdownDialog.test.tsx
 src/components/Stage/__tests__/openBeside.test.tsx
 src/components/Stage/__tests__/openConversationInDeck.test.ts
+src/components/Stage/HomePane/ActionDock.test.tsx
 src/components/Stage/HomePane/HomeActions.test.tsx
 src/components/Stage/HomePane/HomeFacts.test.tsx
 src/components/Stage/HomePane/HomeHeader.rename.test.tsx
@@ -603,6 +612,7 @@ src/components/explorer/actions/__tests__/useExplorerActions.test.ts
 src/components/explorer/actions/__tests__/useOsFileDrop.test.ts
 src/components/explorer/actions/__tests__/useTreeActionKeys.test.ts
 src/components/explorer/actions/__tests__/useTreeDragMove.test.tsx
+src/components/explorer/code/__tests__/CodeAtRefPane.test.tsx
 src/components/explorer/code/__tests__/CodePane.markdown-links.test.tsx
 src/components/explorer/code/__tests__/CodePane.preview-navigation.test.tsx
 src/components/explorer/code/__tests__/CodePane.save.test.tsx
@@ -616,6 +626,7 @@ src/components/explorer/code/__tests__/changes-view.test.tsx
 src/components/explorer/code/__tests__/code-drafts.test.ts
 src/components/explorer/code/__tests__/copyCodeLink.test.ts
 src/components/explorer/code/__tests__/external-change.test.ts
+src/components/explorer/code/__tests__/model-uri.test.ts
 src/components/explorer/code/__tests__/monaco-language.test.ts
 src/components/explorer/code/__tests__/preview-navigation.test.ts
 src/components/explorer/code/__tests__/preview-scroll.test.ts
@@ -749,6 +760,8 @@ src/components/mobile/__tests__/MobileNeedsYou.test.tsx
 src/components/mobile/__tests__/MobileNotificationsPaused.test.tsx
 src/components/mobile/__tests__/MobilePipeline.test.tsx
 src/components/mobile/__tests__/MobileSheet.test.tsx
+src/components/mobile/__tests__/MobileTimelapseProjects.test.tsx
+src/components/mobile/__tests__/MobileTimelapseScreen.test.tsx
 src/components/mobile/__tests__/MobileUsage.test.tsx
 src/components/mobile/__tests__/brand.test.tsx
 src/components/mobile/__tests__/conversationGroups.test.ts
@@ -941,6 +954,7 @@ src/lib/__tests__/notificationPause.test.ts
 src/lib/__tests__/noteDelivery.test.ts
 src/lib/__tests__/noteSendTargets.test.ts
 src/lib/__tests__/paneLayout.preset.test.ts
+src/lib/__tests__/panesStore.archMap.test.ts
 src/lib/__tests__/panesStore.code.test.ts
 src/lib/__tests__/panesStore.explorer.test.ts
 src/lib/__tests__/panesStore.homeless.test.ts

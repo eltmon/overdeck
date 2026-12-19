@@ -11,6 +11,8 @@ export const UiOpenRefNotice = Schema.Struct({
   /** The checkout's HEAD commit, full sha. */
   localCommit: Schema.String,
   state: Schema.Literals(["changed", "missing"]),
+  /** The link's ref resolved to a full commit id (PAN-6706); absent for state "missing". */
+  linkCommit: Schema.optional(Schema.String),
 })
 export type UiOpenRefNotice = typeof UiOpenRefNotice.Type
 

@@ -78,8 +78,19 @@ Viewers get the same data as the **HTML page** export: the history, its merged P
 
 Viewers need Overdeck: the browser page at the link says so and shows the `npx @overdeck/core join <code>` command. Until the share service is updated for timelapse shares, **Create link** answers "The share service does not accept timelapse shares yet."
 
+## On your phone
+
+The phone app and the `/m` phone view show a read-only timelapse. There are two ways in:
+
+- **From the Pipeline tab:** tap the **Codebase timelapse** row at the top of the list, then a project. The timelapse shows the project's default branch.
+- **From an issue:** open the issue's sheet and tap a link in its **Timelapse** row. **Workspace** opens the issue's workspace at the point where its branch left the default branch; the project's name opens the project's timelapse. **Back** returns to the issue.
+
+The timelapse fills the screen. Tap the play button to play or pause, drag the timeline slider to scrub, pinch with two fingers to zoom, and drag with one finger to pan. **Color by** works as on the desktop, legend included. A PR mark opens that issue's sheet.
+
+The phone view is read-only: tapping a file does not open it, a workspace timelapse does not follow new commits live (reopen it to see them), and there is no **Export HTML**.
+
 ## Limits
 
 - The timelapse needs a git repository. A polyrepo project's wrapper folder and a workspace that is not a git checkout show "Timelapse needs a git repository."
 - Workspaces that run on another machine have no timelapse here.
-- A phone view is tracked in [#6709](https://github.com/eltmon/overdeck/issues/6709).
+- The phone shows a read-only timelapse; see [On your phone](#on-your-phone).

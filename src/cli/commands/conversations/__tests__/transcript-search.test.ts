@@ -59,6 +59,30 @@ describe('runTranscriptSearch (PAN-3771)', () => {
     await expect(runTranscriptSearch('flywheel', { limit: 20, offset: 0 }, { call, now: () => 0 })).rejects.toThrow('boom');
   });
 
+  it('PAN-6774 (ac5): a 200 response whose json() rejects is unavailable, with the read-failure reason', async () => {
+    const call = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: () => Promise.reject(new Error('body stream aborted')),
+    } as unknown as Response));
+    const result = await runTranscriptSearch('flywheel', { limit: 20, offset: 0 }, { call, now: () => 0 });
+    expect(result).toEqual({ kind: 'unavailable', reason: 'the dashboard response could not be read (body stream aborted)' });
+  });
+
+  it('PAN-6774 (ac5): a 200 response with a non-JSON body is unavailable, with the read-failure reason', async () => {
+    const call = vi.fn(async () => new Response('not json', { status: 200 }));
+    const result = await runTranscriptSearch('flywheel', { limit: 20, offset: 0 }, { call, now: () => 0 });
+    expect(result.kind).toBe('unavailable');
+    if (result.kind !== 'unavailable') throw new Error('expected unavailable');
+    expect(result.reason.startsWith('the dashboard response could not be read (')).toBe(true);
+  });
+
+  it('PAN-6774 (ac5): a 200 response with a null body is unavailable, as an unexpected response', async () => {
+    const call = vi.fn(async () => new Response('null', { status: 200 }));
+    const result = await runTranscriptSearch('flywheel', { limit: 20, offset: 0 }, { call, now: () => 0 });
+    expect(result).toEqual({ kind: 'unavailable', reason: 'the dashboard returned an unexpected response' });
+  });
+
   it('parses conversationIndex and conversationSemantic from the response body', async () => {
     const call = vi.fn(async () => json({
       conversations: [],

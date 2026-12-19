@@ -2736,6 +2736,25 @@ fills, and groups with `groupPipelineIssues` in `lib/pipeline-state.ts`,
 which the desktop `PipelineView` shares — one definition of "active issue",
 one phase order, one sort. It adds no API route and no HTTP request.
 
+**The phone timelapse screen (PAN-6709).** The shell adds `/m/timelapse` (the
+project list, reached from the Pipeline tab's **Codebase timelapse** row),
+`/m/timelapse?project=<key>` and `/m/timelapse?workspace=<id>`, each with an
+optional `&issue=<ID>` that Back returns to; `workspace` wins over `project`.
+`App.tsx` matches `/m/timelapse` and `/m/timelapse/` exactly, like the other
+`/m` paths. The issue sheet's **Timelapse** row finds the issue's workspace
+through `GET /api/issues/:id/workspace` (`read:state`, `routes/issue-workspace.ts`),
+which returns `{ workspace: { id, name, isGitRepository } | null }` from
+`getWorkspaceForIssue`: the workspace list route is admin-only, and agent events
+carry a directory basename, not the registry id. The screen reads PAN-6669's
+`GET /api/projects/:projectKey/timelapse` and
+`GET /api/workspace-registry/:id/timelapse` (`read:costs`, which phone tokens
+carry) through `useTimelapseData`. `MobileApp` lazy-loads
+`components/mobile/timelapse/MobileTimelapseScreen.tsx`, so the player is not in
+the `/m` start-up bundle, and the phone app's build maps `@overdeck/timelapse` to
+its browser core source (`apps/mobile/vite.config.ts`, `tsconfig.json`). There is
+no live mode: `pan.subscribeTimelapseLive` needs admin, so a phone token cannot
+open it.
+
 **Pipeline row verbs (PAN-5934, PAN-6067).** The desktop `PipelineView` row
 verb comes from `lib/pipeline-state.ts`: `reviewPhaseVerb` for the Review lane
 and `agentPhaseVerb` for the Work and Plan lanes, both reading
@@ -5036,6 +5055,55 @@ Tests: `src/lib/arch-map/__tests__/request.test.ts`, `open-targets.test.ts`,
 `src/dashboard/server/__tests__/arch-maps-route.test.ts` (including parity with `pan map impact`
 over a two-repo git fixture) and `isolated-agent-fence.test.ts`.
 
+## Architecture map tab (PAN-6725)
+
+The Command Deck draws architecture maps in an `'arch-map'` deck pane. It reads only the three
+routes above; there is no server code of its own. Files are in
+`src/dashboard/frontend/src/components/arch-map/`:
+
+| File | Role |
+| --- | --- |
+| `archMapPaneSpec.ts` | The one pane spec every entry point opens. |
+| `ArchMapPaneSlot.tsx` | Lazy entry from `Stage/renderPane.tsx`; reactflow loads with the first tab. |
+| `ArchMapPane.tsx` | The tab body: list, show and impact queries, empty and error states, the default-name rewrite. |
+| `ArchMapCanvas.tsx`, `archMapLayout.ts`, `archMap.css` | reactflow canvas; the pure region-and-column layout from the mockup; the state colours. |
+| `ArchMapToolbar.tsx` | Map picker, input chips, Add issue, Changed since presets, legend. |
+| `ArchMapBoxPanel.tsx`, `changeMeta.ts`, `ArchMapStateBadge.tsx`, `archMapStates.ts` | Click-through side panel; source grouping and meta lines; state badges; state words and count lines. |
+| `ArchMapBelow.tsx` | Unmapped list, warnings, computed line. |
+| `ArchitectureHomeCard.tsx` | The project Home Architecture card. |
+| `ArchMapMenuItem.tsx` | "Show on architecture map" in the conversation header menu. |
+| `useDeckProjectKey.ts` | The registered project key of a deck, for the issue tab's Architecture map quick tool. |
+| `ArchMapLinkHost.tsx` | The `/architecture-map` view link host, mounted in `App.tsx`. |
+| `archMapApi.ts` | Plain `fetch` of the routes through the contracts path builders. |
+
+**Pane fields.** `archMapProjectKey` (the registered key the routes take, which can differ from
+the deck key), `archMapName` (`null` is the project's default map) and `archMapInputs`
+(`ImpactInputs`). `addPane` treats two `'arch-map'` panes as one tab when the project key and
+map name (`undefined` read as `null`) match. An opener whose spec carries `archMapInputs` replaces
+the open tab's inputs; a spec without them only focuses. The default map is always stored as
+`null`: the Home card and the picker store it that way, and the tab rewrites a stored name equal
+to `defaultMap` once the list answers.
+
+**One codec.** `@overdeck/contracts` `arch-map.ts` holds the route paths, the impact query
+(`archMapImpactSearch`), `archMapViewUrl` and `parseArchMapViewSearch`. `pan map impact` builds
+`viewUrl` with them, the tab fetches with them and the link host parses with them, so a link opens
+exactly the inputs the CLI computed.
+
+**View link.** `/architecture-map?project=<key>&map=&issue=&plan=&range=&repo=&since=`.
+`ArchMapLinkHost` acts once on load at that path, like `OpenPathHost` does for `/open`: it parses
+the query, looks the project up in `/api/registered-projects`, opens or focuses the deck tab, then
+`history.replaceState` to `/command-deck/<deckKey>`. No route or server change was needed: the
+router sends unknown paths to Home and the server's SPA fallback serves `index.html`.
+
+**Fetch policy.** Each query uses `retry: false` and `refetchOnWindowFocus: false`, with no polling.
+Keys: `['arch-maps', projectKey]` and `['arch-map', projectKey, name]` (60 s stale time), and
+`['arch-map-impact', projectKey, name, query]` (30 s), enabled only when the inputs are not
+empty. The view renders `boxes[].state` and `counts` as the route gives them; it never re-derives
+them from the changes. Lists render at most 200 rows, then "and <n> more".
+
+**Not poppable.** `'arch-map'` is in neither `POPPABLE_PANE_TYPES` nor `RESTORABLE_PANE_TYPES`.
+The Home card still works from a popped-out Home window, because it opens through `api.openPane`.
+
 ## Customer feedback proposals (PAN-6522)
 
 An opted-in project (`feedback.enabled: true`) collects operator-selected customer feedback, groups
@@ -5236,10 +5304,16 @@ resubscribes never receives a command published before it subscribed.
   every explorer root, answers 404 `{ error: 'not-in-checkout', repo, path,
   projectKey }`. With `ref`, `checkLinkRef` (`git rev-parse` and
   `git diff --quiet <ref> -- <path>`) adds `refNotice` (`state: 'missing' | 'changed'`)
-  when the commit is absent or the file differs from it; `openPathInDeck` shows it as
-  a warning toast with `refNoticeText`. `pan open --link` and the code pane's
-  **Copy link** build these links locally with `codeLinkForPath`; the link base is
-  `PORTABLE_LINK_BASE` (`http://localhost:3011`).
+  when the commit is absent or the file differs from it, and on `'changed'` also
+  `linkCommit` — the ref resolved to a full commit id (PAN-6706); `openPathInDeck`
+  shows the notice as a warning toast with `refNoticeText`, and for a `file`
+  resolution with `linkCommit` set adds a 20 s **View at `<ref>`** action that
+  opens a read-only commit tab (`openCodePane(..., { ref: linkCommit })`) at the
+  link's line and column. A `'missing'` notice, a folder resolution, or a
+  `'changed'` notice without `linkCommit` gets the toast with no action.
+  `pan open --link` and the code pane's **Copy link** build these links locally
+  with `codeLinkForPath`; the link base is `PORTABLE_LINK_BASE`
+  (`http://localhost:3011`).
 - **Leader tab:** `src/dashboard/frontend/src/lib/uiCommands/leaderTab.ts` records the most recently
   focused tab in `localStorage['overdeck.ui.leaderTab']`. `useUiCommands`
   (mounted once by `UiCommandsHost` inside `DeckNavigationProvider`) acts at
@@ -5315,7 +5389,7 @@ t3code).
 | Method | Kind | Owner | What it does |
 | --- | --- | --- | --- |
 | `pan.explorerListDir` | read | PAN-5185 | One directory, unsorted, with git-ignore flags; capped at 10,000 entries |
-| `pan.explorerReadFile` | read | PAN-5185 | A file as text, binary or large-text (over 5 MiB), with a disk signature; `ref: 'HEAD'` reads the committed version |
+| `pan.explorerReadFile` | read | PAN-5185 | A file as text, binary or large-text (over 5 MiB), with a disk signature; `ref: 'HEAD'` or a full commit id reads that committed version, `REF_NOT_FOUND` when the checkout lacks the commit (PAN-6706) |
 | `pan.explorerGitStatus` | read | PAN-5185 | Per-path status from `git status --porcelain=v2`, the branch, and files committed since the default branch |
 | `pan.explorerGitStage` | write (index) | PAN-5185, PAN-5195 | Stage, unstage or discard paths; a discard returns the trash ids of new files it moved to the Overdeck trash |
 | `pan.explorerSearchFiles` | read | PAN-5185 | Fuzzy file-name search over tracked and untracked, non-ignored files (30 s cache) |
@@ -5924,6 +5998,24 @@ query answers `ROOT_NOT_FOUND` (`isRootNotFound` checks both the RPC and the
 HTTP error class) shows a sentence by root kind instead of "Couldn't open
 file", with **Open on main** (retargets the pane to the deck's registered
 project; disabled when there is none) and **Close tab**.
+
+**Commit tabs** (`code/CodeAtRefPane.tsx`, PAN-6706). A pane with
+`explorerRef` set (a full commit id) renders this component instead of the
+normal `CodePaneForFile`, keyed on `(explorerRootId, explorerPath, explorerRef)`
+everywhere a working-copy tab is keyed on `(explorerRootId, explorerPath)` —
+`panesStore.ts`'s `addPane` dedupe, `CodePaneSlot`'s remount key, and every
+match site in `PaneBar.tsx`, `preview-navigation.ts`, `edit-workspace-switch.ts`
+and `openPaneWindow.ts` that would otherwise treat it as the same tab as the
+working copy. Its Monaco model URI is
+`overdeck-explorer-at://<rootId>/<ref>/<path>` (`code/model-uri.ts`), distinct
+from the working copy's `overdeck-explorer://<rootId>/<path>`. It mounts no
+draft, no save path, no external-change watch and no editor bar: the file is
+read once and shown read-only. `pan.explorerReadFile`'s `REF_NOT_FOUND` and
+`NOT_FOUND` map to "This checkout doesn't have commit `<short>`." and
+"`<path>` doesn't exist at `<short>`."; `ROOT_NOT_FOUND` falls through to
+`StaleCodeTab`. `paneUrlSpec.ts`'s URL restore accepts `explorerRef` only as a
+full commit id, refusing the whole spec otherwise, so a tampered or branch-name
+ref never restores as the editable working copy.
 
 ### Viewers tier 2: Office, notebooks and Mermaid (PAN-5189)
 

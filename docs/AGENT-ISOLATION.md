@@ -162,12 +162,59 @@ per request — a stdio server serves one caller for its whole life.
   and contract-gate diffs, per root), `commitPendingIssueArtifacts`/`recordTestWaiver` (`gitEnvForWorkspaceDir`)
   and `openOrUpdatePullRequests` (git, and `gh`/`glab` through `CreateReviewArtifactInput.env`). No git runs at
   a polyrepo workspace's wrapper: the sandbox write-denies `<workspace>/.git` only when it existed at launch
-  (`findRepoRoots`, `policy-input.ts`), and a wrapper gets its `git init` only at planning completion, so the
-  agent may have created that `.git`. A wrapper plan home is left uncommitted (`pan done` neither rebases nor
-  pushes the wrapper), and any other plan home inside the workspace that is no root is refused. Residual: the review, merge and verification routes still run git in
-  workspace repositories ([#6735](https://github.com/eltmon/overdeck/issues/6735)). A
+  (`findRepoRoots`, `policy-input.ts`), and a workspace created before PAN-6735 got its wrapper `git init` only
+  at planning completion, so the agent may have created that `.git`. A wrapper plan home is left uncommitted
+  (`pan done` neither rebases nor pushes the wrapper), and any other plan home inside the workspace that is no
+  root is refused. Residual: a
   nested repository the agent commits as a gitlink still runs its own config: git enters it with its own `.git`
   during `git status` and `git add -A` ([#6747](https://github.com/eltmon/overdeck/issues/6747)).
+- **Merge door, approve route, server rebase and merge train (PAN-6735).** The polyrepo merge door resolves each
+  member's `workspaceRootGitEnv` before it runs any git in that member, refuses the merge when one cannot be
+  resolved, and runs the member's git (with `DOOR_GIT_ENV` on top) and its `gh`/`glab` readiness, merge and
+  cleanup calls with it (`MergeReviewArtifactInput.env`, `PolyrepoMember.env`, `GitLabMrTarget.env`). The
+  monorepo path resolves the workspace's environment once (`workspaceGitEnvFor`) and passes it to the PR lookup
+  (`ensurePRExists`), the start checks, `isBranchAlreadyRebased`, `rebaseWithAgentFallback`, the `.planning/`
+  strip, and the forge merge and comments. `rebaseFeatureBranch` takes `gitEnvFor`: it resolves the workspace's
+  environment before the Deft lift, and the approved-head rebase's temporary worktree gets its own git dir from
+  the registered checkout (the workspace's `GIT_DIR` would make the rebase act on the agent's worktree). The
+  approve route and the merge train (`TrainIo.gitEnvFor`) resolve it the same way, so a polyrepo wrapper, which
+  is no worktree of the registered checkout, is refused there. The forge-merge route runs `gh`/`glab` in the
+  registered checkout. A polyrepo wrapper is git-initialised when the workspace is created
+  (`initPolyrepoWorkspaceGitAsync`), before any launch, so the sandbox write-denies its whole git dir; a failed
+  init fails the creation. Planning completion (`resolvePlanningWorkspaceGit`, `planning-workspace-git.ts`)
+  runs git at a workspace that is a repository root through its trusted environment, at a polyrepo wrapper only
+  when every member resolves to a worktree of its registered checkout, and refuses any other `.git`, such as one
+  an isolated planning agent made in a pre-worktree metadata directory; the plan-artifact commit and the branch
+  push (`pushFeatureBranch`'s `env`) use the same environment. A wrapper `.git` in a workspace created before
+  this change may still be the agent's.
+- **Workspace observers (PAN-6772).** The paths that read a workspace run git through the same trusted git dir.
+  `buildReviewContext` (`review-context.ts`) resolves `resolveTrustedWorkspaceRepoRoots` before any git runs, so a
+  refused root fails the manifest (reviewers block on it), and passes each root's env to the head, branch,
+  merge-base and diff reads and to `scanStubUi`. `snapshotWorkspaceHeads` (`git-utils.ts`) reads each root's
+  HEAD with `workspaceRootGitEnv` and returns no snapshot when a root is refused, like a degraded resolution.
+  `checkWorkspaceUncommittedWork` settles every checkout's env with `registeredWorktreeGitEnv` (a worktree of any
+  repository the project registers, which covers `.swarm` worktrees) before any git runs, passes it to `git
+  status`, `findUnheldCommitWork` and the ignored-file listings, and answers `clean: false` for a checkout that
+  is none, so the reaper keeps the folder; a polyrepo wrapper there runs plain git only after every member
+  checkout it finds has resolved (a wrapper with no member checkouts left runs plain git, unlike planning, which
+  refuses it; only a wrapper from before PAN-6735 can be the agent's). Verification does the same: `syncWorkspaceRootsToPrHead`
+  (fetch, status, fast-forward or reset), `readPrHeadIdentity`, `syncSingleRepo` (the merge of the target) and
+  `workspaceChangesetHasContent` take each root's `workspaceRootGitEnv`, and a refused root fails the
+  `sync-target-branch` check; the head classification (`classifyWorkspaceVerificationHead`, `readVerifiedHead`)
+  runs on trusted roots. Reads at the workspace path itself (`readWorkspaceHeadShort`, the check run's HEAD)
+  and the start gate's `git status` and `git diff HEAD --stat` (`spawn-issue.ts`) use `workspacePathGitEnv`:
+  the registered git dir for a repository root, plain git at a polyrepo wrapper whose members all resolve, and
+  a refusal otherwise, which skips the start gate's wrapper `.gitignore` heal, its `.claude/` exclude write
+  and its dirty check (`start-gate-git.ts`). The exclude write itself still runs plain git at a monorepo root,
+  whose `.git` the sandbox write-denies. The swarm slot checks (`defaultIsSlotWorktreeClean`, `defaultGetSlotBranchAheadCount`,
+  `defaultIsSlotBranchPushed`) and `archiveBlockedSwarmSlot` (fetch, push, `worktree repair`, branch, switch) use
+  `workspaceRootGitEnv` per root; the moved root's env is resolved after `worktree repair`, and a slot path that
+  is no `<workspace>-slot-<n>` reads not clean. `DiscoverArtifactInput.env` carries the env to `gh`/`glab` in
+  `discoverArtifact` and `findMergedArtifact`; the sast gate's PR lookup passes it. Residual: a wrapper `.git`
+  in a workspace created before PAN-6735 may still be the agent's. The review context's CodeRabbit lookup (`gh
+  repo view`) and the UAT context diff (`workspace-data.ts`) still run at the workspace path. The verification
+  gate's own commands (the quality gates, including git a `{{CHANGED_BASE}}` gate runs, and the sast gate's git)
+  run agent-edited files on the host anyway (epic [#6004](https://github.com/eltmon/overdeck/issues/6004)).
 - **Host git never replaces a repository's config (PAN-6734).** Git writes `config` and `config.worktree` by
   renaming `config.lock` over them, and the shared `config` is one file for every worktree, so a host write from
   any worktree detached the running sandbox's read-only mount of it. `editGitConfig`
@@ -191,6 +238,16 @@ per request — a stdio server serves one caller for its whole life.
   agent can write. `npm run lint:git-config-writes` (`scripts/guard-git-config-writes.mjs`) refuses these forms
   in `src/`; a line that is not git on a project repository (a remote Fly shell, a private clone, message text,
   a checked existing branch) carries `git-config-write-ok: <reason>`.
+- **Review verdict artifact lookup (PAN-6782).** `pan admin specialists done`, a forwarded `review`/`test` verb,
+  finds the issue's PR or MR with `discoverArtifact` and posts a test or UAT comment with `commentOnArtifact`.
+  `resolveReviewArtifactTargets` (`src/lib/cloister/review-artifact-targets.ts`) gives a single-repo target, whose
+  `cwd` is the issue workspace, the workspace's `trustedGitEnv` from the project's registered checkout
+  (`ReviewArtifactTarget.env`). `gh`/`glab` and the `git remote get-url origin` read (a project that configures no
+  forge) run with it, so a decoy `.git` cannot choose the forge or the repository. An issue with no registered
+  project, or a workspace that is no worktree of the registered checkout, is refused (exit 1). A polyrepo member's
+  `cwd` is the registered checkout itself and needs no env. The close-out merge check (`verify-merged.ts`) runs
+  its git and `gh`/`glab` only in the registered checkout (`ResolvedProjectRepo.repoPath`, or the project path),
+  never in a workspace.
 - **Token fence.** `isolatedAgentFence` (`src/dashboard/server/isolated-agent-fence.ts`) runs beside
   `linkActorFence` in the remote request gate and the `/ws/terminal` upgrade. While isolation is on, an
   isolated-role token (or an agent token with no role) is refused on `/ws/terminal` and `/ws/forward`, on

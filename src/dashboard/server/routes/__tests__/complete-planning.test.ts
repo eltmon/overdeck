@@ -187,6 +187,9 @@ afterEach(() => {
 });
 
 describe('commitCompletePlanningWorkspaceGit', () => {
+  // PAN-6735: git runs plain at these fixtures; trust resolution is tested in tests/unit/lib/merge-workspace-git-dir.test.ts.
+  const PLAIN_GIT = { gitFor: async () => ({ run: true as const }), repoDirs: [] as string[] };
+
   it('never git-inits a pre-worktree metadata-only directory', async () => {
     const { workspacePath } = makeProject('PAN-3901');
     mkdirSync(join(workspacePath, '.pan'), { recursive: true });
@@ -219,7 +222,7 @@ describe('commitCompletePlanningWorkspaceGit', () => {
       return { stdout: '', stderr: '' };
     });
 
-    const result = await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-3902', null, execSpy as never);
+    const result = await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-3902', null, execSpy as never, undefined, PLAIN_GIT);
 
     expect(result).toEqual({ taskWarning: null });
     expect(calls).toEqual([
@@ -259,7 +262,7 @@ describe('commitCompletePlanningWorkspaceGit', () => {
     const { workspacePath, specPath, hash } = makeGitWorkspace('PAN-1801', '');
     const { calls, execSpy } = gitSpy(workspacePath);
 
-    await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-1801', null, execSpy as never, specPath);
+    await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-1801', null, execSpy as never, specPath, PLAIN_GIT);
 
     const commits = calls.filter((call) => call.args[0] === 'commit');
     expect(commits).toEqual([{
@@ -273,7 +276,7 @@ describe('commitCompletePlanningWorkspaceGit', () => {
     const specRepo = join(workspacePath, 'infra');
     const { calls, execSpy } = gitSpy(specRepo);
 
-    await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-1802', null, execSpy as never, specPath);
+    await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-1802', null, execSpy as never, specPath, { ...PLAIN_GIT, repoDirs: [specRepo] });
 
     expect(calls.filter((call) => call.args[0] === 'commit')).toEqual([
       { args: ['commit', '-m', 'chore(plan): complete planning for PAN-1802', '--no-verify'], cwd: workspacePath },
@@ -286,7 +289,7 @@ describe('commitCompletePlanningWorkspaceGit', () => {
     const { workspacePath } = makeGitWorkspace('PAN-1803', '');
     const { calls, execSpy } = gitSpy(workspacePath);
 
-    await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-1803', null, execSpy as never);
+    await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-1803', null, execSpy as never, undefined, PLAIN_GIT);
 
     expect(calls.map((call) => call.args)).toEqual([
       ['add', '.pan/'],

@@ -9,7 +9,8 @@
     "types": ["vite/client"],
     "baseUrl": ".",
     "paths": {
-      "@overdeck/contracts": ["../../packages/contracts/src/index.ts"]
+      "@overdeck/contracts": ["../../packages/contracts/src/index.ts"],
+      "@overdeck/timelapse": ["../../packages/timelapse/src/core/index.ts"]
     },
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,

@@ -1,0 +1,767 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T23:40:34Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6709: Phone app: read-only codebase timelapse view",
+    "updated": "2026-12-19T05:17:14.315Z"
+  },
+  "plan": {
+    "id": "pan-6709",
+    "title": "Phone app: read-only codebase timelapse view",
+    "status": "running",
+    "uid": "6de0e18a-f728-47a8-8e39-2a859cbd3965",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 4,
+    "created": "2026-12-18T23:40:34Z",
+    "updated": "2026-12-19T05:17:14.315Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6709",
+        "label": "PAN-6709",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6669",
+        "label": "PAN-6669 (dependency)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6709.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "phone-app",
+      "timelapse",
+      "frontend",
+      "api"
+    ],
+    "metadata": {
+      "sizeJustification": "One new phone-readable HTTP route (GET /api/issues/:id/workspace) alone forces seven route-list, contracts and doc files (scope, no-loss matrix, telemetry contract, telemetry doc, contracts type and index, server registration), and the issue's docs AC names four doc surfaces. Splitting the issue-sheet entry point into a sibling issue would leave this issue's Goal (open the timelapse from an issue sheet's workspace) half done; the remaining slices are already small vertical items behind a DAG.",
+      "canonicalFilename": "2026-12-18-PAN-6709-phone-app-read-only-codebase-timelapse-view.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "PAN-6669 asks that the codebase timelapse work at phone width in the phone app as a read-only view, but the phone's /m screens have no project or workspace screen to host it, the phone cannot list workspaces (the workspace list route is admin-only), and the phone app's build cannot resolve @overdeck/timelapse because the package exports only dist/ and the mobile CI job never builds it.",
+      "Proposal": "Add a /m/timelapse route to the phone shell: a project list reached from a Codebase timelapse row at the top of the Pipeline tab, and a full-screen, lazy-loaded timelapse screen for a project or workspace target that reads PAN-6669's read:costs GET routes and mounts the player with wheelZoom 'always' (touch play, pause, scrub, pinch-zoom), a Color by select, 44 px tap targets and theme following. The issue sheet gets a Timelapse row linking to the issue's workspace (found through a new read:state route GET /api/issues/:id/workspace) and its project (issue prefix mapped through registered projects). The phone app maps @overdeck/timelapse to the package's browser core source in Vite and tsconfig, like contracts. Docs cover the phone section of features/timelapse.mdx, configuration/phone.mdx, docs/DASHBOARD-ARCHITECTURE.md and a changelog entry.",
+      "NonGoals": "- File or directory click-through to the file explorer, a code pane or a commit detail strip on the phone\n- Live mode on the phone (pan.subscribeTimelapseLive needs admin; the phone shows history as of load)\n- Export HTML or MP4 export from the phone (#6708)\n- Any change to the @overdeck/timelapse package, including its control or slider sizes\n- A sixth bottom tab in the phone shell\n- Any change to the desktop timelapse pane or to PAN-6669's routes and scopes\n- Shrinking the timelapse payload for the phone\n- Any new telemetry event\n- Opening a scratch or main workspace's timelapse from the phone\n- Rendering PAN-6669's desktop TimelapseView or TimelapsePane on the phone"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Entry points are a Codebase timelapse row at the top of the Pipeline tab's list view plus a Timelapse row on the issue sheet, not a sixth bottom tab",
+        "rationale": "Six tabs at 390 px leave 65 px each and the 11 px 'Conversations' label no longer fits; the Pipeline tab is the phone's project-work surface and MobilePipeline.tsx stays untouched because MobileApp renders the row above it"
+      },
+      {
+        "summary": "Add GET /api/issues/:id/workspace (scope read:state, 200 with workspace or null) so the issue sheet can find its workspace registry id",
+        "rationale": "The workspace list route is admin-only and agent events carry a directory basename, not the registry UUID; a null body instead of 404 keeps normal absence out of request-failure telemetry"
+      },
+      {
+        "summary": "The phone gets its own MobileTimelapseScreen instead of rendering PAN-6669's TimelapseView",
+        "rationale": "The desktop view carries the admin-only live subscription, a cookie-authenticated export link and file click-through, all out of scope on a read-only phone view"
+      },
+      {
+        "summary": "Mount with wheelZoom 'always' in a full-screen route",
+        "rationale": "In the default 'modifier' mode one-finger touch does not pan until a tap engages the player; a full-screen view never needs page scrolling, so touch-action none is safe"
+      },
+      {
+        "summary": "Meet the 44 px tap target with Tailwind arbitrary variants on the host instead of changing the package's CSS",
+        "rationale": "Keeps the MIT package unchanged; the scrub slider's full-width strip responds to touch drags, which the e2e spec proves"
+      },
+      {
+        "summary": "The phone app maps @overdeck/timelapse to packages/timelapse/src/core/index.ts in Vite and tsconfig paths",
+        "rationale": "The package exports only dist/, the mobile-android CI job never builds it, and a planning probe showed the core source typechecks under the phone's compiler options; this mirrors the existing contracts alias"
+      },
+      {
+        "summary": "Reuse PAN-6669's useTimelapseData and timelapseTheme, with a stated local fallback",
+        "rationale": "PAN-6669 is not merged, so its helper names may drift; the HTTP contract is the stable interface"
+      },
+      {
+        "summary": "Work must not start before PAN-6669 is on main; the first item checks and pan-asks otherwise",
+        "rationale": "No pipeline gate honors the issue's 'Depends on' line on a manual pan start"
+      }
+    ],
+    "items": [
+      {
+        "id": "mobile-package-alias",
+        "title": "Phone build resolves @overdeck/timelapse from its source",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:40:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6709",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/package.json",
+            "apps/mobile/vite.config.ts",
+            "apps/mobile/tsconfig.json",
+            "apps/mobile/src/__tests__/build-config.test.ts",
+            "apps/mobile/README.md",
+            "bun.lock"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix apps/mobile test",
+            "npm run typecheck:mobile",
+            "npm --prefix apps/mobile run build",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "build-config.test.ts passes with four aliases",
+            "typecheck:mobile exits 0",
+            "apps/mobile build exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/PAN-6709.md). Step 0: after pan sync-main, check the D1 precondition: src/dashboard/server/routes/timelapse.ts, packages/contracts/src/timelapse.ts, src/dashboard/frontend/src/components/timelapse/useTimelapseData.ts and features/timelapse.mdx must exist; if any is missing, write no code, run the D1 pan ask and stop. Then add \"@overdeck/timelapse\": \"workspace:*\" to apps/mobile/package.json dependencies; add the alias { find: /^@overdeck\\/timelapse$/, replacement: path.resolve(here, '../../packages/timelapse/src/core/index.ts') } directly after the contracts alias in apps/mobile/vite.config.ts (plus a header-comment sentence); add the same mapping to apps/mobile/tsconfig.json paths; update build-config.test.ts's expected alias list to ['^@overdeck\\\\/contracts$', '^@overdeck\\\\/timelapse$', '^events$', '^sodium-native$']; update the alias sentence at apps/mobile/README.md line 27; run bun install and commit bun.lock. D15 checkpoint: if the phone build cannot resolve the package source, use the dist fallback in D15 and say so in the PR body."
+        },
+        "items": [
+          {
+            "id": "mobile-package-alias.ac1",
+            "title": "Given the updated vite.config.ts, when npm --prefix apps/mobile test runs, then build-config.test.ts passes and asserts the alias sources equal contracts, timelapse, events, sodium-native in that order, each replacement path existing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mobile-package-alias.ac2",
+            "title": "Given apps/mobile/package.json lists \"@overdeck/timelapse\": \"workspace:*\", when npm --prefix apps/mobile run build runs on a checkout with no packages/timelapse/dist, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mobile-package-alias.ac3",
+            "title": "When npm run typecheck:mobile runs, then it exits 0 with @overdeck/timelapse resolved through tsconfig paths to packages/timelapse/src/core/index.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mobile-package-alias.ac4",
+            "title": "apps/mobile/README.md contains a sentence stating that @overdeck/timelapse (its browser core) maps to its source",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-workspace-route",
+        "title": "GET /api/issues/:id/workspace returns the issue's workspace registry row for phone tokens",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:40:34Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6709",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/issue-workspace.ts",
+            "packages/contracts/src/index.ts",
+            "src/dashboard/server/routes/issue-workspace.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/__tests__/issue-workspace-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/issue-workspace-route.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "issue-workspace-route.test.ts passes",
+            "route-scopes, no-loss-matrix, telemetry-client-route and telemetry-docs tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 and D5. Add IssueWorkspaceResponse ({ workspace: { id, name, isGitRepository } | null }) in new packages/contracts/src/issue-workspace.ts and export it from the contracts index. Add new route file src/dashboard/server/routes/issue-workspace.ts modelled on routes/costs-digest.ts: an exported pure issueWorkspaceBody(issueId, lookup = getWorkspaceForIssue) that upper-cases the id and maps the row to exactly { id, name, isGitRepository }, and GET /api/issues/:id/workspace reading params['id'] via HttpRouter.params (as routes/delivery-metrics.ts line 85). A missing row returns 200 { workspace: null }, never 404. Register issueWorkspaceRouteLayer in server.ts beside costsDigestRouteLayer. Add the ROUTE_SCOPES row (scope read:state) after the /api/issues/:id/costs row, the NO_LOSS_MATRIX row (door 'getWorkspaceForIssue (PAN-6709)'), the TELEMETRY_CLIENT_ROUTES entry after /api/issues/:id/costs, and the same entry in docs/TELEMETRY.md's client_route cell."
+        },
+        "items": [
+          {
+            "id": "issue-workspace-route.ac1",
+            "title": "Given a workspace row for PAN-12 with path /x, when issueWorkspaceBody('pan-12', lookup) runs, then lookup receives 'PAN-12' and the result is { workspace: { id, name, isGitRepository } } with no path field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-workspace-route.ac2",
+            "title": "Given no workspace row, when issueWorkspaceBody runs, then it returns { workspace: null } (the route answers 200, never 404)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-workspace-route.ac3",
+            "title": "route-scopes.ts maps GET /api/issues/:id/workspace to read:state, so a phone token (PHONE_TOKEN_SCOPES) is admitted and route-scopes.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-workspace-route.ac4",
+            "title": "no-loss-matrix.test.ts, telemetry-client-route.test.ts and telemetry-docs.test.ts pass with the new route listed in no-loss-matrix.ts, TELEMETRY_CLIENT_ROUTES and docs/TELEMETRY.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timelapse-screen",
+        "title": "Full-screen read-only phone timelapse screen mounts the player with touch options",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:40:34Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6709",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/timelapse/MobileTimelapseScreen.tsx",
+            "src/dashboard/frontend/src/components/mobile/timelapse/mobileTimelapseData.ts",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileTimelapseScreen.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/mobile/__tests__/MobileTimelapseScreen.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "MobileTimelapseScreen.test.tsx passes its seven cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "shell-route",
+            "e2e-phone"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and D8-D14. Create the default-exported MobileTimelapseScreen({ target, issueId, onBack }) in components/mobile/timelapse/. Data from PAN-6669's useTimelapseData(target); theme from timelapseTheme(); The screen needs each response's HTTP status, the error code of a 404/409/500 body, and refetch(); D8 checkpoint fallback: if either helper is missing or the hook does not expose those, add mobileTimelapseData.ts with useMobileTimelapseData(target) resolving { httpStatus, body } for every status (throws only on network errors) and pass no theme when timelapseTheme is missing. Layout per D10: header (Back 44x44 + title), Color by native select (Extension/Agent/Model/Harness/Issue), host div relative min-h-0 flex-1 with [&_.tl-controls_button]:min-h-11 [&_.tl-controls_button]:min-w-11 (scoped to the control bar; the rail's tl-tick milestone buttons keep their size), status texts per D10 with Retry on failure. mount() per D9: wheelZoom 'always', autoplay forkT == null, messages.noWebGL 'This phone cannot draw the timelapse: it needs WebGL2.', no onSelectFile, onTrackClick per D13; workspace with forkT: seek(forkT) then play(). Theme remount per D12 via MutationObserver on <html> (keep t, color-by, playing). destroy() on unmount and before remount. No useMemo/useCallback/memo; no setState inside a useEffect body. Add the test file to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "timelapse-screen.ac1",
+            "title": "Given a building response with phase 'attribution', when the screen renders, then it shows 'Building timelapse: matching agents and models' and mount is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timelapse-screen.ac2",
+            "title": "Given a ready project response, when the screen renders, then mount is called once with wheelZoom 'always', autoplay true, a messages.noWebGL text and no onSelectFile; given a ready workspace response with forkT 1700000000, then mount gets autoplay false and the controller receives seek(1700000000) then play()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timelapse-screen.ac3",
+            "title": "When the user chooses Model in the Color by select, then the controller receives setColorBy('model')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timelapse-screen.ac4",
+            "title": "Given a 409 response the screen renders 'Timelapse needs a git repository.'; given a 500 it renders a Retry button whose click calls refetch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timelapse-screen.ac5",
+            "title": "When onTrackClick receives { t: 5, href: '/issues/PAN-12' } the URL becomes /m/pipeline?issue=PAN-12, and { t: 5 } calls seek(5); Back calls onBack and unmount calls destroy()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shell-route",
+        "title": "The /m shell routes /m/timelapse and lazy-loads the timelapse screen",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:40:34Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6709",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileApp.tsx",
+            "src/dashboard/frontend/src/components/mobile/mobileNavigation.ts",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileApp.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/mobile/__tests__/MobileApp.test.tsx",
+            "npm run typecheck:mobile",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "MobileApp.test.tsx passes including the new /m/timelapse cases",
+            "typecheck:mobile exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-6",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 and D2, D3, D14, D16. Add mobileTimelapsePath(target, issueId) to mobileNavigation.ts. In MobileApp.tsx: MobileTab gains 'timelapse'; MobileRoute gains timelapseTarget and timelapseIssueId; readMobileRoute reads /m/timelapse and /m/timelapse/ first (workspace wins over project; issue upper-cased); mobilePath writes it via mobileTimelapsePath; fullScreen includes the timelapse tab with a target; the tab bar marks Pipeline aria-current on the timelapse tab; render lazy(() => import('./timelapse/MobileTimelapseScreen')) in Suspense with MobileEmptyState 'Loading timelapse…', passing onBack per D14 (issue → phoneIssueSheetPath(issue), else mobileTimelapsePath(null)); without a target render a placeholder MobileEmptyState 'Codebase timelapse' (replaced by projects-list). Update the header comment's route list. App.tsx: add '/m/timelapse' and '/m/timelapse/' to the exact-match MobileApp paths. Tests mock ../timelapse/MobileTimelapseScreen."
+        },
+        "items": [
+          {
+            "id": "shell-route.ac1",
+            "title": "readMobileRoute('', '/m/timelapse') returns tab 'timelapse' with no target; '?project=overdeck&issue=pan-12' returns a project target and timelapseIssueId 'PAN-12'; '?workspace=w1&project=x' returns workspace target w1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shell-route.ac2",
+            "title": "Given each of the list, project and workspace forms, when mobileTimelapsePath output is passed to readMobileRoute, then it returns the same target and issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shell-route.ac3",
+            "title": "Given /m/timelapse?project=overdeck, the shell renders the screen stub with the tab bar hidden; given /m/timelapse the tab bar renders with the Pipeline button aria-current='page'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shell-route.ac4",
+            "title": "The stub's Back pushes /m/pipeline?issue=PAN-12 when the route carries issue=PAN-12 and /m/timelapse otherwise; App.tsx routes /m/timelapse to MobileApp",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "projects-list",
+        "title": "Pipeline tab's Codebase timelapse row opens a list of registered projects",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:40:34Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6709",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/mobileProjects.ts",
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/mobile/timelapse/MobileTimelapseProjects.tsx",
+            "src/dashboard/frontend/src/components/mobile/timelapse/MobileTimelapseEntryRow.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileApp.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileTimelapseProjects.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileApp.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/mobile/__tests__/MobileTimelapseProjects.test.tsx src/components/mobile/__tests__/MobileApp.test.tsx src/components/mobile/__tests__/MobileConversations.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "MobileTimelapseProjects, MobileApp and MobileConversations tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "NFR-1"
+          ],
+          "acJustification": "Five criteria: the extracted helper, the list's three states and rows, the entry row, and the unchanged conversations screen are each separately observable."
+        },
+        "narrative": {
+          "Action": "PRD WI-5 and D4, D7. Move MobileConversations.tsx's private fetchProjectList into new components/mobile/mobileProjects.ts as fetchMobileProjects plus MOBILE_PROJECTS_QUERY_KEY = ['mobile-registered-projects'] and type MobileProject = RegisteredProjectLite & { linearTeam?: string | null }, plus pure projectKeyForIssue(issueId, projects) (strip /-\\d+$/, match the upper-cased prefix against linearTeam upper-cased; null otherwise); MobileConversations imports them with no behavior change. Create MobileTimelapseProjects({ onOpen }) (loading/error/empty states per WI-5, rows with MOBILE_ROW_CLASS: name ?? key title, key meta in font-mono) and MobileTimelapseEntryRow({ onOpen }) ('Codebase timelapse' / 'Watch a project's history', data-testid mobile-timelapse-entry). In MobileApp.tsx: the timelapse tab without a target renders MobileTimelapseProjects (opening mobileTimelapsePath({ kind: 'project', projectKey })), replacing the placeholder; the pipeline list view renders MobileTimelapseEntryRow above MobilePipeline (MobilePipeline.tsx unchanged). Add the new test file to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "projects-list.ac1",
+            "title": "projectKeyForIssue('pan-12', projects with linearTeam 'PAN' on key overdeck) returns 'overdeck', and returns null for 'PAN' (no number) or an unmatched prefix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "projects-list.ac2",
+            "title": "Given /api/registered-projects returns two projects, when MobileTimelapseProjects renders, then two rows render and tapping the alpha row calls onOpen('alpha')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "projects-list.ac3",
+            "title": "Given the projects fetch fails, the list renders \"Couldn't load projects.\"; given an empty array, it renders 'No projects registered.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "projects-list.ac4",
+            "title": "Given /m/pipeline, the shell renders the Codebase timelapse entry row above the pipeline list, and tapping it pushes /m/timelapse",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "projects-list.ac5",
+            "title": "MobileConversations.test.tsx still passes with fetchProjectList moved to mobileProjects.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-sheet-entry",
+        "title": "Issue sheet's Timelapse row links to the issue's workspace and project timelapses",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:40:34Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6709",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/IssueSheetSections.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileIssueSheet.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileIssueSheet.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/mobile/__tests__/MobileIssueSheet.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "MobileIssueSheet.test.tsx passes including the Timelapse row cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 and D6. In IssueSheetSections.tsx add fetchIssueWorkspace(issueId) (GET /api/issues/<enc>/workspace, throws on non-OK or a body without a workspace key) and TimelapseSection({ issueId }): useQuery ['mobile-issue-workspace', issueId] retry false, the shared projects query (MOBILE_PROJECTS_QUERY_KEY, fetchMobileProjects, staleTime 60_000), and projectKeyForIssue(issueId, projects) from mobileProjects.ts (never import lib/selectors/projectOf.ts: it pulls the desktop ConversationList into the /m bundle). dt 'Timelapse'; dd with a 'Workspace' button (only when isGitRepository === true) and a project-name button, each LINK_CLASS (44px), navigating with navigateMobilePath(mobileTimelapsePath(target, issueId)); 'Loading…' while loading; 'Not available' when neither applies. Render it in MobileIssueSheet.tsx immediately after the issue?.project row and add Timelapse to the header comment's section list."
+        },
+        "items": [
+          {
+            "id": "issue-sheet-entry.ac1",
+            "title": "Given a git workspace row w-1 and a registered project with linearTeam 'PAN', when the PAN-90010 sheet renders, then the Timelapse row shows Workspace and the project name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-sheet-entry.ac2",
+            "title": "When the user taps Workspace, then the URL becomes /m/timelapse?workspace=w-1&issue=PAN-90010",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-sheet-entry.ac3",
+            "title": "Given { workspace: null } and no matching project, the Timelapse row renders 'Not available'; given isGitRepository false, the Workspace link is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "e2e-phone",
+        "title": "Playwright proves touch play, pause, scrub and pinch-zoom at 390x844",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:40:34Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-6709",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6709-mobile-timelapse.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6709-mobile-timelapse.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-6709-mobile-timelapse.spec.ts passes in Chromium with SwiftShader",
+            "test-results/pan-6709/project-390.png is written"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-8",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. New spec following pan-5219-mobile-issue-sheet.spec.ts: startIsolatedDashboard (never the operator's dashboard, isolated browser context), PHONE viewport 390x844 hasTouch isMobile, snapshot seeded through localStorage['pan-snapshot-cache-v1'], /ws/rpc closed, test.use launchOptions args ['--enable-unsafe-swiftshader','--ignore-gpu-blocklist']. Stub /api/registered-projects (project demo, linearTeam PAN), /api/projects/demo/timelapse and /api/workspace-registry/w-1/timelapse (ready, unpacked schema v1 fixture built in the spec: 60 events over 30 days, commits c01-c20 with model attributes 'Model A'/'Model B', a prs markers track with href /issues/PAN-12; the workspace one with forkT on day 10), and /api/issues/PAN-90010/workspace. Assert the seven WI-7 steps; pinch at x = 195 ± spread (30 → 120), not the 640 the package spec uses. A project target autoplays: assert Pause first, tap to Play, tap to Pause, tap again to pause; scrub only while paused after moving the slider to its start. Size assertions cover the screen's own buttons and .tl-controls button only (rail tl-tick buttons are exempt)."
+        },
+        "items": [
+          {
+            "id": "e2e-phone.ac1",
+            "title": "Given the Pipeline tab at 390x844, when the user taps the Codebase timelapse row and then the demo project, then canvas.tl-canvas renders inside mobile-timelapse-host and the tab bar is hidden",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-phone.ac2",
+            "title": "Given a project target that autoplays, button.tl-play first shows aria-label Pause, a tap shows Play and a second tap shows Pause; when the paused slider receives a one-finger touch drag from 10% to 90% of input.tl-range, its value increases",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-phone.ac3",
+            "title": "When a two-finger CDP pinch spreads from 30 to 120 px around the canvas center, .tl-player data-camera-scale rises above 1.5 times its prior value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-phone.ac4",
+            "title": "Choosing Model in Color by renders a legend listing Model A and Model B; Back and every .tl-controls button measure at least 44x44, and document.documentElement.scrollWidth <= 390",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-phone.ac5",
+            "title": "From /m/pipeline?issue=PAN-90010, tapping Workspace renders a canvas, and Back returns the URL to /m/pipeline?issue=PAN-90010",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Docs describe the phone timelapse screen, its route and the workspace lookup route",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:40:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6709",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/timelapse.mdx",
+            "configuration/phone.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6709.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. features/timelapse.mdx: add '## On your phone' (entry points: Pipeline tab's Codebase timelapse row, an issue's Timelapse row; play, pause, scrub, pinch to zoom, one-finger pan; Color by; read-only: no file click-through, live updates or export) and replace the limits sentence that tracks the phone view in #6709 with a link to that section. configuration/phone.mdx: add '## Watch a codebase timelapse' after '## See the pipeline' and the one-sentence addition to '## What the phone can and cannot do'. docs/DASHBOARD-ARCHITECTURE.md: add the '**The phone timelapse screen (PAN-6709).**' paragraph after the PAN-4661 phone pipeline paragraph (routes, App.tsx exact match, GET /api/issues/:id/workspace read:state and why, the read:costs #6669 routes, lazy screen, source alias, no live mode). changelog.d/pan-6709.md: the '#### New' bullet from the PRD. .overdeck/context/codebase/architecture.md: extend the apps/mobile row; leave last-verified unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/timelapse.mdx contains an '## On your phone' section naming the Codebase timelapse row and the issue sheet's Timelapse row, and no longer says the phone view is tracked in #6709",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "configuration/phone.mdx contains '## Watch a codebase timelapse' describing play, pause, scrub and pinch-zoom by touch and the read-only limits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a 'The phone timelapse screen (PAN-6709)' paragraph that names GET /api/issues/:id/workspace with scope read:state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6709.md has a '#### New' bullet linking https://github.com/eltmon/overdeck/issues/6709, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "mobile-package-alias",
+        "to": "shell-route",
+        "type": "blocks"
+      },
+      {
+        "from": "timelapse-screen",
+        "to": "shell-route",
+        "type": "blocks"
+      },
+      {
+        "from": "shell-route",
+        "to": "projects-list",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-workspace-route",
+        "to": "issue-sheet-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "shell-route",
+        "to": "issue-sheet-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "projects-list",
+        "to": "issue-sheet-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "timelapse-screen",
+        "to": "e2e-phone",
+        "type": "blocks"
+      },
+      {
+        "from": "shell-route",
+        "to": "e2e-phone",
+        "type": "blocks"
+      },
+      {
+        "from": "projects-list",
+        "to": "e2e-phone",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-sheet-entry",
+        "to": "e2e-phone",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-workspace-route",
+        "to": "e2e-phone",
+        "type": "blocks"
+      },
+      {
+        "from": "mobile-package-alias",
+        "to": "issue-workspace-route",
+        "type": "blocks"
+      },
+      {
+        "from": "mobile-package-alias",
+        "to": "timelapse-screen",
+        "type": "blocks"
+      },
+      {
+        "from": "mobile-package-alias",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

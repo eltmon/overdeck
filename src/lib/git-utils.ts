@@ -394,11 +394,22 @@ export function formatAnchorShort(anchor: string): string {
  * Its branded return value is the only legitimate source for reviewedAtCommit,
  * lastVerifiedCommit, and roleRunHead. Persisted values never regain that brand
  * (the rehydrate helper had no caller and was removed in PAN-3958 CH-8).
+ *
+ * PAN-6772: each root's HEAD is read through the git dir the registered
+ * checkout records for it (`workspaceRootGitEnv`), never through the root's own
+ * `.git` file, which an isolated agent can replace with one naming a repository
+ * of its own. A root that is no worktree of its registered checkout yields no
+ * snapshot, like a degraded resolution. `resolveGitEnv` is a test seam.
  */
-export async function snapshotWorkspaceHeads(issueId: string, workspacePath: string): Promise<HeadAnchor | undefined> {
+export async function snapshotWorkspaceHeads(
+  issueId: string,
+  workspacePath: string,
+  resolveGitEnv?: (issueId: string, root: { repoKey: string; dir: string }) => Promise<NodeJS.ProcessEnv>,
+): Promise<HeadAnchor | undefined> {
   // Dynamic import: project-repos → projects sits above this low-level module
   // in the layering; a static edge here would risk a require cycle.
   const { resolveWorkspaceRepoRoots } = await import('./project-repos.js');
+  const gitEnvFor = resolveGitEnv ?? (await import('./git/trusted-git-env.js')).workspaceRootGitEnv;
   const roots = resolveWorkspaceRepoRoots(issueId, workspacePath);
   // PAN-3254: a degraded polyrepo resolution would snapshot the wrapper repo,
   // whose HEAD never moves — every drift comparison against a real composite
@@ -411,8 +422,14 @@ export async function snapshotWorkspaceHeads(issueId: string, workspacePath: str
     // PAN-5932: a root with no `.git` entry is not a worktree (a metadata-only
     // dir); git there would read the enclosing repository's HEAD.
     if (!existsSync(join(root.dir, '.git'))) continue;
+    let env: NodeJS.ProcessEnv;
     try {
-      const { stdout } = await execAsync('git rev-parse HEAD', { cwd: root.dir, encoding: 'utf-8', timeout: 10_000 });
+      env = await gitEnvFor(issueId, root);
+    } catch {
+      return undefined;
+    }
+    try {
+      const { stdout } = await execAsync('git rev-parse HEAD', { cwd: root.dir, encoding: 'utf-8', timeout: 10_000, env });
       const sha = stdout.trim();
       if (sha) heads.push(isPolyrepo ? `${root.repoKey}@${sha}` : sha);
     } catch { /* unreadable root — omit from the snapshot */ }

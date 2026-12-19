@@ -166,18 +166,39 @@ describe('checkLinkRef', () => {
     expect(await checkLinkRef(repo.dir, 'a.ts', await repo.sha())).toBeNull();
   });
 
-  it('reports changed when the file differs from the linked commit', async () => {
+  it('reports changed when the file differs from the linked commit, with linkCommit the resolved sha', async () => {
     const repo = await fixture({ 'a.ts': 'x\n' });
     const linked = await repo.sha();
     await writeFile(join(repo.dir, 'a.ts'), 'y\n');
     await repo.git('commit', '-q', '-am', 'change');
-    expect(await checkLinkRef(repo.dir, 'a.ts', linked)).toEqual({ linkRef: linked, localCommit: await repo.sha(), state: 'changed' });
+    expect(await checkLinkRef(repo.dir, 'a.ts', linked)).toEqual({
+      linkRef: linked,
+      localCommit: await repo.sha(),
+      state: 'changed',
+      linkCommit: linked,
+    });
   });
 
-  it('reports missing for a commit this checkout does not have', async () => {
+  it('resolves a branch ref to its full commit id in linkCommit', async () => {
+    const repo = await fixture({ 'a.ts': 'x\n' });
+    const linked = await repo.sha();
+    await repo.git('branch', 'linked', linked);
+    await writeFile(join(repo.dir, 'a.ts'), 'y\n');
+    await repo.git('commit', '-q', '-am', 'change');
+    expect(await checkLinkRef(repo.dir, 'a.ts', 'linked')).toEqual({
+      linkRef: 'linked',
+      localCommit: await repo.sha(),
+      state: 'changed',
+      linkCommit: linked,
+    });
+  });
+
+  it('reports missing for a commit this checkout does not have, with no linkCommit', async () => {
     const repo = await fixture({ 'a.ts': 'x\n' });
     const unknown = 'deadbeef'.repeat(5);
-    expect(await checkLinkRef(repo.dir, 'a.ts', unknown)).toEqual({ linkRef: unknown, localCommit: await repo.sha(), state: 'missing' });
+    const notice = await checkLinkRef(repo.dir, 'a.ts', unknown);
+    expect(notice).toEqual({ linkRef: unknown, localCommit: await repo.sha(), state: 'missing' });
+    expect(notice).not.toHaveProperty('linkCommit');
   });
 
   it('gives no notice when HEAD moved on but the file is unchanged', async () => {

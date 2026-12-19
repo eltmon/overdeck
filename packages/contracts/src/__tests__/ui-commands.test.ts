@@ -77,6 +77,17 @@ describe("UiOpenResolution refNotice (PAN-6657)", () => {
     expect(decode(withNotice)).toEqual(withNotice)
     expect(() => decode({ ...base, refNotice: { linkRef: "main", localCommit: "x", state: "stale" } })).toThrow()
   })
+
+  it("decodes a ref notice with and without linkCommit (PAN-6706)", () => {
+    const withLinkCommit = {
+      ...base,
+      refNotice: { linkRef: "main", localCommit: "a".repeat(40), state: "changed", linkCommit: "b".repeat(40) },
+    }
+    expect(decode(withLinkCommit)).toEqual(withLinkCommit)
+    const withoutLinkCommit = { ...base, refNotice: { linkRef: "x", localCommit: "a".repeat(40), state: "missing" } }
+    expect(decode(withoutLinkCommit)).toEqual(withoutLinkCommit)
+    expect(decode(withoutLinkCommit).refNotice).not.toHaveProperty("linkCommit")
+  })
 })
 
 describe("refNoticeText", () => {

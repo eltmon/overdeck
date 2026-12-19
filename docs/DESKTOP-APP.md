@@ -166,6 +166,29 @@ The protocol handler includes path-traversal protection — paths containing `..
 
 ---
 
+## OS URL handler (overdeck://open)
+
+PAN-6723 (PRD `.pan/drafts/PAN-6723.md`). The links page at `links.overdeck.ai` hands the browser a **desktop link**, `overdeck://open?<link parameters>`, and the OS passes it to the desktop app. The OS handler and the internal `overdeck://app/` file protocol above share the scheme name but are separate: the OS handler only takes `overdeck://open`, and the internal protocol never sees OS links.
+
+**Registration** (`apps/desktop/src/app-link-registration.ts`) runs in packaged builds only, at every launch, after `ready`, without blocking startup. Every failure is logged and skipped.
+
+| Platform | How |
+| --- | --- |
+| macOS | `build.mac.protocols` in `apps/desktop/package.json` declares the scheme in `Info.plist`, then `app.setAsDefaultProtocolClient("overdeck")` |
+| Windows | `app.setAsDefaultProtocolClient("overdeck", process.execPath, ["--"])`; the `--` ends Chromium's switch parsing, so a crafted URL cannot inject a switch |
+| Linux (AppImage only) | writes `<XDG_DATA_HOME or ~/.local/share>/applications/overdeck-url-handler.desktop` (`NoDisplay=true`, `MimeType=x-scheme-handler/overdeck;`) when its content changed, runs `update-desktop-database`, then runs `xdg-mime default overdeck-url-handler.desktop x-scheme-handler/overdeck` on every launch, never gated on a query |
+| Development runs, npm installs | skipped with a log line |
+
+The Linux file name stays clear of the file-manager integration's `overdeck-open.desktop`, so `pan integrate file-manager --remove` never removes the URL handler.
+
+**Delivery** (`apps/desktop/src/code-links.ts`) has three paths into one inbox: macOS `open-url` (listener installed before `ready`), the `second-instance` argv of a running app, and the cold-start `process.argv` (Windows, Linux). Argv is scanned for the first element that starts with `overdeck:`, never read by position. `parseDesktopOpenUrl` (`packages/contracts/src/code-link.ts`) accepts only host `open` with an empty or `/` path and no credentials or port; an invalid link is logged and shows no window.
+
+**Load target.** The app loads `dashboardOpenUrl(params, resolveWindowUrl())` into the main window, so the link never chooses where the app goes; in remote mode that is the shown machine's origin. A link that arrives before the window has a dashboard base (cold start, server starting, the connect window showing) waits, one at a time with the latest winning, and the next main window that is created or reloaded loads it once. It is never appended to the `overdeck://app/index.html` fallback page.
+
+Tests: `apps/desktop/tests/code-links.test.ts`, `apps/desktop/tests/main-code-link.test.ts`, `apps/desktop/tests/app-link-registration.test.ts`.
+
+---
+
 ## IPC Bridge
 
 The Electron preload script exposes `window.overdeckBridge` to the renderer via `contextBridge`. This is the only communication channel between the sandboxed renderer and the main process.

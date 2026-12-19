@@ -228,3 +228,68 @@ describe('pan map impact through buildImpactRequest (PAN-6711)', () => {
     expect(exitMocks.exitCli).toHaveBeenCalledWith(1);
   });
 });
+
+describe('impactViewUrl (PAN-6725 D-3)', () => {
+  const fakeProject = { key: 'p', path: '/r/p' };
+  const base = 'http://dash.test';
+  const params = (url: string | null) => [...new URL(url ?? 'http://none/').searchParams.entries()];
+
+  it('names the project, the map and the issues', async () => {
+    const { impactViewUrl } = await import('../map.js');
+    const url = impactViewUrl(base, fakeProject, { map: 'architecture' }, { issues: ['PAN-1'], plans: [], ranges: [] });
+    expect(url?.startsWith('http://dash.test/architecture-map?')).toBe(true);
+    expect(params(url)).toEqual([['project', 'p'], ['map', 'architecture'], ['issue', 'PAN-1']]);
+  });
+
+  it('writes a plan relative to the project directory', async () => {
+    const { impactViewUrl } = await import('../map.js');
+    const url = impactViewUrl(base, fakeProject, {}, { issues: [], plans: ['/r/p/.pan/x.json'], ranges: [] });
+    expect(params(url)).toEqual([['project', 'p'], ['plan', '.pan/x.json']]);
+  });
+
+  it('is null for a plan outside the project, for --map-file and over the issue cap', async () => {
+    const { impactViewUrl } = await import('../map.js');
+    expect(impactViewUrl(base, fakeProject, {}, { issues: [], plans: ['/elsewhere/x.json'], ranges: [] })).toBeNull();
+    expect(impactViewUrl(base, fakeProject, { mapFile: 'm.json' }, { issues: ['PAN-1'], plans: [], ranges: [] })).toBeNull();
+    const issues = Array.from({ length: 11 }, (_, i) => `PAN-${i + 1}`);
+    expect(impactViewUrl(base, fakeProject, {}, { issues, plans: [], ranges: [] })).toBeNull();
+  });
+});
+
+describe('pan map impact view link (PAN-6725)', () => {
+  let savedDashboardUrl: string | undefined;
+  beforeEach(() => {
+    savedDashboardUrl = process.env.OVERDECK_DASHBOARD_URL;
+    process.env.OVERDECK_DASHBOARD_URL = 'http://dash.test';
+  });
+  afterEach(() => {
+    if (savedDashboardUrl === undefined) delete process.env.OVERDECK_DASHBOARD_URL;
+    else process.env.OVERDECK_DASHBOARD_URL = savedDashboardUrl;
+  });
+
+  function writePlanInProject(): string {
+    const file = join(project, 'plan.xbrief.json');
+    writeFileSync(file, JSON.stringify({
+      xBRIEFInfo: { version: '0.8' },
+      plan: { id: 'pan-12', title: 'Plan', status: 'proposed', items: [{ id: 'a', title: 'A', status: 'pending', metadata: { files_scope: ['src/cli/a.ts'] } }] },
+    }));
+    return file;
+  }
+
+  it('ends --summary with the view line and carries viewUrl in the JSON', async () => {
+    writeMap('architecture', GOOD_MAP);
+    const plan = writePlanInProject();
+    const { mapImpactCommand } = await import('../map.js');
+
+    await mapImpactCommand([plan], { project: 'demo', summary: true });
+    expect(exitMocks.exitCli).not.toHaveBeenCalled();
+    const viewLine = logs[logs.length - 1];
+    expect(viewLine.startsWith('view: http://dash.test/architecture-map?project=')).toBe(true);
+
+    logs = [];
+    await mapImpactCommand([plan], { project: 'demo' });
+    const result = JSON.parse(logs.join('\n'));
+    expect(result.viewUrl).toBe(viewLine.slice('view: '.length));
+    expect([...new URL(result.viewUrl).searchParams.entries()]).toEqual([['project', 'demo'], ['plan', 'plan.xbrief.json']]);
+  });
+});

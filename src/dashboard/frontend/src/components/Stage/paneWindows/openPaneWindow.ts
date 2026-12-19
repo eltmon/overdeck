@@ -11,9 +11,11 @@ import type { PaneWindowTarget } from './poppable'
 export const CONVERSATION_WINDOW_FEATURES = 'popup=yes,width=920,height=1040'
 export const PANE_WINDOW_FEATURES = 'popup=yes,width=1000,height=900'
 
-/** A code pane's draft key, which is also its live editor's key; null for any other pane. */
+/** A code pane's draft key, which is also its live editor's key; null for any other pane, and for a read-only commit tab (PAN-6706). */
 export function codePaneDraftKey(pane: WorkspacePane): string | null {
-  return pane.paneType === 'code' && pane.explorerRootId && pane.explorerPath ? draftKey(pane.explorerRootId, pane.explorerPath) : null
+  return pane.paneType === 'code' && pane.explorerRootId && pane.explorerPath && !pane.explorerRef
+    ? draftKey(pane.explorerRootId, pane.explorerPath)
+    : null
 }
 
 /**

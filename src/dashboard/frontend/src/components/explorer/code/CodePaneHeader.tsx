@@ -3,11 +3,13 @@
  * root label and the path segments, Edit / Preview for markdown files and text
  * files a viewer can show (CSV, SVG), the File / Changes mode tabs, the
  * word-wrap toggle, Keep open for a preview tab, Copy link (the file's
- * portable code link, PAN-6657) and Reveal in files. The sub-tab markup
- * follows EditorPane.tsx.
+ * portable code link, PAN-6657) and Reveal in files. A commit tab
+ * (`atCommit`, PAN-6706) shows "At <short> · read-only" after the
+ * breadcrumb instead. The sub-tab markup follows EditorPane.tsx.
  */
 import { Fragment } from 'react'
 import { ArrowLeft, ArrowRight, Link, LocateFixed } from 'lucide-react'
+import { shortCommitId } from '@overdeck/contracts'
 import styles from '../../Stage/stage.module.css'
 
 export type CodePaneView = 'edit' | 'preview'
@@ -40,6 +42,8 @@ export interface CodePaneHeaderProps {
   onReveal?: () => void
   /** Back/Forward through the pages this tab navigated (PAN-6389); the buttons show only when one is possible. */
   history?: { canBack: boolean; canForward: boolean; onBack(): void; onForward(): void }
+  /** The full commit id this tab is pinned to (PAN-6706); absent for the working-copy tab. */
+  atCommit?: string
 }
 
 export function CodePaneHeader(props: CodePaneHeaderProps) {
@@ -77,6 +81,11 @@ export function CodePaneHeader(props: CodePaneHeaderProps) {
           </>
         )}
       </span>
+      {props.atCommit !== undefined ? (
+        <span className="shrink-0 px-2 text-xs text-muted-foreground" title={props.atCommit} data-testid="code-pane-at-commit">
+          At <span className="font-mono">{shortCommitId(props.atCommit)}</span> · read-only
+        </span>
+      ) : null}
       {onToggleChanges ? (
         <div role="tablist" aria-label="Mode" className="flex">
           <button

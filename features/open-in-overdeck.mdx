@@ -51,12 +51,14 @@ When a dashboard tab opens the path, `pan open` prints `Opened <path> in <projec
 The `/open?path=` link names a folder on one disk, so it only works on the machine that made it. A portable link names a repository and a path inside it instead, so a link in a shared doc or architecture map opens the same file in each reader's own Overdeck, wherever their checkout lives:
 
 ```
-http://localhost:3011/open?repo=github.com%2Facme%2Fwidget&path=src%2Fserver.ts&line=120&ref=<commit>
+https://links.overdeck.ai/open#repo=github.com%2Facme%2Fwidget&path=src%2Fserver.ts&line=120&ref=<commit>
 ```
 
 `repo` is the repository's origin without the scheme, user name, port or `.git` (`github.com/acme/widget`), `path` is relative to the repository's top folder (left out for the top folder itself), and `ref` is the commit the link was made at. Make one with `pan open <file>[:line] --link`, or with **Copy link** (the link icon) in a code tab's header.
 
 When a dashboard opens a portable link, it looks for a checkout whose `origin` remote is that repository: first each registered project's own checkout, in registry order, then each of those projects' feature workspaces in name order. The first one that holds the path opens it. If the file has changed since the link's commit, the dashboard warns `This file is at <commit>; the link was made at <commit>, and the file has changed since.` If this checkout doesn't have the commit, it warns `The link was made at <commit>, which this checkout doesn't have. Showing the file at <commit>.` A link to a file that is unchanged opens without a warning, even if newer commits exist.
+
+When the file changed and this checkout has the linked commit, the warning adds a **View at `<ref>`** action. Clicking it opens a read-only tab titled `<file> @ <short>`, its header reading `At <short> · read-only`, showing the file exactly as it was at that commit — typing in it does nothing. When this checkout doesn't have the linked commit, the warning shows no View action: Overdeck never fetches to satisfy a link. Run `git fetch` yourself in that checkout, then reopen the link.
 
 When the link can't open:
 
@@ -65,7 +67,15 @@ When the link can't open:
 
 `pan open --link` and **Copy link** still give a link when other checkouts may not see the same thing, with a warning: for a file that isn't committed (it opens only where the file exists), and for a commit that isn't on any remote branch (other checkouts may not have it). A file in a repository with no `origin`, or whose origin is a local folder, has no portable link.
 
-Every portable link starts with `http://localhost:3011`, the default dashboard address, so it is the same on every machine. A reader whose dashboard runs on another address must change the start of the link. [PAN-6707](https://github.com/eltmon/overdeck/issues/6707) tracks a stable public entry point.
+#### How a link finds your dashboard
+
+Every portable link starts with `https://links.overdeck.ai/open#`, the same on every machine. The first one you open in a browser asks for your dashboard address — prefilled with `http://localhost:3011`, but change it if yours is elsewhere, for example `https://overdeck.localhost` — and remembers it in that browser. Later links in the same browser go straight to your dashboard. Change or forget the remembered address at `https://links.overdeck.ai`.
+
+The part of the link after `#` never leaves your browser, so overdeck.ai never sees the repository or file a link names. A link never carries a dashboard address either, so whoever wrote it cannot choose where it sends you — only the address you typed in your own browser does that.
+
+Links made before this change, in the old form (`http://localhost:3011/open?repo=…`), still open on a dashboard at that address.
+
+With only the desktop app, choose **Open in the desktop app** on the link page, and links open in the app window. See [Open code links in the app](/features/desktop-app#open-code-links-in-the-app).
 
 ### Paths Overdeck cannot open
 
@@ -127,6 +137,6 @@ When the record exists, `pan doctor` checks that the recorded `pan` still runs a
 
 ## The desktop app
 
-A second launch of the desktop app with `--open <path>` opens that path in the running window, when the window shows this computer's dashboard. `pan open` itself talks to the `pan up` dashboard (port 3011 by default). It does not reach the desktop app's own embedded server, so with only the desktop app running, start the dashboard with `pan up` or use the desktop app's `--open`.
+Portable links open in the desktop app through `overdeck://open` links; see [Open code links in the app](/features/desktop-app#open-code-links-in-the-app). A second launch of the desktop app with `--open <path>` opens that path in the running window, when the window shows this computer's dashboard. `pan open` itself talks to the `pan up` dashboard (port 3011 by default). It does not reach the desktop app's own embedded server, so with only the desktop app running, start the dashboard with `pan up` or use the desktop app's `--open`.
 
 See [Desktop app](/features/desktop-app) for installing and launching it.

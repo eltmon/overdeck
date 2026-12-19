@@ -34,6 +34,11 @@ const isWorktreeAddCall = (command: unknown, args?: unknown): boolean =>
   (typeof command === 'string' && command.includes('git worktree add'))
   || (command === 'git' && Array.isArray(args) && args[0] === 'worktree' && args[1] === 'add');
 
+/** PAN-6778: stand in for the polyrepo wrapper `git init`, whose `.git` creation checks it made. */
+const standInForGitInit = (command: unknown, options?: unknown): void => {
+  if (command === 'git init --quiet') mkdirSync(join((options as { cwd: string }).cwd, '.git'), { recursive: true });
+};
+
 vi.mock('os', async () => {
   const actual = await vi.importActual<typeof import('os')>('os');
   return {
@@ -376,6 +381,7 @@ describe('createWorkspace', () => {
     const workspacePath = join(tempDir, 'workspaces', 'feature-min-1135');
 
     mockExecAsync.mockImplementation(async (command: string, args?: string[]) => {
+      standInForGitInit(command, args);
       if (isWorktreeAddCall(command, args)) {
         const targetPath = Array.isArray(args) ? args[args.length - 2] : workspacePath;
         mkdirSync(targetPath, { recursive: true });
@@ -502,6 +508,7 @@ describe('createWorkspace', () => {
     mkdirSync(join(tempDir, 'docs'), { recursive: true });
 
     mockExecAsync.mockImplementation(async (command: string, args?: string[]) => {
+      standInForGitInit(command, args);
       if (isWorktreeAddCall(command, args)) {
         const targetPath = Array.isArray(args) ? args[args.length - 2] : workspacePath;
         mkdirSync(targetPath, { recursive: true });
@@ -547,6 +554,7 @@ describe('createWorkspace', () => {
     const workspacePath = join(tempDir, 'workspaces', 'feature-pan-9011');
 
     mockExecAsync.mockImplementation(async (command: string, args?: string[]) => {
+      standInForGitInit(command, args);
       if (isWorktreeAddCall(command, args)) {
         const targetPath = Array.isArray(args) ? args[args.length - 2] : workspacePath;
         mkdirSync(targetPath, { recursive: true });

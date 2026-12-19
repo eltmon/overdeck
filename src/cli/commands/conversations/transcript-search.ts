@@ -65,7 +65,16 @@ export async function runTranscriptSearch(
     return { kind: 'unavailable', reason: `the dashboard refused it (HTTP ${response.status}: ${await errorText(response)})` };
   }
 
-  const body = (await response.json()) as Record<string, unknown>;
+  let parsed: unknown;
+  try {
+    parsed = await response.json();
+  } catch (error) {
+    return { kind: 'unavailable', reason: `the dashboard response could not be read (${(error as Error).message})` };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { kind: 'unavailable', reason: 'the dashboard returned an unexpected response' };
+  }
+  const body = parsed as Record<string, unknown>;
   const conversations = Array.isArray(body['conversations']) ? (body['conversations'] as TranscriptSearchHit[]) : [];
   const hits = conversations.slice(opts.offset, opts.offset + opts.limit);
   const semantic = parseSemantic(body['conversationSemantic']);

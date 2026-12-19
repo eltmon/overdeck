@@ -79,6 +79,14 @@ describe('navigatePreviewInPlace', () => {
     expect(pathOf(id)).toBe('wiki/overview.md')
   })
 
+  it('retargets in place when the other tab on the target path is a commit tab, not a working copy (PAN-6706)', () => {
+    const id = openCodePane(WS, { rootId: ROOT, path: 'wiki/overview.md' })
+    openCodePane(WS, { rootId: ROOT, path: 'wiki/cross/people.md', ref: 'a'.repeat(40) })
+    const self = selfOf(id, 'wiki/overview.md')
+    expect(navigatePreviewInPlace(self, { rootId: ROOT, path: 'wiki/cross/people.md' })).toBe(true)
+    expect(pathOf(id)).toBe('wiki/cross/people.md')
+  })
+
   it('a same-file fragment scrolls without history', () => {
     const id = openCodePane(WS, { rootId: ROOT, path: 'wiki/overview.md' })
     const self = selfOf(id, 'wiki/overview.md')

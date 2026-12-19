@@ -73,6 +73,7 @@ import { AppChrome } from './App/AppChrome';
 import { DeckNavigationProvider, type DeckNavigation } from './components/frame/deck/deckNavigation';
 import { UiCommandsHost } from './components/open/UiCommandsHost';
 import { OpenPathHost } from './components/open/OpenPathHost';
+import { ArchMapLinkHost } from './components/arch-map/ArchMapLinkHost';
 import { ConversationLinkOpenerProvider } from './components/chat/ConversationLinkOpener';
 import { useUiMode } from './lib/simple/uiMode';
 import { AppLiveStoreHost } from './App/AppLiveStoreHost';
@@ -159,10 +160,11 @@ export default function App() {
   }
   if (terminalPath === '/popout/pane') return <Suspense fallback={null}><StandalonePaneRoute /></Suspense>;
 
-  // PAN-6051: /m/browser is the phone browser (D-3).
+  // PAN-6051: /m/browser is the phone browser (D-3); PAN-6709: /m/timelapse is the phone timelapse.
   if (
     terminalPath === '/m' || terminalPath === '/m/' || terminalPath === '/m/pipeline' || terminalPath === '/m/pipeline/'
     || terminalPath === '/m/browser' || terminalPath === '/m/browser/'
+    || terminalPath === '/m/timelapse' || terminalPath === '/m/timelapse/'
   ) {
     return <Suspense fallback={null}><MobileApp /></Suspense>;
   }
@@ -634,6 +636,7 @@ function DesktopApp() {
         {isSessionFeedSidebarOpen && <RightColumn selectedProjectKey={selectedProjectKey} onClose={() => setSessionFeedSidebarOpen(false)} />}
         <UiCommandsHost />
         <OpenPathHost />
+        <ArchMapLinkHost />
         </DeckNavigationProvider>
       </div>
 
