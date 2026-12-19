@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T20:29:38.835Z · model: claude-opus-5-5 · open: 787_
+_Last sequenced: 2026-12-19T21:00:47.000Z · model: claude-opus-5-5 · open: 785_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -80,7 +80,6 @@ _Last sequenced: 2026-12-19T20:29:38.835Z · model: claude-opus-5-5 · open: 787
 | 27 | PAN-5962 | S | medium | ok |  |  | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
 | 27 | PAN-6623 | S | medium | ok |  |  | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
 | 28 | PAN-4217 | S | critical | ok |  |  | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
-| 29 | PAN-6845 | M | high | ok |  |  | Snapshots, vault WIP capture and lane parking run git add -A into a nested repo, so agent-written git filters still run on the host. |
 | 30 | PAN-4708 | M | high | needs-refinement |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
 | 30 | PAN-6124 | M | high | ok |  |  | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
@@ -154,6 +153,7 @@ _Last sequenced: 2026-12-19T20:29:38.835Z · model: claude-opus-5-5 · open: 787
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
 | 84 | PAN-6002 | M | medium | needs-refinement |  |  | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
 | 84 | PAN-6490 | S | medium | ok |  |  | Isolation exclude block written to shared info/exclude leaks into a worktree added later; could hide a real .gitmodules from git status. |
+| 84 | PAN-6855 | M | medium | ok |  |  | Partial clones only: the submodule check runs before the merge, so an agent can race it and run its upload-pack command on the host. |
 | 85 | PAN-5668 | S | medium | needs-refinement |  |  | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
 | 85 | PAN-6004 | XL | high | ok | ✓ |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
 | 86 | PAN-3118 | S | critical | needs-refinement |  |  | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
@@ -171,7 +171,6 @@ _Last sequenced: 2026-12-19T20:29:38.835Z · model: claude-opus-5-5 · open: 787
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
 | 97 | PAN-6158 | S | medium | ok |  |  | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
-| 97 | PAN-6848 | M | medium | ok |  |  | Activity 'Needs you' omits Flywheel requests the top bar counts (live bug, fix first); plus 7 advisory findings from merged PAN-6732. |
 | 98 | PAN-6293 | XS | medium | ok |  |  | Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
 | 98 | PAN-6384 | XS | medium | ok |  |  | Follow-up to merged PAN-6382: measure PRD document-variant open latency (NFR-1) in a browser; lower the limit if 5 s is missed. |
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
@@ -313,7 +312,6 @@ _Last sequenced: 2026-12-19T20:29:38.835Z · model: claude-opus-5-5 · open: 787
 | 240 | PAN-6429 | S | high | ok |  |  | release.yml publishes packages serially; npm review holds stack past the 45-min wait, so v0.96.1 needed a manual rerun. |
 | 241 | PAN-3210 | XS | high | ok |  |  | Close-out teardown scopes by compose project while the guard scopes by working_dir, so an unprefixed dead init container blocks it. |
 | 241 | PAN-5848 | XL | medium | ok | ✓ |  | Epic: Resources page overhaul. Layout approved (PAN-5857); linked machines: local page plus strip, no switcher. Container only. |
-| 241 | PAN-6849 | S | medium | ok |  |  | release stable exits non-zero after it succeeds: its build deletes the telemetry chunk loaded at exit; a retry hits 'Tag already exists'. |
 | 244 | PAN-3108 | XS | high | ok |  |  | dashboard.log reached 867MB with no rotation — disk cost and un-greppable incident logs exactly when they're needed. |
 | 245 | PAN-3094 | XS | high | ok |  |  | pan done's merge fallback still force-pushes a fast-forwardable branch, so a rejected push leaves completion half-done. |
 | 246 | PAN-3012 | M | high | ok |  |  | Archiving preserves the pointer, not the data: harnesses delete session JSONL on their own schedule and the conversation is unrecoverable. |
@@ -1095,10 +1093,6 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
 
 New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done preflight both count acceptance-criterion sub-items, but updateSubItemStatus has no production caller and the feedback names a nonexistent 'pan task close' verb, so every plan with nested ACs fails verification until an agent hand-writes a script. It blocks the pipeline's verification step directly, so it ranks critical in the free slot right after the other in-pipeline pickup blockers.
 
-### PAN-6845 (rank 29)
-
-PR #6846 merged the nestedRepositoryExcludes helper this fix reuses, so the issue is no longer blocked; rank held directly after PAN-6747 because the agent-written filter still runs on the host through the snapshot, vault and lane callers.
-
 ### PAN-4708 (rank 30)
 
 New substrate-improvement issue, the second hot-file conflict source after in-pipeline PAN-4697; on 2026-11-01 it forced merge-main cycles and fresh head reviews on three PRs. It takes the free rank 27 beside its sibling so no other node moves, and it stays needs-refinement because the body asks for a decision among three fixes (frontmatter-generated nav, per-group fragments, JSON merge driver) before work starts.
@@ -1115,6 +1109,10 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
 
 New PAN-6231 follow-up with a substrate label. The body rates it low risk (sequencing metadata only) and allows documenting it as intended, so it sits with the other minor hardening at 30.
 
+### PAN-6333 (rank 30)
+
+New test-only follow-up from #6314: the behavior already holds, so it is a cheap regression guard ranked below the functional audit fixes.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1122,10 +1120,10 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T20:29:38.835Z",
+  "generatedAt": "2026-12-19T21:00:47.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 787,
+  "openCount": 785,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -2105,19 +2103,6 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "planning": "auto"
     },
     {
-      "issue": "PAN-6845",
-      "rank": 29,
-      "size": "M",
-      "importance": "high",
-      "score": 57,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Snapshots, vault WIP capture and lane parking run git add -A into a nested repo, so agent-written git filters still run on the host.",
-      "rationale": "PR #6846 merged the nestedRepositoryExcludes helper this fix reuses, so the issue is no longer blocked; rank held directly after PAN-6747 because the agent-written filter still runs on the host through the snapshot, vault and lane callers.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4708",
       "rank": 30,
       "size": "M",
@@ -3070,6 +3055,19 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "planning": "auto"
     },
     {
+      "issue": "PAN-6855",
+      "rank": 84,
+      "size": "M",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Partial clones only: the submodule check runs before the merge, so an agent can race it and run its upload-pack command on the host.",
+      "rationale": "New issue split from item 5 of PAN-6850; ranked below it, beside PAN-6490, because only partial-clone checkouts are affected, full clones are safe, and isolation is off by default.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5668",
       "rank": 85,
       "size": "S",
@@ -3290,19 +3288,6 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "dependsOn": [],
       "why": "Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130.",
       "rationale": "New small UI bug in the id-only-title family (PAN-6118, PAN-6130); visible in tutorial footage, so placed with other S UI fixes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6848",
-      "rank": 97,
-      "size": "M",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Activity 'Needs you' omits Flywheel requests the top bar counts (live bug, fix first); plus 7 advisory findings from merged PAN-6732.",
-      "rationale": "Raised from 301 because a new owner comment reports a live bug to fix first: the top bar counted 3 Flywheel requests while the Activity page showed no Needs you section, the same family as PAN-5661 and PAN-6158.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5108,19 +5093,6 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
-    },
-    {
-      "issue": "PAN-6849",
-      "rank": 241,
-      "size": "S",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "release stable exits non-zero after it succeeds: its build deletes the telemetry chunk loaded at exit; a retry hits 'Tag already exists'.",
-      "rationale": "New bug seen while preparing 0.97.0, with cause and tests named; ranked beside the release-flow issue PAN-6429 because a false failure can trigger a bad retry, but the commit and tag are correct.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-3108",
@@ -12294,13 +12266,6 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "confidence": 0.6
     },
     {
-      "from": "PAN-6845",
-      "to": "PAN-6850",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.5
-    },
-    {
       "from": "PAN-6847",
       "to": "PAN-6850",
       "type": "informs",
@@ -12308,8 +12273,15 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "confidence": 0.5
     },
     {
-      "from": "PAN-6848",
-      "to": "PAN-6854",
+      "from": "PAN-6847",
+      "to": "PAN-6855",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6850",
+      "to": "PAN-6855",
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.5
