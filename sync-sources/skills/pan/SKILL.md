@@ -48,6 +48,7 @@ OBSERVATION
   pan show <id> --context  Context engineering state
   pan show <id> --health   Health + heartbeat only
   pan open <target>        Open a file, folder or issue in Overdeck
+  pan review-branch <repo> <head>  Review a local branch as a pull request would show it
 
 REVIEW
   pan review request <id>   Request re-review after fixing feedback

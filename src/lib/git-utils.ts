@@ -44,6 +44,11 @@ export async function assertValidBranchName(name: string, context: string): Prom
 export interface StaleLockCleanupOptions {
   signal?: AbortSignal;
   processProbeTimeoutMs?: number;
+  /**
+   * PAN-6702: the repository's git dir, found from the registered checkout (`trustedGitEnv`),
+   * so the cleanup never follows the workspace's `.git` entry. `<repoPath>/.git` when unset.
+   */
+  gitDir?: string;
 }
 
 type GitProcessProbeResult =
@@ -155,7 +160,7 @@ async function hasRunningGitProcesses(
   try {
     const stdout = await runProcessProbe(
       'fuser',
-      [join(repoPath, '.git')],
+      [options.gitDir ?? join(repoPath, '.git')],
       repoPath,
       probeOptions,
     );
@@ -184,19 +189,21 @@ async function hasRunningGitProcesses(
 }
 
 /**
- * Find all git lock files in a repository
+ * Find all git lock files in a repository's git dir. A linked worktree's own git dir is skipped:
+ * its `.git` is a file, so this never found a lock there, and a trusted git dir keeps it that way.
  */
-function findGitLockFiles(repoPath: string): string[] {
+function findGitLockFiles(gitDir: string): string[] {
   const lockFiles: string[] = [];
+  if (existsSync(join(gitDir, 'gitdir'))) return lockFiles;
 
   // Check for index.lock in .git directory
-  const indexLock = join(repoPath, '.git', 'index.lock');
+  const indexLock = join(gitDir, 'index.lock');
   if (existsSync(indexLock)) {
     lockFiles.push(indexLock);
   }
 
   // Check for ref locks in .git/refs
-  const refsDir = join(repoPath, '.git', 'refs');
+  const refsDir = join(gitDir, 'refs');
   if (existsSync(refsDir)) {
     const findLocksRecursive = (dir: string) => {
       const entries = readdirSync(dir, { withFileTypes: true });
@@ -239,7 +246,7 @@ export async function cleanupStaleLocks(
   };
 
   // Find all lock files
-  const lockFiles = findGitLockFiles(repoPath);
+  const lockFiles = findGitLockFiles(options.gitDir ?? join(repoPath, '.git'));
   result.found = lockFiles;
 
   if (lockFiles.length === 0) {

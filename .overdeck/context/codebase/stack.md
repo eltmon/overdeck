@@ -36,6 +36,8 @@
   (pinned `10.0.1`, PAN-4640), always constructed `paused: true`.
 - **Tests:** Vitest (`npm test` = root + frontend projects). Fake timers
   mandatory for delay-based logic. Playwright MCP for browser UAT.
+  Browser specs (Vite + Chromium) are `tests/e2e/browser/*.slow.test.ts`, run by
+  `npm run test:e2e:browser` in the `test-browser` CI job; the test shards install no browser.
 - **Evals:** Evalite (`npm run eval` = `cd evals && evalite .`), not in CI. Anthropic models can run through the `claude` CLI on a subscription with `OVERDECK_EVAL_ANTHROPIC_VIA=claude-cli` (`evals/lib/claude-cli.ts`).
   Live-model evals call `runPromptScenario` in `evals/lib/prompt-harness.ts` and
   need `OVERDECK_EVAL_MODEL` (no fallback); `typecheck:evals` covers `evals/**`.

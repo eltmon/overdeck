@@ -17,17 +17,24 @@
  * which a relay visitor controls), the first `x-forwarded-for` entry for a
  * Funnel request, else `unknown`.
  * D-7: fixed windows from a key's first request (`public-mcp-rate-limit.ts`).
- * D-8: one activity entry per request while the switch is on, failures
- * included (status 500). It never reads a request body and never logs a token,
- * a code or a header value; the only identifier is the OAuth client id, and a
- * `client_id` query value that is not a minted client id is logged as null.
- * A `POST /mcp` entry also carries `authScheme` (`authSchemeOf`), the shape of
- * the authorization header without its value (PAN-5058). Every entry's
- * details carry `ingress` (`funnel`, `relay` or `gateway`; PAN-5492 D-15, PAN-6240).
- * A `POST /mcp` the transport refused also carries `reason` (and `expected: 'version-probe'`),
- * read from the route's refusal note (`mcp-refusal-note.ts`); its message reads
- * `Public MCP POST /mcp 400 (version probe)` or `Public MCP POST /mcp <status> (refused: <reason>)`.
- * The body is still never read (PAN-6291).
+ * D-8 (PAN-6731): every request is counted in `public-mcp-usage.ts`, keyed by
+ * the credential-derived OAuth client id only (never the authorize page's
+ * `client_id` query, which a visitor controls) — never the request body, a
+ * token, a code or a header value. An Activity entry is written only for a
+ * non-routine request (status 500, or the route refuses it) or a 429; a
+ * routine request, including an expected version probe (the route already
+ * writes its own row for that), writes none. A `POST /mcp` entry also
+ * carries `authScheme` (`authSchemeOf`), the shape of the authorization
+ * header without its value (PAN-5058). Every entry's details carry `ingress`
+ * (`funnel`, `relay` or `gateway`; PAN-5492 D-15, PAN-6240), and a `client_id`
+ * query value that is not a minted client id is logged as null. A `POST /mcp`
+ * entry the transport refused also carries `reason` (and
+ * `expected: 'version-probe'`, unreachable here since a probe writes no
+ * entry), read from the route's refusal note (`mcp-refusal-note.ts`); its
+ * message reads `Public MCP POST /mcp 400 (version probe)` (kept in one spot
+ * for the message format even though `finish` never reaches it) or
+ * `Public MCP POST /mcp <status> (refused: <reason>)`. The body is still
+ * never read (PAN-6291).
  */
 import { Effect, Exit } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
@@ -39,6 +46,7 @@ import { jsonResponse } from './http-helpers.js';
 import { mcpRefusalNoteOf, type McpRefusalNote } from './mcp-refusal-note.js';
 import { publicClientIp, publicIngressOf } from './public-ingress.js';
 import { createFixedWindowLimiter, type FixedWindowLimiter } from './public-mcp-rate-limit.js';
+import { publicMcpUsage, type PublicMcpUsageRecorder } from './public-mcp-usage.js';
 import { resolveDashboardCredential } from './routes/dashboard-auth.js';
 import { getHeaderFromMap, type HeaderMap } from './routes/origin-validation.js';
 
@@ -52,6 +60,7 @@ const CLIENT_ID_SHAPE = new RegExp(`^${CLIENT_ID_PREFIX}[0-9a-f]{32}$`);
 export interface PublicMcpFunnelDeps {
   limiter: FixedWindowLimiter;
   audit: (entry: EmitActivityOptions) => void;
+  usage?: PublicMcpUsageRecorder;
 }
 
 /**
@@ -107,16 +116,23 @@ export function makePublicMcpFunnelLayer(deps: PublicMcpFunnelDeps) {
           }),
         });
 
+        // PAN-6731 D-1, D-8: count every request; only a non-routine one becomes an Activity row.
+        // An expected version probe is routine here: the /mcp route already writes its own row.
+        const finish = (status: number, note: McpRefusalNote | null = null) => {
+          deps.usage?.record({ clientId: oauthClientId ?? null, status, ingress });
+          if (status >= 400 && note?.expectedProbe !== true) audit(status, note);
+        };
+
         const decision = deps.limiter.hit(key, limit);
         if (!decision.allowed) {
-          audit(429);
+          finish(429);
           return jsonResponse({ error: 'rate_limited' }, {
             status: 429,
             headers: { 'Retry-After': String(decision.retryAfterSeconds), 'Cache-Control': 'no-store' },
           });
         }
         return yield* Effect.onExit(httpEffect, (exit) =>
-          Effect.sync(() => audit(Exit.isSuccess(exit) ? exit.value.status : 500, surface === 'POST /mcp' ? mcpRefusalNoteOf(request) : null)));
+          Effect.sync(() => finish(Exit.isSuccess(exit) ? exit.value.status : 500, surface === 'POST /mcp' ? mcpRefusalNoteOf(request) : null)));
       }),
     { global: true },
   );
@@ -125,4 +141,5 @@ export function makePublicMcpFunnelLayer(deps: PublicMcpFunnelDeps) {
 export const publicMcpFunnelLayer = makePublicMcpFunnelLayer({
   limiter: createFixedWindowLimiter(),
   audit: emitActivityEntry,
+  usage: publicMcpUsage,
 });
