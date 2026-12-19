@@ -31,12 +31,14 @@ const mocks = vi.hoisted(() => ({
   vanishedReviewedChange: vi.fn(),
   // PAN-6514: the door's acceptance evidence re-check; null (no refusal) unless a test says otherwise.
   acceptanceMergeRefusal: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
+  // PAN-6735: each member's trusted git environment, as the registered checkout would give it.
+  workspaceRootGitEnv: vi.fn(async (_issueId: string, root: { repoKey: string }): Promise<NodeJS.ProcessEnv> => ({ GIT_DIR: `/trusted/${root.repoKey}` })),
 }));
 
 // PAN-6735: these fakes have no registered checkout to resolve a trusted git dir from; the real
 // resolution is tested in tests/unit/lib/merge-workspace-git-dir.test.ts.
 vi.mock('../../../../../lib/git/trusted-git-env.js', () => ({
-  workspaceRootGitEnv: async () => ({ ...process.env }),
+  workspaceRootGitEnv: mocks.workspaceRootGitEnv,
   workspaceGitEnvFor: () => async () => ({ ...process.env }),
 }));
 vi.mock('../../../../../lib/cloister/factory-proof-load.js', () => ({
@@ -261,6 +263,7 @@ describe('polyrepo merge door (PAN-5815)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
+    mocks.workspaceRootGitEnv.mockImplementation(async (_issueId, root) => ({ GIT_DIR: `/trusted/${root.repoKey}` }));
     mocks.mergeSet = {
       issueId: 'PAN-5815',
       projectKey: 'overdeck',
@@ -302,6 +305,34 @@ describe('polyrepo merge door (PAN-5815)', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('runs every member\'s git, gh and glab through its trusted git dir (PAN-6735)', async () => {
+    const result = await triggerMerge('PAN-5815');
+
+    expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+    const gitCalls = mocks.exec.mock.calls.filter(([command]) => command.startsWith('git '));
+    expect(gitCalls.length).toBeGreaterThan(0);
+    for (const [, options] of gitCalls) {
+      expect(options.env).toEqual(expect.objectContaining({ GIT_DIR: `/trusted/${cwdRepo(options)}`, GIT_NO_REPLACE_OBJECTS: '1' }));
+    }
+    for (const repoKey of ['repo-a', 'repo-b']) {
+      expect(mocks.readMergeReadiness).toHaveBeenCalledWith(expect.objectContaining({ cwd: expect.stringMatching(new RegExp(`${repoKey}$`)), env: { GIT_DIR: `/trusted/${repoKey}` } }));
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ cwd: expect.stringMatching(new RegExp(`${repoKey}$`)), env: { GIT_DIR: `/trusted/${repoKey}` } }));
+    }
+  });
+
+  it('refuses the merge, running no git in a member that has no trusted git dir (PAN-6735)', async () => {
+    mocks.workspaceRootGitEnv.mockImplementation(async (_issueId, root) => {
+      if (root.repoKey === 'repo-b') throw new Error('Refused to run git in /workspace/repo-b: it is not a worktree of /project/repo-b');
+      return { GIT_DIR: `/trusted/${root.repoKey}` };
+    });
+
+    const result = await triggerMerge('PAN-5815');
+
+    expect(result).toEqual(expect.objectContaining({ success: false, error: expect.stringContaining('Refused to run git in /workspace/repo-b') }));
+    expect(mocks.exec.mock.calls.some(([, options]) => options?.cwd?.endsWith('repo-b'))).toBe(false);
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
   });
 
   it('merges every repo that is behind main with no message to the work agent and no wait', async () => {
