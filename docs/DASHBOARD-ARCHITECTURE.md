@@ -5169,10 +5169,16 @@ resubscribes never receives a command published before it subscribed.
   every explorer root, answers 404 `{ error: 'not-in-checkout', repo, path,
   projectKey }`. With `ref`, `checkLinkRef` (`git rev-parse` and
   `git diff --quiet <ref> -- <path>`) adds `refNotice` (`state: 'missing' | 'changed'`)
-  when the commit is absent or the file differs from it; `openPathInDeck` shows it as
-  a warning toast with `refNoticeText`. `pan open --link` and the code pane's
-  **Copy link** build these links locally with `codeLinkForPath`; the link base is
-  `PORTABLE_LINK_BASE` (`http://localhost:3011`).
+  when the commit is absent or the file differs from it, and on `'changed'` also
+  `linkCommit` — the ref resolved to a full commit id (PAN-6706); `openPathInDeck`
+  shows the notice as a warning toast with `refNoticeText`, and for a `file`
+  resolution with `linkCommit` set adds a 20 s **View at `<ref>`** action that
+  opens a read-only commit tab (`openCodePane(..., { ref: linkCommit })`) at the
+  link's line and column. A `'missing'` notice, a folder resolution, or a
+  `'changed'` notice without `linkCommit` gets the toast with no action.
+  `pan open --link` and the code pane's **Copy link** build these links locally
+  with `codeLinkForPath`; the link base is `PORTABLE_LINK_BASE`
+  (`http://localhost:3011`).
 - **Leader tab:** `src/dashboard/frontend/src/lib/uiCommands/leaderTab.ts` records the most recently
   focused tab in `localStorage['overdeck.ui.leaderTab']`. `useUiCommands`
   (mounted once by `UiCommandsHost` inside `DeckNavigationProvider`) acts at
@@ -5248,7 +5254,7 @@ t3code).
 | Method | Kind | Owner | What it does |
 | --- | --- | --- | --- |
 | `pan.explorerListDir` | read | PAN-5185 | One directory, unsorted, with git-ignore flags; capped at 10,000 entries |
-| `pan.explorerReadFile` | read | PAN-5185 | A file as text, binary or large-text (over 5 MiB), with a disk signature; `ref: 'HEAD'` reads the committed version |
+| `pan.explorerReadFile` | read | PAN-5185 | A file as text, binary or large-text (over 5 MiB), with a disk signature; `ref: 'HEAD'` or a full commit id reads that committed version, `REF_NOT_FOUND` when the checkout lacks the commit (PAN-6706) |
 | `pan.explorerGitStatus` | read | PAN-5185 | Per-path status from `git status --porcelain=v2`, the branch, and files committed since the default branch |
 | `pan.explorerGitStage` | write (index) | PAN-5185, PAN-5195 | Stage, unstage or discard paths; a discard returns the trash ids of new files it moved to the Overdeck trash |
 | `pan.explorerSearchFiles` | read | PAN-5185 | Fuzzy file-name search over tracked and untracked, non-ignored files (30 s cache) |
@@ -5857,6 +5863,24 @@ query answers `ROOT_NOT_FOUND` (`isRootNotFound` checks both the RPC and the
 HTTP error class) shows a sentence by root kind instead of "Couldn't open
 file", with **Open on main** (retargets the pane to the deck's registered
 project; disabled when there is none) and **Close tab**.
+
+**Commit tabs** (`code/CodeAtRefPane.tsx`, PAN-6706). A pane with
+`explorerRef` set (a full commit id) renders this component instead of the
+normal `CodePaneForFile`, keyed on `(explorerRootId, explorerPath, explorerRef)`
+everywhere a working-copy tab is keyed on `(explorerRootId, explorerPath)` —
+`panesStore.ts`'s `addPane` dedupe, `CodePaneSlot`'s remount key, and every
+match site in `PaneBar.tsx`, `preview-navigation.ts`, `edit-workspace-switch.ts`
+and `openPaneWindow.ts` that would otherwise treat it as the same tab as the
+working copy. Its Monaco model URI is
+`overdeck-explorer-at://<rootId>/<ref>/<path>` (`code/model-uri.ts`), distinct
+from the working copy's `overdeck-explorer://<rootId>/<path>`. It mounts no
+draft, no save path, no external-change watch and no editor bar: the file is
+read once and shown read-only. `pan.explorerReadFile`'s `REF_NOT_FOUND` and
+`NOT_FOUND` map to "This checkout doesn't have commit `<short>`." and
+"`<path>` doesn't exist at `<short>`."; `ROOT_NOT_FOUND` falls through to
+`StaleCodeTab`. `paneUrlSpec.ts`'s URL restore accepts `explorerRef` only as a
+full commit id, refusing the whole spec otherwise, so a tampered or branch-name
+ref never restores as the editable working copy.
 
 ### Viewers tier 2: Office, notebooks and Mermaid (PAN-5189)
 
