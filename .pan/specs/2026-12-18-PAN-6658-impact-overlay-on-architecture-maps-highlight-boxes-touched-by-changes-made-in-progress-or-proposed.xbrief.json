@@ -4,17 +4,17 @@
     "created": "2026-12-18T22:49:54Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6658: Impact overlay on architecture maps: highlight boxes touched by changes made, in progress or proposed",
-    "updated": "2026-12-18T22:56:58.961Z"
+    "updated": "2026-12-19T00:05:04.391Z"
   },
   "plan": {
     "id": "pan-6658",
     "title": "Impact overlay on architecture maps: highlight boxes touched by changes made, in progress or proposed",
-    "status": "proposed",
+    "status": "running",
     "uid": "028c0e8a-4caf-414b-a80a-2f2cbbed6aa4",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-18T22:49:54Z",
-    "updated": "2026-12-18T22:56:58.961Z",
+    "updated": "2026-12-19T00:05:04.391Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6658",
@@ -970,5 +970,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
