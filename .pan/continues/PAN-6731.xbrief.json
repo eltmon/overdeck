@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6731",
   "created": "2026-12-19T00:34:33.473Z",
-  "updated": "2026-12-19T01:54:34.258Z",
+  "updated": "2026-12-19T01:54:41.616Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "api-usage-field.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T01:54:34.258Z"
+    },
+    "panel-requests-by-client": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6731",
+      "claimedAt": "2026-12-19T01:54:41.616Z"
     }
   }
 }
