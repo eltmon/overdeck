@@ -20,6 +20,13 @@ const MINUTE = 60_000;
 export const REPAIR_MS = 15 * MINUTE;
 /** The same of any other repository, and the checks of a PR while they run there. */
 export const POLL_MS = MINUTE;
+/**
+ * Open PRs of a repository without webhooks where nobody needs a PR kept
+ * current. The PRD polled these every minute for 8 repositories; with 26, that
+ * alone passes the hourly limit below. The PR listing trusts an idle
+ * repository as long.
+ */
+export const IDLE_LIST_MS = 5 * MINUTE;
 /** Finished checks where no webhook reports a re-run. */
 export const SETTLED_CHECKS_MS = 10 * MINUTE;
 /** Running checks whose webhooks went quiet. */
@@ -37,6 +44,8 @@ export const REPO_LIST_MS = 10 * MINUTE;
 export const GITHUB_STATE_HOURLY_LIMIT = 1_000;
 
 const MAX_LIST_PAGES = 10;
+/** A repository with more open PRs than that is an upstream project, not one Overdeck works in. */
+const TOO_MANY_PRS_RETRY_MS = 6 * 60 * MINUTE;
 const MAX_FAILURE_WAIT_MS = REPAIR_MS;
 const HOUR = 60 * MINUTE;
 
@@ -67,10 +76,13 @@ export interface ReaderUsage {
   notModified: number;
 }
 
-/** The reader spent its own hourly limit. Like a quota pause, it names when to go on. */
-class ReaderLimitReached extends Error {
-  constructor(limit: ReaderLimit, readonly until: string) {
-    super(`the GitHub state reader reached its hourly limit of ${GITHUB_STATE_HOURLY_LIMIT} ${limit} requests`);
+/** Like a quota pause, it names when to go on. */
+class ReadPostponed extends Error {
+  readonly until: string;
+
+  constructor(message: string, untilMs: number) {
+    super(message);
+    this.until = new Date(untilMs).toISOString();
   }
 }
 
@@ -243,7 +255,8 @@ export class GitHubStateReader {
       tasks.push({ key, at: Math.max(at, retryAt), run });
     };
 
-    add('list', loop.listedAt === null ? 0 : loop.listedAt + (live ? REPAIR_MS : POLL_MS), () => this.#list(loop));
+    const listEvery = live ? REPAIR_MS : interest.size > 0 ? POLL_MS : IDLE_LIST_MS;
+    add('list', loop.listedAt === null ? 0 : loop.listedAt + listEvery, () => this.#list(loop));
     const ci = this.#deps.ci(repository);
     if (ci) {
       add('ci', loop.ciReadAt === null ? 0 : loop.ciReadAt + (ci.urgent ? POLL_MS : REPAIR_MS), async () => {
@@ -294,7 +307,9 @@ export class GitHubStateReader {
     const now = Date.now();
     const spent = (this.#spent.get(limit) ?? []).filter((at) => now - at < HOUR);
     this.#spent.set(limit, spent);
-    if (spent.length >= GITHUB_STATE_HOURLY_LIMIT) throw new ReaderLimitReached(limit, new Date(spent[0]! + HOUR).toISOString());
+    if (spent.length >= GITHUB_STATE_HOURLY_LIMIT) {
+      throw new ReadPostponed(`the reader reached its hourly limit of ${GITHUB_STATE_HOURLY_LIMIT} ${limit} requests`, spent[0]! + HOUR);
+    }
     spent.push(now);
     this.#usage[limit === 'pat' ? 'user' : limit] += 1;
   }
@@ -313,7 +328,9 @@ export class GitHubStateReader {
     const etags: Array<{ etagKey: string; etag: string }> = [];
     let path: string | null = `repos/${repository}/pulls?state=open&per_page=100&sort=updated&direction=desc`;
     while (path !== null) {
-      if (pages.length >= MAX_LIST_PAGES) throw new Error(`more than ${MAX_LIST_PAGES * 100} open pull requests`);
+      if (pages.length >= MAX_LIST_PAGES) {
+        throw new ReadPostponed(`more than ${MAX_LIST_PAGES * 100} open pull requests; not tracked`, startedAt + TOO_MANY_PRS_RETRY_MS);
+      }
       const etagKey = `list:${repository}:${pages.length + 1}`;
       const answer: GitHubRestResult<RestPullRequest[]> = await this.#request({ repo: repository, path, etagKey, deferEtag: true });
       if (answer.status === 404) throw new Error('the repository was not found');

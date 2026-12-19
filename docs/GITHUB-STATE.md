@@ -50,7 +50,7 @@ When a PR merges, the store clears `mergeable` of the other open PRs on the same
 
 | Read | Webhooks arrive | Relay stopped, or no webhooks |
 |---|---|---|
-| Open PR list | every 15 min | every 60 s |
+| Open PR list | every 15 min | every 60 s, or every 5 min while no PR is in the interest set |
 | `mergeable` of one PR | first sight, and 5, 15 and 45 s after a webhook without it | first sight, and when its list row changed |
 | Checks of one PR | first sight, and when running checks send nothing for 10 min | every 60 s while running, else every 10 min |
 | Review decisions (one GraphQL query per 100 PRs) | 10 s after a review event, at most every 5 min | after a list change, at most every 5 min |
@@ -61,6 +61,8 @@ When a PR merges, the store clears `mergeable` of the other open PRs on the same
 Only PRs in the **interest set** get the per-PR reads: PRs on an issue branch (`feature/`, `strike/` or `bypass/` plus an issue id), PRs with a `watch_pull_request` watch, and, in `serve` mode, PRs somebody waits on.
 
 **Limits.** Requests go out one at a time. The reader stops at 1,000 requests an hour for each of the App, the `gh` user's REST and the `gh` user's GraphQL limit, with 304s counted. That is the 0.20 share the PRD gives the caller `github-state`. It is a non-essential caller, so a quota pause stops it too. A refusal the reader gets pauses other non-essential callers on the same limit, like any refusal.
+
+A repository with more than 1,000 open PRs is not tracked; the reader looks again after 6 hours.
 
 ## The comparison
 

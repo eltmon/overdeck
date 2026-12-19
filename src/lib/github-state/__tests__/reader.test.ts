@@ -70,7 +70,7 @@ function start(github: ReturnType<typeof fakeGitHub>, overrides: Partial<GitHubS
   store = new GitHubStateStore();
   reader = new GitHubStateReader({
     store, rest: github.rest as GitHubStateReaderDeps['rest'], readReviews: async () => new Map(), readCi: async () => undefined, ci: () => null,
-    listRepositories: async () => ['O/R'], interest: async () => new Set(), webhooksArrive: () => false, poolOf: async () => 'user', ...overrides,
+    listRepositories: async () => ['O/R'], interest: async () => new Set([0]), webhooksArrive: () => false, poolOf: async () => 'user', ...overrides,
   });
   reader.start();
 }
@@ -134,6 +134,15 @@ describe('GitHubStateReader cadence (PAN-6698 D-6)', () => {
     interest = new Set();
     await vi.advanceTimersByTimeAsync(10 * MINUTE);
     expect(github.times(CHECKS)).toEqual([0, 60]);
+  });
+
+  it('without webhooks: lists a repository nobody needs every 5 minutes', async () => {
+    const github = fakeGitHub();
+    github.world.prs = [{ number: 7 }];
+    start(github, { interest: async () => new Set() });
+    await vi.advanceTimersByTimeAsync(11 * MINUTE);
+    expect(github.times(LIST)).toEqual([0, 300, 600]);
+    expect(github.requests).toHaveLength(3);
   });
 
   it('polls again within a minute of the relay stopping', async () => {
@@ -260,6 +269,15 @@ describe('GitHubStateReader listing', () => {
     expect(versions()).toEqual(before);
   });
 
+  it('leaves a repository with over 1,000 open PRs alone for 6 hours', async () => {
+    const github = fakeGitHub();
+    github.world.prs = many(1_001);
+    start(github);
+    await vi.advanceTimersByTimeAsync(5 * 60 * MINUTE);
+    expect(github.requests).toHaveLength(10);
+    expect(store.isSeeded(REPO)).toBe(false);
+  });
+
   it('reads a PR that left the list once, to learn whether it merged', async () => {
     const github = fakeGitHub();
     github.world.prs = [{ number: 7 }, { number: 8 }];
@@ -304,6 +322,23 @@ describe('GitHubStateReader limits', () => {
     expect(github.requests).toHaveLength(GITHUB_STATE_HOURLY_LIMIT);
     await vi.advanceTimersByTimeAsync(5 * MINUTE);
     expect(github.requests.length).toBeGreaterThan(GITHUB_STATE_HOURLY_LIMIT);
+  });
+
+  it('this machine\'s shape stays under the limit: 1 repository with webhooks, 23 idle ones and 3 with a PR whose checks run', async () => {
+    const github = fakeGitHub();
+    github.world.prs = [{ number: 7, mergeable: true }];
+    github.world.checks['sha-7'] = [{ id: 1, name: 'lint', status: 'in_progress', conclusion: null }];
+    const names = Array.from({ length: 27 }, (_, index) => `o/r${index}`);
+    const index = (repository: string) => Number(repository.slice(3));
+    start(github, {
+      listRepositories: async () => names, webhooksArrive: (repository) => index(repository) === 0,
+      interest: async (repository) => new Set(index(repository) < 4 ? [7] : []),
+      poolOf: async (repository) => (index(repository) === 0 ? 'app' : 'user'),
+    });
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    const { app, user } = reader.usage();
+    expect(app).toBeLessThan(30);
+    expect(user).toBeLessThan(GITHUB_STATE_HOURLY_LIMIT * 0.9);
   });
 
   it('one failing read does not hold up the rest of the repository', async () => {

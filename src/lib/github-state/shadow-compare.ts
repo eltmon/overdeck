@@ -12,7 +12,7 @@ import { isAdvisoryCheckName } from '../advisory-checks.js';
 import { checksState } from '../ci/checks-rule.js';
 import { toReviewState } from '../overdeck/derived-issue-state.js';
 import type { GhPrRow } from '../overdeck/pr-listing.js';
-import { REPAIR_MS, REVIEW_BATCH_DELAY_MS, REVIEW_BATCH_SPACING_MS, SETTLED_CHECKS_MS } from './reader.js';
+import { IDLE_LIST_MS, REPAIR_MS, REVIEW_BATCH_DELAY_MS, REVIEW_BATCH_SPACING_MS, SETTLED_CHECKS_MS } from './reader.js';
 import type { SoakCounts, SoakDivergence } from './soak-log.js';
 import type { GitHubStateStore } from './store.js';
 
@@ -30,7 +30,7 @@ function allowanceMs(field: Field, webhooks: boolean): number {
   if (field === 'ciHead' || field === 'ciSuite') return webhooks ? 2 * MINUTE : REPAIR_MS + MINUTE;
   if (field === 'mergeable') return 2 * MINUTE;
   if (webhooks) return MINUTE;
-  return field === 'checks' ? SETTLED_CHECKS_MS + MINUTE : 2 * MINUTE;
+  return field === 'checks' ? SETTLED_CHECKS_MS + MINUTE : IDLE_LIST_MS + MINUTE;
 }
 
 interface Disagreement {
