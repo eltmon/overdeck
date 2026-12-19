@@ -15,9 +15,10 @@ export interface NewConversationPickersProps {
   onHarnessChange: (harness: Harness) => void;
   effort: EffortLevel;
   onEffortChange: (effort: EffortLevel) => void;
+  onRetrospectiveStarted?: () => void;
 }
 
-export function NewConversationPickers({ model, onModelChange, harness, onHarnessChange, effort, onEffortChange }: NewConversationPickersProps) {
+export function NewConversationPickers({ model, onModelChange, harness, onHarnessChange, effort, onEffortChange, onRetrospectiveStarted }: NewConversationPickersProps) {
   return (
     <>
       <ModelPicker
@@ -37,7 +38,7 @@ export function NewConversationPickers({ model, onModelChange, harness, onHarnes
         onChange={onEffortChange}
         availableLevels={pickerEffortLevels(model) ?? MODEL_EFFORT_SUPPORT[model as keyof typeof MODEL_EFFORT_SUPPORT]}
       />
-      <RetrospectiveButton model={model} harness={harness} />
+      <RetrospectiveButton model={model} harness={harness} onStarted={onRetrospectiveStarted} />
     </>
   );
 }

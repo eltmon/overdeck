@@ -152,6 +152,7 @@ export function NewConversationControl({ projectKey, allProjects, collapsed, bus
                 onHarnessChange={defaults.setHarness}
                 effort={defaults.effort}
                 onEffortChange={defaults.setEffort}
+                onRetrospectiveStarted={() => setOpen(false)}
               />
             </div>
             <MenuSeparator />

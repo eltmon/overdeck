@@ -13,12 +13,15 @@ import { History } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Harness } from '../chat/ModelPicker';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
+import { openPath } from '../home/advanced/homeLinks';
 import styles from './styles/command-deck.module.css';
 
 interface RetrospectiveButtonProps {
   model: string;
   harness?: Harness;
   disabled?: boolean;
+  /** The retrospective was created; the caller closes the menu that holds this button. */
+  onStarted?: () => void;
 }
 
 const WINDOWS = [
@@ -26,7 +29,7 @@ const WINDOWS = [
   { window: '7d', label: 'Last 7 days' },
 ] as const;
 
-export function RetrospectiveButton({ model, harness, disabled }: RetrospectiveButtonProps) {
+export function RetrospectiveButton({ model, harness, disabled, onStarted }: RetrospectiveButtonProps) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -62,7 +65,10 @@ export function RetrospectiveButton({ model, harness, disabled }: RetrospectiveB
       });
       if (res.ok) {
         const conv = (await res.json()) as { name: string };
-        window.location.assign('/conv/' + encodeURIComponent(conv.name));
+        setPending(false);
+        onStarted?.();
+        // A detached Home forwards this to the dashboard; location.assign would replace the window (PAN-6736).
+        openPath('/conv/' + encodeURIComponent(conv.name));
         return;
       }
       const err = (await res.json().catch(() => ({}))) as { error?: string };
