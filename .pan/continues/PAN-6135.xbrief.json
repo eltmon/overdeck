@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6135",
+  "created": "2026-12-19T09:33:27.640Z",
+  "updated": "2026-12-19T09:33:27.640Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "polyrepo-resume-members": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6135",
+      "claimedAt": "2026-12-19T09:33:27.640Z"
+    }
+  }
+}
