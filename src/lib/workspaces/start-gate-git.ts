@@ -4,7 +4,8 @@
  *
  * Host git at the workspace runs only where Overdeck trusts the git dir (`workspacePathGitEnv`): the
  * git dir the registered checkout records for a workspace that is a repository root, or plain git at
- * a polyrepo wrapper whose members all resolve to worktrees of their registered checkouts. Any other
+ * a polyrepo wrapper whose present members all resolve to worktrees of their registered checkouts
+ * (an absent member is allowed, PAN-6788). Any other
  * workspace is refused, and the gate then runs no git there: an isolated agent may have pointed a
  * member's `.git`, or made the wrapper's, at a repository whose config runs a clean filter.
  */

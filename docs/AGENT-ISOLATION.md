@@ -183,7 +183,8 @@ per request — a stdio server serves one caller for its whole life.
   (`initPolyrepoWorkspaceGitAsync`), before any launch, so the sandbox write-denies its whole git dir; a failed
   init fails the creation. Planning completion (`resolvePlanningWorkspaceGit`, `planning-workspace-git.ts`)
   runs git at a workspace that is a repository root through its trusted environment, at a polyrepo wrapper only
-  when every member resolves to a worktree of its registered checkout, and refuses any other `.git`, such as one
+  when every member present resolves to a worktree of its registered checkout (a repository with no member
+  checkout runs no git and is allowed; PAN-6788), and refuses any other `.git`, such as one
   an isolated planning agent made in a pre-worktree metadata directory; the plan-artifact commit and the branch
   push (`pushFeatureBranch`'s `env`) use the same environment. A wrapper `.git` in a workspace created before
   this change may still be the agent's.
@@ -203,7 +204,8 @@ per request — a stdio server serves one caller for its whole life.
   `sync-target-branch` check; the head classification (`classifyWorkspaceVerificationHead`, `readVerifiedHead`)
   runs on trusted roots. Reads at the workspace path itself (`readWorkspaceHeadShort`, the check run's HEAD)
   and the start gate's `git status` and `git diff HEAD --stat` (`spawn-issue.ts`) use `workspacePathGitEnv`:
-  the registered git dir for a repository root, plain git at a polyrepo wrapper whose members all resolve, and
+  the registered git dir for a repository root, plain git at a polyrepo wrapper whose present members all
+  resolve (an absent member is allowed), and
   a refusal otherwise, which skips the start gate's wrapper `.gitignore` heal, its `.claude/` exclude write
   and its dirty check (`start-gate-git.ts`). The exclude write itself still runs plain git at a monorepo root,
   whose `.git` the sandbox write-denies. The swarm slot checks (`defaultIsSlotWorktreeClean`, `defaultGetSlotBranchAheadCount`,

@@ -384,4 +384,11 @@ describe('start gate git dir (PAN-6772)', () => {
     expect(access).toEqual({ trusted: false, reason: expect.stringMatching(/is not a worktree of/) });
     expect(existsSync(marker)).toBe(false);
   });
+
+  it('allows plain git at a wrapper whose required member is an empty directory (PAN-6788)', async () => {
+    mkdirSync(join(workspace, 'fe'));
+
+    await expect(workspacePathGitEnv('PAN-1', workspace)).resolves.toBeUndefined();
+    await expect(resolveStartGateGit('PAN-1', workspace)).resolves.toEqual({ trusted: true });
+  });
 });

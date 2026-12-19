@@ -42,9 +42,10 @@ export interface PlanningWorkspaceGit {
 /**
  * PAN-6735: host git at a planning workspace runs only where Overdeck can trust the git dir. A
  * workspace that is itself a repository root runs through the git dir the registered checkout
- * records for it. A polyrepo wrapper runs plain git only when each member resolves to a worktree of
- * its registered checkout: the workspace was then created by Overdeck, which initialises the wrapper
- * before any launch (`initPolyrepoWorkspaceGitAsync`), so the sandbox write-denies its git dir. Any
+ * records for it. A polyrepo wrapper runs plain git only when each member present resolves to a
+ * worktree of its registered checkout (an absent member runs no git, PAN-6788): the workspace was
+ * then created by Overdeck, which initialises the wrapper before any launch
+ * (`initPolyrepoWorkspaceGitAsync`), so the sandbox write-denies its git dir. Any
  * other `.git` (one an isolated planning agent made in a pre-worktree metadata directory, say) is
  * refused: this throws, naming the directory.
  */
