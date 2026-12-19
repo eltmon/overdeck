@@ -1019,7 +1019,10 @@ stopped the agent by name and closed the winner's pane. Three rules close this:
   is older than 30 minutes, is reclaimed. The claim is held until the spawn returns, kickoff
   included, so a second start during kickoff still reads "starting" while the first agent's record
   is not yet `running`. The dashboard's in-memory `claimAgentStart` set still answers its own
-  concurrent requests with `AGENT_START_IN_FLIGHT`.
+  concurrent requests with `AGENT_START_IN_FLIGHT`. That claim lasts as long as its request or the
+  `pan start` child it spawned, whichever ends later (`AgentStartLease` in
+  `routes/agents/spawn-helpers.ts`, PAN-5983). A client that gives up interrupts the request fiber,
+  and the lease still releases the claim when the child exits.
 - **Cleanup owns only its own pane.** A failed launch stops the agent by name only when this attempt's
   pane already holds the name. When `HerdrBackend.startAgent` fails to rename or stamp its new pane,
   it closes that pane itself, as it already did after a detection timeout. A name collision

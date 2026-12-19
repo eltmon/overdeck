@@ -4467,7 +4467,12 @@ than the deferral — the `status` label itself is never read, since PAN-3917
 complete-planning's stop projection appends an event but writes no
 `state.json`, so that label would otherwise read `running` forever), the
 auto-start consent is no longer `granted`, or the retried spawn answers
-`paused`, `troubled`, `closed-issue` or (PAN-4210) `already-running`. Two
+`paused`, `troubled`, `closed-issue` or (PAN-4210) `already-running`. An
+`AGENT_START_IN_FLIGHT` 409 is not `already-running`: another start holds the
+dashboard's in-flight claim and may still fail (a remote start that times
+out), so the retry journals `handoff.retried` with `skipReason:
+'start-in-flight'` and tries again on the backoff. The next pass stands down
+if that start brought the agent up (PAN-5983). Two
 hours after the first refusal, or on an `unauthorized` answer, it gives up: a
 `handoff.abandoned` entry with `outcome: 'gave-up'`, a `planning.failed` event
 with `stage: 'auto-handoff'`, and a warn-level activity line that tells the

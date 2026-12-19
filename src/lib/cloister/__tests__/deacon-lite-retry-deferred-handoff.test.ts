@@ -317,19 +317,46 @@ describe('retryDeferredHandoffs', () => {
     });
   });
 
-  it('stands down when the retried spawn reports the agent already starting or running', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+  // PAN-5983: an in-flight claim is another start that may still fail (a remote
+  // start that times out), so the retry waits it out instead of abandoning.
+  it('keeps retrying while another start holds the in-flight claim, then starts the agent once it clears', async () => {
+    const inFlight = new Response(JSON.stringify({
       success: false,
       error: 'Agent agent-pan-4155 is already starting or running.',
       code: 'AGENT_START_IN_FLIGHT',
-    }), { status: 409 }));
+    }), { status: 409 });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(inFlight)
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true, agentId: 'agent-pan-4155' }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const { spawn: _unused, ...withoutSpawn } = deps()!;
     await vi.advanceTimersByTimeAsync(2 * MINUTE);
     await deferred.retryDeferredHandoffs(Date.now(), withoutSpawn);
 
-    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'stood-down' } });
+    expect(handoffEntries().at(-1)).toMatchObject({
+      type: 'handoff.retried',
+      data: { attempt: 1, skipReason: 'start-in-flight' },
+    });
+
+    // The in-flight start failed and wrote no agent state, so nothing stands down.
+    await vi.advanceTimersByTimeAsync(4 * MINUTE);
+    await deferred.retryDeferredHandoffs(Date.now(), withoutSpawn);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.started', data: { attempt: 2 } });
     expect(appended).toEqual([]);
+  });
+
+  it('stands down after an in-flight refusal once that start brought the agent up', async () => {
+    spawn.mockResolvedValueOnce({ spawned: false, skippedReason: 'start-in-flight', error: 'already starting or running' });
+    await tick(2);
+    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.retried', data: { skipReason: 'start-in-flight' } });
+
+    liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [{ agentId: 'agent-pan-4155' }] });
+    await tick(4);
+
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'stood-down' } });
   });
 
   // PAN-4399: a `stack-unhealthy` deferral carries its reason through every

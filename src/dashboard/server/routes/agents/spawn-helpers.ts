@@ -71,6 +71,49 @@ export function releaseAgentStart(agentSessionName: string): void {
   startsInFlight.delete(agentSessionName);
 }
 
+/**
+ * PAN-5983: release the claim when `work` (the spawned `pan start` child's
+ * completion) settles, whatever happens to the request that started it.
+ */
+export function releaseAgentStartWhenSettled<T>(agentSessionName: string, work: Promise<T>): Promise<T> {
+  const release = (): void => releaseAgentStart(agentSessionName);
+  work.then(release, release);
+  return work;
+}
+
+/**
+ * PAN-5983: one route's in-flight claim. Exactly one owner releases it: the
+ * request when it ends (`end`, run from `Effect.onExit`, so a client that gives
+ * up and interrupts the request fiber still releases it), the spawned child when
+ * it exits (`releaseWhenSettled`), or the container-wait job (`retainInBackground`).
+ * Before this, a release written after a `yield*` never ran once the client's
+ * fetch timed out, and the stale claim 409'd every later start until a restart.
+ */
+export interface AgentStartLease {
+  releaseWhenSettled<T>(work: Promise<T>): Promise<T>;
+  retainInBackground(): void;
+  end(): void;
+}
+
+/** Take the in-flight claim as a lease, or null when a start already holds it. */
+export function claimAgentStartLease(agentSessionName: string): AgentStartLease | null {
+  if (!claimAgentStart(agentSessionName)) return null;
+  let requestOwnsClaim = true;
+  return {
+    releaseWhenSettled(work) {
+      requestOwnsClaim = false;
+      return releaseAgentStartWhenSettled(agentSessionName, work);
+    },
+    retainInBackground() {
+      requestOwnsClaim = false;
+    },
+    end() {
+      if (requestOwnsClaim) releaseAgentStart(agentSessionName);
+      requestOwnsClaim = false;
+    },
+  };
+}
+
 /** Test hook: clear all in-flight claims (a dashboard restart does this). */
 export function resetAgentStartsInFlight(): void {
   startsInFlight.clear();
@@ -253,6 +296,8 @@ export function handleContainerOrchestration(input: {
   spawnPanCommand: SpawnPanCommand;
   markWorkStartAccepted: () => Promise<void>;
   updateIssueStatus: () => Promise<void>;
+  /** PAN-5983: called as the container-wait job takes over the route's claim. */
+  onClaimRetained?: () => void;
 }) {
   return Effect.gen(function* () {
     const {
@@ -338,6 +383,7 @@ export function handleContainerOrchestration(input: {
               const containerActivityId = `containers-${Date.now()}`;
 
               // Start containers in background and spawn agent when ready
+              input.onClaimRetained?.();
               (async () => {
                 try {
                   const containerUid = process.getuid?.() ?? 1000;
