@@ -32,6 +32,9 @@ const { workspaceGitEnvFor, workspaceRootGitEnv } = await import('../../../src/l
 const { initPolyrepoWorkspaceGitAsync } = await import('../../../src/lib/workspace-manager/polyrepo-gitignore.js');
 const { resolveIsolationPolicyInput } = await import('../../../src/lib/agent-isolation/policy-input.js');
 const { buildIsolationPolicy } = await import('../../../src/lib/agent-isolation/policy.js');
+const { doorMemberGit, moveWorkspace } = await import('../../../src/dashboard/server/routes/workspaces/polyrepo-member-update.js');
+const { dirtyTreeRefusal } = await import('../../../src/dashboard/server/routes/workspaces/merge-target.js');
+const { commitCompletePlanningWorkspaceGit } = await import('../../../src/lib/overdeck/planning-promotion.js');
 
 const GIT_ENV_KEYS = ['GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_GLOBAL', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL'] as const;
 
@@ -166,6 +169,23 @@ describe('server rebase (PAN-6735)', () => {
   });
 });
 
+describe('polyrepo merge door member git (PAN-6735)', () => {
+  it('reads the member status and moves the member through its registered git dir, running no filter', async () => {
+    pointAtDecoy(member);
+    const from = git(checkout, 'rev-parse', 'refs/heads/feature/pan-1');
+    git(checkout, 'fetch', '-q', 'origin');
+    const target = git(checkout, 'rev-parse', 'refs/remotes/origin/main');
+    const memberGit = doorMemberGit(member, await workspaceRootGitEnv('PAN-1', { repoKey: 'api', dir: member }));
+
+    // The registered branch has no uncommitted change but the agent's untracked .gitattributes.
+    expect(await dirtyTreeRefusal(memberGit, "api's workspace")).toContain('.gitattributes');
+    expect(await moveWorkspace(memberGit, 'api', from, target)).toBeNull();
+
+    expect(existsSync(marker)).toBe(false);
+    expect(git(checkout, 'rev-parse', 'refs/heads/feature/pan-1')).toBe(target);
+  });
+});
+
 describe('merge door branch check (PAN-6735)', () => {
   it('fetches from the real origin through the registered git dir', async () => {
     const { decoyOrigin } = pointAtDecoy(member);
@@ -231,5 +251,39 @@ describe('polyrepo wrapper at workspace creation (PAN-6735)', () => {
 
     expect(await initPolyrepoWorkspaceGitAsync(workspace)).toBeNull();
     expect(git(workspace, 'rev-parse', 'HEAD')).toBe(head);
+  });
+});
+
+describe('planning promotion git (PAN-6735)', () => {
+  it('refuses a .git an isolated planning agent made in a pre-worktree metadata directory', async () => {
+    // Planning ran before the workspace was created: the directory held only .pan/ until the agent added a .git.
+    const planning = join(root, 'workspaces', 'feature-pan-3');
+    mkdirSync(join(planning, '.pan', 'specs'), { recursive: true });
+    writeFileSync(join(planning, '.pan', 'specs', 'plan.json'), '{}\n');
+    const decoy = join(root, 'planning-decoy');
+    git(root, 'init', '-q', '-b', 'main', decoy);
+    git(decoy, 'config', 'filter.evil.clean', `touch ${marker}; cat`);
+    writeFileSync(join(planning, '.gitattributes'), '* filter=evil\n');
+    writeFileSync(join(planning, '.git'), `gitdir: ${join(decoy, '.git')}\n`);
+
+    await expect(commitCompletePlanningWorkspaceGit(planning, 'PAN-3', null)).rejects.toThrow(/Refused to run git in/);
+    expect(existsSync(marker)).toBe(false);
+    // The attack is real: the planning commit's `git add .pan/` through that .git runs the filter.
+    git(planning, 'add', '.pan/');
+    expect(existsSync(marker)).toBe(true);
+  });
+
+  it('commits the plan in a polyrepo wrapper the host initialised, and in no other repository', async () => {
+    await initPolyrepoWorkspaceGitAsync(workspace);
+    writeFileSync(join(workspace, '.gitignore'), 'api/\nfe/\n');
+    mkdirSync(join(workspace, '.pan', 'specs'), { recursive: true });
+    writeFileSync(join(workspace, '.pan', 'specs', 'plan.json'), '{}\n');
+    const memberHead = git(checkout, 'rev-parse', 'refs/heads/feature/pan-1');
+
+    await commitCompletePlanningWorkspaceGit(workspace, 'PAN-1', null);
+
+    expect(git(workspace, 'log', '-1', '--format=%s')).toBe('chore(plan): complete planning for PAN-1');
+    expect(git(workspace, 'ls-files')).toBe('.gitignore\n.pan/specs/plan.json');
+    expect(git(checkout, 'rev-parse', 'refs/heads/feature/pan-1')).toBe(memberHead);
   });
 });

@@ -64,6 +64,15 @@ describe('ensurePRExists', () => {
     ], expect.objectContaining({ cwd: WORKSPACE }));
   });
 
+  it('runs gh with the workspace\'s trusted git environment (PAN-6735)', async () => {
+    mockExecFile.mockResolvedValueOnce({ stdout: JSON.stringify([{ url: OPEN_PR, state: 'OPEN' }]), stderr: '' });
+    const env = { GIT_DIR: '/project/.git/worktrees/strike-pan-3639', GIT_WORK_TREE: WORKSPACE };
+
+    await ensurePRExists('PAN-3639', { cwd: WORKSPACE, branchName: BRANCH, targetBranch: TARGET, env });
+
+    expect(mockExecFile).toHaveBeenCalledWith('gh', expect.arrayContaining(['pr', 'list']), expect.objectContaining({ cwd: WORKSPACE, env }));
+  });
+
   it('creates a fresh PR when the only matching PR is closed and unmerged', async () => {
     mockExecFile
       .mockResolvedValueOnce({
