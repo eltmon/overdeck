@@ -4,17 +4,17 @@
     "created": "2026-12-18T23:30:07Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6703: Branch review view: open a base...head diff for a project branch without a conversation (and a pan command for it)",
-    "updated": "2026-12-18T23:37:14.710Z"
+    "updated": "2026-12-19T00:30:35.912Z"
   },
   "plan": {
     "id": "pan-6703",
     "title": "Branch review view: open a base...head diff for a project branch without a conversation (and a pan command for it)",
-    "status": "proposed",
+    "status": "running",
     "uid": "36365993-2cfb-470b-9e16-6be0a5e0b27a",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T23:30:07Z",
-    "updated": "2026-12-18T23:37:14.710Z",
+    "updated": "2026-12-19T00:30:35.912Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6703",
@@ -821,5 +821,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
