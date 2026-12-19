@@ -1,10 +1,12 @@
 // Act on an open-path UI command (PAN-5349 O-D6): show the project's deck,
 // then open a file in a code pane or reveal a folder in the Files dock.
 // Uses only exported helpers; never edits the Stage. A portable link opened at
-// a different version than it was made at adds a warning (PAN-6657).
+// a different version than it was made at adds a warning (PAN-6657). For a
+// file whose notice resolved a full linkCommit, the warning offers "View at
+// <ref>", which opens a read-only commit tab on that version (PAN-6706).
 
 import { toast } from 'sonner'
-import { refNoticeText, uiOpenSummary, type UiOpenResolution } from '@overdeck/contracts'
+import { refNoticeText, shortCommitId, uiOpenSummary, type UiOpenResolution } from '@overdeck/contracts'
 import { openCodePane } from '../../components/explorer/openCodePane'
 import { useActiveDock } from '../../components/dock/activeDock'
 import { useWorkDockStore } from '../../components/dock/workDockStore'
@@ -32,5 +34,18 @@ export function openPathInDeck(resolution: UiOpenResolution, navigation: Pick<De
     dock.openDock(deckKey, { tab: 'files', reveal: relPath === '' ? undefined : { rootId, path: relPath } })
   }
   toast(uiOpenSummary(resolution))
-  if (resolution.refNotice) toast.warning(refNoticeText(resolution.refNotice, resolution.kind))
+  const notice = resolution.refNotice
+  if (!notice) return
+  const linkCommit = notice.linkCommit
+  if (kind === 'file' && notice.state === 'changed' && linkCommit !== undefined) {
+    toast.warning(refNoticeText(notice, kind), {
+      duration: 20_000,
+      action: {
+        label: `View at ${shortCommitId(notice.linkRef)}`,
+        onClick: () => openCodePane(deckKey, { rootId, path: relPath, ref: linkCommit, line, column }),
+      },
+    })
+  } else {
+    toast.warning(refNoticeText(notice, kind))
+  }
 }
