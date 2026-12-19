@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6736",
   "created": "2026-12-19T00:40:36.939Z",
-  "updated": "2026-12-19T14:09:51.973Z",
+  "updated": "2026-12-19T14:09:58.764Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -85,6 +85,11 @@
     "shared-control.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T14:09:51.973Z"
+    },
+    "retrospective-navigation": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6736",
+      "claimedAt": "2026-12-19T14:09:58.764Z"
     }
   }
 }
