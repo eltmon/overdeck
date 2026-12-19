@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T14:17:03.301968Z · model: claude-opus-5-5 · open: 801_
+_Last sequenced: 2026-12-19T14:47:52.793182Z · model: claude-opus-5-5 · open: 802_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -21,7 +21,6 @@ _Last sequenced: 2026-12-19T14:17:03.301968Z · model: claude-opus-5-5 · open: 
 | 15 | PAN-5917 | S | high | ok |  |  | triggerMerge can run the same issue twice when calls overlap; add a synchronous same-issue in-flight guard. |
 | 15 | PAN-5999 | S | high | ok |  |  | Close-out can't find a PR on another branch that closes the issue, so issues fixed in a sibling PR never finish close-out. |
 | 15 | PAN-6113 | M | high | ok |  |  | Verification's merge-main commit plus review push cancels in-flight PR CI (23 of 69 cancellations); merge only when needed. |
-| 15 | PAN-6129 | M | high | ok |  |  | Resumed agents reuse launch-time isolation policy; post-reboot reviewers still recreate .git/config.lock; security fixes miss them. |
 | 15 | PAN-6339 | S | high | ok |  |  | PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time. |
 | 15 | PAN-6813 | S | high | ok |  |  | Cached PR listings pass no --repo, so a fork checkout (bot-land) lists the upstream's PRs and misses the project's own. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
@@ -53,6 +52,8 @@ _Last sequenced: 2026-12-19T14:17:03.301968Z · model: claude-opus-5-5 · open: 
 | 18 | PAN-5913 | S | high | needs-refinement |  |  | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
 | 18 | PAN-6009 | S | high | ok |  |  | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
 | 18 | PAN-6423 | S | high | ok |  |  | pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only. |
+| 18 | PAN-6817 | S | high | ok |  |  | Polyrepo GitHub issues approved only by marker comment stay in-review on the board; judge undecided member rows by their own facts. |
+| 18 | PAN-6818 | XS | high | ok |  |  | GitLab polyrepo issue shows ready on its first member MR's approval alone; set openHeadShas to every open member head. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 19 | PAN-5969 | S | high | ok |  |  | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
 | 19 | PAN-5971 | S | high | ok |  |  | heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal. |
@@ -121,7 +122,7 @@ _Last sequenced: 2026-12-19T14:17:03.301968Z · model: claude-opus-5-5 · open: 
 | 44 | PAN-3565 | M | critical | ok |  |  | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
 | 45 | PAN-3554 | M | critical | needs-refinement |  |  | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
 | 46 | PAN-3532 | S | critical | ok |  |  | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
-| 46 | PAN-6132 | L | high | ok |  | PAN-6129 | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
+| 46 | PAN-6132 | L | high | ok |  |  | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
 | 47 | PAN-4241 | XS | high | ok |  |  | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
 | 48 | PAN-5167 | S | critical | ok |  |  | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
 | 49 | PAN-6083 | M | high | ok |  |  | Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo. |
@@ -859,11 +860,11 @@ Rank unchanged: its dependency PAN-5876 (merge queue CI wait, PR #5914) merged o
 
 ### PAN-5916 (rank 15)
 
-Rank unchanged: its dependency PAN-5876 (merge queue CI wait, PR #5914) merged on 2026-12-03, so the edit target now exists on main and it is unblocked.
+Rank unchanged: open PR #6821 (PAN-5915) already carries this fix and closes the issue on merge, so it needs no separate pickup.
 
 ### PAN-5917 (rank 15)
 
-New. A pre-existing race in triggerMerge that PAN-5876's 15-minute CI wait widens: the queue walk, the Merge button and the auto-merge executor can each start one issue's merge. It touches merge-ops.ts only, so it does not have to wait for PAN-5876.
+Rank unchanged: open PR #6821 (PAN-5915) already carries this fix and closes the issue on merge, so it needs no separate pickup.
 
 ### PAN-5999 (rank 15)
 
@@ -872,10 +873,6 @@ New substrate bug with a concrete fix and tests: two linked issues fixed in one 
 ### PAN-6113 (rank 15)
 
 New substrate issue: removes about 12 CI restarts a day and HEAD moves under verification, so it ranks with the high-impact pipeline-latency fixes.
-
-### PAN-6129 (rank 15)
-
-New substrate issue ranked with the high merge/pipeline fixes: resumed reviewers keep a stale sandbox that recreates a read-only config.lock in the primary git dir, and any isolation security fix such as PAN-6123 skips resumed agents until this lands.
 
 ### PAN-6339 (rank 15)
 
@@ -1001,6 +998,14 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
 
 New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.
 
+### PAN-6817 (rank 18)
+
+New substrate follow-up from the review of PR #6812 (PAN-5791): botland issues never show ready on the board, but merging is not blocked because the ready set and merge gate read the markers themselves, so it ranks behind PAN-6813 and PAN-6816.
+
+### PAN-6818 (rank 18)
+
+New substrate follow-up to PR #6812 (PAN-5791): the board and tracker mirrors report ready too early for GitLab polyrepo issues, but the merge door still judges each member, so it is a small display-state fix ranked beside PAN-6817.
+
 ### PAN-4544 (rank 19)
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
@@ -1125,10 +1130,6 @@ New substrate issue: tiny observability change that makes admission-queue cost m
 
 New issue. Spend for every non-Anthropic Claude Code transcript collapses to one event, so cost totals and the PAN-6086 public report undercount; it sits beside PAN-6094 (unpriced usage dropped) at the same data-loss severity, with a clear per-entry synthetic key fix.
 
-### PAN-6301 (rank 24)
-
-New PAN-6231 follow-up with a substrate label, so the high floor applies. It is explicitly non-blocking and isolation is off by default, so it sits in the small-hardening band at 24 rather than beside the audit findings at 20.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1136,10 +1137,10 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T14:17:03.301968Z",
+  "generatedAt": "2026-12-19T14:47:52.793182Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 801,
+  "openCount": 802,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1307,7 +1308,7 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
       "condition": "ok",
       "dependsOn": [],
       "why": "waitingQueues is a Set, so overlapping queue walks on one project clear each other's wait flag; count waits.",
-      "rationale": "Rank unchanged: its dependency PAN-5876 (merge queue CI wait, PR #5914) merged on 2026-12-03, so the edit target now exists on main and it is unblocked.",
+      "rationale": "Rank unchanged: open PR #6821 (PAN-5915) already carries this fix and closes the issue on merge, so it needs no separate pickup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1320,7 +1321,7 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
       "condition": "ok",
       "dependsOn": [],
       "why": "triggerMerge can run the same issue twice when calls overlap; add a synchronous same-issue in-flight guard.",
-      "rationale": "New. A pre-existing race in triggerMerge that PAN-5876's 15-minute CI wait widens: the queue walk, the Merge button and the auto-merge executor can each start one issue's merge. It touches merge-ops.ts only, so it does not have to wait for PAN-5876.",
+      "rationale": "Rank unchanged: open PR #6821 (PAN-5915) already carries this fix and closes the issue on merge, so it needs no separate pickup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1347,19 +1348,6 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
       "dependsOn": [],
       "why": "Verification's merge-main commit plus review push cancels in-flight PR CI (23 of 69 cancellations); merge only when needed.",
       "rationale": "New substrate issue: removes about 12 CI restarts a day and HEAD moves under verification, so it ranks with the high-impact pipeline-latency fixes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6129",
-      "rank": 15,
-      "size": "M",
-      "importance": "high",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Resumed agents reuse launch-time isolation policy; post-reboot reviewers still recreate .git/config.lock; security fixes miss them.",
-      "rationale": "New substrate issue ranked with the high merge/pipeline fixes: resumed reviewers keep a stale sandbox that recreates a read-only config.lock in the primary git dir, and any isolation security fix such as PAN-6123 skips resumed agents until this lands.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1763,6 +1751,32 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
       "dependsOn": [],
       "why": "pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only.",
       "rationale": "New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6817",
+      "rank": 18,
+      "size": "S",
+      "importance": "high",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Polyrepo GitHub issues approved only by marker comment stay in-review on the board; judge undecided member rows by their own facts.",
+      "rationale": "New substrate follow-up from the review of PR #6812 (PAN-5791): botland issues never show ready on the board, but merging is not blocked because the ready set and merge gate read the markers themselves, so it ranks behind PAN-6813 and PAN-6816.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6818",
+      "rank": 18,
+      "size": "XS",
+      "importance": "high",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "GitLab polyrepo issue shows ready on its first member MR's approval alone; set openHeadShas to every open member head.",
+      "rationale": "New substrate follow-up to PR #6812 (PAN-5791): the board and tracker mirrors report ready too early for GitLab polyrepo issues, but the merge door still judges each member, so it is a small display-state fix ranked beside PAN-6817.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2657,11 +2671,9 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
       "importance": "high",
       "score": 62,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6129"
-      ],
+      "dependsOn": [],
       "why": "Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes.",
-      "rationale": "Rank unchanged: its dependency PAN-6131 (sandboxed SSH git push) closed, so only PAN-6129 still stands before this isolation re-enable gate; isolation stays off, so it does not block the pipeline today.",
+      "rationale": "Rank unchanged: PAN-6129 closed as not reproducible (resume already rebuilds the policy), so no listed dependency remains; isolation stays off, so this does not block the pipeline today.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12043,6 +12055,20 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
       "confidence": 1
     },
     {
+      "from": "PAN-5791",
+      "to": "PAN-6817",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5791",
+      "to": "PAN-6818",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-5824",
       "to": "PAN-5792",
       "type": "informs",
@@ -12169,6 +12195,20 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
       "confidence": 0.9
     },
     {
+      "from": "PAN-5915",
+      "to": "PAN-5916",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-5915",
+      "to": "PAN-5917",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
       "from": "PAN-5972",
       "to": "PAN-6176",
       "type": "informs",
@@ -12272,20 +12312,6 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.7
-    },
-    {
-      "from": "PAN-6129",
-      "to": "PAN-6123",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-6129",
-      "to": "PAN-6132",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.8
     },
     {
       "from": "PAN-6139",
