@@ -944,6 +944,30 @@ describe('spawnAgent PTY supervisor wiring', () => {
     expect(createSessionMock).toHaveBeenCalledWith(agentId, workspace, expect.any(String), expect.anything());
   });
 
+  it.each([
+    { stated: 'default' as const, readOnly: false },
+    { stated: undefined, readOnly: true },
+  ])('PAN-6872: a first worker launch, before worker.json exists, follows the stated guard mode ($stated)', async ({ stated, readOnly }) => {
+    const { spawnRun } = await import('../agents.js');
+    const agentId = 'agent-pan-1405-worker-2';
+    mkdirSync(join(tmpHome, 'agents', agentId), { recursive: true });
+
+    await spawnRun('PAN-1405', 'worker', {
+      workspace,
+      agentId,
+      model: 'gpt-5.5',
+      harness: 'codex',
+      prompt: 'Make the change and report.',
+      gitGuardMode: stated,
+      registerConversation: false,
+      startedBy: 'pan-worker',
+    });
+
+    expect(existsSync(join(tmpHome, 'agents', agentId, 'worker.json'))).toBe(false);
+    const launcher = readFileSync(join(tmpHome, 'agents', agentId, 'launcher.sh'), 'utf8');
+    expect(launcher.includes('This worker is read-only')).toBe(readOnly);
+  });
+
   it.each(['acp', 'opencode'] as const)('stops and rejects a %s role when its initial prompt fails', async (harness) => {
     deliverAgentMessageMock.mockRejectedValueOnce(new Error('provider rejected prompt'));
     const { spawnRun } = await import('../agents.js');

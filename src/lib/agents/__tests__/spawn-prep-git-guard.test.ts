@@ -7,12 +7,13 @@
  * `buildAgentLaunchConfig`.
  */
 
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildAgentLaunchConfig } from '../spawn-prep.js';
+import { workerDir, workerFactsPath } from '../worker/ids.js';
 
 let home: string;
 let workspace: string;
@@ -68,4 +69,38 @@ describe('buildAgentLaunchConfig git guard', () => {
     });
     expectGuardInstalled(launcherContent, agentId);
   });
+});
+
+describe('buildAgentLaunchConfig keeps a worker\'s git guard mode (PAN-6872)', () => {
+  const agentId = 'agent-pan-6872-worker-1';
+
+  async function relaunch(mode: 'fresh' | 'resume'): Promise<string> {
+    const { launcherContent } = await buildAgentLaunchConfig({
+      agentId,
+      model: 'claude-sonnet-4-6',
+      workspace,
+      role: 'worker',
+      ...(mode === 'resume' ? { spawnMode: 'resume' as const, resumeSessionId: 'sess-6872' } : {}),
+    });
+    expectGuardInstalled(launcherContent, agentId);
+    return launcherContent;
+  }
+
+  for (const mode of ['fresh', 'resume'] as const) {
+    it(`refuses git writes for a read-only worker on a ${mode} relaunch`, async () => {
+      mkdirSync(workerDir(agentId), { recursive: true });
+      writeFileSync(workerFactsPath(agentId), '{"readOnly":true}');
+      expect(await relaunch(mode)).toContain('This worker is read-only');
+    });
+
+    it(`refuses git writes when worker.json is missing on a ${mode} relaunch`, async () => {
+      expect(await relaunch(mode)).toContain('This worker is read-only');
+    });
+
+    it(`lets a writable worker commit on a ${mode} relaunch`, async () => {
+      mkdirSync(workerDir(agentId), { recursive: true });
+      writeFileSync(workerFactsPath(agentId), '{"readOnly":false}');
+      expect(await relaunch(mode)).not.toContain('This worker is read-only');
+    });
+  }
 });

@@ -272,6 +272,7 @@ describe('recoverAgent relaunches on the host backend (PAN-3960)', () => {
     expect(selected.starts[0]!.spec).toMatchObject({
       name: agentId,
       tokens: { issue: 'PAN-3960', role: 'work', harness: 'claude-code', model: 'claude-sonnet-5' },
+      env: expect.objectContaining({ GIT_SEQUENCE_EDITOR: 'false' }),
     });
     expect(mocks.tmuxCreateSession).not.toHaveBeenCalled();
     expect(getAgentState(agentId)?.backend).toBe(host);

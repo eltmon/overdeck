@@ -1,5 +1,6 @@
 import { materializeMuseContext } from './muse-context.js';
 import { runtimeLaunchIsolation } from '../agent-isolation/runtime-launch.js';
+import { relaunchGitGuardMode } from '../agents/worker/git-guard-mode.js';
 /** Native Muse Code runtime. Lifecycle operations use the shared delivery and tmux doors. */
 import { statSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
@@ -98,7 +99,7 @@ export class MuseRuntimeSync implements AgentRuntimeSync {
       ...(await runtimeLaunchIsolation(config, 'muse')), // PAN-5754 WI-29
       role: 'work', workingDir: config.workspace, harness: 'muse', museModel: config.model, museEffort: resolveEffort({ explicit: config.effort, model: config.model, harness: 'muse' }).effort,
       museContextFile: await materializeMuseContext(config.agentId, config.workspace),
-      museResumeSessionId: config.sessionId, overdeckEnv: { agentId: config.agentId },
+      museResumeSessionId: config.sessionId, overdeckEnv: { agentId: config.agentId }, gitGuardMode: relaunchGitGuardMode(config.agentId),
       extraEnvExports: [launch.pathExport], useSupervisor,
       ...(useSupervisor ? { supervisorScriptPath: resolvePtySupervisorScriptPath() } : {}),
     });

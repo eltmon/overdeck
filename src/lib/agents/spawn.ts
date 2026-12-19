@@ -421,7 +421,7 @@ async function spawnRunWithoutConsentClaim(
     promptFileMode: undefined,
     overdeckEnv: { agentId, issueId, sessionType: options.subRole ? `${role}.${options.subRole}` : role },
     extraEnvExports,
-    gitGuardMode: options.gitGuardMode,
+    gitGuardMode: options.gitGuardMode ?? (role === 'worker' ? 'read-only' : 'default'),
     baseCommand: await getRoleRuntimeBaseCommand(selectedModel, agentId, role, resolvedHarness, options.subRole, options.effort),
     appendSystemPromptFiles: await claudeSystemPromptFiles(workspace, resolvedHarness),
     sessionId,

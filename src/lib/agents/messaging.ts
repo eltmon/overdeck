@@ -12,6 +12,7 @@ import { prepareHarnessLaunch } from '../harness-binary.js';
 import { appendOperatorInterventionEvent } from '../operator-interventions.js';
 import { logAgentLifecycle } from '../persistent-logger.js';
 import { resolveRelaunchEffort } from './relaunch-effort.js';
+import { relaunchGitGuardMode } from './worker/git-guard-mode.js';
 import { getProviderForModel, setupCredentialFileAuth, clearCredentialFileAuth } from '../providers.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { hostTransportFor } from '../runtimes/host-transport.js';
@@ -509,6 +510,7 @@ export async function messageAgent(
         issueId: agentState.issueId,
         sessionType: resumeRole,
       },
+      gitGuardMode: relaunchGitGuardMode(normalizedId, resumeRole),
       useSupervisor: fallbackSupervisorLaunch.useSupervisor,
       supervisorScriptPath: fallbackSupervisorLaunch.supervisorScriptPath,
       ...fallbackPiFields,
@@ -529,6 +531,7 @@ export async function messageAgent(
         OVERDECK_ISSUE_ID: agentState.issueId || '',
         OVERDECK_SESSION_TYPE: agentState.role,
         CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'false',
+        GIT_SEQUENCE_EDITOR: 'false',
         ...providerEnv
       },
       tokens: {

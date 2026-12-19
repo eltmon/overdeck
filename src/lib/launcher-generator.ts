@@ -146,7 +146,8 @@ export interface LauncherConfig extends CodexNativeEndpointOption {
   promptFile?: string;
   promptFileMode?: 'argument' | 'stdin';
   promptInline?: string;
-  gitGuardMode?: GitGuardMode; // PAN-3920: `read-only` refuses every git write in `workingDir`
+  /** PAN-3920: `read-only` refuses every git write in `workingDir`. Required (PAN-6872); unused where no agent shims are installed. */
+  gitGuardMode: GitGuardMode;
 
   /**
    * PAN-1201: absolute path to the workspace's assembled context bundle
@@ -399,7 +400,7 @@ export function generateLauncherScript(config: LauncherConfig): string {
   if (config.spawnMode === 'conversation') {
     lines.push(...(config.ghShim ? buildConversationShimLines(config.ghShim.id, config.ghShim.denyGrantLabels, resolveCommitTrailerOptOut()) : []));
   } else if (config.overdeckEnv?.agentId) {
-    lines.push(...buildGitGuardLines(config.overdeckEnv.agentId, config.workingDir, config.gitGuardMode ?? 'default', config.role, resolveCommitTrailerOptOut()));
+    lines.push(...buildGitGuardLines(config.overdeckEnv.agentId, config.workingDir, config.gitGuardMode, config.role, resolveCommitTrailerOptOut()));
   }
 
   // Extra env exports

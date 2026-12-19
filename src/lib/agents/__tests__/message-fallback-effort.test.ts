@@ -4,7 +4,7 @@
  * the role frontmatter default.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -57,6 +57,7 @@ import { agentResumeFailureId } from '@overdeck/contracts';
 import { setActivityEventStoreProvider } from '../../activity-logger.js';
 import { messageAgent } from '../messaging.js';
 import { getAgentDir, saveAgentStateSync } from '../agent-state.js';
+import { workerFactsPath } from '../worker/ids.js';
 
 let tempHome: string;
 let prevOverdeckHome: string | undefined;
@@ -151,5 +152,30 @@ describe('messageAgent fresh-launch fallback re-applies the persisted effort (PA
     await messageAgent(agentId, 'feedback for the stopped agent');
 
     expect(readLauncher(agentId)).toContain('--effort high');
+  });
+});
+
+describe('messageAgent fresh-launch fallback keeps the protections of the first launch (PAN-6872)', () => {
+  it.each([true, false])('builds the guard from worker.json (readOnly %s) and blocks the interactive sequence editor', async (readOnly) => {
+    const agentId = 'agent-pan-6872-worker-1';
+    mkdirSync(getAgentDir(agentId), { recursive: true });
+    writeFileSync(workerFactsPath(agentId), JSON.stringify({ readOnly }));
+    saveAgentStateSync({
+      id: agentId,
+      issueId: 'PAN-6872',
+      workspace,
+      harness: 'claude-code',
+      role: 'worker',
+      model: 'claude-opus-5-5',
+      status: 'stopped',
+      startedAt: new Date().toISOString(),
+    });
+
+    await messageAgent(agentId, 'feedback for the stopped worker');
+
+    expect(readLauncher(agentId).includes('This worker is read-only')).toBe(readOnly);
+    expect(mocks.launchAgentPane).toHaveBeenCalledWith(expect.objectContaining({
+      env: expect.objectContaining({ GIT_SEQUENCE_EDITOR: 'false' }),
+    }));
   });
 });

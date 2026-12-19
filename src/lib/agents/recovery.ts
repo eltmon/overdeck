@@ -15,6 +15,7 @@ import { prepareHarnessLaunch } from '../harness-binary.js';
 import { normalizeModelOverride, requireModelOverride } from '../model-validation.js';
 import { logAgentLifecycle } from '../persistent-logger.js';
 import { resolveRelaunchEffort } from './relaunch-effort.js';
+import { relaunchGitGuardMode } from './worker/git-guard-mode.js';
 import { getProviderForModel, setupCredentialFileAuth, clearCredentialFileAuth } from '../providers.js';
 import type { ModelId } from '../settings.js';
 import { normalizeHarness } from '../overdeck/conversations.js';
@@ -176,7 +177,7 @@ async function relaunchAgentPane(input: {
     cwd: input.state.workspace,
     agentId: input.agentId,
     argv: ['bash', input.launcherScript],
-    env: input.env,
+    env: { GIT_SEQUENCE_EDITOR: 'false', ...input.env }, // PAN-6872: as spawn.ts, no interactive rebase
     tokens: {
       issue: issueId,
       role: toPaneRole(input.role),
@@ -399,7 +400,6 @@ export async function restartAgent(
           OVERDECK_ISSUE_ID: agentState.issueId || '',
           OVERDECK_SESSION_TYPE: agentState.role,
           CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'false',
-          GIT_SEQUENCE_EDITOR: 'false',
           ...providerEnv,
         },
       });
@@ -840,6 +840,7 @@ export async function recoverAgent(
     setTerminalEnv: true,
     providerExports: (await getProviderExportsForModel(state.model, recoveryHarness)).trimEnd(),
     overdeckEnv: { agentId: normalizedId, issueId: state.issueId, sessionType: recoveryRole },
+    gitGuardMode: relaunchGitGuardMode(normalizedId, recoveryRole),
     extraEnvExports: [harnessLaunch.pathExport],
     baseCommand: await getRoleRuntimeBaseCommand(state.model, normalizedId, recoveryRole, recoveryHarness, undefined, relaunchEffort.effort),
     appendSystemPromptFiles: await claudeSystemPromptFiles(state.workspace, recoveryHarness),

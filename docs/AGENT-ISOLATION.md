@@ -437,6 +437,9 @@ Every managed session on this machine, isolated or not, runs `gh` through a shim
 A launcher gets the agent shims from its agent id, so `overdeckEnv` is required in `generateLauncherScript`: a caller
 passes `agentId`, or `noAgentShims` with the reason it has none (`src/lib/launcher-identity.ts`, PAN-6869). Remote (Fly)
 agents run without the shims, because the guard directory is a path on the spawning host.
+`gitGuardMode` is required there too (PAN-6872). `spawnRun` states the mode of a first launch; every relaunch path
+asks `relaunchGitGuardMode` (`src/lib/agents/worker/git-guard-mode.ts`), which reads `readOnly` from `worker.json` and
+answers `read-only` for a worker whose facts it cannot read.
 After the grant-label and destructive refusals, and before the ledger line, it refuses two kinds of polling with
 exit 1. A refused call never reaches GitHub and is not counted.
 
