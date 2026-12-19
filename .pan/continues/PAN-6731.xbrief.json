@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6731",
   "created": "2026-12-19T00:34:33.473Z",
-  "updated": "2026-12-19T01:06:55.852Z",
+  "updated": "2026-12-19T01:07:03.515Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "usage-store.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T01:06:55.852Z"
+    },
+    "funnel-routine-counted": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6731",
+      "claimedAt": "2026-12-19T01:07:03.515Z"
     }
   }
 }
