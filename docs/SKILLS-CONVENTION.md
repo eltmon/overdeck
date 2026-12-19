@@ -58,6 +58,7 @@ Verbs that **don't** get wrapped (current exclusion list, with rationale):
 | `pan map` | `pan map` manages architecture maps and its `--help` plus `features/architecture-maps.mdx` cover it; `/pan-map` is the unrelated topical skill for `.overdeck/context/codebase/` orientation files. |
 | `pan open` | `--help` covers targets and flags; see `features/open-in-overdeck.mdx`. |
 | `pan integrate` | `--help` covers targets and flags; see `features/open-in-overdeck.mdx`. |
+| `pan review-branch` | `--help` covers it; see `features/branch-review.mdx`. |
 | `pan recover`, `pan restore` | Recovery flows are documented in workflow skills (`pan-diagnose`). |
 | `pan scope`, `pan staffing`, `pan test` | Power-user commands documented in topical/workflow skills as needed. |
 | `pan cost`, `pan update`, `pan serve` | Operations whose `--help` is self-contained. |
