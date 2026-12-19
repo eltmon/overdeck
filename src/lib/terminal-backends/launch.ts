@@ -179,9 +179,20 @@ async function projectEnvForLaunch(request: LaunchPaneRequest): Promise<Record<s
   }
 }
 
-/** PAN-6352: env Overdeck adds to every Claude Code pane; empty for other harnesses. */
-export function claudeLaunchEnv(harness: string): Record<string, string> {
-  return getHarnessBehavior(normalizeHarnessName(harness)).launchCommandKind === 'claude-code' ? { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' } : {};
+/**
+ * Env Overdeck adds to every Claude Code pane; empty for other harnesses.
+ * PAN-6352: no "This session belongs to another account" menu in an unattended pane.
+ * PAN-6755: an agent pane (any role but `conversation`) does not load the operator's claude.ai
+ * connectors. They act with the operator's claude.ai grant, outside the agent's own fenced
+ * `overdeck` server, and each launch costs one public MCP handshake. `ENABLE_CLAUDEAI_MCP_SERVERS=false`
+ * drops only those connectors (verified on Claude Code 2.1.353); `--mcp-config`, user and project
+ * servers still load. Operator conversations, handoffs and the Flywheel keep them.
+ */
+export function claudeLaunchEnv(harness: string, role: AgentRole): Record<string, string> {
+  if (getHarnessBehavior(normalizeHarnessName(harness)).launchCommandKind !== 'claude-code') return {};
+  return role === 'conversation'
+    ? { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' }
+    : { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
 }
 
 /**
@@ -233,7 +244,8 @@ export async function launchAgentPane(
         kind: request.tokens.harness,
         argv,
         // PAN-6352: an unattended pane must never stop on Claude Code's "This session belongs to another account" menu.
-        env: { ...(await projectEnvForLaunch(request)), ...request.env, ...claudeLaunchEnv(request.tokens.harness) },
+        // PAN-6755: an agent pane loads no claude.ai connectors. Last, so no project secret re-enables them.
+        env: { ...(await projectEnvForLaunch(request)), ...request.env, ...claudeLaunchEnv(request.tokens.harness, request.tokens.role) },
         tokens: request.tokens,
         name: request.agentId,
         cwd: request.cwd,
