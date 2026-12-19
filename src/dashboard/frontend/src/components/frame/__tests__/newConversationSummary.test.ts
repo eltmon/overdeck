@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FALLBACK_GROUPS } from '../../shared/ModelPicker';
-import { newConversationSummary, newConversationTitle, shortModelLabel } from '../newConversationSummary';
+import { newConversationSummary, newConversationTitle } from '../newConversationSummary';
+import { shortModelLabel } from '../../../lib/model-names';
 
 describe('shortModelLabel (PAN-5335 WI-8)', () => {
   it('strips the Claude prefix and the trailing context note', () => {

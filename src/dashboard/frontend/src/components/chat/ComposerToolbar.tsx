@@ -109,6 +109,7 @@ export function ComposerToolbar({
                 liveConversation={conversation.sessionAlive}
                 agentKey={agentId ?? conversation.tmuxSession}
                 sessionAlive={conversation.sessionAlive}
+                collapsible
               />
             ) : (
               <ModelPicker
@@ -120,6 +121,7 @@ export function ComposerToolbar({
                 harness={harness}
                 onHarnessChange={onHarnessChange}
                 liveConversation={conversation.sessionAlive}
+                collapsible
               />
             )}
           </div>

@@ -4778,6 +4778,8 @@
    button's title/aria-label still name every value. */
 @container conversation-composer (max-width: 719px) {
   .composerReadoutSlot [data-limits-readout-text] { display: none; }
+  .composerModelSlot .pickerLabelFull { display: none; }
+  .composerModelSlot .pickerLabelCompact { display: inline-flex; }
 }
 
 /* PAN-6714 FR-3: below 600px of toolbar container width the Thinking and
