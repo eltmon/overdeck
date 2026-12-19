@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6708",
   "created": "2026-12-19T05:16:20.334Z",
-  "updated": "2026-12-19T05:43:08.511Z",
+  "updated": "2026-12-19T05:43:13.266Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "clip-export-ui.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T05:43:08.511Z"
+    },
+    "e2e-clip": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T05:43:13.265Z"
     }
   }
 }
