@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6708",
   "created": "2026-12-19T05:16:20.334Z",
-  "updated": "2026-12-19T05:16:20.334Z",
+  "updated": "2026-12-19T05:17:38.210Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,18 @@
   "sessionHistory": [],
   "items": {
     "gate-pan-6669": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6708",
-      "claimedAt": "2026-12-19T05:16:20.334Z"
+      "claimedAt": "2026-12-19T05:16:20.334Z",
+      "doneAt": "2026-12-19T05:17:38.209Z"
+    },
+    "gate-pan-6669.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:17:38.209Z"
+    },
+    "gate-pan-6669.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:17:38.209Z"
     }
   }
 }
