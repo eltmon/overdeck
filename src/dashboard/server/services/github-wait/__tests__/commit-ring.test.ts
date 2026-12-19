@@ -181,6 +181,68 @@ describe('commit ring (PAN-6698 D-16)', () => {
   });
 });
 
+describe('the verdict with no wait held', () => {
+  const green = run({ sha: A, id: 1, conclusion: 'success' });
+  const red = run({ sha: B, id: 2, conclusion: 'failure', created: 60_000, updated: 120_000 });
+  const verdictOf = async (from: ReturnType<typeof source>) => (await from.readCi(REPO, 'main'))?.verdict?.sha;
+
+  it('follows a failed run as soon as its webhook arrives, with one read', async () => {
+    let runs = [green];
+    const ghApi = fakeGh(() => runs);
+    const from = source(ghApi);
+    expect(await verdictOf(from)).toBe(A);
+    await vi.advanceTimersByTimeAsync(120_000);
+    runs = [red, green];
+    await suiteEvent(B, 2, 'failure', 120_000);
+    expect(await from.readCi(REPO, 'main')).toMatchObject({ headSha: B, verdict: { sha: B, conclusion: 'failure' } });
+    expect(ghApi).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(CI_POLL_MS);
+    await from.readCi(REPO, 'main');
+    expect(ghApi).toHaveBeenCalledTimes(2);
+  });
+
+  it('a guard suite that is not CI costs one read, not one per status read', async () => {
+    const ghApi = fakeGh(() => [green]);
+    const from = source(ghApi);
+    await from.readCi(REPO, 'main');
+    await vi.advanceTimersByTimeAsync(120_000);
+    await suiteEvent(B, 9, 'success', 120_000);
+    for (let n = 0; n < 5; n += 1) {
+      expect(await verdictOf(from)).toBe(A);
+      await vi.advanceTimersByTimeAsync(CI_CONFIRM_SPACING_MS);
+    }
+    expect(ghApi).toHaveBeenCalledTimes(2);
+  });
+
+  it('is at most a minute old when no webhook can be relied on', async () => {
+    let runs = [green];
+    const from = source(fakeGh(() => runs), false);
+    expect(await verdictOf(from)).toBe(A);
+    runs = [red, green];
+    await vi.advanceTimersByTimeAsync(CI_POLL_MS);
+    expect(await verdictOf(from)).toBe(B);
+  });
+
+  it('a failed repair read is tried again after a minute, not at the next repair', async () => {
+    let runs = [green];
+    let failing = false;
+    const answer = fakeGh(() => runs);
+    const ghApi = vi.fn(async (path: string) => {
+      if (failing) throw new Error('HTTP 502');
+      return answer(path);
+    });
+    const from = source(ghApi as typeof answer);
+    expect(await verdictOf(from)).toBe(A);
+    runs = [red, green];
+    failing = true;
+    await vi.advanceTimersByTimeAsync(CI_IDLE_REPAIR_MS);
+    expect(await verdictOf(from)).toBe(A);
+    failing = false;
+    await vi.advanceTimersByTimeAsync(CI_POLL_MS);
+    expect(await verdictOf(from)).toBe(B);
+  });
+});
+
 describe('CI reads while a wait is held', () => {
   const held = async (covered: boolean, ms: number) => {
     const ghApi = fakeGh(() => [run({ sha: A, id: 1, status: 'in_progress' })]);

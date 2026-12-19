@@ -16,7 +16,8 @@
  *   - the control-settings policies,
  *   - the `running` order book under the plan home's `.pan/`,
  *   - the GitHub pause file, and the dashboard's CI state for the project
- *     (PAN-6698): never a GitHub call.
+ *     (PAN-6698), which reads GitHub only when a webhook or its repair
+ *     interval makes a read due.
  *
  * Every source is an injectable dependency, so the unit test needs no DB, no
  * terminal backend, and no forge. The defaults import their modules lazily so

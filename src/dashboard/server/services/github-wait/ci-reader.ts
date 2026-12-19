@@ -13,15 +13,15 @@ import { MAIN_CI_WORKFLOW_FILE, projectCiGhApi, type ProjectCiGhApi } from '../.
 import { resolveProjectForRepo } from '../../../../lib/ci/project-ci-observation.js';
 import { appCoversRepo } from '../../../../lib/github-app-installations.js';
 import { webhooksHealthy } from '../../../../lib/overdeck/pr-freshness.js';
-import { ciSuitesOf, recordCiCheck, recordCommitSuite, readBranchRecord } from './commit-ring.js';
+import { type BranchRecord, ciSuitesOf, recordCiCheck, recordCommitSuite, readBranchRecord } from './commit-ring.js';
 
-/** With no webhook to rely on, or the CI suite not identified yet. */
+/** With no webhook to rely on, with the CI suite waited on not identified yet, or after a failed read. */
 export const CI_POLL_MS = 60_000;
 /** While a wait is held and webhooks deliver: repairs a dropped webhook. */
 export const CI_HELD_REPAIR_MS = 10 * 60_000;
-/** With no wait held: the cadence of the project CI refill. */
+/** With no wait held and webhooks delivering: the cadence of the project CI refill. */
 export const CI_IDLE_REPAIR_MS = 15 * 60_000;
-/** A completion that must be confirmed is read at once, but never more often than this. */
+/** What a webhook left open (a result to confirm, a suite to identify) is read at once, but never more often than this. */
 export const CI_CONFIRM_SPACING_MS = 10_000;
 
 interface WorkflowRun {
@@ -42,7 +42,7 @@ export interface CiReaderDeps {
   webhookCovered?: (repository: string) => Promise<boolean>;
 }
 
-const lastReadAt = new Map<string, number>();
+const lastRead = new Map<string, { at: number; failed: boolean }>();
 const inFlight = new Map<string, Promise<void>>();
 
 async function defaultWebhookCovered(repository: string): Promise<boolean> {
@@ -108,15 +108,17 @@ async function readCommitRuns(repository: string, branch: string, sha: string, g
   recordCiCheck(repository, branch, { sha, at });
 }
 
-/** Run `read` unless one for `key` is running or ran less than `spacingMs` ago. Never rejects: a failed read is tried again later. */
+/** Run `read` unless one for `key` is running or ran less than `spacingMs` ago. Never rejects: a failed read is tried again after `CI_POLL_MS`. */
 async function spaced(key: string, spacingMs: number, read: () => Promise<void>): Promise<void> {
   const running = inFlight.get(key);
   if (running) return running;
-  const last = lastReadAt.get(key);
-  if (last !== undefined && Date.now() - last < spacingMs) return;
-  lastReadAt.set(key, Date.now());
+  const last = lastRead.get(key);
+  if (last && Date.now() - last.at < (last.failed ? CI_POLL_MS : spacingMs)) return;
+  const attempt = { at: Date.now(), failed: false };
+  lastRead.set(key, attempt);
   const task = read()
     .catch((error: unknown) => {
+      attempt.failed = true;
       console.warn(`[github-wait] ${key}: CI read failed: ${error instanceof Error ? error.message : String(error)}`);
     })
     .finally(() => inFlight.delete(key));
@@ -139,6 +141,21 @@ export function needsConfirmation(repository: string, branch: string, sha: strin
   return suites.some((suite) => suite.recordedAt > (commit.checkedAt ?? 0));
 }
 
+/**
+ * True when a webhook reported a suite since the last branch read that no read
+ * has tied to a workflow. It may be the CI run that decides the branch, and
+ * until a read says so the ring still answers with the previous verdict.
+ */
+function hasUnidentifiedSuite(record: BranchRecord): boolean {
+  if (record.hasCiWorkflow === false) return false;
+  for (const commit of record.commits.values()) {
+    for (const suite of commit.suites.values()) {
+      if (suite.workflowPath === null && suite.recordedAt > (record.checkedAt ?? 0)) return true;
+    }
+  }
+  return false;
+}
+
 /** Bring the branch, and the commit waited on, up to date if their last read is too old. */
 export async function refreshCi(
   repository: string,
@@ -156,12 +173,14 @@ export async function refreshCi(
     return Boolean(record && commit && ciSuitesOf(record, commit).length > 0);
   };
 
-  let interval = CI_IDLE_REPAIR_MS;
-  if (before?.checkedAt == null) interval = CI_POLL_MS;
-  else if (sha !== undefined && needsConfirmation(repository, branch, sha)) interval = CI_CONFIRM_SPACING_MS;
-  else if (options.held) {
-    const covered = isDefaultBranch(repository, branch) && await (deps.webhookCovered ?? defaultWebhookCovered)(repository);
-    interval = covered && identified() ? CI_HELD_REPAIR_MS : CI_POLL_MS;
+  let interval = CI_POLL_MS;
+  if (before?.checkedAt != null) {
+    if (hasUnidentifiedSuite(before) || (sha !== undefined && needsConfirmation(repository, branch, sha))) {
+      interval = CI_CONFIRM_SPACING_MS;
+    } else if (isDefaultBranch(repository, branch) && await (deps.webhookCovered ?? defaultWebhookCovered)(repository)) {
+      if (!options.held) interval = CI_IDLE_REPAIR_MS;
+      else if (identified()) interval = CI_HELD_REPAIR_MS;
+    }
   }
   await spaced(branchKey, interval, () => readBranchRuns(repository, branch, ghApi));
 
@@ -185,6 +204,6 @@ export function holdCi(repository: string, branch: string, sha: string | undefin
 
 /** Tests only. */
 export function resetCiReaderForTests(): void {
-  lastReadAt.clear();
+  lastRead.clear();
   inFlight.clear();
 }

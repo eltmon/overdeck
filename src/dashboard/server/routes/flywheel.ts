@@ -36,6 +36,7 @@ import {
 } from '../../../lib/flywheel/errors.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from '../../../lib/flywheel/constants.js';
 import { readFlywheelReportFile, readFlywheelStateFile } from '../../../lib/flywheel/files.js';
+import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js';
 import { deriveFlywheelHealth, type FlywheelHealthResult } from '../../../lib/flywheel/health.js';
 import { computeSubstrateStats } from '../../../lib/flywheel/substrate-stats.js';
@@ -46,7 +47,7 @@ import { jsonResponse } from '../http-helpers.js';
 import { getBackendPanes } from '../services/backend-inventory.js';
 import { loadIssueStatesForProject } from '../services/derived-issue-state.js';
 import { readProjectCi } from '../services/github-wait/project-ci-view.js';
-import { githubStateSource } from '../services/github-wait/sources.js';
+import { type CiStateView, githubStateSource } from '../services/github-wait/sources.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { hasDashboardInternalToken, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -98,6 +99,11 @@ async function guarded(action: () => Promise<unknown>): Promise<RouteResult> {
 
 // ─── payloads (exported for tests) ───────────────────────────────────────────
 
+/** The default branch's CI state. Unknown in a peer dashboard, which gets no webhooks and reads no GitHub state (PAN-6698 D-1). */
+async function readServerCi(repository: string, branch: string): Promise<CiStateView | null> {
+  return isPeerDashboardProcess() ? null : githubStateSource().readCi(repository, branch);
+}
+
 /**
  * The server's reads for the deriver: the tracker row comes from the shared
  * `IssueDataService` cache and the derived states from the server adapter, so
@@ -122,7 +128,7 @@ export function serverFlywheelStatusDeps(): DeriveFlywheelStatusDeps {
     readCiState: async (projectRoot) => {
       const project = findProjectByPath(projectRoot);
       return project?.github_repo
-        ? githubStateSource().readCi(project.github_repo, project.workspace?.default_branch ?? 'main')
+        ? readServerCi(project.github_repo, project.workspace?.default_branch ?? 'main')
         : null;
     },
   };
@@ -139,7 +145,7 @@ export function readServerFlywheelHealth(projectRoot: string): Promise<FlywheelH
       readMainCi: async (repo, branch) => {
         const project = resolveProjectForRepo(repo);
         return {
-          verdict: (await githubStateSource().readCi(repo, branch))?.verdict ?? null,
+          verdict: (await readServerCi(repo, branch))?.verdict ?? null,
           record: project ? readProjectCi(project.projectKey) : null,
         };
       },

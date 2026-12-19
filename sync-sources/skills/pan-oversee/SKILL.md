@@ -95,8 +95,8 @@ echo "Completed: ${COMPLETED:-NO}"
 # derived state is computed from the tracker, the branch, and the pull request.
 REVIEW_STATE=$(pan show "$ISSUE_ID" --json 2>/dev/null)
 echo "Derived state: $REVIEW_STATE"
-# The PR's state as the dashboard holds it: prints it and gives up after a second.
-pan pr wait "$ISSUE_ID" --until merged --timeout 1s 2>&1 || true
+# The PR's state as the dashboard holds it: prints it and gives up after 15 seconds.
+pan pr wait "$ISSUE_ID" --until merged --timeout 15s 2>&1 || true
 
 # 6b. Branch-portable xBRIEF pipeline mirror (corroborating, not authoritative)
 PIPELINE_MIRROR=""

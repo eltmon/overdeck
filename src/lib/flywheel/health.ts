@@ -8,8 +8,8 @@
  * against it, the gate queue, the next train batch, release tags and today's
  * first-parent PR merges — and nothing is stored. An in-memory memo keeps the
  * 5 s page poll cheap (D6, NFR-5): the whole result per project root for 30 s.
- * The CI run comes from the dashboard's own CI state, never from GitHub here
- * (PAN-6698). Any sub-read that fails nulls its own field
+ * The CI run comes from the dashboard's shared CI state (PAN-6698), which
+ * reads GitHub only when a webhook or its repair interval makes a read due. Any sub-read that fails nulls its own field
  * only. Git runs through promisified `execFile`, never a sync child (NFR-3).
  */
 
@@ -44,7 +44,7 @@ export interface FlywheelMainCiState {
 export interface FlywheelHealthDeps {
   /** `git -C <projectRoot> <args>`; resolves stdout, rejects on a non-zero exit. */
   git?: (args: readonly string[]) => Promise<string>;
-  /** The default branch's CI state from the dashboard's own records; never a GitHub call. Unknown when absent. */
+  /** The default branch's CI state from the dashboard's shared CI state. Unknown when absent. */
   readMainCi?: (repo: string, branch: string) => FlywheelMainCiState | Promise<FlywheelMainCiState>;
   githubRepo?: () => string | null | Promise<string | null>;
   defaultBranch?: () => string | Promise<string>;
