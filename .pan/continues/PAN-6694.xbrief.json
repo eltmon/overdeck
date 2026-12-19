@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6694",
   "created": "2026-12-18T23:23:00.728Z",
-  "updated": "2026-12-19T00:09:47.137Z",
+  "updated": "2026-12-19T00:10:02.046Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "read-forge-approval-at-head.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T00:09:47.137Z"
+    },
+    "ready-facts-surface-unavailable": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6694",
+      "claimedAt": "2026-12-19T00:10:02.045Z"
     }
   }
 }
