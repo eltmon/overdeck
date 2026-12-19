@@ -1,13 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T06:57:12.578887Z · model: claude-opus-5-5 · open: 824_
+_Last sequenced: 2026-12-19T07:27:23.718270Z · model: claude-opus-5-5 · open: 822_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
-| 1 | PAN-6778 | S | high | ok |  |  | 5 CodeRabbit findings on merged PAN-6735 PR #6775, one Critical (injection in planning-workspace-git) and one Major git-trust recheck. |
 | 1 | PAN-6788 | S | high | ok |  |  | 3 CodeRabbit findings on merged PAN-6772 PR #6777: two Major git-trust gaps (worktree repair, trusted env validation), one test. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
@@ -111,7 +110,6 @@ _Last sequenced: 2026-12-19T06:57:12.578887Z · model: claude-opus-5-5 · open: 
 | 27 | PAN-6623 | S | medium | ok |  |  | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
 | 28 | PAN-4217 | S | critical | ok |  |  | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
 | 28 | PAN-6747 | S | high | ok |  |  | Nested repo committed as a gitlink still runs agent-written git filters on host git status/add; follow-up gap to #6702. |
-| 28 | PAN-6772 | L | high | ok |  |  | Merged via PR #6777 (host git now runs through the trusted env); awaiting close-out. PAN-6788 holds its CodeRabbit follow-ups. |
 | 29 | PAN-6782 | S | high | ok |  |  | verify-merged and specialists done run gh/glab/git via an agent-replaceable .git; pass workspaceRootGitEnv. Needs PR #6777 (PAN-6772). |
 | 30 | PAN-4708 | M | high | needs-refinement |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
 | 30 | PAN-6124 | M | high | ok |  |  | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
@@ -840,10 +838,6 @@ New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.
 
-### PAN-6778 (rank 1)
-
-New in-pipeline issue with no prior rank, so it is pinned at rank 1 like other new in-pipeline work; it carries a Critical injection finding on the isolation git path that just merged.
-
 ### PAN-6788 (rank 1)
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1 like PAN-6778; two Major findings sit on the isolation trusted-git path that just merged.
@@ -1152,6 +1146,10 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
 
 New this run. Isolated-token and auth hardening finding from the PAN-6231 second security pass; substrate label sets a high floor, so it ranks with the earlier audit follow-ups (PAN-6255..6258).
 
+### PAN-6332 (rank 20)
+
+New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the sign-in or OAuth flow could act for the operator, so it ranks beside the other isolation fence fixes from PAN-6231.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1159,10 +1157,10 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T06:57:12.578887Z",
+  "generatedAt": "2026-12-19T07:27:23.718270Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 824,
+  "openCount": 822,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1188,19 +1186,6 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
       "dependsOn": [],
       "why": "PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6778",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "5 CodeRabbit findings on merged PAN-6735 PR #6775, one Critical (injection in planning-workspace-git) and one Major git-trust recheck.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1 like other new in-pipeline work; it carries a Critical injection finding on the isolation git path that just merged.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2540,19 +2525,6 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
       "dependsOn": [],
       "why": "Nested repo committed as a gitlink still runs agent-written git filters on host git status/add; follow-up gap to #6702.",
       "rationale": "PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked; rank held beside its sibling splits.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6772",
-      "rank": 28,
-      "size": "L",
-      "importance": "high",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged via PR #6777 (host git now runs through the trusted env); awaiting close-out. PAN-6788 holds its CodeRabbit follow-ups.",
-      "rationale": "Rank kept; the work merged in PR #6777 and the issue is verifying on main, so it only awaits close-out while PAN-6788 carries the unsettled review findings.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12906,13 +12878,6 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-6772",
-      "to": "PAN-6788",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-750",
