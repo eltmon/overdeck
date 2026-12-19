@@ -125,31 +125,38 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
   it('closes a verifying-on-main issue whose DoD passes once the delay has passed since its deploy, with no override', async () => {
     const deps = makeDeps();
 
-    // Deploy first seen 10 minutes after the merge: the delay clock starts here.
+    // The first scan after the merge sees the live build contain it: the delay clock starts here.
     at(10);
-    expect(await pass(deps)).toEqual([]); // merge + 60 not reached: not even probed
-    expect(deps.checkDeploy).not.toHaveBeenCalled();
-
-    at(60);
-    await pass(deps);
+    expect(await pass(deps)).toEqual([`auto-close-out: ${ISSUE} live build contains its merge; closing after 60 min`]);
     expect(deps.checkDeploy).toHaveBeenCalledTimes(1);
     expect(deps.runCloseOut).not.toHaveBeenCalled();
     const observed = readPipelineJournal(workspace).filter((entry) => entry.type === 'close-out.deploy-observed');
     expect(observed).toHaveLength(1);
     expect(observed[0].data).toEqual({ mergeCommit: MERGE_COMMIT });
 
-    at(119);
+    at(65);
     await pass(deps);
     expect(deps.runCloseOut).not.toHaveBeenCalled();
 
-    at(125);
+    at(71);
     const actions = await pass(deps);
     expect(deps.runCloseOut).toHaveBeenCalledTimes(1);
     const [ctx] = deps.runCloseOut.mock.calls[0] as [LifecycleContext];
     expect(ctx).toMatchObject({ issueId: ISSUE, auto: true });
     expect(deps.notifyClosed).toHaveBeenCalledWith(ISSUE);
     expect(actions).toContain(`auto-close-out: closed out ${ISSUE}`);
+    expect(deps.checkDeploy).toHaveBeenCalledTimes(1); // the journal entry answers later scans
+    expect(deps.readMerge).toHaveBeenCalledTimes(1); // a merge is read once per issue
     expect(posted.size).toBe(0);
+  });
+
+  it('fails closed when close_out.auto_delay_minutes is not a number', async () => {
+    const deps = makeDeps({ readSettings: vi.fn(async () => ({ auto: true, delayMinutes: Number.NaN })) });
+    at(24 * 60);
+
+    expect(await pass(deps)).toEqual([]);
+    expect(deps.listCandidates).not.toHaveBeenCalled();
+    expect(deps.runCloseOut).not.toHaveBeenCalled();
   });
 
   it('keeps the delay anchored to the first deploy observation across a deacon restart', async () => {
@@ -170,9 +177,12 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     const deps = makeDeps({
       checkDeploy: vi.fn(async () => row('deploy', 8, 'skip', 'live dashboard serves another repo')),
     });
+    at(30);
+    await pass(deps);
+    expect(deps.runCloseOut).not.toHaveBeenCalled();
+
     at(61);
     await pass(deps);
-
     expect(deps.runCloseOut).toHaveBeenCalledTimes(1);
     expect(readPipelineJournal(workspace)).toEqual([]);
   });
@@ -244,10 +254,16 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     expect(deps.runCloseOut).not.toHaveBeenCalled();
   });
 
-  it('waits for a merge that is not live yet, and says so once', async () => {
+  it('waits for a merge that is not live yet, and says so once when the delay has passed', async () => {
     const notLive = row('deploy', 8, 'miss', 'build commit 11111111 does not contain merge abc1234d');
     const checkDeploy = vi.fn(async () => notLive);
     const deps = makeDeps({ checkDeploy });
+
+    // Not live 30 minutes after the merge: still inside the delay, so nothing is posted.
+    at(30);
+    expect(await pass(deps)).toEqual([]);
+    expect(checkDeploy).toHaveBeenCalledTimes(1);
+    expect(posted.size).toBe(0);
 
     at(61);
     expect(await pass(deps)).toEqual([`auto-close-out: ${ISSUE} stays open, DoD missed deploy`]);

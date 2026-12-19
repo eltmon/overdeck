@@ -4240,10 +4240,14 @@ running is skipped and logged, never stacked.
       `close-out.deploy-observed` with the merge commit, and that entry's
       time is the anchor, so a later `pan reload` or deacon restart does not
       restart the clock. When row 8 skips for the project (the live
-      dashboard serves another repo), the merge time is the anchor. The row
-      is not probed before merge time plus the delay. An issue merged that
-      long ago whose merge is still not live gets one activity entry naming
-      row 8 and is checked again on the next scan.
+      dashboard serves another repo), the merge time is the anchor. Row 8
+      is probed on each scan from the merge on, until it passes. An issue
+      merged at least the delay ago whose merge is still not live gets one
+      activity entry naming row 8. A merged PR's merge time and commit are
+      read once per issue.
+    - **Bad delay.** A `close_out.auto_delay_minutes` that is not a number
+      of minutes 0 or more turns the pass off and logs why, so a typo in
+      `cloister.toml` never closes issues with no wait.
     - **Close-out.** It runs the lifecycle `closeOut` that `pan close <id>
       --force` runs, with `ctx.auto` set and no `--accept-*` override, so
       the Definition-of-Done gate decides. The gate returns before any

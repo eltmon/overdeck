@@ -34,15 +34,22 @@ async function listVerifyingOnMainIssues(): Promise<AutoCloseOutCandidate[]> {
     const slug = `${owner}/${repo}`.toLowerCase();
     if (seen.has(slug)) continue;
     seen.add(slug);
-    const { stdout } = await runGh([
-      'issue', 'list',
-      '--repo', `${owner}/${repo}`,
-      '--state', 'open',
-      '--label', VERIFYING_ON_MAIN_LABEL,
-      '--json', 'number,labels',
-      '--limit', '100',
-    ], { caller: 'close-out' });
-    const issues = JSON.parse(stdout) as Array<{ number: number; labels?: Array<{ name?: string } | string> }>;
+    let issues: Array<{ number: number; labels?: Array<{ name?: string } | string> }>;
+    try {
+      const { stdout } = await runGh([
+        'issue', 'list',
+        '--repo', `${owner}/${repo}`,
+        '--state', 'open',
+        '--label', VERIFYING_ON_MAIN_LABEL,
+        '--json', 'number,labels',
+        '--limit', '100',
+      ], { caller: 'close-out' });
+      issues = JSON.parse(stdout);
+    } catch (err) {
+      // One renamed or unreachable repo must not hide every other project's issues.
+      console.warn(`[deacon-lite] auto close-out could not list ${owner}/${repo}: ${err instanceof Error ? err.message : String(err)}`);
+      continue;
+    }
     for (const issue of issues) {
       candidates.push({
         issueId: `${prefix}-${issue.number}`,

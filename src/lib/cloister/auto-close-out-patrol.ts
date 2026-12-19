@@ -23,9 +23,10 @@
  *    first pass that sees the live build contain the merge commit journals
  *    `close-out.deploy-observed`, and that entry's time is the anchor, so a
  *    later reload does not restart the clock. When the deploy row does not
- *    apply to the project (it skips), the merge time is the anchor. An issue
- *    merged at least the delay ago whose merge is still not live gets one
- *    activity entry naming row 8, and is looked at again on the next pass.
+ *    apply to the project (it skips), the merge time is the anchor. Row 8 is
+ *    probed on every scan from the merge on, until it passes. An issue merged
+ *    at least the delay ago whose merge is still not live gets one activity
+ *    entry naming row 8.
  * 5. Runs close-out. On success it sends the same membership-refresh signal
  *    `pan close` sends. On a gate miss it posts one activity entry naming the
  *    missed rows; the entry id is keyed on the set of missed rows, so the
@@ -37,6 +38,7 @@
  */
 import { existsSync } from 'node:fs';
 
+import { PARKED_LABEL } from '../backlog/pickup.js';
 import type { DodRowResult } from '../lifecycle/dod.js';
 import type { LifecycleContext, WorkflowResult } from '../lifecycle/types.js';
 import { appendPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
@@ -44,8 +46,6 @@ import { appendPipelineEntry, readPipelineJournal } from './pipeline-journal.js'
 export const AUTO_CLOSE_OUT_SCAN_INTERVAL_MS = 5 * 60_000;
 export const AUTO_CLOSE_OUT_RETRY_MS = 30 * 60_000;
 export const AUTO_CLOSE_OUT_MAX_PER_PASS = 3;
-
-const PARKED_LABEL = 'parked';
 
 export interface AutoCloseOutSettings {
   auto: boolean;
@@ -83,6 +83,7 @@ export interface AutoCloseOutDeps {
 
 let lastScanAt: number | null = null;
 const retryAfter = new Map<string, number>();
+const mergeMemo = new Map<string, AutoCloseOutMerge>();
 /** Fallback anchor when the issue has no workspace to journal into. */
 const deployObservedInMemory = new Map<string, number>();
 
@@ -93,6 +94,7 @@ export function __resetAutoCloseOutPatrolForTests(): void {
   passInFlight = null;
   lastScanAt = null;
   retryAfter.clear();
+  mergeMemo.clear();
   deployObservedInMemory.clear();
 }
 
@@ -191,7 +193,13 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
     return actions;
   }
   if (!settings.auto) return actions;
-  const delayMs = Math.max(0, settings.delayMinutes) * 60_000;
+  // A hand-edited cloister.toml can hold anything. A delay that is not a
+  // number of minutes fails closed: no wait would close issues at once.
+  if (typeof settings.delayMinutes !== 'number' || !Number.isFinite(settings.delayMinutes) || settings.delayMinutes < 0) {
+    console.warn(`[deacon-lite] auto close-out is off this pass: close_out.auto_delay_minutes is not a number of minutes (${String(settings.delayMinutes)})`);
+    return actions;
+  }
+  const delayMs = settings.delayMinutes * 60_000;
 
   let candidates: AutoCloseOutCandidate[];
   try {
@@ -210,14 +218,14 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
     if (retryAt !== undefined && now < retryAt) continue;
 
     try {
-      const merge = await deps.readMerge(issueId);
+      // A merged PR stays merged, so its merge is read once per issue.
+      const merge = mergeMemo.get(issueId) ?? await deps.readMerge(issueId);
       const mergedAtMs = merge ? Date.parse(merge.mergedAt) : Number.NaN;
       if (!merge || !Number.isFinite(mergedAtMs)) {
         retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
         continue;
       }
-      // The deploy follows the merge, so the delay cannot have run out before merge + delay.
-      if (now - mergedAtMs < delayMs) continue;
+      mergeMemo.set(issueId, merge);
 
       const ctx = deps.resolveContext(issueId);
       if (!ctx) {
@@ -227,11 +235,13 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
 
       const anchor = await deployAnchor(issueId, ctx, merge, mergedAtMs, now, deps);
       if (anchor.at === null) {
-        // Merged at least the delay ago but not live: the gate would miss row 8.
-        // Say so once, and look again next pass, since the deploy may still land.
+        // Not live yet: look again next scan. Once the merge is at least the
+        // delay old, the gate would miss row 8, so say so once.
         retryAfter.set(issueId, now + AUTO_CLOSE_OUT_SCAN_INTERVAL_MS);
-        const told = await announceMisses(issueId, [anchor.deploy], deps);
-        if (told.posted) actions.push(told.line);
+        if (now - mergedAtMs >= delayMs) {
+          const told = await announceMisses(issueId, [anchor.deploy], deps);
+          if (told.posted) actions.push(told.line);
+        }
         continue;
       }
       if ('recorded' in anchor) actions.push(`auto-close-out: ${issueId} live build contains its merge; closing after ${settings.delayMinutes} min`);
