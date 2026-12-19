@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6672",
   "created": "2026-12-19T00:03:39.022Z",
-  "updated": "2026-12-19T00:21:52.626Z",
+  "updated": "2026-12-19T00:31:28.464Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,9 +46,26 @@
       "doneAt": "2026-12-19T00:21:45.501Z"
     },
     "release-workflow-timelapse": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6672",
-      "claimedAt": "2026-12-19T00:21:52.625Z"
+      "claimedAt": "2026-12-19T00:21:52.625Z",
+      "doneAt": "2026-12-19T00:31:28.463Z"
+    },
+    "release-workflow-timelapse.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:31:28.463Z"
+    },
+    "release-workflow-timelapse.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:31:28.463Z"
+    },
+    "release-workflow-timelapse.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:31:28.463Z"
+    },
+    "release-workflow-timelapse.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:31:28.463Z"
     }
   }
 }
