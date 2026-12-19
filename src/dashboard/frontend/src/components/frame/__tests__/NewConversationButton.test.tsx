@@ -149,6 +149,41 @@ describe('NewConversationButton (PAN-5293 F-D12)', () => {
     expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent('Opus 5.5 · Low');
   });
 
+  it('names No project on the second line and in the title when no project is selected (PAN-6825)', () => {
+    useNewConversationDefaults.setState({ model: 'claude-opus-5-5', harness: 'claude-code', effort: 'high' });
+    render(<Harness selectedProject={null} />);
+    expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent(/^No project · Opus 5.5 · High$/);
+    expect(screen.getByTestId('new-conversation-button')).toHaveAttribute('title', expect.stringContaining('in No project'));
+  });
+
+  it('names No project for the No project deck too (PAN-6825)', () => {
+    useNewConversationDefaults.setState({ model: 'claude-opus-5-5', harness: 'claude-code', effort: 'high' });
+    render(<Harness selectedProject={NO_PROJECT_KEY} />);
+    expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent(/^No project · Opus 5.5 · High$/);
+    expect(screen.getByTestId('new-conversation-button')).toHaveAttribute('title', expect.stringContaining('in No project'));
+  });
+
+  it('says nothing about No project when a real project is selected (PAN-6825)', () => {
+    useNewConversationDefaults.setState({ model: 'claude-opus-5-5', harness: 'claude-code', effort: 'high' });
+    render(<Harness selectedProject="proj" />);
+    expect(screen.getByTestId('new-conversation-summary')).not.toHaveTextContent('No project');
+    expect(screen.getByTestId('new-conversation-button')).not.toHaveAttribute('title', expect.stringContaining('in No project'));
+  });
+
+  it('the collapsed + button names No project in its title with no project selected (PAN-6825)', () => {
+    useNewConversationDefaults.setState({ model: 'claude-opus-5-5', harness: 'claude-code', effort: 'high' });
+    render(<NewConversationButton selectedProject={null} collapsed />);
+    expect(screen.getByTestId('new-conversation-button')).toHaveAttribute('title', expect.stringContaining('in No project'));
+  });
+
+  it('clicking New conversation with no project still creates at once and opens no dialog (PAN-6825)', () => {
+    render(<Harness selectedProject={null} />);
+    fireEvent.click(screen.getByTestId('new-conversation-button'));
+    expect(create).toHaveBeenCalledWith(undefined);
+    expect(openDialog).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('in the All projects deck creates in the last project and names it first on the second line (PAN-5343 H-D13)', () => {
     localStorage.setItem('overdeck.ui.lastProjectKey', 'overdeck');
     useNewConversationDefaults.setState({ model: 'claude-opus-5-5', harness: 'claude-code', effort: 'high' });

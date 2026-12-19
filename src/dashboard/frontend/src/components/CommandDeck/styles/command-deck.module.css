@@ -2154,9 +2154,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 8px 4px 16px;
+  padding: 4px 8px;
   border-bottom: 1px solid var(--border);
-  gap: 8px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -2164,17 +2164,18 @@
 .convTabBar {
   display: flex;
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .convTab {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
+  padding: 2px 6px;
   border: none;
   background: none;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--muted-foreground);
   border-radius: 4px;
   transition: background 0.1s, color 0.1s;
@@ -2211,17 +2212,18 @@
 .convSortSelect {
   appearance: none;
   -webkit-appearance: none;
-  padding: 2px 20px 2px 6px;
+  padding: 2px 16px 2px 4px;
   border: 1px solid var(--border);
   border-radius: 4px;
   background: var(--muted) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%236b7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 5px center;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--muted-foreground);
   font-family: var(--font-sans), system-ui, sans-serif;
   cursor: pointer;
   outline: none;
-  flex-shrink: 0;
-  min-width: 96px;
+  flex-shrink: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 
 .convSortSelect:hover {

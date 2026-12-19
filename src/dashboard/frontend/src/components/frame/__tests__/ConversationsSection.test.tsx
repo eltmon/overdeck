@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CONVERSATION_SCOPE_STORAGE_KEY, ConversationsSection } from '../ConversationsSection';
+import { CONVERSATION_ORIGIN_STORAGE_KEY, CONVERSATION_SCOPE_STORAGE_KEY, ConversationsSection } from '../ConversationsSection';
 import { useCommandDeckSelection } from '../../../lib/commandDeckSelection';
 import { TestDeckNavigationProvider, type DeckNavigationCall } from '../deck/deckNavigation';
 import { resetDeckLayoutStore, useDeckLayoutStore } from '../../../lib/deckLayoutStore';
@@ -183,6 +183,125 @@ describe('ConversationsSection deck switch (PAN-5343 H-D2)', () => {
   it('the This project deck renders no project header buttons', () => {
     renderSection('alpha');
     expect(screen.queryByRole('button', { name: /^Open .* project$/ })).toBeNull();
+  });
+});
+
+describe('ConversationsSection origin filter (PAN-6825)', () => {
+  const originConv = (id: number, name: string, startedBy: 'operator' | 'agent' | 'pipeline' | 'unknown', extra: Record<string, unknown> = {}) =>
+    conv(id, name, { startedBy, ...extra });
+
+  function renderOrigin(rowsFixture: Array<ReturnType<typeof conv>>, selectedProject = 'alpha') {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(['conversations'], rowsFixture);
+    client.setQueryData(['registered-projects'], [{ key: 'alpha', name: 'alpha', path: '/p/alpha' }]);
+    client.setQueryData(['command-deck-projects'], []);
+    return render(
+      <QueryClientProvider client={client}>
+        <TestDeckNavigationProvider calls={calls}>
+          <ConversationsSection selectedProject={selectedProject} />
+        </TestDeckNavigationProvider>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('Mine shows only the operator row, Agents only the agent row, All shows both, and the choice survives a remount', () => {
+    const first = renderOrigin([
+      originConv(1, 'op-1', 'operator'),
+      originConv(2, 'ag-1', 'agent'),
+    ]);
+    expect(screen.getByTestId('conversation-origin-mine')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTitle('op-1')).toBeInTheDocument();
+    expect(screen.queryByTitle('ag-1')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('conversation-origin-agents'));
+    expect(screen.getByTitle('ag-1')).toBeInTheDocument();
+    expect(screen.queryByTitle('op-1')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('conversation-origin-all'));
+    expect(screen.getByTitle('op-1')).toBeInTheDocument();
+    expect(screen.getByTitle('ag-1')).toBeInTheDocument();
+    expect(localStorage.getItem(CONVERSATION_ORIGIN_STORAGE_KEY)).toBe('all');
+
+    first.unmount();
+    renderOrigin([originConv(1, 'op-1', 'operator'), originConv(2, 'ag-1', 'agent')]);
+    expect(screen.getByTestId('conversation-origin-all')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('under Mine, an agent conversation with a pending input renders under Needs you', () => {
+    renderOrigin([originConv(1, 'ag-needs-you', 'agent', { pendingInputCount: 1 })]);
+    expect(screen.getByTitle('ag-needs-you').closest('[data-section]')).toHaveAttribute('data-section', 'needsYou');
+  });
+
+  it('under Mine, a selected agent row stays shown even with no pending input', () => {
+    useCommandDeckSelection.setState({ selectedConversation: 'ag-selected', selectedFeature: null });
+    renderOrigin([originConv(1, 'ag-selected', 'agent')]);
+    expect(screen.getByTitle('ag-selected')).toBeInTheDocument();
+  });
+
+  it('under Mine, an agent-started successor of an operator conversation nests under its parent, never top level', () => {
+    renderOrigin([
+      originConv(1, 'op-parent', 'operator'),
+      originConv(2, 'ag-child', 'agent', { parentConversationId: 1 }),
+    ]);
+    expect(screen.queryByText('ag-child')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 successor of op-parent' }));
+    expect(screen.getByText('ag-child')).toBeInTheDocument();
+  });
+
+  it('with only agent conversations, Mine shows the hidden count, and clicking it shows them and marks All pressed', () => {
+    renderOrigin([originConv(1, 'ag-only', 'agent')]);
+    const notice = screen.getByTestId('conversation-origin-hidden');
+    expect(notice).toHaveTextContent('1 hidden by Mine');
+    fireEvent.click(notice);
+    expect(screen.getByTitle('ag-only')).toBeInTheDocument();
+    expect(screen.getByTestId('conversation-origin-all')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('with scope All and Favorites off, the N under Mine plus the hidden number equals the N under All', () => {
+    renderOrigin([
+      originConv(1, 'op-1', 'operator'),
+      originConv(2, 'ag-1', 'agent'),
+      originConv(3, 'ag-2', 'agent'),
+    ]);
+    fireEvent.click(screen.getByTestId('conversation-scope-all'));
+    const mineN = Number(screen.getByTestId('conversation-scope-all').textContent?.match(/\d+/)?.[0]);
+    const hiddenN = Number(screen.getByTestId('conversation-origin-hidden').textContent?.match(/\d+/)?.[0]);
+
+    fireEvent.click(screen.getByTestId('conversation-origin-all'));
+    const allN = Number(screen.getByTestId('conversation-scope-all').textContent?.match(/\d+/)?.[0]);
+
+    expect(mineN + hiddenN).toBe(allN);
+  });
+
+  it('applies the filter in the All projects deck', () => {
+    renderOrigin([
+      originConv(1, 'op-1', 'operator'),
+      originConv(2, 'ag-1', 'agent'),
+    ], '__all-projects__');
+    expect(screen.getByTitle('op-1')).toBeInTheDocument();
+    expect(screen.queryByTitle('ag-1')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('conversation-origin-all'));
+    expect(screen.getByTitle('ag-1')).toBeInTheDocument();
+  });
+
+  it('applies the filter in the No project deck', () => {
+    renderOrigin([
+      originConv(1, 'op-unscoped', 'operator', { cwd: '/p/beta' }),
+      originConv(2, 'ag-unscoped', 'agent', { cwd: '/p/beta' }),
+    ], '__no-project__');
+    expect(screen.getByTitle('op-unscoped')).toBeInTheDocument();
+    expect(screen.queryByTitle('ag-unscoped')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('conversation-origin-all'));
+    expect(screen.getByTitle('ag-unscoped')).toBeInTheDocument();
+  });
+
+  it('never touches the palette filter\'s own storage key', () => {
+    renderOrigin([originConv(1, 'op-1', 'operator'), originConv(2, 'ag-1', 'agent')]);
+    fireEvent.click(screen.getByTestId('conversation-origin-agents'));
+    fireEvent.click(screen.getByTestId('conversation-origin-all'));
+    expect(localStorage.getItem('overdeck.ui.paletteConversationsOrigin')).toBeNull();
   });
 });
 

@@ -1,0 +1,210 @@
+{
+  "version": "1",
+  "issueId": "PAN-6825",
+  "created": "2026-12-19T15:17:56.586Z",
+  "updated": "2026-12-19T16:29:57.634Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T16:29Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-19T16:29:53.351Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T16:29Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-19T16:29:57.634Z"
+    }
+  ],
+  "items": {
+    "list-started-by": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6825",
+      "claimedAt": "2026-12-19T15:17:56.586Z",
+      "doneAt": "2026-12-19T15:27:10.887Z"
+    },
+    "list-started-by.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:27:10.887Z"
+    },
+    "list-started-by.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:27:10.887Z"
+    },
+    "list-started-by.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:27:10.887Z"
+    },
+    "list-started-by.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:27:10.887Z"
+    },
+    "origin-split": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6825",
+      "claimedAt": "2026-12-19T15:27:17.400Z",
+      "doneAt": "2026-12-19T15:30:46.374Z"
+    },
+    "origin-split.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:30:46.374Z"
+    },
+    "origin-split.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:30:46.374Z"
+    },
+    "origin-split.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:30:46.374Z"
+    },
+    "origin-split.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:30:46.374Z"
+    },
+    "origin-split.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:30:46.374Z"
+    },
+    "list-origin-filter": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6825",
+      "claimedAt": "2026-12-19T15:30:54.145Z",
+      "doneAt": "2026-12-19T15:37:26.598Z"
+    },
+    "list-origin-filter.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:37:26.598Z"
+    },
+    "list-origin-filter.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:37:26.598Z"
+    },
+    "list-origin-filter.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:37:26.598Z"
+    },
+    "list-origin-filter.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:37:26.598Z"
+    },
+    "list-origin-filter.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:37:26.598Z"
+    },
+    "section-origin-control": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6825",
+      "claimedAt": "2026-12-19T15:37:30.442Z",
+      "doneAt": "2026-12-19T15:45:12.488Z"
+    },
+    "section-origin-control.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:45:12.488Z"
+    },
+    "section-origin-control.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:45:12.488Z"
+    },
+    "section-origin-control.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:45:12.488Z"
+    },
+    "section-origin-control.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:45:12.488Z"
+    },
+    "section-origin-control.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:45:12.488Z"
+    },
+    "no-project-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6825",
+      "claimedAt": "2026-12-19T15:45:17.493Z",
+      "doneAt": "2026-12-19T15:49:18.525Z"
+    },
+    "no-project-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:49:18.525Z"
+    },
+    "no-project-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:49:18.525Z"
+    },
+    "no-project-line.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:49:18.525Z"
+    },
+    "no-project-line.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:49:18.525Z"
+    },
+    "no-project-line.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:49:18.525Z"
+    },
+    "header-fits": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6825",
+      "claimedAt": "2026-12-19T15:49:25.360Z",
+      "doneAt": "2026-12-19T15:59:56.109Z"
+    },
+    "header-fits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:59:56.109Z"
+    },
+    "header-fits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:59:56.109Z"
+    },
+    "header-fits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:59:56.109Z"
+    },
+    "header-fits.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T15:59:56.109Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6825",
+      "claimedAt": "2026-12-19T16:00:00.324Z",
+      "doneAt": "2026-12-19T16:03:41.344Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T16:03:41.344Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T16:03:41.344Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T16:03:41.344Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T16:03:41.344Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-19T16:29:53Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6825\n\nPull request: https://github.com/eltmon/overdeck/pull/6835 (head `aadbc39a`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/155850850197/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50509643453/job/155850850197  \n```\nTerminate orphan process: pid (57597) (tmux: server)\nTerminate orphan process: pid (63615) (tmux: server)\nTerminate orphan process: pid (65960) (tmux: server)\nTerminate orphan process: pid (66109) (tmux: server)\nTerminate orphan process: pid (69696) (tmux: server)\nTerminate orphan process: pid (71786) (tmux: server)\nTerminate orphan process: pid (72418) (tmux: server)\nTerminate orphan process: pid (85554) (tmux: server)\nTerminate orphan process: pid (87974) (tmux: server)\nTerminate orphan process: pid (101637) (tmux: server)\nTerminate orphan process: pid (101763) (tmux: server)\nTerminate orphan process: pid (121286) (tmux: server)\nTerminate orphan process: pid (134368) (tmux: server)\nTerminate orphan process: pid (226090) (tmux: server)\nTerminate orphan process: pid (233858) (tmux: server)\nTerminate orphan process: pid (233993) (tmux: server)\nTerminate orphan process: pid (242868) (tmux: server)\nTerminate orphan process: pid (244334) (tmux: server)\nTerminate orphan process: pid (253069) (tmux: server)\nTerminate orphan process: pid (254115) (tmux: server)\nTerminate orphan process: pid (254269) (tmux: server)\nTerminate orphan process: pid (284945) (tmux: server)\nTerminate orphan process: pid (295133) (tmux: server)\nTerminate orphan process: pid (297087) (tmux: server)\nTerminate orphan process: pid (301480) (tmux: server)\nTerminate orphan process: pid (301923) (tmux: server)\nTerminate orphan process: pid (304828) (tmux: server)\nTerminate orphan process: pid (305287) (tmux: server)\nTerminate orphan process: pid (310200) (tmux: server)\nTerminate orphan process: pid (310719) (tmux: server)\nTerminate orphan process: pid (314893) (tmux: server)\nTerminate orphan process: pid (315679) (tmux: server)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-19T16:29:57Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6825\n\n# Review — PAN-6825\n\n## Verdict: CHANGES REQUESTED — the browser spec's \"240 px\" cases run at 264 px, so nothing tests the 240 px layout and both \"240\" screenshots are 264 px wide\n\nThe product code is correct in every path I traced, and the layout does fit at a real 240 px (measured below). The one blocker is in the test file and needs only a small reorder.\n\n## Context\n- Run ID: agent-pan-6825-review-aadbc39a\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6825/.pan/review/agent-pan-6825-review-aadbc39a/context.json\n- Branch / workspace: feature/pan-6825, /home/eltmon/Projects/overdeck/workspaces/feature-pan-6825\n- PR: https://github.com/eltmon/overdeck/pull/6835\n- HEAD reviewed: aadbc39ab4070197835e4a4cdca4a08c0742452f\n- Base / prior cycle SHA: a2d0cbbc005421983a89d0614a987d550f977eff / none\n\n## Blocking Findings\n\n### [requirements] The 240 px browser cases never render at 240 px — `src/dashboard/frontend/tests/pan-6825-left-column-origin.spec.ts:84`\n- Severity: !\n- Classification / requirement scope: implementation defect in the new test; in_pr_scope. Fails `header-fits.ac4` (\"The spec saves left-column screenshots for both widths\"). It also leaves `header-fits.ac1` to `ac3` and NFR-1 unmet as delivered, because the test never sets up the 240 px column they require, although the item's title is \"Fit the header controls at 240 px and prove it in a browser\".\n- Trigger and changed-code connection: each test calls `openDeck` (line 128 or 140), which runs `page.goto` at line 69. Only then does `assertHeaderFits` store `overdeck.ui.leftColumnWidth` with `page.addInitScript` at line 84. An init script runs on the next navigation, and there is none. `LeftColumn.readWidth()` has already read empty storage and returned the 264 px default.\n- Expected / observed / impact: the `[264, 240]` loop should check two widths. It checks 264 px twice. A change that clips the header only at 240 px passes CI, and the saved evidence for 240 px shows the wrong layout.\n- Evidence:\n  - `test-results/pan-6825/project-240.png` and `no-project-240.png` from the work agent's run are both 264 px wide (`file` output).\n  - I ran a scratch copy of the spec with a deliberate 240-only regression (sort menu `min-width: 115px`). In the shipped call order, the \"240\" case reported a 264 px column and passed. With the width stored before navigation, the column was 240 px and the case failed.\n- Fix: store the width before `page.goto`, for example by passing `width` to `openDeck` and moving the `addInitScript` call there. Add an assertion that the `left-column` box is `width` px wide, so this cannot recur silently. Rerun the spec, then open the new 240 px screenshots.\n\n## Non-blocking Findings\n\n- **~ Two FR-2 decks have no filter test.** `ConversationsSection.test.tsx`: the PRD's W4 test list asks for the filter in `__all-projects__` and `__no-project__`, and for the palette's storage key staying untouched. `renderOrigin` takes a `selectedProject` argument that no test passes. The behavior is right: in my browser probe, All projects read \"All 80\" and No project read \"All 40\" under Mine, with 28 and 14 agent rows excluded.\n- **~ Docs say the title starts with \"No project\"; it does not.** `features/conversations.mdx`, `features/mission-control.mdx`, `changelog.d/pan-6825.md`, `docs/DASHBOARD-ARCHITECTURE.md` and the `NewConversationButton.tsx` header say the second line and the title both start with it or put it first. The title is \"New conversation in No project with …\", as D8 specifies. Say the title \"includes\" it.\n- **~ Broken file name in the docs.** `docs/DASHBOARD-ARCHITECTURE.md`, item 4: the code span for `conversation-origin.ts` is split across two lines, so it renders as \"conversation- origin.ts\" and a text search misses it.\n- **? Bulk selection survives a filter change (existing pattern).** Rows selected with Ctrl+Click stay selected after the filter hides them, so Settle or Snooze still acts on them. Switching to Favorites already behaves this way, and the bar shows the count. I traced this in the code and did not reproduce it.\n- **CodeRabbit:** no findings. It was rate limited and did not review this PR.\n\n## Coverage\n\n### Changed files\n| File | Result |\n| --- | --- |\n| `src/lib/overdeck/conversation-select.ts` | Reviewed. The column is added to the one shared select and its row type. |\n| `src/lib/overdeck/conversations.ts` | Reviewed. NULL and unrecognized values map to `unknown`; `conversation-list.ts` spreads the row into the response. |\n| `src/lib/overdeck/conversation-started-by.ts` | Reviewed. Header comment only. |\n| `components/CommandDeck/conversation-origin.ts` | Reviewed. Pure; uses the palette's matching rule; never re-parents. |\n| `components/CommandDeck/ConversationOriginNotice.tsx` | Reviewed. |\n| `components/CommandDeck/ConversationList.tsx` | Reviewed. 994 lines; no new memo; the prop defaults to `all`. |\n| `components/CommandDeck/styles/command-deck.module.css` | Reviewed and measured. Only ConversationList uses these classes. |\n| `components/frame/ConversationsSection.tsx` | Reviewed. The count uses the same overlays, tree and split as the list. |\n| `components/frame/NewConversationButton.tsx`, `newConversationSummary.ts` | Reviewed, including the collapsed button and Home. |\n| `tests/pan-6825-left-column-origin.spec.ts` | Reviewed. Blocking finding. |\n| `conversation-origin.test.ts`, `ConversationList.test.tsx`, `ConversationsSection.test.tsx`, `NewConversationButton.test.tsx`, `newConversationSummary.test.ts`, `HomeActions.test.tsx`, `conversation-list-started-by.test.ts` | Reviewed and run. |\n| `scripts/frontend-test-subset.txt` | Reviewed. All six frontend test files are listed, so CI runs them. |\n| `features/conversations.mdx`, `features/mission-control.mdx`, `docs/DASHBOARD-ARCHITECTURE.md`, `changelog.d/pan-6825.md` | Reviewed. Advisories above. |\n| `.overdeck/context/codebase/conventions.md` | Reviewed. The corrected script path exists. |\n| `.pan/drafts/PAN-6825.md` | Read in full as the requirement source. |\n| `.pan/specs/…PAN-6825….xbrief.json`, `.pan/continues/PAN-6825.xbrief.json` | Planning artifacts. I read the `header-fits` item and the status entries, not every line. |\n\n### Dimensions\n- **Correctness:** one blocking test defect. The filter, count, empty states and No project line are correct as traced.\n- **Security:** no finding. The change adds one enum value to an existing response, validated against a fixed list; React escapes all new text.\n- **Performance:** no finding. The section builds the tree a second time over the same rows, in memory. Its two new hooks reuse the list's query keys.\n- **Requirements and UX:** `header-fits.ac1` to `ac4` are unmet as delivered. No stub UI, and I found no non-goal violated. Linked-machine rows: `linkedListRow` (`src/lib/overdeck/linked-conversations-merge.ts`) builds each row from an explicit field list without `startedBy`, so they read as unknown and show under Mine. Workspace page: `WorkspaceView.tsx` is unchanged and the prop defaults to `all`, so its list is unfiltered.\n\n### Acceptance criteria (manifest order)\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1–3 `startedBy` values, NULL, `bogus` | Met | `conversation-list-started-by.test.ts` |\n| 4 Header names both readers | Met | Read the file |\n| 5–9 Group split and count | Met | `conversation-origin.test.ts` |\n| 10–14 List filter, notice, empty texts | Met | `ConversationList.test.tsx`, \"origin filter (PAN-6825)\" |\n| 15–19 Default, persistence, Needs you, nesting, hidden control, count identity | Met | `ConversationsSection.test.tsx`, \"origin filter (PAN-6825)\" |\n| 20–24 No project line and title, collapsed button, Home, no dialog | Met | `NewConversationButton.test.tsx`, `newConversationSummary.test.ts`, `HomeActions.test.tsx` |\n| 25 No overflow at 264 and 240 px | **Unmet as delivered** | The PR's 240 px case runs at 264 px. The behavior itself is right at 240 px: my probe, below. |\n| 26 Controls inside the box, under 30 px high | **Unmet as delivered** | The PR's 240 px case runs at 264 px. The behavior itself is right at 240 px: my probe, below. |\n| 27 \"No project\" first at both widths | **Unmet as delivered** | The PR's 240 px case runs at 264 px. The behavior itself is right at 240 px: my probe, below. |\n| 28 Spec saves screenshots for both widths, runs in CI | **Unmet** | Both \"240\" files are 264 px wide. The spec has no exclude marker. |\n| 29–31 Docs content | Met | Read each page |\n| 32 Changelog sections, `lint:docs` | Met | `npm run lint:docs` exited 0 |\n\n## Verification\n- **Corrected browser probe** (scratch copy, isolated dashboard, existing `dist` containing this branch's CSS and storage key, scrollbars visible). Branch CSS passed 6 of 6: Project, No project and All projects decks at 264 and 240 px. At 240 px the section measured scrollWidth 233 and clientWidth 233, the tallest control was 24 px, and No project came first in the No project deck.\n- **Control with the old CSS:** 6 of 6 failed, with scrollWidth 265 against 257 (264 px) and 233 (240 px). The probe can detect clipping.\n- **240-only regression probe:** described in the blocking finding.\n- **Vitest, named files only:** 6 frontend files, 153 tests passed; 1 server file, 3 tests passed.\n- **`npm run lint:docs`:** exit 0. **`reactCompilerCoverage.ts --check`:** exit 0.\n- **`npm run lint:effect-diagnostics`:** exit 0 locally (227 known findings, none new). CI `lint-group (effect)` also passed.\n- **CI on this HEAD, last read during this review:** `test-frontend`, test shards 1 to 4, `test-browser`, `build (22)`, `lint` and the clean-install smoke test passed. `overdeck/test` reports the install and typecheck gate passed. The green `test-browser` does not cover 240 px, for the reason above.\n- **Unverified:** `test-e2e`, `bare-host-linux` and `bare-host-macos` were still pending.\n- The full test suite was not run. The tracked worktree was clean afterwards.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6825/.pan/review/agent-pan-6825-review-aadbc39a/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6825 -m \"Fixed review issues\"`"
+    }
+  ]
+}

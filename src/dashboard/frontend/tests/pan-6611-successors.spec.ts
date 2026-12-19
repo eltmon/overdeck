@@ -73,6 +73,9 @@ test('successor actions preserve content, history, permissions, focus and persis
   const context = await browser.newContext({ viewport: { width: 1100, height: 1000 } });
   let page = await context.newPage();
   await page.addInitScript(() => localStorage.setItem('overdeck:bots-hint-seen', '1'));
+  // PAN-6825: these fixtures are seeded started_by 'agent'; the left column's new Started-by
+  // filter defaults to Mine, which would hide them all.
+  await page.addInitScript(() => localStorage.setItem('overdeck.ui.leftColumnConversationOrigin', 'all'));
   try {
     dashboard = await startIsolatedDashboard({ home, env: { HOME: fakeHome } });
     db = openDatabase(join(home, OVERDECK_DB_FILENAME));
@@ -252,6 +255,9 @@ for (const { bulk, destination, nested = false } of [
       if (destination === 'snoozed') db.prepare('UPDATE conversations SET snoozed_until = ? WHERE id = ?').run(Date.parse('2099-01-01'), triageTarget);
       const before = db.prepare('SELECT * FROM conversations ORDER BY id').all<Record<string, unknown>>();
       await page.addInitScript(() => localStorage.setItem('overdeck:bots-hint-seen', '1'));
+      // PAN-6825: these fixtures are seeded started_by 'agent'; the left column's new Started-by
+      // filter defaults to Mine, which would hide them all.
+      await page.addInitScript(() => localStorage.setItem('overdeck.ui.leftColumnConversationOrigin', 'all'));
       let showWarnings = false;
       // Synthetic liveness/pending input elevates the group; writes still use the real route.
       const readConversations = async (route: Route) => {

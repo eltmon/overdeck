@@ -28,7 +28,13 @@ import { resolveWorkspaceForCwd } from '../workspaces/resolver.js';
 import { getEventStore } from '../../dashboard/server/event-store.js';
 import { ensureDiscoveredSessionsSchema } from './discovered-sessions.js';
 import { localEnvironmentId } from './conversation-environment.js';
-import { defaultConversationStartOrigin, resolveStarterConversationId, type ConversationStartOrigin } from './conversation-started-by.js';
+import {
+  defaultConversationStartOrigin,
+  isConversationStartedBy,
+  resolveStarterConversationId,
+  type ConversationStartedBy,
+  type ConversationStartOrigin,
+} from './conversation-started-by.js';
 import { readLatestIndexedSessionId } from '../session-history.js';
 import { notifyConversationSessionChanged } from './conversation-session-events.js';
 import { KNOWN_HARNESSES } from '@overdeck/contracts';
@@ -309,6 +315,8 @@ export interface LegacyConversation {
   environmentId: string | null;
   /** PAN-4645: environment id the row was released to (#4650), else null. */
   releasedTo: string | null;
+  /** PAN-6825: who started the conversation; NULL or an unrecognized value reads as unknown. */
+  startedBy: ConversationStartedBy;
 }
 
 export type LegacyFavoriteType = 'conversation';
@@ -433,6 +441,7 @@ function rowToLegacyConversation(row: LegacyConversationRow): LegacyConversation
     vaultOwnerLabel: row.vault_owner_label ?? null,
     environmentId: row.environment_id ?? null,
     releasedTo: row.released_to ?? null,
+    startedBy: isConversationStartedBy(row.started_by) ? row.started_by : 'unknown',
   };
 }
 
