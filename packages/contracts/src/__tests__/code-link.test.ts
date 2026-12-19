@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  CODE_LINK_ENTRY_ORIGIN,
   codeLinkCloneUrl,
   codeLinkHostLabel,
   codeLinkQuery,
@@ -117,18 +118,27 @@ describe("isSafeLinkRef", () => {
 describe("codeLinkUrl", () => {
   it("builds the exact link with parameters in order", () => {
     expect(codeLinkUrl({ repo: "github.com/o/r", path: "src/a.ts", line: 42, ref: "abc" })).toBe(
-      "http://localhost:3011/open?repo=github.com%2Fo%2Fr&path=src%2Fa.ts&line=42&ref=abc",
+      "https://links.overdeck.ai/open#repo=github.com%2Fo%2Fr&path=src%2Fa.ts&line=42&ref=abc",
     )
   })
 
   it("omits the path parameter for the repo root", () => {
-    expect(codeLinkUrl({ repo: "github.com/o/r", path: "" })).toBe(`${PORTABLE_LINK_BASE}/open?repo=github.com%2Fo%2Fr`)
+    expect(codeLinkUrl({ repo: "github.com/o/r", path: "" })).toBe(`${PORTABLE_LINK_BASE}/open#repo=github.com%2Fo%2Fr`)
   })
 
   it("includes the column and accepts another base", () => {
     expect(codeLinkUrl({ repo: "github.com/o/r", path: "a", line: 1, column: 5 }, "https://x.test/")).toBe(
-      "https://x.test/open?repo=github.com%2Fo%2Fr&path=a&line=1&column=5",
+      "https://x.test/open#repo=github.com%2Fo%2Fr&path=a&line=1&column=5",
     )
+  })
+
+  it("uses the entry point as the base", () => {
+    expect(PORTABLE_LINK_BASE).toBe(CODE_LINK_ENTRY_ORIGIN)
+  })
+
+  it("round-trips through parseCodeLinkUrl", () => {
+    const p = { repo: "github.com/o/r", path: "src/a.ts", line: 42, ref: "abc" }
+    expect(parseCodeLinkUrl(codeLinkUrl(p))).toEqual(p)
   })
 })
 

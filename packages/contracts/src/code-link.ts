@@ -1,22 +1,25 @@
-// Portable code links (PAN-6657).
+// Portable code links (PAN-6657, PAN-6707).
 //
-// A portable link names a repository and a path inside it, never a disk path:
-// `<base>/open?repo=<repo key>&path=<repo-relative path>[&line][&column][&ref]`.
-// Each viewer's Overdeck resolves the repo key to its own checkout, so a link
-// made on one machine opens the same file on another.
+// A portable link names a repository and a path inside it, never a disk path. The five link
+// parameters (`repo`, `path`, `line`, `column`, `ref`) ride in two forms: `codeLinkUrl` builds
+// `<entry point>/open#repo=<repo key>&path=<repo-relative path>[&line][&column][&ref]`, with the
+// parameters in the fragment so the entry point never receives them (PAN-6707 D-3);
+// `dashboardOpenUrl` builds `<dashboard origin>/open?...`, the query form a dashboard's `/open`
+// page reads (PAN-6657), which the entry point forwards to. Each viewer's Overdeck resolves the
+// repo key to its own checkout, so a link made on one machine opens the same file on another.
 //
 // A repo key is host + repository path with no scheme, userinfo, port or
 // `.git` (`github.com/eltmon/overdeck`), compared case-insensitively. Links
 // come from pages other people wrote, so every field has a `isSafe*` check the
 // server runs before any git call. Pure: no runtime imports.
 
-/** The link base, identical on every machine. PAN-6707 replaces it with a stable public entry point. */
-export const PORTABLE_LINK_BASE = "http://localhost:3011"
-
 /** The public entry point every portable link starts with (PAN-6707 D-2). Changing it breaks every link already shared. */
 export const CODE_LINK_ENTRY_ORIGIN = "https://links.overdeck.ai"
 /** The form's prefill on the entry point: the shipped default dashboard address. Never read from a URL. */
 export const DEFAULT_DASHBOARD_ORIGIN = "http://localhost:3011"
+
+/** The base of every portable link: the public entry point, the same on every machine (PAN-6707). */
+export const PORTABLE_LINK_BASE = CODE_LINK_ENTRY_ORIGIN
 
 export interface CodeLinkParams {
   readonly repo: string
@@ -124,9 +127,9 @@ export function codeLinkQuery(params: CodeLinkParams): string {
   return query.toString()
 }
 
-/** The portable link: `<base>/open?repo=…[&path=…][&line=…][&column=…][&ref=…]`. */
+/** `<base>/open#<codeLinkQuery>`: the parameters ride in the fragment, so the entry point never receives them (PAN-6707 D-3). */
 export function codeLinkUrl(params: CodeLinkParams, base: string = PORTABLE_LINK_BASE): string {
-  return `${base.replace(/\/+$/, "")}/open?${codeLinkQuery(params)}`
+  return `${base.replace(/\/+$/, "")}/open#${codeLinkQuery(params)}`
 }
 
 /** `<origin>/open?<codeLinkQuery>`: the form a dashboard's /open page reads (PAN-6657). */
