@@ -9,6 +9,8 @@ import { buildRealReconcileDeps, type TrainIo } from '../merge-train-deps.js';
 
 const HEAD = 'a'.repeat(40);
 const REBASED = 'b'.repeat(40);
+/** PAN-6735: the sibling workspace's trusted git environment. */
+const TRUSTED_ENV = { GIT_DIR: '/repo/.git/worktrees/feature-pan-1', GIT_WORK_TREE: '/ws/feature-pan-1' };
 
 function world(options: { conflict?: boolean } = {}) {
   const calls: string[] = [];
@@ -44,6 +46,7 @@ function world(options: { conflict?: boolean } = {}) {
   const deps = buildRealReconcileDeps({
     git,
     workspacePathFor: () => '/ws/feature-pan-1',
+    gitEnvFor: async () => TRUSTED_ENV,
     patchId: async () => 'patch',
     withDeftInstallLifted: lift as TrainIo['withDeftInstallLifted'],
   });
@@ -57,7 +60,7 @@ describe('rebaseSibling with a Deft install (PAN-4820)', () => {
     const result = await deps.rebaseSibling('PAN-1');
 
     expect(result.status).toBe('clean');
-    expect(lift).toHaveBeenCalledWith('/ws/feature-pan-1', 'origin/main', expect.any(Function));
+    expect(lift).toHaveBeenCalledWith('/ws/feature-pan-1', 'origin/main', expect.any(Function), TRUSTED_ENV);
     expect(calls).toEqual(['lift:start', 'rebase origin/main', 'push', 'lift:end']);
   });
 

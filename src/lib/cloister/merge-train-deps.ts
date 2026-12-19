@@ -26,6 +26,7 @@ import { existsSync } from 'fs';
 import { join } from 'path';
 import { promisify } from 'util';
 import { withDeftInstallLifted } from '../deft/lift.js';
+import { workspaceGitEnvFor } from '../git/trusted-git-env.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import type { MergeGateResult } from './merge-gate.js';
 import type { ApprovalCarry, ReconcileDeps, RebaseStatus } from './merge-train-reconciler.js';
@@ -39,8 +40,14 @@ const execAsync = promisify(exec);
 const SHA_RE = /^[0-9a-f]{40}$/i;
 
 export interface TrainIo {
-  /** Run git in `cwd`; resolves stdout, rejects on a non-zero exit. */
-  git: (cwd: string, args: string[]) => Promise<string>;
+  /** Run git in `cwd` with `env` when given; resolves stdout, rejects on a non-zero exit. */
+  git: (cwd: string, args: string[], env?: NodeJS.ProcessEnv) => Promise<string>;
+  /**
+   * PAN-6735: the trusted git environment of the sibling's workspace (`workspaceRootGitEnv`): git
+   * runs through the git dir the registered checkout records for it, never its `.git` file. Throws
+   * for a workspace that is no worktree of its registered checkout (a polyrepo wrapper).
+   */
+  gitEnvFor: (issueId: string, workspacePath: string) => Promise<NodeJS.ProcessEnv>;
   /** The sibling's pipeline workspace, or null when it has none. */
   workspacePathFor: (issueId: string) => string | null;
   /** In-flight issues with an open PR in the merged issue's project. */
@@ -50,19 +57,20 @@ export interface TrainIo {
   waitsForBatch: (issueId: string) => Promise<boolean>;
   reviewRequester: () => GuardedReviewRequester | null;
   /** `git patch-id --stable` of `git diff base head`; empty when the diff is. */
-  patchId: (cwd: string, base: string, head: string) => Promise<string>;
+  patchId: (cwd: string, base: string, head: string, env?: NodeJS.ProcessEnv) => Promise<string>;
   /** The PR's facts, read fresh (no cache). */
   readFacts: (issueId: string) => Promise<PrFacts>;
   postApproval: (input: PostReviewVerdictInput) => Promise<PostReviewVerdictResult>;
   journal: (workspacePath: string, entry: Omit<PipelineJournalEntry, 'at'>) => void;
   log: (line: string) => void;
   /** PAN-4820: run a git operation with a hidden Deft install lifted; `withDeftInstallLifted` by default. */
-  withDeftInstallLifted: <T>(worktree: string, targetRef: string, fn: () => Promise<T>) => Promise<T>;
+  withDeftInstallLifted: <T>(worktree: string, targetRef: string, fn: (gitEnv?: NodeJS.ProcessEnv) => Promise<T>, env?: NodeJS.ProcessEnv) => Promise<T>;
 }
 
 const defaultIo: TrainIo = {
   withDeftInstallLifted,
-  git: async (cwd, args) => (await execFileAsync('git', args, { cwd, encoding: 'utf-8' })).stdout,
+  git: async (cwd, args, env) => (await execFileAsync('git', args, { cwd, encoding: 'utf-8', ...(env ? { env } : {}) })).stdout,
+  gitEnvFor: (issueId, workspacePath) => workspaceGitEnvFor(issueId)(workspacePath),
   workspacePathFor: (issueId) => {
     const project = resolveProjectFromIssueSync(issueId);
     if (!project) return null;
@@ -83,11 +91,12 @@ const defaultIo: TrainIo = {
   evaluateGate: async (issueId) => (await import('./merge-gate.js')).evaluateIssueMergeGate(issueId),
   waitsForBatch: async (issueId) => (await import('./auto-merge-eligibility.js')).issueWaitsForBatch(issueId),
   reviewRequester: getGuardedReviewRequester,
-  patchId: async (cwd, base, head) => {
+  patchId: async (cwd, base, head, env) => {
     if (!SHA_RE.test(base) || !SHA_RE.test(head)) throw new Error(`patch-id needs full shas, got ${base}..${head}`);
     const { stdout } = await execAsync(`git diff ${base} ${head} | git patch-id --stable`, {
       cwd,
       encoding: 'utf-8',
+      ...(env ? { env } : {}),
       maxBuffer: 64 * 1024 * 1024,
     });
     return stdout.trim().split(/\s+/)[0] ?? '';
@@ -142,7 +151,9 @@ export function buildRealReconcileDeps(overrides: Partial<TrainIo> = {}): Reconc
     rebaseSibling: async (issueId): Promise<{ status: RebaseStatus; carry?: ApprovalCarry }> => {
       const ws = io.workspacePathFor(issueId);
       if (!ws) throw new Error(`no workspace for ${issueId}`);
-      const git = (...args: string[]) => io.git(ws, args).then((out) => out.trim());
+      const env = await io.gitEnvFor(issueId, ws);
+      const gitWith = (gitEnv: NodeJS.ProcessEnv | undefined, ...args: string[]) => io.git(ws, args, gitEnv ?? env).then((out) => out.trim());
+      const git = (...args: string[]) => gitWith(env, ...args);
       const branch = `feature/${issueId.toLowerCase()}`;
 
       const current = await git('branch', '--show-current');
@@ -159,32 +170,33 @@ export function buildRealReconcileDeps(overrides: Partial<TrainIo> = {}): Reconc
       if (await git('rev-list', '--count', 'HEAD..origin/main') === '0') return { status: 'up-to-date' };
       const main = await git('rev-parse', 'origin/main');
       const forkPoint = await git('merge-base', 'HEAD', 'origin/main');
-      const patchBefore = await io.patchId(ws, forkPoint, prHead);
+      const patchBefore = await io.patchId(ws, forkPoint, prHead, env);
 
       // PAN-4820: a Deft issue's hidden install is lifted for the rebase and
       // push (skip-worktree files abort a rebase; Deft's pre-push hook would
       // refuse the push). Without an install this runs the body alone.
-      const newHead = await io.withDeftInstallLifted(ws, 'origin/main', async () => {
+      const newHead = await io.withDeftInstallLifted(ws, 'origin/main', async (liftedEnv) => {
+        const lifted = (...args: string[]) => gitWith(liftedEnv, ...args);
         try {
-          await git('rebase', 'origin/main');
+          await lifted('rebase', 'origin/main');
         } catch {
-          await git('rebase', '--abort').catch(() => {});
+          await lifted('rebase', '--abort').catch(() => {});
           return null;
         }
-        const rebasedHead = await git('rev-parse', 'HEAD');
+        const rebasedHead = await lifted('rev-parse', 'HEAD');
         try {
-          await git('push', `--force-with-lease=refs/heads/${branch}:${prHead}`, 'origin', `${rebasedHead}:refs/heads/${branch}`);
+          await lifted('push', `--force-with-lease=refs/heads/${branch}:${prHead}`, 'origin', `${rebasedHead}:refs/heads/${branch}`);
         } catch (err) {
           // Put the workspace back on the PR head it had, so the agent's next
           // push is not a surprise rebase.
-          await git('reset', '--hard', prHead).catch(() => {});
+          await lifted('reset', '--hard', prHead).catch(() => {});
           const message = err instanceof Error ? err.message : String(err);
           throw new Error(`push of the rebased ${branch} failed: ${message}`);
         }
         return rebasedHead;
-      });
+      }, env);
       if (newHead === null) return { status: 'conflict' };
-      const patchAfter = await io.patchId(ws, main, newHead);
+      const patchAfter = await io.patchId(ws, main, newHead, env);
       return patchBefore && patchBefore === patchAfter
         ? { status: 'clean', carry: { from: prHead, to: newHead, patchId: patchAfter } }
         : { status: 'clean' };

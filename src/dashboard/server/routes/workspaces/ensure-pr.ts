@@ -55,7 +55,8 @@ export async function buildRichPRBody(issueId: string, workspacePath: string): P
 
 export async function ensurePRExists(
   issueId: string,
-  options?: { cwd?: string; branchName?: string; targetBranch?: string; issueTitle?: string }
+  /** `env` (PAN-6735): the workspace's trusted git environment, for `gh`, which runs git in `cwd`. */
+  options?: { cwd?: string; branchName?: string; targetBranch?: string; issueTitle?: string; env?: NodeJS.ProcessEnv }
 ): Promise<{ created: boolean; prUrl?: string; error?: string }> {
   try {
     const issueLower = issueId.toLowerCase();
@@ -63,6 +64,7 @@ export async function ensurePRExists(
     const targetBranch = options?.targetBranch ?? 'main';
     const execOptions: Parameters<typeof execFileAsync>[2] = { encoding: 'utf-8' };
     if (options?.cwd) execOptions.cwd = options.cwd;
+    if (options?.env) execOptions.env = options.env;
     const title = formatReviewArtifactTitle(
       issueId,
       options?.issueTitle ?? (options?.cwd ? await readPlanIssueTitle(options.cwd) : null),

@@ -33,6 +33,12 @@ const mocks = vi.hoisted(() => ({
   acceptanceMergeRefusal: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
 }));
 
+// PAN-6735: these fakes have no registered checkout to resolve a trusted git dir from; the real
+// resolution is tested in tests/unit/lib/merge-workspace-git-dir.test.ts.
+vi.mock('../../../../../lib/git/trusted-git-env.js', () => ({
+  workspaceRootGitEnv: async () => ({ ...process.env }),
+  workspaceGitEnvFor: () => async () => ({ ...process.env }),
+}));
 vi.mock('../../../../../lib/cloister/factory-proof-load.js', () => ({
   acceptanceMergeRefusal: (...args: unknown[]) => mocks.acceptanceMergeRefusal(...args),
 }));

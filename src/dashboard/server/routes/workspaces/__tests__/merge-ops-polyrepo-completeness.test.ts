@@ -23,6 +23,12 @@ const mocks = vi.hoisted(() => ({
 }));
 
 // PAN-6070: an automatic polyrepo merge is gated on its whole merge set; it passes here.
+// PAN-6735: these fakes have no registered checkout to resolve a trusted git dir from; the real
+// resolution is tested in tests/unit/lib/merge-workspace-git-dir.test.ts.
+vi.mock('../../../../../lib/git/trusted-git-env.js', () => ({
+  workspaceRootGitEnv: async () => ({ ...process.env }),
+  workspaceGitEnvFor: () => async () => ({ ...process.env }),
+}));
 vi.mock('../../../services/merge-set-gate.js', () => ({ mergeSetDoorGate: vi.fn(async () => ({ refusal: null })), vanishedReviewedChange: vi.fn(async () => null) }));
 
 // PAN-3917: config-yaml's defaults import lib/agents/tier-table, which still

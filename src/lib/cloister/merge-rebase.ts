@@ -19,6 +19,7 @@ import { join } from 'path';
 import { Effect } from 'effect';
 import { GitError, MergeConflictError } from '../errors.js';
 import { withDeftInstallLifted } from '../deft/lift.js';
+import type { GitEnvFor } from '../git/trusted-git-env.js';
 import { commitPendingIssueArtifacts } from '../overdeck/plan-artifact-commit.js';
 
 const execAsync = promisify(exec);
@@ -49,6 +50,13 @@ export interface RebaseOptions {
    * pre-review rebase).
    */
   expectedHead?: string;
+  /**
+   * PAN-6735: resolves the trusted git environment of a worktree of the issue's repository
+   * (`workspaceGitEnvFor`). Given it, every git command runs through the git dir the registered
+   * checkout records for the workspace, and the server's temporary worktree through its own, never
+   * through a `.git` file in either directory. Without it git discovers the repository from `cwd`.
+   */
+  gitEnvFor?: GitEnvFor;
 }
 
 function sameSha(a: string, b: string): boolean {
@@ -114,9 +122,11 @@ async function rebaseApprovedHead(
   baseBranch: string,
   issueId: string,
   expectedHead: string,
+  gitEnv: NodeJS.ProcessEnv | undefined,
+  gitEnvFor: GitEnvFor | undefined,
 ): Promise<RebaseResult> {
   const logPrefix = `[merge-rebase] ${issueId}`;
-  const inWorkspace = { cwd: workspacePath, encoding: 'utf-8' as const, timeout: 120_000 };
+  const inWorkspace = { cwd: workspacePath, encoding: 'utf-8' as const, timeout: 120_000, ...(gitEnv ? { env: gitEnv } : {}) };
   const workspaceHead = async (): Promise<string> =>
     (await execAsync('git rev-parse HEAD', inWorkspace)).stdout.trim();
 
@@ -151,7 +161,10 @@ async function rebaseApprovedHead(
     const worktree = join(tempParent, 'worktree');
     await execAsync(`git worktree add --detach "${worktree}" ${expectedHead}`, inWorkspace);
     tempWorktree = worktree;
-    const inTemp = { ...inWorkspace, cwd: worktree };
+    // PAN-6735: the temporary worktree's own git dir, found from the registered checkout; the rest
+    // of the workspace environment (the Deft lift's hooks override) is kept.
+    const tempEnv = gitEnvFor ? await gitEnvFor(worktree) : null;
+    const inTemp = { ...inWorkspace, cwd: worktree, ...(tempEnv ? { env: { ...gitEnv, GIT_DIR: tempEnv.GIT_DIR, GIT_WORK_TREE: tempEnv.GIT_WORK_TREE } } : {}) };
 
     console.log(`${logPrefix} Catching approved head ${expectedHead.slice(0, 8)} up with origin/${baseBranch} in a server worktree...`);
     const caughtUp = await catchUpWithBase(baseBranch, inTemp);
@@ -213,11 +226,12 @@ async function rebaseFeatureBranchBody(
   baseBranch: string,
   issueId: string,
   options: RebaseOptions = {},
+  gitEnv?: NodeJS.ProcessEnv,
 ): Promise<RebaseResult> {
   const expectedHead = options.expectedHead?.trim().toLowerCase();
-  if (expectedHead) return rebaseApprovedHead(workspacePath, featureBranch, baseBranch, issueId, expectedHead);
+  if (expectedHead) return rebaseApprovedHead(workspacePath, featureBranch, baseBranch, issueId, expectedHead, gitEnv, options.gitEnvFor);
 
-  const execOpts = { cwd: workspacePath, encoding: 'utf-8' as const, timeout: 120_000 };
+  const execOpts = { cwd: workspacePath, encoding: 'utf-8' as const, timeout: 120_000, ...(gitEnv ? { env: gitEnv } : {}) };
   const logPrefix = `[merge-rebase] ${issueId}`;
 
   try {
@@ -236,7 +250,7 @@ async function rebaseFeatureBranchBody(
     // workspace without committing it (PAN-4225) — `git rebase` below
     // refuses in place with any tracked file dirty, so commit it first.
     try {
-      await commitPendingIssueArtifacts(workspacePath, issueId);
+      await commitPendingIssueArtifacts(workspacePath, issueId, gitEnv ? [{ dir: workspacePath, gitEnv }] : undefined);
     } catch (err: any) {
       console.warn(`${logPrefix} Could not commit pending plan artifacts (non-fatal): ${err?.message ?? err}`);
     }
@@ -312,8 +326,12 @@ export function rebaseFeatureBranch(
 ): Effect.Effect<RebaseResult, GitError | MergeConflictError> {
   const wrapped: Effect.Effect<RebaseResult, GitError> = Effect.tryPromise({
     // PAN-4820: a hidden Deft install is lifted so skip-worktree files do not abort the rebase.
-    try: () => withDeftInstallLifted(workspacePath, `origin/${baseBranch}`, () =>
-      rebaseFeatureBranchBody(workspacePath, featureBranch, baseBranch, issueId, options)),
+    // PAN-6735: a workspace that is no worktree of its registered checkout fails here, before any git.
+    try: async () => {
+      const gitEnv = options.gitEnvFor ? await options.gitEnvFor(workspacePath) : undefined;
+      return withDeftInstallLifted(workspacePath, `origin/${baseBranch}`, (liftedEnv) =>
+        rebaseFeatureBranchBody(workspacePath, featureBranch, baseBranch, issueId, options, liftedEnv), gitEnv);
+    },
     catch: (cause) =>
       new GitError({
         command: ['git', 'rebase', baseBranch],

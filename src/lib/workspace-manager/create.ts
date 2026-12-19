@@ -21,7 +21,7 @@ import {
   PAN_SESSIONS_FILENAME,
 } from '../pan-dir/index.js';
 import { copyOverdeckSettingsToWorkspace, ensurePanGitignore } from './migration.js';
-import { ensurePolyrepoWorkspaceGitignore, commitPolyrepoWorkspaceGitignoreAsync } from './polyrepo-gitignore.js';
+import { ensurePolyrepoWorkspaceGitignore, commitPolyrepoWorkspaceGitignoreAsync, initPolyrepoWorkspaceGitAsync } from './polyrepo-gitignore.js';
 export { ensurePolyrepoWorkspaceGitignore, commitPolyrepoWorkspaceGitignoreAsync } from './polyrepo-gitignore.js';
 import { ensureWorkspaceSyncExclude } from './sync-exclude.js';
 import {
@@ -305,6 +305,9 @@ async function createWorkspaceHoldingReservation(
     // sub-repo directories show as untracked and block agent auto-start. Write a
     // scaffold .gitignore before any git status checks.
     try {
+      // PAN-6735: the wrapper is a repository before any launch, so the sandbox write-denies its .git.
+      const initMessage = await initPolyrepoWorkspaceGitAsync(workspacePath);
+      if (initMessage) result.steps.push(initMessage);
       const { added, removed } = ensurePolyrepoWorkspaceGitignore(workspacePath, workspaceConfig.repos);
       if (added.length > 0 || removed.length > 0) {
         result.steps.push(`Updated .gitignore for polyrepo workspace (${added.length} added, ${removed.length} removed)`);
