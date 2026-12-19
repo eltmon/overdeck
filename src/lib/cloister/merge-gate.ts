@@ -29,6 +29,7 @@ import { issueHoldsForUat } from './auto-merge-eligibility.js';
 import type { AcceptanceMergeDecision, EvidenceHead } from './factory-proof.js';
 import { readAcceptanceMergeDecision, type AcceptanceMergeOptions } from './factory-proof-load.js';
 import { readGitHubMemberPrFacts } from './github-member-pr-facts.js';
+import { checksPass, withMemberCi } from './member-ci.js';
 import { DEFT_NO_HEAD_REASON, evaluateRepoMergeGuards, type RepoGuardFacts, type RepoGuardVerdict } from './repo-merge-guards.js';
 import {
   defaultReadGitHubReviews,
@@ -74,9 +75,9 @@ export interface MergeGateDeps {
  */
 export const MERGEABILITY_REREAD_MS = 3_000;
 
-/** An open, green PR whose only missing fact may be the forge's mergeability. */
+/** An open PR with passing checks whose only missing fact may be the forge's mergeability. */
 function mergeabilityPending(facts: PrFacts): boolean {
-  return !facts.error && facts.open && !facts.draft && facts.checks === 'green' && facts.mergeable === null;
+  return !facts.error && facts.open && !facts.draft && checksPass(facts) && facts.mergeable === null;
 }
 
 export interface MergeGateResult extends MergeReadiness {
@@ -229,19 +230,23 @@ export interface MemberPrApprovalDeps {
  * refresher asks this instead for a member row. It records exactly what the
  * gate records (the same read, the same head-bound approval step, before any
  * merge policy); it judges no merge policy, because polyrepo merges go
- * through `merge-set-gate.ts`. Never throws.
+ * through `merge-set-gate.ts`. `repo` is the PR's member repo: one that
+ * declares `ci: none` has its reviews read though it reports no checks
+ * (#6830). Never throws.
  */
 export async function evaluateMemberPrApprovalAtHead(
   issueId: string,
   url: string,
   deps: MemberPrApprovalDeps = {},
+  repo: { readonly ciNone?: boolean } = {},
 ): Promise<PrFacts> {
   try {
-    const read = deps.readFacts ?? readGitHubMemberPrFacts;
-    let facts = await read(issueId, url);
+    const readFacts = deps.readFacts ?? readGitHubMemberPrFacts;
+    const read = async (): Promise<PrFacts> => withMemberCi(await readFacts(issueId, url), repo);
+    let facts = await read();
     if (mergeabilityPending(facts)) {
       await new Promise<void>((resolve) => setTimeout(resolve, MERGEABILITY_REREAD_MS));
-      facts = await read(issueId, url);
+      facts = await read();
     }
     const judged = await withForgeApprovalAtHead(facts, deps.readReviews, deps.overdeckLogins);
     recordApprovalAtHead(judged);

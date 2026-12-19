@@ -738,7 +738,8 @@ export { defaultReadGitHubReviews, forgeApprovalAtHead, readForgeApprovalAtHead 
  * #3983: the facts with a GitHub review approving the exact head folded into
  * `approvedAtHead`, for the merge gate. A marker naming the head already set
  * it, so the reviews are read only when it is not proven yet, no rework is
- * owed, and the PR is otherwise mergeable (open, not a draft, green, forge
+ * owed, and the PR is otherwise mergeable (open, not a draft, green or no
+ * checks in a `ci: none` member (`checksPass`, #6830), forge
  * `mergeable`): the gate refuses every other PR whatever its reviews say, so
  * the merge-ready walk costs no extra read for them. `forgeApprovalAtHead`
  * re-reads the head, so a push between the two reads leaves the approval
@@ -751,7 +752,7 @@ export async function withForgeApprovalAtHead(
 ): Promise<PrFacts> {
   if (
     facts.forge !== 'github' || facts.approvedAtHead === true || facts.changesRequested
-    || !facts.open || facts.draft || facts.checks !== 'green' || facts.mergeable !== true
+    || !facts.open || facts.draft || !checksPass(facts) || facts.mergeable !== true
   ) {
     return facts;
   }

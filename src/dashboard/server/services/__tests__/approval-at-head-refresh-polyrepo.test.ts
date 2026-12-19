@@ -38,7 +38,7 @@ vi.mock('../../../../lib/cloister/gitlab-mr-readers.js', async (importOriginal) 
 
 import { GATE_ANSWER_TTL_MS, resetApprovalAtHeadCache } from '../../../../lib/cloister/approval-at-head.js';
 import { evaluateIssueMergeGate, evaluateMemberPrApprovalAtHead } from '../../../../lib/cloister/merge-gate.js';
-import { emptyPrFacts, type GitLabMrApprovals, type GitLabMrView, type PrFacts, readGitLabMrFacts } from '../../../../lib/cloister/pr-facts.js';
+import { emptyPrFacts, type GitHubReviewsAtHead, type GitLabMrApprovals, type GitLabMrView, type PrFacts, readGitLabMrFacts } from '../../../../lib/cloister/pr-facts.js';
 import { loadIssueStatesForProject, type GhPrRow, type GlabMrRow } from '../../../../lib/overdeck/derived-issue-state.js';
 import { listOpenPullRequestsForProject } from '../../../../lib/overdeck/project-pr-listing.js';
 import { _resetReadySetCacheForTests, type ReadySetRepo } from '../../../../lib/overdeck/ready-set.js';
@@ -50,15 +50,15 @@ const BRANCH = 'feature/bot-7';
 
 /** Five writable member repos on one forge, in listing order, plus a read-only one (`docs`). */
 const WRITABLE = ['web', 'infra', 'api', 'ios', 'steam'];
-function configurePolyrepo(forge: 'github' | 'gitlab'): readonly ReadySetRepo[] {
+function configurePolyrepo(forge: 'github' | 'gitlab', ciNoneKey?: string): readonly ReadySetRepo[] {
   mockFindProjectByPath.mockReturnValue({
     name: 'poly', path: ROOT, ...(forge === 'github' ? { github_repo: 'me/poly' } : { gitlab_repo: 'me/poly' }), workspace: { type: 'polyrepo' },
   });
   mockResolveProjectReposForIssue.mockReturnValue([...WRITABLE, 'docs'].map((repoKey, mergeOrder): ResolvedProjectRepo => ({
     projectKey: 'poly', projectPath: ROOT, repoKey, repoPath: `${ROOT}/${repoKey}`, forge,
-    sourceBranch: BRANCH, targetBranch: 'main', mergeOrder, required: repoKey !== 'docs',
+    sourceBranch: BRANCH, targetBranch: 'main', mergeOrder, required: repoKey !== 'docs', ...(repoKey === ciNoneKey ? { ciNone: true } : {}),
   })));
-  return WRITABLE.map((repoKey) => ({ repoKey, repoPath: `${ROOT}/${repoKey}`, forge, branchPrefix: 'feature/' }));
+  return WRITABLE.map((repoKey) => ({ repoKey, repoPath: `${ROOT}/${repoKey}`, forge, branchPrefix: 'feature/', ...(repoKey === ciNoneKey ? { ciNone: true } : {}) }));
 }
 
 /** Loader deps that keep the derived state off the tracker, git and the pane inventory. */
@@ -119,15 +119,19 @@ describe('GitHub member PRs approved only by a marker comment (#6817)', () => {
     };
   }
 
-  function setup(rows: Record<string, GhPrRow[]>, facts: Record<string, PrFacts>) {
-    const repos = configurePolyrepo('github');
+  function setup(
+    rows: Record<string, GhPrRow[]>,
+    facts: Record<string, PrFacts>,
+    { ciNone, reviews = [] }: { ciNone?: string; reviews?: GitHubReviewsAtHead['reviews'] } = {},
+  ) {
+    const repos = configurePolyrepo('github', ciNone);
     const read = async (repoPath: string) => rows[repoPath] ?? [];
     const readFacts = async (_issueId: string, prUrl: string) => facts[prUrl]!;
     mockReadMemberReadyFacts.mockImplementation(readFacts);
     const evaluateGate = vi.fn(async () => undefined);
-    const evaluateMemberGate = vi.fn((issueId: string, prUrl: string) => evaluateMemberPrApprovalAtHead(issueId, prUrl, {
-      readFacts, readReviews: async () => ({ headRefOid: null, reviews: [] }),
-    }));
+    const evaluateMemberGate = vi.fn((issueId: string, prUrl: string, repo: { ciNone?: boolean }) => evaluateMemberPrApprovalAtHead(issueId, prUrl, {
+      readFacts, readReviews: async () => ({ headRefOid: facts[prUrl]!.headSha, reviews }),
+    }, repo));
     const log = vi.fn();
     return {
       evaluateGate, evaluateMemberGate, log,
@@ -170,6 +174,74 @@ describe('GitHub member PRs approved only by a marker comment (#6817)', () => {
 
     await tick();
     expect(await state()).toBe('ready');
+  });
+
+  // #6832: member repos forked from one another can have PRs at the same commit.
+  describe('two member PRs at the same head', () => {
+    const rows = { '/poly/web': [ghRow(60, { headRefOid: 'same' })], '/poly/infra': [ghRow(61, { headRefOid: 'same' })] };
+
+    it('stays in-review when only one is approved', async () => {
+      const { tick, state } = setup(rows, {
+        [url(60)]: markerFacts(60, { headSha: 'same' }),
+        [url(61)]: markerFacts(61, { headSha: 'same', approved: false, approvedAtHead: undefined }),
+      });
+
+      await tick();
+      expect(await state()).toBe('in-review');
+    });
+
+    it('judges both in one tick and derives ready when both are approved', async () => {
+      const { tick, state, evaluateMemberGate } = setup(rows, {
+        [url(60)]: markerFacts(60, { headSha: 'same' }), [url(61)]: markerFacts(61, { headSha: 'same' }),
+      });
+
+      await tick();
+      expect(evaluateMemberGate.mock.calls.map(([, prUrl]) => prUrl)).toEqual([url(60), url(61)]);
+      expect(await state()).toBe('ready');
+    });
+  });
+
+  // #6830: no checks is the passing answer for a member that declares `ci: none`.
+  describe('a ci: none member with no checks', () => {
+    const rows = { '/poly/web': [ghRow(60)], '/poly/infra': [ghRow(61, { statusCheckRollup: [] })] };
+    const review: GitHubReviewsAtHead['reviews'][number] = {
+      state: 'APPROVED', author: { login: 'eltmon' }, authorAssociation: 'MEMBER', commit: { oid: 'sha-61' },
+    };
+
+    it('derives ready when a marker approves it', async () => {
+      const { tick, state } = setup(rows, { [url(60)]: markerFacts(60), [url(61)]: markerFacts(61, { checks: 'none' }) }, { ciNone: 'infra' });
+
+      await tick();
+      expect(await state()).toBe('ready');
+    });
+
+    it('derives ready when a standing review approves it', async () => {
+      const { tick, state } = setup(
+        rows,
+        { [url(60)]: markerFacts(60), [url(61)]: markerFacts(61, { checks: 'none', approvedAtHead: undefined }) },
+        { ciNone: 'infra', reviews: [review] },
+      );
+
+      await tick();
+      expect(await state()).toBe('ready');
+    });
+
+    it('stays in-review without the declaration', async () => {
+      const { tick, state, evaluateMemberGate } = setup(rows, { [url(60)]: markerFacts(60), [url(61)]: markerFacts(61, { checks: 'none' }) });
+
+      await tick();
+      expect(await state()).toBe('in-review');
+      expect(evaluateMemberGate.mock.calls.map(([, prUrl]) => prUrl)).toEqual([url(60)]);
+    });
+
+    it('is not asked about when a check appeared after the listing', async () => {
+      const { tick, evaluateMemberGate } = setup(
+        rows, { [url(60)]: markerFacts(60), [url(61)]: markerFacts(61, { checks: 'pending' }) }, { ciNone: 'infra' },
+      );
+
+      await tick();
+      expect(evaluateMemberGate.mock.calls.map(([, prUrl]) => prUrl)).toEqual([url(60)]);
+    });
   });
 
   it('never asks the gate about a member PR its own facts do not approve', async () => {
@@ -215,14 +287,16 @@ describe('GitLab polyrepo member MRs (#6818)', () => {
   const url = (iid: number) => `https://gitlab.com/me/repo/-/merge_requests/${iid}`;
 
   /** A GitLab list row: no `approved`, no `head_pipeline`. */
-  function mrRow(iid: number): GlabMrRow {
-    return { iid, web_url: url(iid), state: 'opened', source_branch: BRANCH, detailed_merge_status: 'mergeable', sha: `sha-${iid}` };
+  function mrRow(iid: number, sha = `sha-${iid}`): GlabMrRow {
+    return { iid, web_url: url(iid), state: 'opened', source_branch: BRANCH, detailed_merge_status: 'mergeable', sha };
   }
 
   function setup(approvedIids: readonly number[], rows: Record<string, GlabMrRow[]> = { '/poly/web': [mrRow(70)], '/poly/infra': [mrRow(71)] }) {
     const repos = configurePolyrepo('gitlab');
     const read = async (repoPath: string) => rows[repoPath] ?? [];
-    gitlab.viewGitLabMr.mockImplementation(async (_path, iid) => ({ ...mrRow(iid), head_pipeline: { status: 'success' } }));
+    gitlab.viewGitLabMr.mockImplementation(async (_path, iid) => ({
+      ...Object.values(rows).flat().find((row) => row.iid === iid)!, head_pipeline: { status: 'success' },
+    }));
     gitlab.readGitLabMrApprovals.mockImplementation(async (_path, iid) => ({
       approved_by: approvedIids.includes(iid) ? [{ user: { username: 'reviewer' } }] : [],
     }));
@@ -256,6 +330,16 @@ describe('GitLab polyrepo member MRs (#6818)', () => {
     expect(await state()).toBe('in-review');
     await tick();
     expect(await state()).toBe('ready');
+  });
+
+  it.each([
+    ['in-review when only one is approved', [70], 'in-review'],
+    ['ready when both are approved', [70, 71], 'ready'],
+  ])('two member MRs at the same head derive %s (#6832)', async (_name, approvedIids, expected) => {
+    const { tick, state } = setup(approvedIids, { '/poly/web': [mrRow(70, 'same')], '/poly/infra': [mrRow(71, 'same')] });
+
+    await tick();
+    expect(await state()).toBe(expected);
   });
 
   it('five approved member MRs derive ready and stay ready past the answer lifetime', async () => {

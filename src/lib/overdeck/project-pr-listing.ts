@@ -17,6 +17,7 @@ import type { ForgeType } from '../forge.js';
 import { findProjectByPath, type ProjectConfig } from '../projects.js';
 import { forgeForProject, prFromGhRow } from './derived-issue-state.js';
 import { type GlabMrRow, type LoadedPr, mrFromGlabRow, readRepoMergeRequests } from './gitlab-mr-listing.js';
+import { withCiNone } from './github-member-prs.js';
 import { type GhPrRow, readOpenRepoPullRequests, readRepoPullRequests } from './pr-listing.js';
 import { issueIdForBranch, memberReposForProject, type ReadySetRepo } from './ready-set.js';
 
@@ -82,7 +83,8 @@ export function projectListingRepos(
  * with `readMergeRequests`, GitHub members with `readOpenPullRequests`
  * (`scope: 'open'`) or `readAllPullRequests` (`scope: 'all'`). A member whose
  * reader returns null contributes nothing — never throws. `'open'` drops
- * merged rows; `'all'` keeps them.
+ * merged rows; `'all'` keeps them. A `ci: none` GitHub member's PR with no
+ * checks reads `green` (`withCiNone`, #6830).
  */
 export async function listProjectPullRequests(
   projectPath: string,
@@ -111,7 +113,7 @@ export async function listProjectPullRequests(
       for (const row of rows) {
         const pr = prFromGhRow(row);
         if (!pr || (scope === 'open' && pr.merged)) continue;
-        out.push({ repo, branch: row.headRefName, draft: row.isDraft === true, pr });
+        out.push({ repo, branch: row.headRefName, draft: row.isDraft === true, pr: withCiNone(pr, row, repo.ciNone) });
       }
     }
   }

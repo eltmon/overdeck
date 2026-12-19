@@ -225,6 +225,57 @@ describe('loadGitLabPrsForIssues (PAN-6480)', () => {
   });
 });
 
+// #6830: an unread writable member may hold an unapproved MR, so its mergeability, and the issue's, is unknown.
+describe('an open MR while another member listing failed (#6830)', () => {
+  const ISSUE = 'MIN-9';
+  const openMr: GlabMrRow = { iid: 30, state: 'opened', source_branch: 'feature/min-9', detailed_merge_status: 'mergeable', sha: 'o30' };
+  const readFacts: GitLabMrFactsReader = async (_issueId, row) => mrFacts({ headSha: row.sha ?? null, checks: 'green', mergeable: true });
+
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockGlab.mockReset();
+    mockFindProjectByPath.mockReset();
+    mockFindProjectByPath.mockReturnValue({ name: 'myn', path: '/held', gitlab_repo: 'me/myn', workspace: { type: 'polyrepo' } });
+    mockResolveProjectReposForIssue.mockReset();
+    _resetGitLabMrFactsCacheForTests();
+    _resetGitLabMrListingCacheForTests();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const members = (otherRequired: boolean) => [
+    repo('fe', true, { repoPath: '/held/fe', sourceBranch: 'feature/min-9' }),
+    repo('other', otherRequired, { repoPath: '/held/other', sourceBranch: 'feature/min-9' }),
+  ];
+
+  it.each([
+    ['a writable', true, null],
+    ['a read-only', false, true],
+  ])('%s unread member (writable: %s): the batch loader reports mergeable %s', async (_access, required, mergeable) => {
+    const prs = await loadGitLabPrsForIssues('/held', [ISSUE], {
+      readMergeRequests: async (repoPath) => (repoPath === '/held/fe' ? [openMr] : null),
+      readFacts,
+      resolveRepos: () => members(required),
+    });
+
+    expect(prs.get(ISSUE)).toMatchObject({ number: 30, checks: 'green', mergeable });
+  });
+
+  it.each([
+    ['a writable', true, null],
+    ['a read-only', false, true],
+  ])('%s unread member (writable: %s): the single-issue reader reports mergeable %s', async (_access, required, mergeable) => {
+    mockResolveProjectReposForIssue.mockReturnValue(members(required));
+    mockGlab.mockImplementation((cwd, args) => {
+      if (cwd === '/held/other') throw new Error('glab: HTTP 429');
+      return args[1]?.includes('state=opened') ? [openMr] : [];
+    });
+
+    expect(await readMrWithGlab(ISSUE, '/held', 'feature/min-9', readFacts)).toMatchObject({ number: 30, checks: 'green', mergeable });
+  });
+});
+
 describe('loadIssueStatesForProject reads GitLab through deps.readMergeRequests (PAN-6480)', () => {
   beforeEach(() => {
     mockFindProjectByPath.mockReset();

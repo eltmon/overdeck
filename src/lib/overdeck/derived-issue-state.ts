@@ -343,9 +343,9 @@ export interface TrackerIssueFacts {
 function approvedAtEveryHead(
   issueId: string,
   pr: LoadedPr,
-  approvalAtHead: (issueId: string, headSha: string | null | undefined) => boolean | undefined,
+  approvalAtHead: (issueId: string, headSha: string | null | undefined, url?: string) => boolean | undefined,
 ): boolean {
-  return (pr.openHeadShas ?? [pr.headSha]).every((headSha) => approvalAtHead(issueId, headSha) === true);
+  return (pr.openHeads ?? [{ headSha: pr.headSha, url: undefined }]).every(({ headSha, url }) => approvalAtHead(issueId, headSha, url) === true);
 }
 
 /** PAN-4605: an open, non-draft PR on exactly the issue's pipeline branch. */

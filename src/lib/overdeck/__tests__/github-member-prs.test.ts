@@ -285,6 +285,40 @@ describe('a polyrepo GitHub issue with several open member PRs', () => {
     });
   });
 
+  // #6830: the unread member may hold an unapproved PR, so the readable ones are not the whole issue.
+  describe('when a member listing failed', () => {
+    const approvedRow = openRow(62, { reviewDecision: 'APPROVED' });
+    const stateWith = async (rowsByRepo: Record<string, GhPrRow[] | null>, deps = {}) => (await loadIssueStatesForProject('/poly', ['BOT-7'], {
+      ...QUIET, approvalAtHead: () => true, readMemberPullRequests: async (repoPath) => rowsByRepo[repoPath] ?? null, ...deps,
+    })).get('BOT-7');
+
+    it.each(['/poly/web', '/poly/infra'])('an unread writable member (%s) holds ready', async (unread) => {
+      const readable = { '/poly/web': [approvedRow], '/poly/infra': [approvedRow] };
+
+      expect((await stateWith(readable))?.state).toBe('ready');
+      expect(await stateWith({ ...readable, [unread]: null })).toMatchObject({ state: 'in-review', pr: { number: 62, mergeable: null } });
+    });
+
+    it('an unread writable member holds ready for an issue on Deft\'s pipeline, which needs no approval', async () => {
+      const deft = { approvalAtHead: () => undefined, isDeftPipeline: async () => true };
+
+      expect((await stateWith({ '/poly/web': [approvedRow], '/poly/infra': [] }, deft))?.state).toBe('ready');
+      expect((await stateWith({ '/poly/web': [approvedRow], '/poly/infra': null }, deft))?.state).toBe('in-review');
+    });
+
+    it('a known conflict still wins over the unread member', async () => {
+      const state = await stateWith({ '/poly/web': [openRow(63, { mergeable: 'CONFLICTING' })], '/poly/infra': null });
+
+      expect(state?.pr?.mergeable).toBe(false);
+    });
+
+    it('an unread read-only member does not hold ready', async () => {
+      mockResolveProjectReposForIssue.mockReturnValue([repo('web'), repo('docs', { required: false })]);
+
+      expect((await stateWith({ '/poly/web': [approvedRow], '/poly/docs': null }))?.state).toBe('ready');
+    });
+  });
+
   it('a member that declares ci: none passes with no checks, and one without it stays pending', async () => {
     const rows = { '/poly/web': [openRow(54)], '/poly/infra': [openRow(55, { statusCheckRollup: [] })] };
 

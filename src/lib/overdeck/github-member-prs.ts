@@ -73,28 +73,30 @@ const CHECKS_RANK: Record<PrChecksState, number> = { green: 0, pending: 1, red: 
  * rule). A polyrepo issue is not green until every member PR is. Unlike a
  * GitLab listing row, a `gh` row carries the forge's review verdict, so the
  * review state is combined too: changes requested on any member wins, and the
- * issue is approved only when every member PR is. `openHeadShas` carries every
+ * issue is approved only when every member PR is. `openHeads` carries every
  * writable member's head (`approvalHeads`), because the merge gate's approval answer is kept per PR head
- * and the first member's answer says nothing about the others.
+ * and the first member's answer says nothing about the others. `unread` (#6830):
+ * a writable member's listing failed, so its PR's mergeability is unknown.
  */
-function combineOpenPrs(open: ReadonlyArray<LoadedPr>, heads: LoadedPr['openHeadShas']): LoadedPr {
+function combineOpenPrs(open: ReadonlyArray<LoadedPr>, heads: LoadedPr['openHeads'], unread: boolean): LoadedPr {
   const checks = open.reduce<PrChecksState>((worst, next) => (CHECKS_RANK[next.checks] > CHECKS_RANK[worst] ? next.checks : worst), 'green');
   const mergeable = open.some((next) => next.mergeable === false)
     ? false
-    : open.some((next) => next.mergeable === null) ? null : true;
+    : unread || open.some((next) => next.mergeable === null) ? null : true;
   const reviewState = open.find((next) => next.reviewState === 'changes-requested')?.reviewState
     ?? open.find((next) => next.reviewState !== 'approved')?.reviewState
     ?? 'approved';
-  return { ...open[0]!, checks, mergeable, reviewState, openHeadShas: heads };
+  return { ...open[0]!, checks, mergeable, reviewState, openHeads: heads };
 }
 
 /**
  * The listing reads an empty rollup as `pending`. For a `ci: none` member, no
  * checks is the passing answer, as the merge-set gate reads it (PAN-5637).
+ * The ready set and the approval refresher's listing read rows through it too
+ * (#6830).
  */
-function withCiNone(pr: LoadedPr, rows: readonly GhPrRow[], ciNone: boolean | undefined): LoadedPr {
+export function withCiNone(pr: LoadedPr, row: GhPrRow | undefined, ciNone: boolean | undefined): LoadedPr {
   if (!ciNone || pr.merged || pr.checks !== 'pending') return pr;
-  const row = rows.find((candidate) => candidate.number === pr.number);
   return row && (row.statusCheckRollup ?? []).length === 0 ? { ...pr, checks: 'green' } : pr;
 }
 
@@ -105,7 +107,9 @@ function withCiNone(pr: LoadedPr, rows: readonly GhPrRow[], ciNone: boolean | un
  * repos, and a member whose listing failed rules out the merged answer. An
  * unread member could hold the open PR, so a merged one alone is not proof
  * the issue merged, and deriving `merged` would refuse the retry of a merge
- * that stopped partway "Already merged" (review of PAN-5680).
+ * that stopped partway "Already merged" (review of PAN-5680). When another
+ * member has an open PR, an unread writable member leaves the issue's
+ * mergeability unknown, so it never derives `ready` (#6830).
  */
 export async function loadGitHubMemberPrsForIssues(
   projectPath: string,
@@ -142,21 +146,26 @@ export async function loadGitHubMemberPrsForIssues(
   for (const [issueId, sources] of sourcesByIssue) {
     let merged: LoadedPr | null = null;
     let unread = false;
+    let unreadWritable = false;
     const open: LoadedPr[] = [];
     const heads: Array<Parameters<typeof approvalHeads>[0][number]> = [];
     for (const source of sources) {
       const byBranch = indexedByRepo.get(source.repoPath);
-      if (!byBranch) { unread = true; continue; }
+      if (!byBranch) {
+        unread = true;
+        if (!source.readOnly) unreadWritable = true;
+        continue;
+      }
       const rows = byBranch.get(source.branch) ?? [];
       const pr = readers.choose(rows, source.branch);
       if (!pr) continue;
       if (!pr.merged) {
-        open.push(withCiNone(pr, rows, source.ciNone));
-        heads.push({ headSha: pr.headSha, readOnly: source.readOnly });
+        open.push(withCiNone(pr, rows.find((row) => row.number === pr.number), source.ciNone));
+        heads.push({ pr, readOnly: source.readOnly });
       } else merged ??= pr;
     }
     if (open.length > 0) {
-      out.set(issueId, combineOpenPrs(open, approvalHeads(heads)));
+      out.set(issueId, combineOpenPrs(open, approvalHeads(heads), unreadWritable));
       continue;
     }
     if (unread) continue;
