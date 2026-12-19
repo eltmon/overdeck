@@ -6,6 +6,8 @@
  * lookup ran `glab`/`gh` there and always failed. This module reads each
  * writable member repo with its own forge instead — the same repos the ready
  * set reads (`memberReposForProject`) — and never the polyrepo root itself.
+ * PAN-5791: `readProjectGitHubRows` gives the callers that need raw `gh` rows
+ * (PR sync, substrate stats, the auto-merge policy route) the same rule.
  *
  * This module imports from `ready-set.ts`, `derived-issue-state.ts`,
  * `gitlab-mr-listing.ts` and `pr-listing.ts`; neither of the first two may
@@ -114,6 +116,28 @@ export async function listProjectPullRequests(
     }
   }
   return out;
+}
+
+/**
+ * PAN-5791: the project's raw GitHub listing rows, read with `read` at each
+ * GitHub listing repo (`projectListingRepos`) and never at a polyrepo wrapper
+ * root, where `gh` always fails. Null when any repo's read answered null, so
+ * a caller that backs off can tell "failed" from "no PRs". A project with no
+ * GitHub repo reads nothing and answers an empty list.
+ */
+export async function readProjectGitHubRows(
+  projectPath: string,
+  read: (repoPath: string) => Promise<readonly GhPrRow[] | null>,
+  deps: ProjectPrListingDeps = {},
+): Promise<readonly GhPrRow[] | null> {
+  const repos = projectListingRepos(projectPath, deps).filter((repo) => repo.forge === 'github');
+  const listings = await Promise.all(repos.map((repo) => read(repo.repoPath)));
+  const rows: GhPrRow[] = [];
+  for (const listing of listings) {
+    if (listing === null) return null;
+    rows.push(...listing);
+  }
+  return rows;
 }
 
 /**
