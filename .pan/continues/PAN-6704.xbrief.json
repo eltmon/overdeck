@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6704",
+  "created": "2026-12-19T00:38:00.668Z",
+  "updated": "2026-12-19T00:38:00.668Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "lookup-conv-session-id": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6704",
+      "claimedAt": "2026-12-19T00:38:00.668Z"
+    }
+  }
+}
