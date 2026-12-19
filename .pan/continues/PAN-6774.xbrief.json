@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6774",
   "created": "2026-12-19T05:07:34.662Z",
-  "updated": "2026-12-19T05:23:16.349Z",
+  "updated": "2026-12-19T05:23:25.458Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,6 +84,11 @@
     "transcript-body-fallback.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T05:23:16.349Z"
+    },
+    "mcp-local-index-label": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6774",
+      "claimedAt": "2026-12-19T05:23:25.457Z"
     }
   }
 }
