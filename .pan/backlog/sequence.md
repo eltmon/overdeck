@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T01:53:22.755121Z · model: claude-opus-5-5 · open: 845_
+_Last sequenced: 2026-12-19T02:15:41.567659Z · model: claude-opus-5-5 · open: 846_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -199,6 +199,7 @@ _Last sequenced: 2026-12-19T01:53:22.755121Z · model: claude-opus-5-5 · open: 
 | 95 | PAN-2932 | S | high | ok |  | PAN-2337 | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
 | 95 | PAN-5810 | M | high | needs-refinement |  |  | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
 | 95 | PAN-6572 | S | high | ok |  |  | Pipeline membership rejects projects with only issue_prefixes (Missing issue_prefix), so Linear-routed projects never join the pipeline. |
+| 96 | PAN-6752 | M | high | needs-refinement |  |  | Idle-stopped stacks keep their bridge networks, so Docker refuses new stacks at ~30; eviction is a product call, patrol limit is wrong. |
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
 | 97 | PAN-6158 | S | medium | ok |  |  | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
@@ -1180,10 +1181,10 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T01:53:22.755121Z",
+  "generatedAt": "2026-12-19T02:15:41.567659Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 845,
+  "openCount": 846,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -3719,6 +3720,19 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
       "dependsOn": [],
       "why": "Pipeline membership rejects projects with only issue_prefixes (Missing issue_prefix), so Linear-routed projects never join the pipeline.",
       "rationale": "New bug: the Linear project question writes issue_prefixes only, so such projects silently get no pipeline membership; ranked beside PAN-5263.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6752",
+      "rank": 96,
+      "size": "M",
+      "importance": "high",
+      "score": 64,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Idle-stopped stacks keep their bridge networks, so Docker refuses new stacks at ~30; eviction is a product call, patrol limit is wrong.",
+      "rationale": "New follow-up to in-pipeline PAN-6748: on this host Docker hit its bridge-pool limit, so new workspace stacks fail to start, and the PAN-3053 patrol count does not see it. It ranks beside the other high-importance spawn-path bugs, but stays needs-refinement because evicting an idle issue's stack network is an open product decision; the patrol-accuracy half is ready to build.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13377,6 +13391,13 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
     {
       "from": "PAN-6748",
       "to": "PAN-6730",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6748",
+      "to": "PAN-6752",
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.6
