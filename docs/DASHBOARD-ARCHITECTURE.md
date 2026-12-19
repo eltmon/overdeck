@@ -2503,8 +2503,9 @@ restart stay in `activity.entry`.
 **The feed is a projection of stored events.** Stages come from stage facts
 (`planning.started`, `issue.statusChanged`, `agent.created` and the server-only
 `pipeline.journal`), never from Activity message text.
-`services/activity-feed-projection.ts` folds the last 24 hours at boot with
-`createActivityFeedFold`, then applies each new event and broadcasts the changed row as
+`services/activity-feed-projection.ts` folds the stored events (7 days) at boot with
+`createActivityFeedFold`, keeps the last 24 hours of rows (and, for 7 days, issues that
+need the operator), then applies each new event and broadcasts the changed row as
 `activity.feed_row` (`emitOnly`; `row: null` when a row leaves). Nothing it holds is
 stored. The client loads `GET /api/activity/feed` at bootstrap, patches
 `activityFeedByKey` from the events, and calls `composeFeed` to build the sections,
@@ -2521,8 +2522,10 @@ because groups depend on the time and the selected project:
   one row. So are issues closed in bulk with no merge behind them.
 - **System rows** take their family from the id prefix (`dashboard-restart:`,
   `harness-update:`, `memory-governor:`, `cpu-governor:`, `runaway-process:`,
-  `disk-alert:`). Restarts and tool updates are one row per day. A lasting condition keeps
-  one id until it clears, and the clear re-emits that id as `timeline`.
+  `disk-alert:`, `cost-alert:`, `mcp-refusal:`). Restarts and tool updates are one row per day. A lasting condition keeps
+  one id until it clears, and the clear re-emits that id as `timeline`. The memory and CPU
+  governor share one row: its newest report replaces or clears the last one, whatever the id,
+  because a Deacon restart forgets the episode.
 
 An operation that retries by itself reports only its last failure, through
 `emitFinalFailure` (`src/lib/activity-logger.ts`), which also delivers from a CLI process.

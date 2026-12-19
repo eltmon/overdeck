@@ -359,6 +359,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-4835: the phone app boots on the activity feed and answers its own self-service routes
   // (the handlers also require a phone credential).
   { method: 'GET', path: '/api/activity', scope: 'read:state' },
+  // PAN-6732: the folded feed, and one issue's history.
+  { method: 'GET', path: '/api/activity/feed', scope: 'read:state' },
+  { method: 'GET', path: '/api/issues/:id/activity', scope: 'read:state' },
   { method: 'PUT', path: '/api/phones/self/push-key', scope: 'tell' },
   { method: 'PUT', path: '/api/phones/self/notification-preferences', scope: 'tell' },
   { method: 'DELETE', path: '/api/phones/self', scope: 'tell' },

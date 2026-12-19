@@ -1471,7 +1471,7 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
       const diagnostic = state.diagnosticActivity as Array<Record<string, unknown>>;
       const sameId = (candidate: Record<string, unknown>) => candidate.id === entry.id;
       const previous = recent.find(sameId) ?? diagnostic.find(sameId);
-      const newEntry = { ...previous, id: entry.id, timestamp: event.timestamp, ...entry };
+      const newEntry: Record<string, unknown> = { ...previous, id: entry.id, timestamp: event.timestamp, ...entry };
       // A same-id row may change audience (a failure that recovers), so it leaves the other slice.
       const others = (rows: Array<Record<string, unknown>>) => (rows.some(sameId) ? rows.filter(row => !sameId(row)) : rows);
       const isDiagnostic = audienceOf(newEntry) === 'diagnostic';

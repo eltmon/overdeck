@@ -7,15 +7,20 @@ import { jsonResponse } from "../http-helpers.js";
  *   GET  /api/metrics/summary
  *   GET  /api/metrics/costs
  *   GET  /api/metrics/stuck
- *   GET  /api/activity
+ *   GET  /api/activity            (?audience=&issueId=&q=&limit=)
+ *   GET  /api/activity/feed       (routes/activity-feed.ts)
  *   GET  /api/activity/:id
  */
 
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { audienceOf, type ActivityAudience } from '@overdeck/contracts';
+import type { StoredEvent } from '../event-store.js';
+import { ALL_ROWS, yieldToEventLoop } from '../services/activity-feed-projection.js';
 import { EventStoreService } from '../services/domain-services.js';
 import { activityEntriesFromStoredEvents, ReadModelService } from '../read-model.js';
 
+import { parseIssueId } from '../../../lib/issue-id.js';
 import { getCloisterService } from '../../../lib/cloister/service.js';
 import { getBackendPanes } from '../services/backend-inventory.js';
 import { getDerivedIssueState } from '../services/derived-issue-state.js';
@@ -74,6 +79,7 @@ export function _resetStuckCacheForTests(): void {
 }
 import { listGitOperations, type GitOperation } from '../../../lib/git-activity.js';
 import { httpHandler } from './http-handler.js';
+import { activityFeedRouteLayer } from './activity-feed.js';
 
 /** Live panes in the shape the metrics helpers read. */
 async function listRunningPanes(): Promise<Array<{ id: string; issueId?: string; tmuxActive: boolean }>> {
@@ -226,14 +232,76 @@ const getMetricsStuckRoute = HttpRouter.add(
 
 // ─── Route: GET /api/activity ─────────────────────────────────────────────────
 
+const DEFAULT_ACTIVITY_LIMIT = 100;
+const MAX_ACTIVITY_LIMIT = 1000;
+const MAX_ACTIVITY_QUERY_LENGTH = 200;
+
+export interface ActivityQuery {
+  readonly audience: ActivityAudience | null;
+  readonly issueId: string | null;
+  readonly q: string | null;
+  readonly limit: number;
+}
+
+/** PAN-6732: the filters of GET /api/activity, or the message of a 400. A blank value counts as absent. */
+export function parseActivityQuery(params: URLSearchParams): ActivityQuery | { error: string } {
+  const value = (name: string): string | null => params.get(name)?.trim() || null;
+  const audience = value('audience');
+  if (audience !== null && audience !== 'feed' && audience !== 'timeline' && audience !== 'diagnostic') {
+    return { error: 'audience must be feed, timeline or diagnostic' };
+  }
+  const issueId = value('issueId');
+  if (issueId !== null && !parseIssueId(issueId)) return { error: 'issueId must be an issue id such as PAN-123' };
+  const q = value('q');
+  if (q !== null && q.length > MAX_ACTIVITY_QUERY_LENGTH) {
+    return { error: `q must be at most ${MAX_ACTIVITY_QUERY_LENGTH} characters` };
+  }
+  const limit = value('limit');
+  if (limit !== null && !/^[1-9]\d*$/.test(limit)) return { error: 'limit must be a positive whole number' };
+  return {
+    audience,
+    issueId: issueId?.toUpperCase() ?? null,
+    q: q?.toLowerCase() ?? null,
+    limit: Math.min(limit === null ? DEFAULT_ACTIVITY_LIMIT : Number(limit), MAX_ACTIVITY_LIMIT),
+  };
+}
+
+/** The newest `limit` logical activities that match. Same-id transitions merge before the filters run. */
+function matchingActivities(events: ReadonlyArray<StoredEvent>, { audience, q, limit }: ActivityQuery): unknown[] {
+  const entries = activityEntriesFromStoredEvents(events, events.length) as Array<Record<string, unknown>>;
+  return entries.filter((entry) => {
+    if (audience !== null && audienceOf(entry) !== audience) return false;
+    return q === null || [entry['message'], entry['source'], entry['issueId']]
+      .some((text) => typeof text === 'string' && text.toLowerCase().includes(q));
+  }).slice(0, limit);
+}
+
 const getActivityRoute = HttpRouter.add(
   'GET',
   '/api/activity',
   httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const url = HttpServerRequest.toURL(request);
+    const query = parseActivityQuery(Option.isSome(url) ? url.value.searchParams : new URLSearchParams());
+    if ('error' in query) return jsonResponse(query, { status: 400 });
+
     const eventStore = yield* EventStoreService;
-    // Query enough transitions to return the latest 100 logical activities.
-    const events = yield* eventStore.queryByType('activity.entry', 300);
-    return jsonResponse(activityEntriesFromStoredEvents(events, 100));
+    if (query.issueId !== null) {
+      const events = yield* eventStore.queryByTypeSince('activity.entry', 0, {
+        limit: ALL_ROWS,
+        payloadEquals: { path: '$.issueId', value: query.issueId },
+      });
+      return jsonResponse(matchingActivities(events, query));
+    }
+    // Query enough transitions to return the latest `limit` logical activities.
+    const transitions = query.limit * 3;
+    const recent = yield* eventStore.queryByType('activity.entry', transitions);
+    const matches = matchingActivities(recent, query);
+    const filtered = query.audience !== null || query.q !== null;
+    if (!filtered || matches.length >= query.limit || recent.length < transitions) return jsonResponse(matches);
+    // Too few matches among the newest rows: search everything the store retains.
+    yield* Effect.promise(yieldToEventLoop);
+    return jsonResponse(matchingActivities(yield* eventStore.queryByType('activity.entry', ALL_ROWS), query));
   })),
 );
 
@@ -374,6 +442,7 @@ export const metricsRouteLayer = Layer.mergeAll(
   getMetricsCostsRoute,
   getMetricsStuckRoute,
   getActivityRoute,
+  activityFeedRouteLayer,
   getActivityDetailedRoute,
   getActivityTtsRoute,
   getActivityByIdRoute,

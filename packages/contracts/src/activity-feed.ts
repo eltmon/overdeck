@@ -93,7 +93,7 @@ export interface FeedIssueRow {
  * A system row's family, read from its id prefix (`<prefix>:<rest>`), so producers choose it with
  * the id they already need for same-id replacement (FR-9, FR-10).
  */
-export type FeedFamily = "restart" | "harness-update" | "memory" | "cpu" | "process" | "disk" | "other"
+export type FeedFamily = "restart" | "harness-update" | "memory" | "cpu" | "process" | "disk" | "cost" | "mcp" | "other"
 
 const FAMILY_BY_ID_PREFIX: Readonly<Record<string, FeedFamily>> = {
   "dashboard-restart": "restart",
@@ -102,6 +102,8 @@ const FAMILY_BY_ID_PREFIX: Readonly<Record<string, FeedFamily>> = {
   "cpu-governor": "cpu",
   "runaway-process": "process",
   "disk-alert": "disk",
+  "cost-alert": "cost",
+  "mcp-refusal": "mcp",
 }
 
 export function feedFamilyOf(id: string): FeedFamily {
@@ -109,10 +111,23 @@ export function feedFamilyOf(id: string): FeedFamily {
   return Object.prototype.hasOwnProperty.call(FAMILY_BY_ID_PREFIX, prefix) ? FAMILY_BY_ID_PREFIX[prefix]! : "other"
 }
 
+/**
+ * The feed slot of a system row; the newest row in a slot replaces or clears the last one.
+ *
+ * The governor is in one state at a time, and its process forgets the episode id at a restart, so
+ * all its reports share one slot. A client that retries a refused MCP request can send dozens in a
+ * minute, so refusals share one slot per status (`mcp-refusal:<status>:<unique>`).
+ */
+function entryKey(id: string, family: FeedFamily): string {
+  if (family === "memory" || family === "cpu") return "entry:governor"
+  if (family === "mcp") return `entry:${id.split(":").slice(0, 2).join(":")}`
+  return `entry:${id}`
+}
+
 /** A `feed` Activity row that belongs to no issue. */
 export interface FeedEntryRow {
   readonly kind: "entry"
-  /** `entry:<activity id>` */
+  /** `entry:<activity id>`, or a shared slot (`entryKey`). */
   readonly key: string
   readonly family: FeedFamily
   readonly source: string
@@ -197,6 +212,8 @@ export const ACTIVITY_FEED_EVENT_TYPES = [
 ] as const
 
 export const ACTIVITY_FEED_WINDOW_MS = 24 * 60 * 60 * 1000
+/** An issue that needs the operator stays for as long as its events are stored. */
+export const ACTIVITY_FEED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
 export const ACTIVITY_FEED_GROUP_WINDOW_MS = 15 * 60 * 1000
 const GROUP_MIN = 3
 const MAX_ISSUE_ROWS = 500
@@ -300,6 +317,9 @@ interface IssueState {
   escalation: { text: string; at: string } | null
   alerts: Map<string, Alert>
 }
+
+/** Why a start did not happen. A newer start of the same issue proves each of them is over. */
+const START_ALERT_PREFIXES = ["final-failure:agent-start:", "agent-start-dirty-workspace:", "agent-spawn-held-disk-low:"]
 
 /** Stages a newly started work agent moves on from; in any other stage it is a resume, not news. */
 const BEFORE_WORK: ReadonlySet<FeedStage | null> = new Set<FeedStage | null>([
@@ -565,7 +585,7 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
       return `issue:${issueId}`
     }
 
-    const key = `entry:${id}`
+    const key = entryKey(id, family)
     if (!feed) return entries.delete(key) ? key : null
     entries.set(key, {
       kind: "entry",
@@ -604,8 +624,15 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
         const state = stateFor(issueId)
         if (state.workAgentStartedAt === startedAt) return false
         state.workAgentStartedAt = startedAt
-        if (!BEFORE_WORK.has(state.stage)) return false
-        if (state.planningStartedAt !== null && startedAt < state.planningStartedAt) return false
+        // An old agent re-announced after a restart says nothing about a newer failure.
+        const refusals = [...state.alerts.values()].filter((alert) => START_ALERT_PREFIXES.some((p) => alert.id.startsWith(p)))
+        if (refusals.some((alert) => startedAt < alert.at)) return false
+        // A resume past Working moves no stage, but it does prove the start works again.
+        for (const alert of refusals) state.alerts.delete(alert.id)
+        const cleared = refusals.length > 0
+        if (!BEFORE_WORK.has(state.stage)) return cleared
+        if (state.planningStartedAt !== null && startedAt < state.planningStartedAt) return cleared
+        if (state.stage === "could-not-start" && startedAt < state.at) return cleared
         return moveTo(state, "working", "Work agent started.", startedAt)
       }
       case "pipeline.journal": {
@@ -642,12 +669,11 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
     row: rowFor,
     rows,
     prune(now, windowMs = ACTIVITY_FEED_WINDOW_MS) {
-      const cutoff = new Date(now - windowMs).toISOString()
       const removed: string[] = []
       const counts = { issue: 0, entry: 0 }
       for (const row of rows()) {
         const max = row.kind === "issue" ? MAX_ISSUE_ROWS : MAX_ENTRY_ROWS
-        if (row.at >= cutoff && ++counts[row.kind] <= max) continue
+        if (isCurrent(row, now, windowMs) && ++counts[row.kind] <= max) continue
         removed.push(row.key)
         if (row.kind === "issue") issues.delete(row.issueId)
         else entries.delete(row.key)
@@ -655,6 +681,12 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
       return removed
     },
   }
+}
+
+/** Issue rows that need the operator do not age out with the day; everything else does. */
+function isCurrent(row: FeedRow, now: number, windowMs: number): boolean {
+  const keepMs = row.kind === "issue" && row.needsYou ? Math.max(windowMs, ACTIVITY_FEED_RETENTION_MS) : windowMs
+  return row.at >= new Date(now - keepMs).toISOString()
 }
 
 function byNewest(a: { at: string; key: string }, b: { at: string; key: string }): number {
@@ -717,10 +749,10 @@ function collapseSystem(entries: readonly FeedEntryRow[]): FeedSystemRow[] {
 }
 
 export function composeFeed(rows: Iterable<FeedRow>, options: ComposeFeedOptions): FeedModel {
-  const cutoff = new Date(options.now - (options.windowMs ?? ACTIVITY_FEED_WINDOW_MS)).toISOString()
+  const windowMs = options.windowMs ?? ACTIVITY_FEED_WINDOW_MS
   const project = options.projectKey ?? null
   const shown = [...rows].filter(
-    (row) => row.at >= cutoff && (project === null || (row.kind === "issue" && row.projectKey === project)),
+    (row) => isCurrent(row, options.now, windowMs) && (project === null || (row.kind === "issue" && row.projectKey === project)),
   )
   const quiet = shown.filter((row) => !row.needsYou)
   return {

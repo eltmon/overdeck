@@ -535,6 +535,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/metrics/costs',                    kind: 'http', disposition: 'READ',        door: 'CostResolver.summary("day")' },
   { surface: 'GET /api/metrics/stuck',                    kind: 'http', disposition: 'AGGREGATE',   door: 'Issues + Agents (stuck agents)' },
   { surface: 'GET /api/activity',                         kind: 'http', disposition: 'AGGREGATE',   door: 'Issues + Agents + events (activity feed)' },
+  { surface: 'GET /api/activity/feed',                    kind: 'http', disposition: 'AGGREGATE',   door: 'activity-feed-projection (in-memory fold of stored events)' },
+  { surface: 'GET /api/issues/:id/activity',              kind: 'http', disposition: 'AGGREGATE',   door: 'buildIssueTimeline over the event store (7-day retention)' },
   { surface: 'GET /api/activity/detailed',                kind: 'http', disposition: 'AGGREGATE',   door: 'Issues + Agents + events' },
   { surface: 'GET /api/activity/tts',                     kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'TTS activity; outside 8 remodel domains' },
   { surface: 'GET /api/activity/:id',                     kind: 'http', disposition: 'RELOCATE',    door: 'Observability/events (per-issue activity)' },

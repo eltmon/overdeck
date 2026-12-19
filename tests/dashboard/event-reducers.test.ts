@@ -854,6 +854,43 @@ describe('applyEvent — activity.updated', () => {
   })
 })
 
+describe('applyEvent — activity.entry and activity.feed_row (PAN-6732)', () => {
+  const entry = (id: string, audience: string) => ({
+    type: 'activity.entry', sequence: 40, timestamp: ts(),
+    payload: { id, source: 'dashboard', level: 'info', message: id, audience },
+  }) as any
+  const ids = (rows: readonly unknown[]) => rows.map((row) => (row as { id: string }).id)
+
+  it('450 diagnostic rows do not evict a feed row', () => {
+    const noise = Array.from({ length: 450 }, (_, i) => entry(`phase-${i}`, 'diagnostic'))
+    const state = applyEvents(makeState(), [entry('merged', 'feed'), ...noise])
+    expect(ids(state.recentActivity)).toEqual(['merged'])
+    expect(state.diagnosticActivity).toHaveLength(300)
+    expect(ids(state.diagnosticActivity)[0]).toBe('phase-449')
+  })
+
+  it('a same-id row that changes audience leaves the other slice', () => {
+    const quiet = applyEvents(makeState(), [entry('other', 'feed'), entry('condition', 'feed'), entry('condition', 'diagnostic')])
+    expect(ids(quiet.recentActivity)).toEqual(['other'])
+    expect(ids(quiet.diagnosticActivity)).toEqual(['condition'])
+
+    const back = applyEvent(quiet, entry('condition', 'timeline'))
+    expect(ids(back.recentActivity)).toEqual(['condition', 'other'])
+    expect(back.diagnosticActivity).toEqual([])
+  })
+
+  it('activity.feed_row sets and removes a key', () => {
+    const feedRow = (key: string, row: unknown) => ({ type: 'activity.feed_row', sequence: -1, timestamp: ts(), payload: { key, row } }) as any
+    const row = { kind: 'issue', key: 'issue:PAN-1', stage: 'merged' }
+    const set = applyEvents(makeState({ sequence: 7 }), [feedRow('issue:PAN-1', row), feedRow('issue:PAN-2', { ...row, key: 'issue:PAN-2' })])
+    expect(set.activityFeedByKey['issue:PAN-1']).toEqual(row)
+    expect(set.sequence).toBe(7)
+
+    const removed = applyEvent(set, feedRow('issue:PAN-1', null))
+    expect(Object.keys(removed.activityFeedByKey)).toEqual(['issue:PAN-2'])
+  })
+})
+
 // ─── applyEvent — conversation.title_changed ─────────────────────────────────
 
 describe('applyEvent — conversation.title_changed', () => {

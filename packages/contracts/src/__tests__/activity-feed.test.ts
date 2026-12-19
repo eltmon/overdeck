@@ -163,6 +163,21 @@ describe("feed Activity rows", () => {
     expect(model.rows).toEqual([expect.objectContaining({ stage: "working" })])
   })
 
+  it("a later start of an issue already in review clears the failure and keeps the stage; an older start does not", () => {
+    const reviewed = [journal("09:00", "PAN-1", "verification.started"), failure]
+    expect(foldActivityFeed([...reviewed, agent("10:05", "PAN-1", "08:00")], { now: NOW }).needsYou).toHaveLength(1)
+    const model = foldActivityFeed([...reviewed, agent("10:20", "PAN-1", "10:19")], { now: NOW })
+    expect(model.needsYou).toEqual([])
+    expect(model.rows).toEqual([expect.objectContaining({ stage: "in-review", at: at("09:00") })])
+  })
+
+  it("an old agent re-announced after a restart does not undo a start that gave up", () => {
+    const gaveUp = journal("10:00", "PAN-1", "handoff.abandoned", { outcome: "gave-up" })
+    const needs = (startedAt: string) => foldActivityFeed([gaveUp, agent("10:30", "PAN-1", startedAt)], { now: NOW }).needsYou
+    expect(needs("09:00")).toHaveLength(1)
+    expect(needs("10:29")).toEqual([])
+  })
+
   it("timeline and diagnostic rows never reach the feed", () => {
     const model = foldActivityFeed(
       [
@@ -182,6 +197,47 @@ describe("feed Activity rows", () => {
     expect(model.system).toHaveLength(1)
     expect(model.system[0]).toMatchObject({ family: "memory", items: [{ since: at("10:00"), at: at("10:02") }] })
     expect(foldActivityFeed([report("10:00", "feed"), report("10:05", "timeline")], { now: NOW }).system).toEqual([])
+  })
+
+  it("the newest governor report replaces the last one, even under a new id after a restart", () => {
+    const governor = (time: string, id: string, audience: string) =>
+      entry(time, { id, audience, needsYou: audience === "feed", message: `Governor at ${time}` })
+    const critical = governor("10:00", "memory-governor:ep1", "feed")
+    const swapped = foldActivityFeed([critical, governor("10:05", "cpu-governor:ep2", "feed")], { now: NOW })
+    expect(swapped.needsYou).toEqual([expect.objectContaining({ key: "entry:governor", family: "cpu" })])
+    const restarted = foldActivityFeed([critical, governor("10:05", "memory-governor:ep3", "diagnostic")], { now: NOW })
+    expect(restarted.needsYou).toEqual([])
+  })
+
+  it("a burst of refused MCP requests is one row per status", () => {
+    const refused = (time: string, status: number, n: number) =>
+      entry(time, { id: `mcp-refusal:${status}:${n}`, audience: "feed", message: `Public MCP POST /mcp ${status}` })
+    const burst = [...Array.from({ length: 36 }, (_, i) => refused(`14:${i + 10}`, 429, i)), refused("14:50", 400, 99)]
+    const { system } = foldActivityFeed(burst, { now: NOW })
+    expect(system.map((row) => [row.key, row.items.length])).toEqual([
+      ["system:entry:mcp-refusal:400", 1],
+      ["system:entry:mcp-refusal:429", 1],
+    ])
+    expect(system[1]!.items[0]).toMatchObject({ since: at("14:10"), at: at("14:45") })
+  })
+
+  it("a newer start clears a start held for a dirty workspace", () => {
+    const held = entry("10:00", { id: "agent-start-dirty-workspace:PAN-1", audience: "feed", needsYou: true, issueId: "PAN-1", message: "PAN-1 dirty" })
+    const reviewed = [journal("09:00", "PAN-1", "verification.started"), held]
+    expect(foldActivityFeed(reviewed, { now: NOW }).needsYou).toHaveLength(1)
+    expect(foldActivityFeed([...reviewed, agent("10:20", "PAN-1", "10:19")], { now: NOW }).needsYou).toEqual([])
+  })
+
+  it("a cost limit is a system row, not a failure of the issue that reached it", () => {
+    const model = foldActivityFeed(
+      [
+        journal("09:00", "PAN-1", "handoff.started"),
+        entry("10:00", { id: "cost-alert:issue:PAN-1", audience: "feed", level: "error", issueId: "PAN-1", message: "PAN-1 reached its limit" }),
+      ],
+      { now: NOW },
+    )
+    expect(model.rows).toEqual([expect.objectContaining({ stage: "working" })])
+    expect(model.system).toEqual([expect.objectContaining({ family: "cost" })])
   })
 
   it("eleven restarts on one day render as one system row", () => {
@@ -243,6 +299,16 @@ describe("composeFeed", () => {
     const one = composeFeed(fold.rows(), { now: NOW, projectKey: "krux" })
     expect(one.rows).toEqual([expect.objectContaining({ issueId: "KRUX-1" })])
     expect(one.system).toEqual([])
+  })
+
+  it("an issue that needs the operator outlives the day; a system row does not", () => {
+    const fold = createActivityFeedFold()
+    fold.apply(journal("10:00", "PAN-1", "operator.decision-requested", { questionId: "q", question: "Which one?" }))
+    fold.apply(entry("10:00", { id: "x", audience: "feed", needsYou: true, message: "Supervisor down" }))
+    const threeDays = Date.parse(at("10:00")) + 3 * 24 * 60 * 60 * 1000
+    expect(composeFeed(fold.rows(), { now: threeDays }).needsYou.map((row) => row.key)).toEqual(["issue:PAN-1"])
+    expect(fold.prune(threeDays)).toEqual(["entry:x"])
+    expect(fold.prune(threeDays + 5 * 24 * 60 * 60 * 1000)).toEqual(["issue:PAN-1"])
   })
 
   it("rows older than the window are pruned and not shown", () => {
