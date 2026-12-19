@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6725",
   "created": "2026-12-19T04:44:14.549Z",
-  "updated": "2026-12-19T05:32:15.220Z",
+  "updated": "2026-12-19T05:32:16.459Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -282,6 +282,11 @@
     "ci-test-list.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T05:32:15.219Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6725",
+      "claimedAt": "2026-12-19T05:32:16.459Z"
     }
   }
 }
