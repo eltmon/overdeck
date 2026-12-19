@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6708",
   "created": "2026-12-19T05:16:20.334Z",
-  "updated": "2026-12-19T06:55:45.233Z",
+  "updated": "2026-12-19T06:55:49.496Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -360,6 +360,11 @@
     "web-viewer-scope.ac2": {
       "status": "completed",
       "doneAt": "2026-12-19T06:55:45.233Z"
+    },
+    "join-hook-timelapse": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T06:55:49.496Z"
     }
   }
 }
