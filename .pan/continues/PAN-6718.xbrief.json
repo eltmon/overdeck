@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6718",
   "created": "2026-12-18T23:56:23.277Z",
-  "updated": "2026-12-19T00:34:54.448Z",
+  "updated": "2026-12-19T00:35:03.324Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "flicker-regression-spec.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T00:34:54.447Z"
+    },
+    "docs-layout-containment": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6718",
+      "claimedAt": "2026-12-19T00:35:03.324Z"
     }
   }
 }
