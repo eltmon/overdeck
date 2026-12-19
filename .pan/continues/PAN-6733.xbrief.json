@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6733",
   "created": "2026-12-19T00:50:57.361Z",
-  "updated": "2026-12-19T01:24:55.876Z",
+  "updated": "2026-12-19T01:25:02.173Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "settings-hash-deep-link.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T01:24:55.875Z"
+    },
+    "banner-key-failure": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6733",
+      "claimedAt": "2026-12-19T01:25:02.173Z"
     }
   }
 }
