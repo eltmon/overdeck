@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6730",
   "created": "2026-12-19T01:21:31.545Z",
-  "updated": "2026-12-19T01:21:31.546Z",
+  "updated": "2026-12-19T01:36:23.633Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "capture-provider-error-code": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6730",
-      "claimedAt": "2026-12-19T01:21:31.545Z"
+      "claimedAt": "2026-12-19T01:21:31.545Z",
+      "doneAt": "2026-12-19T01:36:23.632Z"
+    },
+    "capture-provider-error-code.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:36:23.632Z"
+    },
+    "capture-provider-error-code.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:36:23.632Z"
+    },
+    "capture-provider-error-code.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:36:23.632Z"
+    },
+    "capture-provider-error-code.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:36:23.632Z"
     }
   }
 }
