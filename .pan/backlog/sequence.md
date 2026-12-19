@@ -1,23 +1,20 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T16:51:02.331410Z · model: claude-opus-5-5 · open: 796_
+_Last sequenced: 2026-12-19T17:21:19.227338Z · model: claude-opus-5-5 · open: 792_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
-| 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
 | 1 | PAN-6825 | M | medium | ok |  |  | Left column hides the operator's conversations among agents'; add Mine / Agents / All and say No project on New conversation. |
-| 1 | PAN-6829 | S | medium | ok |  |  | PR #6833 open: list unlinked chats in an issue's Conversation tab and keep the pick-up fix visible beside an idle conversation. |
 | 1 | PAN-6837 | S | high | ok |  |  | Close-out can judge an old closing PR instead of a newer landing without a PR, and returns the whole PR body in its result. |
+| 1 | PAN-6840 | S | high | ok |  |  | PR #6843 open: close-out skips Flywheel --fresh handoffs; 45 conversations and their worktrees are still piled up here. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 10 | PAN-6698 | L | critical | ok | ✓ |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
 | 11 | PAN-6839 | L | critical | ok |  |  | Phase 2 of PAN-6698: pan pr wait, pan ci wait and MCP wait tools, so agents and the Flywheel stop polling GitHub. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
-| 15 | PAN-5863 | S | high | ok |  |  | pan close refuses a merged polyrepo issue with no primary-repo MR; use the member-repo forge-merge evidence it already has. |
 | 15 | PAN-5868 | S | high | ok |  |  | Follow-up PRs on a branch other than feature/<issue> still cannot be reviewed after #5861; make the convention explicit. |
-| 15 | PAN-6113 | M | high | ok |  |  | Verification's merge-main commit plus review push cancels in-flight PR CI (23 of 69 cancellations); merge only when needed. |
 | 15 | PAN-6339 | S | high | ok |  |  | PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-6008 | S | high | ok |  |  | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
@@ -491,7 +488,7 @@ _Last sequenced: 2026-12-19T16:51:02.331410Z · model: claude-opus-5-5 · open: 
 | 455 | PAN-6216 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6212 reconciler fix: eventsImported undercount, oversized unterminated last line unreported. |
 | 455 | PAN-6323 | S | medium | ok |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
 | 455 | PAN-6757 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6689 CI warning: read all workflow pages before reporting absence, normalize repo identity. |
-| 455 | PAN-6832 | XS | medium | ok |  |  | Covered by open PR #6836 (PAN-6830), do not start: changelog overclaims GitLab approval; shared head SHA approval lookup. |
+| 455 | PAN-6841 | XS | medium | ok |  |  | Covered by open PR #6843 (PAN-6840), do not start: 2 Minor dod-gate.ts findings on row 4 and closing-PR read errors. |
 | 456 | PAN-5560 | S | medium | ok |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
 | 456 | PAN-5903 | M | medium | ok |  |  | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
 | 457 | PAN-2976 | L | medium | ok |  |  | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
@@ -798,9 +795,8 @@ _Last sequenced: 2026-12-19T16:51:02.331410Z · model: claude-opus-5-5 · open: 
 | 905 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
 | 906 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 909 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
-| 910 | PAN-5999 | S | low | ok |  |  | Fixed by merged PR #6834, do not start: close-out now finds another issue's merged PR by closing reference. Verify and close. |
 | 910 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
-| 910 | PAN-6828 | S | low | ok |  |  | Fixed by merged PR #6834, do not start: close-out now ignores the handoff brief and Android build output. Verify and close. |
+| 910 | PAN-6832 | XS | low | ok |  |  | Fixed by merged PR #6836, do not start: changelog wording corrected and approval lookups keyed by PR URL. Verify and close. |
 
 ## Rationale detail
 
@@ -808,21 +804,17 @@ _Last sequenced: 2026-12-19T16:51:02.331410Z · model: claude-opus-5-5 · open: 
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
 
-### PAN-6663 (rank 1)
-
-New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.
-
 ### PAN-6825 (rank 1)
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; an operator report that 14 of 17 open conversations were agent-started, with the requirements and acceptance criteria fully specified.
 
-### PAN-6829 (rank 1)
-
-New in-pipeline follow-up to PAN-6824, pinned at rank 1 as prior runs did for new in-pipeline work; PR #6833 is in review.
-
 ### PAN-6837 (rank 1)
 
 New in-pipeline issue with no prior rank, pinned at rank 1 as earlier runs did; a substrate follow-up to the review of #6834 that keeps the close-out gate from judging the wrong landing.
+
+### PAN-6840 (rank 1)
+
+New in-pipeline issue with no prior rank, pinned at rank 1 as earlier runs did: a substrate fix with the cause named in handoff-successors.ts, and PR #6843 is open for it.
 
 ### PAN-6133 (rank 8)
 
@@ -844,17 +836,9 @@ Rank unchanged; PAN-5526 merged, so that dependency is removed and the remaining
 
 New substrate issue: unshared glab polling exhausts the GitLab rate limit and the merge door refuses on 429. Each 429 clears within a minute, so it ranks with the high-tier merge fixes at 15 beside PAN-5792 and PAN-5809 rather than the critical never-clearing stalls.
 
-### PAN-5863 (rank 15)
-
-New substrate issue: close-out for polyrepo issues reads one primary-repo PR, so a fully merged MYN issue with no FE change cannot close. The fix is local to dod-post-merge-row.ts and reuses existing evidence, so it sits in the high tier beside the other polyrepo merge-door fixes.
-
 ### PAN-5868 (rank 15)
 
 Rank unchanged; dependency PAN-5851 merged (#5861), so it is dropped from dependsOn and this issue is now unblocked.
-
-### PAN-6113 (rank 15)
-
-New substrate issue: removes about 12 CI restarts a day and HEAD moves under verification, so it ranks with the high-impact pipeline-latency fixes.
 
 ### PAN-6339 (rank 15)
 
@@ -1124,6 +1108,18 @@ New: misleading review artifacts caused no bad merge, but readers and tools misr
 
 New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate vault syncs after a restart. Small fix with a ready regression test, but no label and limited blast radius, so medium.
 
+### PAN-6623 (rank 27)
+
+PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unblocked; rank held with other CI-test repairs.
+
+### PAN-4217 (rank 28)
+
+New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done preflight both count acceptance-criterion sub-items, but updateSubItemStatus has no production caller and the feedback names a nonexistent 'pan task close' verb, so every plan with nested ACs fails verification until an agent hand-writes a script. It blocks the pipeline's verification step directly, so it ranks critical in the free slot right after the other in-pipeline pickup blockers.
+
+### PAN-6747 (rank 28)
+
+PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked; rank held beside its sibling splits.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1131,10 +1127,10 @@ New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T16:51:02.331410Z",
+  "generatedAt": "2026-12-19T17:21:19.227338Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 796,
+  "openCount": 792,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1151,19 +1147,6 @@ New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate
       "isEpic": true
     },
     {
-      "issue": "PAN-6663",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 50,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6825",
       "rank": 1,
       "size": "M",
@@ -1177,19 +1160,6 @@ New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate
       "planning": "auto"
     },
     {
-      "issue": "PAN-6829",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "PR #6833 open: list unlinked chats in an issue's Conversation tab and keep the pick-up fix visible beside an idle conversation.",
-      "rationale": "New in-pipeline follow-up to PAN-6824, pinned at rank 1 as prior runs did for new in-pipeline work; PR #6833 is in review.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6837",
       "rank": 1,
       "size": "S",
@@ -1199,6 +1169,19 @@ New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate
       "dependsOn": [],
       "why": "Close-out can judge an old closing PR instead of a newer landing without a PR, and returns the whole PR body in its result.",
       "rationale": "New in-pipeline issue with no prior rank, pinned at rank 1 as earlier runs did; a substrate follow-up to the review of #6834 that keeps the close-out gate from judging the wrong landing.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6840",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "PR #6843 open: close-out skips Flywheel --fresh handoffs; 45 conversations and their worktrees are still piled up here.",
+      "rationale": "New in-pipeline issue with no prior rank, pinned at rank 1 as earlier runs did: a substrate fix with the cause named in handoff-successors.ts, and PR #6843 is open for it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1269,19 +1252,6 @@ New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate
       "planning": "auto"
     },
     {
-      "issue": "PAN-5863",
-      "rank": 15,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "pan close refuses a merged polyrepo issue with no primary-repo MR; use the member-repo forge-merge evidence it already has.",
-      "rationale": "New substrate issue: close-out for polyrepo issues reads one primary-repo PR, so a fully merged MYN issue with no FE change cannot close. The fix is local to dod-post-merge-row.ts and reuses existing evidence, so it sits in the high tier beside the other polyrepo merge-door fixes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5868",
       "rank": 15,
       "size": "S",
@@ -1291,19 +1261,6 @@ New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate
       "dependsOn": [],
       "why": "Follow-up PRs on a branch other than feature/<issue> still cannot be reviewed after #5861; make the convention explicit.",
       "rationale": "Rank unchanged; dependency PAN-5851 merged (#5861), so it is dropped from dependsOn and this issue is now unblocked.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6113",
-      "rank": 15,
-      "size": "M",
-      "importance": "high",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Verification's merge-main commit plus review push cancels in-flight PR CI (23 of 69 cancellations); merge only when needed.",
-      "rationale": "New substrate issue: removes about 12 CI restarts a day and HEAD moves under verification, so it ranks with the high-impact pipeline-latency fixes.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7366,15 +7323,15 @@ New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate
       "planning": "auto"
     },
     {
-      "issue": "PAN-6832",
+      "issue": "PAN-6841",
       "rank": 455,
       "size": "XS",
       "importance": "medium",
       "score": 44,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Covered by open PR #6836 (PAN-6830), do not start: changelog overclaims GitLab approval; shared head SHA approval lookup.",
-      "rationale": "Rank unchanged: open PR #6836 (PAN-6830) also closes this issue, so it needs no separate pickup while that PR is open.",
+      "why": "Covered by open PR #6843 (PAN-6840), do not start: 2 Minor dod-gate.ts findings on row 4 and closing-PR read errors.",
+      "rationale": "New auto-filed CodeRabbit follow-up with two Minor findings on merged PR #6838, ranked with the other small Minor follow-ups at 455; open PR #6843 declares it closes this issue.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11182,19 +11139,6 @@ New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate
       "isEpic": true
     },
     {
-      "issue": "PAN-5999",
-      "rank": 910,
-      "size": "S",
-      "importance": "low",
-      "score": 10,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Fixed by merged PR #6834, do not start: close-out now finds another issue's merged PR by closing reference. Verify and close.",
-      "rationale": "Demoted from rank 15: PR #6834 (PAN-5863) merged 2026-12-19 and declares it closes this issue, so only verification and close-out remain.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6455",
       "rank": 910,
       "size": "S",
@@ -11208,15 +11152,15 @@ New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate
       "planning": "auto"
     },
     {
-      "issue": "PAN-6828",
+      "issue": "PAN-6832",
       "rank": 910,
-      "size": "S",
+      "size": "XS",
       "importance": "low",
       "score": 10,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Fixed by merged PR #6834, do not start: close-out now ignores the handoff brief and Android build output. Verify and close.",
-      "rationale": "Demoted from rank 16: PR #6834 (PAN-5863) merged 2026-12-19 and declares it closes this issue, so only verification and close-out remain.",
+      "why": "Fixed by merged PR #6836, do not start: changelog wording corrected and approval lookups keyed by PR URL. Verify and close.",
+      "rationale": "Demoted from rank 455: PR #6836 (PAN-6830) merged 2026-12-19 and declares it closes this issue, so only verification and close-out remain.",
       "gate": "auto",
       "planning": "auto"
     }
@@ -11951,13 +11895,6 @@ New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate
       "confidence": 0.5
     },
     {
-      "from": "PAN-5632",
-      "to": "PAN-6113",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-5824",
       "to": "PAN-5792",
       "type": "informs",
@@ -12017,20 +11954,6 @@ New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate
       "from": "PAN-5848",
       "to": "PAN-5922",
       "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5863",
-      "to": "PAN-5999",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5863",
-      "to": "PAN-6828",
-      "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
@@ -12112,13 +12035,6 @@ New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate
       "confidence": 0.4
     },
     {
-      "from": "PAN-5999",
-      "to": "PAN-6837",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-6004",
       "to": "PAN-6284",
       "type": "informs",
@@ -12152,20 +12068,6 @@ New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-6113",
-      "to": "PAN-6114",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.7
-    },
-    {
-      "from": "PAN-6113",
-      "to": "PAN-6339",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
     },
     {
       "from": "PAN-6117",
@@ -12469,15 +12371,15 @@ New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate
       "confidence": 1
     },
     {
-      "from": "PAN-6828",
-      "to": "PAN-6837",
+      "from": "PAN-6830",
+      "to": "PAN-6832",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
     {
-      "from": "PAN-6830",
-      "to": "PAN-6832",
+      "from": "PAN-6837",
+      "to": "PAN-6841",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
@@ -12488,6 +12390,13 @@ New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6840",
+      "to": "PAN-6841",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-750",

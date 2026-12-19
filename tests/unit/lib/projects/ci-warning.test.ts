@@ -104,4 +104,28 @@ describe('collectProjectCiWarnings (PAN-6689)', () => {
 
     expect(warnings).toEqual([noCiWarning('Example', 'o/r')]);
   });
+
+  it('warns once for origins that differ only in case, with a lowercase activity id (PAN-6757)', async () => {
+    const config = makeConfig({
+      workspace: {
+        type: 'polyrepo',
+        repos: [
+          { name: 'a', path: 'a' },
+          { name: 'b', path: 'b' },
+        ],
+      },
+    });
+    const deps = makeDeps({
+      readOriginUrl: vi.fn(async (path: string) => (
+        path.endsWith('a') ? 'git@github.com:o/Repo.git' : 'git@github.com:o/repo.git'
+      )),
+    });
+
+    const warnings = await collectProjectCiWarnings('example', config, deps);
+
+    expect(warnings).toEqual([noCiWarning('Example', 'o/Repo')]);
+    expect(deps.detect).toHaveBeenCalledTimes(1);
+    expect(deps.emit).toHaveBeenCalledTimes(1);
+    expect(deps.emit).toHaveBeenCalledWith(expect.objectContaining({ id: 'project-no-ci:example:o/repo' }));
+  });
 });
