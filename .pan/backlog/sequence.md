@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T19:12:26.000Z · model: claude-opus-5-5 · open: 788_
+_Last sequenced: 2026-12-19T19:42:42.000Z · model: claude-opus-5-5 · open: 786_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -171,6 +171,7 @@ _Last sequenced: 2026-12-19T19:12:26.000Z · model: claude-opus-5-5 · open: 788
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
 | 97 | PAN-6158 | S | medium | ok |  |  | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
+| 97 | PAN-6848 | M | medium | ok |  |  | Activity 'Needs you' omits Flywheel requests the top bar counts (live bug, fix first); plus 7 advisory findings from merged PAN-6732. |
 | 98 | PAN-6293 | XS | medium | ok |  |  | Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
 | 98 | PAN-6384 | XS | medium | ok |  |  | Follow-up to merged PAN-6382: measure PRD document-variant open latency (NFR-1) in a browser; lower the limit if 5 s is missed. |
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
@@ -367,9 +368,7 @@ _Last sequenced: 2026-12-19T19:12:26.000Z · model: claude-opus-5-5 · open: 788
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 300 | PAN-6553 | M | medium | ok |  |  | 8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each. |
 | 300 | PAN-6573 | S | medium | ok |  |  | Running dashboard ignores a CLI pan account login until restart, so the machine stays out of the overdeck.ai directory. |
-| 300 | PAN-6732 | L | medium | ok |  |  | Activity feed is mostly phase timings and request logs; define the operator feed, audit producers, move diagnostics behind a toggle. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
-| 301 | PAN-6848 | M | medium | ok |  |  | 7 advisory findings on merged PAN-6732: alert rows stuck after restart, conditions pruned while active, God View full scans, stale Failed. |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 302 | PAN-6576 | M | medium | ok |  |  | Delivery-metrics follow-ups from PR #6560: capture coverage, verdict durability offline, partial 7-day totals, docs. Unblocked. |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
@@ -777,7 +776,6 @@ _Last sequenced: 2026-12-19T19:12:26.000Z · model: claude-opus-5-5 · open: 788
 | 867 | PAN-190 | M | low | stale |  |  | PAN-190: Specialized reviewer prompts (industry best-practice checklists) |
 | 873 | PAN-55 | M | low | stale |  |  | Track specialist costs with time period filtering |
 | 874 | PAN-44 | M | low | stale |  |  | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
-| 882 | PAN-4306 | M | low | needs-refinement |  |  | Superseded by merged PR #6738 (PAN-6732, decision D-9), which covers every emit site listed here; confirm and close. |
 | 882 | PAN-5908 | XS | low | needs-refinement |  |  | Auto-filed CodeRabbit follow-up for PR #5901; same finding as PAN-5909 item 1. Close as duplicate of PAN-5909. |
 | 884 | PAN-2028 | M | low | needs-refinement |  |  | Subsumed by PAN-4003 (OMP harness removal): per-provider cost grouping keyed on omp |
 | 885 | PAN-2025 | M | low | needs-refinement |  |  | Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do. |
@@ -1123,10 +1121,10 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T19:12:26.000Z",
+  "generatedAt": "2026-12-19T19:42:42.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 788,
+  "openCount": 786,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -3291,6 +3289,19 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "dependsOn": [],
       "why": "Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130.",
       "rationale": "New small UI bug in the id-only-title family (PAN-6118, PAN-6130); visible in tutorial footage, so placed with other S UI fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6848",
+      "rank": 97,
+      "size": "M",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Activity 'Needs you' omits Flywheel requests the top bar counts (live bug, fix first); plus 7 advisory findings from merged PAN-6732.",
+      "rationale": "Raised from 301 because a new owner comment reports a live bug to fix first: the top bar counted 3 Flywheel requests while the Activity page showed no Needs you section, the same family as PAN-5661 and PAN-6158.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5803,19 +5814,6 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "planning": "auto"
     },
     {
-      "issue": "PAN-6732",
-      "rank": 300,
-      "size": "L",
-      "importance": "medium",
-      "score": 48,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Activity feed is mostly phase timings and request logs; define the operator feed, audit producers, move diagnostics behind a toggle.",
-      "rationale": "New operator-voiced UI rework with clear acceptance criteria, but it needs a producer audit, a PRD and an approved clickable mockup before implementation, so it ranks as medium beside the other mid-tier dashboard fixes. PAN-6731 removes its largest noise source first.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2266",
       "rank": 301,
       "size": "M",
@@ -5824,19 +5822,6 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "condition": "ok",
       "dependsOn": [],
       "why": "feat: add zcode harness and make it the default for glm-5.2",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6848",
-      "rank": 301,
-      "size": "M",
-      "importance": "medium",
-      "score": 46,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "7 advisory findings on merged PAN-6732: alert rows stuck after restart, conditions pruned while active, God View full scans, stale Failed.",
-      "rationale": "New follow-up from the PAN-6732 review; none of the findings blocked the merge, so it ranks directly after its parent with the other medium review follow-ups.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10900,19 +10885,6 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "planning": "auto"
     },
     {
-      "issue": "PAN-4306",
-      "rank": 882,
-      "size": "M",
-      "importance": "low",
-      "score": 15,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Superseded by merged PR #6738 (PAN-6732, decision D-9), which covers every emit site listed here; confirm and close.",
-      "rationale": "Dropped from 362 because PR #6738 merged on 2026-12-19 and states that it closes this issue and covers all its emit sites, so only close-out is left.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5908",
       "rank": 882,
       "size": "XS",
@@ -12306,20 +12278,6 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-6732",
-      "to": "PAN-4306",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6732",
-      "to": "PAN-6848",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6845",
