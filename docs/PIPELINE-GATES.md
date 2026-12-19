@@ -971,8 +971,13 @@ commit, and the push before review has nothing new to send.
 Otherwise, and on any git error in these checks, the runner merges the target
 as before. The local gates then run on the PR head, and CI covers the merged
 tree. `{{CHANGED_BASE}}` is the merge base instead of `origin/<target>`, so a
-gate that diffs two-dot does not see the target's newer commits. The merge door
-still brings a branch that is behind up to date before it merges.
+gate that diffs two-dot does not see the target's newer commits.
+
+CI tests the merge with the target as it was when the run started. The merge
+door merges a PR that GitHub reports as clean directly, without a rebase, even
+when the branch is behind; commits that reached the target after that CI run
+are not tested with the PR before it lands. See
+[Merge-executor escalation](MERGE-WORKFLOW.md#merge-executor-escalation).
 
 ### Same head: joining or restarting a live worker (PAN-4527)
 
