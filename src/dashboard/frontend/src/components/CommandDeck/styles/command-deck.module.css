@@ -4316,10 +4316,6 @@
   padding: 0 8px 12px;
 }
 
-.composerToolbarSpacer {
-  flex: 1;
-}
-
 /*
  * Model drift hint (PAN-1523). Surfaces when the picker disagrees with
  * the running session's last assistant model — e.g. the user ran /model
@@ -4746,6 +4742,35 @@
 @container home-composer (max-width: 739px) {
   .homeCollapsibleSlot .pickerLabelFull { display: none; }
   .homeCollapsibleSlot .pickerLabelCompact { display: inline-flex; }
+}
+
+/* PAN-6714: the conversation composer toolbar sits in a size container (on a
+   wrapper, not the card: a size container is the containing block for fixed
+   descendants, and the editor's / $ @ menus are fixed). Tiers: < 720 px the
+   readout text hides and the model shows its short name; < 600 px Thinking
+   and Send show compact labels; < 480 px they move into the … menu. The row
+   wraps before any control is cut. */
+.composerToolbarContainer {
+  container: conversation-composer / inline-size;
+}
+
+.composerToolbarContainer .composerToolbar {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.composerToolbarSlot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.composerToolbarEnd {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 /* Provider icon inside picker trigger button */

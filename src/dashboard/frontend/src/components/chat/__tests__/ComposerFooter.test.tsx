@@ -830,6 +830,33 @@ describe('ComposerFooter attachments', () => {
     expect(screen.getByRole('button', { name: 'Attach files' }).querySelector('svg.lucide-plus')).not.toBeNull();
   });
 
+  it('wraps the toolbar in a size container with slots and an end group (PAN-6714)', () => {
+    const usage = { usedTokens: 12_500, maxTokens: 200_000, usedPercentage: 6.25, remainingTokens: 187_500, remainingPercentage: 93.75 };
+    const { container } = render(<ComposerFooter conversation={{ ...conversation, harness: 'claude-code' as const }} contextWindowUsage={usage} />);
+
+    expect(screen.getByTestId('conversation-composer-card')).toBeInTheDocument();
+
+    const toolbarContainer = screen.getByTestId('composer-toolbar-container');
+    expect(toolbarContainer).toHaveClass('composerToolbarContainer');
+    const toolbar = container.querySelector('.composerToolbar');
+    expect(toolbar).not.toBeNull();
+    expect(toolbarContainer.contains(toolbar)).toBe(true);
+
+    const modelSlot = screen.getByTestId('composer-model-slot');
+    expect(modelSlot).toContainElement(screen.getByTestId('model-picker'));
+    const effortSlot = screen.getByTestId('composer-effort-slot');
+    expect(effortSlot).toContainElement(screen.getByTestId('effort-picker'));
+    const sendSlot = screen.getByTestId('composer-send-slot');
+    expect(sendSlot).toContainElement(screen.getByRole('button', { name: /^Send:/ }));
+
+    const toolbarEnd = screen.getByTestId('composer-toolbar-end');
+    expect(toolbarEnd).toContainElement(screen.getByTestId('context-window-meter'));
+    expect(toolbarEnd).toContainElement(screen.getByTitle('Toggle voice input (Ctrl+Shift+M)'));
+    expect(toolbarEnd).toContainElement(screen.getByTitle('Send message (Enter)'));
+    const readoutSlot = screen.getByTestId('composer-readout-slot');
+    expect(toolbarEnd.contains(readoutSlot)).toBe(true);
+  });
+
   it('keeps the Pi Compact button after the Send button (PAN-5295)', () => {
     render(<ComposerFooter conversation={{ ...conversation, harness: 'pi' as const }} />);
 

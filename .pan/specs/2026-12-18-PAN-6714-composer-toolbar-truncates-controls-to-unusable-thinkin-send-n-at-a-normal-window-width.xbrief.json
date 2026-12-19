@@ -4,17 +4,17 @@
     "created": "2026-12-18T23:30:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6714: Composer toolbar truncates controls to unusable (\"Thinkin…\", \"Send: n…\") at a normal window width",
-    "updated": "2026-12-18T23:28:24.598Z"
+    "updated": "2026-12-19T00:01:36.314Z"
   },
   "plan": {
     "id": "pan-6714",
     "title": "Composer toolbar truncates controls to unusable (\"Thinkin…\", \"Send: n…\") at a normal window width",
-    "status": "proposed",
+    "status": "running",
     "uid": "1f11c99a-d145-4d9a-9aa2-d4cb1d5b1107",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T23:30:00Z",
-    "updated": "2026-12-18T23:28:24.598Z",
+    "updated": "2026-12-19T00:01:36.314Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6714",
@@ -698,5 +698,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
