@@ -80,6 +80,10 @@ beforeEach(() => {
       writeFileSync(join(targetPath, '.git'), 'gitdir: elsewhere\n');
       writeFileSync(join(targetPath, 'package.json'), JSON.stringify({ name: 'test', private: true }), 'utf8');
     }
+    if (command === 'git init --quiet') {
+      // Real git is not run here; stand in for the wrapper repository it creates (PAN-6778 checks it exists).
+      mkdirSync(join((args as unknown as { cwd: string }).cwd, '.git'), { recursive: true });
+    }
     if (isInstallCall(command) && installShouldFail) {
       throw new Error('npm ERR! network unreachable');
     }
