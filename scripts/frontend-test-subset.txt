@@ -930,6 +930,7 @@ src/lib/__tests__/docHistory.test.ts
 src/lib/__tests__/explorer-drag-paths.test.ts
 src/lib/__tests__/flywheelNeedsYou.test.ts
 src/lib/__tests__/flywheelNeedsYouLinks.test.ts
+src/lib/__tests__/flywheelTickLine.test.ts
 src/lib/__tests__/frontMatter.test.ts
 src/lib/__tests__/fullQueryRefresh.test.ts
 src/lib/__tests__/issue-actions-surface-parity.test.tsx
