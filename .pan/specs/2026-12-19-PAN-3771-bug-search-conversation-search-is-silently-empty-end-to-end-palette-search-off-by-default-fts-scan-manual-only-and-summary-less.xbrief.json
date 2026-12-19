@@ -4,17 +4,17 @@
     "created": "2026-12-19T00:21:25Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-3771: bug(search): conversation search is silently empty end-to-end — palette search off by default, FTS scan manual-only and summary-less",
-    "updated": "2026-12-19T00:25:38.715Z"
+    "updated": "2026-12-19T01:21:34.925Z"
   },
   "plan": {
     "id": "pan-3771",
     "title": "bug(search): conversation search is silently empty end-to-end — palette search off by default, FTS scan manual-only and summary-less",
-    "status": "proposed",
+    "status": "running",
     "uid": "28011005-5519-44c2-b1aa-6d3e20a752fb",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-19T00:21:25Z",
-    "updated": "2026-12-19T00:25:38.715Z",
+    "updated": "2026-12-19T01:21:34.925Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/3771",
@@ -674,5 +674,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
