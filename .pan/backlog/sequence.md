@@ -1,13 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T07:44:13.776787Z · model: claude-opus-5-5 · open: 817_
+_Last sequenced: 2026-12-19T08:29:11.811755Z · model: claude-opus-5-5 · open: 816_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
-| 1 | PAN-6788 | S | high | ok |  |  | 3 CodeRabbit findings on merged PAN-6772 PR #6777: two Major git-trust gaps (worktree repair, trusted env validation), one test. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
@@ -833,10 +832,6 @@ New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.
 
-### PAN-6788 (rank 1)
-
-New in-pipeline issue with no prior rank, so it is pinned at rank 1 like PAN-6778; two Major findings sit on the isolation trusted-git path that just merged.
-
 ### PAN-6133 (rank 8)
 
 Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
@@ -1145,6 +1140,10 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
 
 New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the sign-in or OAuth flow could act for the operator, so it ranks beside the other isolation fence fixes from PAN-6231.
 
+### PAN-6334 (rank 20)
+
+New follow-up from #6314: unconfirmed sign-ins leave lasting account state (and open-signup admission), a correctness and abuse gap that sits with the other PAN-6231 audit fixes at rank 20.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1152,10 +1151,10 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T07:44:13.776787Z",
+  "generatedAt": "2026-12-19T08:29:11.811755Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 817,
+  "openCount": 816,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1181,19 +1180,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "dependsOn": [],
       "why": "PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6788",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "3 CodeRabbit findings on merged PAN-6772 PR #6777: two Major git-trust gaps (worktree repair, trusted env validation), one test.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1 like PAN-6778; two Major findings sit on the isolation trusted-git path that just merged.",
       "gate": "auto",
       "planning": "auto"
     },
