@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6714",
   "created": "2026-12-19T00:01:57.849Z",
-  "updated": "2026-12-19T01:30:18.926Z",
+  "updated": "2026-12-19T01:30:30.544Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -156,6 +156,11 @@
     "width-spec.ac6": {
       "status": "completed",
       "doneAt": "2026-12-19T01:30:18.926Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6714",
+      "claimedAt": "2026-12-19T01:30:30.544Z"
     }
   }
 }
