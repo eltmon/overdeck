@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6752",
   "created": "2026-12-19T02:50:31.748Z",
-  "updated": "2026-12-19T03:34:02.728Z",
+  "updated": "2026-12-19T03:38:51.028Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -164,9 +164,18 @@
       "doneAt": "2026-12-19T03:33:58.618Z"
     },
     "workspace-up-evicted-hint": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6752",
-      "claimedAt": "2026-12-19T03:34:02.728Z"
+      "claimedAt": "2026-12-19T03:34:02.728Z",
+      "doneAt": "2026-12-19T03:38:51.028Z"
+    },
+    "workspace-up-evicted-hint.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T03:38:51.028Z"
+    },
+    "workspace-up-evicted-hint.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T03:38:51.028Z"
     }
   }
 }
