@@ -521,6 +521,9 @@ No production feature is controlled by a PostHog flag yet.
   0700, file 0600) and hands it to a detached child process that sends it, so
   the command exits without waiting for PostHog. Before exit, and for every
   other request, it uses the real `fetch`.
+- `src/cli/cli-run.ts` ignores a failure to load or flush telemetry at exit,
+  so the command keeps its own exit code and error; the run's
+  `cli_command_run` event is lost (PAN-6849).
 - `src/lib/telemetry/mcp.ts` is the only MCP telemetry door: every surface
   and the `tools/call` handler record through it.
 - `src/lib/telemetry/posthog-read.ts` is the only PostHog read door (the
