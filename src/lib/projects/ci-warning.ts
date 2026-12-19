@@ -50,8 +50,11 @@ export async function collectProjectCiWarnings(
       const origin = await deps.readOriginUrl(dir);
       if (!origin) continue;
       const slug = githubRepoFromRemoteUrl(origin);
-      if (!slug || seen.has(slug)) continue;
-      seen.add(slug);
+      if (!slug) continue;
+      // GitHub repository names are case-insensitive; `slug` keeps its spelling for display.
+      const repoId = slug.toLowerCase();
+      if (seen.has(repoId)) continue;
+      seen.add(repoId);
 
       const presence = await deps.detect(slug);
       if (presence !== 'absent') continue;
@@ -59,7 +62,7 @@ export async function collectProjectCiWarnings(
       const message = noCiWarning(config.name, slug);
       warnings.push(message);
       try {
-        await deps.emit({ id: `project-no-ci:${key}:${slug}`, source: 'dashboard', level: 'warn', message });
+        await deps.emit({ id: `project-no-ci:${key}:${repoId}`, source: 'dashboard', level: 'warn', message });
       } catch {
         // NFR-1: the activity feed is best-effort; the warning is still returned.
       }
