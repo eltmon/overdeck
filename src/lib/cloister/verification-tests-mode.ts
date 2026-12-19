@@ -324,6 +324,53 @@ export function resolveVerificationTestsMode(
   return resolveVerificationTestsModeDecision(project, deps).mode;
 }
 
+/** PAN-6113: how far behind its target a branch may be before verification merges the target in. */
+const DEFAULT_MAX_COMMITS_BEHIND = 50;
+
+/**
+ * True when a workflow's test job runs on `pull_request` against the PR merged
+ * with its base (`refs/pull/<n>/merge`, what `actions/checkout` takes by
+ * default). A `pull_request_target` or push run tests another tree, a
+ * `paths` filter can skip the run, and a checkout with its own `ref` may not
+ * take the merge ref, so none of them count.
+ */
+function testsPullRequestMerge(workflowYaml: string, baseBranch: string): boolean {
+  if (!findPullRequestTestJob(workflowYaml, baseBranch)) return false;
+  const workflow = yaml.load(workflowYaml) as Record<string, unknown>;
+  const on = 'on' in workflow ? workflow.on : workflow['true'];
+  if (Array.isArray(on) ? !on.includes('pull_request') : typeof on === 'string' && on !== 'pull_request') return false;
+  if (on && typeof on === 'object' && !Array.isArray(on)) {
+    if (!('pull_request' in on)) return false;
+    const trigger = on.pull_request;
+    if (!pullRequestRunsOnBase(trigger, baseBranch)) return false;
+    if (trigger && typeof trigger === 'object' && ('paths' in trigger || 'paths-ignore' in trigger)) return false;
+  }
+  return !Object.values(workflow.jobs as Record<string, { steps?: unknown } | null>).some((job) =>
+    Array.isArray(job?.steps) && job.steps.some((step: { uses?: unknown; with?: { ref?: unknown } } | null) =>
+      typeof step?.uses === 'string' && step.uses.startsWith('actions/checkout@') && step.with?.ref !== undefined));
+}
+
+/**
+ * PAN-6113: how many commits behind its target a single-repo branch may be for
+ * verification to leave the target unmerged (`verification.max_commits_behind`,
+ * default 50), or null when it must always merge, because no CI run is known to
+ * test the merged tree: tests run on the host, the project is not on GitHub, or
+ * no workflow qualifies (`testsPullRequestMerge`).
+ */
+export function targetMergeSkipLimit(
+  project: Pick<ProjectConfig, 'github_repo' | 'path' | 'workspace' | 'verification'> | null | undefined,
+  deps: VerificationTestsModeDeps = {},
+): number | null {
+  if (!project?.github_repo || !project.path || resolveVerificationTestsMode(project, deps) !== 'ci') return null;
+  const files = (deps.readWorkflowFiles ?? defaultReadWorkflowFiles)(join(project.path, '.github', 'workflows'));
+  if (!files.some((file) => testsPullRequestMerge(file.content, prBaseBranch(project)))) return null;
+  const configured = project.verification?.max_commits_behind;
+  if (configured === undefined) return DEFAULT_MAX_COMMITS_BEHIND;
+  if (Number.isInteger(configured) && configured >= 0) return configured;
+  console.warn(`[verification] Ignoring verification.max_commits_behind=${String(configured)} for ${project.path}: expected a whole number, 0 or more`);
+  return DEFAULT_MAX_COMMITS_BEHIND;
+}
+
 /**
  * What detection depends on, cheaply: the config that feeds it plus each
  * workflow file's name and mtime. Listing and `stat`ing a directory costs far

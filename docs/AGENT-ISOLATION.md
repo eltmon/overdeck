@@ -199,8 +199,8 @@ per request — a stdio server serves one caller for its whole life.
   is none, so the reaper keeps the folder; a polyrepo wrapper there runs plain git only after every member
   checkout it finds has resolved (a wrapper with no member checkouts left runs plain git, unlike planning, which
   refuses it; only a wrapper from before PAN-6735 can be the agent's). Verification does the same: `syncWorkspaceRootsToPrHead`
-  (fetch, status, fast-forward or reset), `readPrHeadIdentity`, `syncSingleRepo` (the merge of the target) and
-  `workspaceChangesetHasContent` take each root's `workspaceRootGitEnv`, and a refused root fails the
+  (fetch, status, fast-forward or reset), `readPrHeadIdentity`, `skipCleanTargetMerge` (the trial merge, PAN-6113),
+  `syncSingleRepo` (the merge of the target) and `workspaceChangesetHasContent` take each root's `workspaceRootGitEnv`, and a refused root fails the
   `sync-target-branch` check; the head classification (`classifyWorkspaceVerificationHead`, `readVerifiedHead`)
   runs on trusted roots. Reads at the workspace path itself (`readWorkspaceHeadShort`, the check run's HEAD)
   and the start gate's `git status` and `git diff HEAD --stat` (`spawn-issue.ts`) use `workspacePathGitEnv`:

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   readPrHeadIdentity,
+  skipCleanTargetMerge,
   syncSingleRepo,
   syncWorkspaceRootsToPrHead,
   syncWorkspaceToPrHead,
@@ -273,6 +274,39 @@ describe('syncWorkspaceToPrHead (PAN-4810)', () => {
       expect(failures[0]).toMatchObject({ repoDir: ws, targetBranch: BRANCH, success: false });
       expect(failures[0].errorOutput).toContain('(diverged)');
       expect(journal).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('skipCleanTargetMerge (PAN-6113)', () => {
+    const moveMain = (file: string, content = 'main\n'): void => {
+      git(other, 'fetch', '-q', 'origin', 'main');
+      git(other, 'checkout', '-q', '-B', 'tmp-main', 'origin/main');
+      commit(other, file, content);
+      git(other, 'push', '-q', 'origin', 'HEAD:main');
+      git(other, 'checkout', '-q', BRANCH);
+    };
+
+    it('reports a clean merge within the limit without touching HEAD, the index or the tree', async () => {
+      const head = git(ws, 'rev-parse', 'HEAD');
+      const mergeBase = git(ws, 'rev-parse', 'origin/main');
+      moveMain('main.txt');
+      writeFileSync(join(ws, 'feature.txt'), 'uncommitted\n');
+
+      await expect(skipCleanTargetMerge(ws, 'main', 1)).resolves.toMatchObject({ success: true, commitsBehind: 1, mergeBase });
+      expect(git(ws, 'rev-parse', 'HEAD')).toBe(head);
+      expect(git(ws, 'status', '--porcelain', '--untracked-files=no')).toBe('M feature.txt');
+    });
+
+    it('leaves the merge to the caller on a conflict, past the limit, or when git fails', async () => {
+      moveMain('main.txt');
+      await expect(skipCleanTargetMerge(ws, 'main', 0)).resolves.toBeNull();
+      moveMain('feature.txt', 'theirs\n');
+      await expect(skipCleanTargetMerge(ws, 'main', 50)).resolves.toBeNull();
+      await expect(skipCleanTargetMerge(ws, 'no-such-branch', 50)).resolves.toBeNull();
+    });
+
+    it('reports a branch that already contains the target as up to date', async () => {
+      await expect(skipCleanTargetMerge(ws, 'main', 0)).resolves.toMatchObject({ success: true, alreadyUpToDate: true });
     });
   });
 

@@ -1,8 +1,8 @@
 /**
  * PAN-4527: the one "is this the same head" rule for verification.
  *
- * Review verification runs in the agent's own workspace and merges the target
- * branch in before its gates run, so the workspace HEAD moves for two
+ * Review verification runs in the agent's own workspace and can merge the target
+ * branch in before its gates run (PAN-6113), so the workspace HEAD moves for two
  * different reasons while a worker is alive:
  *
  * - **synced** — the worker's own target-branch sync: a merge commit whose
