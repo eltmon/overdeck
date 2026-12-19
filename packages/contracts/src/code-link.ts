@@ -1,17 +1,25 @@
-// Portable code links (PAN-6657).
+// Portable code links (PAN-6657, PAN-6707).
 //
-// A portable link names a repository and a path inside it, never a disk path:
-// `<base>/open?repo=<repo key>&path=<repo-relative path>[&line][&column][&ref]`.
-// Each viewer's Overdeck resolves the repo key to its own checkout, so a link
-// made on one machine opens the same file on another.
+// A portable link names a repository and a path inside it, never a disk path. The five link
+// parameters (`repo`, `path`, `line`, `column`, `ref`) ride in two forms: `codeLinkUrl` builds
+// `<entry point>/open#repo=<repo key>&path=<repo-relative path>[&line][&column][&ref]`, with the
+// parameters in the fragment so the entry point never receives them (PAN-6707 D-3);
+// `dashboardOpenUrl` builds `<dashboard origin>/open?...`, the query form a dashboard's `/open`
+// page reads (PAN-6657), which the entry point forwards to. Each viewer's Overdeck resolves the
+// repo key to its own checkout, so a link made on one machine opens the same file on another.
 //
 // A repo key is host + repository path with no scheme, userinfo, port or
 // `.git` (`github.com/eltmon/overdeck`), compared case-insensitively. Links
 // come from pages other people wrote, so every field has a `isSafe*` check the
 // server runs before any git call. Pure: no runtime imports.
 
-/** The link base, identical on every machine. PAN-6707 replaces it with a stable public entry point. */
-export const PORTABLE_LINK_BASE = "http://localhost:3011"
+/** The public entry point every portable link starts with (PAN-6707 D-2). Changing it breaks every link already shared. */
+export const CODE_LINK_ENTRY_ORIGIN = "https://links.overdeck.ai"
+/** The form's prefill on the entry point: the shipped default dashboard address. Never read from a URL. */
+export const DEFAULT_DASHBOARD_ORIGIN = "http://localhost:3011"
+
+/** The base of every portable link: the public entry point, the same on every machine (PAN-6707). */
+export const PORTABLE_LINK_BASE = CODE_LINK_ENTRY_ORIGIN
 
 export interface CodeLinkParams {
   readonly repo: string
@@ -108,15 +116,84 @@ export function isSafeLinkRef(ref: string): boolean {
   return !ref.includes("..") && !ref.includes("@{") && !ref.endsWith("/") && !ref.endsWith(".lock")
 }
 
-/** The portable link: `<base>/open?repo=…[&path=…][&line=…][&column=…][&ref=…]`. */
-export function codeLinkUrl(params: CodeLinkParams, base: string = PORTABLE_LINK_BASE): string {
+/** The five link parameters in their fixed order: repo, path (omitted when ''), line, column, ref. */
+export function codeLinkQuery(params: CodeLinkParams): string {
   const query = new URLSearchParams()
   query.append("repo", params.repo)
   if (params.path !== "") query.append("path", params.path)
   if (params.line !== undefined) query.append("line", String(params.line))
   if (params.column !== undefined) query.append("column", String(params.column))
   if (params.ref !== undefined) query.append("ref", params.ref)
-  return `${base.replace(/\/+$/, "")}/open?${query.toString()}`
+  return query.toString()
+}
+
+/** `<base>/open#<codeLinkQuery>`: the parameters ride in the fragment, so the entry point never receives them (PAN-6707 D-3). */
+export function codeLinkUrl(params: CodeLinkParams, base: string = PORTABLE_LINK_BASE): string {
+  return `${base.replace(/\/+$/, "")}/open#${codeLinkQuery(params)}`
+}
+
+/** `<origin>/open?<codeLinkQuery>`: the form a dashboard's /open page reads (PAN-6657). */
+export function dashboardOpenUrl(params: CodeLinkParams, dashboardOrigin: string): string {
+  return `${dashboardOrigin.replace(/\/+$/, "")}/open?${codeLinkQuery(params)}`
+}
+
+const LINE_OR_COLUMN_SHAPE = /^[1-9][0-9]{0,8}$/
+
+/** Validates and normalizes link parameters from a query or fragment string (leading `?` or `#` allowed); null when invalid. */
+export function parseCodeLinkQuery(raw: string): CodeLinkParams | null {
+  const rest = raw.startsWith("#") || raw.startsWith("?") ? raw.slice(1) : raw
+  const q = new URLSearchParams(rest)
+  const repo = normalizeRepoKey(q.get("repo") ?? "")
+  if (repo === null) return null
+  const path = q.get("path") ?? ""
+  if (!isSafeRepoRelativePath(path)) return null
+
+  const rawLine = q.get("line")
+  if (rawLine !== null && !LINE_OR_COLUMN_SHAPE.test(rawLine)) return null
+  const line = rawLine !== null ? Number(rawLine) : undefined
+
+  const rawColumn = q.get("column")
+  if (rawColumn !== null && !LINE_OR_COLUMN_SHAPE.test(rawColumn)) return null
+  const column = rawColumn !== null ? Number(rawColumn) : undefined
+
+  const rawRef = q.get("ref")
+  if (rawRef !== null && !isSafeLinkRef(rawRef)) return null
+  const ref = rawRef ?? undefined
+
+  return {
+    repo,
+    path,
+    ...(line !== undefined ? { line } : {}),
+    ...(column !== undefined ? { column } : {}),
+    ...(ref !== undefined ? { ref } : {}),
+  }
+}
+
+/** Link parameters from a whole portable link: the fragment when it has one, else the query. */
+export function parseCodeLinkUrl(url: string): CodeLinkParams | null {
+  let u: URL
+  try {
+    u = new URL(url)
+  } catch {
+    return null
+  }
+  return u.hash.length > 1 ? parseCodeLinkQuery(u.hash) : parseCodeLinkQuery(u.search)
+}
+
+/** An http(s) origin from what a viewer typed; null for anything else. */
+export function normalizeDashboardOrigin(input: string): string | null {
+  const trimmed = input.trim()
+  if (trimmed === "") return null
+  let u: URL
+  try {
+    u = new URL(trimmed)
+  } catch {
+    return null
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return null
+  if (u.hostname === "") return null
+  if (u.username !== "" || u.password !== "") return null
+  return u.origin
 }
 
 function encodeSegments(path: string): string {

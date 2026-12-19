@@ -130,9 +130,10 @@ export async function commitSageoxBinding(projectKey: string, deps?: Partial<Com
   try {
     try {
       await git(root, ['worktree', 'prune']);
-      await git(root, ['worktree', 'add', '--quiet', '-B', SAGEOX_LINK_BRANCH, tmp, start]);
+      await git(root, ['worktree', 'add', '--quiet', '--no-track', '-B', SAGEOX_LINK_BRANCH, tmp, start]);
       worktreeAdded = true;
     } catch (error) {
+      // git-config-write-ok: error message text
       throw new SageoxCommitError(`git worktree add failed: ${errorMessage(error).split('\n')[0]}`);
     }
 

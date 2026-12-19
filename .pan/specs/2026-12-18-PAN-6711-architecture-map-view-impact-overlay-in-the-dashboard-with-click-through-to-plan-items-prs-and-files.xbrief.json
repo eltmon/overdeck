@@ -1,0 +1,729 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T23:47:31Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6711: Architecture map view: impact overlay in the dashboard with click-through to plan items, PRs and files",
+    "updated": "2026-12-19T02:05:02.172Z"
+  },
+  "plan": {
+    "id": "pan-6711",
+    "title": "Architecture map view: impact overlay in the dashboard with click-through to plan items, PRs and files",
+    "status": "running",
+    "uid": "e40819a9-2405-499c-a7d7-e3a60a37ac37",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 4,
+    "created": "2026-12-18T23:47:31Z",
+    "updated": "2026-12-19T02:05:02.172Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6711",
+        "label": "PAN-6711",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6658",
+        "label": "PAN-6658 (parent: map format, impact engine, pan map CLI)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6725",
+        "label": "PAN-6725 (sibling: build the approved view)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "arch-map",
+      "dashboard",
+      "api",
+      "design",
+      "mockup"
+    ],
+    "narratives": {
+      "Problem": "PAN-6658 adds architecture maps and `pan map impact`, but only as a CLI. The dashboard has no route that serves maps or impact results, and no way to turn a change's absolute path into a file the explorer can open. The operator's rule (project memory ui-discoverability-is-the-priority, issue item 4) requires an interactive mockup and the operator's reaction before the UI is specified, which this --auto planning session could not obtain.",
+      "Proposal": "Ship the backend and the design gate in this issue: one shared impact-request builder (src/lib/arch-map/request.ts) used by `pan map impact` and the routes; GET /api/projects/:projectKey/maps, /maps/:mapName and /map-impact (read:state, per-route guard, plan path confined to the project directory, caps, isolated agents refused); an `open` explorer target on every change, resolved through the explorer's own root resolver and preferring the issue workspace's copy for workspace, plan-item and open-PR changes; an interactive mockup at docs/design/architecture-map/ with screenshots; and a final step that asks the operator four questions and records the approved layout in docs/design/architecture-map/APPROVAL.md, the PRD and on PAN-6725, which builds the view. PRD: .pan/drafts/PAN-6711.md.",
+      "NonGoals": "- No frontend source change under src/dashboard/frontend/: the view, overlay, changed-since picker, click-through, entry points and their code belong to PAN-6725.\n- No `viewUrl` in `pan map impact` output (moved to PAN-6725 because its URL shape depends on the approved placement).\n- No change to src/dashboard/server/isolated-agent-fence.ts or its GET allowlist; the three routes stay refused to isolated agent tokens.\n- No caching, polling, WebSocket push or git fetch for impact results.\n- No dashboard reading of maps from feature branches or workspaces; routes read resolvePlanHome(project.path).\n- No route parameter that takes a map file path.\n- No architecture map committed to .pan/maps/; the sample map lives only under docs/design/architecture-map/.\n- No machine-independent links or opening of non-workspace worktree files (PAN-6657, #6653).\n- No map generation (PAN-6712).\n- No MCP tool for impact."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split the issue: PAN-6711 ships the routes, the shared request builder, open targets, the mockup and the operator-approval step; the view, click-through, entry points and viewUrl moved to PAN-6725 (filed).",
+        "rationale": "The issue and project memory ui-discoverability-is-the-priority require a mockup and the operator's reaction before the UI is specified; --auto cannot get it, and pane-versus-page decides the UI file scope and the viewUrl shape. PAN-6658 split this issue out for the same reason."
+      },
+      {
+        "summary": "The operator's reaction is collected by the work agent in a final AskUserQuestion item after the mockup exists; no workflow pin.",
+        "rationale": "feature@1 gates only the work start, not a reaction to a mockup that does not yet exist; the routes and mockup need no operator, so the flywheel can start the issue once PAN-6658 merges."
+      },
+      {
+        "summary": "The map-impact route is not added to ISOLATED_GET_ALLOWLIST.",
+        "rationale": "It returns other issues' workspace diffs; isolated agents already compute impact locally with `pan map impact` (PAN-6658 D-2)."
+      },
+      {
+        "summary": "One buildImpactRequest in src/lib/arch-map/request.ts is shared by the CLI and the route.",
+        "rationale": "The view must show the states `pan map impact` reports for the same inputs; two request builders would drift."
+      },
+      {
+        "summary": "The server computes an explorer open target ({rootId, path}) per change through resolveExplorerRoot.",
+        "rationale": "Code panes open root-relative paths only, and using the explorer's own resolver guarantees each target opens the directory the explorer shows."
+      },
+      {
+        "summary": "The mockup is tracked at docs/design/architecture-map/ rather than .tmp/.",
+        "rationale": "Review and test roles and swarm slots cannot see a workspace's gitignored .tmp/, and the close-out reaper deletes it (PAN-5857 precedent)."
+      },
+      {
+        "summary": "Proposed overlay colours: made emerald (--success), in progress blue (--info), proposed dashed neutral outline.",
+        "rationale": "pan-style-guide colour law: emerald is an outcome, blue is work under way, amber is reserved for a human needing to act, and a tentative state carries no colour."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Already decomposed: the view, click-through, entry points and viewUrl moved to PAN-6725, leaving the API plus the design gate. Code touches four subsystems (src/lib arch-map, src/cli map.ts, src/dashboard routes, packages/contracts); tests/unit is the required no-loss-matrix row, and the rest of the subsystem count is required doc and design files (docs/TELEMETRY.md, docs/DASHBOARD-ARCHITECTURE.md, docs/design/, features/, changelog.d/, .overdeck/context, .pan/drafts), each counted separately by the lint. Every new route must touch route-scopes.ts, no-loss-matrix.ts, telemetry.ts and TELEMETRY.md. Splitting the routes from the mockup would leave the operator reacting to a design with no API behind it, or an API with no approved consumer.",
+      "canonicalFilename": "2026-12-18-PAN-6711-architecture-map-view-impact-overlay-in-the-dashboard-with-click-through-to-plan-items-prs-and-files.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "request-builder",
+        "title": "Add buildImpactRequest in src/lib/arch-map/request.ts and route pan map impact through it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:47:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6711",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/arch-map/request.ts",
+            "src/lib/arch-map/__tests__/request.test.ts",
+            "src/cli/commands/map.ts",
+            "src/cli/commands/__tests__/map.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/arch-map/__tests__/request.test.ts src/cli/commands/__tests__/map.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck",
+            "npx tsx scripts/generate-cli-help-stubs.ts --check",
+            "bash scripts/lint-slash-commands.sh --from-source"
+          ],
+          "expected_outputs": [
+            "request.test.ts and map.test.ts pass",
+            "typecheck exits 0",
+            "cli help stubs check exits 0",
+            "slash-command manifest check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-9"
+          ],
+          "foundationFor": [
+            "impact-route"
+          ]
+        },
+        "narrative": {
+          "Action": "Precondition for every item: PAN-6658 is merged (`git cat-file -e origin/main:src/lib/arch-map/impact.ts`) and present in this worktree (`test -f src/lib/arch-map/impact.ts`; if only the worktree check fails, commit first, then `pan sync-main PAN-6711`). If PAN-6658 is not on main, do not start: run the `pan ask` command in the PRD's Prerequisite section and stop. Implement PRD WI-1: create `buildImpactRequest(query)` with the ImpactQuery / ImpactQueryError types and the ten ordered steps (project lookup, repo keys, issue pattern and PAN-6658 D-16 ownership, isValidRange, repo key, parseSince, nothing-to-compute, map load). Change `pan map impact` in src/cli/commands/map.ts to call it and pass the request to computeImpact; keep target classification, --summary and JSON output unchanged. Implementation checkpoint (PRD D-2): if PAN-6658 already put this logic in a src/lib/arch-map function, reuse it, skip the extraction and record that in continue.json decisions."
+        },
+        "items": [
+          {
+            "id": "request-builder.ac1",
+            "title": "Given a query with issue token `x` and range `a...b`, buildImpactRequest returns `{ ok: false, error: { kind: 'invalid-input' } }` with exactly two error strings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "request-builder.ac2",
+            "title": "Given an issue id whose resolveProjectFromIssueSync project differs, buildImpactRequest returns invalid-input with an error containing `belongs to project`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "request-builder.ac3",
+            "title": "Given `since: '400d'`, buildImpactRequest returns invalid-input with the error `since takes <n>d, <n>h or a date at most 90 days back`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "request-builder.ac4",
+            "title": "Given a map name with no map file, buildImpactRequest returns `map-unavailable`; given valid inputs it returns a request whose issues are uppercased",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "request-builder.ac5",
+            "title": "When `pan map impact` runs through the builder, the PAN-6658 map.test.ts cases still pass with unchanged JSON and --summary output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "contracts-view-types",
+        "title": "Add the architecture map route response types to packages/contracts/src/arch-map.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:47:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6711",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/arch-map.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "typecheck exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ],
+          "foundationFor": [
+            "open-targets",
+            "maps-routes",
+            "impact-route"
+          ]
+        },
+        "narrative": {
+          "Action": "Precondition for every item: PAN-6658 is merged (`git cat-file -e origin/main:src/lib/arch-map/impact.ts`) and present in this worktree (`test -f src/lib/arch-map/impact.ts`; if only the worktree check fails, commit first, then `pan sync-main PAN-6711`). If PAN-6658 is not on main, do not start: run the `pan ask` command in the PRD's Prerequisite section and stop. Append the PRD's 'Types (contracts, additive)' block to packages/contracts/src/arch-map.ts (created by PAN-6658): ImpactOpenTarget, ImpactViewChange, ImpactViewBox, MapImpactResponse, ArchMapListResponse, ArchMapShowResponse and ArchMapRouteError, in the contracts style (no semicolons, double quotes). Do not change anything PAN-6658 wrote."
+        },
+        "items": [
+          {
+            "id": "contracts-view-types.ac1",
+            "title": "Given the change, packages/contracts/src/arch-map.ts exports MapImpactResponse whose boxes[].changes[] each carry `open: ImpactOpenTarget | null`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-view-types.ac2",
+            "title": "Given the change, the contracts package exports ArchMapListResponse with `defaultMap: string | null` and ArchMapShowResponse, and `npm run typecheck` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "open-targets",
+        "title": "Compute each impact change's explorer open target in src/lib/arch-map/open-targets.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:47:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6711",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/arch-map/open-targets.ts",
+            "src/lib/arch-map/__tests__/open-targets.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/arch-map/__tests__/open-targets.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "open-targets.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Precondition for every item: PAN-6658 is merged (`git cat-file -e origin/main:src/lib/arch-map/impact.ts`) and present in this worktree (`test -f src/lib/arch-map/impact.ts`; if only the worktree check fails, commit first, then `pan sync-main PAN-6711`). If PAN-6658 is not on main, do not start: run the `pan ask` command in the PRD's Prerequisite section and stop. Implement PRD WI-3: the pure `openTargetFor(change, files, roots)` applying PRD D-5 steps 1-4 (glob path gives null; for workspace, plan-item and open-PR changes of a requested issue the existing workspace copy (issue repo dir + change.path) gives an `issue:<ID>` target; else a canonical absolutePath inside the project root gives a `project:<key>` target; else null), and the async `attachOpenTargets(result, roots)` that computes each change's ChangeFiles (fs access for the workspace copy, canonicalPathAsync, at most 32 in flight) and returns a MapImpactResponse with every other field unchanged. Merged-PR and commit changes never use the workspace copy."
+        },
+        "items": [
+          {
+            "id": "open-targets.ac1",
+            "title": "Given an open-PR change whose file exists only in the PAN-1 workspace (absolutePath null), attachOpenTargets returns `{ rootId: 'issue:PAN-1', path: <relative, '/'-separated> }`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-targets.ac2",
+            "title": "Given a plan-item change whose file exists in both the workspace and the primary checkout, openTargetFor returns the `issue:PAN-1` target; given one that exists only in the primary checkout it returns `project:p`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-targets.ac3",
+            "title": "Given a merged-PR change or a commit change, openTargetFor returns the `project:p` target even when a workspace copy exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-targets.ac4",
+            "title": "Given a glob path, a path outside both roots, or a null absolutePath with no workspace copy, openTargetFor returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-targets.ac5",
+            "title": "Given a symlinked project directory in a temp dir, attachOpenTargets resolves a project target and preserves boxes[].state and counts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "maps-routes",
+        "title": "Add GET /api/projects/:projectKey/maps and /maps/:mapName in routes/arch-maps.ts with scope, matrix and telemetry rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:47:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6711",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/arch-maps.ts",
+            "src/dashboard/server/__tests__/arch-maps-route.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/arch-maps-route.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/telemetry-docs.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "arch-maps-route.test.ts passes",
+            "route-scopes.test.ts passes",
+            "no-loss-matrix.test.ts passes",
+            "telemetry-docs.test.ts passes",
+            "telemetry-client-route.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Precondition for every item: PAN-6658 is merged (`git cat-file -e origin/main:src/lib/arch-map/impact.ts`) and present in this worktree (`test -f src/lib/arch-map/impact.ts`; if only the worktree check fails, commit first, then `pan sync-main PAN-6711`). If PAN-6658 is not on main, do not start: run the `pan ask` command in the PRD's Prerequisite section and stop. Implement PRD WI-4 following routes/delivery-metrics.ts: a module header, exported handleArchMapList / handleArchMapShow with injected deps (authorize first), one HttpRouter.add per route and an exported archMapsRouteLayer registered in server.ts after deliveryMetricsRouteLayer. Plan home is resolvePlanHome(project.path) (D-3); defaultMap comes from loadArchMap(planHome, null, ctx) (D-4); errors follow D-7. Add the two ROUTE_SCOPES rows (read:state), two NO_LOSS_MATRIX rows, and both paths sorted in TELEMETRY_CLIENT_ROUTES and the docs/TELEMETRY.md client_route cell."
+        },
+        "items": [
+          {
+            "id": "maps-routes.ac1",
+            "title": "Given a plan home with two maps including `architecture`, GET /api/projects/:projectKey/maps returns both summaries sorted by name and `defaultMap: 'architecture'`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "maps-routes.ac2",
+            "title": "Given an unregistered project key, both routes return 404 `{ error: 'unknown-project' }`, and when authorize returns a response the handler returns it before any read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "maps-routes.ac3",
+            "title": "Given map name `../x`, GET /api/projects/:projectKey/maps/:mapName returns 404 `map-unavailable` with errors",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "maps-routes.ac4",
+            "title": "Given the new rows, route-scopes.test.ts, no-loss-matrix.test.ts and telemetry-docs.test.ts pass with both paths at scope read:state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "impact-route",
+        "title": "Add GET /api/projects/:projectKey/map-impact with the plan path guard, caps and open targets",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:47:31Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6711",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/arch-maps.ts",
+            "src/dashboard/server/__tests__/arch-maps-route.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/arch-maps-route.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/telemetry-docs.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "arch-maps-route.test.ts passes including the parity case",
+            "isolated-agent-fence.test.ts passes",
+            "route-scopes.test.ts, no-loss-matrix.test.ts and telemetry-docs.test.ts pass",
+            "typecheck exits 0",
+            "telemetry-client-route.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-9"
+          ],
+          "parallelSafeReason": "Runs after maps-routes, request-builder, open-targets and contracts-view-types complete; it then owns arch-maps.ts and its row files alone, so no other slot edits them."
+        },
+        "narrative": {
+          "Action": "Precondition for every item: PAN-6658 is merged (`git cat-file -e origin/main:src/lib/arch-map/impact.ts`) and present in this worktree (`test -f src/lib/arch-map/impact.ts`; if only the worktree check fails, commit first, then `pan sync-main PAN-6711`). If PAN-6658 is not on main, do not start: run the `pan ask` command in the PRD's Prerequisite section and stop. Implement PRD WI-5 in routes/arch-maps.ts: handleMapImpact with the six steps (authorize and project, D-8 parameters with NFR-3 caps, resolvePlanParam per FR-6 using canonicalPathAsync + isWithin + stat <= 2 MiB, buildImpactRequest, computeImpact with 500 map-impact-failed logging only the project key, then explorer roots via resolveExplorerRoot plus each issue's repo directories from computeWorkspaceRepoRoots, and attachOpenTargets). The FR-9 parity test runs `pan map impact <plan> main~2..main --project <key>` through registerMapCommands from a cwd outside the project and compares its JSON with the route's answer. Add the ROUTE_SCOPES row (read:state), the NO_LOSS_MATRIX row, the sorted telemetry path in TELEMETRY_CLIENT_ROUTES and docs/TELEMETRY.md, and the three new paths to the deny-by-default loop in isolated-agent-fence.test.ts (do not edit isolated-agent-fence.ts)."
+        },
+        "items": [
+          {
+            "id": "impact-route.ac1",
+            "title": "Given `plan=../../etc/passwd` or a symlink inside the project pointing outside it, GET map-impact returns 400 invalid-input with `outside the project directory`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "impact-route.ac2",
+            "title": "Given 11 issue values, GET map-impact returns 400 invalid-input naming the issue cap; given `map=../x` it returns 404 map-unavailable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "impact-route.ac3",
+            "title": "When compute throws, GET map-impact returns 500 `{ error: 'map-impact-failed' }` and logs a line that contains the project key and not the thrown message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "impact-route.ac4",
+            "title": "Given the two-repo fixture project with a map, a plan file and the range main~2..main, the route returns boxes whose (boxId, state, counts) and sorted unmapped paths equal those in the JSON that `pan map impact` prints for the same inputs through registerMapCommands",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "impact-route.ac5",
+            "title": "Given an isolated agent token, isolatedAgentFence refuses GET on /api/projects/p/maps, /api/projects/p/maps/architecture and /api/projects/p/map-impact",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mockup",
+        "title": "Build the interactive architecture map view mockup in docs/design/architecture-map/",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:47:31Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "design",
+          "issueLabel": "pan-6711",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/architecture-map/index.html",
+            "docs/design/architecture-map/fixture.js",
+            "docs/design/architecture-map/sample.map.json",
+            "docs/design/architecture-map/README.md",
+            "docs/design/architecture-map/tools/shots.mjs",
+            "docs/design/architecture-map/screenshots/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node docs/design/architecture-map/tools/shots.mjs",
+            "npx tsx src/cli/index.ts map validate docs/design/architecture-map/sample.map.json"
+          ],
+          "expected_outputs": [
+            "five PNGs exist under docs/design/architecture-map/screenshots/",
+            "map validate prints `valid:` and exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ],
+          "parallelSafeReason": "Touches only docs/design/architecture-map/, which no other item edits, and reads the CLI without changing it."
+        },
+        "narrative": {
+          "Action": "Precondition for every item: PAN-6658 is merged (`git cat-file -e origin/main:src/lib/arch-map/impact.ts`) and present in this worktree (`test -f src/lib/arch-map/impact.ts`; if only the worktree check fails, commit first, then `pan sync-main PAN-6711`). If PAN-6658 is not on main, do not start: run the `pan ask` command in the PRD's Prerequisite section and stop. Implement PRD WI-6: sample.map.json (a 10-14 box version-1 map of Overdeck, single repo), fixture.js (window.ARCH_MAP_FIXTURE with list, map and a MapImpactResponse; produce impact with `npx tsx src/cli/index.ts map impact PAN-6711 PAN-6658 --since 30d --map-file docs/design/architecture-map/sample.map.json`, falling back to a hand-written fixture covering all three states, a PR, a commit, an uncommitted file, two unmapped changes and a warning), and a self-contained index.html (inline CSS/JS, Broadsheet tokens from src/dashboard/frontend/src/index.css, no network) with the placement switch, toolbar, canvas with D-11 colours, click-through side panel, Unmapped list, entry-point previews, empty state and light/dark switch. tools/shots.mjs imports chromium from `playwright` (root dependency) and uses a fresh isolated context and writes the five 1440x900 screenshots. README.md states the fixture's source, the colour mapping and the four WI-7 questions."
+        },
+        "items": [
+          {
+            "id": "mockup.ac1",
+            "title": "Given index.html opened from file:// in an isolated Playwright context, the page renders the canvas from window.ARCH_MAP_FIXTURE and sends no network request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mockup.ac2",
+            "title": "When a box is clicked, the mockup opens a side panel that lists its changes grouped as Plan items, Pull requests, Workspace and Commits, and a row with `open: null` shows a disabled Open action",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mockup.ac3",
+            "title": "Given the placement switch set to Full page, the mockup renders the full-page layout with a project picker, and the entry-point frames show the Home card, issue action, conversation menu item and a `view:` line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mockup.ac4",
+            "title": "When `node docs/design/architecture-map/tools/shots.mjs` runs, it creates deck-light.png, deck-dark.png, box-selected-light.png, full-page-light.png and entry-points-light.png",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mockup.ac5",
+            "title": "Given sample.map.json, `pan map validate` prints `valid:` and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "operator-approval",
+        "title": "Ask the operator about the mockup and record the approved layout in the PRD and on PAN-6725",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:47:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "design",
+          "issueLabel": "pan-6711",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/architecture-map/APPROVAL.md",
+            ".pan/drafts/PAN-6711.md",
+            "docs/design/architecture-map/index.html",
+            "docs/design/architecture-map/screenshots/*.png"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "grep -c '^### Q[1-4]:' docs/design/architecture-map/APPROVAL.md",
+            "gh issue view 6725 --comments"
+          ],
+          "expected_outputs": [
+            "the grep prints 4",
+            "PAN-6725 shows a comment listing the four approved choices and APPROVAL.md"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-7 from the main workspace (not a swarm slot): ask Q1 Placement, Q2 Colours, Q3 Entry points and Q4 Opening files with AskUserQuestion, one question per call, each paired with `pan ask PAN-6711` carrying the same question, naming the mockup and screenshot paths and marking the recommended option first. If an answer asks for a change, revise the mockup, re-run tools/shots.mjs and ask again (at most two rounds). Write docs/design/architecture-map/APPROVAL.md with one `### Q<n>: <topic>` entry per question (Asked / Options / Answer bullets, the PRD WI-7 form), copy the entries under `## Planning Q&A` in .pan/drafts/PAN-6711.md replacing the 'Pending' line (if a guard refuses that commit, keep APPROVAL.md and note it in continue.json), then post one comment on PAN-6725 listing the approved choices and linking APPROVAL.md and the mockup, saying it is ready to plan."
+        },
+        "items": [
+          {
+            "id": "operator-approval.ac1",
+            "title": "When the operator answers, docs/design/architecture-map/APPROVAL.md records four `### Q<n>:` entries, each with Asked, Options and Answer bullets, so `grep -c '^### Q[1-4]:'` prints 4",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-approval.ac2",
+            "title": "Given the recorded answers, .pan/drafts/PAN-6711.md `## Planning Q&A` contains the same four entries and no longer contains the line starting `Pending: WI-7`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-approval.ac3",
+            "title": "Given the recorded answers, PAN-6725 receives one comment that lists the four approved choices and links docs/design/architecture-map/APPROVAL.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-approval.ac4",
+            "title": "When an answer requests a change, the mockup and its screenshots are regenerated before the question is asked again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the architecture map routes in features/architecture-maps.mdx, DASHBOARD-ARCHITECTURE.md, the changelog and the codebase map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:47:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6711",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/architecture-maps.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6711.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Precondition for every item: PAN-6658 is merged (`git cat-file -e origin/main:src/lib/arch-map/impact.ts`) and present in this worktree (`test -f src/lib/arch-map/impact.ts`; if only the worktree check fails, commit first, then `pan sync-main PAN-6711`). If PAN-6658 is not on main, do not start: run the `pan ask` command in the PRD's Prerequisite section and stop. Implement PRD WI-8: add a `## Dashboard API` section to features/architecture-maps.mdx (three routes, read:state, D-7 errors, NFR-3 caps, FR-6 plan rule, the meaning of `open`, isolated agents use pan map impact) and change PAN-6658's 'coming in PAN-6711' line to name PAN-6725 and docs/design/architecture-map/; add `## Architecture map routes (PAN-6711)` to docs/DASHBOARD-ARCHITECTURE.md after the delivery metrics section in the same table form; add changelog.d/pan-6711.md with one `#### New` bullet; extend the src/lib/arch-map/ row of .overdeck/context/codebase/architecture.md with request.ts, open-targets.ts and routes/arch-maps.ts, leaving its last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the change, features/architecture-maps.mdx contains a `## Dashboard API` section that lists /api/projects/:projectKey/maps, /maps/:mapName and /map-impact with scope read:state and names PAN-6725 for the view",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the change, docs/DASHBOARD-ARCHITECTURE.md contains `## Architecture map routes (PAN-6711)` naming routes/arch-maps.ts, request.ts and open-targets.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given the change, changelog.d/pan-6711.md contains one `#### New` bullet and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contracts-view-types",
+        "to": "open-targets",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-view-types",
+        "to": "maps-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-view-types",
+        "to": "impact-route",
+        "type": "blocks"
+      },
+      {
+        "from": "request-builder",
+        "to": "impact-route",
+        "type": "blocks"
+      },
+      {
+        "from": "open-targets",
+        "to": "impact-route",
+        "type": "blocks"
+      },
+      {
+        "from": "maps-routes",
+        "to": "impact-route",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup",
+        "to": "operator-approval",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

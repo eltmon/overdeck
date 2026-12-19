@@ -75,8 +75,9 @@ export async function ensureRegisteredSlotWorktree(issueId: string, baseWorkspac
       for (const root of expected) {
         const branchExists = await gitBranchExists(root.dir, slot.branch);
         const args = branchExists
+          // git-config-write-ok: an existing local branch; git sets no upstream and rejects --no-track
           ? ['worktree', 'add', '--', root.target, slot.branch]
-          : ['worktree', 'add', '-b', slot.branch, '--', root.target, root.sourceBranch];
+          : ['worktree', 'add', '--no-track', '-b', slot.branch, '--', root.target, root.sourceBranch];
         await execFileAsync('git', args, { cwd: root.dir });
       }
     } catch (error) {
@@ -99,8 +100,9 @@ export async function ensureRegisteredSlotWorktree(issueId: string, baseWorkspac
     throw new Error(`Registered slot branch ${slot.branch} is not at ${repoRoots[0].sourceBranch}; refusing to reuse stale work.`);
   }
   const args = branchExists
+    // git-config-write-ok: an existing local branch; git sets no upstream and rejects --no-track
     ? ['worktree', 'add', '--', slot.workspace, slot.branch]
-    : ['worktree', 'add', '-b', slot.branch, '--', slot.workspace, repoRoots[0].sourceBranch];
+    : ['worktree', 'add', '--no-track', '-b', slot.branch, '--', slot.workspace, repoRoots[0].sourceBranch];
   await execFileAsync('git', args, { cwd: baseWorkspace });
 }
 

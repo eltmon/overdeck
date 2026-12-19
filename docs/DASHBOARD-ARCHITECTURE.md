@@ -4998,6 +4998,44 @@ Tests: `src/lib/cloister/__tests__/delivery-facts.test.ts`, `factory-release-git
 `src/dashboard/frontend/tests/pan-6519-delivery-metrics.spec.ts` (stubbed route; it proves
 rendering, never a live measurement).
 
+## Architecture map routes (PAN-6711)
+
+The dashboard serves PAN-6658's architecture maps and impact results for the map view that
+PAN-6725 builds (design: `docs/design/architecture-map/`). Routes:
+`src/dashboard/server/routes/arch-maps.ts`. Each runs the per-route dashboard guard before any
+read, and a failed read logs only `[arch-maps] <route> failed for <projectKey>`. None is on the
+isolated GET allowlist, so an isolated agent token is refused (it runs `pan map impact` locally).
+
+| Route | Scope | Answers |
+| --- | --- | --- |
+| `GET /api/projects/:projectKey/maps` | `read:state` | `ArchMapListResponse`: `listArchMaps` summaries and `defaultMap` from `loadArchMap(planHome, null)`. `404 unknown-project`, `500 maps-list-failed`. |
+| `GET /api/projects/:projectKey/maps/:mapName` | `read:state` | `ArchMapShowResponse`: the validated map and its file. `404 unknown-project`, `404 map-unavailable` with `errors` (the name is checked before it becomes a path), `500 map-show-failed`. |
+| `GET /api/projects/:projectKey/map-impact?map=&issue=&plan=&range=&repo=&since=` | `read:state` | `MapImpactResponse`: the impact result with `open` on every change. `issue`, `plan`, `range` repeat; `map`, `repo`, `since` are single; an empty value is absent. At most 10 issues, 5 plans, 5 ranges, 1024 characters a value. `400 invalid-input` with `errors`, `404 unknown-project`, `404 map-unavailable`, `500 map-impact-failed`. |
+
+**Plan home.** The routes read maps from `resolvePlanHome(project.path)`: the project's primary
+checkout. A map on a feature branch is not visible until it merges. (`pan map` uses the cwd's
+checkout when the cwd is inside the project.)
+
+**One request builder.** `buildImpactRequest` (`src/lib/arch-map/request.ts`) turns raw inputs
+into the `ImpactRequest` that `computeImpact` takes: project lookup, repo keys, issue ids and
+their project ownership, ranges, the repo key, `since`, and the map load, collecting every input
+error. `pan map impact` and the route both call it, so the route's boxes, states and counts equal
+the CLI's for the same map and inputs. The route adds only its own checks: `resolvePlanParam`
+requires each `plan` to resolve, after symlinks, to a regular file of at most 2 MiB inside the
+project directory, and the input caps.
+
+**Open targets.** `attachOpenTargets` (`src/lib/arch-map/open-targets.ts`) gives every change an
+`open: { rootId, path } | null`, first match wins: a glob path is `null`; a workspace, plan-item or
+open-PR change of a requested issue whose file exists in that issue's workspace opens from
+`issue:<ID>`; a canonical `absolutePath` inside the project root opens from `project:<key>`; else
+`null`. The roots come from the explorer's own `resolveExplorerRoot`, and the per-repo directories
+inside an issue root from `computeWorkspaceRepoRoots`, so a code pane opened from a target shows
+the directory the explorer shows. Merged-PR and commit changes skip the workspace copy.
+
+Tests: `src/lib/arch-map/__tests__/request.test.ts`, `open-targets.test.ts`,
+`src/dashboard/server/__tests__/arch-maps-route.test.ts` (including parity with `pan map impact`
+over a two-repo git fixture) and `isolated-agent-fence.test.ts`.
+
 ## Customer feedback proposals (PAN-6522)
 
 An opted-in project (`feedback.enabled: true`) collects operator-selected customer feedback, groups
@@ -5081,6 +5119,31 @@ behavior" and "signals preserves state on refusal or retry"),
 `ProjectOverview.test.tsx`, `ConversationHeaderMenu.openInWork.test.tsx` and the browser check
 `src/dashboard/frontend/tests/pan-6522-feedback.spec.ts` (stubbed routes; it proves rendering, not a
 tracker call).
+
+## Codebase timelapse (PAN-6669)
+
+A project's default branch or a workspace's `HEAD`, played by the `@overdeck/timelapse` player in a `timelapse` Stage tab, with Overdeck's attribution layered on. User docs: `features/timelapse.mdx`.
+
+| Route | Scope | Answer |
+| --- | --- | --- |
+| `GET /api/projects/:projectKey/timelapse` | `read:costs` | 200 `{ status: 'ready', headSha, forkT, data }` (packed schema v1), 202 `{ status: 'building', phase, startedAt }`, 500 `failed`, 404 `unknown-project`, 409 `not-a-git-repo`. |
+| `GET /api/workspace-registry/:id/timelapse` | `read:costs` | The same for a workspace checkout at `HEAD`; `forkT` is the fork point; 404 `unknown-workspace` / `workspace-path-missing`. |
+| `GET /api/projects/:projectKey/timelapse/export.html` | `read:costs` | `renderStandalonePage` with the player bundle inlined, as an attachment; drops the hidden `sessionId`/`conversation` attribute keys and every track `href`. 202 while building. |
+| `GET /api/workspace-registry/:id/timelapse/export.html` | `read:costs` | The same for a workspace. |
+
+The scope is `read:costs` because the data carries daily spend. All four live in `routes/timelapse.ts` and call the per-route dashboard guard first.
+
+**Builds (`services/timelapse-builds.ts`).** Every GET runs one `git rev-parse` of the target's ref. The response is assembled per request from three caches:
+
+1. the **git layer** per `(target, head sha)`: `buildTimelapseData` plus `readCommitMeta` (`src/lib/timelapse/commit-meta.ts`: squash subject issue, PR number, trailer attribution) and, for a workspace, the fork-point time (`merge-base HEAD origin/<default>`);
+2. the **attribution layer** (`src/lib/timelapse/attribution.ts`): `agent`, `model`, `harness`, `issue` per commit, plus hidden `sessionId`/`conversation`; rebuilt in the background once older than 10 minutes, because running agents' session indexes change while `HEAD` stays put;
+3. the **spend index** (`src/lib/timelapse/spend-index.ts`): one process-wide incremental fold of `~/.overdeck/costs/events.jsonl` into `UTC day -> bucket -> USD`, read in awaited 64 KiB chunks and caught up on every ready GET (it reads only appended bytes; a new inode or a shorter file rescans).
+
+The git and attribution layers share one in-memory LRU of 6 targets; nothing is written to disk. A head without layers starts or joins one single-flight build off the request path (phases `git`, `attribution`, `spend`, `assemble`); a failed build is remembered for 30 s. The tracks come from `src/lib/timelapse/overlays.ts`: merged-PR markers from squash subjects (no GitHub calls) and the daily spend heat track, filtered to the project through `projectOf` or to the workspace's issue.
+
+**Live mode (`pan.subscribeTimelapseLive`).** A stream RPC (`ws-rpc-timelapse.ts`, no `RPC_METHOD_SCOPES` row, so `admin`) backed by `services/timelapse-live.ts`. While a workspace has subscribers, one shared interval runs `git rev-parse HEAD` every 2 s; each subscriber keeps its own cursor from its `fromSha` and is caught up on subscribe. A descendant head yields `{ kind: 'append', headSha, events, attributes }` for `<cursor>..<head>` (`readGitEvents` with `from`); any other change yields `{ kind: 'reset', headSha }`. The client (`components/timelapse/useTimelapseLive.ts`) calls `appendEvents(events, attributes)` on append and refetches on reset; it never polls for commits.
+
+**Frontend.** `components/timelapse/TimelapseView.tsx` fetches the data (polling once a second only while the server answers 202), mounts the player themed from the dashboard tokens (`timelapseTheme.ts` converts them to `rgba()` through a 1x1 canvas and remounts on a theme switch), and offers Color by, Export HTML and the commit detail strip. The `timelapse` pane type (`timelapseKind`, `timelapseId`, `timelapseRootId`) is opened by `openTimelapsePane` from the project Home card and the workspace page's header button.
 
 ## Project home (PAN-5294)
 

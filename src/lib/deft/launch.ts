@@ -48,6 +48,7 @@ export const DEFT_CLI_DENY: readonly string[] = [
   'Bash(npm install @deftai/directive:*)',
   'Bash(npm i @deftai/directive:*)',
   'Bash(pnpm add @deftai/directive:*)',
+  // git-config-write-ok: a permission rule for the agent's own git, not host git.
   'Bash(git config core.hooksPath:*)',
 ];
 

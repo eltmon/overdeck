@@ -162,14 +162,56 @@ per request — a stdio server serves one caller for its whole life.
   and contract-gate diffs, per root), `commitPendingIssueArtifacts`/`recordTestWaiver` (`gitEnvForWorkspaceDir`)
   and `openOrUpdatePullRequests` (git, and `gh`/`glab` through `CreateReviewArtifactInput.env`). No git runs at
   a polyrepo workspace's wrapper: the sandbox write-denies `<workspace>/.git` only when it existed at launch
-  (`findRepoRoots`, `policy-input.ts`), and a wrapper gets its `git init` only at planning completion, so the
-  agent may have created that `.git`. A wrapper plan home is left uncommitted (`pan done` neither rebases nor
-  pushes the wrapper), and any other plan home inside the workspace that is no root is refused. Residual: the review, merge and verification routes still run git in
-  workspace repositories ([#6735](https://github.com/eltmon/overdeck/issues/6735)), and host git that writes a
-  repository's `config` while an isolated agent runs (workspace setup, `git branch -D`, `push -u`, Deft) can still
-  detach the sandbox's read-only mount of it ([#6734](https://github.com/eltmon/overdeck/issues/6734)). A
+  (`findRepoRoots`, `policy-input.ts`), and a workspace created before PAN-6735 got its wrapper `git init` only
+  at planning completion, so the agent may have created that `.git`. A wrapper plan home is left uncommitted
+  (`pan done` neither rebases nor pushes the wrapper), and any other plan home inside the workspace that is no
+  root is refused. Residual: a
   nested repository the agent commits as a gitlink still runs its own config: git enters it with its own `.git`
   during `git status` and `git add -A` ([#6747](https://github.com/eltmon/overdeck/issues/6747)).
+- **Merge door, approve route, server rebase and merge train (PAN-6735).** The polyrepo merge door resolves each
+  member's `workspaceRootGitEnv` before it runs any git in that member, refuses the merge when one cannot be
+  resolved, and runs the member's git (with `DOOR_GIT_ENV` on top) and its `gh`/`glab` readiness, merge and
+  cleanup calls with it (`MergeReviewArtifactInput.env`, `PolyrepoMember.env`, `GitLabMrTarget.env`). The
+  monorepo path resolves the workspace's environment once (`workspaceGitEnvFor`) and passes it to the PR lookup
+  (`ensurePRExists`), the start checks, `isBranchAlreadyRebased`, `rebaseWithAgentFallback`, the `.planning/`
+  strip, and the forge merge and comments. `rebaseFeatureBranch` takes `gitEnvFor`: it resolves the workspace's
+  environment before the Deft lift, and the approved-head rebase's temporary worktree gets its own git dir from
+  the registered checkout (the workspace's `GIT_DIR` would make the rebase act on the agent's worktree). The
+  approve route and the merge train (`TrainIo.gitEnvFor`) resolve it the same way, so a polyrepo wrapper, which
+  is no worktree of the registered checkout, is refused there. The forge-merge route runs `gh`/`glab` in the
+  registered checkout. A polyrepo wrapper is git-initialised when the workspace is created
+  (`initPolyrepoWorkspaceGitAsync`), before any launch, so the sandbox write-denies its whole git dir; a failed
+  init fails the creation. Planning completion (`resolvePlanningWorkspaceGit`, `planning-workspace-git.ts`)
+  runs git at a workspace that is a repository root through its trusted environment, at a polyrepo wrapper only
+  when every member resolves to a worktree of its registered checkout, and refuses any other `.git`, such as one
+  an isolated planning agent made in a pre-worktree metadata directory; the plan-artifact commit and the branch
+  push (`pushFeatureBranch`'s `env`) use the same environment. A wrapper `.git` in a workspace created before
+  this change may still be the agent's. Residual:
+  the verification runner and the start gate still run git in workspace repositories
+  ([#6772](https://github.com/eltmon/overdeck/issues/6772)).
+- **Host git never replaces a repository's config (PAN-6734).** Git writes `config` and `config.worktree` by
+  renaming `config.lock` over them, and the shared `config` is one file for every worktree, so a host write from
+  any worktree detached the running sandbox's read-only mount of it. `editGitConfig`
+  (`src/lib/git/config-in-place.ts`) is the one writer: it takes git's own `config.lock` (`O_EXCL`, bounded
+  retry), applies the edits to a private copy with `git config --file`, and writes the result into the original
+  file (same inode) padded with newlines to the old length, then truncates. It writes nothing when the bytes are
+  unchanged, and a `--worktree` edit that sets a value turns `extensions.worktreeConfig` on the same way. Bot
+  workspace setup (`configureWorkspaceForBot`: identity, HTTPS origin, credential helper in one write), the
+  feature-branch upstream repair, Deft install/lift/uninstall and the worktree exclude file use it.
+  `deleteLocalBranch` (`src/lib/git/branch-delete.ts`) replaces `git branch -d/-D`, which rewrites `config` on
+  every call: it refuses a branch checked out in a worktree (and, without `force`, one not merged into its
+  upstream or HEAD), runs `git update-ref -d refs/heads/<b> <sha>`, and removes a `branch.<b>` section in place.
+  `renameLocalBranch` does the same for `git branch -m`. Every branch-creating `git worktree add -b/-B`,
+  `checkout -b`, `switch -c` and `git branch <name> <start>` passes `--no-track` (a tracking start point, or a
+  `worktree add <path> <b>` for a branch found only on `origin`, writes `branch.<b>.*`); `worktree add <path>
+  <b>` without it is used only after a `refs/heads/<b>` check, because git rejects `--no-track` for an
+  existing branch and sets no upstream for one. Host pushes never pass `-u`/`--set-upstream`; an upstream that
+  is needed is set through `editGitConfig`. A lane's `sparse-checkout set` turns `extensions.worktreeConfig` on
+  in place first, so git writes only the new lane's own `config.worktree`, before its agent starts. The
+  writer edits its private copy under `<OVERDECK_HOME>/git-config-scratch`, never `/tmp`, which an isolated
+  agent can write. `npm run lint:git-config-writes` (`scripts/guard-git-config-writes.mjs`) refuses these forms
+  in `src/`; a line that is not git on a project repository (a remote Fly shell, a private clone, message text,
+  a checked existing branch) carries `git-config-write-ok: <reason>`.
 - **Token fence.** `isolatedAgentFence` (`src/dashboard/server/isolated-agent-fence.ts`) runs beside
   `linkActorFence` in the remote request gate and the `/ws/terminal` upgrade. While isolation is on, an
   isolated-role token (or an agent token with no role) is refused on `/ws/terminal` and `/ws/forward`, on

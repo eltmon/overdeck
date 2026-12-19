@@ -1,0 +1,17 @@
+{
+  "name": "@overdeck/links-service",
+  "version": "0.0.0",
+  "private": true,
+  "license": "FSL-1.1-MIT",
+  "type": "module",
+  "description": "overdeck.ai links entry point: a Cloudflare Worker page that forwards portable code links to each viewer's own dashboard (PAN-6707)",
+  "scripts": {
+    "dev": "wrangler dev --local",
+    "build:web": "esbuild web/main.ts --bundle --minify --format=iife --target=es2022 --platform=browser --legal-comments=none --log-level=warning --outfile=public/links.js",
+    "build:dry": "wrangler deploy --dry-run --outdir dist"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1",
+    "wrangler": "4.146.0"
+  }
+}

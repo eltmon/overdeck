@@ -219,3 +219,12 @@ describe('pan map impact', () => {
     ]);
   });
 });
+
+describe('pan map impact through buildImpactRequest (PAN-6711)', () => {
+  it('names the --since flag when nothing is requested', async () => {
+    const { mapImpactCommand } = await import('../map.js');
+    await mapImpactCommand([], {});
+    expect(errors).toEqual(['nothing to compute: name an issue, a plan file or a range, or pass --since']);
+    expect(exitMocks.exitCli).toHaveBeenCalledWith(1);
+  });
+});

@@ -27,7 +27,7 @@ import { advance } from './playback.js';
 import { attachRail } from './rail.js';
 import { createRenderer } from './renderer.js';
 import { Scene } from './scene.js';
-import { TimelapseDataError, validateTimelapseData, type TimelapseData, type TimelapseEvent } from './schema.js';
+import { TimelapseDataError, validateTimelapseData, type Attributes, type TimelapseData, type TimelapseEvent } from './schema.js';
 import { DEFAULT_THEME, parseColorOr, resolveTheme } from './theme.js';
 import { Timeline } from './timeline.js';
 
@@ -84,6 +84,9 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
   const timeline = new Timeline(data.events);
   const layout = new Layout();
   const camera = new Camera();
+  // appendEvents merges attribute values into this object, which the scene and
+  // the legend read, so it must exist before the scene captures it.
+  data.attributes ??= {};
   const scene = new Scene(timeline, layout, theme, data.attributes);
   const secondsPerDay = options.secondsPerDay ?? 0.3;
   const background = parseColorOr(theme.background, DEFAULT_THEME.background);
@@ -319,11 +322,12 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
       emit('state');
       requestFrame();
     },
-    appendEvents(events: TimelapseEvent[]) {
+    appendEvents(events: TimelapseEvent[], attributes?: Attributes) {
       if (destroyed || events.length === 0) return;
       const sorted = [...events].sort((a, b) => a.t - b.t);
-      const check = validateTimelapseData({ schemaVersion: 1, events: sorted });
+      const check = validateTimelapseData({ schemaVersion: 1, events: sorted, attributes });
       if (!check.ok) throw new TimelapseDataError(check.errors);
+      if (attributes !== undefined) Object.assign(data.attributes ??= {}, attributes);
       const oldEnd = timeline.endT;
       const { rebuilt } = timeline.append(sorted);
       if (rebuilt) {

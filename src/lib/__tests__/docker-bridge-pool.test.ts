@@ -1,12 +1,24 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   assessBridgePoolPressure,
   bridgePoolLimitFromPools,
+  type BridgePoolRefusal,
   DEFAULT_DOCKER_BRIDGE_POOL_LIMIT,
+  deleteBridgePoolRefusal,
   formatBridgePoolBreakdown,
   groupBridgeNetworkNames,
+  isBridgePoolExhaustedError,
+  isEvictionSpentError,
   parseBridgeNetworkNames,
+  readBridgePoolRefusal,
+  recordBridgePoolRefusal,
+  resolveBridgePoolLimit,
+  writeBridgePoolRefusal,
 } from '../docker-bridge-pool.js';
 
 describe('parseBridgeNetworkNames', () => {
@@ -128,5 +140,141 @@ describe('formatBridgePoolBreakdown', () => {
 
   it('renders empty for no groups', () => {
     expect(formatBridgePoolBreakdown([])).toBe('');
+  });
+});
+
+describe('PAN-6752 pool refusal, refusal record and learned limit', () => {
+  const POOL_REFUSAL_TEXT = [
+    'Command failed: docker compose -f .devcontainer/docker-compose.devcontainer.yml -p myn-feature-min-1209 up -d --build',
+    ' Network myn-feature-min-1209_devnet  Creating',
+    ' Network myn-feature-min-1209_devnet  Error',
+    'failed to create network myn-feature-min-1209_devnet: Error response from daemon: all predefined address pools have been fully subnetted',
+  ].join('\n');
+
+  it('recognises the daemon pool refusal and only that', () => {
+    expect(isBridgePoolExhaustedError(POOL_REFUSAL_TEXT)).toBe(true);
+    expect(isBridgePoolExhaustedError('failed to solve: process "/bin/sh -c bun install" did not complete successfully: exit code: 1')).toBe(false);
+    expect(isBridgePoolExhaustedError(null)).toBe(false);
+  });
+
+  it('recognises an error after which a stack was already brought down', () => {
+    expect(isEvictionSpentError(`${POOL_REFUSAL_TEXT}\nBrought down the stopped stack of MIN-1209, but Docker still refused the network.`)).toBe(true);
+    expect(isEvictionSpentError(POOL_REFUSAL_TEXT)).toBe(false);
+    expect(isEvictionSpentError(undefined)).toBe(false);
+  });
+
+  describe('resolveBridgePoolLimit', () => {
+    const nowMs = Date.parse('2026-12-19T12:00:00.000Z');
+    const hoursAgo = (hours: number) => new Date(nowMs - hours * 60 * 60 * 1000).toISOString();
+
+    it('uses the refusal count while the record is valid', () => {
+      const refusal: BridgePoolRefusal = { at: hoursAgo(1), total: 30, poolLimit: 31 };
+      expect(resolveBridgePoolLimit({ poolLimit: 31, refusal, observedTotal: 30, nowMs })).toEqual({ limit: 30, refusal });
+    });
+
+    it('falls back to the pool limit with no record', () => {
+      expect(resolveBridgePoolLimit({ poolLimit: 31, refusal: null, observedTotal: 30, nowMs })).toEqual({ limit: 31 });
+    });
+
+    it('ignores a record older than 7 days', () => {
+      const refusal: BridgePoolRefusal = { at: hoursAgo(8 * 24), total: 30, poolLimit: 31 };
+      expect(resolveBridgePoolLimit({ poolLimit: 31, refusal, observedTotal: 30, nowMs })).toEqual({ limit: 31 });
+    });
+
+    it('ignores a record taken under a different pool configuration', () => {
+      const refusal: BridgePoolRefusal = { at: hoursAgo(1), total: 30, poolLimit: 256 };
+      expect(resolveBridgePoolLimit({ poolLimit: 31, refusal, observedTotal: 30, nowMs })).toEqual({ limit: 31 });
+    });
+
+    it('marks the record disproven when more networks are observed than it recorded', () => {
+      const refusal: BridgePoolRefusal = { at: hoursAgo(1), total: 30, poolLimit: 31 };
+      expect(resolveBridgePoolLimit({ poolLimit: 31, refusal, observedTotal: 31, nowMs })).toEqual({ limit: 31, disproven: true });
+    });
+  });
+
+  describe('refusal record file', () => {
+    let dir: string;
+
+    beforeEach(async () => {
+      dir = await mkdtemp(join(tmpdir(), 'pan-6752-refusal-'));
+    });
+
+    afterEach(async () => {
+      await rm(dir, { recursive: true, force: true });
+    });
+
+    it('reads null for a missing file and for malformed JSON', async () => {
+      const path = join(dir, 'cache', 'docker-bridge-pool-refusal.json');
+      expect(await readBridgePoolRefusal(path)).toBeNull();
+
+      const malformed = join(dir, 'malformed.json');
+      await writeFile(malformed, '{"at":"x"}');
+      expect(await readBridgePoolRefusal(malformed)).toBeNull();
+
+      const notJson = join(dir, 'not-json.json');
+      await writeFile(notJson, 'not json');
+      expect(await readBridgePoolRefusal(notJson)).toBeNull();
+    });
+
+    it('round-trips a written record and creates the cache directory', async () => {
+      const path = join(dir, 'cache', 'docker-bridge-pool-refusal.json');
+      const refusal: BridgePoolRefusal = { at: '2026-12-19T01:00:00.000Z', total: 30, poolLimit: 31 };
+      await writeBridgePoolRefusal(refusal, path);
+      expect(await readBridgePoolRefusal(path)).toEqual(refusal);
+      expect(JSON.parse(await readFile(path, 'utf-8'))).toEqual(refusal);
+    });
+
+    it('deletes the record and does not throw when it is already gone', async () => {
+      const path = join(dir, 'cache', 'docker-bridge-pool-refusal.json');
+      await writeBridgePoolRefusal({ at: '2026-12-19T01:00:00.000Z', total: 30, poolLimit: 31 }, path);
+      await deleteBridgePoolRefusal(path);
+      expect(await readBridgePoolRefusal(path)).toBeNull();
+      await expect(deleteBridgePoolRefusal(path)).resolves.toBeUndefined();
+    });
+  });
+
+  describe('recordBridgePoolRefusal', () => {
+    const names = Array.from({ length: 30 }, (_, i) => `net-${i}`);
+    const now = () => Date.parse('2026-12-19T01:00:00.000Z');
+
+    it('records the bridge count and the pool-derived limit', async () => {
+      const write = vi.fn(async (_refusal: BridgePoolRefusal) => undefined);
+      const result = await recordBridgePoolRefusal({
+        listBridgeNetworkNames: async () => names,
+        readPools: async () => null,
+        write,
+        now,
+      });
+      const expected = { at: '2026-12-19T01:00:00.000Z', total: 30, poolLimit: DEFAULT_DOCKER_BRIDGE_POOL_LIMIT };
+      expect(result).toEqual(expected);
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(write).toHaveBeenCalledWith(expected);
+    });
+
+    it('returns null and writes nothing when the network listing fails', async () => {
+      const write = vi.fn(async (_refusal: BridgePoolRefusal) => undefined);
+      const result = await recordBridgePoolRefusal({
+        listBridgeNetworkNames: async () => {
+          throw new Error('docker: command not found');
+        },
+        readPools: async () => null,
+        write,
+        now,
+      });
+      expect(result).toBeNull();
+      expect(write).not.toHaveBeenCalled();
+    });
+
+    it('returns null when the write fails', async () => {
+      const result = await recordBridgePoolRefusal({
+        listBridgeNetworkNames: async () => names,
+        readPools: async () => null,
+        write: async () => {
+          throw new Error('EACCES');
+        },
+        now,
+      });
+      expect(result).toBeNull();
+    });
   });
 });

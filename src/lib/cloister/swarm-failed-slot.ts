@@ -5,12 +5,15 @@ import {
   writeSwarmSupersededAttempt,
   type SwarmSupersededAttempt,
 } from './deacon-swarm-record.js';
+import { renameLocalBranch } from '../git/branch-delete.js';
 import type { PersistedTaskOperation } from '../xbrief/dag.js';
 import type { XBriefDocument } from '../xbrief/types.js';
 
 
 export interface FailedSlotArchiveDeps {
   runGitCommand: (command: string, cwd: string) => Promise<unknown>;
+  /** PAN-6734: `git branch -m` without replacing the config file. Default `renameLocalBranch`. */
+  renameLocalBranch?: (repo: string, from: string, to: string) => Promise<void>;
   clearSlotAssignment: (workspacePath: string, issueId: string, slotIndex: number, itemId?: string) => Promise<void>;
 }
 
@@ -41,7 +44,7 @@ export async function archiveFailedSwarmSlot(
   if (existsSync(oldWorktree)) {
     await deps.runGitCommand(`git worktree move ${JSON.stringify(oldWorktree)} ${JSON.stringify(archivedWorktree)}`, workspacePath);
   }
-  await deps.runGitCommand(`git branch -m ${JSON.stringify(oldBranch)} ${JSON.stringify(archivedBranch)}`, workspacePath);
+  await (deps.renameLocalBranch ?? renameLocalBranch)(workspacePath, oldBranch, archivedBranch);
 
   const attempt: SwarmSupersededAttempt = {
     slotIndex: slot.slotIndex,

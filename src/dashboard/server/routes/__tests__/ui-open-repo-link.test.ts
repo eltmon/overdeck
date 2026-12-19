@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { HttpServerResponse } from 'effect/unstable/http';
+import { parseCodeLinkUrl } from '@overdeck/contracts';
 import { codeLinkForPath } from '../../../../lib/code-links.js';
 import { locateRepoLink } from '../../services/ui-open-repo.js';
 import { handleUiOpen } from '../ui-open.js';
@@ -51,10 +52,10 @@ afterEach(() => {
 async function openOnB(registered: boolean) {
   const link = await codeLinkForPath(join(a, 'src', 'app.ts'), { line: 7 });
   if (!link.ok) throw new Error(`no link: ${link.reason}`);
-  const params = new URL(link.url).searchParams;
+  const p = parseCodeLinkUrl(link.url)!;
   const projects = registered ? [{ key: 'widget', path: b, repos: [] }] : [];
   const response = await handleUiOpen(
-    { repo: params.get('repo'), path: params.get('path'), line: Number(params.get('line')), ref: params.get('ref'), dryRun: true },
+    { repo: p.repo, path: p.path, line: 7, ref: p.ref, dryRun: true },
     {
       listProjects: async () => projects.map(({ key, path }) => ({ key, path })),
       listScratch: async () => [],

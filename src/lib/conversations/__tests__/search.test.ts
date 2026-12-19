@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
-import { parseRelativeTime, cosineSimilarity, searchSessions } from '../search.js';
+import { parseRelativeTime, cosineSimilarity, searchSessions, toSessionFtsQuery } from '../search.js';
 import { upsertDiscoveredSession, updateEnrichment, insertEmbedding, topKCosine } from '../../overdeck/discovered-sessions.js';
 import {
   setupOverdeckTestDb,
@@ -516,5 +516,60 @@ describe('semantic+FTS search respects filter constraints', () => {
     });
     // Only 2 of 4 sessions are in workspace-A
     expect(result.total).toBe(2);
+  });
+});
+
+// ─── toSessionFtsQuery / FTS5 term quoting (PAN-3771) ──────────────────────────
+
+describe('toSessionFtsQuery', () => {
+  it('ac3: quotes each word, including hyphenated ids, dropping stray punctuation', () => {
+    expect(toSessionFtsQuery('cache "x" PAN-1')).toBe('"cache" "x" "PAN-1"');
+  });
+
+  it('returns "" for a query with no words', () => {
+    expect(toSessionFtsQuery('!!!')).toBe('');
+  });
+});
+
+describe('searchSessions FTS5 term quoting (PAN-3771)', () => {
+  beforeEach(async () => {
+    ensureDb();
+    const s = upsertDiscoveredSession({
+      jsonlPath: '/fts-quoting/1.jsonl',
+      workspacePath: '/home/user/Projects/overdeck',
+      workspaceHash: 'hquote1',
+      messageCount: 2,
+      firstTs: '2025-01-01T00:00:00Z',
+      lastTs: '2025-01-01T01:00:00Z',
+      modelsUsed: ['claude-sonnet-4-6'],
+      primaryModel: 'claude-sonnet-4-6',
+      tokenInput: 50,
+      tokenOutput: 100,
+      estimatedCost: 0.005,
+      toolsUsed: [],
+      filesTouched: [],
+      overdeckManaged: false,
+      panIssueId: null,
+      panAgentId: null,
+      fileSize: 512,
+      fileMtime: '2025-01-01T00:00:00Z',
+      tags: [],
+    });
+    updateEnrichment(s.id, {
+      enrichmentLevel: 1,
+      enrichmentModel: 'claude-haiku-4-5',
+      summary: 'fix PAN-3771 search',
+    });
+  }, HEAVY_HOOK_TIMEOUT_MS);
+
+  it('ac1: an id like PAN-3771 matches instead of raising an FTS5 syntax error', async () => {
+    const result = await searchSessions({ q: 'PAN-3771' });
+    expect(result.sessions.length).toBe(1);
+    expect(result.sessions[0]?.summary).toContain('fix PAN-3771 search');
+  });
+
+  it('ac2: a query with no indexable words resolves to empty instead of throwing', async () => {
+    const result = await searchSessions({ q: '!!!' });
+    expect(result).toMatchObject({ sessions: [], total: 0 });
   });
 });

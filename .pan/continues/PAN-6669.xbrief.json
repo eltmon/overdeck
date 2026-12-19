@@ -1,0 +1,416 @@
+{
+  "version": "1",
+  "issueId": "PAN-6669",
+  "created": "2026-12-18T22:56:58.874Z",
+  "updated": "2026-12-19T04:20:11.853Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T03:55Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-19T03:55:34.491Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T04:20Z] verification-gate → FAILED — seq 2",
+      "timestamp": "2026-12-19T04:20:11.853Z"
+    }
+  ],
+  "items": {
+    "deps-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-18T22:56:58.874Z",
+      "doneAt": "2026-12-18T23:00:18.780Z"
+    },
+    "deps-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:00:18.780Z"
+    },
+    "deps-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:00:18.780Z"
+    },
+    "deps-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:00:18.780Z"
+    },
+    "pkg-git-range": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-18T23:02:11.033Z",
+      "doneAt": "2026-12-18T23:07:14.614Z"
+    },
+    "pkg-git-range.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:07:14.614Z"
+    },
+    "pkg-git-range.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:07:14.614Z"
+    },
+    "pkg-git-range.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:07:14.614Z"
+    },
+    "pkg-append-attributes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-18T23:07:15.959Z",
+      "doneAt": "2026-12-18T23:13:02.308Z"
+    },
+    "pkg-append-attributes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:13:02.308Z"
+    },
+    "pkg-append-attributes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:13:02.308Z"
+    },
+    "pkg-append-attributes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:13:02.308Z"
+    },
+    "commit-meta": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-18T23:13:04.457Z",
+      "doneAt": "2026-12-18T23:19:53.846Z"
+    },
+    "commit-meta.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:19:53.846Z"
+    },
+    "commit-meta.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:19:53.846Z"
+    },
+    "commit-meta.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:19:53.846Z"
+    },
+    "attribution": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-18T23:19:56.963Z",
+      "doneAt": "2026-12-18T23:29:07.805Z"
+    },
+    "attribution.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:29:07.805Z"
+    },
+    "attribution.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:29:07.805Z"
+    },
+    "attribution.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:29:07.805Z"
+    },
+    "attribution.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:29:07.805Z"
+    },
+    "spend-index": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-18T23:29:10.734Z",
+      "doneAt": "2026-12-18T23:32:41.874Z"
+    },
+    "spend-index.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:32:41.874Z"
+    },
+    "spend-index.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:32:41.874Z"
+    },
+    "spend-index.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:32:41.874Z"
+    },
+    "spend-index.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:32:41.874Z"
+    },
+    "overlays": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-18T23:32:43.548Z",
+      "doneAt": "2026-12-18T23:38:18.830Z"
+    },
+    "overlays.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:38:18.830Z"
+    },
+    "overlays.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:38:18.830Z"
+    },
+    "overlays.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:38:18.830Z"
+    },
+    "overlays.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:38:18.830Z"
+    },
+    "build-service": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-18T23:38:21.004Z",
+      "doneAt": "2026-12-18T23:51:02.382Z"
+    },
+    "build-service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:51:02.382Z"
+    },
+    "build-service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:51:02.382Z"
+    },
+    "build-service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:51:02.382Z"
+    },
+    "build-service.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:51:02.382Z"
+    },
+    "build-service.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:51:02.382Z"
+    },
+    "routes-data": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-18T23:51:04.252Z",
+      "doneAt": "2026-12-19T00:03:11.218Z"
+    },
+    "routes-data.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:03:11.218Z"
+    },
+    "routes-data.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:03:11.218Z"
+    },
+    "routes-data.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:03:11.218Z"
+    },
+    "routes-data.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:03:11.218Z"
+    },
+    "routes-export": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-19T00:03:12.748Z",
+      "doneAt": "2026-12-19T00:14:11.318Z"
+    },
+    "routes-export.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:14:11.318Z"
+    },
+    "routes-export.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:14:11.318Z"
+    },
+    "routes-export.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:14:11.318Z"
+    },
+    "routes-export.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:14:11.318Z"
+    },
+    "live-stream": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-19T00:14:14.019Z",
+      "doneAt": "2026-12-19T00:37:25.372Z"
+    },
+    "live-stream.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:37:25.372Z"
+    },
+    "live-stream.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:37:25.372Z"
+    },
+    "live-stream.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:37:25.372Z"
+    },
+    "live-stream.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:37:25.372Z"
+    },
+    "timelapse-view": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-19T00:37:26.844Z",
+      "doneAt": "2026-12-19T00:44:16.827Z"
+    },
+    "timelapse-view.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:44:16.827Z"
+    },
+    "timelapse-view.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:44:16.827Z"
+    },
+    "timelapse-view.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:44:16.827Z"
+    },
+    "timelapse-view.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:44:16.827Z"
+    },
+    "timelapse-view.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:44:16.827Z"
+    },
+    "stage-pane": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-19T00:44:18.296Z",
+      "doneAt": "2026-12-19T01:04:15.004Z"
+    },
+    "stage-pane.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:04:15.004Z"
+    },
+    "stage-pane.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:04:15.004Z"
+    },
+    "stage-pane.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:04:15.004Z"
+    },
+    "stage-pane.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:04:15.004Z"
+    },
+    "home-card": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-19T01:04:17.498Z",
+      "doneAt": "2026-12-19T01:13:04.236Z"
+    },
+    "home-card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:13:04.236Z"
+    },
+    "home-card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:13:04.236Z"
+    },
+    "workspace-button": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-19T01:13:06.246Z",
+      "doneAt": "2026-12-19T01:19:49.353Z"
+    },
+    "live-client": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-19T01:19:08.902Z",
+      "doneAt": "2026-12-19T01:31:22.295Z"
+    },
+    "workspace-button.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:19:49.353Z"
+    },
+    "workspace-button.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:19:49.353Z"
+    },
+    "live-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:31:22.295Z"
+    },
+    "live-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:31:22.295Z"
+    },
+    "live-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:31:22.295Z"
+    },
+    "live-client.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:31:22.295Z"
+    },
+    "e2e-pane": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-19T01:31:24.505Z",
+      "doneAt": "2026-12-19T01:38:32.745Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-19T01:37:44.251Z",
+      "doneAt": "2026-12-19T01:39:13.666Z"
+    },
+    "e2e-pane.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:38:32.745Z"
+    },
+    "e2e-pane.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:38:32.745Z"
+    },
+    "e2e-pane.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:38:32.745Z"
+    },
+    "e2e-pane.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:38:32.745Z"
+    },
+    "e2e-pane.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:38:32.745Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:39:13.666Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:39:13.666Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:39:13.666Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:39:13.666Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-19T03:55:34Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6669\n\nPull request: https://github.com/eltmon/overdeck/pull/6766 (head `12141281`)\n\nSource: check_run:lint-group (state)\n\n## Failing checks (1)\n\n### lint-group (state)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/155633535205/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50439943951/job/155633535205  \n```\n]Environment details\nnode: v22.24.0\nnpm: 10.9.9\nyarn: 1.22.22\n##[endgroup]\n##[group]Run oven-sh/setup-bun@v2\nwith:\n  bun-version: latest\n  no-cache: false\n  token: ***\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nDownloading a new version of Bun: https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-x64.zip\n##[error]Error: Unexpected HTTP response: 403\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/79fd98eb-06d9-4a1e-8e3a-ff167d21ccb2' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-19T04:20:11Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-6669 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - docs/TELEMETRY.md\n  - packages/contracts/src/telemetry.ts\n  - src/dashboard/server/route-scopes.ts\n  - src/dashboard/server/server.ts\n  - tests/unit/lib/overdeck/no-loss-matrix.ts\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-6669 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
+    }
+  ]
+}

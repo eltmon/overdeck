@@ -8,9 +8,12 @@
  *
  * `pushHead` pushes HEAD to a named remote branch with the explorer git
  * runner, not `gitPush`: the edit branch does not exist on the remote yet, and
- * the direct path sets upstream (D-F5).
+ * the direct path sets upstream (D-F5). The upstream is written through
+ * `editGitConfig`, not `push --set-upstream`, which replaces the repository's
+ * shared config file (PAN-6734).
  */
 import { homedir } from 'node:os';
+import { editGitConfig } from '../../../../lib/git/config-in-place.js';
 import { EditWorkspaceError } from './edit-workspace-errors.js';
 import { runGit } from './git-exec.js';
 
@@ -38,7 +41,7 @@ export function tail(text: string, max = STDERR_TAIL): string {
 /** The global git identity, or null when either value is unset. */
 export async function operatorIdentity(git: typeof runGit = runGit): Promise<OperatorIdentity | null> {
   const read = async (key: string): Promise<string | null> => {
-    const result = await git(homedir(), ['config', '--global', key]);
+    const result = await git(homedir(), ['config', '--global', '--get', key]);
     const value = result.stdout.toString('utf8').trim();
     return result.code === 0 && value !== '' ? value : null;
   };
@@ -92,12 +95,20 @@ export async function pushHead(
   deps: EditGitDeps = {},
 ): Promise<void> {
   const git = deps.runGit ?? runGit;
-  const args = ['push', ...(opts.setUpstream ? ['--set-upstream'] : []), 'origin', `HEAD:refs/heads/${targetBranch}`];
-  const push = await git(cwd, args, { timeoutMs: PUSH_TIMEOUT_MS });
+  const push = await git(cwd, ['push', 'origin', `HEAD:refs/heads/${targetBranch}`], { timeoutMs: PUSH_TIMEOUT_MS });
   if (push.code !== 0 || push.timedOut) {
     const reason = push.timedOut ? 'the push timed out' : tail(push.stderr);
     throw new EditWorkspaceError('PUSH_FAILED', 502, `Pushing ${targetBranch} failed: ${reason}`);
   }
+  if (!opts.setUpstream) return;
+  // What `push --set-upstream origin HEAD:<target>` records for the current branch.
+  const current = await git(cwd, ['symbolic-ref', '--short', '-q', 'HEAD']);
+  const local = current.code === 0 ? current.stdout.toString('utf8').trim() : '';
+  if (!local) return;
+  await editGitConfig(cwd, [
+    { op: 'set', key: `branch.${local}.remote`, value: 'origin' },
+    { op: 'set', key: `branch.${local}.merge`, value: `refs/heads/${targetBranch}` },
+  ]);
 }
 
 export async function headSha(cwd: string, git: typeof runGit = runGit): Promise<string> {

@@ -105,6 +105,7 @@ src/components/PlanDialog.test.tsx
 src/components/PrdViewer.test.tsx
 src/components/Settings/browser/__tests__/AgentsPanel.test.tsx
 src/components/Settings/browser/__tests__/NetworkPanel.test.tsx
+src/components/Stage/HomePane/TimelapseHomeCard.test.tsx
 src/components/Stage/panes/browser/BrowserEgressChip.test.tsx
 src/components/Settings/browser/__tests__/CapturesSection.test.tsx
 src/components/Settings/browser/__tests__/PasswordEntryDialog.test.tsx
@@ -842,6 +843,10 @@ src/components/team-social/TaskNotesPanel.test.tsx
 src/components/team-social/TeamInboxPanel.test.tsx
 src/components/terminal/TerminalDrawer.pending.test.tsx
 src/components/terminal/terminalControlFrames.test.ts
+src/components/timelapse/__tests__/TimelapseView.test.tsx
+src/components/timelapse/__tests__/openTimelapsePane.test.tsx
+src/components/timelapse/__tests__/timelapseTheme.test.ts
+src/components/timelapse/__tests__/useTimelapseLive.test.tsx
 src/components/tts/TtsControl.test.tsx
 src/components/tts/ttsControlModel.test.ts
 src/components/usage/__tests__/deepLinks.test.tsx
@@ -871,6 +876,7 @@ src/components/wiki/standalone/__tests__/httpWikiSource.test.ts
 src/components/wiki/standalone/__tests__/viewerDocHost.test.ts
 src/components/wiki/standalone/__tests__/viewerLocation.test.ts
 src/components/workspace-rail-filter.test.tsx
+src/components/workspace/__tests__/WorkspaceView.test.tsx
 src/components/workspace/new/__tests__/smartField.test.ts
 src/components/workspace/new/__tests__/useWorkspaceCreateIntent.test.ts
 src/hooks/__tests__/useColorTheme.test.ts

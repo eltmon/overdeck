@@ -61,6 +61,8 @@ History follows the first-parent chain (`git log --first-parent -m`), so replayi
 
 From a bundler, import it instead: `import { mount } from '@overdeck/timelapse';`. The Node builder is `@overdeck/timelapse/node` (`buildTimelapseData`, `serializeTimelapse`, `writeTimelapseFile`, `readGitEvents`, `parseCaptions`, `loadMilestones`, `renderStandalonePage`).
 
+`readGitEvents` and `buildTimelapseData` take an optional `from`, an exclusive base revision. With it they read only the commits in `<from>..<ref>`, so a host can turn the commits made since the data was built into events for `appendEvents`. `refSha` and `refDate` still describe `ref`.
+
 `mount(element, data, options)` accepts the object form or the packed form of the data (see [SCHEMA.md](SCHEMA.md)). It validates the data and throws `TimelapseDataError`, whose `errors` name each offending field, when the data is invalid. The player fills `element`, so give the element a height.
 
 ### Options
@@ -92,14 +94,14 @@ From a bundler, import it instead: `import { mount } from '@overdeck/timelapse';
 | `setSpeed(x)` | Set the speed multiplier. |
 | `focus(path)` | Zoom to a directory's subtree; `focus(null)` returns to the whole tree. |
 | `setColorBy(key)` | Recolor by `'extension'`, `'author'` or an attribute key. A legend appears for anything but `'extension'`. |
-| `appendEvents(events)` | Add events (live history). If the player stopped at the end by playing, it resumes into the new events. A seek that lands on the end stops playback, and later appends do not resume it. |
+| `appendEvents(events, attributes?)` | Add events (live history) and, optionally, the attribute values of their commits. If the player stopped at the end by playing, it resumes into the new events. A seek that lands on the end stops playback, and later appends do not resume it. |
 | `destroy()` | Stop and remove the player from the element. |
 | `getStats()` | `{ frames, elapsedMs, p95FrameMs, playing, t, endT }`; frames and time count only while playing, since the last seek. `elapsedMs` and `p95FrameMs` are wall-clock frame intervals; a long frame counts at its real length even though history advances at most 250 ms per frame. |
 | `getLegend()` | `[{ label, color, count }]` for the current `colorBy`: the top 12 plus "Other". |
 
 ### Overlays
 
-The data can carry optional host overlays, which the dashboard view in [#6669](https://github.com/eltmon/overdeck/issues/6669) uses:
+The data can carry optional host overlays, which the dashboard view ([Codebase timelapse](https://overdeck.ai/features/timelapse), [#6669](https://github.com/eltmon/overdeck/issues/6669)) uses:
 
 - `milestones` appear as ticks on the timeline and as captions during playback. Clicking a tick jumps to it.
 - `tracks` draw on a thin strip above the timeline: `markers` as ticks, `heat` as cells whose strength is `value / max`.

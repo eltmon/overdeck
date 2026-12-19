@@ -2,7 +2,7 @@
  * Portable code links for local files and folders (PAN-6657).
  *
  * `codeLinkForPath` turns an absolute path into a portable link
- * (`<base>/open?repo=…&path=…`) that names the repository by its origin repo
+ * (`<base>/open#repo=…&path=…`, PAN-6707) that names the repository by its origin repo
  * key and the path relative to the git top level, so the link opens in each
  * viewer's own checkout. Shared by `pan open --link` and the explorer's
  * `pan.explorerCodeLink` RPC. Purely local: git and the file system only.

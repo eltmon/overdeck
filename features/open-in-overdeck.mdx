@@ -51,7 +51,7 @@ When a dashboard tab opens the path, `pan open` prints `Opened <path> in <projec
 The `/open?path=` link names a folder on one disk, so it only works on the machine that made it. A portable link names a repository and a path inside it instead, so a link in a shared doc or architecture map opens the same file in each reader's own Overdeck, wherever their checkout lives:
 
 ```
-http://localhost:3011/open?repo=github.com%2Facme%2Fwidget&path=src%2Fserver.ts&line=120&ref=<commit>
+https://links.overdeck.ai/open#repo=github.com%2Facme%2Fwidget&path=src%2Fserver.ts&line=120&ref=<commit>
 ```
 
 `repo` is the repository's origin without the scheme, user name, port or `.git` (`github.com/acme/widget`), `path` is relative to the repository's top folder (left out for the top folder itself), and `ref` is the commit the link was made at. Make one with `pan open <file>[:line] --link`, or with **Copy link** (the link icon) in a code tab's header.
@@ -67,7 +67,15 @@ When the link can't open:
 
 `pan open --link` and **Copy link** still give a link when other checkouts may not see the same thing, with a warning: for a file that isn't committed (it opens only where the file exists), and for a commit that isn't on any remote branch (other checkouts may not have it). A file in a repository with no `origin`, or whose origin is a local folder, has no portable link.
 
-Every portable link starts with `http://localhost:3011`, the default dashboard address, so it is the same on every machine. A reader whose dashboard runs on another address must change the start of the link. [PAN-6707](https://github.com/eltmon/overdeck/issues/6707) tracks a stable public entry point.
+#### How a link finds your dashboard
+
+Every portable link starts with `https://links.overdeck.ai/open#`, the same on every machine. The first one you open in a browser asks for your dashboard address — prefilled with `http://localhost:3011`, but change it if yours is elsewhere, for example `https://overdeck.localhost` — and remembers it in that browser. Later links in the same browser go straight to your dashboard. Change or forget the remembered address at `https://links.overdeck.ai`.
+
+The part of the link after `#` never leaves your browser, so overdeck.ai never sees the repository or file a link names. A link never carries a dashboard address either, so whoever wrote it cannot choose where it sends you — only the address you typed in your own browser does that.
+
+Links made before this change, in the old form (`http://localhost:3011/open?repo=…`), still open on a dashboard at that address.
+
+With only the desktop app running, enter its address instead — `http://127.0.0.1:7825` by default, though it can move to the next port after a restart. [PAN-6723](https://github.com/eltmon/overdeck/issues/6723) tracks opening links in the desktop app directly, with no address to type.
 
 ### Paths Overdeck cannot open
 

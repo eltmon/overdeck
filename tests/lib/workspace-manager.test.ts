@@ -3,8 +3,9 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync, mkdirSync, readFileSync
 import { join } from 'path';
 import { tmpdir } from 'os';
 
-const { mockExecAsync, mockCheckDiskFloor, mockReserveDiskFloor, mockEstimateWorkspaceDiskCost } = vi.hoisted(() => ({
+const { mockExecAsync, mockCheckDiskFloor, mockReserveDiskFloor, mockEstimateWorkspaceDiskCost, mockEditGitConfig } = vi.hoisted(() => ({
   mockExecAsync: vi.fn().mockResolvedValue({ stdout: '', stderr: '' }),
+  mockEditGitConfig: vi.fn().mockResolvedValue(true),
   mockCheckDiskFloor: vi.fn(),
   mockReserveDiskFloor: vi.fn(),
   mockEstimateWorkspaceDiskCost: vi.fn(),
@@ -49,6 +50,12 @@ vi.mock('../../src/lib/disk-floor.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/disk-floor.js')>()),
   checkDiskFloor: mockCheckDiskFloor,
   reserveDiskFloor: mockReserveDiskFloor,
+}));
+
+// PAN-6734: config writes go through the in-place writer.
+vi.mock('../../src/lib/git/config-in-place.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/git/config-in-place.js')>()),
+  editGitConfig: mockEditGitConfig,
 }));
 
 vi.mock('../../src/lib/workspace/disk-cost.js', () => ({
@@ -357,16 +364,8 @@ describe('createWorkspace', () => {
         ['worktree', 'add', '--no-track', '-b', 'feature/pan-2050', workspacePath, 'origin/main'],
         expect.objectContaining({ cwd: tempDir }),
       );
-      expect(mockExecAsync).toHaveBeenCalledWith(
-        'git',
-        ['config', '--replace-all', 'branch.feature/pan-2050.remote', 'origin'],
-        expect.objectContaining({ cwd: workspacePath }),
-      );
-      expect(mockExecAsync).toHaveBeenCalledWith(
-        'git',
-        ['config', '--replace-all', 'branch.feature/pan-2050.merge', 'refs/heads/feature/pan-2050'],
-        expect.objectContaining({ cwd: workspacePath }),
-      );
+      expect(mockEditGitConfig).toHaveBeenCalledWith(workspacePath, [{ op: 'set', key: 'branch.feature/pan-2050.remote', value: 'origin' }]);
+      expect(mockEditGitConfig).toHaveBeenCalledWith(workspacePath, [{ op: 'set', key: 'branch.feature/pan-2050.merge', value: 'refs/heads/feature/pan-2050' }]);
       expect(readFileSync(recordPath, 'utf8')).toBe('{"issueId":"PAN-2050"}\n');
     } finally {
       unregisterProject('workspace-manager-test-project');
@@ -419,16 +418,8 @@ describe('createWorkspace', () => {
           ['worktree', 'add', '--no-track', '-b', 'feature/min-1135', repoWorkspacePath, 'origin/main'],
           expect.anything(),
         );
-        expect(mockExecAsync).toHaveBeenCalledWith(
-          'git',
-          ['config', '--replace-all', 'branch.feature/min-1135.remote', 'origin'],
-          expect.objectContaining({ cwd: repoWorkspacePath }),
-        );
-        expect(mockExecAsync).toHaveBeenCalledWith(
-          'git',
-          ['config', '--replace-all', 'branch.feature/min-1135.merge', 'refs/heads/feature/min-1135'],
-          expect.objectContaining({ cwd: repoWorkspacePath }),
-        );
+        expect(mockEditGitConfig).toHaveBeenCalledWith(repoWorkspacePath, [{ op: 'set', key: 'branch.feature/min-1135.remote', value: 'origin' }]);
+        expect(mockEditGitConfig).toHaveBeenCalledWith(repoWorkspacePath, [{ op: 'set', key: 'branch.feature/min-1135.merge', value: 'refs/heads/feature/min-1135' }]);
       }
       const docsWorkspacePath = join(workspacePath, 'docs');
       expect(mockExecAsync.mock.calls.some(
@@ -437,6 +428,7 @@ describe('createWorkspace', () => {
           && args[0] === 'config'
           && (options as { cwd?: string } | undefined)?.cwd === docsWorkspacePath,
       )).toBe(false);
+      expect(mockEditGitConfig.mock.calls.some(([dir]) => dir === docsWorkspacePath)).toBe(false);
     } finally {
       unregisterProject('wm-test-polyrepo-skip');
     }

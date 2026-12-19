@@ -18,7 +18,9 @@ vi.mock('util', async () => {
   return { ...actual, promisify: () => mockExecAsync };
 });
 
-const { mockListProjects } = vi.hoisted(() => ({ mockListProjects: vi.fn() }));
+const { mockListProjects, mockEditGitConfig } = vi.hoisted(() => ({ mockListProjects: vi.fn(), mockEditGitConfig: vi.fn() }));
+
+vi.mock('../../../src/lib/git/config-in-place.js', () => ({ editGitConfig: mockEditGitConfig }));
 
 // PAN-3330 made the shared creation core async so it cannot block the
 // dashboard event loop, so it reads projects through listProjectsAsync; both
@@ -91,9 +93,13 @@ describe('pan workspace new (PAN-1990)', () => {
     );
     expect(mockExecAsync).toHaveBeenCalledWith(
       'git',
-      ['worktree', 'add', '-b', 'scratch/isolated-notes', '--', expectedPath, 'origin/main'],
+      ['worktree', 'add', '--no-track', '-b', 'scratch/isolated-notes', '--', expectedPath, 'origin/main'],
       expect.objectContaining({ cwd: projectRoot }),
     );
+    expect(mockEditGitConfig).toHaveBeenCalledWith(projectRoot, [
+      { op: 'set', key: 'branch.scratch/isolated-notes.remote', value: 'origin' },
+      { op: 'set', key: 'branch.scratch/isolated-notes.merge', value: 'refs/heads/main' },
+    ]);
   });
 
   it('rejects a name containing a path separator before touching git or the filesystem (non-blocking review fix)', async () => {

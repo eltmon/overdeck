@@ -942,7 +942,8 @@ the repository cannot be read (`src/cli/commands/doctor-branch-protection.ts`).
 ## Commit attribution (PAN-5281)
 
 Every `git commit` an Overdeck session makes ends with one trailer naming the
-session:
+session, unless the commit's repository belongs to a project with
+`commit_trailers: false` ([below](#turning-trailers-off-for-a-project-pan-6715)):
 
 - an agent commit carries `Overdeck-Agent: <agent id>` (the value exported as
   `OVERDECK_AGENT_ID`, for example `agent-pan-5185`);
@@ -977,13 +978,53 @@ are not attributed either.
 trailers back: it lists a session's non-merge commits reachable from `HEAD`,
 newest first, with each commit's files, status and line counts.
 
+### Turning trailers off for a project (PAN-6715)
+
+Set `commit_trailers: false` on a project in `projects.yaml` to stop both
+trailers for every one of its repositories:
+
+```yaml
+projects:
+  work-api:
+    name: Work API
+    path: ~/work/api
+    commit_trailers: false
+```
+
+- **Per target repository, at commit time.** The decision is made by the
+  shim from the commit's *target* repository (resolved through `-C`, a linked
+  worktree, or a subdirectory), not from the conversation's project or
+  working directory, because a conversation can commit in any repository.
+- **Launch-time list, commit-time match.** `projects.yaml` is read once when
+  the launcher is generated: the launcher turns each opted-out path into its
+  canonical common git dir, and the shim compares the commit's target against
+  that baked list at commit time. A running session keeps the list it was
+  launched (or resumed) with — a change to `commit_trailers` takes effect for
+  sessions started or resumed after the change, not for one already running.
+- **Both trailers.** The opt-out covers `Overdeck-Agent` and
+  `Overdeck-Conversation`, since both write Overdeck metadata into the
+  project's history.
+- **Fails closed.** When `projects.yaml` cannot be read, every repository is
+  treated as opted out for that launch (`'all'`), so a broken config never
+  widens trailer coverage.
+- **Not covered:** a repository that is not registered as an Overdeck project
+  (register it to opt out); secondary target paths added with
+  `pan project add-target`; trailers already in existing commit history; and
+  the `Item:` trailer `pan task done` writes, or the `Co-Authored-By` lines a
+  harness adds — neither is an Overdeck-Conversation/Overdeck-Agent trailer,
+  and this setting does not touch them.
+
 ## Wrapper-repo git posture (polyrepo projects)
 
 For a `workspace.type: polyrepo` project (PAN-2948), the workspace *root* is
 an Overdeck-created wrapper repo with no remote, whose `.gitignore` excludes
 the real code sub-repos (e.g. `fe/`, `api/`) — no review-path git operation
 may run at that root (`docs/REVIEW-AGENT-ARCHITECTURE.md`, "Polyrepo
-workspaces (PAN-2948)"). The wrapper tracks its `.gitignore` and any planning
+workspaces (PAN-2948)"). Workspace creation runs its `git init`
+(`initPolyrepoWorkspaceGitAsync`, PAN-6735) before any agent launches, so the
+sandbox write-denies the wrapper's git dir; host git never runs through a
+wrapper `.git` an isolated agent could have made (`docs/AGENT-ISOLATION.md`).
+The wrapper tracks its `.gitignore` and any planning
 artifacts the planning commit stages there, while all code lives in the
 sub-repos. The wrapper's HEAD moves only for planning commits and the
 `.gitignore` heal commit below, never for code, so anything that snapshots it
@@ -1198,7 +1239,9 @@ merge queue, stops nothing.
 
 **Open reclaim is a union.** `openStackReclaim` merges every `stack.reclaimed`
 entry after the newest `stack.restored`, with their distinct reasons (an entry
-without `reason` is a memory reclaim, `gate-starvation`). The restore door
+without `reason` is a memory reclaim, `gate-starvation`). A `stack.evicted`
+entry (PAN-6752) closes every earlier open reclaim the same way, because the
+eviction removed the reclaimed containers. The restore door
 starts the whole union. Which trigger restores which reason:
 
 | Trigger | Restores |
@@ -1217,8 +1260,49 @@ idle-stop config, so changing the config never strands a stopped container.
 
 **Pins.** `pan workspace pin <issue>` writes
 `<workspace>/.overdeck/stack-pin.json`; `pan workspace unpin <issue>` removes
-it. A pin holds the idle stop, the PAN-5623 memory reclaim and the old
-reaper. Pinning does not start a stopped stack.
+it. A pin holds the idle stop, the PAN-5623 memory reclaim, the old reaper
+and bridge-pool eviction (PAN-6752). Pinning does not start a stopped stack.
+
+### Freeing a network for a new stack (PAN-6752)
+
+Every workspace stack owns one bridge network (`<project>_devnet`). The idle
+stop and the reaper use `docker stop`, which keeps that network, and
+`overdeck-traefik` stays attached to it, so stopped stacks hold Docker's
+bridge pool until Docker refuses new networks with "all predefined address
+pools have been fully subnetted".
+
+When `rebuildWorkspaceStack` (`src/lib/workspace/rebuild-stack.ts`; the spawn
+gate, `pan workspace rebuild`, verification and self-heal all use it) gets that
+refusal from `docker compose up`, it records the refusal in
+`~/.overdeck/cache/docker-bridge-pool-refusal.json` and brings down one stopped
+workspace stack of another issue (`src/lib/workspace/bridge-pool-eviction.ts`),
+then runs `up` once more. A stack qualifies only when all of these hold:
+
+- it is a workspace stack of any project, named `<prefix>-feature-<issue>`;
+  swarm slot stacks (`-slot-<n>`) and UAT stacks never qualify;
+- it owns a bridge network and has containers, none of them running,
+  restarting or paused;
+- its issue resolves to an existing workspace whose own compose project it is,
+  and that workspace is not pinned;
+- no live agent pane belongs to the issue, and the issue is not merging.
+
+Any fact that cannot be read means no eviction. The longest idle stack goes
+first: the one whose newest container `State.FinishedAt` is oldest. Eviction
+takes that stack's lock (5 s timeout), re-checks its containers and agent
+panes, runs `docker compose -p <project> down --remove-orphans` without `-v`
+(named volumes and their data are kept), and removes its networks. At most one
+stack is brought down per rebuild, and `up` runs again only when its network
+was removed.
+
+The evicted issue's journal gets a `stack.evicted` entry and the activity feed
+shows `stack-evicted: <ISSUE>`. Its next agent start rebuilds the stack;
+`pan workspace up <issue>` prints when and why it was brought down and names
+`pan workspace rebuild <issue>`; `pan workspace up --ui`, the browser wake and
+the dashboard start-app action recreate it. `pan workspace pin <issue>`
+protects one stack, and `OVERDECK_DISABLE_STACK_EVICTION=1` turns eviction off
+on the host. First-time workspace creation never evicts: when its `up` is
+refused, the issue's first work spawn rebuilds the stack, and that rebuild
+evicts.
 
 **`pan workspace up <issue>`** runs `wakeWorkspaceStack`
 (`src/lib/workspace/stack-restore.ts`): the restore door, then every exited

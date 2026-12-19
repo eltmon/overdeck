@@ -323,6 +323,7 @@ projects:
 | `main_verify_required_checks` | No | List of check-run names close-out's DoD row 6 requires green on the merge commit (e.g. `- test`). Unset: every check run on the merge commit must pass, with at least one successful. Branch protection on `main` takes precedence over this setting either way. |
 | `mcp_servers` | No | MCP servers for this project's agents, in the role `mcpServers:` shape (a list of single-key maps); see [Project MCP servers](/configuration/mcp#project-mcp-servers). |
 | `mcp_strict` | No | `true` adds `--strict-mcp-config` to the project's Claude Code launches, so only Overdeck's, the project's and the role's MCP servers load. Default: `false`. |
+| `commit_trailers` | No | `false` stops Overdeck adding its `Overdeck-Conversation` and `Overdeck-Agent` commit trailers in this project's repositories: the primary checkout, every worktree and every polyrepo repo. Must be the unquoted YAML boolean. Applies to sessions started or resumed after the change. Default: `true`. |
 | `workspace.env.secrets_file` | No | Absolute or `~/` path to a dotenv file whose values reach this project's agents and host-run gates; see [Project credentials](#project-credentials). |
 
 *Not required if `issue_prefixes` is specified.

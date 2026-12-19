@@ -5,8 +5,9 @@
 import { Effect } from 'effect';
 import chalk from 'chalk';
 import { providerKeySettingsUrl } from '@overdeck/contracts';
-import { searchSessions, resolveSemanticProvider } from '../../../lib/conversations/search.js';
-import type { RawFilter, SearchResult } from '../../../lib/conversations/search.js';
+import { searchSessions, describeSearchScope, resolveSemanticProvider } from '../../../lib/conversations/search.js';
+import type { RawFilter, SearchMode, SearchResult } from '../../../lib/conversations/search.js';
+import { describeEmptyConversationSearch } from '../../../lib/conversation-search/index-state.js';
 import { getConversationsConfig } from '../../../lib/config-yaml.js';
 import type { RuntimeConversationsConfig } from '../../../lib/config-yaml.js';
 import { getDashboardApiUrl } from '../../../lib/config.js';
@@ -14,6 +15,65 @@ import { describeEmbeddingFailure } from '../../../lib/conversations/embeddings/
 import type { EmbeddingFailureDescription } from '../../../lib/conversations/embeddings/failure.js';
 import { exitCli } from '../../exit.js';
 import { formatTable, formatBrief, formatIds } from './format.js';
+import { printNoResults } from './no-results.js';
+import { formatTranscriptBrief, formatTranscriptIds, formatTranscriptTable } from './transcript-format.js';
+import { runTranscriptSearch } from './transcript-search.js';
+
+/** D2: the transcript path runs for a bare query with no filter, --summaries, --semantic or --similar flag. */
+export function wantsTranscriptSearch(
+  query: string | undefined,
+  opts: Record<string, string | boolean | string[] | undefined>,
+): boolean {
+  if (!query?.trim()) return false;
+  const disqualifyingFlags = [
+    'workspace', 'model', 'since', 'after', 'before', 'minCost', 'maxCost', 'minMessages',
+    'managed', 'unmanaged', 'enriched', 'notEnriched', 'issue', 'similar', 'semantic', 'summaries',
+  ] as const;
+  if (disqualifyingFlags.some((key) => opts[key])) return false;
+  for (const key of ['tag', 'tool', 'file'] as const) {
+    const value = opts[key];
+    if (Array.isArray(value) ? value.length > 0 : Boolean(value)) return false;
+  }
+  return true;
+}
+
+/** PAN-3771 WI-7: why the summary path found nothing, per mode, with enough catalog context to act on. */
+function summaryEmptyLines(
+  mode: SearchMode,
+  query: string | undefined,
+  filter: RawFilter,
+  transcriptPathAttempted: boolean,
+): string[] {
+  if (mode === 'filter') {
+    const lines = ['No sessions found.'];
+    if (describeSearchScope({}).total === 0) {
+      lines.push('The session catalog is empty. Run pan conversations scan to index your transcripts.');
+    }
+    return lines;
+  }
+
+  if (mode === 'fts' || mode === 'fts+filter') {
+    const q = query?.trim() ?? '';
+    const { total, enriched } = describeSearchScope(filter);
+    const lines = [`No sessions matched "${q}" in session summaries.`];
+    lines.push(
+      enriched === 0
+        ? `None of the ${total} sessions in scope has a summary, so summary search cannot match anything. Run pan conversations enrich to write summaries.`
+        : `${enriched} of ${total} sessions in scope have a summary; only those are searched.`,
+    );
+    if (!transcriptPathAttempted) {
+      lines.push(`To search transcript text, run pan conversations search "${q}" with no filter flags.`);
+    }
+    return lines;
+  }
+
+  // semantic | semantic+fts
+  const { total, embedded } = describeSearchScope(filter);
+  return [
+    'No sessions matched.',
+    `${embedded} of ${total} sessions have a session embedding. Run pan conversations enrich, then pan conversations embed, to create them.`,
+  ];
+}
 
 /** The exact CLI line for a semantic search failure (PAN-6730 Decisions). */
 export function formatSemanticSearchFailure(f: EmbeddingFailureDescription): string {
@@ -24,10 +84,39 @@ export function formatSemanticSearchFailure(f: EmbeddingFailureDescription): str
 export async function searchAction(
   query: string | undefined,
   opts: Record<string, string | boolean | string[] | undefined>,
+  overrides: Partial<{ transcriptSearch: typeof runTranscriptSearch }> = {},
 ): Promise<void> {
   const limit = parseInt((opts['limit'] as string) ?? '20', 10);
   const offset = parseInt((opts['offset'] as string) ?? '0', 10);
   const format = (opts['format'] as string) ?? 'table';
+
+  const transcriptPathAttempted = wantsTranscriptSearch(query, opts);
+  if (transcriptPathAttempted) {
+    const transcriptSearch = overrides.transcriptSearch ?? runTranscriptSearch;
+    const outcome = await transcriptSearch(query!.trim(), { limit, offset });
+    if (outcome.kind === 'ok') {
+      if (outcome.hits.length === 0) {
+        printNoResults(format, [describeEmptyConversationSearch(query!, outcome.index)]);
+        return;
+      }
+      switch (format) {
+        case 'json':
+          console.log(JSON.stringify(outcome.hits, null, 2));
+          break;
+        case 'brief':
+          formatTranscriptBrief(outcome.hits);
+          break;
+        case 'ids':
+          formatTranscriptIds(outcome.hits);
+          break;
+        default:
+          formatTranscriptTable(outcome.hits, { offset, durationMs: outcome.durationMs, semantic: outcome.semantic });
+          break;
+      }
+      return;
+    }
+    console.error(chalk.yellow(`Transcript search is unavailable: ${outcome.reason}. Searching session summaries instead.`));
+  }
 
   const filter: RawFilter = {};
   if (opts['workspace']) filter.workspacePath = opts['workspace'] as string;
@@ -92,7 +181,7 @@ export async function searchAction(
   }
 
   if (result.sessions.length === 0) {
-    console.log(chalk.dim('No sessions found.'));
+    printNoResults(format, summaryEmptyLines(result.mode, query, filter, transcriptPathAttempted));
     return;
   }
 

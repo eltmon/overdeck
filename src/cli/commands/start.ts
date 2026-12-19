@@ -498,7 +498,7 @@ async function repairMainBranchWorkspace(workspace: string, normalizedId: string
       .map((line) => line.replace(/^[*+\s]+/, '').trim())
       .includes(featureBranch);
 
-    await execFileAsync('git', branchExists ? ['switch', featureBranch] : ['switch', '-c', featureBranch], {
+    await execFileAsync('git', branchExists ? ['switch', '--no-guess', featureBranch] : ['switch', '--no-track', '-c', featureBranch], {
       cwd: workspace,
       encoding: 'utf-8',
     });
@@ -885,6 +885,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
             console.log('');
             console.log(chalk.bold('To fix:'));
             console.log(`  1. Create a proper workspace: ${chalk.cyan(`pan workspace ${id}`)}`);
+            // git-config-write-ok: printed advice, not run
             console.log(`  2. Or checkout a feature branch: ${chalk.cyan(`git checkout -b feature/${normalizedId}`)}`);
           },
         });

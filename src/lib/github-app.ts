@@ -741,15 +741,9 @@ export async function configureWorkspaceForBot(
   repo: string,
   token: string,
 ): Promise<void> {
-  const { exec } = await import('child_process');
-  const { promisify } = await import('util');
   const { writeFileSync } = await import('fs');
-  const execAsync = promisify(exec);
+  const { editGitConfig } = await import('./git/config-in-place.js');
   const { name, email } = getBotIdentity();
-
-  // Set git user identity for this workspace
-  await execAsync(`git config user.name "${name}"`, { cwd: workspacePath, encoding: 'utf-8' });
-  await execAsync(`git config user.email "${email}"`, { cwd: workspacePath, encoding: 'utf-8' });
 
   // One credential file per repo, outside the git dir — see botCredentialFile.
   // Token is refreshed at workspace creation (~1hr TTL). For long sessions,
@@ -757,10 +751,15 @@ export async function configureWorkspaceForBot(
   const credFile = ensureBotCredentialFile(owner, repo);
   writeFileSync(credFile, `https://x-access-token:${token}@github.com\n`, { mode: 0o600 });
 
-  // Set remote to HTTPS and configure credential store
-  const httpsUrl = `https://github.com/${owner}/${repo}.git`;
-  await execAsync(`git remote set-url origin "${httpsUrl}"`, { cwd: workspacePath, encoding: 'utf-8' });
-  await execAsync(`git config credential.helper "store --file=${credFile}"`, { cwd: workspacePath, encoding: 'utf-8' });
+  // Bot identity, HTTPS remote and credential store, in one in-place write of the shared
+  // config (PAN-6734: a `git config`/`git remote set-url` rename would detach a running agent
+  // sandbox's read-only mount of it). Nothing is written when every value is already set.
+  await editGitConfig(workspacePath, [
+    { op: 'set', key: 'user.name', value: name },
+    { op: 'set', key: 'user.email', value: email },
+    { op: 'set', key: 'remote.origin.url', value: `https://github.com/${owner}/${repo}.git` },
+    { op: 'set', key: 'credential.helper', value: `store --file=${credFile}` },
+  ]);
 }
 
 /**

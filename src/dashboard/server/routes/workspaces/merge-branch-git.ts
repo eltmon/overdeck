@@ -18,21 +18,24 @@ export async function isBranchAlreadyRebased(
   workspacePath: string,
   branchName: string,
   targetBranch: string,
+  /** PAN-6735: the workspace's trusted git environment (`workspaceRootGitEnv`). */
+  gitEnv?: NodeJS.ProcessEnv,
 ): Promise<{ alreadyRebased: boolean; currentHead?: string }> {
+  const env = gitEnv ? { env: gitEnv } : {};
   try {
     await Promise.all([
-      execFileAsync('git', ['fetch', 'origin', targetBranch], { cwd: workspacePath, encoding: 'utf-8', timeout: 15000 }),
-      execFileAsync('git', ['fetch', 'origin', branchName], { cwd: workspacePath, encoding: 'utf-8', timeout: 15000 }),
+      execFileAsync('git', ['fetch', 'origin', targetBranch], { cwd: workspacePath, encoding: 'utf-8', timeout: 15000, ...env }),
+      execFileAsync('git', ['fetch', 'origin', branchName], { cwd: workspacePath, encoding: 'utf-8', timeout: 15000, ...env }),
     ]);
     await execFileAsync(
       'git',
       ['merge-base', '--is-ancestor', `origin/${targetBranch}`, `origin/${branchName}`],
-      { cwd: workspacePath, encoding: 'utf-8', timeout: 5000 }
+      { cwd: workspacePath, encoding: 'utf-8', timeout: 5000, ...env }
     );
     const { stdout: currentHead } = await execFileAsync(
       'git',
       ['rev-parse', `origin/${branchName}`],
-      { cwd: workspacePath, encoding: 'utf-8', timeout: 5000 }
+      { cwd: workspacePath, encoding: 'utf-8', timeout: 5000, ...env }
     );
     return { alreadyRebased: true, currentHead: currentHead.trim() };
   } catch (error) {

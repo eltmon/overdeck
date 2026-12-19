@@ -57,6 +57,8 @@ vi.mock('../../../lib/store', () => ({
 }));
 
 import { DialogProvider } from '../../DialogProvider';
+import { DeckNavigationProvider } from '../../frame/deck/deckNavigation';
+import { usePanesStore } from '../../../lib/panesStore';
 import { WorkspaceView } from '../WorkspaceView';
 import { rememberRunSession } from '../WorkspaceActionBand';
 
@@ -566,5 +568,64 @@ describe('WorkspaceView band state across cached navigation (PAN-3331)', () => {
     await waitFor(() =>
       expect(fetchMock.mock.calls.map((call) => String(call[0])))
         .toContainEqual('/api/workspace-registry/ws-b/git?fetch=1'));
+  });
+});
+
+describe('WorkspaceView Timelapse button (PAN-6669 WI-15)', () => {
+  const ISSUE_WORKSPACE = {
+    id: 'ws-7',
+    projectId: 'alpha',
+    kind: 'issue',
+    name: 'feature-pan-7',
+    path: '/repo/workspaces/feature-pan-7',
+    issueId: 'PAN-7',
+    layoutConfig: null,
+    title: null,
+    pipeline: null,
+  };
+
+  function renderWithDeck(workspace: Record<string, unknown>) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['registered-projects'], [{ key: 'alpha', name: 'Alpha', path: '/repo' }]);
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === `/api/workspace-registry/${workspace.id}`) return Response.json(workspace);
+      if (url === '/api/conversations') return Response.json([]);
+      return Response.json({});
+    }));
+    const navigation = { openInDeck: vi.fn(), selectProject: vi.fn() };
+    render(
+      <QueryClientProvider client={client}>
+        <DialogProvider>
+          <DeckNavigationProvider value={navigation}>
+            <WorkspaceView workspaceId={String(workspace.id)} />
+          </DeckNavigationProvider>
+        </DialogProvider>
+      </QueryClientProvider>,
+    );
+    return navigation;
+  }
+
+  afterEach(() => {
+    usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} });
+  });
+
+  it("opens the workspace timelapse in the project's deck, keyed by its name", async () => {
+    const navigation = renderWithDeck(ISSUE_WORKSPACE);
+    fireEvent.click(await screen.findByTestId('workspace-view-timelapse'));
+    const pane = (usePanesStore.getState().panesByWorkspace.Alpha ?? []).find((p) => p.paneType === 'timelapse');
+    expect(pane).toMatchObject({
+      timelapseKind: 'workspace',
+      timelapseId: 'ws-7',
+      timelapseRootId: 'issue:PAN-7',
+      label: 'Timelapse · feature-pan-7',
+    });
+    expect(navigation.openInDeck).toHaveBeenCalledWith({ projectKey: 'Alpha' });
+  });
+
+  it('is absent for a workspace that is not a git repository', async () => {
+    renderWithDeck({ ...ISSUE_WORKSPACE, isGitRepository: false });
+    await screen.findByTestId('workspace-view');
+    expect(screen.queryByTestId('workspace-view-timelapse')).toBeNull();
   });
 });

@@ -1,0 +1,836 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T02:36:46Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6752: Workspace stacks exhaust Docker's bridge pool: decide eviction of idle stacks' networks, fix the patrol's limit",
+    "updated": "2026-12-19T02:45:52.261Z"
+  },
+  "plan": {
+    "id": "pan-6752",
+    "title": "Workspace stacks exhaust Docker's bridge pool: decide eviction of idle stacks' networks, fix the patrol's limit",
+    "status": "running",
+    "uid": "94cf158d-9daa-4299-9590-41c56629e419",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-19T02:36:46Z",
+    "updated": "2026-12-19T02:45:52.261Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6752",
+        "label": "PAN-6752",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6750",
+        "label": "PR #6750 (PAN-6748, prerequisite)",
+        "type": "pull_request"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6752.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "docker",
+      "bridge-pool",
+      "workspace-stack",
+      "eviction",
+      "patrol"
+    ],
+    "narratives": {
+      "Problem": "Each workspace stack owns a <project>_devnet bridge network, and an idle-stopped stack keeps it because docker stop removes no network and overdeck-traefik stays attached. On the dev host Docker refused new networks at 30 bridges (pool subnets overlapping host routes are skipped) while the PAN-3053 patrol, counting against 31, still showed one free slot. PR #6750 made the refusal visible and stopped it from spending rebuild attempts, but nothing frees a slot, so a work agent stays blocked until a human brings a stack down.",
+      "Proposal": "When rebuildWorkspaceStack's 'docker compose up' is refused for a full bridge pool, record the refusal in ~/.overdeck/cache/docker-bridge-pool-refusal.json, bring down one stopped workspace stack of another issue (the longest idle by container FinishedAt, gated on no running container, no pin, no live agent, not merging, existing workspace, under the victim's stack lock), with compose down without -v plus removeComposeProjectNetworks, journal stack.evicted on the victim, and retry up once. The patrol and pan doctor use the recorded refusal's bridge count as the limit while it is valid (7 days, daemon pools unchanged, observed count not above it). pan workspace up explains an evicted stack; the spawn gate (after #6750) shares the refusal test. Docs and changelog describe all of it.",
+      "NonGoals": "- No proactive eviction from the patrol or any timer; eviction runs only when a rebuild's up is refused for a full bridge pool\n- No eviction from first-time workspace creation (workspace-manager/create.ts, cli/commands/workspace-create.ts, dashboard/server/services/workspace-service.ts)\n- No eviction of swarm slot stacks (-slot-<n>), UAT stacks, the main stack, or networks that are not workspace stack networks\n- No volume deletion: eviction never passes -v\n- No change to the idle reaper, idle stop or memory reclaim themselves\n- No editing of /etc/docker/daemon.json\n- No new configuration key; the only switch is the OVERDECK_DISABLE_STACK_EVICTION environment variable\n- No change to wake-door behavior beyond the pan workspace up message\n- No tracker (open/closed) lookup when choosing a victim\n- No more than one eviction and one up retry per rebuild"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Evict on demand: when a stack rebuild's compose up is refused for a full bridge pool, bring down one stopped stack of another issue (volumes kept) and retry up once.",
+        "rationale": "The issue called this a product decision with no default. A blocked work agent cannot progress at all, while an evicted idle stack costs one rebuild the next time its agent starts and keeps its named volumes; pins and OVERDECK_DISABLE_STACK_EVICTION give the operator control."
+      },
+      {
+        "summary": "Hook eviction only into rebuildWorkspaceStack, not first-time creation or the patrol.",
+        "rationale": "rebuildWorkspaceStack is the single path for the spawn gate, pan workspace rebuild, verification and self-heal; a failed creation recovers through the spawn gate's rebuild (PAN-6748), and a read-only patrol must never remove anything."
+      },
+      {
+        "summary": "Longest idle means the oldest newest container State.FinishedAt, read with docker inspect.",
+        "rationale": "Rebuilds run in CLI, verification-worker and dashboard processes; FinishedAt is readable from all of them, while the reapers' idle clocks are in-memory in the dashboard. Verified on the dev host."
+      },
+      {
+        "summary": "Victims may come from any registered project's <prefix>-feature-<issue> stack, never slot or UAT stacks.",
+        "rationale": "The bridge pool is host-wide, so a stopped myn stack frees a slot as well as an overdeck one; slot and UAT stacks have their own lifecycle owners."
+      },
+      {
+        "summary": "The patrol learns the real limit from a refusal record file, valid 7 days while daemon pools are unchanged and the observed count is not above it.",
+        "rationale": "Refusals happen in other processes than the patrol, so the fact must be on disk; an active probe would itself take the last slot; the validity rules let the record correct itself when the pool grows."
+      },
+      {
+        "summary": "Verification-busy and gate-queue facts are not part of the victim gate; merge state is.",
+        "rationale": "Verification and gate-queue state are dashboard-in-process facts not readable from CLI or worker processes, and a stack with no running container serves neither (a later need rebuilds it); merge state is lib-readable (issueMerging, readMergeSlotHolders) and an unreadable read blocks eviction."
+      },
+      {
+        "summary": "Items touching PR #6750's code wait for it to merge; other items are independent of it.",
+        "rationale": "#6750 was still open at planning time; the PRD gives a decision rule (merged: sync-main and proceed; open: block and pan ask; closed: cancel WI-9)."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-19-PAN-6752-workspace-stacks-exhaust-docker-s-bridge-pool-decide-eviction-of-idle-stacks-networks-fix-the-patrol-s-limit.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "refusal-record",
+        "title": "Add the pool-refusal test, refusal record and learned-limit resolver to docker-bridge-pool.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T02:36:46Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6752",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/docker-bridge-pool.ts",
+            "src/lib/__tests__/docker-bridge-pool.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/docker-bridge-pool.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "docker-bridge-pool.test.ts passes including the PAN-6752 describe block",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-7",
+            "FR-9",
+            "FR-13",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "patrol-learned-limit",
+            "doctor-learned-limit",
+            "rebuild-evicts-and-retries",
+            "spawn-gate-shared-refusal"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-6752.md WI-1. In src/lib/docker-bridge-pool.ts (reusing its existing 'promises as fsp' import from 'fs' for all file I/O, because the doctor test mocks 'fs') export BRIDGE_POOL_EXHAUSTED_RE, isBridgePoolExhaustedError, EVICTION_SPENT_PHRASE ('Brought down the stopped stack of') with isEvictionSpentError, deleteBridgePoolRefusal (never throws), BRIDGE_POOL_REFUSAL_TTL_MS (7 days), the BridgePoolRefusal type {at,total,poolLimit}, bridgePoolRefusalPath() = <getOverdeckHome()>/cache/docker-bridge-pool-refusal.json, readBridgePoolRefusal (null on missing/malformed), writeBridgePoolRefusal (temp file + rename, creates the cache dir), resolveBridgePoolLimit({poolLimit, refusal, observedTotal, nowMs}) returning min(poolLimit, refusal.total) only while the refusal is younger than the TTL, its poolLimit equals the current poolLimit and observedTotal <= refusal.total, and disproven: true when observedTotal > refusal.total, and recordBridgePoolRefusal(deps) which counts bridge networks with execFile argv, reads daemon pools and writes the record, returning null on any failure. Code and tests exactly as in the PRD WI-1 snippets."
+        },
+        "items": [
+          {
+            "id": "refusal-record.ac1",
+            "title": "Given the PAN-6748 multi-line compose failure text, isBridgePoolExhaustedError returns true and isEvictionSpentError returns false; given 'failed to solve: ... exit code: 1' isBridgePoolExhaustedError returns false; given text containing 'Brought down the stopped stack of MIN-1209' isEvictionSpentError returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refusal-record.ac2",
+            "title": "Given poolLimit 31, a 1-hour-old refusal {total: 30, poolLimit: 31} and 30 observed networks, resolveBridgePoolLimit returns limit 30 with the refusal attached",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refusal-record.ac3",
+            "title": "resolveBridgePoolLimit falls back to limit 31 when the refusal is 8 days old, when refusal.poolLimit is 256, or when 31 networks are observed, and only the 31-networks case returns disproven: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refusal-record.ac4",
+            "title": "recordBridgePoolRefusal with 30 injected network names and no daemon pools writes {total: 30, poolLimit: 31}; with a throwing network listing it returns null and writes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refusal-record.ac5",
+            "title": "readBridgePoolRefusal returns null for a missing file and for malformed JSON, and a write-then-read round trip in a mkdtemp directory returns the same record",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "patrol-learned-limit",
+        "title": "Make the bridge-pool patrol use the learned limit from the refusal record",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T02:36:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6752",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/bridge-pool-patrol.ts",
+            "src/lib/cloister/__tests__/bridge-pool-patrol.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/bridge-pool-patrol.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "bridge-pool-patrol.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-6752.md WI-2. Add readRefusal (default readBridgePoolRefusal), deleteRefusal (default deleteBridgePoolRefusal) and now (default Date.now) to BridgePoolPatrolDeps; call deleteRefusal when resolveBridgePoolLimit returns disproven: true; replace the limit expression at lines 72-76 with resolveBridgePoolLimit(...) and pass its limit to assessBridgePoolPressure. When the learned limit applies, the warn/exhausted and recovered messages say 'Docker refused a new network at <total> bridges at <at>' and print 'of <limit>' without the tilde. Reword the EXHAUSTED text to the PRD WI-2 sentence (a new stack gets a network only after a stopped stack is brought down; with none, rebuilds fail and queued feedback waits). Keep transition-only emission unchanged; add readRefusal: async () => null to the existing test deps."
+        },
+        "items": [
+          {
+            "id": "patrol-learned-limit.ac1",
+            "title": "Given 30 bridge networks and a valid refusal {total: 30, poolLimit: 31}, the first patrol returns one action containing 'EXHAUSTED', '30 of 30' and 'Docker refused a new network at 30 bridges', and emits at level 'error'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-learned-limit.ac2",
+            "title": "Given the same refusal and 31 observed networks, the patrol falls back to the default limit, its action contains '31 of ~31', and it calls deleteRefusal once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-learned-limit.ac3",
+            "title": "Given no refusal record, the existing PAN-3053 cases still return the same actions (silent at 10 networks, one warn at 27)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doctor-learned-limit",
+        "title": "Make pan doctor's bridge-pool check use the learned limit without growing doctor.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T02:36:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6752",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/doctor.ts",
+            "src/cli/commands/__tests__/doctor-bridge-pool.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/doctor-bridge-pool.test.ts",
+            "wc -l src/cli/commands/doctor.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "doctor-bridge-pool.test.ts passes",
+            "wc -l prints 999 or fewer for doctor.ts",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-6752.md WI-3. In checkDockerBridgeNetworkPool read the refusal record inside the existing Promise.all and compute the limit with resolveBridgePoolLimit; when the learned limit applies the error/warn message names 'Docker refused a new network at <total> bridges'. doctor.ts is 999 lines on main and must not grow: shorten the comment block above the function if the message costs lines. In the test, make the fs.promises.readFile mock reject ENOENT for any path other than daemon.json, and add a case where the refusal path returns a valid record."
+        },
+        "items": [
+          {
+            "id": "doctor-learned-limit.ac1",
+            "title": "Given 30 bridge networks and a valid refusal record {total: 30, poolLimit: 31}, checkDockerBridgeNetworkPool returns a 'Docker bridge network pool' result with status 'error' whose message contains 'Docker refused a new network at 30 bridges'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-learned-limit.ac2",
+            "title": "Given no refusal record and 30 networks, the check still returns status 'warn' with '30 of ~31' as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-learned-limit.ac3",
+            "title": "wc -l src/cli/commands/doctor.ts prints 999 or fewer after the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "eviction-docker-primitives",
+        "title": "Add composeDownProject and readContainersFinishedAt docker primitives",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T02:36:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6752",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspace/stack-reclaim-docker.ts",
+            "src/lib/workspace/__tests__/stack-reclaim-docker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspace/__tests__/stack-reclaim-docker.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "stack-reclaim-docker.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-6752.md WI-4. Using the module's private runDocker, add composeDownProject(project) that refuses names failing COMPOSE_PROJECT_RE and runs ['compose','-p',project,'down','--remove-orphans'] with a 120 s timeout and never -v, plus readContainersFinishedAt(ids) running one 'docker inspect --format {{.Name}}\\t{{.State.FinishedAt}}' and the exported pure parser parseFinishedAt(stdout) that strips the leading slash and maps year-1 or unparsable timestamps to 0."
+        },
+        "items": [
+          {
+            "id": "eviction-docker-primitives.ac1",
+            "title": "parseFinishedAt returns a map from '/overdeck-feature-pan-6733-dev-1\\t2026-12-19T01:12:05.226199601Z' keyed by that name (slash stripped) to Date.parse of the timestamp, and returns 0 for '0001-01-01T00:00:00Z'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eviction-docker-primitives.ac2",
+            "title": "composeDownProject('Bad Name') returns {ok: false, error: 'invalid compose project name'} and spawns no process",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eviction-docker-primitives.ac3",
+            "title": "composeDownProject('myn-feature-min-1209') passes exactly ['compose','-p','myn-feature-min-1209','down','--remove-orphans'] to docker, with no '-v'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eviction-docker-primitives.ac4",
+            "title": "readContainersFinishedAt([]) returns an empty map without spawning docker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "journal-stack-evicted",
+        "title": "Add the stack.evicted journal entry type and close open reclaims at it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T02:36:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6752",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/pipeline-journal.ts",
+            "src/lib/flywheel/board.ts",
+            "src/lib/cloister/__tests__/pipeline-journal.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/pipeline-journal.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pipeline-journal.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-6752.md WI-5. Add 'stack.evicted' to PipelineJournalEntryType, make openStackReclaim break at 'stack.evicted' exactly as at 'stack.restored' (the evicted containers no longer exist), and add the label 'stack.evicted': 'stack brought down to free a network' to JOURNAL_ACTIVITY_LABELS in src/lib/flywheel/board.ts so the exhaustive Record typechecks."
+        },
+        "items": [
+          {
+            "id": "journal-stack-evicted.ac1",
+            "title": "Given journal entries [stack.reclaimed(A), stack.evicted], openStackReclaim returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journal-stack-evicted.ac2",
+            "title": "Given journal entries [stack.evicted, stack.reclaimed(B)], openStackReclaim returns containers [B]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "journal-stack-evicted.ac3",
+            "title": "isHousekeepingEntry returns true for a stack.evicted entry and JOURNAL_ACTIVITY_LABELS['stack.evicted'] returns 'stack brought down to free a network'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "eviction-module",
+        "title": "Build the bridge-pool eviction module: victim gate, ordering and locked eviction",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T02:36:46Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6752",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/workspace/bridge-pool-eviction.ts",
+            "src/lib/workspace/__tests__/bridge-pool-eviction.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspace/__tests__/bridge-pool-eviction.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "bridge-pool-eviction.test.ts passes",
+            "lint:changed exits 0",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-12",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "rebuild-evicts-and-retries"
+          ],
+          "parallelSafeReason": "It creates a new file and its own new test file; no other item edits them before it, and rebuild-evicts-and-retries, the only other item touching bridge-pool-eviction.ts, is ordered after it by a blocks edge."
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-6752.md WI-6. Create src/lib/workspace/bridge-pool-eviction.ts with the pure selectEvictionCandidates (FR-3 gate items 1-6 and D5 ordering: oldest newest FinishedAt first, ties by project name) and evictIdleStackForBridgeNetwork({requesterIssueId, requesterProject}, deps) which returns 'disabled' when OVERDECK_DISABLE_STACK_EVICTION=1, 'unreadable' on any null or thrown read, 'no-candidates', 'all-skipped', or 'evicted'. The gate also requires tryComposeProjectNameForWorkspace(workspacePath, issue) to equal the project, which excludes UAT and slot stacks. Per candidate (max 3) it takes the victim's stack lock with a 5 s timeout, re-lists containers and live agents, and runs composeDownProject; once down has run no further candidate is ever tried. A failed down returns 'down-failed'; a successful down runs removeComposeProjectNetworks, appends stack.evicted (networks removed and networksRemaining) to the victim journal, emits a warn activity 'stack-evicted: <VICTIM>', and returns 'evicted' with networksFreed true only when remaining is empty and removed is non-empty. It never throws. Default deps, the import-cycle checkpoint, and every test case are listed in the PRD WI-6."
+        },
+        "items": [
+          {
+            "id": "eviction-module.ac1",
+            "title": "Given stopped stacks overdeck-feature-pan-6733 (finished 2026-12-19) and myn-feature-min-1209 (finished 2026-12-12), selectEvictionCandidates returns myn-feature-min-1209 first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eviction-module.ac2",
+            "title": "selectEvictionCandidates excludes a project with a running container, a pinned or missing workspace, a project that is not the workspace's own compose project, a live agent for the issue, the requester's own project, a -slot-2 project, a project with no network, and an issue holding the merge slot, and keeps pan-1 when only agent-pan-12 is live",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eviction-module.ac3",
+            "title": "Given OVERDECK_DISABLE_STACK_EVICTION=1 or a null live-agent inventory, evictIdleStackForBridgeNetwork returns kind 'none' (reason 'disabled' or 'unreadable') and calls neither composeDown nor removeNetworks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eviction-module.ac4",
+            "title": "When the first victim's lock rejects or its re-listed container is running, the victim is skipped and the next candidate is evicted; when removeNetworks leaves 'x_devnet' or composeDown fails, it returns networksFreed false or 'down-failed' and calls composeDown only once in total",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eviction-module.ac5",
+            "title": "On success it records a stack.evicted journal entry with data.forIssue 'PAN-1' and data.reason 'bridge-pool-exhausted' and emits a warn activity whose message is 'stack-evicted: MIN-1209'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rebuild-evicts-and-retries",
+        "title": "Make rebuildWorkspaceStack record a pool refusal, evict one stopped stack and retry up once",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T02:36:46Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6752",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspace/bridge-pool-eviction.ts",
+            "src/lib/workspace/rebuild-stack.ts",
+            "src/lib/workspace/__tests__/rebuild-stack-bridge-pool.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspace/__tests__/rebuild-stack-bridge-pool.test.ts src/lib/workspace/__tests__/rebuild-stack.test.ts src/lib/workspace/__tests__/rebuild-stack-volumes-lock.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "all three rebuild-stack test files pass",
+            "lint:changed exits 0",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-6752.md WI-7. Add composeUpRecoveringBridgePool({up, issueId, composeProject, onProgress}, deps) to bridge-pool-eviction.ts: run up; on an error that isBridgePoolExhaustedError matches, call recordBridgePoolRefusal (errors ignored), call evictIdleStackForBridgeNetwork once, and on 'evicted' run up once more; with no eviction fail with the original message plus a line 'No stopped workspace stack could be brought down to free a network (<reason>)'; with networksFreed false fail without retry with 'Brought down the stopped stack of <VICTIM>, but its network <names> remains.'; a refused retry fails with 'Brought down the stopped stack of <VICTIM>, but Docker still refused the network.'. Any other error passes through unchanged. In rebuild-stack.ts wrap the existing 'up -d --build' dockerCompose call (lines 307-316) with it, keeping the Effect.ensuring release unchanged."
+        },
+        "items": [
+          {
+            "id": "rebuild-evicts-and-retries.ac1",
+            "title": "Given up fails with the PAN-6748 refusal and evict returns 'evicted', the helper runs up a second time and succeeds, after one record call and one evict call with requesterIssueId 'PAN-1' and requesterProject 'overdeck-feature-pan-1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rebuild-evicts-and-retries.ac2",
+            "title": "Given evict returns {kind: 'none', reason: 'no-candidates'}, the helper fails with a message that contains the daemon line and 'No stopped workspace stack could be brought down to free a network (no-candidates)', and up ran once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rebuild-evicts-and-retries.ac3",
+            "title": "Given both up runs are refused, the helper fails with 'Docker still refused the network' after exactly one eviction, and isEvictionSpentError returns true for that message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rebuild-evicts-and-retries.ac4",
+            "title": "Given evict returns 'evicted' with networksFreed false, the helper fails with 'but its network x_devnet remains' and runs up only once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rebuild-evicts-and-retries.ac5",
+            "title": "Given up fails with 'failed to solve: ... exit code: 1', the helper fails with that message unchanged and calls neither record nor evict",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "workspace-up-evicted-hint",
+        "title": "Make pan workspace up explain an evicted stack and name the rebuild command",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T02:36:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6752",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/workspace-stack.ts",
+            "src/cli/commands/__tests__/workspace-stack.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/workspace-stack.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "workspace-stack.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-6752.md WI-8. Add readJournal (default readPipelineJournal) to WorkspaceStackCliDeps. In workspaceUpCommand, when nothing was started and nothing was already running, read the newest housekeeping entry; if it is stack.evicted, log '<ISSUE>'s stack was brought down at <at> to free a Docker network for <forIssue>. Run pan workspace rebuild <ISSUE> to recreate it.' in yellow with exit code 0; otherwise keep 'Nothing to start for <ISSUE>'."
+        },
+        "items": [
+          {
+            "id": "workspace-up-evicted-hint.ac1",
+            "title": "Given wake starts nothing and the newest stack.* journal entry is stack.evicted with forIssue 'PAN-1', pan workspace up PAN-6733 prints a line containing 'brought down' and 'pan workspace rebuild PAN-6733' and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-up-evicted-hint.ac2",
+            "title": "Given wake starts nothing and the newest stack.* entry is stack.restored, it prints 'Nothing to start for PAN-6733'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "spawn-gate-shared-refusal",
+        "title": "Make the spawn gate use the shared refusal test and say the rebuild found no stack to bring down",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T02:36:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6752",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/workspace-stack-spawn-gate.ts",
+            "src/lib/agents/__tests__/spawn-gate-rebuild-failure.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/spawn-gate-rebuild-failure.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "spawn-gate-rebuild-failure.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-6752.md WI-9. Precondition: PR #6750 is on origin/main (apply the PRD's #6750 decision rule first: merged means pan sync-main then do this item; still open means block this item with pan task block and pan ask; closed unmerged means cancel this item). Delete the local BRIDGE_POOL_EXHAUSTED_RE constant in workspace-stack-spawn-gate.ts, test with isBridgePoolExhaustedError imported from ../docker-bridge-pool.js, and reword BRIDGE_POOL_FIX to the PRD WI-9 text, which says the rebuild found no stopped workspace stack to bring down. In the pool-exhausted branch give the attempt back only when !isEvictionSpentError(result.error) (also from ../docker-bridge-pool.js), so an eviction-spent failure keeps its attempt and 15-minute cooldown and handoff retries cannot bring down stack after stack."
+        },
+        "items": [
+          {
+            "id": "spawn-gate-shared-refusal.ac1",
+            "title": "git grep -n 'BRIDGE_POOL_EXHAUSTED_RE = ' -- src/lib/agents/ prints nothing after the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spawn-gate-shared-refusal.ac2",
+            "title": "Given a pool-exhausted rebuild, stackSpawnRefusalDetail returns text that contains \"Docker's bridge network pool is full\", 'found no stopped workspace stack' and 'default-address-pools'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spawn-gate-shared-refusal.ac3",
+            "title": "A pool-exhausted rebuild still spends no attempt: the fifth call after four refusals rebuilds and resolves, as in the existing PAN-6748 test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spawn-gate-shared-refusal.ac4",
+            "title": "Given a rebuild failing with the refusal plus 'Brought down the stopped stack of MIN-1209, but Docker still refused the network.', the next call is refused by the cooldown and rebuildWorkspaceStack is called once across both calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-eviction",
+        "title": "Document bridge-pool eviction, the learned limit and the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T02:36:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6752",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "docs/MERGE-WORKFLOW.md",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-6752.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'Freeing a network for a new stack (PAN-6752)' docs/WORKSPACES-AND-PROJECTS.md",
+            "grep -n 'docker-bridge-pool-refusal.json' docs/MERGE-WORKFLOW.md",
+            "test -f changelog.d/pan-6752.md"
+          ],
+          "expected_outputs": [
+            "each grep prints a matching line",
+            "changelog.d/pan-6752.md exists"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "FR-9",
+            "FR-10",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-6752.md WI-10. In docs/WORKSPACES-AND-PROJECTS.md add the subsection 'Freeing a network for a new stack (PAN-6752)' after the Pins paragraph (gate, ordering, down without -v plus network removal, one retry, stack.evicted and stack-evicted activity, how the victim comes back, pin and OVERDECK_DISABLE_STACK_EVICTION, creation does not evict), extend the Pins sentence to name eviction, and note in the open-reclaim paragraph that stack.evicted closes open reclaims. In docs/MERGE-WORKFLOW.md add the learned-limit paragraph after 'Docker cleanup happens at merge time'. Per the #6750 decision rule, replace 'Nothing evicts another workspace's stopped stack to make room.' in docs/PIPELINE-GATES.md. Add changelog.d/pan-6752.md with a #### Fixed entry in the changelog.d/README.md format."
+        },
+        "items": [
+          {
+            "id": "docs-eviction.ac1",
+            "title": "docs/WORKSPACES-AND-PROJECTS.md contains the heading 'Freeing a network for a new stack (PAN-6752)' and that section names OVERDECK_DISABLE_STACK_EVICTION, stack.evicted and pan workspace rebuild",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-eviction.ac2",
+            "title": "docs/MERGE-WORKFLOW.md contains a paragraph that names docker-bridge-pool-refusal.json and says Docker refused at 30 bridges on the dev host",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-eviction.ac3",
+            "title": "changelog.d/pan-6752.md exists with a '#### Fixed' entry that says a full bridge pool no longer blocks a work agent while a stopped workspace stack holds a network",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-eviction.ac4",
+            "title": "When #6750 is on main, git grep -n 'Nothing evicts another workspace' docs/PIPELINE-GATES.md prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "refusal-record",
+        "to": "patrol-learned-limit",
+        "type": "blocks"
+      },
+      {
+        "from": "refusal-record",
+        "to": "doctor-learned-limit",
+        "type": "blocks"
+      },
+      {
+        "from": "refusal-record",
+        "to": "rebuild-evicts-and-retries",
+        "type": "blocks"
+      },
+      {
+        "from": "refusal-record",
+        "to": "spawn-gate-shared-refusal",
+        "type": "blocks"
+      },
+      {
+        "from": "eviction-docker-primitives",
+        "to": "eviction-module",
+        "type": "blocks"
+      },
+      {
+        "from": "journal-stack-evicted",
+        "to": "eviction-module",
+        "type": "blocks"
+      },
+      {
+        "from": "journal-stack-evicted",
+        "to": "workspace-up-evicted-hint",
+        "type": "blocks"
+      },
+      {
+        "from": "eviction-module",
+        "to": "rebuild-evicts-and-retries",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -56,6 +56,43 @@ describe('readGitEvents', () => {
     ]);
   });
 
+  it('reads only the commits after an exclusive from revision', async () => {
+    const repo = newRepo();
+    repo.write('a.ts', BODY);
+    const c1 = repo.commit('one');
+    repo.write('b.ts', BODY);
+    const c2 = repo.commit('two');
+    const t2 = repo.now;
+    repo.write('a.ts', `${BODY}more\n`);
+    const c3 = repo.commit('three');
+    const t3 = repo.now;
+
+    const result = await readGitEvents({ repo: repo.dir, ref: 'HEAD', from: c1 });
+    expect(result.refSha).toBe(c3);
+    expect(result.refDate).toBe(t3);
+    const author = 'Test Author';
+    expect(result.events).toEqual([
+      { t: t2, path: 'b.ts', action: 'A', commit: c2, author },
+      { t: t3, path: 'a.ts', action: 'M', commit: c3, author },
+    ]);
+  });
+
+  it('returns no events when from equals ref', async () => {
+    const repo = newRepo();
+    repo.write('a.ts', BODY);
+    const c1 = repo.commit('one');
+    const result = await readGitEvents({ repo: repo.dir, ref: c1, from: 'HEAD' });
+    expect(result.events).toEqual([]);
+    expect(result.refSha).toBe(c1);
+  });
+
+  it('rejects an unknown from revision with an error naming it', async () => {
+    const repo = newRepo();
+    repo.write('a.ts', BODY);
+    repo.commit('one');
+    await expect(readGitEvents({ repo: repo.dir, from: 'no-such-branch' })).rejects.toThrow(/no-such-branch/);
+  });
+
   it('drops excluded paths', async () => {
     const repo = newRepo();
     repo.write('node_modules/x.js', 'x');
