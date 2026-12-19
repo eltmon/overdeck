@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   surfaceVerificationDeferrals: vi.fn(async () => [] as string[]),
   surfaceVerificationFailures: vi.fn(async () => [] as string[]),
   logDeaconEvent: vi.fn(),
+  runAutoCloseOutPass: vi.fn(async (_deps?: unknown, _log?: unknown) => {}),
 }));
 
 vi.mock('../../../../src/lib/overdeck/control-settings.js', () => ({
@@ -93,6 +94,11 @@ function inventory(agentIds: string[], backend: 'tmux' | 'herdr' = 'tmux') {
     })),
   };
 }
+
+// PAN-4547: the automatic close-out pass reads GitHub; its own tests cover it.
+vi.mock('../../../../src/lib/cloister/auto-close-out-patrol.js', () => ({
+  runAutoCloseOutPass: mocks.runAutoCloseOutPass,
+}));
 
 vi.mock('../../../../src/lib/cloister/closed-issue-reaper.js', () => ({
   reconcileClosedIssueAgents: mocks.reconcileClosedIssueAgents,
@@ -668,6 +674,14 @@ describe('deacon-lite', () => {
 
       await expect(runDeaconLite()).resolves.toBeUndefined();
       expect(mocks.reconcileClosedIssueAgents).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts the automatic close-out pass each tick (PAN-4547)', async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+
+      await expect(runDeaconLite()).resolves.toBeUndefined();
+      expect(mocks.runAutoCloseOutPass).toHaveBeenCalledTimes(1);
     });
 
     it('does not wait for a reaper pass that has not finished (PAN-6066)', async () => {

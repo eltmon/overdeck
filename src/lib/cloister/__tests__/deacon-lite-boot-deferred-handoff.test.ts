@@ -38,6 +38,8 @@ vi.mock('../../activity-logger.js', () => ({ emitActivityEntry: mocks.emitActivi
 vi.mock('../../agents.js', () => ({ listAgentStates: mocks.listAgentStates }));
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: mocks.notifyPipeline }));
 vi.mock('../flywheel-watchdog.js', () => ({ watchFlywheelLoop: async () => [] }));
+// PAN-4547: the automatic close-out pass reads GitHub; its own tests cover it.
+vi.mock('../auto-close-out-patrol.js', () => ({ runAutoCloseOutPass: async () => {} }));
 
 const { recordHandoffDeferred } = await import('../deferred-handoff.js');
 const { readPipelineJournal } = await import('../pipeline-journal.js');

@@ -288,6 +288,10 @@ describe('isPipelineStepEntry (PAN-6144)', () => {
     expect(isPipelineStepEntry({ type: 'feedback.held' })).toBe(false);
     expect(isPipelineStepEntry({ type: 'review.dispatched' })).toBe(true);
   });
+
+  it('PAN-4547: is false for close-out.deploy-observed, the automatic close-out anchor', () => {
+    expect(isPipelineStepEntry({ type: 'close-out.deploy-observed' })).toBe(false);
+  });
 });
 
 describe('pipelineRunInFlight (PAN-6464)', () => {

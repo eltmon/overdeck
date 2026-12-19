@@ -83,7 +83,7 @@ runs these steps in order. Each step that fails returns early with the named
    `deferred`; the merge door (`merge-verify`) still gets `failed`, because the
    auto-merge executor requeues a `deferred` merge every minute with no budget.
    deacon-lite's `recoverStalledReviews` re-requests a review-door deferral
-   (see [Deacon-lite](#deacon-lite-fourteen-routines)). The third consecutive
+   (see [Deacon-lite](#deacon-lite-sixteen-routines)). The third consecutive
    review-door deferral at the same PR head stops the retries. The count is
    keyed on the PR head on origin (`readPrHeadIdentity`, every member repo in
    a polyrepo), never on the workspace head: a deferred run's own merge of
@@ -2203,7 +2203,7 @@ checks these stages in order.
    The relay also holds findings if approval is unknown or the journal
    changes during the lookup. A blocked or failed verdict tries to release
    the findings as rework after sending the rejection. Otherwise
-   [deacon-lite](#deacon-lite-fourteen-routines) releases them after the run.
+   [deacon-lite](#deacon-lite-sixteen-routines) releases them after the run.
 3. **Rework.** Once GitHub confirms the commit is unapproved and no run
    is active, the agent fixes accepted findings and replies on the threads
    it rejects. It finishes before
@@ -3928,7 +3928,7 @@ Every surface reads that one rule:
 The journal dies with the workspace, so an issue whose workspace is gone has no
 open decision.
 
-## Deacon-lite: fifteen routines
+## Deacon-lite: sixteen routines
 
 `runDeaconLite()` runs on a 60s tick and holds the routines below. Most only
 observe and nudge; the recovery routines re-dispatch or resume, each behind
@@ -4218,6 +4218,44 @@ running is skipped and logged, never stacked.
     kickoff lost" above. Each launch generation gets one attempt, at most
     one per tick, oldest launch first. A failure raises one Needs-you item
     and is not retried; a deacon child restart allows one more attempt.
+16. `runAutoCloseOutPass` (`cloister/auto-close-out-patrol.ts`, PAN-4547)
+    closes out a merged issue without an operator. Like the closed-issue
+    reaper, it runs beside the patrol as a single-flight pass that the tick
+    never awaits, because a close-out tears a workspace down. A pass scans
+    at most every 5 minutes:
+    - **Off switch.** It reads `close_out.auto` and
+      `close_out.auto_delay_minutes` from `~/.overdeck/cloister.toml` on
+      every scan, so a Settings change applies without a restart. With
+      `auto = false` it does nothing.
+    - **Candidates.** The open issues labelled `verifying-on-main` on each
+      GitHub repo in `projects.yaml` (`gh issue list`, quota caller
+      `close-out`, which a quota pause skips). Other trackers do not state
+      the phase as a label, so their issues are closed out by hand.
+    - **Holds.** It never touches an issue with the `parked` label, or one
+      whose work agent the operator paused (`getIssuePause` says `paused`,
+      or cannot read the pause).
+    - **Delay.** The wait is measured from the deploy that contains the
+      merge. The first scan that sees the live build contain the merge
+      commit (DoD row 8, `checkDeployRow`) journals
+      `close-out.deploy-observed` with the merge commit, and that entry's
+      time is the anchor, so a later `pan reload` or deacon restart does not
+      restart the clock. When row 8 skips for the project (the live
+      dashboard serves another repo), the merge time is the anchor. The row
+      is not probed before merge time plus the delay. An issue merged that
+      long ago whose merge is still not live gets one activity entry naming
+      row 8 and is checked again on the next scan.
+    - **Close-out.** It runs the lifecycle `closeOut` that `pan close <id>
+      --force` runs, with `ctx.auto` set and no `--accept-*` override, so
+      the Definition-of-Done gate decides. The gate returns before any
+      cleanup, so a missed row leaves the issue untouched. On success the
+      tracker comment says "Closed via automatic close-out ceremony" and the
+      routine sends the membership refresh `pan close` sends. On a miss it
+      posts one activity entry naming the missed rows. The entry id holds
+      the issue and the set of missed rows, so the event store's
+      idempotency key keeps it to one post across scans and deacon
+      restarts, and a different set of misses posts again. A miss or a
+      failure after the gate backs the issue off for 30 minutes, and a scan
+      runs at most 3 close-outs.
 
 While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all
