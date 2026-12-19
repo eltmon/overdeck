@@ -792,6 +792,7 @@ src/components/resources/PaidResourcesSection.test.tsx
 src/components/resources/ResourceActionDialog.test.tsx
 src/components/resources/Sections.test.tsx
 src/components/resources/VitalsStrip.test.tsx
+src/components/review/__tests__/BranchReviewPage.test.tsx
 src/components/search/SearchModal.test.tsx
 src/components/sessionFeed/__tests__/ActivityFeedCard.test.tsx
 src/components/sessionFeed/__tests__/BucketSection.test.tsx
