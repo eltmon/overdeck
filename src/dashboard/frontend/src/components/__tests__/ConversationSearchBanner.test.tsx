@@ -201,6 +201,14 @@ describe('ConversationSearchBanner', () => {
     expect(screen.getByText('Conversation search: OpenAI API key expired')).toBeInTheDocument();
     expect(screen.getByText('OPENAI_API_KEY')).toBeInTheDocument();
     expect(screen.getByText(/restart the dashboard/)).toBeInTheDocument();
+    expect(screen.getByText('~/.overdeck.env')).toBeInTheDocument();
+    const banner = screen.getByTestId('conversation-search-banner');
+    expect(banner.textContent).toContain('applies only when nothing else sets it');
+    expect(banner.textContent).toContain('Change the variable where it is set');
+    expect(banner.textContent).not.toContain('Replace it there or in');
+    const detailParagraph = banner.querySelector('p');
+    expect(detailParagraph?.getAttribute('title')).toContain('Change the variable where it is set');
+    expect(detailParagraph?.getAttribute('title')).toContain('applies only when nothing else sets it');
     expect(screen.queryByRole('button', { name: /replace openai key/i })).not.toBeInTheDocument();
   });
 
