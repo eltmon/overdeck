@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6708",
   "created": "2026-12-19T05:16:20.334Z",
-  "updated": "2026-12-19T07:16:29.372Z",
+  "updated": "2026-12-19T07:16:33.129Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -476,6 +476,11 @@
     "e2e-shared-timelapse.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T07:16:29.372Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T07:16:33.129Z"
     }
   }
 }
