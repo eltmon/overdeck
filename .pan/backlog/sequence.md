@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T22:19:15.000Z · model: claude-opus-5-5 · open: 787_
+_Last sequenced: 2026-12-19T22:36:43.000Z · model: claude-opus-5-5 · open: 787_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -73,7 +73,7 @@ _Last sequenced: 2026-12-19T22:19:15.000Z · model: claude-opus-5-5 · open: 787
 | 24 | PAN-6205 | S | high | ok |  |  | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
 | 24 | PAN-6301 | S | high | ok |  |  | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
 | 24 | PAN-6302 | XS | high | ok |  |  | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
-| 24 | PAN-6862 | S | high | needs-refinement |  |  | Sandboxed agents cannot append to the GitHub quota ledger, so doctor undercounts them; writable dir vs per-agent file undecided. |
+| 24 | PAN-6862 | S | high | ok |  |  | Sandboxed agents cannot append to the GitHub quota ledger, so doctor undercounts them; PR #6865 adds a per-agent ledger file. |
 | 25 | PAN-6561 | XS | high | ok |  |  | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
 | 25 | PAN-6586 | M | high | ok |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
 | 25 | PAN-6587 | M | high | ok |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
@@ -89,7 +89,7 @@ _Last sequenced: 2026-12-19T22:19:15.000Z · model: claude-opus-5-5 · open: 787
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
 | 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
 | 30 | PAN-6850 | L | high | ok |  |  | Six gaps left after #6851: swarm merges, git status, late .git, migrate, partial clones, and lane reap deleting a nested repo's history. |
-| 30 | PAN-6860 | M | high | ok |  | PAN-6850 | trustedGitEnv accepts a forged record's config.worktree; host refs and terminal hooks are also open. Needs #6856 to land first. |
+| 30 | PAN-6860 | M | high | ok |  |  | trustedGitEnv accepts a forged record's config.worktree; host refs and terminal hooks are also open. #6856 has landed. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
@@ -1069,7 +1069,7 @@ New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is 
 
 ### PAN-6862 (rank 24)
 
-Rank held: its prerequisite PAN-6858 merged in #6863, so the dependency is cleared and it can start now.
+Rank held: PR #6865 (PAN-6861) also closes this issue and settles the open design question with a per-agent file, so it needs no refinement or separate pickup.
 
 ### PAN-6561 (rank 25)
 
@@ -1122,7 +1122,7 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T22:19:15.000Z",
+  "generatedAt": "2026-12-19T22:36:43.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 787,
@@ -2019,10 +2019,10 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "size": "S",
       "importance": "high",
       "score": 60,
-      "condition": "needs-refinement",
+      "condition": "ok",
       "dependsOn": [],
-      "why": "Sandboxed agents cannot append to the GitHub quota ledger, so doctor undercounts them; writable dir vs per-agent file undecided.",
-      "rationale": "Rank held: its prerequisite PAN-6858 merged in #6863, so the dependency is cleared and it can start now.",
+      "why": "Sandboxed agents cannot append to the GitHub quota ledger, so doctor undercounts them; PR #6865 adds a per-agent ledger file.",
+      "rationale": "Rank held: PR #6865 (PAN-6861) also closes this issue and settles the open design question with a per-agent file, so it needs no refinement or separate pickup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2228,11 +2228,9 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "importance": "high",
       "score": 56,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6850"
-      ],
-      "why": "trustedGitEnv accepts a forged record's config.worktree; host refs and terminal hooks are also open. Needs #6856 to land first.",
-      "rationale": "Rank held: #6856 now pins GIT_COMMON_DIR, which closes the commondir route, but a new comment adds two open gaps (refs still follow commondir, and pan run in a terminal has no hook guard), so the scope is about the same.",
+      "dependsOn": [],
+      "why": "trustedGitEnv accepts a forged record's config.worktree; host refs and terminal hooks are also open. #6856 has landed.",
+      "rationale": "Rank held: its prerequisite PAN-6850 merged in #6856, so the dependency is cleared and it can start now; the scope is unchanged.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12312,7 +12310,7 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
     {
       "from": "PAN-6850",
       "to": "PAN-6860",
-      "type": "unblocks",
+      "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
@@ -12329,6 +12327,13 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.8
+    },
+    {
+      "from": "PAN-6861",
+      "to": "PAN-6862",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-750",
