@@ -68,6 +68,27 @@ People you admitted come back without the lobby if you return within 5 minutes.
 From a terminal, run `pan share <conversation>`; it prints the link and the join code. See
 [`pan share and pan join`](/cli/share).
 
+## Share a timelapse
+
+A project's or a workspace's [codebase timelapse](/features/timelapse) can be shared the same
+way.
+
+1. Open the timelapse tab (**Open timelapse** on the project's Home, or **Timelapse** on a
+   workspace page).
+2. Click **Share** in the timelapse toolbar, then **Create link**.
+3. Click **Copy** and send the link. Admit each person from the lobby.
+
+Admitted viewers see the same player, read-only, with their own **Color by** menu. They get
+the same data as the timelapse's HTML export: the history, its merged PRs and its daily token
+spend. Links back into your dashboard are left out. A timelapse share takes no prompts, so the
+dialog has no contributor actions, queue or suggestions. **Kick**, **Revoke**, handing over
+control and **End share** work as for a conversation.
+
+Viewers need Overdeck on their computer: the browser page at the link cannot show a
+timelapse and says so, with the `npx @overdeck/core join <code>` command. If **Create link**
+answers that the share service does not accept timelapse shares yet, the share service has
+not been updated; try again later.
+
 ## Join a shared conversation
 
 These steps join from your own Overdeck. To join with only a browser, see
