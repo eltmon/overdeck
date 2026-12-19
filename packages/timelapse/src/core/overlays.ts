@@ -6,12 +6,15 @@
  *   and date; a click within 4 px calls onTrackClick(point, track);
  * - a legend (top right of the stage) from getLegend() while colorBy is not
  *   'extension', refreshed about once a second while playing;
- * - the strip redraws when appendEvents moves endT and on resize.
+ * - the strip redraws when appendEvents moves endT and on resize;
+ * - every track point is also a labelled button in a one-Tab-stop toolbar
+ *   (roving tabindex): arrow keys/Home/End move focus, Enter/Space calls
+ *   onTrackClick(point, track).
  */
 
 import type { PlayerContext } from './context.js';
 import { createTooltip } from './dom.js';
-import { longDate } from './rail.js';
+import { longDate, railLeft } from './rail.js';
 import type { Track, TrackPoint } from './schema.js';
 
 const STYLE = `
@@ -22,6 +25,9 @@ const STYLE = `
 .tl-legend[hidden]{display:none}
 .tl-legend li{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tl-legend .tl-swatch{flex:0 0 auto;width:9px;height:9px;border-radius:50%}
+.tl-track-points{position:absolute;left:0;top:0;width:100%;height:14px;pointer-events:none}
+.tl-player .tl-track-point{position:absolute;top:0;width:8px;height:14px;margin:0;padding:0;min-height:0;border:0;background:transparent;transform:translateX(-50%);pointer-events:none}
+.tl-player .tl-track-point:focus-visible{outline:2px solid var(--tl-accent);outline-offset:0}
 `;
 
 const STRIP_PX = 14;
@@ -104,6 +110,76 @@ export function attachOverlays(ctx: PlayerContext): () => void {
   const tooltip = createTooltip(dom.railWrap);
   tooltip.classList.add('tl-strip-tooltip');
   const accent = theme.accent;
+
+  // Track-point toolbar: one native button per point, in a single Tab stop
+  // (roving tabindex). Sorted by t; ties keep track order (Array.sort is stable).
+  const group = doc.createElement('div');
+  group.className = 'tl-track-points';
+  group.setAttribute('role', 'toolbar');
+  group.setAttribute('aria-label', 'Track points');
+  strip.after(group);
+
+  const entries: Array<{ point: TrackPoint; track: Track }> = tracks
+    .flatMap((track) => track.points.map((point) => ({ point, track })))
+    .sort((a, b) => a.point.t - b.point.t);
+  let activeIndex = 0;
+  const buttons = entries.map(({ point, track }, i) => {
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'tl-track-point';
+    button.setAttribute('aria-label', `${point.label ?? track.label}, ${longDate(point.t)}`);
+    button.tabIndex = i === 0 ? 0 : -1;
+    button.addEventListener('click', () => options.onTrackClick?.(point, track));
+    button.addEventListener('focus', () => {
+      tooltip.textContent = `${point.label ?? track.label} · ${longDate(point.t)}`;
+      tooltip.style.left = button.style.left;
+      tooltip.hidden = false;
+    });
+    button.addEventListener('blur', () => {
+      tooltip.hidden = true;
+    });
+    return button;
+  });
+  group.append(...buttons);
+
+  const positionButtons = (): void => {
+    const span = timeline.endT - timeline.firstT;
+    entries.forEach(({ point }, i) => {
+      buttons[i].style.left = span > 0 ? railLeft((point.t - timeline.firstT) / span) : railLeft(0);
+    });
+  };
+
+  const focusIndex = (i: number): void => {
+    buttons[activeIndex].tabIndex = -1;
+    activeIndex = i;
+    buttons[activeIndex].tabIndex = 0;
+    buttons[activeIndex].focus();
+  };
+  const onToolbarKeyDown = (event: KeyboardEvent): void => {
+    switch (event.key) {
+      case 'ArrowRight':
+      case 'ArrowDown':
+        event.preventDefault();
+        focusIndex(Math.min(activeIndex + 1, buttons.length - 1));
+        return;
+      case 'ArrowLeft':
+      case 'ArrowUp':
+        event.preventDefault();
+        focusIndex(Math.max(activeIndex - 1, 0));
+        return;
+      case 'Home':
+        event.preventDefault();
+        focusIndex(0);
+        return;
+      case 'End':
+        event.preventDefault();
+        focusIndex(buttons.length - 1);
+        return;
+      default:
+        return;
+    }
+  };
+  group.addEventListener('keydown', onToolbarKeyDown);
 
   const xFor = (t: number, width: number): number => {
     const span = timeline.endT - timeline.firstT;
@@ -200,11 +276,13 @@ export function attachOverlays(ctx: PlayerContext): () => void {
   strip.addEventListener('mousemove', onMove);
   strip.addEventListener('mouseleave', onLeave);
   strip.addEventListener('click', onClick);
-  detachers.push(ctx.on('data', draw), ctx.on('resize', draw), () => {
+  detachers.push(ctx.on('data', draw), ctx.on('resize', draw), ctx.on('data', positionButtons), () => {
     strip.remove();
     tooltip.remove();
+    group.remove();
   });
   draw();
+  positionButtons();
 
   return () => detachers.forEach((detach) => detach());
 }

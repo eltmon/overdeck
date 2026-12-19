@@ -169,7 +169,7 @@ For tags like `v0.7.1` the workflow will:
 - run the full test suite and smoke-test the CLI
 - pack `@overdeck/core` into one tarball (job `pack`)
 - install that exact tarball on a bare macOS host and run the bare-host smoke (job `bare-host-macos`)
-- build `@overdeck/desktop` and check it (no `onnxruntime`/`transformers` in `server/node_modules`, tarball at most 300 MB), then publish that tarball to npm `latest`, followed by `@overdeck/contracts`, `@overdeck/desktop` and `@overdeck/okf` (job `npm`, PAN-5424); the four publish steps publish without waiting, then one final step waits until npm makes every published version installable, so npm's reviews overlap (PAN-5595, PAN-6593)
+- build `@overdeck/desktop` and check it (no `onnxruntime`/`transformers` in `server/node_modules`, tarball at most 300 MB), then publish that tarball to npm `latest`, followed by `@overdeck/contracts`, `@overdeck/desktop`, `@overdeck/okf` and `@overdeck/timelapse` (job `npm`, PAN-5424); the five publish steps publish without waiting, then one final step waits until npm makes every published version installable, so npm's reviews overlap (PAN-5595, PAN-6593)
 - build the Linux desktop app
 - generate a structured release body from git history
 - create a normal GitHub Release
@@ -212,7 +212,7 @@ mkdir -p .tmp/smoke && bash scripts/bare-host-smoke.sh --tarball ".tmp/smoke/$(n
 
 ## Publishing to npm
 
-Four packages publish together, all public under the `@overdeck` scope:
+Five packages publish together, all public under the `@overdeck` scope:
 
 | Package | What it is |
 | --- | --- |
@@ -220,6 +220,7 @@ Four packages publish together, all public under the `@overdeck` scope:
 | `@overdeck/contracts` | Shared types/contracts (bundled into `core`'s `dist`) |
 | `@overdeck/desktop` | The Electron Command Deck app (`npx @overdeck/desktop`) |
 | `@overdeck/okf` | The standalone wiki and OKF viewer (`npx @overdeck/okf <path>`) |
+| `@overdeck/timelapse` | The Gource-style codebase timelapse player and its CLI (`npx @overdeck/timelapse build <repo> --out <dir>`) |
 
 The end-user launch command is **`npx @overdeck/core`** (or `npm i -g @overdeck/core` → `overdeck up`; `pan up` is the alias).
 
@@ -242,8 +243,9 @@ Trusted Publishing can only be configured for a package that **already exists** 
    ( cd packages/contracts && npm publish )  # @overdeck/contracts
    ( cd apps/desktop && npm publish )        # @overdeck/desktop
    ( cd packages/okf && npm publish )         # @overdeck/okf (after `npm run build`)
+   ( cd packages/timelapse && npm publish )   # @overdeck/timelapse (prepublishOnly builds and checks it)
    ```
-   `publishConfig.access=public` is set on all four, so no `--access` flag is needed. Order doesn't matter — there are no runtime cross-deps between them.
+   `publishConfig.access=public` is set on all five, so no `--access` flag is needed. Order doesn't matter — there are no runtime cross-deps between them.
 4. **Configure Trusted Publishing** for each — npmjs.com → package → Settings → Trusted Publisher → GitHub Actions:
    - Organization/user: `eltmon`
    - Repository: `overdeck`
@@ -253,6 +255,8 @@ Trusted Publishing can only be configured for a package that **already exists** 
 5. First wait until `npm view <pkg>@X.Y.Z version` prints `X.Y.Z` for every package you bootstrapped; a manual publish also goes through npm's automated review (about 10 minutes for `@overdeck/okf@0.96.0`). **Push the tag** to produce the binaries + GitHub Release: `git push origin vX.Y.Z`. CI sees the versions already on npm, skips the publishes, and still builds the desktop binaries + GitHub Release.
 
 `@overdeck/okf` was added after the first bootstrap (PAN-6403). While npm answers E404 for the package (it has never been published), the release workflow's okf publish step (`npm-publish-retry-safe.sh --mode publish --skip-unpublished`) prints a warning and skips it, and the final wait step skips it too; the other three packages publish as usual. The skip covers only that case: once the bootstrap publish exists, the step publishes every release, so configure its Trusted Publisher (step 4) before you push the next release tag, or that publish fails.
+
+`@overdeck/timelapse` was added after the first bootstrap (PAN-6672); it is skipped with a warning (`--skip-unpublished`) until the operator bootstraps it. The operator bootstraps it once: cut a release with `pan release stable --version X.Y.Z`, push `main` (not the tag), run `( cd packages/timelapse && npm publish )` authenticated as an org member (see "Authenticating a manual publish"), configure its Trusted Publisher as in step 4 (organization `eltmon`, repository `overdeck`, workflow `release.yml`, **Allow npm publish** checked), wait until `npm view @overdeck/timelapse@X.Y.Z version` prints `X.Y.Z`, then push the tag; from the next release CI publishes it with the others.
 
 After step 4 the bootstrap is never repeated — all future releases use the steady-state flow above.
 
