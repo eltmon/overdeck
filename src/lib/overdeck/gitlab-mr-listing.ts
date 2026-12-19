@@ -35,8 +35,8 @@ export interface LoadedPr extends DerivedPrState {
   readonly headRef?: string;
   readonly isDraft?: boolean;
   /**
-   * PAN-5791: set when this is a polyrepo issue's open GitHub member PRs
-   * combined into one: every member PR's head, `headSha` (the first member's)
+   * PAN-5791, #6818: set when this is an issue's open member PRs or MRs
+   * combined into one: every member's head, `headSha` (the first member's)
    * included. The issue is approved at head only when every one of them is.
    */
   readonly openHeadShas?: ReadonlyArray<string | null | undefined>;
@@ -261,6 +261,9 @@ async function withOwnFacts(issueId: string, mr: OpenMr, readFacts?: GitLabMrFac
  * The issue's open MRs as one PR: the first one's identity, the worst checks
  * across them, and mergeable only when every one is. A polyrepo issue is not
  * green until every member MR is (the ready set's rule, `ready-set.ts`).
+ * `openHeadShas` carries every member's head (#6818): the merge gate's
+ * approval answer is kept per head, so the first MR's says nothing about the
+ * others.
  */
 async function combineOpenMrs(issueId: string, open: readonly OpenMr[], readFacts?: GitLabMrFactsReader): Promise<LoadedPr> {
   const own = await Promise.all(open.map((mr) => withOwnFacts(issueId, mr, readFacts)));
@@ -268,7 +271,7 @@ async function combineOpenMrs(issueId: string, open: readonly OpenMr[], readFact
   const mergeable = own.some((next) => next.mergeable === false)
     ? false
     : own.some((next) => next.mergeable === null) ? null : true;
-  return { ...open[0]!.pr, checks, mergeable };
+  return { ...open[0]!.pr, checks, mergeable, openHeadShas: open.map((mr) => mr.pr.headSha) };
 }
 
 /**

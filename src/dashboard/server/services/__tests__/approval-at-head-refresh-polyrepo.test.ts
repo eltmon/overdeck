@@ -1,6 +1,6 @@
 /**
- * #6817: a polyrepo issue derives `ready` only when the merge gate's
- * answer is `true` at every open member PR's head, so the approval refresher
+ * #6817, #6818: a polyrepo issue derives `ready` only when the merge gate's
+ * answer is `true` at every open member PR/MR head, so the approval refresher
  * must get an answer for each of them. These tests run the real listing, the
  * real answer cache and the real derived-state loader; only the forge reads
  * and the project config are stubbed.
@@ -26,10 +26,16 @@ vi.mock('../../../../lib/cloister/github-member-pr-facts.js', async (importOrigi
   readGitHubMemberReadyFacts: mockReadMemberReadyFacts,
 }));
 
+const mockReadGitLabMrFacts = vi.hoisted(() => vi.fn<(issueId: string, row: { iid?: number }) => Promise<PrFacts>>());
+vi.mock('../../../../lib/cloister/pr-facts.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/cloister/pr-facts.js')>()),
+  readGitLabMrFacts: mockReadGitLabMrFacts,
+}));
+
 import { resetApprovalAtHeadCache } from '../../../../lib/cloister/approval-at-head.js';
-import { evaluateMemberPrApprovalAtHead } from '../../../../lib/cloister/merge-gate.js';
+import { evaluateIssueMergeGate, evaluateMemberPrApprovalAtHead } from '../../../../lib/cloister/merge-gate.js';
 import { emptyPrFacts, type PrFacts } from '../../../../lib/cloister/pr-facts.js';
-import { loadIssueStatesForProject, type GhPrRow } from '../../../../lib/overdeck/derived-issue-state.js';
+import { loadIssueStatesForProject, type GhPrRow, type GlabMrRow } from '../../../../lib/overdeck/derived-issue-state.js';
 import { listOpenPullRequestsForProject } from '../../../../lib/overdeck/project-pr-listing.js';
 import { _resetReadySetCacheForTests, type ReadySetRepo } from '../../../../lib/overdeck/ready-set.js';
 import { resetApprovalAtHeadRefresh, runApprovalAtHeadRefreshTick } from '../approval-at-head-refresh.js';
@@ -66,6 +72,7 @@ beforeEach(() => {
   mockFindProjectByPath.mockReset();
   mockResolveProjectReposForIssue.mockReset();
   mockReadMemberReadyFacts.mockReset();
+  mockReadGitLabMrFacts.mockReset();
   resetApprovalAtHeadCache();
   resetApprovalAtHeadRefresh();
   _resetReadySetCacheForTests();
@@ -168,5 +175,58 @@ describe('GitHub member PRs approved only by a marker comment (#6817)', () => {
 
     expect(await tick()).toEqual([]);
     expect(evaluateMemberGate).not.toHaveBeenCalled();
+  });
+});
+
+describe('GitLab polyrepo member MRs (#6818)', () => {
+  const url = (iid: number) => `https://gitlab.com/me/repo/-/merge_requests/${iid}`;
+
+  /** A GitLab list row: no `approved`, no `head_pipeline`. */
+  function mrRow(iid: number): GlabMrRow {
+    return { iid, web_url: url(iid), state: 'opened', source_branch: BRANCH, detailed_merge_status: 'mergeable', sha: `sha-${iid}` };
+  }
+
+  function setup(approvedIids: readonly number[]) {
+    const repos = configurePolyrepo('gitlab');
+    const rows: Record<string, GlabMrRow[]> = { '/poly/web': [mrRow(70)], '/poly/infra': [mrRow(71)] };
+    const read = async (repoPath: string) => rows[repoPath] ?? [];
+    const factsOf = (iid: number): PrFacts => ({
+      ...emptyPrFacts(ISSUE), forge: 'gitlab', url: url(iid), number: iid, exists: true, open: true, draft: false,
+      headSha: `sha-${iid}`, approved: approvedIids.includes(iid), changesRequested: false, mergeable: true, checks: 'green',
+    });
+    mockReadGitLabMrFacts.mockImplementation(async (_issueId, row) => factsOf(row.iid!));
+    return {
+      tick: () => runApprovalAtHeadRefreshTick({
+        listProjectPaths: () => [ROOT],
+        listOpenPullRequests: (path) => listOpenPullRequestsForProject(path, { memberRepos: () => repos, readMergeRequests: read }),
+        // The real one-PR gate, whose GitLab lookup answers with the first member's MR.
+        evaluateGate: (issueId) => evaluateIssueMergeGate(issueId, {
+          getFacts: async () => factsOf(70), isDeftPipeline: async () => false,
+          repoGuards: async () => ({ ok: true }), acceptanceEvidence: async () => ({ mode: 'disabled', ok: true }) as never,
+        }),
+      }),
+      state: async () => (await loadIssueStatesForProject(ROOT, [ISSUE], { ...QUIET, readMergeRequests: read })).get(ISSUE)?.state,
+    };
+  }
+
+  it('stays in-review when only the first member MR is approved', async () => {
+    const { tick, state } = setup([70]);
+
+    await tick();
+    vi.advanceTimersByTime(60_000);
+    await tick();
+
+    expect(await state()).toBe('in-review');
+  });
+
+  it('derives ready once every member MR is approved, though the one-PR gate sees only the first', async () => {
+    const { tick, state } = setup([70, 71]);
+
+    await tick();
+    expect(await state()).toBe('in-review');
+    vi.advanceTimersByTime(60_000);
+    await tick();
+
+    expect(await state()).toBe('ready');
   });
 });

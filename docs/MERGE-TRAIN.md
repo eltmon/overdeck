@@ -111,7 +111,9 @@ GitLab repos in the merge gate's order (`gitLabMrSources`, using
 `gitLabReposInOrder` from `src/lib/project-repos.ts`), never from the polyrepo
 root, which is not a git repo. It returns an open MR from any member repo
 before a merged one, so a polyrepo merge that stopped partway still derives
-as not merged and its retry can resume.
+as not merged and its retry can resume. The issue derives `ready` only when the
+approval answer is `true` at every open member MR's head (`openHeadShas`,
+#6818).
 
 The approval refresher's `listOpenPullRequestsForProject` and the Flywheel
 strike lookup's `readStrikePrFromListings` read a polyrepo project the same
@@ -122,7 +124,8 @@ wrapper root (PAN-5789). The refresher judges each GitHub member row by its
 own PR URL with `evaluateMemberPrApprovalAtHead`, not the one-PR merge gate,
 and answers are kept per PR (PAN-5794). A GitHub member row with no forge
 review decision is a candidate when its own facts approve it, the rule the
-ready set uses (#6817).
+ready set uses (#6817). A GitLab member row's answer is recorded from the MR's
+own facts (#6818).
 
 The remaining GitHub readers follow the same rule (PAN-5791). Before it, each
 ran `gh pr list` at the polyrepo wrapper root, logged `[pr-cache] <root>: open

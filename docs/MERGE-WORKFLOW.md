@@ -798,7 +798,11 @@ before it derives `ready` (PAN-5791). A member repo without branch protection
 reports no review decision, so the refresher judges such a green, mergeable
 PR by its own facts (a trusted marker, or a trusted standing review of the
 head) before it asks the gate
-([#6817](https://github.com/eltmon/overdeck/issues/6817)).
+([#6817](https://github.com/eltmon/overdeck/issues/6817)). The same holds for
+a GitLab polyrepo issue's member MRs. The one-PR gate reads only the first
+member with an open MR, so the refresher records each member MR's answer from
+that MR's own facts, where a named approver is the approval
+([#6818](https://github.com/eltmon/overdeck/issues/6818)).
 
 **GitLab and polyrepo projects (PAN-3657).** The merge train's ready set
 reads every forge the project uses (`src/lib/overdeck/ready-set.ts`). A GitLab

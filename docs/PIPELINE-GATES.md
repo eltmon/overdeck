@@ -2405,7 +2405,9 @@ of conflicts, and its own facts (`glab mr view` plus approvals, from the
 per-head cache the ready set shares) show a named approver, passing checks
 (a `ci: none` member passes with no pipeline) and mergeability. The facts
 are read only after the cheaper checks pass, and only when the gate's answer
-needs refreshing. The derived state reads an open
+needs refreshing. A polyrepo member MR's answer is recorded from those facts,
+not asked of the one-PR gate, which reads only the first member with an open
+MR; derived `ready` needs the answer at every open member MR's head (#6818). The derived state reads an open
 GitLab MR's checks and mergeability from that same facts read
 (`readMrWithGlab`, sharing the per-head cache in `gitlab-mr-facts-cache.ts`),
 so the issue no longer shows "Checks running" for a finished pipeline. A

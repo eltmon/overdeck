@@ -43,6 +43,11 @@
  * (`readMemberPrFacts`), before the gate is asked. The derived state needs an
  * answer for every open member PR's head, so a row never asked about held the
  * whole issue at `in-review`.
+ *
+ * #6818: the one-PR gate reads only the first GitLab member that has an open
+ * MR, so it never answers for a later member's head. A polyrepo GitLab row's
+ * answer is recorded from the MR's own facts instead, the same read and the
+ * same approval rule (a named approver) the gate applies.
  */
 import { resolve } from 'node:path';
 import type { PrFacts } from '../../../lib/cloister/pr-facts.js';
@@ -112,21 +117,22 @@ async function isGitHubMemberCandidate(
     && facts.checks === 'green' && facts.mergeable === true;
 }
 
-/** #5792: a GitLab MR whose own facts show the gate would approve it. */
-async function isGitLabCandidate(
+/** #5792: a GitLab MR's own facts when they show the gate would approve it, else null. */
+async function gitLabCandidateFacts(
   row: RefreshRow & { glabRow: GlabMrRow; repo: NonNullable<RefreshRow['repo']> },
   readFacts: NonNullable<ApprovalAtHeadRefreshDeps['gitlabMrFacts']>,
   checksPass: (facts: { checks: string; ciNone?: boolean }) => boolean,
-): Promise<boolean> {
-  if (row.glabRow.draft === true || row.glabRow.has_conflicts === true) return false;
+): Promise<PrFacts | null> {
+  if (row.glabRow.draft === true || row.glabRow.has_conflicts === true) return null;
   const facts = await readFacts(row.repo.repoPath, row.issueId, row.glabRow);
-  return !facts.error && facts.open && !facts.draft && facts.approved && !facts.changesRequested
+  const approves = !facts.error && facts.open && !facts.draft && facts.approved && !facts.changesRequested
     && checksPass({ checks: facts.checks, ciNone: row.repo.ciNone }) && facts.mergeable === true;
+  return approves ? facts : null;
 }
 
 /** One pass over every project. Returns the issues whose gate it re-ran. */
 export async function runApprovalAtHeadRefreshTick(deps: ApprovalAtHeadRefreshDeps = {}): Promise<string[]> {
-  const { GATE_ANSWER_REFRESH_AFTER_MS, approvalAtHeadNeedsRefresh } = await import('../../../lib/cloister/approval-at-head.js');
+  const { GATE_ANSWER_REFRESH_AFTER_MS, approvalAtHeadNeedsRefresh, recordApprovalAtHead } = await import('../../../lib/cloister/approval-at-head.js');
   const projectPaths = deps.listProjectPaths
     ? deps.listProjectPaths()
     : (await import('../../../lib/projects.js')).listProjectsSync().map(({ config }) => resolve(config.path));
@@ -175,9 +181,13 @@ export async function runApprovalAtHeadRefreshTick(deps: ApprovalAtHeadRefreshDe
         ? { repoPath: row.repo.repoPath, url: pr.url }
         : null;
       let candidate: boolean;
+      let mrFacts: PrFacts | null = null;
       try {
-        candidate = row.glabRow && row.repo
-          ? await isGitLabCandidate({ ...row, glabRow: row.glabRow, repo: row.repo }, gitlabMrFacts, checksPass)
+        if (row.glabRow && row.repo) {
+          mrFacts = await gitLabCandidateFacts({ ...row, glabRow: row.glabRow, repo: row.repo }, gitlabMrFacts, checksPass);
+        }
+        candidate = row.glabRow
+          ? mrFacts !== null
           : member ? await isGitHubMemberCandidate(key, pr, member.repoPath, githubMemberFacts) : isGitHubCandidate(pr);
       } catch (err) {
         log(`[approval-refresh] PR facts for ${key} failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -188,6 +198,7 @@ export async function runApprovalAtHeadRefreshTick(deps: ApprovalAtHeadRefreshDe
       lastAttempt.set(attemptKey, { at: now() });
       try {
         if (member) await evaluateMemberGate(key, member.url);
+        else if (mrFacts && row.repo?.repoPath !== projectPath) recordApprovalAtHead({ ...mrFacts, issueId: key });
         else await evaluateGate(key);
         refreshed.push(key);
       } catch (err) {
