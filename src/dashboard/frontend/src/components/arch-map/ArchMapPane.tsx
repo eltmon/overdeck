@@ -12,6 +12,7 @@ import {
   hasImpactInputs,
   type ArchMapListResponse,
   type ImpactInputs,
+  type ImpactOpenTarget,
 } from '@overdeck/contracts'
 import { usePanesStore } from '../../lib/panesStore'
 import type { PaneWrapperProps } from '../Stage/types'
@@ -19,6 +20,9 @@ import { ArchMapHttpError, archMapListQuery, fetchArchMap, fetchMapImpact } from
 import { ArchMapCanvas } from './ArchMapCanvas'
 import { ArchMapBelow } from './ArchMapBelow'
 import { ArchMapToolbar } from './ArchMapToolbar'
+import { ArchMapBoxPanel } from './ArchMapBoxPanel'
+import { useStageDeckActions } from '../Stage/StageDeckContext'
+import { openCodePane } from '../explorer/openCodePane'
 
 const NO_INPUTS_HINT = 'Add an issue, or pick Changed since, to see what changed.'
 
@@ -71,6 +75,7 @@ export function ArchMapPane({ pane, ctx }: PaneWrapperProps) {
   const storedName = pane.archMapName ?? null
   const inputs = pane.archMapInputs ?? EMPTY_IMPACT_INPUTS
   const [selection, setSelection] = useState<{ name: string | null; boxId: string } | null>(null)
+  const deck = useStageDeckActions()
 
   const list = useQuery({ ...archMapListQuery(projectKey), enabled: projectKey !== '' })
   const defaultMap = list.data?.defaultMap ?? null
@@ -106,9 +111,14 @@ export function ArchMapPane({ pane, ctx }: PaneWrapperProps) {
   })
 
   const selectedBoxId = selection && selection.name === name ? selection.boxId : null
-  const selectBox = (boxId: string) => setSelection({ name, boxId })
+  const selectBox = (boxId: string) => setSelection(selectedBoxId === boxId ? null : { name, boxId })
   const setMapName = (next: string | null) => usePanesStore.getState().updatePane(ctx.workspaceId, pane.paneId, { archMapName: next })
   const setInputs = (next: ImpactInputs) => usePanesStore.getState().updatePane(ctx.workspaceId, pane.paneId, { archMapInputs: next })
+  // D-8: a file opens in a code tab beside the map; outside a Stage (a popped-out window) it opens as a plain code tab.
+  const openChange = (target: ImpactOpenTarget) => {
+    if (deck?.openBeside) deck.openBeside({ rootId: target.rootId, path: target.path, besidePaneId: pane.paneId })
+    else openCodePane(ctx.workspaceId, { rootId: target.rootId, path: target.path })
+  }
 
   if (!projectKey) {
     return <Message>This tab has no project. Close it and open the architecture map again from the project Home.</Message>
@@ -159,6 +169,7 @@ export function ArchMapPane({ pane, ctx }: PaneWrapperProps) {
 
   const impactErrors = impact.isError ? routeErrors(impact.error, ['invalid-input', 'map-unavailable']) : null
   const impactResult = wantImpact && impact.isSuccess ? impact.data : null
+  const selectedMapBox = selectedBoxId ? show.data.map.boxes.find((box) => box.id === selectedBoxId) ?? null : null
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto" data-testid="arch-map-pane">
@@ -192,6 +203,14 @@ export function ArchMapPane({ pane, ctx }: PaneWrapperProps) {
             onSelectBox={selectBox}
           />
         </div>
+        {selectedMapBox && (
+          <ArchMapBoxPanel
+            box={impactResult?.boxes.find((box) => box.boxId === selectedMapBox.id) ?? null}
+            mapBox={selectedMapBox}
+            onOpen={openChange}
+            onClose={() => setSelection(null)}
+          />
+        )}
       </div>
       <ArchMapBelow impact={impactResult} />
     </div>
