@@ -63,6 +63,7 @@ import {
   type DodRowId,
   type DodRowResult,
 } from './dod.js';
+import { readClosingPullRequest, type ClosingPullRequest } from './dod-closing-pr.js';
 import { checkPostMergeRow } from './dod-post-merge-row.js';
 
 export { checkPostMergeRow, readPullRequestMergedAt } from './dod-post-merge-row.js';
@@ -94,6 +95,8 @@ export interface LandingEvidence {
   strikeLanded: boolean;
   /** PAN-5209: memoized repo landing evidence for a non-GitHub issue; absent for GitHub-tracked issues. */
   forgeMerge?: () => Promise<RepoLandingEvidence>;
+  /** PAN-5999: the merged PR that closed this issue by reference; read only when its own branch has no PR. */
+  closing?: ClosingPullRequest;
 }
 
 export interface MergedDodRowResult extends DodRowResult {
@@ -101,6 +104,7 @@ export interface MergedDodRowResult extends DodRowResult {
   mergeCommit?: string;
   evidence?: 'branch-containment';
   containedStrikeHead?: string;
+  closing?: ClosingPullRequest;
 }
 
 interface MergedForgeArtifact {
@@ -117,6 +121,7 @@ interface MergedRowDeps {
     mergedAt?: string;
     mergeCommit?: { oid?: string } | string | null;
   }>;
+  readClosingPullRequest?: (ctx: LifecycleContext) => Promise<ClosingPullRequest>;
   readMergedForgeArtifacts?: (ctx: LifecycleContext) => Promise<MergedForgeArtifact[]>;
   readBranchContainment?: (ctx: LifecycleContext) => Promise<IssueBranchContainment>;
 }
@@ -136,6 +141,7 @@ const defaultMergedRowDeps: MergedRowDeps = {
     error: 'merge verifier was not supplied',
   }),
   readPullRequest: readMergedRowPullRequest,
+  readClosingPullRequest,
   readMergedForgeArtifacts: async ctx => {
     const repos = resolveProjectReposForIssue(ctx.issueId)?.filter(repo => repo.required) ?? [];
     const artifacts = await Promise.all(repos.map(repo => getForgeAdapter(repo.forge).findMergedArtifact({
@@ -471,6 +477,10 @@ async function checkVerdict(
     return result(id, 'miss', observed);
   }
 
+  const closing = pr ? undefined : landing?.closing;
+  if (closing?.readError) return result(id, 'miss', closing.readError);
+  pr ??= closing?.pr ?? null;
+
   if (!pr) {
     let observed = 'no pull request found on the forge for this issue';
     if (landing?.forgeMerge) {
@@ -489,9 +499,10 @@ async function checkVerdict(
     return terminalVerdictSettlement(id, undefined, observed, settlement) ?? result(id, 'miss', observed);
   }
 
+  const label = closing?.note ? `${closing.note};` : `PR #${pr.number}`;
   if (id === 'review') {
     const decision = pr.reviewDecision || 'none';
-    let observed = `PR #${pr.number} reviewDecision: ${decision}`;
+    let observed = `${label} reviewDecision: ${decision}`;
     if (decision === 'APPROVED') return result('review', 'pass', observed);
     let rejected = decision === 'CHANGES_REQUESTED';
     if (!rejected) {
@@ -514,7 +525,7 @@ async function checkVerdict(
   }
 
   const checks = checksOutcome(pr);
-  const observed = `PR #${pr.number} checks: ${checks.detail}`;
+  const observed = `${label} checks: ${checks.detail}`;
   if (checks.state === 'green') return result('tests', 'pass', observed);
   if (landing?.strikeLanded && checks.state !== 'red') {
     return result('tests', 'skip', `${observed}; skipped by the strike path — ${STRIKE_BYPASS_NOTE.tests}`);
@@ -636,7 +647,12 @@ export async function checkMergedRow(
   if (ctx.github) {
     try {
       const branchName = `feature/${ctx.issueId.toLowerCase()}`;
-      const pullRequest = await deps.readPullRequest(ctx, branchName);
+      let pullRequest = await deps.readPullRequest(ctx, branchName);
+      if (!pullRequest.number && !pullRequest.state && deps.readClosingPullRequest) {
+        const closing = merged.closing = await deps.readClosingPullRequest(ctx);
+        pullRequest = closing.pr ?? pullRequest;
+        if (closing.note ?? closing.readError) merged.observed += `; ${closing.note ?? closing.readError}`;
+      }
       pullRequestState = pullRequest.state;
       merged.mergedAt = pullRequest.mergedAt;
       merged.mergeCommit = typeof pullRequest.mergeCommit === 'string'
@@ -908,6 +924,7 @@ export async function evaluateDodGate(
   const readForgeMerge = deps.forgeMerge ?? readRepoLandingEvidence;
   const landing: LandingEvidence = {
     strikeLanded: Boolean(merged.containedStrikeHead),
+    closing: merged.closing,
     // PAN-5209: a non-GitHub-tracked issue falls back to merged forge artifacts for rows 1/2.
     ...(ctx.github ? {} : { forgeMerge: memoizeOnce(() => readForgeMerge(ctx.issueId)) }),
   };

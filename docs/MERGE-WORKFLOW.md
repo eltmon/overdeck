@@ -1202,6 +1202,18 @@ now means only that the forge answered and no PR exists. A failed read is never 
 path or by tracker-closed settlement. Each failed attempt prints a `[dod-gate] … pull request read
 failed (attempt n of 2)` warning. `fetchIssuePullRequest` never caches a failed read (PAN-4821).
 
+When the forge answers that a GitHub-tracked issue's own `feature/` and `strike/` branches have no PR, row 4
+looks for a merged PR that closes the issue by reference (`closedByPullRequestsReferences`), because one PR
+can fix two linked issues (PAN-5999, `src/lib/lifecycle/dod-closing-pr.ts`). The PR must be in the issue's
+repository, must not come from a fork, must have merged into the target branch, and its merge commit must be
+on `origin/<target>`: the proof the closed-issue reaper demands (PAN-5979). The newest PR that passes stands
+in for the missing one in rows 1, 2 and 4, and its merge commit feeds rows 6 and 8. The observed text says
+`PR #<n> (<branch>) closes <issue> by reference`; a refused PR is named with its reason in row 4. Unmerged
+work on the issue's own branch still makes row 4 miss, and row 5 does not read the closing PR. An issue with
+more than one required repository gets no such lookup, since one PR cannot prove every member landed. A
+lookup that fails twice is a `MISS` on rows 1 and 2, never "no pull request found". Nothing outside close-out
+(the merge gate, the PR tab, the reaper, automatic close-out's merge read) uses the closing PR.
+
 Row 1 passes on the forge's `reviewDecision: APPROVED`. When the forge reached no decision — the
 reviewer could not submit a formal GitHub review, so the review agent posted its verdict as a
 comment — row 1 runs the PR it already read through the merge gate's reader (`getPrFacts` in
