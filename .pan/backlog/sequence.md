@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T07:27:23.718270Z · model: claude-opus-5-5 · open: 822_
+_Last sequenced: 2026-12-19T07:44:13.776787Z · model: claude-opus-5-5 · open: 817_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -110,7 +110,6 @@ _Last sequenced: 2026-12-19T07:27:23.718270Z · model: claude-opus-5-5 · open: 
 | 27 | PAN-6623 | S | medium | ok |  |  | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
 | 28 | PAN-4217 | S | critical | ok |  |  | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
 | 28 | PAN-6747 | S | high | ok |  |  | Nested repo committed as a gitlink still runs agent-written git filters on host git status/add; follow-up gap to #6702. |
-| 29 | PAN-6782 | S | high | ok |  |  | verify-merged and specialists done run gh/glab/git via an agent-replaceable .git; pass workspaceRootGitEnv. Needs PR #6777 (PAN-6772). |
 | 30 | PAN-4708 | M | high | needs-refinement |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
 | 30 | PAN-6124 | M | high | ok |  |  | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
@@ -626,7 +625,6 @@ _Last sequenced: 2026-12-19T07:27:23.718270Z · model: claude-opus-5-5 · open: 
 | 588 | PAN-4410 | M | medium | needs-refinement |  | PAN-4409 | Migrate overdeck-knowledge to OKF v0.2; set code_repo before the first migrate or sync stays a no-op. Open: who pushes direct commits. |
 | 589 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
 | 590 | PAN-4878 | XS | low | ok |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
-| 590 | PAN-6706 | M | medium | ok |  |  | 'View at <ref>' on a portable link opens the file as of the linked commit, read-only from git; needs PAN-6657 first. |
 | 591 | PAN-1754 | M | medium | ok |  |  | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
 | 593 | PAN-1750 | M | medium | ok |  |  | UAT assembly/conflict agent |
 | 594 | PAN-1748 | M | medium | ok |  |  | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
@@ -685,7 +683,6 @@ _Last sequenced: 2026-12-19T07:27:23.718270Z · model: claude-opus-5-5 · open: 
 | 673 | PAN-2622 | M | low | ok |  |  | cloister.toml materializes ALL defaults into the user file |
 | 674 | PAN-2600 | XS | low | ok |  |  | Retire the Codex TUI path after app-server burn-in (no-loss audit gate) |
 | 675 | PAN-2533 | XS | low | ok |  |  | UAT workspace magic-link login 502: Traefik picks unreachable panopticon IP for multi-homed fe/api |
-| 676 | PAN-6725 | L | low | ok |  |  | Build the approved architecture-map view (reactflow, click-through, entry points, viewUrl); plan only after PAN-6711's mockup is approved. |
 | 677 | PAN-2514 | M | low | ok |  |  | Claude Code Traffic Inspector |
 | 680 | PAN-2449 | M | low | ok |  |  | start-planning: GITHUB_REPOS env shadows projects.yaml github_repo; unknown IDs fall through to Linear and plan the wrong issue |
 | 682 | PAN-3940 | XL | low | ok | ✓ |  | Parked epic: event-driven plugin/hook system on pipeline-notifier + hygiene-scheduler; do not pick up until the journal has soaked |
@@ -746,7 +743,6 @@ _Last sequenced: 2026-12-19T07:27:23.718270Z · model: claude-opus-5-5 · open: 
 | 756 | PAN-853 | L | low | needs-refinement |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
 | 759 | PAN-4347 | S | low | ok |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
 | 760 | PAN-6708 | L | low | ok |  |  | Timelapse MP4 export and a timelapse share kind in Shared Sessions; deferred feature 7 of PAN-6669. |
-| 760 | PAN-6709 | M | low | ok |  |  | Read-only phone-app timelapse screen with touch scrub and zoom; deferred from PAN-6669, which has to land first. |
 | 760 | PAN-797 | M | low | needs-refinement |  |  | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
 | 761 | PAN-4275 | S | low | ok |  |  | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
 | 761 | PAN-6568 | S | low | ok |  |  | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
@@ -757,7 +753,6 @@ _Last sequenced: 2026-12-19T07:27:23.718270Z · model: claude-opus-5-5 · open: 
 | 770 | PAN-772 | M | low | stale |  |  | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
 | 772 | PAN-769 | M | low | stale |  | PAN-750 | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
 | 773 | PAN-765 | M | low | ok |  |  | Preserve trailing zeros in cost displays |
-| 774 | PAN-6723 | M | low | ok |  |  | overdeck:// URL handler so portable code links open in the desktop app window; follows PAN-6707's hosted link page. |
 | 775 | PAN-4425 | M | low | ok |  |  | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
 | 778 | PAN-750 | L | low | ok |  |  | Complete Metrics Page Redesign |
 | 783 | PAN-735 | M | low | ok |  |  | Settings page: review and configure overridden subagent model files |
@@ -1157,10 +1152,10 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T07:27:23.718270Z",
+  "generatedAt": "2026-12-19T07:44:13.776787Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 822,
+  "openCount": 817,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -2525,19 +2520,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "dependsOn": [],
       "why": "Nested repo committed as a gitlink still runs agent-written git filters on host git status/add; follow-up gap to #6702.",
       "rationale": "PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked; rank held beside its sibling splits.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6782",
-      "rank": 29,
-      "size": "S",
-      "importance": "high",
-      "score": 54,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "verify-merged and specialists done run gh/glab/git via an agent-replaceable .git; pass workspaceRootGitEnv. Needs PR #6777 (PAN-6772).",
-      "rationale": "New isolation follow-up from the PAN-6772 review; it closes the last read-only gh/glab lookups that a decoy .git could steer to a false merge, so it ranks right behind its PAN-6735/PAN-6772 siblings and waits on PR #6777, which adds the env field it uses.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -9099,18 +9081,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "planning": "skip"
     },
     {
-      "issue": "PAN-6706",
-      "rank": 590,
-      "size": "M",
-      "importance": "medium",
-      "score": 34,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "'View at <ref>' on a portable link opens the file as of the linked commit, read-only from git; needs PAN-6657 first.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-1754",
       "rank": 591,
       "size": "M",
@@ -9815,19 +9785,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "condition": "ok",
       "dependsOn": [],
       "why": "UAT workspace magic-link login 502: Traefik picks unreachable panopticon IP for multi-homed fe/api",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6725",
-      "rank": 676,
-      "size": "L",
-      "importance": "low",
-      "score": 26,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Build the approved architecture-map view (reactflow, click-through, entry points, viewUrl); plan only after PAN-6711's mockup is approved.",
-      "rationale": "New split from in-pipeline PAN-6711, ranked just behind it because its layout and URL shape wait on the mockup approval PAN-6711 records.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10575,18 +10532,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "planning": "auto"
     },
     {
-      "issue": "PAN-6709",
-      "rank": 760,
-      "size": "M",
-      "importance": "low",
-      "score": 22,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Read-only phone-app timelapse screen with touch scrub and zoom; deferred from PAN-6669, which has to land first.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-797",
       "rank": 760,
       "size": "M",
@@ -10712,19 +10657,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "why": "Preserve trailing zeros in cost displays",
       "gate": "auto",
       "planning": "skip"
-    },
-    {
-      "issue": "PAN-6723",
-      "rank": 774,
-      "size": "M",
-      "importance": "low",
-      "score": 20,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "overdeck:// URL handler so portable code links open in the desktop app window; follows PAN-6707's hosted link page.",
-      "rationale": "New split from in-pipeline PAN-6707; a desktop-only convenience with a clear scope, so it ranks low behind its parent.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-4425",
