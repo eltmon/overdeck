@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6708",
   "created": "2026-12-19T05:16:20.334Z",
-  "updated": "2026-12-19T05:32:26.172Z",
+  "updated": "2026-12-19T05:43:08.511Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -94,9 +94,30 @@
       "doneAt": "2026-12-19T05:32:21.094Z"
     },
     "clip-export-ui": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6708",
-      "claimedAt": "2026-12-19T05:32:26.171Z"
+      "claimedAt": "2026-12-19T05:32:26.171Z",
+      "doneAt": "2026-12-19T05:43:08.511Z"
+    },
+    "clip-export-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:43:08.511Z"
+    },
+    "clip-export-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:43:08.511Z"
+    },
+    "clip-export-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:43:08.511Z"
+    },
+    "clip-export-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:43:08.511Z"
+    },
+    "clip-export-ui.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:43:08.511Z"
     }
   }
 }
