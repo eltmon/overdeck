@@ -12,6 +12,11 @@
  * The remote request gate keeps these `admin` (no `route-scopes.ts` row), and
  * each handler further admits only the internal token or the root session, the
  * same as `mcp-oauth-admin.ts`. No answer is cacheable.
+ *
+ * PAN-6731 FR-7: when `deps.usage` is given, the answer also carries
+ * `usage: PublicMcpUsageView` (per-client request counts from
+ * `public-mcp-usage.ts`). A rejected `usage()` leaves the key out rather than
+ * failing the route.
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
@@ -24,6 +29,7 @@ import {
 import { savePublicMcpEnabled } from '../../../lib/mcp/public-mcp-write.js';
 import { triggerDashboardPort, triggerFunnelBaseUrl } from '../../../lib/triggers/setup.js';
 import { jsonResponse } from '../http-helpers.js';
+import { publicMcpUsage, type PublicMcpUsageView } from '../public-mcp-usage.js';
 import { applyMcpRelayConfig } from '../services/mcp-relay-service.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -36,6 +42,8 @@ export interface McpPublicRouteDeps {
   trustedOrigins: () => readonly string[];
   /** Applies the change to the relay service; defaults to `applyMcpRelayConfig`. */
   applyRelay?: () => Promise<boolean>;
+  /** PAN-6731 FR-7: per-client request counts; omitted (or a rejection) leaves `usage` out of the answer. */
+  usage?: () => Promise<PublicMcpUsageView>;
 }
 
 const ROOT_ONLY = 'only the internal token or the root session can change public MCP';
@@ -54,13 +62,15 @@ function rejectRequest(request: HttpServerRequest.HttpServerRequest, mutation: b
 }
 
 export function makeMcpPublicRouteLayer(deps: McpPublicRouteDeps) {
-  const status = () => {
+  const status = async () => {
     const base = triggerFunnelBaseUrl(deps.trustedOrigins());
+    const usage = deps.usage ? await deps.usage().catch(() => null) : null;
     return {
       enabled: deps.isEnabled(),
       funnelCommands: publicMcpFunnelCommands(deps.port()),
       funnelOffCommands: publicMcpFunnelOffCommands(),
       mcpUrl: base ? `${base}/mcp` : null,
+      ...(usage !== null ? { usage } : {}),
     };
   };
 
@@ -68,7 +78,7 @@ export function makeMcpPublicRouteLayer(deps: McpPublicRouteDeps) {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const rejected = rejectRequest(request, false);
     if (rejected) return rejected;
-    return json(status());
+    return json(yield* Effect.promise(status));
   })));
 
   const putRoute = HttpRouter.add('PUT', '/api/mcp/public', httpHandler(Effect.gen(function* () {
@@ -89,7 +99,7 @@ export function makeMcpPublicRouteLayer(deps: McpPublicRouteDeps) {
       console.warn('[mcp-relay] apply failed');
       return false;
     }));
-    return json(status());
+    return json(yield* Effect.promise(status));
   })));
 
   return Layer.mergeAll(getRoute, putRoute);
@@ -100,4 +110,5 @@ export const mcpPublicRouteLayer = makeMcpPublicRouteLayer({
   isEnabled: isPublicMcpEnabled,
   port: triggerDashboardPort,
   trustedOrigins: getTrustedOrigins,
+  usage: () => publicMcpUsage.snapshot(),
 });

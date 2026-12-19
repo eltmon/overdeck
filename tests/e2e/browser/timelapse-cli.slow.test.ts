@@ -4,7 +4,7 @@
  * file:// in headless Chromium and checks that it draws and makes no
  * network request.
  *
- * Run: npx vitest run --configLoader runner tests/e2e/timelapse-cli.spec.ts
+ * Run: VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/timelapse-cli.slow.test.ts
  */
 import { execFile } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -14,8 +14,8 @@ import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chromium, type Browser } from 'playwright';
-import { TempRepo } from '../../packages/timelapse/src/__tests__/helpers/temp-repo.js';
-import { CHROMIUM_ARGS, assertPlayerBuilt } from './fixtures/timelapse-harness.js';
+import { TempRepo } from '../../../packages/timelapse/src/__tests__/helpers/temp-repo.js';
+import { CHROMIUM_ARGS, assertPlayerBuilt } from '../fixtures/timelapse-harness.js';
 
 const run = promisify(execFile);
 const BIN = join(process.cwd(), 'packages/timelapse/bin/overdeck-timelapse.mjs');

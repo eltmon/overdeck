@@ -1,0 +1,252 @@
+{
+  "version": "1",
+  "issueId": "PAN-6712",
+  "created": "2026-12-19T00:11:41.668Z",
+  "updated": "2026-12-19T02:33:49.943Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-19T01:55:09.435Z"
+    }
+  ],
+  "items": {
+    "gen-foundation": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6712",
+      "claimedAt": "2026-12-19T01:56:02.660Z",
+      "doneAt": "2026-12-19T02:04:10.465Z"
+    },
+    "layout-js": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6712",
+      "claimedAt": "2026-12-19T02:09:53.072Z",
+      "doneAt": "2026-12-19T02:11:00.988Z"
+    },
+    "layout-gradle": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6712",
+      "claimedAt": "2026-12-19T02:09:55.076Z",
+      "doneAt": "2026-12-19T02:11:46.250Z"
+    },
+    "layout-maven": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6712",
+      "claimedAt": "2026-12-19T02:13:50.424Z",
+      "doneAt": "2026-12-19T02:19:08.179Z"
+    },
+    "edges-imports": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6712",
+      "claimedAt": "2026-12-19T02:09:56.791Z",
+      "doneAt": "2026-12-19T02:12:23.711Z"
+    },
+    "edges-topics": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6712",
+      "claimedAt": "2026-12-19T02:09:58.594Z",
+      "doneAt": "2026-12-19T02:12:58.711Z"
+    },
+    "boxes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6712",
+      "claimedAt": "2026-12-19T02:10:00.215Z",
+      "doneAt": "2026-12-19T02:13:37.860Z"
+    },
+    "generate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6712",
+      "claimedAt": "2026-12-19T02:19:41.939Z",
+      "doneAt": "2026-12-19T02:20:41.944Z"
+    },
+    "cli-generate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6712",
+      "claimedAt": "2026-12-19T02:21:17.211Z",
+      "doneAt": "2026-12-19T02:32:18.668Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6712",
+      "claimedAt": "2026-12-19T02:32:49.593Z",
+      "doneAt": "2026-12-19T02:33:49.942Z"
+    },
+    "gen-foundation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:04:10.465Z"
+    },
+    "gen-foundation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:04:10.465Z"
+    },
+    "gen-foundation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:04:10.465Z"
+    },
+    "gen-foundation.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:04:10.465Z"
+    },
+    "layout-js.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:11:00.988Z"
+    },
+    "layout-js.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:11:00.988Z"
+    },
+    "layout-js.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:11:00.988Z"
+    },
+    "layout-js.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:11:00.988Z"
+    },
+    "layout-js.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:11:00.988Z"
+    },
+    "layout-gradle.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:11:46.250Z"
+    },
+    "layout-gradle.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:11:46.250Z"
+    },
+    "layout-gradle.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:11:46.250Z"
+    },
+    "layout-gradle.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:11:46.250Z"
+    },
+    "edges-imports.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:12:23.711Z"
+    },
+    "edges-imports.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:12:23.711Z"
+    },
+    "edges-imports.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:12:23.711Z"
+    },
+    "edges-imports.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:12:23.711Z"
+    },
+    "edges-topics.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:12:58.711Z"
+    },
+    "edges-topics.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:12:58.711Z"
+    },
+    "edges-topics.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:12:58.711Z"
+    },
+    "edges-topics.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:12:58.711Z"
+    },
+    "edges-topics.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:12:58.711Z"
+    },
+    "boxes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:13:37.860Z"
+    },
+    "boxes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:13:37.860Z"
+    },
+    "boxes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:13:37.860Z"
+    },
+    "boxes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:13:37.860Z"
+    },
+    "boxes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:13:37.860Z"
+    },
+    "layout-maven.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:19:08.179Z"
+    },
+    "layout-maven.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:19:08.179Z"
+    },
+    "layout-maven.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:19:08.179Z"
+    },
+    "layout-maven.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:19:08.179Z"
+    },
+    "generate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:20:41.944Z"
+    },
+    "generate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:20:41.944Z"
+    },
+    "generate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:20:41.944Z"
+    },
+    "generate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:20:41.944Z"
+    },
+    "cli-generate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:32:18.668Z"
+    },
+    "cli-generate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:32:18.668Z"
+    },
+    "cli-generate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:32:18.668Z"
+    },
+    "cli-generate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:32:18.668Z"
+    },
+    "cli-generate.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:32:18.668Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:33:49.942Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:33:49.942Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:33:49.942Z"
+    }
+  },
+  "agentModel": "claude-opus-5-5"
+}

@@ -7,7 +7,7 @@ description: "Describe a project as boxes in .pan/maps/, then use pan map impact
 
 An architecture map describes a project as boxes: services, packages, modules and external systems. Each box lists the files it covers as globs, per repo. With a map in place, `pan map impact` shows which boxes a piece of work touches and how far along each change is: proposed by a plan, in progress in a workspace or open pull request, or already made on the target branch.
 
-The dashboard view of a map, with the overlay and click-through to files, is planned in [PAN-6711](https://github.com/eltmon/overdeck/issues/6711). Generating a map from packages and imports is planned in [PAN-6712](https://github.com/eltmon/overdeck/issues/6712). Until then you, or an agent, write the map by hand.
+The dashboard view of a map, with the overlay and click-through to files, is planned in [PAN-6711](https://github.com/eltmon/overdeck/issues/6711). You can write a map by hand, or let `pan map generate` draft one from the project's packages, imports and message topics and then edit the draft (see [Generating a map](#generating-a-map)).
 
 ## Where maps live
 
@@ -93,9 +93,70 @@ Each touched box reports its highest state, a count of distinct files per state,
 
 `pan map` never fetches. It reads the refs your clones already have, so a merge that your clone has not fetched yet still shows as `in_progress`, and a range or `--since` reads only fetched commits. Run `git fetch` first when you need `made` to be current. A pull-request lookup that fails, for example inside an agent sandbox, adds a warning and the result falls back to local evidence.
 
+## Generating a map
+
+`pan map generate` drafts a map and writes it to `.pan/maps/architecture.map.json` in the plan home. The result is a starting point: rename boxes, merge them, add external systems and fix edges by hand, then check it with `pan map validate`.
+
+```bash
+pan map generate --project overdeck --dry-run     # print the draft, write nothing
+pan map generate --project mind-your-now --force  # replace an existing architecture.map.json
+```
+
+| Flag | What it does |
+| --- | --- |
+| `--project <key>` | The project; default: the project containing the current directory |
+| `--name <name>` | Writes `.pan/maps/<name>.map.json`; default `architecture` |
+| `--out <file>` | Writes to this file instead |
+| `--force` | Replaces an existing file; without it the command refuses and exits 1 |
+| `--dry-run` | Prints the map JSON and writes nothing |
+| `--no-imports` | Leaves out import and build-dependency edges |
+| `--no-topics` | Leaves out message-topic edges |
+
+The file is written but never committed; commit it yourself when it looks right.
+
+### What it reads
+
+For each repo of the project, the command reads the primary checkout (the project path, or each `workspace.repos[]` path in a polyrepo project), whatever directory you run it from. It lists only the files git tracks, so ignored directories such as `node_modules/` and `dist/` never produce boxes. File contents come from the working tree, so uncommitted edits in the primary checkout count. A repo whose directory is missing or is not a git checkout still gets one box covering `**`, plus a warning.
+
+### Boxes and groups
+
+- **Packages:** one box per npm, bun, yarn or pnpm workspace package (root `package.json` `workspaces`, or `pnpm-workspace.yaml` `packages:`), kind `package`, labelled with the package `name`. One box per Gradle subproject `include`d in `settings.gradle` or `settings.gradle.kts`, and per Maven module listed under `<modules>` (followed up to five levels deep), kind `module`.
+- **Root box:** one box per repo for the tracked files no package covers. Its globs leave out the package directories, so a file counts in exactly one generated box. A repo with no packages gets a single box covering `**`. `.pan/` and `.overdeck/` are never mapped.
+- **Groups:** in a polyrepo project every repo becomes a group, and every box carries its repo's group. Every path set names its repo key.
+
+### Edges
+
+- **Imports** (label `imports`): a JS or TS file in one box that imports a workspace package by name (`@scope/pkg` or `@scope/pkg/sub`), or a relative path that lands in another box. `import … from`, side-effect `import '…'`, `export … from`, dynamic `import()` and `require()` all count. Java and Kotlin `import` statements are not read.
+- **Build dependencies** (label `depends on`): a Gradle `project(':x')` in a subproject's build file, or a Maven `<dependency>` on another module's artifactId.
+- **Topics** (label `topic <name>`, or `topics <a>, <b>` when one pair shares several): a box that produces a topic and another box that consumes the same topic get an edge from producer to consumer.
+
+| Rule | Language | Producer or consumer | Pattern | Topic |
+| --- | --- | --- | --- | --- |
+| P1 | Java, Kotlin | Producer | `convertAndSend("/topic/x", …)` | `/topic/x` |
+| P2 | Java, Kotlin | Producer | `convertAndSendToUser(user, "/queue/x", …)` | `/user/queue/x` |
+| P3 | Java, Kotlin | Producer | `@SendTo("/topic/x")` | `/topic/x` |
+| P4 | Java, Kotlin | Producer | `@SendToUser("/queue/x")` | `/user/queue/x` |
+| P5 | Java, Kotlin | Producer | `kafkaTemplate.send("orders", …)` (the receiver's name contains `kafka`) | `orders` |
+| P6 | JS, TS | Producer | `producer.send({ topic: 'orders', … })` | `orders` |
+| C1 | Java, Kotlin | Consumer | `@KafkaListener(topics = "orders")` or `topics = {"a", "b"}` | each topic |
+| C2 | Java, Kotlin | Consumer | `@JmsListener(destination = "jobs")` | `jobs` |
+| C3 | JS, TS | Consumer | `subscribe('/topic/x', …)` or `subscribe({ topic: '/topic/x', … })` (also `topics:` and `destination:`) | `/topic/x` |
+
+Only string literals count. A destination held in a variable or a constant, or a template literal with `${…}`, is not read. Test files (`__tests__/`, `__mocks__/`, `test/`, `tests/`, `*.test.*`, `*.spec.*`) are never scanned.
+
+### Limits
+
+- A map holds at most 500 boxes; a project with more packages fails with exit 1 and nothing is written.
+- At most 2000 edges are kept, in sorted order, with a warning.
+- At most 20000 source files are scanned per repo, with a warning; files over 1 MiB are skipped.
+- A box that would need more than 200 globs covers its whole directory instead, with a warning.
+
+The same tracked files always give the same map, byte for byte.
+
 ## Commands
 
 ```bash
+pan map generate --dry-run                # draft a map from packages, imports and topics
 pan map list                              # the project's maps, as JSON
 pan map show                              # the default map, validated, as JSON
 pan map validate .pan/maps/architecture.map.json
