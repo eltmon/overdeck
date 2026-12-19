@@ -1,6 +1,14 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 
-import { openSettingsSection, settingsSectionFromHash, SETTINGS_SECTION_EVENT, SETTINGS_SECTION_INTENT_KEY } from '../settingsSection';
+import {
+  openSettingsSection,
+  settingsSectionFromHash,
+  initialSettingsSection,
+  subscribeSettingsSection,
+  requestSettingsSection,
+  SETTINGS_SECTION_EVENT,
+  SETTINGS_SECTION_INTENT_KEY,
+} from '../settingsSection';
 import { sharedRouteCode } from '../../components/chat/sharing/joinApi';
 
 afterEach(() => {
@@ -55,5 +63,54 @@ describe('settingsSectionFromHash (PAN-6733)', () => {
 
   it('never collides with a shared-session route hash', () => {
     expect(sharedRouteCode('#provider-openai')).toBeNull();
+  });
+});
+
+describe('live settings-section requests (PAN-6770)', () => {
+  it('consumes a handled request', () => {
+    const onSection = vi.fn();
+    const unsubscribe = subscribeSettingsSection(onSection);
+
+    requestSettingsSection('provider-openai');
+
+    expect(onSection).toHaveBeenCalledTimes(1);
+    expect(onSection).toHaveBeenCalledWith('provider-openai');
+    expect(sessionStorage.getItem(SETTINGS_SECTION_INTENT_KEY)).toBeNull();
+
+    unsubscribe();
+  });
+
+  it('a later mount uses the hash once the handled request is consumed', () => {
+    const unsubscribe = subscribeSettingsSection(vi.fn());
+    requestSettingsSection('provider-openai');
+    unsubscribe();
+
+    expect(initialSettingsSection('#usage')).toBe('usage');
+  });
+
+  it('a later mount with no hash shows the default once the handled request is consumed', () => {
+    const unsubscribe = subscribeSettingsSection(vi.fn());
+    requestSettingsSection('provider-openai');
+    unsubscribe();
+
+    expect(initialSettingsSection('')).toBeNull();
+  });
+
+  it('an unmounted request still wins over the hash on the next mount', () => {
+    requestSettingsSection('provider-openai');
+
+    expect(initialSettingsSection('#usage')).toBe('provider-openai');
+    expect(sessionStorage.getItem(SETTINGS_SECTION_INTENT_KEY)).toBeNull();
+  });
+
+  it('unsubscribing stops handling live requests', () => {
+    const onSection = vi.fn();
+    const unsubscribe = subscribeSettingsSection(onSection);
+    unsubscribe();
+
+    requestSettingsSection('x');
+
+    expect(onSection).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(SETTINGS_SECTION_INTENT_KEY)).toBe('x');
   });
 });

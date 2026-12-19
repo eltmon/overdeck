@@ -5,7 +5,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { SettingsConfig, type VoiceHardwareSettings, type VoiceSettings } from './types';
-import { consumePendingSettingsSection, settingsSectionFromHash, SETTINGS_SECTION_EVENT } from '../../lib/settingsSection';
+import { initialSettingsSection, subscribeSettingsSection } from '../../lib/settingsSection';
 import { useUIPreferences } from '../../hooks/useUIPreferences';
 import { useDiffPreferences } from '../../hooks/useDiffPreferences';
 import { useCodexAuthStatus } from '../../hooks/useCodexAuthStatus';
@@ -375,14 +375,10 @@ export function SettingsPage() {
   // already-open (react to the live event) — PAN-1600.
   useEffect(() => {
     // PAN-6733: /settings#<section-id> is the URL form of requestSettingsSection; an in-app intent wins.
-    const pending = consumePendingSettingsSection() ?? settingsSectionFromHash(window.location.hash);
+    const pending = initialSettingsSection(window.location.hash);
     if (pending) scrollToSection(pending);
-    const handler = (e: Event) => {
-      const id = (e as CustomEvent<string>).detail;
-      if (id) scrollToSection(id);
-    };
-    window.addEventListener(SETTINGS_SECTION_EVENT, handler);
-    return () => window.removeEventListener(SETTINGS_SECTION_EVENT, handler);
+    // PAN-6770: a request handled live is consumed, so it cannot replay on a later mount.
+    return subscribeSettingsSection(scrollToSection);
   }, [scrollToSection]);
 
   const fetchClaudeAuth = async () => {
