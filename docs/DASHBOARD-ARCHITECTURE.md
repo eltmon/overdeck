@@ -3903,10 +3903,26 @@ Top to bottom:
    control registers no shortcut and uses no deck navigation, because Home
    also runs in a detached window. The Retrospective button navigates with
    `openPath`, which a detached window forwards to the dashboard.
+   `newConversationTitle(summary, unscoped)` (PAN-6825) takes `unscoped =
+   !projectKey`: with no project selected, or in the No project deck,
+   `projectKey` is `undefined` (`newConversationProjectKey` returns `undefined`
+   for anything that isn't a real registered key), so the second line and the
+   title both put **No project** first — the one-argument call stays
+   byte-identical for a real project.
 4. **Conversations** (`ConversationsSection.tsx`). An **Active / All N** switch
    over `ConversationList`, persisted in `overdeck.ui.leftColumnConversationScope`
    (default Active). Active shows Needs you and Inbox; All adds Snoozed and
-   Settled.
+   Settled. Below it, a **Started by** row (Mine / Agents / All, default Mine)
+   persisted in `overdeck.ui.leftColumnConversationOrigin` (PAN-6825). The
+   filter itself is `splitTreeByOrigin` in `components/CommandDeck/conversation-
+   origin.ts`: it runs on the tree `buildConversationTree` already produced, so
+   a nested conversation is never promoted to a top-level row; a group is kept
+   when any conversation in it (root or descendant) matches the filter, needs
+   you, or is the conversation you have open. `countConversations` counts a
+   kept group's root and every descendant, which is what **All N** and the
+   hidden-count control both report. `ConversationList`'s `originFilter` prop
+   is optional and defaults to `all` when absent, so `WorkspaceView` — which
+   passes no filter — keeps showing every row, unfiltered.
 5. **Issues** (`IssuesSection.tsx`). `ProjectNode` in its `frame` variant inside
    `ProjectMembershipBoundary`: the eyebrow "Issues", the issue count, the CI,
    deploy and identity chips, and the filter menu (`IssuesFilterMenu.tsx`: All,
