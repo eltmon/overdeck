@@ -31,12 +31,67 @@ export interface EmbedOptions {
 
 // ─── Errors ───────────────────────────────────────────────────────────────────
 
-class EmbedHttpError extends Data.TaggedError('EmbedHttpError')<{
+export class EmbedHttpError extends Data.TaggedError('EmbedHttpError')<{
   readonly provider: EmbeddingProviderName;
   readonly status: number;
   readonly message: string;
+  /** Provider's machine-readable error code, e.g. OpenAI `expired_secret_key` (PAN-6730). */
+  readonly providerCode?: string;
+  /** Provider's human error message, parsed from the full body before truncation (PAN-6730). */
+  readonly providerMessage?: string;
   readonly cause?: unknown;
 }> {}
+
+/**
+ * Parse a provider's raw error body for a machine code and a human message,
+ * reading the full body before it is truncated for display (PAN-6730).
+ * Never throws; returns {} for a non-JSON or unrecognized body.
+ */
+export function parseProviderErrorBody(body: string): { code?: string; message?: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return {};
+  }
+  if (typeof parsed !== 'object' || parsed === null) return {};
+  const obj = parsed as Record<string, unknown>;
+
+  // OpenAI: { error: { code?, message? } }
+  if (typeof obj.error === 'object' && obj.error !== null) {
+    const err = obj.error as Record<string, unknown>;
+    const code = typeof err.code === 'string' ? err.code : undefined;
+    const message = typeof err.message === 'string' ? err.message : undefined;
+    return { code, message };
+  }
+
+  // Ollama: { error: string }
+  if (typeof obj.error === 'string') {
+    return { message: obj.error };
+  }
+
+  // Voyage: { detail: string }
+  if (typeof obj.detail === 'string') {
+    return { message: obj.detail };
+  }
+
+  return {};
+}
+
+function buildEmbedHttpError(
+  provider: EmbeddingProviderName,
+  status: number,
+  body: string,
+): EmbedHttpError {
+  const { code, message } = parseProviderErrorBody(body);
+  return new EmbedHttpError({
+    provider,
+    status,
+    message: body.slice(0, 200),
+    providerCode: code,
+    providerMessage: message,
+  });
+}
 
 // ─── Utility ──────────────────────────────────────────────────────────────────
 
@@ -88,7 +143,7 @@ export function embedOpenAI(opts: EmbedOptions): Effect.Effect<EmbeddingResult, 
         try: () => resp.text(),
         catch: () => new EmbedHttpError({ provider: 'openai', status: resp.status, message: 'Failed to read error body' }),
       });
-      return yield* Effect.fail(new EmbedHttpError({ provider: 'openai', status: resp.status, message: body.slice(0, 200) }));
+      return yield* Effect.fail(buildEmbedHttpError('openai', resp.status, body));
     }
 
     const data = yield* Effect.tryPromise({
@@ -100,6 +155,12 @@ export function embedOpenAI(opts: EmbedOptions): Effect.Effect<EmbeddingResult, 
       catch: (cause) =>
         new EmbedHttpError({ provider: 'openai', status: resp.status, message: 'Failed to parse response JSON', cause }),
     });
+
+    if (!Array.isArray(data?.data?.[0]?.embedding)) {
+      return yield* Effect.fail(
+        new EmbedHttpError({ provider: 'openai', status: resp.status, message: 'Unexpected response shape' }),
+      );
+    }
 
     const embedding = normalizeEmbedding(data.data[0].embedding);
     return { embedding, model: opts.model, tokenCount: data.usage?.total_tokens };
@@ -139,7 +200,7 @@ export function embedVoyage(opts: EmbedOptions): Effect.Effect<EmbeddingResult, 
         try: () => resp.text(),
         catch: () => new EmbedHttpError({ provider: 'voyage', status: resp.status, message: 'Failed to read error body' }),
       });
-      return yield* Effect.fail(new EmbedHttpError({ provider: 'voyage', status: resp.status, message: body.slice(0, 200) }));
+      return yield* Effect.fail(buildEmbedHttpError('voyage', resp.status, body));
     }
 
     const data = yield* Effect.tryPromise({
@@ -151,6 +212,12 @@ export function embedVoyage(opts: EmbedOptions): Effect.Effect<EmbeddingResult, 
       catch: (cause) =>
         new EmbedHttpError({ provider: 'voyage', status: resp.status, message: 'Failed to parse response JSON', cause }),
     });
+
+    if (!Array.isArray(data?.data?.[0]?.embedding)) {
+      return yield* Effect.fail(
+        new EmbedHttpError({ provider: 'voyage', status: resp.status, message: 'Unexpected response shape' }),
+      );
+    }
 
     const embedding = normalizeEmbedding(data.data[0].embedding);
     return { embedding, model: opts.model, tokenCount: data.usage?.total_tokens };
@@ -189,7 +256,7 @@ export function embedOllama(opts: EmbedOptions): Effect.Effect<EmbeddingResult, 
         try: () => resp.text(),
         catch: () => new EmbedHttpError({ provider: 'ollama', status: resp.status, message: 'Failed to read error body' }),
       });
-      return yield* Effect.fail(new EmbedHttpError({ provider: 'ollama', status: resp.status, message: body.slice(0, 200) }));
+      return yield* Effect.fail(buildEmbedHttpError('ollama', resp.status, body));
     }
 
     const data = yield* Effect.tryPromise({
@@ -197,6 +264,12 @@ export function embedOllama(opts: EmbedOptions): Effect.Effect<EmbeddingResult, 
       catch: (cause) =>
         new EmbedHttpError({ provider: 'ollama', status: resp.status, message: 'Failed to parse response JSON', cause }),
     });
+
+    if (!Array.isArray(data?.embedding)) {
+      return yield* Effect.fail(
+        new EmbedHttpError({ provider: 'ollama', status: resp.status, message: 'Unexpected response shape' }),
+      );
+    }
 
     const embedding = normalizeEmbedding(data.embedding);
     return { embedding, model: opts.model };

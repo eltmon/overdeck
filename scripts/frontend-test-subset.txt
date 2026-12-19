@@ -414,6 +414,7 @@ src/components/__tests__/ConnectorRequestCard.test.tsx
 src/components/__tests__/DecisionsPanel.test.tsx
 src/components/__tests__/DegradedModeBanner.test.tsx
 src/components/__tests__/DeliveryMetricsPanel.test.tsx
+src/components/__tests__/DiffPanel.compare.test.tsx
 src/components/__tests__/DiffPanel.preview.test.tsx
 src/components/__tests__/DiskAlertCard.test.tsx
 src/components/__tests__/GitHubQuotaPill.test.tsx
@@ -463,6 +464,8 @@ src/components/chat/__tests__/ComposerFooter.schedule.test.tsx
 src/components/chat/__tests__/ComposerFooter.send-now.test.tsx
 src/components/chat/__tests__/ComposerFooter.send-queue.test.tsx
 src/components/chat/__tests__/ComposerFooter.streaming-render-count.test.tsx
+src/components/chat/__tests__/ComposerOverflowMenu.test.tsx
+src/components/chat/__tests__/composerControlLabels.test.ts
 src/components/chat/__tests__/composerHeight.test.ts
 src/components/chat/__tests__/ComposerPromptEditor.files.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.menuChrome.test.tsx
@@ -791,6 +794,7 @@ src/components/resources/PaidResourcesSection.test.tsx
 src/components/resources/ResourceActionDialog.test.tsx
 src/components/resources/Sections.test.tsx
 src/components/resources/VitalsStrip.test.tsx
+src/components/review/__tests__/BranchReviewPage.test.tsx
 src/components/search/SearchModal.test.tsx
 src/components/sessionFeed/__tests__/ActivityFeedCard.test.tsx
 src/components/sessionFeed/__tests__/BucketSection.test.tsx
@@ -914,6 +918,7 @@ src/lib/__tests__/markdownDocAssets.test.ts
 src/lib/__tests__/markdownDocLinks.test.ts
 src/lib/__tests__/markdownDocSanitize.test.ts
 src/lib/__tests__/markdownSectionAnchors.test.ts
+src/lib/__tests__/model-names.test.ts
 src/lib/__tests__/monaco-setup.test.ts
 src/lib/__tests__/nativeQuietReads.test.tsx
 src/lib/__tests__/navigateToDecision.test.ts

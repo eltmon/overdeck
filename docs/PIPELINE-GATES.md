@@ -2292,7 +2292,9 @@ read when the question is asked. The PR is merge-ready when, in order:
    reviews, or the Overdeck identity a review needs, cannot be read, the
    approval is unproven, never judged with fewer trusted authors (PAN-6694);
 2. its checks on the head are all green (`none` and `pending` are not green;
-   a GitLab pipeline that `skipped` is green, as the board reads it);
+   a GitLab pipeline that `skipped` is green, as the board reads it). Project
+   registration warns when a GitHub repository has no CI, because its PRs
+   would only ever report `none` (PAN-6689);
 3. **the CI test job passed on the head** when the project runs
    `verification.tests: ci` (resolved from `projects.yaml` or detected, as
    above, and cached per project until `projects.yaml` or a workflow file
@@ -3167,7 +3169,26 @@ Auto-resume is intentionally suppressible:
   `/api/agents` call runs the same bounded spawn-time stack rebuild every
   spawn already gets (`SPAWN_STACK_REBUILD_MAX_ATTEMPTS = 3`,
   `SPAWN_STACK_REBUILD_COOLDOWN_MS` = 15 minutes, `agents/spawn-prep.ts`), so
-  the rebuild still happens, just from one call path instead of two.
+  the rebuild still happens, just from one call path instead of two. A stack
+  with no containers at all is rebuilt the same way; the 422 only comes back
+  when that rebuild could not bring it up.
+- **Rebuild failure in the refusal, and a full bridge pool (PAN-6748):** the
+  422 `error` (and so `handoff.deferred.error` and every `handoff.retried.error`)
+  ends with why the spawn-time rebuild could not bring the stack up: the
+  failing line of `docker compose` ("Automatic rebuild failed: failed to create
+  network …: all predefined address pools have been fully subnetted"), repeated
+  on a cooldown or attempts-exhausted refusal. Before PAN-6748 the route dropped
+  it and every retry read "No Docker containers found". A rebuild that Docker
+  refused for a full bridge network pool spends no attempt and starts no
+  cooldown (`workspace-stack-spawn-gate.ts`), and its refusal adds the fix: free
+  a network by bringing down an idle workspace stack, or widen
+  `default-address-pools` in `/etc/docker/daemon.json`. Three such failures used
+  to spend the attempt cap until the dashboard restarted; now the first retry
+  after a network frees rebuilds and starts the work agent. The gate reads the
+  daemon's error rather than counting networks: Docker skips subnets that
+  overlap host routes, so it refused at 30 bridges while the PAN-3053 patrol
+  still counted one free slot. Nothing evicts another workspace's stopped stack
+  to make room.
 - **Host override on auto-start (PAN-5498):** `pan start <id> --plan auto
   --host` sends `host: true` with the confirmation phrase to start-planning,
   which records `hostOverride: true` on the auto-start consent record. A
@@ -3507,8 +3528,13 @@ carries the whole journal.
 issue's `handoff.*` journal, but only when the derived issue state has no PR
 and no live pane — the moment either exists, the terminal backend or the
 forge already tells that story better. `WORK_START_GRACE_MS` (10 minutes) is
-the one tunable: a `handoff.deferred`/`.retried` entry always reads as
-`status: 'retrying'`; a `handoff.abandoned` with `outcome: 'gave-up'` always
+the one tunable: a `handoff.deferred`/`.retried` entry reads as
+`status: 'retrying'`, except a `handoff.retried` with `reason:
+'stack-unhealthy'`, which reads as `status: 'not-started'` (Needs-you, "auto-start
+failed: <error>, retrying at HH:MM") after the first failed retry instead of
+after the two-hour window (PAN-6748), while the retries go on (a retry's own
+`skipReason: 'stack-unhealthy'` counts too, for a hand-off that began
+`interrupted`); a `handoff.abandoned` with `outcome: 'gave-up'` always
 reads as `status: 'not-started'`; and an accepted `handoff.started` reads as
 `not-started` only once it is older than the grace window with still no live
 work agent — inside the window it reads as nothing at all, since the spawn
