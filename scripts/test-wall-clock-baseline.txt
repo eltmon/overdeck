@@ -168,9 +168,6 @@
 1 src/lib/xbrief/__tests__/task-claim-contention.test.ts
 3 src/supervisor/__tests__/watchdog.test.ts
 1 tests/dashboard/god-view-endpoints.test.ts
-5 tests/e2e/issue-tree.spec.ts
-6 tests/e2e/merge-train.spec.ts
-31 tests/e2e/styleguide-conformance.spec.ts
 2 tests/helpers/anywhere/__tests__/fake-claude.test.ts
 3 tests/helpers/anywhere/two-dashboards.ts
 1 tests/helpers/git-record-fixture.ts

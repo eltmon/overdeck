@@ -95,10 +95,11 @@
 - Playwright `getByRole(..., { name })` is a case-insensitive substring match (testing-library's is
   whole-string): use `exact: true` for short names like `Yes`, and build e2e fixture timestamps
   from `Date.now()` (PAN-4757).
-- Browser specs (`tests/e2e/*.spec.ts`: Vite dev server + Chromium) run inside the default unit
-  shards. A fresh-context `page.goto` costs ~5–7 s on a loaded CI runner, so give each route its
-  own `it` and keep an `it` to ≤3 page loads within its 45 s budget (PAN-4767); the serial
-  browser lane is PAN-4733. Each harness passes a private `cacheDir` and the `pdfjs-dist-assets`
+- Browser specs (Vite dev server and/or Chromium) live at
+  `tests/e2e/browser/<name>.slow.test.ts` and run serially in the `test-browser` CI job, never in
+  the default shards (PAN-4733). A fresh-context `page.goto` costs ~5–7 s on a loaded CI runner, so
+  give each route its own `it` and keep an `it` to ≤3 page loads within its 45 s budget (PAN-4767).
+  Each harness passes a private `cacheDir` and the `pdfjs-dist-assets`
   alias from `tests/e2e/fixtures/vite-harness.ts`; a shared `node_modules/.vite` lets one spec's
   optimizer commit replace another's deps (PAN-5298). A harness that runs Tailwind passes
   `harnessTailwindConfig` (absolute content globs); the frontend config's cwd-relative globs scan
