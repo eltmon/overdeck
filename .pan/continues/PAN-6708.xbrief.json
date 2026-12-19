@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6708",
   "created": "2026-12-19T05:16:20.334Z",
-  "updated": "2026-12-19T05:43:13.266Z",
+  "updated": "2026-12-19T05:47:05.348Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,9 +120,22 @@
       "doneAt": "2026-12-19T05:43:08.511Z"
     },
     "e2e-clip": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6708",
-      "claimedAt": "2026-12-19T05:43:13.265Z"
+      "claimedAt": "2026-12-19T05:43:13.265Z",
+      "doneAt": "2026-12-19T05:47:05.347Z"
+    },
+    "e2e-clip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:47:05.347Z"
+    },
+    "e2e-clip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:47:05.347Z"
+    },
+    "e2e-clip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:47:05.347Z"
     }
   }
 }
