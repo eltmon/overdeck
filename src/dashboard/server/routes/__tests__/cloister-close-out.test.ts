@@ -58,8 +58,8 @@ async function requestCloisterRoute(path: string, init: RequestInit = {}): Promi
 const SETTINGS_VIEW = {
   remove_workspace: { value: true, source: 'default' },
   delete_feature_branch: { value: false, source: 'default' },
-  auto: { value: true, source: 'default', inert: true },
-  auto_delay_minutes: { value: 60, source: 'default', inert: true },
+  auto: { value: true, source: 'default' },
+  auto_delay_minutes: { value: 60, source: 'default' },
 };
 
 describe('cloister close-out routes', () => {
@@ -89,19 +89,31 @@ describe('cloister close-out routes', () => {
     expect(result).toEqual({ status: 200, body: { settings: SETTINGS_VIEW, reloaded: true } });
   });
 
+  it('PAN-4547: PUT /api/cloister/close-out passes auto_delay_minutes through as a number', async () => {
+    mocks.writeCloseOutSetting.mockResolvedValue(SETTINGS_VIEW);
+
+    const result = await requestCloisterRoute('/api/cloister/close-out', {
+      method: 'PUT',
+      body: JSON.stringify({ key: 'auto_delay_minutes', value: 90 }),
+    });
+
+    expect(mocks.writeCloseOutSetting).toHaveBeenCalledWith('auto_delay_minutes', 90);
+    expect(result.status).toBe(200);
+  });
+
   it('PUT /api/cloister/close-out returns the error status and does not reload on failure', async () => {
     mocks.writeCloseOutSetting.mockRejectedValue(
-      new MockCloseOutSettingsError('auto is inert since PAN-3917 and cannot be set', 400),
+      new MockCloseOutSettingsError('auto_delay_minutes must be a whole number of minutes from 0 to 10080', 400),
     );
 
     const result = await requestCloisterRoute('/api/cloister/close-out', {
       method: 'PUT',
-      body: JSON.stringify({ key: 'auto', value: true }),
+      body: JSON.stringify({ key: 'auto_delay_minutes', value: -5 }),
     });
 
     expect(result).toEqual({
       status: 400,
-      body: { error: 'auto is inert since PAN-3917 and cannot be set' },
+      body: { error: 'auto_delay_minutes must be a whole number of minutes from 0 to 10080' },
     });
     expect(mocks.reloadDurableCloisterConfig).not.toHaveBeenCalled();
   });

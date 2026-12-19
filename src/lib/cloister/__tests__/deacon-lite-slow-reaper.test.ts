@@ -37,6 +37,8 @@ vi.mock('../../activity-logger.js', () => ({ emitActivityEntry: mocks.emitActivi
 vi.mock('../../agents.js', () => ({ listAgentStates: mocks.listAgentStates }));
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: mocks.notifyPipeline }));
 vi.mock('../flywheel-watchdog.js', () => ({ watchFlywheelLoop: async () => [] }));
+// PAN-4547: the automatic close-out pass reads GitHub; its own tests cover it.
+vi.mock('../auto-close-out-patrol.js', () => ({ runAutoCloseOutPass: async () => {} }));
 // PAN-6066: this test drives several patrol ticks to completion (unlike the
 // boot-deferred-handoff model, which only needs the first tick to progress
 // far enough to spawn). The real reapFinishedRemoteAgents dynamically imports

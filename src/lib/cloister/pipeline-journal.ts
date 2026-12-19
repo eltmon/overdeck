@@ -50,7 +50,8 @@ export type PipelineJournalEntryType =
   | 'handoff.requested' | 'handoff.deferred' | 'handoff.retried' | 'handoff.started' | 'handoff.abandoned' | 'planning.finalized'
   | 'workspace.adopted' | 'workspace.adoption-failed' | 'workspace.synced-to-pr-head'
   | 'operator.decision-requested' | 'operator.decision-answered' | 'operator.decision-withdrawn'
-  | 'stack.reclaimed' | 'stack.restored' | 'stack.evicted';
+  | 'stack.reclaimed' | 'stack.restored' | 'stack.evicted'
+  | 'close-out.deploy-observed';
 
 export interface PipelineJournalEntry {
   /** ISO timestamp, stamped at append time. */
@@ -239,13 +240,17 @@ export function isHousekeepingEntry(entry: Pick<PipelineJournalEntry, 'type'>): 
 
 /**
  * PAN-6144: a pipeline step, as the last-step readers mean it. `stack.*`
- * housekeeping, `planning.finalized` (a planner fact written at finalize) and
+ * housekeeping, `planning.finalized` (a planner fact written at finalize),
  * `feedback.held` (PAN-6464: CodeRabbit feedback queued while a run is in
- * flight, not a step the run took) are journaled beside the pipeline and
- * never end or replace a step.
+ * flight, not a step the run took) and `close-out.deploy-observed` (PAN-4547:
+ * the automatic close-out's delay anchor) are journaled beside the pipeline
+ * and never end or replace a step.
  */
 export function isPipelineStepEntry(entry: Pick<PipelineJournalEntry, 'type'>): boolean {
-  return !isHousekeepingEntry(entry) && entry.type !== 'planning.finalized' && entry.type !== 'feedback.held';
+  return !isHousekeepingEntry(entry)
+    && entry.type !== 'planning.finalized'
+    && entry.type !== 'feedback.held'
+    && entry.type !== 'close-out.deploy-observed';
 }
 
 /** The last entry that is a pipeline step (non-step entries skipped), or null. */

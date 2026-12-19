@@ -1052,7 +1052,8 @@ directory does not exist, and no agent is active on the issue. Attachment is
 re-checked immediately before each removal.
 
 The durable, verified teardown owner is **close-out**: `pan close <id>` /
-dashboard Close Out stops and removes the remaining workspace Docker stack,
+dashboard Close Out (or, when `close_out.auto` is on, the deacon's automatic
+close-out once the delay has passed; see "Close-out settings") stops and removes the remaining workspace Docker stack,
 verifies the network is gone, completes the xBRIEF, archives planning
 artifacts, and closes the tracker issue per `close_out` config. It then
 archives the issue's Claude Code Flywheel handoff successors whose last turn ended
@@ -1210,11 +1211,24 @@ given and never materializes the rest of the config into the file. Four keys:
   installs.
 - `delete_feature_branch` — deletes the local and remote feature branch.
   Default `false`.
-- `auto` and `auto_delay_minutes` — **inert since PAN-3917.** Automatic
-  close-out was removed with the old `deacon.ts`; nothing in `src/` reads
-  either key. The dashboard renders both controls disabled, and the PUT
-  endpoint rejects writes to them with HTTP 400. The keys stay in
-  `CloseOutConfig` only so existing `cloister.toml` files keep parsing.
+- `auto` — automatic close-out (PAN-4547). Default `true`. The deacon's
+  automatic close-out routine (`src/lib/cloister/auto-close-out-patrol.ts`)
+  closes an open GitHub issue labelled `verifying-on-main` once every
+  Definition-of-Done row passes, with no `--accept-*` override. It skips an
+  issue with the `parked` label or an operator-paused work agent. A missed
+  row leaves the issue open and posts one activity entry naming the row.
+  PAN-3917 had removed automatic close-out; this restores it.
+- `auto_delay_minutes` — how long automatic close-out waits, in whole
+  minutes from 0 to 10080 (one week). Default `60`. The wait starts at the
+  first observation of a live build that contains the merge, recorded as a
+  `close-out.deploy-observed` pipeline journal entry so a reload does not
+  restart it. When the deploy check does not apply to the project, the wait
+  starts at the merge.
+
+The PUT endpoint takes `{ key, value }`: a boolean for the first three keys
+and a whole number for `auto_delay_minutes`; any other value is HTTP 400.
+See routine 16 in [Deacon-lite](PIPELINE-GATES.md#deacon-lite-sixteen-routines)
+for how the routine picks issues and what it posts.
 
 DoD row 9 ("Close-out teardown verified") always reports `pass` — a workspace
 or branch kept on purpose is not a miss — but its `observed` text

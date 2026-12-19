@@ -336,9 +336,12 @@ export interface CloseOutConfig {
   /** Remove the issue's workspace directory at close-out. Default true (PAN-4283). */
   remove_workspace: boolean;
   delete_feature_branch: boolean;
-  /** @deprecated inert since PAN-3917 — nothing reads it */
+  /**
+   * Close out `verifying-on-main` issues automatically once every
+   * Definition-of-Done row passes (PAN-4547, auto-close-out-patrol.ts). Default true.
+   */
   auto: boolean;
-  /** @deprecated inert since PAN-3917 — nothing reads it */
+  /** Minutes to wait after the deploy that contains the merge. Default 60. */
   auto_delay_minutes: number;
 }
 
@@ -552,8 +555,7 @@ export const DEFAULT_CLOISTER_CONFIG: CloisterConfig = {
   close_out: {
     remove_workspace: true,
     delete_feature_branch: false,
-    // auto / auto_delay_minutes are inert: automatic close-out was removed in
-    // PAN-3917 (deacon-lite). Kept so existing files parse.
+    // PAN-4547: read by the automatic close-out patrol (auto-close-out-patrol.ts).
     auto: true,
     auto_delay_minutes: 60,
   },
