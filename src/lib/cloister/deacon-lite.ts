@@ -57,10 +57,11 @@ import { releaseHeldCodeRabbitFeedback } from './coderabbit-held-release.js';
 import { recoverAdvisoryFollowups } from './advisory-followup-patrol.js';
 import { resumeCrashedWorkAgents } from './crashed-work-resume.js';
 import { settleDeadAgentStates } from './dead-agent-settle.js';
+import { recoverNeverStartedWorkAgents } from './never-started-recovery.js';
 import { watchFlywheelLoop } from './flywheel-watchdog.js';
 import { logDeaconEvent } from '../persistent-logger.js';
 
-export { checkApiErrorAgents, retryDeferredHandoffs, recoverUndispatchedReviews, recoverSilentReviewers, resumeCrashedWorkAgents, settleDeadAgentStates };
+export { checkApiErrorAgents, retryDeferredHandoffs, recoverUndispatchedReviews, recoverSilentReviewers, resumeCrashedWorkAgents, settleDeadAgentStates, recoverNeverStartedWorkAgents };
 
 // ============================================================================
 // checkStuckWorkAgents (FR-11): a work agent idle for N minutes whose feature
@@ -785,6 +786,14 @@ export async function runDeaconLite(): Promise<void> {
   await runRoutine('checkStuckWorkAgents', () => checkStuckWorkAgents(Date.now(), tick));
   await runRoutine('checkApiErrorAgents', () => checkApiErrorAgents(tick));
   await runRoutine('reconcileAgentLiveness', () => reconcileAgentLiveness(tick));
+  // PAN-6792: a live pane whose launcher died mid-kickoff. Shares the tick's
+  // first agent and inventory reads; dead panes stay the next two routines'.
+  let neverStartedActions: readonly string[] = [];
+  await runRoutine('recoverNeverStartedWorkAgents', async () => (neverStartedActions = await recoverNeverStartedWorkAgents(Date.now(), {
+    liveAgentInventory: inventory,
+    listAgents: () => tick.getAgentStates(),
+  })));
+  if (neverStartedActions.length > 0) tick.refreshAgents();
   // PAN-5354: resume a work agent the liveness pass above confirmed dead.
   await runRoutine('resumeCrashedWorkAgents', () => resumeCrashedWorkAgents(Date.now(), {
     liveAgentInventory: inventory,

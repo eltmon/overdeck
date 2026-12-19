@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   buildGodviewSystemHealthResponse,
@@ -236,6 +236,36 @@ describe('GET /api/health/agents response', () => {
         })],
       }),
     ]));
+  });
+
+  it('PAN-6792: reports a live starting work agent that never started, asking only for live starting agents', async () => {
+    const readNeverStarted = vi.fn(async (agentId: string) => agentId === 'agent-pan-6476');
+    const { status, body } = await runResponse(buildHealthAgentsResponse({
+      snapshot: Effect.succeed(snapshot({
+        agents: [
+          agent('agent-pan-6476', { status: 'starting' }),
+          agent('agent-pan-1', { status: 'starting' }),
+          agent('agent-pan-2', { status: 'starting' }),
+          agent('agent-pan-3', { status: 'running' }),
+        ],
+      })),
+      sessionNames: Effect.succeed(['agent-pan-6476', 'agent-pan-1', 'agent-pan-3']),
+      readObservations: async () => ({}),
+      readNeverStarted,
+      nowMs: NOW,
+    }));
+
+    expect(status).toBe(200);
+    expect(body).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: 'agent-pan-6476',
+        status: 'stalled',
+        reasons: [expect.objectContaining({ code: 'agent.kickoff.never_started' })],
+      }),
+      expect.objectContaining({ id: 'agent-pan-1', status: 'healthy' }),
+    ]));
+    // agent-pan-2 has no live pane and agent-pan-3 is running: neither is asked.
+    expect(readNeverStarted.mock.calls.map(([agentId]) => agentId).sort()).toEqual(['agent-pan-1', 'agent-pan-6476']);
   });
 
   it('returns structured unavailable evidence with a non-2xx status on whole-read failure', async () => {

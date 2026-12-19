@@ -14,6 +14,7 @@ import { AGENTS_DIR } from './paths.js';
 import { recoverAgent, stopAgent, getAgentState, getAgentRuntimeStateSync } from './agents.js';
 import { listSessionNames } from './tmux.js';
 import { getAgentEffectiveLastActivityMs, isAlive, isConfirmedDead, type LivenessVerdict } from './agents/liveness.js';
+import { isNeverStarted, neverStartedReason } from './agents/never-started.js';
 // PAN-4595: loading the runtime registry registers the transcript-heartbeat
 // lookup with liveness.ts (which cannot import the registry itself — that
 // closes a cycle). Without it a CLI process sees no activity for a Herdr
@@ -36,7 +37,8 @@ export const DEFAULT_CHECK_INTERVAL_MS = 30 * 1000; // 30 seconds
 
 export interface AgentHealth {
   agentId: string;
-  status: 'healthy' | 'warning' | 'stuck' | 'dead' | 'stopped' | 'absent';
+  /** `never-started` (PAN-6792): pane up, kickoff never delivered; the deacon resubmits it, so it never counts as a failure. */
+  status: 'healthy' | 'warning' | 'stuck' | 'dead' | 'stopped' | 'absent' | 'never-started';
   lastActivity?: string;
   lastPing?: string;
   lastPingResponse?: string;
@@ -182,6 +184,12 @@ async function pingAgentBody(
     health.status = 'warning';
     health.consecutiveFailures = 0;
     health.reason = runtime.waitingNotification || runtime.waitingReason || 'Waiting for human input';
+    health.lastPingResponse = now.toISOString();
+  } else if (state && await isNeverStarted(state, now.getTime())) {
+    // PAN-6792: before the activity checks — pane activity at spawn is not a turn.
+    health.status = 'never-started';
+    health.consecutiveFailures = 0;
+    health.reason = neverStartedReason(state, now.getTime());
     health.lastPingResponse = now.toISOString();
   } else if (lastActivity) {
     const ageMs = now.getTime() - lastActivity.getTime();
@@ -363,6 +371,10 @@ async function runHealthCheckBody(
           results.recovered.push(agentId);
         }
         break;
+      case 'never-started':
+        // PAN-6792: the deacon's recoverNeverStartedWorkAgents resubmits the kickoff; a stop here would race it.
+        results.warning++;
+        break;
       case 'stopped':
         break;
       case 'absent':
@@ -417,13 +429,14 @@ export function startHealthDaemon(
  * Format health status for display
  */
 export function formatHealthStatus(health: AgentHealth): string {
-  const statusIcons = {
+  const statusIcons: Record<AgentHealth['status'], string> = {
     healthy: '\u2705',
     warning: '\u26a0\ufe0f',
     stuck: '\u{1f7e0}',
     dead: '\u274c',
     stopped: '\u23f9\ufe0f',
     absent: '\u2796',
+    'never-started': '\u{1f534}',
   };
 
   const lines: string[] = [

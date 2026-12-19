@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   recoverAdvisoryFollowups: vi.fn(async () => [] as string[]),
   readRecordedAgentStopAt: vi.fn((): number | null => null),
   resumeCrashedWorkAgents: vi.fn(async () => [] as string[]),
+  recoverNeverStartedWorkAgents: vi.fn(async (_now?: number, _overrides?: Record<string, unknown>) => [] as string[]),
   settleDeadAgentStates: vi.fn(async (_now?: number, _overrides?: Record<string, unknown>) => [] as string[]),
   watchFlywheelLoop: vi.fn(async () => [] as string[]),
   surfaceVerificationDeferrals: vi.fn(async () => [] as string[]),
@@ -122,6 +123,10 @@ vi.mock('../../../../src/lib/cloister/advisory-followup-patrol.js', () => ({
 vi.mock('../../../../src/lib/cloister/crashed-work-resume.js', () => ({
   resumeCrashedWorkAgents: mocks.resumeCrashedWorkAgents,
 }));
+// PAN-6792: the never-started routine types into panes; never run its real doors here.
+vi.mock('../../../../src/lib/cloister/never-started-recovery.js', () => ({
+  recoverNeverStartedWorkAgents: mocks.recoverNeverStartedWorkAgents,
+}));
 // PAN-6068: the settle routine writes agent state; never run its real doors here.
 vi.mock('../../../../src/lib/cloister/dead-agent-settle.js', () => ({
   settleDeadAgentStates: mocks.settleDeadAgentStates,
@@ -187,6 +192,7 @@ describe('deacon-lite', () => {
     mocks.reconcileClosedIssueAgents.mockResolvedValue([]);
     mocks.readRecordedAgentStopAt.mockReturnValue(null);
     mocks.resumeCrashedWorkAgents.mockResolvedValue([]);
+    mocks.recoverNeverStartedWorkAgents.mockResolvedValue([]);
     mocks.settleDeadAgentStates.mockResolvedValue([]);
     __resetStuckWorkAgentCooldownForTests();
     __resetReportedDeadAgentsForTests();
@@ -709,6 +715,12 @@ describe('deacon-lite', () => {
         deps.listRunningAgents!();
         return [];
       }) as never);
+      // PAN-6792: the never-started routine reads through the tick's first agent and inventory reads.
+      mocks.recoverNeverStartedWorkAgents.mockImplementationOnce(async (_now?: number, deps?: Record<string, unknown>) => {
+        await (deps!.liveAgentInventory as () => Promise<unknown>)();
+        (deps!.listAgents as () => unknown)();
+        return [];
+      });
       mocks.settleDeadAgentStates.mockImplementationOnce(async (_now?: number, deps?: Record<string, unknown>) => {
         await (deps!.liveAgentInventory as () => Promise<unknown>)();
         (deps!.listAgents as () => unknown)();
