@@ -21,6 +21,7 @@ import { ContextEnvelopeBlock } from './ContextEnvelopeBlock';
 import { useCitationHighlight } from '../citations/citationHighlight';
 import { useChannelMediaSrc } from '../../../lib/useChannelMediaSrc';
 import { useConnectionPhase } from '../../../lib/connectionState';
+import { flywheelTickNote, stripFlywheelTickLines } from '../../../lib/flywheelTickLine';
 
 /** PAN-4642 WI-8: wraps a citable row body, painting pending-citation highlights.
  *  A separate component (not a conditional hook call) keeps the hook unconditional. */
@@ -405,7 +406,12 @@ export function AssistantMessageRow({
     : null;
 
   const stillStreaming = isStreaming && !message.completedAt;
-  const turnBody = <TurnBody text={message.text} streaming={stillStreaming} cwd={cwd} issueId={issueId} />;
+  // PAN-6814: the Flywheel's marker line is for the Flywheel page, not the reader.
+  const visibleText = stripFlywheelTickLines(message.text);
+  const tickNote = visibleText.trim() ? null : flywheelTickNote(message.text);
+  const turnBody = tickNote
+    ? <span data-testid="flywheel-tick-note" className="text-xs text-muted-foreground">{tickNote}</span>
+    : <TurnBody text={visibleText} streaming={stillStreaming} cwd={cwd} issueId={issueId} />;
 
   return (
     <div className={`${styles.assistantMessageRow} group/msg`} data-message-id={message.id}>
@@ -417,7 +423,7 @@ export function AssistantMessageRow({
       />
       <div className={styles.assistantMessageContent}>
         {citeConversationName && !stillStreaming ? (
-          <CitableText conversationName={citeConversationName} messageId={message.id} text={message.text} role="assistant">
+          <CitableText conversationName={citeConversationName} messageId={message.id} text={visibleText} role="assistant">
             {turnBody}
           </CitableText>
         ) : turnBody}
