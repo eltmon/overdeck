@@ -16,10 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ResolvedProjectRepo, WorkspaceRepoRoot } from '../../project-repos.js';
 
-const registry = vi.hoisted(() => ({
-  repos: [] as ResolvedProjectRepo[],
-  projects: [] as Array<{ key: string; config: { name: string; path: string; workspace?: { repos?: Array<{ name: string; path: string }> } } }>,
-}));
+const registry = vi.hoisted(() => ({ repos: [] as ResolvedProjectRepo[] }));
 vi.mock('../../project-repos.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../project-repos.js')>();
   return {
@@ -28,10 +25,6 @@ vi.mock('../../project-repos.js', async (importOriginal) => {
     resolveWorkspaceRepoRoots: (issueId: string, path: string) => actual.computeWorkspaceRepoRoots(registry.repos, issueId, path),
   };
 });
-vi.mock('../../projects.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../projects.js')>()),
-  listProjectsAsync: async () => registry.projects,
-}));
 
 const { applyGitRepoExecGuard } = await import('../../git-repo-exec-guard.js');
 const { verifyAndMergeSlot } = await import('../../agents/slot-merge.js');
@@ -79,6 +72,11 @@ const repo = (repoKey: string, repoPath: string): ResolvedProjectRepo => ({
   sourceBranch: 'feature/pan-1', targetBranch: 'main', mergeOrder: 0, required: true,
 });
 
+/** Register one project in this test's own `projects.yaml`. */
+function registerProject(config: { path: string; workspace?: { repos: Array<{ name: string; path: string }> } }): void {
+  writeFileSync(join(root, 'home', 'projects.yaml'), JSON.stringify({ projects: { p: { name: 'p', ...config } } }));
+}
+
 function addWorktree(path: string, branch: string, base = 'origin/main'): string {
   git(checkout, 'worktree', 'add', '-q', '--no-track', '-b', branch, path, base);
   return path;
@@ -113,7 +111,9 @@ beforeEach(() => {
   git(root, 'clone', '-q', origin, checkout);
   workspaces = join(checkout, 'workspaces');
   registry.repos = [repo('api', checkout)];
-  registry.projects = [{ key: 'p', config: { name: 'p', path: checkout } }];
+  mkdirSync(join(root, 'home'));
+  vi.stubEnv('OVERDECK_HOME', join(root, 'home'));
+  registerProject({ path: checkout });
   __resetRepoRootCacheForTests();
 });
 
@@ -303,7 +303,7 @@ describe('a repository an agent made inside a worktree (PAN-6850)', () => {
 
   it('is refused in a polyrepo workspace wrapper too', async () => {
     const project = join(root, 'poly');
-    registry.projects = [{ key: 'p', config: { name: 'p', path: project, workspace: { repos: [{ name: 'api', path: '../checkout' }] } } }];
+    registerProject({ path: project, workspace: { repos: [{ name: 'api', path: '../checkout' }] } });
     const wrapper = join(project, 'workspaces', 'feature-pan-1');
     mkdirSync(join(wrapper, 'docs'), { recursive: true });
     writeFileSync(join(wrapper, 'docs', 'd.txt'), 'd\n');

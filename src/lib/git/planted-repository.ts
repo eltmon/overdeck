@@ -12,12 +12,15 @@
  * workspace folder itself, which Overdeck makes a repository before any launch. Any other repository
  * below a workspace folder, or inside a linked worktree of a registered checkout, is refused. One
  * elsewhere (a project nobody registered, a clone inside a primary checkout) is left alone: no
- * agent's sandbox can write there. Reads files only; spawns no git.
+ * agent's sandbox can write there. Reads files only; spawns no git. It reads `projects.yaml` itself,
+ * because `projects.ts` imports Effect and the vault modules, which use this, must not (NFR-7).
  */
 import { readFile, realpath } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
-import { listProjectsAsync } from '../projects.js';
+import { parse as parseYaml } from 'yaml';
+
+import { getOverdeckHome } from '../paths.js';
 import { canonicalPathAsync } from '../projects/path-containment.js';
 import { findGitToplevel, readGitDirs } from './git-dir-fs.js';
 
@@ -31,9 +34,24 @@ interface Registry {
 
 const real = (path: string): Promise<string> => realpath(path).catch(() => resolve(path));
 
+interface RegisteredProject {
+  path?: string;
+  workspace?: { workspaces_dir?: string; repos?: Array<{ path: string }> };
+}
+
+/** The projects `projects.yaml` registers; none when the file is missing. Throws when it cannot be read or parsed. */
+async function registeredProjects(): Promise<RegisteredProject[]> {
+  const text = await readFile(join(getOverdeckHome(), 'projects.yaml'), 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return '';
+    throw error;
+  });
+  const parsed = parseYaml(text) as { projects?: Record<string, RegisteredProject | null> | null } | null;
+  return Object.values(parsed?.projects ?? {}).filter((project): project is RegisteredProject => project !== null);
+}
+
 async function readRegistry(): Promise<Registry> {
   const registry: Registry = { checkouts: new Set(), commonDirs: new Set(), workspacesDirs: [] };
-  for (const { config } of await listProjectsAsync()) {
+  for (const config of await registeredProjects()) {
     if (!config.path) continue;
     const root = await canonicalPathAsync(config.path);
     registry.workspacesDirs.push(await real(join(root, config.workspace?.workspaces_dir ?? 'workspaces')));
