@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6669",
   "created": "2026-12-18T22:56:58.874Z",
-  "updated": "2026-12-19T01:31:22.296Z",
+  "updated": "2026-12-19T01:31:24.505Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -336,6 +336,11 @@
     "live-client.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T01:31:22.295Z"
+    },
+    "e2e-pane": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-19T01:31:24.505Z"
     }
   }
 }
