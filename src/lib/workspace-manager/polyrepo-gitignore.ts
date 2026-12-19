@@ -6,6 +6,15 @@ import { OVERDECK_PROJECT_GITIGNORE_ENTRIES, OVERDECK_WORKSPACE_ROOT_SYNC_ENTRIE
 
 const execAsync = promisify(exec);
 
+/**
+ * PAN-6778: the environment for git at the polyrepo wrapper. An inherited GIT_DIR or GIT_WORK_TREE
+ * would make it initialise, stage or commit in another repository and exit 0.
+ */
+function wrapperGitEnv(): NodeJS.ProcessEnv {
+  const { GIT_DIR: _gitDir, GIT_WORK_TREE: _workTree, ...env } = process.env;
+  return env;
+}
+
 export interface PolyrepoWorkspaceRepoRef {
   name: string;
 }
@@ -98,9 +107,7 @@ export function ensurePolyrepoWorkspaceGitignore(
  */
 export async function initPolyrepoWorkspaceGitAsync(workspacePath: string): Promise<string | null> {
   if (existsSync(join(workspacePath, '.git'))) return null;
-  // PAN-6778: an inherited GIT_DIR or GIT_WORK_TREE would initialise another repository and exit 0.
-  const { GIT_DIR: _gitDir, GIT_WORK_TREE: _workTree, ...env } = process.env;
-  await execAsync('git init --quiet', { cwd: workspacePath, env });
+  await execAsync('git init --quiet', { cwd: workspacePath, env: wrapperGitEnv() });
   if (!existsSync(join(workspacePath, '.git'))) throw new Error(`git init left no .git in ${workspacePath}`);
   return 'Initialised the polyrepo workspace git repository';
 }
@@ -115,9 +122,9 @@ export async function commitPolyrepoWorkspaceGitignoreAsync(workspacePath: strin
   if (!existsSync(join(workspacePath, '.git'))) return null;
 
   try {
-    await execAsync('git add .gitignore', { cwd: workspacePath });
+    await execAsync('git add .gitignore', { cwd: workspacePath, env: wrapperGitEnv() });
     try {
-      await execAsync('git diff --cached --quiet -- .gitignore', { cwd: workspacePath });
+      await execAsync('git diff --cached --quiet -- .gitignore', { cwd: workspacePath, env: wrapperGitEnv() });
       return null;
     } catch {
       // There are staged changes — commit them.
@@ -128,7 +135,7 @@ export async function commitPolyrepoWorkspaceGitignoreAsync(workspacePath: strin
       {
         cwd: workspacePath,
         env: {
-          ...process.env,
+          ...wrapperGitEnv(),
           GIT_AUTHOR_NAME: 'Overdeck',
           GIT_AUTHOR_EMAIL: 'agent@overdeck.ai',
           GIT_COMMITTER_NAME: 'Overdeck',
@@ -168,11 +175,11 @@ export async function healPolyrepoWorkspaceGitignoreAsync(
     // meets this, because the planning commit commits .gitignore; an
     // uncommitted edit is never overwritten by the heal.
     try {
-      await execAsync('git ls-files --error-unmatch -- .gitignore', { cwd: workspacePath });
+      await execAsync('git ls-files --error-unmatch -- .gitignore', { cwd: workspacePath, env: wrapperGitEnv() });
     } catch {
       return { added: [], committed: false, warning: null };
     }
-    const { stdout: preStatus } = await execAsync('git status --porcelain -- .gitignore', { cwd: workspacePath });
+    const { stdout: preStatus } = await execAsync('git status --porcelain -- .gitignore', { cwd: workspacePath, env: wrapperGitEnv() });
     if (preStatus.trim().length > 0) return { added: [], committed: false, warning: null };
 
     const { added } = ensurePolyrepoWorkspaceGitignore(workspacePath, repos);
@@ -180,15 +187,15 @@ export async function healPolyrepoWorkspaceGitignoreAsync(
 
     try {
       const commitMessage = await commitPolyrepoWorkspaceGitignoreAsync(workspacePath);
-      const { stdout: postStatus } = await execAsync('git status --porcelain -- .gitignore', { cwd: workspacePath });
+      const { stdout: postStatus } = await execAsync('git status --porcelain -- .gitignore', { cwd: workspacePath, env: wrapperGitEnv() });
       if (postStatus.trim().length === 0) {
         return { added, committed: true, warning: null };
       }
-      await execAsync('git restore --source=HEAD --staged --worktree -- .gitignore', { cwd: workspacePath });
+      await execAsync('git restore --source=HEAD --staged --worktree -- .gitignore', { cwd: workspacePath, env: wrapperGitEnv() });
       return { added, committed: false, warning: commitMessage ?? 'wrapper .gitignore commit did not land' };
     } catch (err) {
       try {
-        await execAsync('git restore --source=HEAD --staged --worktree -- .gitignore', { cwd: workspacePath });
+        await execAsync('git restore --source=HEAD --staged --worktree -- .gitignore', { cwd: workspacePath, env: wrapperGitEnv() });
       } catch {
         // Best effort; fall through to report the original error.
       }

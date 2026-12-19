@@ -6,7 +6,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
-import { dirname, join, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import { gitEnvForWorkspaceDir, resolveTrustedWorkspaceRepoRoots, type WorkspaceDirGit } from '../git/trusted-git-env.js';
@@ -135,7 +135,9 @@ async function realpathOrSelf(path: string): Promise<string> {
  * PAN-1728: the spec's `Plan-Finalized` trailer and the repo that holds it; null when the spec is in no repo.
  * PAN-6735: a spec inside the workspace belongs to the deepest registered root that holds it, else to
  * the workspace itself; git discovery is used only outside the workspace, because a replaced `.git`
- * (`core.worktree`) would point it at a repository of the agent's choosing.
+ * (`core.worktree`) would point it at a repository of the agent's choosing. PAN-6778: inside and
+ * outside are decided on the path as written, never through symlinks the agent controls, and a spec
+ * whose real path leaves that repository (a symlinked `.pan/specs`) is refused.
  */
 async function planFinalizedTarget(
   gitRoot: string,
@@ -147,19 +149,22 @@ async function planFinalizedTarget(
   if (!specPath) return null;
   try {
     const trailer = formatPlanFinalizedTrailer(planFinalizedHash(await readFile(specPath)));
-    const [spec, top] = [await realpathOrSelf(specPath), await realpathOrSelf(gitRoot)];
+    const [spec, top] = [resolve(specPath), resolve(gitRoot)];
     if (spec.startsWith(top + sep)) {
       let specRepo = gitRoot;
       let depth = top.length;
       for (const dir of repoDirs) {
-        const real = await realpathOrSelf(dir);
-        if (real.length > depth && spec.startsWith(real + sep)) [specRepo, depth] = [dir, real.length];
+        const lexical = resolve(dir);
+        if (lexical.length > depth && spec.startsWith(lexical + sep)) [specRepo, depth] = [dir, lexical.length];
+      }
+      if (!(await realpathOrSelf(specPath)).startsWith((await realpathOrSelf(specRepo)) + sep)) {
+        throw new Error(`${specPath} resolves outside ${specRepo} through a symlink; its spec commit is refused`);
       }
       return { trailer, specRepo, inGitRoot: specRepo === gitRoot };
     }
     const { stdout } = await execImpl('git', ['rev-parse', '--show-toplevel'], { cwd: dirname(specPath), encoding: 'utf-8' });
     const specRepo = stdout.trim();
-    return { trailer, specRepo, inGitRoot: (await realpathOrSelf(specRepo)) === top };
+    return { trailer, specRepo, inGitRoot: (await realpathOrSelf(specRepo)) === (await realpathOrSelf(gitRoot)) };
   } catch (error) {
     console.warn(`[complete-planning] No Plan-Finalized trailer for ${issueId}: ${error instanceof Error ? error.message : String(error)}`);
     return null;

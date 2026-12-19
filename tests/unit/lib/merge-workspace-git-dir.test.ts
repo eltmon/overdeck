@@ -10,7 +10,7 @@
  * fails on code that discovers the repository from the working directory.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -29,7 +29,7 @@ const { rebaseFeatureBranch } = await import('../../../src/lib/cloister/merge-re
 const { isBranchAlreadyRebased } = await import('../../../src/dashboard/server/routes/workspaces/merge-branch-git.js');
 const { buildRealReconcileDeps } = await import('../../../src/lib/cloister/merge-train-deps.js');
 const { workspaceGitEnvFor, workspaceRootGitEnv } = await import('../../../src/lib/git/trusted-git-env.js');
-const { initPolyrepoWorkspaceGitAsync } = await import('../../../src/lib/workspace-manager/polyrepo-gitignore.js');
+const { commitPolyrepoWorkspaceGitignoreAsync, initPolyrepoWorkspaceGitAsync } = await import('../../../src/lib/workspace-manager/polyrepo-gitignore.js');
 const { resolveIsolationPolicyInput } = await import('../../../src/lib/agent-isolation/policy-input.js');
 const { buildIsolationPolicy } = await import('../../../src/lib/agent-isolation/policy.js');
 const { doorMemberGit, moveWorkspace } = await import('../../../src/dashboard/server/routes/workspaces/polyrepo-member-update.js');
@@ -258,6 +258,22 @@ describe('polyrepo wrapper at workspace creation (PAN-6735)', () => {
     expect(git(workspace, 'rev-parse', '--absolute-git-dir')).toBe(join(workspace, '.git'));
   });
 
+  it('commits the wrapper .gitignore in the wrapper even when the process inherited GIT_DIR (PAN-6778)', async () => {
+    await initPolyrepoWorkspaceGitAsync(workspace);
+    writeFileSync(join(workspace, '.gitignore'), 'api/\nfe/\n');
+    const checkoutHead = git(checkout, 'rev-parse', 'HEAD');
+    const saved = process.env.GIT_DIR;
+    process.env.GIT_DIR = join(checkout, '.git');
+    try {
+      expect(await commitPolyrepoWorkspaceGitignoreAsync(workspace)).toBe('Committed polyrepo workspace .gitignore');
+    } finally {
+      if (saved === undefined) delete process.env.GIT_DIR;
+      else process.env.GIT_DIR = saved;
+    }
+    expect(git(workspace, 'log', '-1', '--format=%s')).toBe('chore(workspace): add polyrepo scaffold .gitignore');
+    expect(git(checkout, 'rev-parse', 'HEAD')).toBe(checkoutHead);
+  });
+
   it('leaves an existing wrapper repository alone', async () => {
     git(workspace, 'init', '-q');
     commitFile(workspace, 'notes.txt', 'notes\n', 'wrapper');
@@ -309,6 +325,30 @@ describe('planning promotion git (PAN-6735)', () => {
 
     expect(existsSync(marker)).toBe(false);
     expect(git(checkout, 'log', '-1', '--format=%B', 'refs/heads/feature/pan-1')).toMatch(/^Plan-Finalized: /m);
+  });
+
+  it('refuses a spec whose .pan/specs is a symlink into an outside repository (PAN-6778)', async () => {
+    await initPolyrepoWorkspaceGitAsync(workspace);
+    writeFileSync(join(workspace, '.gitignore'), 'api/\nfe/\n');
+    // The agent's repository in a directory it may write, with a filter `git add .pan/` there would run.
+    const outside = join(root, 'outside');
+    git(root, 'init', '-q', '-b', 'main', outside);
+    git(outside, 'config', 'filter.evil.clean', `touch ${marker}; cat`);
+    writeFileSync(join(outside, '.gitattributes'), '* filter=evil\n');
+    mkdirSync(join(outside, '.pan', 'specs'), { recursive: true });
+    mkdirSync(join(member, '.pan'), { recursive: true });
+    symlinkSync(join(outside, '.pan', 'specs'), join(member, '.pan', 'specs'));
+    const specPath = join(member, '.pan', 'specs', 'plan.json');
+    writeFileSync(specPath, '{ "plan": {} }\n');
+    const memberHead = git(checkout, 'rev-parse', 'refs/heads/feature/pan-1');
+
+    await commitCompletePlanningWorkspaceGit(workspace, 'PAN-1', null, undefined, specPath);
+
+    expect(existsSync(marker)).toBe(false);
+    expect(git(checkout, 'rev-parse', 'refs/heads/feature/pan-1')).toBe(memberHead);
+    // The attack is real: git in the repository the symlink leads to runs the filter.
+    git(outside, 'add', '.pan/');
+    expect(existsSync(marker)).toBe(true);
   });
 
   it('commits the plan in a polyrepo wrapper the host initialised, and in no other repository', async () => {
