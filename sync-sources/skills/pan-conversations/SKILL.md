@@ -29,7 +29,7 @@ live `conversations` table (the same store the dashboard uses).
 
 ```bash
 pan conversations scan [dirs...] [--watched] [--system] [--dry-run] [--max-parallel <n>]
-pan conversations search [query] [--workspace <path>] [--model <name>] [--since <time>] [--after <time>] [--before <time>] [--min-cost <n>] [--max-cost <n>] [--min-messages <n>] [--managed] [--unmanaged] [--enriched] [--not-enriched] [--tag <value>] [--tool <name>] [--file <path>] [--issue <id>] [--similar <id>] [--semantic <query>] [--format <fmt>] [--limit <n>] [--offset <n>]
+pan conversations search [query] [--workspace <path>] [--model <name>] [--since <time>] [--after <time>] [--before <time>] [--min-cost <n>] [--max-cost <n>] [--min-messages <n>] [--managed] [--unmanaged] [--enriched] [--not-enriched] [--tag <value>] [--tool <name>] [--file <path>] [--issue <id>] [--similar <id>] [--semantic <query>] [--summaries] [--format <fmt>] [--limit <n>] [--offset <n>]
 pan conversations list [--workspace <path>] [--model <name>] [--since <time>] [--managed] [--enriched] [--format <fmt>] [--limit <n>] [--offset <n>]
 pan conversations show <id> [--json]
 pan conversations jsonl <conv-id> [--json]
@@ -64,9 +64,11 @@ pan conversations enrich [ids...] [--tier <n>] [--deep] [--full] [--upgrade] [--
 - **`scan`** indexes `~/.claude/projects/` (or configured watch directories with
   `--watched`) into `discovered_sessions`. Run it before `search`/`list`/`cost` return
   anything for sessions not yet seen. `--dry-run` previews without writing.
-- **`search`** is the full-text + filterable query surface; `--semantic <query>`
-  and `--similar <id>` need embeddings generated first via `embed`. `--format ids`
-  is useful for piping session IDs into another command.
+- **`search`** with a bare query searches transcript text and titles through the running
+  dashboard; any filter flag, `--summaries`, `--semantic <query>` or `--similar <id>` searches
+  the discovered-sessions catalog instead (`--semantic`/`--similar` need embeddings generated
+  first via `embed`). `--format ids` is useful for piping session IDs into another command. An
+  empty result always says why (index off, unavailable, empty, or no summary/embedding yet).
 - **`list`** is `search` without the free-text query — structured filters only.
 - **`show <id>`** resolves `<id>` as a full conversation name first (for
   example `20261208-3568`), then — when it is all digits — a **conversation**
