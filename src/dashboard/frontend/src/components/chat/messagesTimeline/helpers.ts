@@ -1,4 +1,5 @@
 import type { MessagesTimelineRow } from '../MessagesTimeline.logic';
+import { stripFlywheelTickLines } from '../../../lib/flywheelTickLine';
 
 export const MAX_VISIBLE_WORK_LOG_ENTRIES = 6;
 export const ALWAYS_UNVIRTUALIZED_TAIL_ROWS = 8;
@@ -88,7 +89,11 @@ export function highlightSearchTermsInElement(element: HTMLElement, terms: strin
 }
 
 export function getRowSearchText(row: MessagesTimelineRow): string {
-  if (row.kind === 'message') return row.message.text;
+  if (row.kind === 'message') {
+    // PAN-6814: the assistant row hides its flywheel-tick marker lines, so a
+    // search must not match text that exists only in one.
+    return row.message.role === 'assistant' ? stripFlywheelTickLines(row.message.text) : row.message.text;
+  }
   if (row.kind === 'work') {
     return row.groupedEntries
       .map((entry) => [
