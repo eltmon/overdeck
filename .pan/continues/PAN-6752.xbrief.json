@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6752",
   "created": "2026-12-19T02:50:31.748Z",
-  "updated": "2026-12-19T02:51:05.089Z",
+  "updated": "2026-12-19T02:55:52.179Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "refusal-record.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T02:51:05.089Z"
+    },
+    "patrol-learned-limit": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6752",
+      "claimedAt": "2026-12-19T02:55:52.179Z"
     }
   }
 }
