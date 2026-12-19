@@ -107,11 +107,6 @@ function feature(issueId: string, overrides: Partial<ProjectFeature> = {}): Proj
   }
 }
 
-function chooseAgent(name: RegExp) {
-  fireEvent.click(screen.getByRole('button', { name: 'New conversation options' }))
-  fireEvent.click(screen.getByRole('menuitem', { name }))
-}
-
 beforeEach(() => {
   installFetch()
   mocks.useAgentsWorking.mockReturnValue(agents())
@@ -126,21 +121,8 @@ afterEach(() => {
 })
 
 describe('ProjectHome', () => {
-  it("the New conversation caret's Claude Code item creates a claude-code conversation and opens its pane", async () => {
-    const openOrFocusAgentPane = vi.fn()
-    const onCreateConversation = vi.fn().mockResolvedValue({ name: 'conv-123' })
-    render(<ProjectHome projectName="overdeck" onCreateConversation={onCreateConversation} api={api({ openOrFocusAgentPane })} />)
-
-    chooseAgent(/Claude Code/)
-
-    await waitFor(() => {
-      expect(onCreateConversation).toHaveBeenCalledWith('claude-code', undefined, 'terminal')
-    })
-    expect(openOrFocusAgentPane).toHaveBeenCalledWith('conv-123', 'Agent')
-  })
-
   it("New conversation calls onNewConversation with the deck's project key", () => {
-    const onNewConversation = vi.fn()
+    const onNewConversation = vi.fn().mockResolvedValue({ name: 'conv-new' })
     render(<ProjectHome projectName="Overdeck" projectKey="overdeck" onNewConversation={onNewConversation} api={api({ deckKey: 'overdeck' })} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
@@ -176,29 +158,28 @@ describe('ProjectHome', () => {
 
   it('renders conversation creation errors inline without opening a pane', async () => {
     const openOrFocusAgentPane = vi.fn()
-    const onCreateConversation = vi.fn().mockResolvedValue({ error: 'Unknown project: overdeck' })
-    render(<ProjectHome projectName="overdeck" onCreateConversation={onCreateConversation} api={api({ openOrFocusAgentPane })} />)
+    const onNewConversation = vi.fn().mockResolvedValue({ error: 'Unknown project: overdeck' })
+    render(<ProjectHome projectName="overdeck" onNewConversation={onNewConversation} api={api({ openOrFocusAgentPane })} />)
 
-    chooseAgent(/Codex/)
+    fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Unknown project: overdeck')
-    expect(onCreateConversation).toHaveBeenCalledWith('codex', undefined, 'terminal')
+    expect(onNewConversation).toHaveBeenCalledWith('overdeck')
     expect(openOrFocusAgentPane).not.toHaveBeenCalled()
   })
 
   it('suppresses repeated submissions while creation is pending', async () => {
     const pending = deferred<{ name: string } | { error: string }>()
-    const onCreateConversation = vi.fn().mockReturnValue(pending.promise)
-    render(<ProjectHome projectName="overdeck" onCreateConversation={onCreateConversation} api={api()} />)
+    const onNewConversation = vi.fn().mockReturnValue(pending.promise)
+    render(<ProjectHome projectName="overdeck" onNewConversation={onNewConversation} api={api()} />)
 
-    chooseAgent(/Claude Code/)
-    await waitFor(() => expect(onCreateConversation).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+    await waitFor(() => expect(onNewConversation).toHaveBeenCalledTimes(1))
 
-    fireEvent.click(screen.getByRole('button', { name: 'New conversation options' }))
-    const item = screen.getByRole('menuitem', { name: /Claude Code/ })
+    const item = screen.getByRole('button', { name: 'New conversation' })
     expect(item).toBeDisabled()
     fireEvent.click(item)
-    expect(onCreateConversation).toHaveBeenCalledTimes(1)
+    expect(onNewConversation).toHaveBeenCalledTimes(1)
 
     await act(async () => {
       pending.resolve({ error: 'Unknown project: overdeck' })
@@ -206,26 +187,27 @@ describe('ProjectHome', () => {
     })
   })
 
-  it('clears the previous error on retry and opens the successful conversation', async () => {
+  it('clears the previous error on retry and lets the caller open the conversation', async () => {
     const retry = deferred<{ name: string } | { error: string }>()
     const openOrFocusAgentPane = vi.fn()
-    const onCreateConversation = vi.fn()
+    const onNewConversation = vi.fn()
       .mockResolvedValueOnce({ error: 'Unknown project: overdeck' })
       .mockReturnValueOnce(retry.promise)
-    render(<ProjectHome projectName="overdeck" onCreateConversation={onCreateConversation} api={api({ openOrFocusAgentPane })} />)
+    render(<ProjectHome projectName="overdeck" onNewConversation={onNewConversation} api={api({ openOrFocusAgentPane })} />)
 
-    chooseAgent(/Claude Code/)
+    fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Unknown project: overdeck')
 
-    chooseAgent(/Claude Code/)
-    await waitFor(() => expect(onCreateConversation).toHaveBeenCalledTimes(2))
+    fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+    await waitFor(() => expect(onNewConversation).toHaveBeenCalledTimes(2))
     expect(screen.queryByRole('alert')).toBeNull()
 
     await act(async () => {
       retry.resolve({ name: 'conv-456' })
       await retry.promise
     })
-    expect(openOrFocusAgentPane).toHaveBeenCalledWith('conv-456', 'Agent')
+    expect(openOrFocusAgentPane).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'New conversation' })).toBeEnabled()
   })
 
   it('the Settings button opens the project settings modal', () => {

@@ -338,12 +338,11 @@ export function CommandDeck({
                   projectName={isNoProject ? NO_PROJECT_LABEL : selectedProject}
                   projectKey={selectedRegisteredProject?.key}
                   conversations={projectConvs}
-                  onCreateConversation={createDeckConversation}
                   features={visibleFeatures}
                   issueCosts={issueCosts}
                   issueCostDetails={issueCostDetails}
                   onSelectFeature={(feature) => handleSelectFeature(feature.issueId)}
-                  onNewConversation={(projectKey) => void createInDeck(projectKey)}
+                  onNewConversation={createInDeck}
                   api={api}
                 />
               )}

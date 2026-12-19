@@ -198,17 +198,11 @@ describe('PaneWindowDeckBody: Home (PAN-6404)', () => {
     })
   })
 
-  it('creating a conversation posts to /api/conversations and then posts created-conversation', async () => {
+  it('New conversation creates an empty conversation in the deck and posts created-conversation', async () => {
     const { post } = mount()
-    let result: Awaited<ReturnType<NonNullable<ProjectHomeProps['onCreateConversation']>>> | undefined
     await act(async () => {
-      result = await home().onCreateConversation?.('claude-code', 'hello', 'terminal')
+      expect(await home().onNewConversation?.(DECK)).toEqual({ name: 'conv-new' })
     })
-    expect(result).toEqual({ name: 'conv-new' })
-    const postCall = fetchMock.mock.calls.find(([url, init]) => url === '/api/conversations' && (init as RequestInit | undefined)?.method === 'POST')
-    const body = JSON.parse(String((postCall?.[1] as RequestInit).body)) as Record<string, unknown>
-    expect(body.projectKey).toBe(DECK)
-    expect(body.message).toBe('hello')
     expect(post).toHaveBeenCalledWith({
       kind: 'created-conversation',
       deckKey: DECK,
@@ -216,14 +210,8 @@ describe('PaneWindowDeckBody: Home (PAN-6404)', () => {
       name: 'conv-new',
       routeKey: '42',
       label: 'New chat',
-      viewMode: 'terminal',
+      viewMode: undefined,
     })
-  })
-
-  it('New conversation creates an empty conversation in the deck and posts created-conversation', async () => {
-    const { post } = mount()
-    act(() => home().onNewConversation?.(DECK))
-    await waitFor(() => expect(posted(post).some((m) => m.kind === 'created-conversation')).toBe(true))
     const postCall = fetchMock.mock.calls.find(([url, init]) => url === '/api/conversations' && (init as RequestInit | undefined)?.method === 'POST')
     const body = JSON.parse(String((postCall?.[1] as RequestInit).body)) as Record<string, unknown>
     expect(body.projectKey).toBe(DECK)
@@ -233,9 +221,9 @@ describe('PaneWindowDeckBody: Home (PAN-6404)', () => {
   it('a failed create returns the error and posts nothing', async () => {
     createResponse = () => Response.json({ error: 'no capacity' }, { status: 500 })
     const { post } = mount()
-    let result: Awaited<ReturnType<NonNullable<ProjectHomeProps['onCreateConversation']>>> | undefined
+    let result: Awaited<ReturnType<NonNullable<ProjectHomeProps['onNewConversation']>>> | undefined
     await act(async () => {
-      result = await home().onCreateConversation?.('claude-code')
+      result = await home().onNewConversation?.(DECK)
     })
     expect(result).toEqual({ error: 'no capacity' })
     expect(post).not.toHaveBeenCalled()
@@ -283,7 +271,7 @@ describe('PaneWindowDeckBody: Home (PAN-6404)', () => {
       props.onSelectFeature?.({ issueId: 'PAN-1' } as ProjectFeature)
       props.onOpenNeedsYou?.({ key: 'issue:PAN-1', kind: 'issue', open: vi.fn() } as unknown as NeedsYouItem)
       props.onOpenWiki?.(WIKI)
-      await props.onCreateConversation?.('claude-code')
+      await props.onNewConversation?.(DECK)
     })
     expect(post).toHaveBeenCalled()
     expect(localStorage.getItem(`pan-panes:${DECK}`)).toBe(STORED)

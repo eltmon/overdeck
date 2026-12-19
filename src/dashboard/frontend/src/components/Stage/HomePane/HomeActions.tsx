@@ -1,12 +1,10 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, Code2, FileCode, GitCommit, Globe, ListPlus, MessageSquarePlus, Terminal } from 'lucide-react'
-import { cn } from '../../../lib/utils'
+import { ChevronDown, Code2, FileCode, GitCommit, Globe, ListPlus, Terminal } from 'lucide-react'
 import { currentPlatform, formatSpec } from '../../../lib/shortcuts/keys'
 import { EDITOR_LABELS, openFolderInEditor, useAvailableEditors } from '../../PanOpenInPicker'
 import { useOpenMainCheckout } from '../../workspace/openMainWorkspace'
-import { openNewConversationDialog } from '../../newConversation/newConversationDialogStore'
-import { MenuItemButton, MenuOverlay, MenuSeparator, PopoverSurface } from '../../shared/ContextMenu'
-import { AgentIcon } from './AgentIcon'
+import { NewConversationControl } from '../../frame/NewConversationButton'
+import { MenuItemButton, MenuOverlay, PopoverSurface } from '../../shared/ContextMenu'
 
 export interface HomeActionsProps {
   /** The registered project key; project-only actions render only with it. */
@@ -21,12 +19,11 @@ export interface HomeActionsProps {
   projectPath?: string
   /** The project has an issue prefix, so Start an issue… can resolve ids. */
   hasIssuePrefix: boolean
-  /** A conversation is being created; the agent items are disabled. */
+  /** A conversation is being created; quick creation is disabled. */
   busy: boolean
   /** The last conversation-creation error, shown inline. */
   errorText?: string
   onNewConversation: () => void
-  onSelectAgent: (id: string) => void
   onFiles?: () => void
   onChanges?: () => void
   onTerminal: () => void
@@ -35,16 +32,7 @@ export interface HomeActionsProps {
   onNewWorkspace?: (projectKey: string) => void
 }
 
-const AGENTS = [
-  { id: 'claude-code', label: 'Claude Code' },
-  { id: 'codex', label: 'Codex' },
-] as const
-
-// Layout and color are separate: cn() does not merge Tailwind classes, so a
-// primary button must not also carry the neutral colors.
-const ACT_LAYOUT = 'inline-flex h-9 items-center gap-2 rounded-lg border px-2.5 text-[13px] disabled:cursor-not-allowed disabled:opacity-60'
-const ACT = `${ACT_LAYOUT} border-border bg-card text-foreground hover:bg-accent`
-const ACT_PRIMARY = `${ACT_LAYOUT} border-primary bg-primary text-primary-foreground`
+const ACT = 'inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-2.5 text-[13px] text-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60'
 const KEYCAP = 'keycap ml-1 rounded-md px-1.5 font-mono text-xs text-muted-foreground'
 
 function Keycap({ children }: { children: ReactNode }) {
@@ -58,7 +46,7 @@ function openWorkspaceCreation(projectKey: string) {
 
 /**
  * PAN-5294 G-D4 — the project Home action row: New conversation (split
- * button with the agent menu), Files, Changes on main, Terminal, Open in
+ * button with the sidebar defaults), Files, Changes on main, Terminal, Open in
  * <editor>, Start an issue…, Browser, and More ▾ (Main checkout, New workspace).
  * It never registers the `N` shortcut: the left column's
  * NewConversationButton owns `deck.new-conversation`.
@@ -71,7 +59,6 @@ export function HomeActions({
   busy,
   errorText,
   onNewConversation,
-  onSelectAgent,
   onFiles,
   onChanges,
   onTerminal,
@@ -79,74 +66,23 @@ export function HomeActions({
   onStartIssue,
   onNewWorkspace,
 }: HomeActionsProps) {
-  const [menu, setMenu] = useState<'agents' | 'more' | null>(null)
-  const caretRef = useRef<HTMLButtonElement>(null)
+  const [moreOpen, setMoreOpen] = useState(false)
   const moreRef = useRef<HTMLButtonElement>(null)
   const { editors, preferred } = useAvailableEditors()
   const mainCheckout = useOpenMainCheckout()
   const platform = currentPlatform()
   const editor = preferred && editors.includes(preferred) ? preferred : null
-  const close = () => setMenu(null)
+  const close = () => setMoreOpen(false)
 
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Project actions">
-        <div className="relative inline-flex">
-          <button
-            type="button"
-            onClick={onNewConversation}
-            className={cn(ACT_PRIMARY, 'rounded-r-none')}
-          >
-            <MessageSquarePlus size={14} aria-hidden />
-            New conversation
-            <span className="keycap ml-1 rounded-md px-1.5 font-mono text-xs" aria-hidden>N</span>
-          </button>
-          <button
-            ref={caretRef}
-            type="button"
-            aria-label="New conversation options"
-            aria-haspopup="menu"
-            aria-expanded={menu === 'agents'}
-            onClick={() => setMenu(menu === 'agents' ? null : 'agents')}
-            className={cn(ACT_PRIMARY, 'rounded-l-none border-l-0 px-2')}
-          >
-            <ChevronDown size={14} aria-hidden />
-          </button>
-          {menu === 'agents' && (
-            <>
-              <MenuOverlay onClick={close} />
-              <PopoverSurface
-                role="menu"
-                aria-label="New conversation options"
-                onClose={close}
-                returnFocusRef={caretRef}
-                className="absolute left-0 top-full z-[1000] mt-1 w-[260px]"
-              >
-                {AGENTS.map((agent) => (
-                  <MenuItemButton
-                    key={agent.id}
-                    disabled={busy}
-                    onClick={() => {
-                      close()
-                      onSelectAgent(agent.id)
-                    }}
-                  >
-                    <AgentIcon id={agent.id} label={agent.label} size={14} />
-                    {agent.label}
-                  </MenuItemButton>
-                ))}
-                <MenuSeparator />
-                <MenuItemButton
-                  onClick={() => {
-                    close()
-                    openNewConversationDialog({ projectKey: newConversationProjectKey })
-                  }}
-                >
-                  New conversation with options…
-                </MenuItemButton>
-              </PopoverSurface>
-            </>
-          )}
+        <div className="w-[224px] max-w-full">
+          <NewConversationControl
+            projectKey={newConversationProjectKey}
+            quickCreate={onNewConversation}
+            busy={busy}
+          />
         </div>
 
         {projectKey && onFiles && (
@@ -195,13 +131,13 @@ export function HomeActions({
             type="button"
             className={ACT}
             aria-haspopup="menu"
-            aria-expanded={menu === 'more'}
-            onClick={() => setMenu(menu === 'more' ? null : 'more')}
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen(!moreOpen)}
           >
             More
             <ChevronDown size={14} aria-hidden />
           </button>
-          {menu === 'more' && (
+          {moreOpen && (
             <>
               <MenuOverlay onClick={close} />
               <PopoverSurface
