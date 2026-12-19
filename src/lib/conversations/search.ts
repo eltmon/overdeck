@@ -33,6 +33,12 @@ import { getConversationsConfig } from '../config-yaml.js';
 import type { RuntimeConversationsConfig } from '../config-yaml.js';
 import { Effect } from 'effect';
 
+/** PAN-3771: each word of q as a quoted FTS5 term (implicit AND), so ids like PAN-3771 and stray punctuation never raise FTS5 syntax errors; '' when q has no words. */
+export function toSessionFtsQuery(q: string): string {
+  const terms = q.match(/[\p{L}\p{N}_-]+/gu) ?? [];
+  return terms.map((term) => `"${term.replaceAll('"', '""')}"`).join(' ');
+}
+
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface SearchQuery {
@@ -222,6 +228,11 @@ export async function searchSessions(query: SearchQuery): Promise<SearchResult> 
   const hasQ = Boolean(query.q?.trim());
   const hasSimilarTo = query.similarTo != null;
   const hasFilter = query.filter != null && Object.keys(query.filter).length > 0;
+  const ftsQuery = hasQ ? toSessionFtsQuery(query.q!) : '';
+
+  if (hasQ && ftsQuery === '' && !hasSimilarTo) {
+    return { sessions: [], total: 0, mode: hasFilter ? 'fts+filter' : 'fts', durationMs: Date.now() - start };
+  }
 
   // ── Strategy 1: filter only ──────────────────────────────────────────────
   if (!hasQ && !hasSimilarTo) {
@@ -242,11 +253,11 @@ export async function searchSessions(query: SearchQuery): Promise<SearchResult> 
     let total: number;
     if (hasFilter) {
       const filter = normalizeFilter(query.filter, undefined, undefined);
-      sessions = searchFtsSessions(query.q!, filter, limit, offset);
-      total = countFtsSessions(query.q!, filter);
+      sessions = searchFtsSessions(ftsQuery, filter, limit, offset);
+      total = countFtsSessions(ftsQuery, filter);
     } else {
-      sessions = searchFtsSessions(query.q!, {}, limit, offset);
-      total = countFtsSessions(query.q!, {});
+      sessions = searchFtsSessions(ftsQuery, {}, limit, offset);
+      total = countFtsSessions(ftsQuery, {});
     }
 
     return {
@@ -284,13 +295,13 @@ export async function searchSessions(query: SearchQuery): Promise<SearchResult> 
   let ftsTotal: number;
   if (hasFilter) {
     const filter = normalizeFilter(query.filter, undefined, undefined);
-    ftsTotal = countFtsSessions(query.q!, filter);
+    ftsTotal = countFtsSessions(ftsQuery, filter);
     const candidateLimit = semanticRerankCandidateLimit(ftsTotal, limit, offset);
-    candidates = searchFtsSessions(query.q!, filter, candidateLimit, 0);
+    candidates = searchFtsSessions(ftsQuery, filter, candidateLimit, 0);
   } else {
-    ftsTotal = countFtsSessions(query.q!, {});
+    ftsTotal = countFtsSessions(ftsQuery, {});
     const candidateLimit = semanticRerankCandidateLimit(ftsTotal, limit, offset);
-    candidates = searchFtsSessions(query.q!, {}, candidateLimit, 0);
+    candidates = searchFtsSessions(ftsQuery, {}, candidateLimit, 0);
   }
 
   if (!refEmbedding || candidates.length === 0) {
