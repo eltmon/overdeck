@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6706",
   "created": "2026-12-19T04:13:26.967Z",
-  "updated": "2026-12-19T04:38:35.196Z",
+  "updated": "2026-12-19T04:38:44.575Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,6 +84,11 @@
     "ref-pane-isolation.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T04:38:35.196Z"
+    },
+    "pane-url-spec-ref": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6706",
+      "claimedAt": "2026-12-19T04:38:44.575Z"
     }
   }
 }
