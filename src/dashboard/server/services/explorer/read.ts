@@ -21,6 +21,8 @@ const DEFAULT_MAX_ENTRIES = 10_000;
 const DEFAULT_LARGE_TEXT_BYTES = 5 * 1024 * 1024;
 const LSTAT_BATCH = 64;
 const SNIFF_BYTES = 8192;
+/** A committed read never triggers a partial clone's lazy fetch. */
+const NO_LAZY_FETCH = { env: { GIT_NO_LAZY_FETCH: '1' } };
 
 function isMissing(error: unknown): boolean {
   const code = (error as NodeJS.ErrnoException | undefined)?.code;
@@ -129,8 +131,7 @@ async function readCommittedFile(
 ): Promise<ExplorerReadFileResult> {
   const lang = languageForPath(abs);
   const spec = `${rev}:./${rel}`;
-  const env = { GIT_NO_LAZY_FETCH: '1' };
-  const typed = await runGit(root.absPath, ['cat-file', '-t', spec], { env });
+  const typed = await runGit(root.absPath, ['cat-file', '-t', spec], NO_LAZY_FETCH);
   const isBlob = typed.code === 0 && typed.stdout.toString('utf8').trim() === 'blob';
   if (!isBlob) {
     if (missing === 'empty') {
@@ -138,7 +139,7 @@ async function readCommittedFile(
     }
     throw explorerError('NOT_FOUND', `${JSON.stringify(rel)} doesn't exist at ${shortCommitId(rev)}`);
   }
-  const sized = await runGit(root.absPath, ['cat-file', '-s', spec], { env });
+  const sized = await runGit(root.absPath, ['cat-file', '-s', spec], NO_LAZY_FETCH);
   if (sized.code !== 0) {
     throw explorerError('EXPLORER_FAILED', `git cat-file -s ${spec} failed: ${sized.stderr.trim()}`);
   }
@@ -146,7 +147,7 @@ async function readCommittedFile(
   if (size > largeTextBytes) {
     return { kind: 'large-text', size, mtimeMs: 0, signature: '', lang, writable: false };
   }
-  const shown = await runGit(root.absPath, ['show', spec], { maxBytes: largeTextBytes + 1, env });
+  const shown = await runGit(root.absPath, ['show', spec], { maxBytes: largeTextBytes + 1, ...NO_LAZY_FETCH });
   if (shown.code !== 0) {
     throw explorerError('EXPLORER_FAILED', `git show ${spec} failed: ${shown.stderr.trim()}`);
   }
@@ -166,8 +167,8 @@ export async function readFile(
   const abs = await resolveInsideRoot(root, rel, { forWrite: false });
   if (opts.ref === 'HEAD') return readCommittedFile(root, rel, abs, largeTextBytes, 'HEAD', 'empty');
   if (opts.ref !== undefined) {
-    if (!isFullCommitId(opts.ref)) throw explorerError('INVALID_TARGET', `${JSON.stringify(opts.ref)} is not "HEAD" or a full commit id`);
-    const resolved = await runGit(root.absPath, ['rev-parse', '--verify', '--quiet', `${opts.ref}^{commit}`]);
+    if (!isFullCommitId(opts.ref)) throw explorerError('INVALID_TARGET', `${JSON.stringify(opts.ref)} is not a full commit id`);
+    const resolved = await runGit(root.absPath, ['rev-parse', '--verify', '--quiet', `${opts.ref}^{commit}`], NO_LAZY_FETCH);
     if (resolved.code !== 0) {
       throw explorerError('REF_NOT_FOUND', `This checkout doesn't have commit ${shortCommitId(opts.ref)}`);
     }
