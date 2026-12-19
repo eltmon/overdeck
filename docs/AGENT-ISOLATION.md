@@ -456,6 +456,24 @@ exit 1. A refused call never reaches GitHub and is not counted.
 A running session keeps the shim it launched with; a new launch gets the new one. Like the other shims this is not
 a boundary: an absolute `/usr/bin/gh` bypasses it.
 
+## The quota ledger of an isolated agent (PAN-6862)
+
+The `gh` shim records each call in `<home>/github-quota/ledger-<hour>.jsonl`. That directory is not writable in the
+sandbox, and stays so: the dashboard reads rate-limit samples there to decide when to pause. When the append fails, the
+shim writes the same line to `<home>/agent-caches/<kind>/<id>/github-quota/` instead, which only that agent's sandbox
+can write. Both paths are fixed at launch, and an unsandboxed shim always succeeds in the first one.
+
+- **Reading.** `readLedgerWindow` adds those files through `src/lib/github-quota/agent-ledger.ts`, so `pan doctor
+  github-quota` and the dashboard count them under `agent`. The content is untrusted input: symlinks and anything that
+  is not a regular file are skipped, at most 1 MB of a file is read, and each entry is rebuilt. Only the time, pid,
+  bucket, `op` and `family` come from the line, each checked. The agent id is the directory name, the cost is always
+  1, and a line can never be a sample or a refusal. What is left to an agent is a wrong count of its own calls.
+- **Lifetime.** `revokeAgentMcpTokens` deletes the cache when the agent stops. It first copies the checked entries of the
+  current and previous hour into the shared ledger (`foldAgentLedger`). Files older than 3 hours are deleted on the
+  hour rollover, like the shared ones.
+- **Not covered.** A `gh` call that `pan` makes inside the sandbox is metered by `pan`, not by the shim
+  (`OVERDECK_GH_METERED=1`), and its line is still lost there.
+
 ## Adding a forwarded verb
 
 1. Add a row to the family file in `src/dashboard/server/services/self-cli-verbs/` (`core`, `messaging`,

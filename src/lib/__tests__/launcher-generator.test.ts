@@ -1113,8 +1113,12 @@ describe('generateLauncherScript', () => {
       esac
       case "\\$_overdeck_gh_family" in graphql|other) _overdeck_gh_bucket=graphql ;; *) _overdeck_gh_bucket=rest ;; esac
       if [ "\\$OVERDECK_GH_METERED" != "1" ]; then
-      mkdir -p '<OVERDECK_HOME>/github-quota' 2>/dev/null
-      printf '{"ts":"%s","pid":%s,"kind":"call","caller":"agent","agent":"%s","pool":"user","bucket":"%s","cost":1,"estimated":true,"outcome":"unknown","op":"%s","family":"%s"}\\n' "\\$(date -u +%Y-%m-%dT%H:%M:%SZ)" "\\$\\$" 'plan-abc' "\\$_overdeck_gh_bucket" "\\$_overdeck_gh_op" "\\$_overdeck_gh_family" >> '<OVERDECK_HOME>/github-quota'/ledger-"\\$(date -u +%Y%m%d%H)".jsonl 2>/dev/null || true
+      _ogl_line="\\$(printf '{"ts":"%s","pid":%s,"kind":"call","caller":"agent","agent":"%s","pool":"user","bucket":"%s","cost":1,"estimated":true,"outcome":"unknown","op":"%s","family":"%s"}' "\\$(date -u +%Y-%m-%dT%H:%M:%SZ)" "\\$\\$" 'plan-abc' "\\$_overdeck_gh_bucket" "\\$_overdeck_gh_op" "\\$_overdeck_gh_family")"
+      _ogl_file="ledger-\\$(date -u +%Y%m%d%H).jsonl"
+      for _ogl_dir in '<OVERDECK_HOME>/github-quota' '<OVERDECK_HOME>/agent-caches/agent/plan-abc/github-quota'; do
+        [ -d "\\$_ogl_dir" ] || mkdir -p "\\$_ogl_dir" 2>/dev/null
+        { printf '%s\\n' "\\$_ogl_line" >> "\\$_ogl_dir/\\$_ogl_file"; } 2>/dev/null && break
+      done
       fi
       exec "\\$_OVERDECK_REAL_GH" "\\$@"
       EOF
@@ -1896,8 +1900,12 @@ describe('generateLauncherScript', () => {
       esac
       case "\\$_overdeck_gh_family" in graphql|other) _overdeck_gh_bucket=graphql ;; *) _overdeck_gh_bucket=rest ;; esac
       if [ "\\$OVERDECK_GH_METERED" != "1" ]; then
-      mkdir -p '<OVERDECK_HOME>/github-quota' 2>/dev/null
-      printf '{"ts":"%s","pid":%s,"kind":"call","caller":"agent","agent":"%s","pool":"user","bucket":"%s","cost":1,"estimated":true,"outcome":"unknown","op":"%s","family":"%s"}\\n' "\\$(date -u +%Y-%m-%dT%H:%M:%SZ)" "\\$\\$" 'spec-123' "\\$_overdeck_gh_bucket" "\\$_overdeck_gh_op" "\\$_overdeck_gh_family" >> '<OVERDECK_HOME>/github-quota'/ledger-"\\$(date -u +%Y%m%d%H)".jsonl 2>/dev/null || true
+      _ogl_line="\\$(printf '{"ts":"%s","pid":%s,"kind":"call","caller":"agent","agent":"%s","pool":"user","bucket":"%s","cost":1,"estimated":true,"outcome":"unknown","op":"%s","family":"%s"}' "\\$(date -u +%Y-%m-%dT%H:%M:%SZ)" "\\$\\$" 'spec-123' "\\$_overdeck_gh_bucket" "\\$_overdeck_gh_op" "\\$_overdeck_gh_family")"
+      _ogl_file="ledger-\\$(date -u +%Y%m%d%H).jsonl"
+      for _ogl_dir in '<OVERDECK_HOME>/github-quota' '<OVERDECK_HOME>/agent-caches/agent/spec-123/github-quota'; do
+        [ -d "\\$_ogl_dir" ] || mkdir -p "\\$_ogl_dir" 2>/dev/null
+        { printf '%s\\n' "\\$_ogl_line" >> "\\$_ogl_dir/\\$_ogl_file"; } 2>/dev/null && break
+      done
       fi
       exec "\\$_OVERDECK_REAL_GH" "\\$@"
       EOF

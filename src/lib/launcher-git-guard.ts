@@ -66,6 +66,7 @@
  */
 import { join } from 'node:path';
 import { getOverdeckHome } from './paths.js';
+import { agentLedgerDir, type AgentLedgerOwner } from './github-quota/agent-ledger.js';
 import { getGitHubQuotaDir } from './github-quota/ledger.js';
 import type { Role } from './agents/role.js';
 import { ghAliasDenyShimLines, ghApiMethodShimLines, ghDestructiveDenyShimLines, pushGuardShimLines } from './launcher-git-guard-destructive.js';
@@ -718,7 +719,7 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     ]),
     'EOF',
     `chmod 0755 ${shellQuote(guardPath)}`,
-    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship'),
+    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship', { kind: 'agent', id: agentId }),
     `export PATH="${pathForDoubleQuotes}:$PATH"`,
   ];
 }
@@ -744,8 +745,11 @@ function dropInheritedGuardDirLines(): string[] {
  * Flywheel runs as a conversation, so its `gh` shim needs the grant-label
  * deny. The directory is named `git-guard` so the launcher prelude and
  * `pan restart` strip it from inherited PATHs.
+ *
+ * `conversationId` is the terminal session; `cacheOwner` is the conversation's
+ * name, which its isolation cache directory is named after.
  */
-export function buildConversationShimLines(conversationId: string, denyGrantLabels: boolean, trailerOptOut: TrailerOptOut = []): string[] {
+export function buildConversationShimLines(conversationId: string, denyGrantLabels: boolean, trailerOptOut: TrailerOptOut = [], cacheOwner: string = conversationId): string[] {
   const guardDir = join(getOverdeckHome(), 'conversations', conversationId, 'git-guard');
   const gitPath = join(guardDir, 'git');
   const pathForDoubleQuotes = guardDir.replace(/([\\"$`])/g, '\\$1');
@@ -774,7 +778,7 @@ export function buildConversationShimLines(conversationId: string, denyGrantLabe
     'EOF',
     `chmod 0755 ${shellQuote(gitPath)}`,
     'fi',
-    ...buildGhShimLines(conversationId, guardDir, denyGrantLabels, false),
+    ...buildGhShimLines(conversationId, guardDir, denyGrantLabels, false, { kind: 'conversation', id: cacheOwner }),
     `export PATH="${pathForDoubleQuotes}:$PATH"`,
   ];
 }
@@ -799,14 +803,17 @@ function heredocShellQuote(value: string): string {
  * Every shim, an operator conversation's included, then refuses watch modes and
  * the same read within 30 s (PAN-6698, `launcher-gh-shim-limits.ts`).
  *
- * The ledger directory is resolved here, at launch, and baked in as a literal:
- * the shim never reads `$OVERDECK_HOME` at call time, so a polluted temp home
- * in an agent shell cannot redirect agent counts. Emitted after the inherited
+ * The ledger directory is resolved here, at launch, and baked in as a literal.
+ * The sandbox of an isolated agent cannot write it, so the shim falls back to
+ * the agent's own ledger directory (PAN-6862, `github-quota/agent-ledger.ts`);
+ * an unsandboxed shim always succeeds in the first one. The shim never reads
+ * `$OVERDECK_HOME` at call time, so a polluted temp home in an agent shell
+ * cannot redirect agent counts. Emitted after the inherited
  * guard dirs are dropped from PATH, so "real gh" is never another agent's shim.
  */
-function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: boolean, denyDestructive: boolean): string[] {
+function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: boolean, denyDestructive: boolean, ledgerOwner: AgentLedgerOwner): string[] {
   const ghPath = join(guardDir, 'gh');
-  const ledgerDir = heredocShellQuote(getGitHubQuotaDir());
+  const ledgerDirs = [getGitHubQuotaDir(), agentLedgerDir(ledgerOwner)].map(heredocShellQuote);
   const agentArg = heredocShellQuote(agentId.replace(/["\\]/g, ''));
   const stampDir = join(guardDir, 'gh-stamps');
   const stampDirs = [stampDir, join(getOverdeckHome(), 'tmp', 'gh-stamps', agentId)];
@@ -828,8 +835,12 @@ function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: bo
     // runGh sets OVERDECK_GH_METERED=1 on its own exec: that call is already
     // in the ledger under its real caller, so the shim must not count it again.
     'if [ "\\$OVERDECK_GH_METERED" != "1" ]; then',
-    `mkdir -p ${ledgerDir} 2>/dev/null`,
-    `printf '{"ts":"%s","pid":%s,"kind":"call","caller":"agent","agent":"%s","pool":"user","bucket":"%s","cost":1,"estimated":true,"outcome":"unknown","op":"%s","family":"%s"}\\n' "\\$(date -u +%Y-%m-%dT%H:%M:%SZ)" "\\$\\$" ${agentArg} "\\$_overdeck_gh_bucket" "\\$_overdeck_gh_op" "\\$_overdeck_gh_family" >> ${ledgerDir}/ledger-"\\$(date -u +%Y%m%d%H)".jsonl 2>/dev/null || true`,
+    `_ogl_line="\\$(printf '{"ts":"%s","pid":%s,"kind":"call","caller":"agent","agent":"%s","pool":"user","bucket":"%s","cost":1,"estimated":true,"outcome":"unknown","op":"%s","family":"%s"}' "\\$(date -u +%Y-%m-%dT%H:%M:%SZ)" "\\$\\$" ${agentArg} "\\$_overdeck_gh_bucket" "\\$_overdeck_gh_op" "\\$_overdeck_gh_family")"`,
+    '_ogl_file="ledger-\\$(date -u +%Y%m%d%H).jsonl"',
+    `for _ogl_dir in ${ledgerDirs.join(' ')}; do`,
+    '  [ -d "\\$_ogl_dir" ] || mkdir -p "\\$_ogl_dir" 2>/dev/null',
+    '  { printf \'%s\\n\' "\\$_ogl_line" >> "\\$_ogl_dir/\\$_ogl_file"; } 2>/dev/null && break',
+    'done',
     'fi',
     'exec "\\$_OVERDECK_REAL_GH" "\\$@"',
     'EOF',

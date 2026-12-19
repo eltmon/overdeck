@@ -3507,7 +3507,10 @@ before counting them (PAN-5698, PAN-6861; see "Agent git and gh refusals" in
 WORKSPACES-AND-PROJECTS.md). In every pane and
 conversation it refuses, also before counting, `gh run watch`, `gh pr checks
 --watch` and the same read within 30 seconds (PAN-6698; see "The `gh` shim's
-polling limits" in AGENT-ISOLATION.md).
+polling limits" in AGENT-ISOLATION.md). The sandbox of an isolated agent cannot
+write the shared ledger, so its shim writes to the agent's own cache directory
+and every reader adds those files as untrusted input (PAN-6862; see "The quota
+ledger of an isolated agent" in AGENT-ISOLATION.md).
 `src/lib/github-quota/` owns it: `runGh` (metered `gh` exec),
 `withGitHubCaller` (the caller context), the App/PAT metering in
 `rest-meter.ts`, `createMeteredOctokit` (`octokit-meter.ts`), and the pause gate.

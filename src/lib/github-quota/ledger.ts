@@ -5,7 +5,9 @@
  * line to `~/.overdeck/github-quota/ledger-<YYYYMMDDHH>.jsonl` (UTC hour). The
  * dashboard, the deacon child, CLI processes and the agent `gh` shim all write
  * the same format, so one directory answers "who spent this machine's GitHub
- * quota in the last hour".
+ * quota in the last hour". An isolated agent's shim cannot write there and uses
+ * its own directory, which `readLedgerWindow` reads as untrusted input
+ * (PAN-6862, `agent-ledger.ts`).
  *
  * Writes are async `appendFile` calls: each line is well under 4 KB, so the
  * append is atomic under `O_APPEND` and concurrent writers never interleave.
@@ -19,7 +21,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { appendFile, mkdir, readdir, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type {
   GitHubQuotaBucket,
   GitHubQuotaCaller,
@@ -27,6 +29,7 @@ import type {
   GitHubQuotaPool,
 } from '@overdeck/contracts';
 import { getOverdeckHome } from '../paths.js';
+import { agentLedgerDir, listAgentLedgerOwners, readAgentLedger, type AgentLedgerOwner } from './agent-ledger.js';
 
 const HOUR_MS = 3_600_000;
 const LEDGER_FILE_PATTERN = /^ledger-(\d{4})(\d{2})(\d{2})(\d{2})\.jsonl$/;
@@ -158,7 +161,7 @@ async function writeLedgerAppend(prepared: PreparedLedgerAppend): Promise<void> 
     const hour = Math.floor(prepared.nowMs / HOUR_MS);
     if (lastAppendHour !== hour) {
       lastAppendHour = hour;
-      await pruneLedger(prepared.nowMs, prepared.dir);
+      await pruneAllLedgers(prepared.nowMs, prepared.dir);
     }
   } catch {
     // NFR-2: metering never fails the caller.
@@ -227,14 +230,17 @@ function readLedgerFile(path: string): LedgerEntry[] {
 
 /**
  * Entries with `nowMs - windowMs <= ts <= nowMs`, read from the current and
- * previous hour files (the window is at most one hour). Sync and bounded.
+ * previous hour files (the window is at most one hour), isolated agents' own
+ * files included. Sync and bounded.
  */
 export function readLedgerWindow(nowMs: number, windowMs = HOUR_MS): LedgerEntry[] {
   const boundedWindow = Math.min(Math.max(windowMs, 0), HOUR_MS);
   const startMs = nowMs - boundedWindow;
   try {
     const files = [ledgerFilePath(nowMs - HOUR_MS), ledgerFilePath(nowMs)];
-    return files.flatMap(readLedgerFile).filter((entry) => {
+    const names = files.map((file) => basename(file));
+    const agentEntries = listAgentLedgerOwners().flatMap((owner) => readAgentLedger(owner, names));
+    return [...files.flatMap(readLedgerFile), ...agentEntries].filter((entry) => {
       const ms = Date.parse(entry.ts);
       return Number.isFinite(ms) && ms >= startMs && ms <= nowMs;
     });
@@ -326,6 +332,30 @@ export async function pruneLedger(nowMs: number, dir: string = getGitHubQuotaDir
     }));
   } catch {
     // NFR-2: pruning is best effort.
+  }
+}
+
+/** `pruneLedger` for the shared ledger and every isolated agent's own files. Never throws. */
+export async function pruneAllLedgers(nowMs: number, dir: string = getGitHubQuotaDir()): Promise<void> {
+  await pruneLedger(nowMs, dir);
+  for (const owner of listAgentLedgerOwners()) await pruneLedger(nowMs, agentLedgerDir(owner));
+}
+
+/**
+ * PAN-6862: copy an isolated owner's calls from the current and previous hour
+ * into the shared ledger. Call it right before the owner's cache directory is
+ * deleted, so the last hour still counts an agent that has stopped. Never throws.
+ */
+export async function foldAgentLedger(owner: AgentLedgerOwner, nowMs: number = Date.now()): Promise<void> {
+  try {
+    for (const file of [ledgerFilePath(nowMs - HOUR_MS), ledgerFilePath(nowMs)]) {
+      const entries = readAgentLedger(owner, [basename(file)]);
+      if (entries.length === 0) continue;
+      await mkdir(getGitHubQuotaDir(), { recursive: true });
+      await appendFile(file, entries.map((entry) => `${JSON.stringify(entry)}\n`).join(''));
+    }
+  } catch {
+    // NFR-2: metering never fails the caller.
   }
 }
 
