@@ -1143,7 +1143,7 @@ export class IssueDataService {
       // Use paginate to fetch ALL pages (not just the first 100)
       let newEtag: string | undefined;
       const allData = await octokit.paginate(octokit.issues.listForRepo, requestParams, (response) => {
-        void recordOctokitPage('issue-poller', response.headers);
+        void recordOctokitPage('issue-poller', response.headers, 'core');
         // Extract rate limit from each response
         const remaining = parseInt(response.headers['x-ratelimit-remaining'] as string);
         const total = parseInt(response.headers['x-ratelimit-limit'] as string);
@@ -1231,7 +1231,7 @@ export class IssueDataService {
           return issue;
         });
       }
-      await recordOctokitFailure('issue-poller', err);
+      await recordOctokitFailure('issue-poller', err, 'core');
       throw err;
     }
   }

@@ -9,7 +9,7 @@
  * apart from the callers so those files only gain call-site edits (NFR-6).
  */
 
-import type { GitHubQuotaCaller, GitHubQuotaPool } from '@overdeck/contracts';
+import type { GitHubQuotaCaller, GitHubQuotaFamily, GitHubQuotaPool } from '@overdeck/contracts';
 import { currentGitHubCaller } from './caller-context.js';
 import { classifyGitHubRefusal, type GitHubRefusal } from './classify.js';
 import { familyForRestPath, opForRestPath } from './family.js';
@@ -79,14 +79,25 @@ export async function recordRestResponse(input: {
   /** PAN-6698: the request path (or URL) and method, for the line's family and op. */
   path?: string;
   method?: string;
+  /** PAN-6698: the family, for a caller that knows it but not the path. */
+  family?: GitHubQuotaFamily;
 }): Promise<PauseRecord | null> {
   const { caller, pool, response, errorText, cost = 1 } = input;
   let refusal: GitHubRefusal | null = null;
   let headerFields: Partial<LedgerEntry> = {};
   try {
-    headerFields = { ...rateLimitHeaderFields(response.headers), ...restCallFields(input.path, input.method, response) };
+    headerFields = {
+      ...rateLimitHeaderFields(response.headers),
+      ...(input.family === undefined ? {} : { family: input.family }),
+      ...restCallFields(input.path, input.method, response),
+    };
     if (!response.ok) {
-      refusal = classifyGitHubRefusal({ status: response.status, message: errorText, headers: response.headers });
+      refusal = classifyGitHubRefusal({
+        status: response.status,
+        message: errorText,
+        headers: response.headers,
+        ...(input.family ?? headerFields.family ? { family: input.family ?? headerFields.family } : {}),
+      });
     }
   } catch {
     refusal = null;
@@ -95,12 +106,7 @@ export async function recordRestResponse(input: {
   if (refusal) {
     try {
       return await recordGitHubRefusal({
-        pool, bucket: 'rest', caller, refusal,
-        ledger: {
-          estimated: false,
-          ...headerFields,
-          ...(refusal.retryAfterSec === undefined ? {} : { retryAfterSec: refusal.retryAfterSec }),
-        },
+        pool, bucket: 'rest', caller, refusal, ledger: { estimated: false, ...headerFields },
       });
     } catch {
       return null;
@@ -127,7 +133,7 @@ export async function recordRestResponse(input: {
  */
 export function beginAppRestCall(path: string, method?: string): AppRestCall {
   const caller = currentGitHubCaller() ?? 'app-rest';
-  assertGitHubCallAllowed(caller, 'app', 'rest');
+  assertGitHubCallAllowed(caller, 'app', 'rest', Date.now(), familyForRestPath(path));
   // GitHub does not count `/rate_limit` against the limit it reports.
   return { caller, cost: path.split('?')[0] === '/rate_limit' ? 0 : 1, path, ...(method ? { method } : {}) };
 }
@@ -180,9 +186,15 @@ function octokitHeaders(raw: unknown): Headers {
 }
 
 /** Octokit (PAT) poller: record one successful response page. Never throws. */
-export async function recordOctokitPage(caller: GitHubQuotaCaller, rawHeaders: unknown): Promise<void> {
+export async function recordOctokitPage(
+  caller: GitHubQuotaCaller,
+  rawHeaders: unknown,
+  family?: GitHubQuotaFamily,
+): Promise<void> {
   try {
-    await recordRestResponse({ caller, pool: 'pat', response: { ok: true, status: 200, headers: octokitHeaders(rawHeaders) } });
+    await recordRestResponse({
+      caller, pool: 'pat', response: { ok: true, status: 200, headers: octokitHeaders(rawHeaders) }, family,
+    });
   } catch {
     // NFR-2: metering never fails the poll.
   }
@@ -192,7 +204,11 @@ export async function recordOctokitPage(caller: GitHubQuotaCaller, rawHeaders: u
  * Octokit (PAT) poller: record a failed request when it is a 403/429, so a
  * rate-limit refusal pauses the PAT REST bucket. Never throws.
  */
-export async function recordOctokitFailure(caller: GitHubQuotaCaller, error: unknown): Promise<void> {
+export async function recordOctokitFailure(
+  caller: GitHubQuotaCaller,
+  error: unknown,
+  family?: GitHubQuotaFamily,
+): Promise<void> {
   try {
     const { status, message, response } = (error ?? {}) as { status?: unknown; message?: unknown; response?: { headers?: unknown } };
     if (status !== 403 && status !== 429) return;
@@ -201,6 +217,7 @@ export async function recordOctokitFailure(caller: GitHubQuotaCaller, error: unk
       pool: 'pat',
       response: { ok: false, status, headers: octokitHeaders(response?.headers) },
       errorText: typeof message === 'string' ? message : undefined,
+      family,
     });
   } catch {
     // NFR-2: metering never fails the poll.
@@ -208,10 +225,11 @@ export async function recordOctokitFailure(caller: GitHubQuotaCaller, error: unk
 }
 
 /**
- * Octokit (PAT) poller: milliseconds until the active `pat:rest` pause ends,
- * capped at `capMs`; 0 when the bucket is not paused.
+ * Octokit (PAT) poller: milliseconds until the active pause on `pat:rest`, or
+ * on its `core` family (the poller reads issue lists), ends, capped at
+ * `capMs`; 0 when neither is paused.
  */
 export function patRestPauseDelayMs(capMs = 3_600_000, nowMs: number = Date.now()): number {
-  const pause = activeGitHubPause('pat', 'rest', nowMs);
+  const pause = activeGitHubPause('pat', 'rest', nowMs, 'core');
   return pause ? Math.min(Math.max(Date.parse(pause.until) - nowMs, 0), capMs) : 0;
 }

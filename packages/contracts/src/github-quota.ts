@@ -97,10 +97,15 @@ export const GitHubQuotaSample = Schema.Struct({
 })
 export type GitHubQuotaSample = typeof GitHubQuotaSample.Type
 
-/** An active pause on one pool and bucket (`~/.overdeck/github-quota/pause.json`). */
+/**
+ * An active pause (`~/.overdeck/github-quota/pause.json`). Without `family`
+ * it pauses the whole pool and bucket; with `family` (PAN-6698, a secondary
+ * limit) it pauses only that endpoint family of the pool and bucket.
+ */
 export const GitHubQuotaPause = Schema.Struct({
   pool: GitHubQuotaPool,
   bucket: GitHubQuotaBucket,
+  family: Schema.optional(GitHubQuotaFamily),
   kind: GitHubRateLimitKind,
   /** The caller whose refused call started the pause. */
   caller: GitHubQuotaCaller,

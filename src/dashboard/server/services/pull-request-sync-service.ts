@@ -336,7 +336,7 @@ async function syncProject(
  * repository failure and never feeds the 3-strike backoff.
  */
 function userGraphqlPaused(): boolean {
-  return activeGitHubPause('user', 'graphql') !== undefined;
+  return activeGitHubPause('user', 'graphql', Date.now(), 'graphql') !== undefined;
 }
 
 function repoInBackoff(repo: string, now: number): boolean {

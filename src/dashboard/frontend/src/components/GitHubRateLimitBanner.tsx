@@ -31,6 +31,10 @@ export function gitHubRateLimitBannerText(quota: GitHubQuotaSnapshot, pause: Git
       ? 'the GitHub App'
       : quota.login ?? 'your account';
   const until = localTime(pause.until);
+  if (pause.kind === 'secondary' && pause.family) {
+    // PAN-6698 D-7: a burst limit pauses one endpoint family, not the whole bucket.
+    return `GitHub secondary rate limit for ${who} on ${pause.family} calls: those calls paused until ${until}. Other GitHub calls continue.`;
+  }
   if (pause.kind === 'secondary') {
     return `GitHub secondary rate limit for ${who}: calls paused until ${until}. Overdeck sent requests too fast; pollers resume automatically.`;
   }
