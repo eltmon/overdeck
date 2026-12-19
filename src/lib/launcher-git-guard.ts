@@ -507,7 +507,7 @@ function grantLabelDenyShimLines(): string[] {
  *                  specialist) gets the destructive `gh` deny (PAN-5698); an
  *                  omitted role gets it too.
  */
-export function buildGitGuardLines(agentId: string, guardRoot: string, mode: GitGuardMode = 'default', role?: Role): string[] {
+export function buildGitGuardLines(agentId: string, guardRoot: string, mode: GitGuardMode = 'default', role?: Role, trailerOptOut: TrailerOptOut = []): string[] {
   const readOnly = mode === 'read-only';
   const guardDir = join(getOverdeckHome(), 'agents', agentId, 'git-guard');
   const guardPath = join(guardDir, 'git');
@@ -523,7 +523,8 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     // PAN-5281: `commit --trailer` needs git 2.32; probe once at launch so an
     // older git commits without the trailer instead of failing every commit.
     '_OVERDECK_GIT_TRAILERS=0',
-    'case "$("$_OVERDECK_REAL_GIT" commit -h 2>&1)" in *--trailer*) _OVERDECK_GIT_TRAILERS=1 ;; esac',
+    ...trailerProbeLines(trailerOptOut),
+    ...trailerOptOutLauncherLines(trailerOptOut),
     // Resolve the worktree once, at launch, so the shim compares canonical paths.
     `_OVERDECK_GUARD_ROOT="$(cd ${shellQuote(guardRoot)} 2>/dev/null && pwd -P)"`,
     `[ -n "$_OVERDECK_GUARD_ROOT" ] || _OVERDECK_GUARD_ROOT=${shellQuote(guardRoot)}`,
@@ -538,6 +539,7 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     '_OVERDECK_GUARD_ROOT="$_OVERDECK_GUARD_ROOT"',
     '_OVERDECK_GIT_TRAILERS="$_OVERDECK_GIT_TRAILERS"',
     '_OVERDECK_GUARD_COMMON="$_OVERDECK_GUARD_COMMON"',
+    '_OVERDECK_TRAILER_OFF="$_OVERDECK_TRAILER_OFF"',
     'if [ "\\$OVERDECK_PAN_GIT_OP" = "1" ]; then',
     '  exec "\\$_OVERDECK_REAL_GIT" "\\$@"',
     'fi',
