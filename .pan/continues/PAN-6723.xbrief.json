@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6723",
   "created": "2026-12-19T04:15:12.622Z",
-  "updated": "2026-12-19T05:52:41.191Z",
+  "updated": "2026-12-19T05:52:42.303Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,7 +52,9 @@
       "doneAt": "2026-12-19T05:52:41.191Z"
     },
     "desktop-links-docs": {
-      "status": "pending"
+      "status": "pending",
+      "claimedBy": "agent-pan-6723",
+      "claimedAt": "2026-12-19T05:52:42.303Z"
     },
     "desktop-link-contract.ac1": {
       "status": "completed",
