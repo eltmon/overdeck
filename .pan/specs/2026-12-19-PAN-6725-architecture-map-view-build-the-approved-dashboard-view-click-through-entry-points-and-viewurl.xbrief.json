@@ -1,0 +1,1211 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T04:43:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6725: Architecture map view: build the approved dashboard view, click-through, entry points and viewUrl",
+    "updated": "2026-12-19T04:43:33.816Z"
+  },
+  "plan": {
+    "id": "pan-6725",
+    "title": "Architecture map view: build the approved dashboard view, click-through, entry points and viewUrl",
+    "status": "proposed",
+    "uid": "aa895289-5d11-46c3-84b4-2c46474ba914",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-19T04:43:25Z",
+    "updated": "2026-12-19T04:43:33.816Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6725",
+        "label": "PAN-6725",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6711",
+        "label": "PAN-6711",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6658",
+        "label": "PAN-6658",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "architecture-map",
+      "cli",
+      "reactflow"
+    ],
+    "metadata": {
+      "sizeJustification": "One user-visible feature whose four parts the issue and the operator's approval (docs/design/architecture-map/APPROVAL.md Q3: all four entry points) require together: the standing operator rule ui-discoverability-is-the-priority says a new view ships with its entry points from project Home and the conversation tab, so the tab alone would not be shippable. The file count is high because each component gets its own small file and test (to keep god files from growing) and every frontend test needs a line in scripts/frontend-test-subset.txt; the subsystem count is high because the docs item touches five separate doc files. There are no server, schema or contract-RPC changes.",
+      "canonicalFilename": "2026-12-19-PAN-6725-architecture-map-view-build-the-approved-dashboard-view-click-through-entry-points-and-viewurl.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "PAN-6658 and PAN-6711 shipped architecture maps, the impact engine and three dashboard routes, but the dashboard has no view of them. The operator approved a mockup (deck tab, emerald/blue/dashed colours, four entry points, files open beside the map). Users cannot see which architecture boxes an issue, plan or commit range touches, or click through to the changed files.",
+      "Proposal": "Add a frontend-only 'arch-map' Command Deck pane kind (one tab per project and map) that draws the map with reactflow from GET /maps/:mapName, overlays boxes[].state from GET /map-impact verbatim, and opens a side panel of each box's changes whose Open action opens a code tab beside the map. Add the toolbar (map picker, chips, Add issue, Changed since), a project Home card, an issue Quick tools action, a conversation menu item and an /architecture-map link host, and make pan map impact print viewUrl built by a shared contracts codec so the link opens exactly the CLI's inputs. Full detail: .pan/drafts/PAN-6725.md.",
+      "NonGoals": "- No server route, server code or contract RPC change; the view reads the three PAN-6711 routes only.\n- No full-page route or left-nav entry (approved: deck tab only).\n- The architecture map tab is not poppable into its own window.\n- No uncommitted-changes overlay for a conversation without an issue.\n- No architecture map of Overdeck committed to .pan/maps/.\n- No map editing, drag-to-rearrange or saved node positions.\n- No adding plan files or ranges from the toolbar (only issues).\n- No caching, polling, WebSocket push or background refresh of impact results.\n- No pan map open command or UiCommand variant; the CLI only prints viewUrl.\n- No change to computeImpact, ImpactResult, formatImpactSummary or any src/lib/arch-map/ module.\n- Never re-derive a box's state or counts in the browser."
+    },
+    "autoDecisions": [
+      {
+        "summary": "View link path is /architecture-map?project=<key>&map&issue&plan&range&repo&since, handled by a link host like /open",
+        "rationale": "The mockup's /deck/<key>?tab= URL matches no route, /command-deck/<key> is owned by deck history restoration, and the /open host pattern is proven and needs no server or router change (PRD D-2)."
+      },
+      {
+        "summary": "One contracts codec builds route paths, the impact query and the view link, and parses the link",
+        "rationale": "The CLI, the pane and the link host then cannot disagree about inputs, which is what 'the view shows the same states pan map impact reports for the same inputs' needs (PRD D-1)."
+      },
+      {
+        "summary": "viewUrl is null for --map-file, plans outside the project directory and inputs over the route caps",
+        "rationale": "The routes accept map names only and reject those inputs, so a printed link would open an error (PRD D-3)."
+      },
+      {
+        "summary": "The pane stores archMapProjectKey, archMapName (null = default map) and archMapInputs; one tab per (project, map); specs with inputs replace the tab's inputs",
+        "rationale": "deckKey can be the project name, not the registered key; the approval says one tab per map per project; links and entry points must show exactly their inputs (PRD D-4, D-5)."
+      },
+      {
+        "summary": "A conversation without an issue opens the default map without changing its inputs",
+        "rationale": "The route has no input for a non-issue worktree and a branch range would mislabel unmerged commits as made; no server change is in scope (PRD D-10)."
+      },
+      {
+        "summary": "With no inputs the tab draws the map untouched and makes no impact request",
+        "rationale": "The impact route answers 400 with empty inputs and the operator's NFR is on-demand computation only (PRD FR-13, NFR-2)."
+      },
+      {
+        "summary": "Layout is a pure column-per-group function generalising the mockup's layout()",
+        "rationale": "Maps carry no positions; a stated deterministic rule prevents two divergent implementations and is unit-testable (PRD D-6)."
+      },
+      {
+        "summary": "Issue action is a Quick tools pill and the conversation item is in the pane header ⋯ menu",
+        "rationale": "Neither needs an issue-actions registry row; the header menu already resolves the conversation's project (PRD D-9)."
+      },
+      {
+        "summary": "Click-through acceptance is proven with fixture-driven component tests, and no Overdeck map is committed",
+        "rationale": "origin/main has no .pan/maps/, so a live dashboard shows only the empty state; committing a project map is a content decision outside this issue (PRD D-11)."
+      },
+      {
+        "summary": "The architecture map tab is not poppable",
+        "rationale": "Keeps the pane-window allow-lists unchanged; the Home card still works in a popped-out Home via api.openPane (PRD D-12)."
+      },
+      {
+        "summary": "One xBRIEF with sizeJustification instead of sibling issues",
+        "rationale": "The issue and the approval require all four entry points with the view, and the discoverability rule forbids shipping the view without them."
+      }
+    ],
+    "items": [
+      {
+        "id": "contracts-view-codec",
+        "title": "Add architecture map route paths, impact query and view-link codec to contracts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T04:43:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6725",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/arch-map.ts",
+            "tests/unit/contracts/arch-map-view.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/contracts/arch-map-view.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "arch-map-view.test.ts passes",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12"
+          ],
+          "foundationFor": [
+            "cli-view-url",
+            "pane-view",
+            "link-host"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/PAN-6725.md, 'Types and helpers' and WI-1). Append ARCH_MAP_VIEW_PATHNAME, EMPTY_IMPACT_INPUTS, hasImpactInputs, archMapImpactSearch, archMapListPath, archMapShowPath, archMapImpactPath, ArchMapViewTarget, archMapViewUrl and parseArchMapViewSearch to packages/contracts/src/arch-map.ts (no semicolons, double quotes). Query order: project (view link only), map, each issue, each plan, each range, repo, since; empty values omitted. Write the named tests in tests/unit/contracts/arch-map-view.test.ts."
+        },
+        "items": [
+          {
+            "id": "contracts-view-codec.ac1",
+            "title": "Given a target with two issues, a plan with a space, a range, repo and a date since, when archMapViewUrl('http://x:3011/', t) is parsed back with parseArchMapViewSearch, then the result deep-equals t and the URL starts with http://x:3011/architecture-map?project=",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-view-codec.ac2",
+            "title": "Given EMPTY_IMPACT_INPUTS, when archMapImpactPath('p', null, inputs) is called, then it returns /api/projects/p/map-impact with no '?'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-view-codec.ac3",
+            "title": "Given params 'map=a' with no project, when parseArchMapViewSearch runs, then it returns null; and 'project=p&issue=&since=' returns map null and inputs equal to EMPTY_IMPACT_INPUTS",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-view-codec.ac4",
+            "title": "hasImpactInputs returns false for EMPTY_IMPACT_INPUTS and for repo-only inputs, and true when since is '24h'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-view-url",
+        "title": "Print viewUrl from pan map impact (JSON field and --summary view: line)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T04:43:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6725",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/map.ts",
+            "src/cli/commands/__tests__/map.test.ts",
+            "cli/pipeline-commands.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/map.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "map.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add exported impactViewUrl(base, project, options, inputs) to src/cli/commands/map.ts with the D-3 null rules (--map-file, a plan outside the project directory, over 10 issues / 5 plans / 5 ranges); plans become project-relative with '/' separators; map is --map or omitted. In mapImpactCommand compute viewUrl with getDashboardApiUrl() after computeImpact, print 'view: <url>' after the summary lines when non-null, and add viewUrl to the JSON output object. Do not change computeImpact, ImpactResult, formatImpactSummary or add a flag. Update the pan map impact row in cli/pipeline-commands.mdx (line 120)."
+        },
+        "items": [
+          {
+            "id": "cli-view-url.ac1",
+            "title": "Given the existing --map-file --summary test, when it runs, then its logs are unchanged and contain no 'view:' line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-view-url.ac2",
+            "title": "Given OVERDECK_DASHBOARD_URL=http://dash.test and a map in the fixture project's plan home, when pan map impact runs with --summary, then the last stdout line starts with 'view: http://dash.test/architecture-map?project=' and the JSON run's viewUrl equals that URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-view-url.ac3",
+            "title": "impactViewUrl returns null for options.mapFile, for a plan outside the project directory and for 11 issues, and writes a plan inside the project as a relative path such as plan=.pan/x.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-view-url.ac4",
+            "title": "cli/pipeline-commands.mdx's pan map impact row states that the JSON carries viewUrl and when it is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-kind",
+        "title": "Add the 'arch-map' deck pane kind with (project, map) identity and input replacement",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T04:43:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6725",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/panesStore.ts",
+            "src/dashboard/frontend/src/lib/__tests__/panesStore.archMap.test.ts",
+            "src/dashboard/frontend/src/components/Stage/index.tsx",
+            "src/dashboard/frontend/src/components/Stage/PaneBar.tsx",
+            "src/dashboard/frontend/src/components/arch-map/archMapPaneSpec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix src/dashboard/frontend run test -- src/lib/__tests__/panesStore.archMap.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "panesStore.archMap.test.ts passes",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ],
+          "foundationFor": [
+            "pane-view",
+            "home-card",
+            "issue-action",
+            "conversation-item",
+            "link-host"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In panesStore.ts add | 'arch-map' to PaneType, the fields archMapProjectKey, archMapName (string | null) and archMapInputs (ImpactInputs) to WorkspacePane, the addPane dedupe clause keyed on (archMapProjectKey, archMapName ?? null), and in the dup branch replace the existing tab's archMapInputs when the spec carries archMapInputs (persist the updated panes). Add 'arch-map': 'Architecture map' to PANE_LABELS (Stage/index.tsx) and 'arch-map': Network to PANE_ICONS (PaneBar.tsx). Create components/arch-map/archMapPaneSpec.ts. Do not touch renderPane.tsx."
+        },
+        "items": [
+          {
+            "id": "pane-kind.ac1",
+            "title": "Given an arch-map pane for (ovd, null) exists, when addPane is called again with (ovd, undefined), then the same paneId is returned and the deck still holds one arch-map pane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-kind.ac2",
+            "title": "Given an arch-map pane exists, when addPane is called for the same project with archMapName 'pipeline', then a second arch-map pane is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-kind.ac3",
+            "title": "Given an existing tab with issues ['PAN-1'], when addPane is called with inputs issues ['PAN-2'], then the stored pane's archMapInputs.issues is ['PAN-2']; when called without inputs, then the stored inputs are preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-kind.ac4",
+            "title": "npm run typecheck exits 0 with 'arch-map' present in PANE_LABELS and PANE_ICONS",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "layout",
+        "title": "Add the pure layoutArchMap function (groups as columns, D-6)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T04:43:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6725",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/arch-map/archMapLayout.ts",
+            "src/dashboard/frontend/src/components/arch-map/__tests__/archMapLayout.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix src/dashboard/frontend run test -- src/components/arch-map/__tests__/archMapLayout.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "archMapLayout.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 and D-6. Create components/arch-map/archMapLayout.ts exporting ARCH_MAP_BOX, ArchMapRegion, ArchMapLayout and layoutArchMap(map) with the exact constants and rules of D-6: regions in map.groups order plus a trailing '__other' region labelled 'Other' for ungrouped or unknown-group boxes, empty groups skipped, cols = n > 4 ? ceil(n/4) : 1, rows = ceil(n/cols), equal region heights. Fixtures are written inline in the test; no file reads."
+        },
+        "items": [
+          {
+            "id": "layout.ac1",
+            "title": "Given a group of 3 boxes, when layoutArchMap runs, then the boxes have y = 34, 134 and 234 in one column",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout.ac2",
+            "title": "Given a group of 5 boxes, then it has 2 columns and box index 3 sits in column 1, row 0; a group of 9 boxes produces 3 columns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout.ac3",
+            "title": "Given a box with group 'nope' and a group with no boxes, then the box lands in the '__other' region and the empty group produces no region",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout.ac4",
+            "title": "Given any map, then every returned region has the same height, and calling layoutArchMap twice with the same map returns deep-equal layouts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "canvas",
+        "title": "Render the architecture map canvas with reactflow and the state overlay",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T04:43:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6725",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/arch-map/ArchMapCanvas.tsx",
+            "src/dashboard/frontend/src/components/arch-map/__tests__/ArchMapCanvas.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix src/dashboard/frontend run test -- src/components/arch-map/__tests__/ArchMapCanvas.test.tsx",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "ArchMapCanvas.test.tsx passes",
+            "reactCompilerCoverage --check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 and D-7. Create components/arch-map/ArchMapCanvas.tsx: archGroup nodes per region and archBox nodes per map box at layoutArchMap positions, NODE_TYPES at module scope, labelled edges with ArrowClosed markers, ReactFlow with nodesDraggable={false}, fitView, Background dots and Controls, 'reactflow/dist/style.css'. Box buttons carry data-testid='arch-map-box', data-box-id and data-state = the impact entry's state or 'untouched' (never recomputed from changes), a kind eyebrow, the label and a count line of non-zero parts ('3 made · 1 in progress') or 'no changes'. Colours per D-7 keyed on [data-state]. Mock reactflow in the test as BacklogDAG.test.tsx does."
+        },
+        "items": [
+          {
+            "id": "canvas.ac1",
+            "title": "Given an impact box for 'cli' whose state is 'made' but whose only change is 'proposed', when the canvas renders, then the cli button has data-state='made' and the text '3 made · 1 in progress'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "canvas.ac2",
+            "title": "Given a map box with no impact entry, when the canvas renders, then its button has data-state='untouched' and the text 'no changes'; with impact=null every box is untouched",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "canvas.ac3",
+            "title": "Given the canvas, when the 'server' box button is clicked, then onSelectBox is called with 'server'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "canvas.ac4",
+            "title": "Given a map edge labelled 'HTTP', when the canvas renders, then the text 'HTTP' is in the document",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-view",
+        "title": "Build the architecture map tab body: data fetching, empty, error and no-input states",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T04:43:25Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6725",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/arch-map/archMapApi.ts",
+            "src/dashboard/frontend/src/components/arch-map/changeMeta.ts",
+            "src/dashboard/frontend/src/components/arch-map/ArchMapPane.tsx",
+            "src/dashboard/frontend/src/components/arch-map/ArchMapPaneSlot.tsx",
+            "src/dashboard/frontend/src/components/arch-map/ArchMapBelow.tsx",
+            "src/dashboard/frontend/src/components/Stage/renderPane.tsx",
+            "src/dashboard/frontend/src/components/arch-map/__tests__/ArchMapPane.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix src/dashboard/frontend run test -- src/components/arch-map/__tests__/ArchMapPane.test.tsx",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "ArchMapPane.test.tsx passes",
+            "reactCompilerCoverage --check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-7",
+            "FR-13",
+            "NFR-2",
+            "NFR-3",
+            "NFR-6",
+            "NFR-7"
+          ],
+          "foundationFor": [
+            "toolbar",
+            "box-panel",
+            "home-card"
+          ],
+          "readinessReason": "Creates only new files under components/arch-map/ plus one case line in renderPane.tsx, which no other item edits; its inputs (pane-kind, canvas, contracts) are DAG predecessors."
+        },
+        "narrative": {
+          "Action": "PRD WI-6 and D-13. Create archMapApi.ts (fetchArchMapList, fetchArchMap, fetchMapImpact, ArchMapHttpError) using the contracts path helpers; changeMeta.ts (changeGroup, changeMeta); ArchMapPaneSlot.tsx (lazy, like WikiPaneSlot); ArchMapPane.tsx (steps 1-8 of WI-6: list query, default-name normalization effect, empty state copy from the mockup, show query with map-unavailable errors, impact query enabled only when hasImpactInputs, role='alert' error block, toolbar and side-panel slots, canvas, ArchMapBelow); ArchMapBelow.tsx (Unmapped capped at 200 rows plus 'and <n> more', warnings with an Info icon, Computed line). Add case 'arch-map' to renderPane.tsx. All queries: retry false, refetchOnWindowFocus false, no refetchInterval."
+        },
+        "items": [
+          {
+            "id": "pane-view.ac1",
+            "title": "Given a list response with no maps, when the tab renders, then 'This project has no architecture maps yet' is shown and no request to /maps/<name> or /map-impact is made",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-view.ac2",
+            "title": "Given a default map and a pane with empty inputs, when the tab renders, then the show route is fetched, the hint 'Add an issue, or pick Changed since, to see what changed.' renders and fetch is never called with a URL containing /map-impact",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-view.ac3",
+            "title": "Given a pane with issues ['PAN-1'], when the tab renders, then exactly one /map-impact?issue=PAN-1 request is made and the canvas receives each response box's state unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-view.ac4",
+            "title": "Given the impact route answers 400 with errors ['since takes …'], then an element with role='alert' contains 'since takes'; and given a stored archMapName equal to defaultMap, then after the list answers the stored pane's archMapName is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-view.ac5",
+            "title": "Given 205 unmapped changes, then ArchMapBelow renders 200 rows and the line 'and 5 more'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "toolbar",
+        "title": "Add the toolbar: map picker, input chips, Add issue, Changed since and legend",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T04:43:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6725",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/arch-map/ArchMapToolbar.tsx",
+            "src/dashboard/frontend/src/components/arch-map/ArchMapPane.tsx",
+            "src/dashboard/frontend/src/components/arch-map/__tests__/ArchMapToolbar.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix src/dashboard/frontend run test -- src/components/arch-map/__tests__/ArchMapToolbar.test.tsx src/components/arch-map/__tests__/ArchMapPane.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ArchMapToolbar.test.tsx passes",
+            "ArchMapPane.test.tsx still passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Create ArchMapToolbar.tsx with the props in WI-7: a select labelled 'Architecture map' only for 2+ valid maps, removable chips for issue/plan/range/repo and a non-preset since, an 'Add issue' input accepting /^[A-Za-z][A-Za-z0-9]*-\\d+$/ (uppercased, deduped, disabled at 10 issues, 'Not an issue id' otherwise), Changed since buttons Off/24h/7d/30d/90d with aria-pressed, and the D-7 legend. Mount it in ArchMapPane's toolbar slot wired to updatePane (archMapInputs, archMapName; null when the picked map is the default)."
+        },
+        "items": [
+          {
+            "id": "toolbar.ac1",
+            "title": "Given since null, when the 7d button is pressed, then onInputsChange receives since '7d' with the other fields unchanged; pressing Off sets since null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toolbar.ac2",
+            "title": "Given the Add issue field, when 'pan-7' + Enter is typed, then onInputsChange receives issues including 'PAN-7'; when 'x' + Enter is typed, then onInputsChange is not called and 'Not an issue id' renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toolbar.ac3",
+            "title": "Given ranges ['a..b','c..d'], when the remove button of 'a..b' is clicked, then onInputsChange receives ranges ['c..d'] only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toolbar.ac4",
+            "title": "Given since '14d', then a 'since 14d' chip renders and no Changed since button has aria-pressed='true'; given one valid map, then no select renders; picking the default map calls onMapChange(null)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "box-panel",
+        "title": "Add the box side panel with changes by source and Open beside the map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T04:43:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6725",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/arch-map/ArchMapBoxPanel.tsx",
+            "src/dashboard/frontend/src/components/arch-map/ArchMapPane.tsx",
+            "src/dashboard/frontend/src/components/arch-map/__tests__/ArchMapBoxPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix src/dashboard/frontend run test -- src/components/arch-map/__tests__/ArchMapBoxPanel.test.tsx src/components/arch-map/__tests__/ArchMapPane.test.tsx",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "ArchMapBoxPanel.test.tsx passes",
+            "ArchMapPane.test.tsx still passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 and D-8. Create ArchMapBoxPanel.tsx: header (kind, label, description, globs, state badge and counts), 'No changes for these inputs.' for an untouched box, groups Plan items / Pull requests / Workspace (Committed then Uncommitted) / Commits with counts and a 200-row cap, rows with path, changeMeta line, state badge and an Open button (disabled with title \"This file is not in this machine's checkout\" when open is null). In ArchMapPane read useStageDeck() at the top and pass onOpen that calls deck.openBeside({ rootId, path, besidePaneId: pane.paneId }) or falls back to openCodePane(ctx.workspaceId, { rootId, path })."
+        },
+        "items": [
+          {
+            "id": "box-panel.ac1",
+            "title": "Given a box with one change per source kind, when the panel renders, then the headings Plan items, Pull requests, Workspace and Commits appear in that order with Committed before Uncommitted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "box-panel.ac2",
+            "title": "Given an open-PR row with open {rootId:'issue:PAN-1', path:'src/cli/a.ts'}, when its Open button is clicked, then onOpen receives that target; a row with open null renders a disabled Open with the title \"This file is not in this machine's checkout\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "box-panel.ac3",
+            "title": "Given a pull-request change with url .../pull/6746 and state merged, then its meta line reads 'PAN-1 · PR #6746 · merged'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "box-panel.ac4",
+            "title": "Given ArchMapPane inside a StageDeckContext whose openBeside is a mock, when the cli box is clicked and then Open on its first row, then openBeside is called with that change's rootId and path and besidePaneId equal to the map tab's paneId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-card",
+        "title": "Add the project Home 'Architecture' card",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T04:43:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6725",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/arch-map/ArchitectureHomeCard.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/arch-map/__tests__/ArchitectureHomeCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix src/dashboard/frontend run test -- src/components/arch-map/__tests__/ArchitectureHomeCard.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ArchitectureHomeCard.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Create ArchitectureHomeCard.tsx (list query from archMapApi with the ['arch-maps', projectKey] key; nothing while loading or on error; header 'Architecture' + '.pan/maps/'; a 'pan map generate' hint with no maps; one row per map with boxes/edges counts and ' · default'; 'Open map' for valid maps calling onOpenMap(name === defaultMap ? null : name); 'invalid: <first error>' and no button for invalid maps). Mount it in ProjectHome.tsx directly before the KnowledgeHomeCard block, opening via api.openPane(archMapPaneSpec({ projectKey, mapName }))."
+        },
+        "items": [
+          {
+            "id": "home-card.ac1",
+            "title": "Given maps 'architecture' (default) and 'pipeline', when the card renders, then two rows render and one shows 'default'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-card.ac2",
+            "title": "Given the card, when Open map is clicked on the default row, then onOpenMap is called with null; on the 'pipeline' row it is called with 'pipeline'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-card.ac3",
+            "title": "Given a list with no maps, then the card renders the 'pan map generate' hint; given a map with errors, then it shows 'invalid:' and no Open map button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-card.ac4",
+            "title": "Given the list fetch fails, then the card renders nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-action",
+        "title": "Add the 'Architecture map' Quick tools action to the issue tab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T04:43:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6725",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/ActionDock.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ActionDock.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/IssueOverview.tsx",
+            "src/dashboard/frontend/src/components/arch-map/useDeckProjectKey.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix src/dashboard/frontend run test -- src/components/Stage/HomePane/ActionDock.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ActionDock.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10 and D-9. Add 'arch-map' to ActionDock DEFAULT_ACTIONS after 'browser' and a pill button 'Architecture map' with the Network icon (no data-testid starting issue-action-). Create useDeckProjectKey(deckKey) (registered-projects query + findRegisteredProject). In IssueOverview.onAction handle 'arch-map': toast.error(\"Couldn't find this issue's project\") when the key does not resolve, else api.openPane(archMapPaneSpec({ projectKey, mapName: null, inputs: { ...EMPTY_IMPACT_INPUTS, issues: [issueId.toUpperCase()] } }))."
+        },
+        "items": [
+          {
+            "id": "issue-action.ac1",
+            "title": "Given ActionDock with default actions, when it renders, then a button named 'Architecture map' exists and clicking it calls onOpen('arch-map')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-action.ac2",
+            "title": "Given ActionDock with actions ['terminal','files','browser'], then no 'Architecture map' button renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversation-item",
+        "title": "Add 'Show on architecture map' to the conversation header menu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T04:43:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6725",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/arch-map/ArchMapMenuItem.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx",
+            "src/dashboard/frontend/src/components/arch-map/__tests__/ArchMapMenuItem.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix src/dashboard/frontend run test -- src/components/arch-map/__tests__/ArchMapMenuItem.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ArchMapMenuItem.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11, D-4 and D-10. Create ArchMapMenuItem.tsx: null without useStageDeck() or a resolved project (conversation.projectKey ?? resolveEffectiveProjectKey, as DeliveryMetricsMenuItem); a MenuItemButton data-testid='conversation-menu-arch-map' with the Network icon and text 'Show on architecture map' that calls onDone() then addPane(deck.deckKey, archMapPaneSpec({ projectKey, mapName: null, inputs only when conversation.issueId is set: issues [issueId uppercased] })). Mount it after DeliveryMetricsMenuItem in ConversationHeaderMenu.tsx (2 added lines)."
+        },
+        "items": [
+          {
+            "id": "conversation-item.ac1",
+            "title": "Given a StageDeckContext with deckKey 'overdeck' and a conversation with issueId 'pan-9', when the item is clicked, then deck 'overdeck' holds an arch-map pane whose archMapInputs.issues is ['PAN-9']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-item.ac2",
+            "title": "Given a conversation with issueId null, when the item is clicked, then the added arch-map pane has no archMapInputs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-item.ac3",
+            "title": "Given no StageDeckContext provider, then the item does not render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "link-host",
+        "title": "Open /architecture-map view links in the project's deck",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T04:43:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6725",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/arch-map/ArchMapLinkHost.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/components/arch-map/__tests__/ArchMapLinkHost.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix src/dashboard/frontend run test -- src/components/arch-map/__tests__/ArchMapLinkHost.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ArchMapLinkHost.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12 and D-2. Create ArchMapLinkHost.tsx modelled on OpenPathHost: act once at ARCH_MAP_VIEW_PATHNAME; parseArchMapViewSearch; no project -> toast 'Nothing to open: the link names no project' and replaceState '/'; fetchRegisteredProjects and find by key, unknown -> toast \"<key> isn't a project on this dashboard\" and replaceState '/'; else deckKey = projectDeckKey(project), ensureHome(deckKey), navigation.openInDeck({ projectKey: deckKey }), addPane(deckKey, archMapPaneSpec({ projectKey, mapName: target.map, inputs: target.inputs })), replaceState to /command-deck/<deckKey>. Render <ArchMapLinkHost /> right after <OpenPathHost /> in App.tsx (2 added lines)."
+        },
+        "items": [
+          {
+            "id": "link-host.ac1",
+            "title": "Given location /architecture-map?project=ovd&issue=PAN-1&since=7d and registered project {key:'ovd', name:'overdeck'}, when the host mounts, then openInDeck is called with {projectKey:'overdeck'}, deck 'overdeck' holds an arch-map pane with archMapProjectKey 'ovd', archMapName null, issues ['PAN-1'] and since '7d', and location.pathname becomes /command-deck/overdeck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-host.ac2",
+            "title": "Given a link with no project parameter, when the host mounts, then a toast is shown, no pane is added and the pathname becomes '/'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-host.ac3",
+            "title": "Given an unregistered project key, when the host mounts, then a toast is shown and no arch-map pane is added",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-host.ac4",
+            "title": "Given any other pathname, when the host mounts, then fetch is not called and no pane is added",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ci-test-list",
+        "title": "List the new frontend test files in scripts/frontend-test-subset.txt so CI runs them",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T04:43:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6725",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/run-frontend-test-subset.mjs --dry-run",
+            "npm --prefix src/dashboard/frontend run test -- src/lib/__tests__/panesStore.archMap.test.ts src/components/arch-map/__tests__/archMapLayout.test.ts src/components/arch-map/__tests__/ArchMapCanvas.test.tsx src/components/arch-map/__tests__/ArchMapPane.test.tsx src/components/arch-map/__tests__/ArchMapToolbar.test.tsx src/components/arch-map/__tests__/ArchMapBoxPanel.test.tsx src/components/arch-map/__tests__/ArchitectureHomeCard.test.tsx src/components/Stage/HomePane/ActionDock.test.tsx src/components/arch-map/__tests__/ArchMapMenuItem.test.tsx src/components/arch-map/__tests__/ArchMapLinkHost.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "the dry-run args contain all ten paths",
+            "the ten frontend test files pass",
+            "reactCompilerCoverage --check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14. Add the ten test paths listed in WI-14 (nine new arch-map/panesStore tests plus the existing but unlisted src/components/Stage/HomePane/ActionDock.test.tsx) to scripts/frontend-test-subset.txt, each in sorted position, paths relative to src/dashboard/frontend. Then confirm the runner's dry run names them, run the ten files once, and run the React Compiler coverage check."
+        },
+        "items": [
+          {
+            "id": "ci-test-list.ac1",
+            "title": "Given the updated list, when node scripts/run-frontend-test-subset.mjs --dry-run runs, then its printed args contain all ten paths from WI-14",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-test-list.ac2",
+            "title": "Given the ten listed files, when they run with npm --prefix src/dashboard/frontend run test, then every test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-test-list.ac3",
+            "title": "When npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check runs, then it exits 0 and scripts/react-compiler-skip-baseline.txt has no added row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the architecture map view, its entry points and viewUrl",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T04:43:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6725",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/architecture-maps.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6725.md",
+            ".overdeck/context/codebase/architecture.md",
+            "docs/design/architecture-map/README.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. features/architecture-maps.mdx: replace the 'coming in PAN-6725' sentence on line 10 and add '## Dashboard view' before '## Dashboard API' with the content listed in WI-13. docs/DASHBOARD-ARCHITECTURE.md: add '## Architecture map tab (PAN-6725)' after '## Architecture map routes (PAN-6711)'. Create changelog.d/pan-6725.md with the exact #### New bullet in WI-13. Extend the src/lib/arch-map/ row of .overdeck/context/codebase/architecture.md with the frontend folder (leave last-verified unchanged). Add the one-line built-by note to docs/design/architecture-map/README.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/architecture-maps.mdx contains a '## Dashboard view' section that names the Home 'Architecture' card, the issue tab's 'Architecture map' action, 'Show on architecture map' and the 'view:' link, and no longer says the view is coming in PAN-6725",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains '## Architecture map tab (PAN-6725)' naming the 'arch-map' pane kind and the /architecture-map link host",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6725.md exists with one '#### New' heading and a bullet starting '- **Architecture map view:**', and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contracts-view-codec",
+        "to": "cli-view-url",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-view-codec",
+        "to": "pane-view",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-view-codec",
+        "to": "issue-action",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-view-codec",
+        "to": "conversation-item",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-view-codec",
+        "to": "link-host",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-kind",
+        "to": "pane-view",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-kind",
+        "to": "home-card",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-kind",
+        "to": "issue-action",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-kind",
+        "to": "conversation-item",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-kind",
+        "to": "link-host",
+        "type": "blocks"
+      },
+      {
+        "from": "layout",
+        "to": "canvas",
+        "type": "blocks"
+      },
+      {
+        "from": "canvas",
+        "to": "pane-view",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-view",
+        "to": "toolbar",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-view",
+        "to": "box-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-view",
+        "to": "home-card",
+        "type": "blocks"
+      },
+      {
+        "from": "toolbar",
+        "to": "box-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-kind",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "layout",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "canvas",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-view",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "toolbar",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "box-panel",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "home-card",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-action",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "conversation-item",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "link-host",
+        "to": "ci-test-list",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
