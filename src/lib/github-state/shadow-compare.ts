@@ -47,9 +47,12 @@ export interface OpenListing {
   startedAt: number;
 }
 
-export interface LiveCi {
+export interface CiFacts {
   headSha: string;
-  suites: Readonly<Record<string, { status: string; conclusion: string | null }>>;
+  /** When this side learned of its head, or last changed (ms). */
+  at: number;
+  /** `at`: GitHub's time of the suite's state (ms). */
+  suites: Readonly<Record<string, { status: string; conclusion: string | null; at: number }>>;
 }
 
 const none = (): SoakCounts => ({ compared: 0, late: 0, unexplained: 0, uncovered: {} });
@@ -124,16 +127,25 @@ export class ShadowComparison {
     }
   }
 
-  /** `store` is null while the store has not read the branch's CI workflow. */
-  compareCi(subject: string, live: LiveCi, store: LiveCi | null, webhooks: boolean, now: number = Date.now()): void {
+  /**
+   * `store` is null while the store has not read the branch's CI workflow. The
+   * read model hears of a new head only when one of its suites ends, or from
+   * its 15-minute refill, so the store is often the newer of the two.
+   */
+  compareCi(subject: string, live: CiFacts, store: CiFacts | null, webhooks: boolean, now: number = Date.now()): void {
     if (store === null) {
       this.#uncovered('ci');
       return;
     }
+    if (live.headSha !== store.headSha && store.at > live.at) return;
     this.#compare(subject, 'ciHead', live.headSha, store.headSha, allowanceMs('ciHead', webhooks), now);
     if (live.headSha !== store.headSha) return;
-    const common = Object.keys(live.suites).filter((id) => store.suites[id] !== undefined).sort();
-    const state = (ci: LiveCi) => common.map((id) => `${id}:${ci.suites[id]!.conclusion ?? ci.suites[id]!.status}`).join(',');
+    const verdict = (suite: CiFacts['suites'][string]) => suite.conclusion ?? suite.status;
+    const common = Object.keys(live.suites).filter((id) => {
+      const held = store.suites[id];
+      return held !== undefined && (verdict(held) === verdict(live.suites[id]!) || held.at <= live.suites[id]!.at);
+    }).sort();
+    const state = (ci: CiFacts) => common.map((id) => `${id}:${verdict(ci.suites[id]!)}`).join(',');
     this.#compare(subject, 'ciSuite', state(live), state(store), allowanceMs('ciSuite', webhooks), now);
   }
 

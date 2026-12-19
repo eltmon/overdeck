@@ -84,13 +84,8 @@ function reducePullRequest(repository: string, payload: GitHubStatePayload, sink
   if (record.state === 'open') {
     if (computing) sink.wantMergeable(repository, pr.number);
     if (REVIEW_ACTIONS.has(action)) sink.wantReviews(repository);
-  } else if (record.state === 'merged') {
-    // The merge moved the base, so every other PR on it may conflict now. GitHub sends no event for that.
-    for (const other of sink.store.listOpenPrs(repository)) {
-      if (other.baseBranch !== record.baseBranch) continue;
-      sink.store.applyPr(repository, { number: other.key.number, mergeable: null }, now);
-      sink.wantMergeable(repository, other.key.number);
-    }
+  } else if (record.state === 'merged' && action === 'closed') {
+    for (const number of sink.store.clearMergeableOn(repository, record.baseBranch, now)) sink.wantMergeable(repository, number);
   }
 }
 

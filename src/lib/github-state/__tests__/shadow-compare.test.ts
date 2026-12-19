@@ -113,15 +113,30 @@ describe('ShadowComparison (PAN-6698 WI-15)', () => {
     expect(unexplained).toMatchObject([{ field: 'checks', listing: 'red', store: 'green' }]);
   });
 
-  it('compares the CI head, then the suites both sides know', () => {
-    const suite = (conclusion: string | null) => ({ status: conclusion ? 'completed' : 'in_progress', conclusion });
-    const ci = (headSha: string, suites: Record<string, ReturnType<typeof suite>>) => ({ headSha, suites });
-    comparison.compareCi('o/r@main', ci('a', {}), null, true);
-    for (let pass = 0; pass < 2; pass += 1) {
-      comparison.compareCi('o/r@main', ci('b', { 1: suite('success'), 2: suite('failure') }), ci('b', { 1: suite('failure') }), true);
-      vi.advanceTimersByTime(2 * MINUTE);
-    }
-    expect(comparison.takeCounts().uncovered).toEqual({ ci: 1 });
-    expect(unexplained).toMatchObject([{ subject: 'o/r@main', field: 'ciSuite', listing: '1:success', store: '1:failure' }]);
+  describe('CI', () => {
+    const suite = (conclusion: string | null, at = 0) => ({ status: conclusion ? 'completed' : 'in_progress', conclusion, at });
+    const ci = (headSha: string, at: number, suites: Record<string, ReturnType<typeof suite>> = {}) => ({ headSha, at, suites });
+    const twice = (live: ReturnType<typeof ci>, held: ReturnType<typeof ci>) => {
+      for (let pass = 0; pass < 2; pass += 1) {
+        comparison.compareCi('o/r@main', live, held, true);
+        vi.advanceTimersByTime(2 * MINUTE);
+      }
+      return unexplained.map(({ field, listing, store: value }) => [field, listing, value]);
+    };
+
+    it('says so while the store has no CI head', () => {
+      comparison.compareCi('o/r@main', ci('a', 1), null, true);
+      expect(comparison.takeCounts()).toMatchObject({ compared: 0, uncovered: { ci: 1 } });
+    });
+
+    it('compares the suites both sides know', () => {
+      expect(twice(ci('b', 1, { 1: suite('success'), 2: suite('failure') }), ci('b', 1, { 1: suite('failure') }))).toEqual([['ciSuite', '1:success', '1:failure']]);
+    });
+
+    it('notices a store that stays behind, not a read model that has yet to hear of the new head or result', () => {
+      expect(twice(ci('old', 1), ci('new', 2))).toEqual([]);
+      expect(twice(ci('b', 1, { 1: suite(null, 1) }), ci('b', 1, { 1: suite('success', 2) }))).toEqual([]);
+      expect(twice(ci('new', 2), ci('old', 1))).toEqual([['ciHead', 'new', 'old']]);
+    });
   });
 });

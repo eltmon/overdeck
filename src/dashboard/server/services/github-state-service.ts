@@ -175,8 +175,17 @@ function run(mode: Exclude<GitHubReaderMode, 'off'>, deps: GitHubStateServiceDep
       // With no CI workflow the two sides mean different heads: the branch's, and the newest commit with a run.
       if (record?.hasCiWorkflow === false) continue;
       const head = ciHeadOf(record);
-      const ci = head ? { headSha: head.sha, suites: Object.fromEntries(head.suites) } : null;
-      comparison.compareCi(`${repository}@${project.branch}`, live, ci, webhooksArrive(repository));
+      const held = head ? {
+        headSha: head.sha, at: head.firstSeenAt,
+        suites: Object.fromEntries([...head.suites.values()].map(({ id, status, conclusion, updatedAt }) => [id, { status, conclusion, at: Date.parse(updatedAt) }])),
+      } : null;
+      const updatedAt = Date.parse(live.updatedAt);
+      comparison.compareCi(`${repository}@${project.branch}`, {
+        headSha: live.headSha, at: updatedAt,
+        suites: Object.fromEntries(Object.entries(live.suites).map(([id, { status, conclusion, observedAt }]) => (
+          [id, { status, conclusion, at: observedAt ? Date.parse(observedAt) : updatedAt }]
+        ))),
+      }, held, webhooksArrive(repository));
     }
   };
 

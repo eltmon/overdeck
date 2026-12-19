@@ -42,7 +42,7 @@ One lookup already uses the store in shadow mode: a PR comment webhook names onl
 
 Facts with an older `updated_at` than the store holds are dropped, because GitHub does not order deliveries. Checks are judged by the shared rule in `src/lib/ci/checks-rule.ts`. Advisory checks (CodeRabbit) do not count in the store; today's PR listing still counts them, so phase 5 changes that for `--until checks`.
 
-When a PR merges, the store clears `mergeable` of the other open PRs on the same base, and the reader asks again. GitHub sends no event for that. A commit pushed straight to the base does not clear it.
+When a PR merges, the store clears `mergeable` of the other open PRs on the same base, and the reader asks again. GitHub sends no event for that. A commit pushed straight to the base does not clear it, so a conflict from such a push is seen only at the PR's next read. The comparison reports it if it lasts.
 
 ## The reader
 
@@ -66,7 +66,7 @@ A repository with more than 1,000 open PRs is not tracked; the reader looks agai
 
 ## The comparison
 
-When a `gh pr list` read of open PRs settles, each row is compared with the store: state, head commit, `mergeable`, review state and checks. Once a minute the read model's CI head and its suites are compared with the shadow ring. The comparison reads memory only and makes no GitHub call.
+When a `gh pr list` read of open PRs settles, each row is compared with the store: state, head commit, `mergeable`, review state and checks. Once a minute the read model's CI head and its suites are compared with the shadow ring; a value the store learned later than the read model is skipped, because the store is the newer of the two. The comparison reads memory only and makes no GitHub call.
 
 - **Unexplained:** the same two values still disagree after the store's own read interval has passed. Logged as `[github-state] divergence <repo>#<n> <field> listing=<a> store=<b>`.
 - **Late:** the store caught up in time. Logged with the delay, and counted.

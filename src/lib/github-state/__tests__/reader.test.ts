@@ -174,7 +174,7 @@ describe('GitHubStateReader cadence (PAN-6698 D-6)', () => {
     expect(store.getPrByNumber(REPO, 7)?.mergeable).toBe(false);
   });
 
-  it('a 304 restores the mergeable a merge into the base cleared', async () => {
+  it('a 304 restores the mergeable a merge into the base cleared, after the last retry', async () => {
     const github = fakeGitHub();
     github.world.prs = [{ number: 7, mergeable: true }];
     start(github, { webhooksArrive: () => true, interest: async () => new Set([7]) });
@@ -182,8 +182,19 @@ describe('GitHubStateReader cadence (PAN-6698 D-6)', () => {
     store.applyPr(REPO, { number: 7, mergeable: null });
     reader.wantMergeable(REPO, 7);
     await vi.advanceTimersByTimeAsync(MINUTE);
-    expect(github.requests.filter((request) => ONE.test(request.path)).map((request) => request.status)).toEqual([200, 304]);
+    expect(github.requests.filter((request) => ONE.test(request.path)).map((request) => request.status)).toEqual([200, 304, 304, 304]);
     expect(store.getPrByNumber(REPO, 7)?.mergeable).toBe(true);
+  });
+
+  it('asks for mergeable again when a PR on the same base turns out to be merged', async () => {
+    const github = fakeGitHub();
+    github.world.prs = [{ number: 7, mergeable: true }, { number: 8 }];
+    start(github, { interest: async () => new Set([7]) });
+    await vi.advanceTimersByTimeAsync(SECOND);
+    github.world.prs = [{ number: 7, mergeable: false }, { number: 8, state: 'closed', merged: true, updated: '2026-12-19T12:00:30Z' }];
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    expect(github.times(/pulls\/7$/)).toEqual([0, 65]);
+    expect(store.getPrByNumber(REPO, 7)?.mergeable).toBe(false);
   });
 
   it('reads the review batch 10 seconds after a review, at most every 5 minutes', async () => {

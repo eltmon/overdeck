@@ -194,6 +194,16 @@ export class GitHubStateStore {
     };
   }
 
+  /**
+   * A merge moved this base, so the other open PRs on it may conflict now, and
+   * GitHub sends no event for that. Returns the PRs whose `mergeable` was cleared.
+   */
+  clearMergeableOn(repository: string, baseBranch: string | null, now: number = Date.now()): number[] {
+    const prs = this.listOpenPrs(repository).filter((record) => record.baseBranch === baseBranch);
+    for (const record of prs) this.applyPr(repository, { number: record.key.number, mergeable: null }, now);
+    return prs.map((record) => record.key.number);
+  }
+
   dropPr(repository: string, number: number): void {
     this.#prs.get(repository.toLowerCase())?.delete(number);
   }

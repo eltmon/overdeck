@@ -372,6 +372,8 @@ export class GitHubStateReader {
     const { repository } = loop;
     const { store } = this.#deps;
     const etagKey = `pr:${repository}#${number}`;
+    const wasOpen = store.getPrByNumber(repository, number)?.state === 'open';
+    const plan = loop.mergeable.get(number);
     const answer = await this.#request<RestPullRequest>({ repo: repository, path: `repos/${repository}/pulls/${number}`, etagKey });
     if (answer.status === 404) {
       store.dropPr(repository, number);
@@ -379,14 +381,20 @@ export class GitHubStateReader {
       const facts = { ...factsFromRest(answer.body), mergeable: answer.body.mergeable ?? null };
       loop.lastPr.set(number, { headSha: facts.headSha ?? null, mergeable: facts.mergeable });
       store.applyPr(repository, facts);
-    } else {
+    } else if (!plan?.series || plan.times.every((at) => at <= Date.now())) {
+      // Right after a merge into the base, "unchanged" may only mean GitHub has not computed it again.
+      // So a planned series goes to its end before the last answer counts again.
       const last = loop.lastPr.get(number);
       if (last && store.getPrByNumber(repository, number)?.headSha === last.headSha) store.applyPr(repository, { number, mergeable: last.mergeable });
     }
     loop.missing.delete(number);
 
     const record = store.getPrByNumber(repository, number);
-    const plan = loop.mergeable.get(number);
+    if (wasOpen && record?.state === 'merged') {
+      for (const other of store.clearMergeableOn(repository, record.baseBranch)) {
+        loop.mergeable.set(other, { times: MERGEABLE_RETRY_MS.map((delay) => Date.now() + delay), series: true });
+      }
+    }
     if (record?.state !== 'open') {
       loop.mergeable.delete(number);
       loop.lastPr.delete(number);

@@ -48,6 +48,9 @@ describe('reduceGitHubWebhook (PAN-6698 WI-13)', () => {
     expect(pr()?.mergeable).toBeNull();
     expect(store.getPrByNumber('eltmon/overdeck', 8)?.mergeable).toBe(true);
     expect(sink.wantMergeable.mock.calls).toEqual([['Eltmon/Overdeck', 7]]);
+    // A later event on the merged PR moves no base.
+    send('pull_request', { action: 'labeled', pull_request: pullRequest({ number: 9, state: 'closed', merged: true, merged_at: '2026-12-19T12:02:00Z' }) });
+    expect(sink.wantMergeable).toHaveBeenCalledTimes(1);
   });
 
   it('pull_request: a pushed commit has its checks complete from the start, an opened PR does not', () => {
