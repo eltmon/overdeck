@@ -323,20 +323,18 @@ interface IssueState {
   alerts: Map<string, Alert>
 }
 
-const RESUME_FAILURE_PREFIX = "agent-resume-failure:"
-
 /**
  * The Activity id of an agent that could not be resumed, or could not be given its message. The
  * agent's next resume reports its success under the same id, which clears the row.
  */
 export function agentResumeFailureId(agentId: string): string {
-  return `${RESUME_FAILURE_PREFIX}${agentId}`
+  return `agent-resume-failure:${agentId}`
 }
 
 const PERMISSION_REQUEST_PREFIX = "permission-request:"
 
 /** Why an issue's work agent does not run. A newer start of the same issue proves each of them is over. */
-const START_ALERT_PREFIXES = ["final-failure:agent-start:", "agent-start-dirty-workspace:", "agent-spawn-held-disk-low:", RESUME_FAILURE_PREFIX]
+const START_ALERT_PREFIXES = ["final-failure:agent-start:", "agent-start-dirty-workspace:", "agent-spawn-held-disk-low:"]
 
 /** Stages a newly started work agent moves on from; in any other stage it is a resume, not news. */
 const BEFORE_WORK: ReadonlySet<FeedStage | null> = new Set<FeedStage | null>([
@@ -594,6 +592,8 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
     if (!id || !message) return null
     const feed = audienceOf(payload) === "feed"
     if (!feed) permissionAskers.delete(id)
+    // Its request event is always stored first, so no asker means that the agent stopped in between (PAN-6854).
+    else if (id.startsWith(PERMISSION_REQUEST_PREFIX) && !permissionAskers.has(id)) return null
     const issueId = eventIssueId(event)
     const family = feedFamilyOf(id)
 
@@ -697,7 +697,11 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
         if (state.workAgentStartedAt === startedAt) return false
         state.workAgentStartedAt = startedAt
         // An old agent re-announced after a restart says nothing about a newer failure.
-        const refusals = [...state.alerts.values()].filter((alert) => START_ALERT_PREFIXES.some((p) => alert.id.startsWith(p)))
+        // The issue's other agents, such as its reviewer, can still have a failed resume of their own.
+        const resumeFailure = agentResumeFailureId(`agent-${issueId.toLowerCase()}`)
+        const refusals = [...state.alerts.values()].filter(
+          (alert) => alert.id === resumeFailure || START_ALERT_PREFIXES.some((p) => alert.id.startsWith(p)),
+        )
         if (refusals.some((alert) => startedAt < alert.at)) return false
         // A resume past Working moves no stage, but it does prove the start works again.
         for (const alert of refusals) state.alerts.delete(alert.id)
@@ -923,9 +927,10 @@ export function buildIssueTimeline(
       const payload = rec(event.payload)
       const rowId = str(payload.id) ?? `activity:${index}`
       const message = str(payload.message)
-      items.delete(rowId)
       fold.apply(event)
+      // A diagnostic row that reuses an id clears the feed, but what it cleared did happen.
       if (!message || audienceOf(payload) === "diagnostic") continue
+      items.delete(rowId)
       items.set(rowId, {
         id: rowId,
         at: event.timestamp,

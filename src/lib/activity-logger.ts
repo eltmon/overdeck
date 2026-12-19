@@ -145,8 +145,10 @@ export async function emitActivityEntryDurable(options: EmitActivityOptions): Pr
 /**
  * PAN-6848: report a lasting condition as over when this process never saw it start, so a row left
  * by the process before it leaves the feed. Call it on the first healthy check after a start, with
- * the condition's id and the `diagnostic` audience: nothing may have been wrong. False when no
- * event store took the row (it opens after the first checks); try again at the next check.
+ * the condition's id and the `diagnostic` audience: nothing may have been wrong. False when this
+ * process has no event store yet (the dashboard's opens after the first checks); try again at the
+ * next check. True does not prove that the row is stored: the Deacon's store resolves as soon as it
+ * queues the row and sends it later, and the dashboard's only logs a failed write.
  */
 export async function clearStaleActivity(options: EmitActivityOptions & { id: string }): Promise<boolean> {
   return emitActivityEntryDurable(options).then(() => true, () => false);
