@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import MobileApp, { readMobileRoute } from '../MobileApp';
+import { mobileTimelapsePath } from '../mobileNavigation';
 import { MobilePairScreen, parsePairingInput } from '../MobilePairScreen';
 import { useConnectionState } from '../../../lib/connectionState';
 
@@ -30,6 +31,19 @@ vi.mock('../MobileIssueSheet', () => ({
     <div>
       <h2>{`sheet ${issueId}`}</h2>
       {event && <p data-testid="mobile-issue-event">{event.kind === 'stopped' ? 'Agent stopped responding' : event.kind}</p>}
+      <button type="button" onClick={onBack}>Back</button>
+    </div>
+  ),
+}));
+// PAN-6709: the lazy timelapse screen, stubbed to show the props the shell passes.
+vi.mock('../timelapse/MobileTimelapseScreen', () => ({
+  default: ({ target, issueId, onBack }: {
+    target: { kind: 'project'; projectKey: string } | { kind: 'workspace'; workspaceId: string };
+    issueId: string | null;
+    onBack: () => void;
+  }) => (
+    <div>
+      <h2>{`timelapse ${target.kind === 'project' ? target.projectKey : target.workspaceId} ${issueId ?? 'no-issue'}`}</h2>
       <button type="button" onClick={onBack}>Back</button>
     </div>
   ),
@@ -85,6 +99,30 @@ describe('readMobileRoute', () => {
       conversationId: null,
       issueEvent: { kind: 'stopped', at: '2026-11-13T19:43:00.000Z' },
     });
+  });
+
+  it('reads the PAN-6709 timelapse path: the project list, a project or a workspace', () => {
+    expect(readMobileRoute('', '/m/timelapse')).toEqual({
+      tab: 'timelapse', subjectId: null, conversationId: null, issueId: null, timelapseTarget: null, timelapseIssueId: null,
+    });
+    expect(readMobileRoute('?project=overdeck&issue=pan-12', '/m/timelapse/')).toMatchObject({
+      tab: 'timelapse', timelapseTarget: { kind: 'project', projectKey: 'overdeck' }, timelapseIssueId: 'PAN-12',
+    });
+    expect(readMobileRoute('?workspace=w1&project=x', '/m/timelapse')).toMatchObject({
+      timelapseTarget: { kind: 'workspace', workspaceId: 'w1' }, timelapseIssueId: null,
+    });
+  });
+
+  it('round-trips mobileTimelapsePath through readMobileRoute (PAN-6709)', () => {
+    const cases = [
+      { target: null, issueId: null },
+      { target: { kind: 'project' as const, projectKey: 'over.deck' }, issueId: 'PAN-12' },
+      { target: { kind: 'workspace' as const, workspaceId: '3f2a-9c1e' }, issueId: null },
+    ];
+    for (const { target, issueId } of cases) {
+      const url = new URL(mobileTimelapsePath(target, issueId), 'http://phone.test');
+      expect(readMobileRoute(url.search, url.pathname)).toMatchObject({ tab: 'timelapse', timelapseTarget: target, timelapseIssueId: issueId });
+    }
   });
 
   it('drops an unknown event and ignores event on /m', () => {
@@ -277,6 +315,50 @@ describe('MobileApp', () => {
     });
     expect(window.location.pathname).toBe('/m/pipeline');
     expect(window.location.search).toBe('');
+    expect(screen.getByRole('navigation', { name: 'Phone sections' })).toBeInTheDocument();
+  });
+
+  it('shows a project timelapse full screen with the tab bar hidden (PAN-6709)', async () => {
+    setSecureContext(false);
+    window.history.replaceState(null, '', '/m/timelapse?project=overdeck');
+    render(<MobileApp />);
+
+    expect(await screen.findByRole('heading', { name: 'timelapse overdeck no-issue' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Phone sections' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the tab bar on the timelapse project list and marks Pipeline current (PAN-6709)', () => {
+    setSecureContext(false);
+    window.history.replaceState(null, '', '/m/timelapse');
+    render(<MobileApp />);
+
+    expect(screen.getByRole('navigation', { name: 'Phone sections' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pipeline' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('Back from a timelapse opened from an issue sheet returns to that sheet (PAN-6709)', async () => {
+    setSecureContext(false);
+    window.history.replaceState(null, '', '/m/timelapse?workspace=w-1&issue=PAN-12');
+    render(<MobileApp />);
+
+    expect(await screen.findByRole('heading', { name: 'timelapse w-1 PAN-12' })).toBeInTheDocument();
+    act(() => {
+      screen.getByRole('button', { name: 'Back' }).click();
+    });
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/m/pipeline?issue=PAN-12');
+    expect(screen.getByRole('heading', { name: 'sheet PAN-12' })).toBeInTheDocument();
+  });
+
+  it('Back from a timelapse without an issue returns to the project list (PAN-6709)', async () => {
+    setSecureContext(false);
+    window.history.replaceState(null, '', '/m/timelapse?project=overdeck');
+    render(<MobileApp />);
+
+    expect(await screen.findByRole('heading', { name: 'timelapse overdeck no-issue' })).toBeInTheDocument();
+    act(() => {
+      screen.getByRole('button', { name: 'Back' }).click();
+    });
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/m/timelapse');
     expect(screen.getByRole('navigation', { name: 'Phone sections' })).toBeInTheDocument();
   });
 

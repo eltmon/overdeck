@@ -159,10 +159,11 @@ export default function App() {
   }
   if (terminalPath === '/popout/pane') return <Suspense fallback={null}><StandalonePaneRoute /></Suspense>;
 
-  // PAN-6051: /m/browser is the phone browser (D-3).
+  // PAN-6051: /m/browser is the phone browser (D-3); PAN-6709: /m/timelapse is the phone timelapse.
   if (
     terminalPath === '/m' || terminalPath === '/m/' || terminalPath === '/m/pipeline' || terminalPath === '/m/pipeline/'
     || terminalPath === '/m/browser' || terminalPath === '/m/browser/'
+    || terminalPath === '/m/timelapse' || terminalPath === '/m/timelapse/'
   ) {
     return <Suspense fallback={null}><MobileApp /></Suspense>;
   }

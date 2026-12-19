@@ -16,7 +16,11 @@
  *       /m/browser               → browser tab list, every owner (PAN-6051)
  *       /m/browser?conversation=<name> / ?issue=<id> → that owner's tabs
  *       /m/browser?tab=<tabId>   → that tab, full screen
- *     `pipeline` and `browser` are fixed path segments (no dot, no extension),
+ *       /m/timelapse             → the projects with a codebase timelapse (PAN-6709)
+ *       /m/timelapse?project=<key>[&issue=<id>] → that project's timelapse, full screen
+ *       /m/timelapse?workspace=<id>[&issue=<id>] → that workspace's timelapse, full
+ *         screen; `workspace` wins over `project`, and `issue` is the sheet Back returns to
+ *     `pipeline`, `browser` and `timelapse` are fixed path segments (no dot, no extension),
  *     so PAN-2355 D-3 still holds: ids stay in the query.
  * D-4 A standalone branch, lazy-loaded from App.tsx, with no desktop chrome
  *     (no Sidebar, Stage, terminals or dialog host). The desktop bundle gains
@@ -26,7 +30,7 @@
  *     the shell. PAN-2354's notifications control registers the same script
  *     and scope, so the two registrations stay idempotent.
  */
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Gauge, Globe, Inbox, ListOrdered, type LucideIcon, MessageSquare, Settings } from 'lucide-react';
 import { parsePhoneIssueEvent, phoneIssueSheetPath, type BrowserTabOwner, type PhoneIssueEvent } from '@overdeck/contracts';
 import { EventRouter } from '../EventRouter';
@@ -37,7 +41,7 @@ import { useNotificationPauseSync } from '../../lib/notificationPause';
 import { useVisualViewportVars } from '../../lib/visualViewport';
 import { MobileNeedsYou } from './MobileNeedsYou';
 import { MobileConversations } from './MobileConversations';
-import { LogoWatermark, MobileScreenHeader, OverdeckLockup } from './brand';
+import { LogoWatermark, MobileEmptyState, MobileScreenHeader, OverdeckLockup } from './brand';
 import { LogoSting } from './LogoSting';
 import { MobileHintsBanner, MobileSettingsSheet, useInstallPrompt } from './MobileChrome';
 import { useMobileAppearance } from './useMobileAppearance';
@@ -48,14 +52,17 @@ import { MobileUsage } from './MobileUsage';
 import { MobileBrowserScreen } from './browser/MobileBrowserScreen';
 import { MobileBrowserLinkProvider } from './browser/mobileLinkActions';
 import { MobileBrowserFloat } from './browser/MobileBrowserFloat';
-import { mobileBrowserPath, navigateMobilePath } from './mobileNavigation';
+import { mobileBrowserPath, mobileTimelapsePath, navigateMobilePath, type MobileTimelapseTarget } from './mobileNavigation';
 import { installUrlParsePolyfill } from '../../lib/parseUrl';
 import { type PhoneCapabilities, PhoneCapabilitiesContext } from './phoneCapabilities';
 
 // PAN-6051: the /m PWA on iOS before 18 has no URL.parse, which shared frontend code calls.
 installUrlParsePolyfill();
 
-export type MobileTab = 'needs-you' | 'conversations' | 'pipeline' | 'browser' | 'usage';
+// PAN-6709 D16: the player loads only when a timelapse opens, never in the /m start-up bundle.
+const MobileTimelapseScreen = lazy(() => import('./timelapse/MobileTimelapseScreen'));
+
+export type MobileTab = 'needs-you' | 'conversations' | 'pipeline' | 'browser' | 'usage' | 'timelapse';
 
 export interface MobileRoute {
   tab: MobileTab;
@@ -68,12 +75,26 @@ export interface MobileRoute {
   browserTabId?: string | null;
   /** PAN-6051: the owner the browser tab list is filtered to; set only on the browser tab. */
   browserOwner?: BrowserTabOwner | null;
+  /** PAN-6709 D3: the timelapse shown full screen; set only on the timelapse tab, null for the project list. */
+  timelapseTarget?: MobileTimelapseTarget | null;
+  /** PAN-6709 D3: the issue sheet a timelapse was opened from; set only on the timelapse tab. */
+  timelapseIssueId?: string | null;
 }
 
 // D-4661-3: a pipeline pathname decides the tab and ignores every other query
 // parameter; otherwise the existing rules apply, with issueId always null.
 export function readMobileRoute(search: string, pathname = '/m'): MobileRoute {
   const params = new URLSearchParams(search);
+  if (pathname === '/m/timelapse' || pathname === '/m/timelapse/') {
+    const workspace = params.get('workspace') || null;
+    const project = params.get('project') || null;
+    const timelapseTarget: MobileTimelapseTarget | null = workspace
+      ? { kind: 'workspace', workspaceId: workspace }
+      : project ? { kind: 'project', projectKey: project } : null;
+    const issue = params.get('issue') || null;
+    const timelapseIssueId = timelapseTarget && issue ? issue.toUpperCase() : null;
+    return { tab: 'timelapse', subjectId: null, conversationId: null, issueId: null, timelapseTarget, timelapseIssueId };
+  }
   if (pathname === '/m/pipeline' || pathname === '/m/pipeline/') {
     const issueId = params.get('issue') || null;
     const kind = parsePhoneIssueEvent(params.get('event'));
@@ -101,6 +122,7 @@ function mobilePath(route: MobileRoute): string {
     return phoneIssueSheetPath(route.issueId, route.issueEvent?.at ? { kind: route.issueEvent.kind, at: route.issueEvent.at } : null);
   }
   if (route.tab === 'browser') return mobileBrowserPath(route.browserTabId ?? null, route.browserOwner ?? null);
+  if (route.tab === 'timelapse') return mobileTimelapsePath(route.timelapseTarget ?? null, route.timelapseIssueId ?? null);
   const params = new URLSearchParams();
   if (route.conversationId) params.set('conversation', route.conversationId);
   else if (route.tab === 'conversations') params.set('tab', 'conversations');
@@ -157,7 +179,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
   const sessionAuthFailed = useConnectionState((s) => s.sessionAuthFailed);
   const hasSnapshot = useConnectionState((s) => s.hasSnapshot);
   // PAN-5208 D-10: a deep-link open (read once, from the first route) skips the logo sting.
-  const [initialDeepLink] = useState(() => route.subjectId !== null || route.conversationId !== null || route.issueId !== null || Boolean(route.browserTabId));
+  const [initialDeepLink] = useState(() => route.subjectId !== null || route.conversationId !== null || route.issueId !== null || Boolean(route.browserTabId) || Boolean(route.timelapseTarget));
   useServiceWorkerRegistration();
   useVisualViewportVars();
   useNotificationPauseSync(); // PAN-6264 D-11
@@ -187,12 +209,16 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
   }, [route]);
   const openBrowserTab = (tabId: string) => navigateMobilePath(mobileBrowserPath(tabId));
   const closeBrowserTab = () => navigateMobilePath(mobileBrowserPath(null, browserListOwner.current));
+  // PAN-6709 D14: Back returns to the issue sheet the timelapse was opened from, else to the project list.
+  const closeTimelapse = () =>
+    navigateMobilePath(route.timelapseIssueId ? phoneIssueSheetPath(route.timelapseIssueId) : mobileTimelapsePath(null));
 
   // D-4661-9: an open conversation or an open issue sheet is full screen, like
   // the shell header and tab bar hide for either.
   const fullScreen = (route.tab === 'conversations' && route.conversationId !== null)
     || (route.tab === 'pipeline' && route.issueId !== null)
-    || (route.tab === 'browser' && Boolean(route.browserTabId));
+    || (route.tab === 'browser' && Boolean(route.browserTabId))
+    || (route.tab === 'timelapse' && Boolean(route.timelapseTarget));
 
   return (
     // app-viewport-shell: pinned to the visual viewport (PAN-5585), so the
@@ -256,6 +282,18 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
                   onOpen={openBrowserTab}
                   onBack={closeBrowserTab}
                 />
+              ) : route.tab === 'timelapse' ? (
+                route.timelapseTarget ? (
+                  <Suspense fallback={<MobileEmptyState title="Loading timelapse…" />}>
+                    <MobileTimelapseScreen
+                      target={route.timelapseTarget}
+                      issueId={route.timelapseIssueId ?? null}
+                      onBack={closeTimelapse}
+                    />
+                  </Suspense>
+                ) : (
+                  <MobileEmptyState title="Codebase timelapse" />
+                )
               ) : route.issueId ? (
                 <MobileIssueSheet issueId={route.issueId} event={route.issueEvent ?? null} onBack={closeIssue} />
               ) : (
@@ -268,20 +306,24 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
               aria-label="Phone sections"
               className="flex shrink-0 border-t border-border bg-card pb-[env(safe-area-inset-bottom)]"
             >
-              {TABS.map(({ tab, label, icon: Icon }) => (
-                <button
-                  key={tab}
-                  type="button"
-                  aria-current={route.tab === tab ? 'page' : undefined}
-                  onClick={() => navigateMobile({ tab, subjectId: null, conversationId: null, issueId: null })}
-                  className={`flex min-h-14 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] ${
-                    route.tab === tab ? 'font-medium text-foreground' : 'text-muted-foreground'
-                  }`}
-                >
-                  <Icon className="h-5 w-5" aria-hidden />
-                  {label}
-                </button>
-              ))}
+              {TABS.map(({ tab, label, icon: Icon }) => {
+                // PAN-6709 D3: the timelapse has no tab of its own; it belongs to Pipeline.
+                const current = route.tab === tab || (tab === 'pipeline' && route.tab === 'timelapse');
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    aria-current={current ? 'page' : undefined}
+                    onClick={() => navigateMobile({ tab, subjectId: null, conversationId: null, issueId: null })}
+                    className={`flex min-h-14 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] ${
+                      current ? 'font-medium text-foreground' : 'text-muted-foreground'
+                    }`}
+                  >
+                    <Icon className="h-5 w-5" aria-hidden />
+                    {label}
+                  </button>
+                );
+              })}
             </nav>
           )}
           {!native && <MobileSettingsSheet open={settingsOpen} onClose={closeSettings} prompt={installPrompt} />}
