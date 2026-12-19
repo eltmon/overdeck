@@ -98,3 +98,43 @@ export interface ImpactResult {
   unmapped: ImpactChange[]
   warnings: string[]
 }
+
+/** Where the dashboard opens a change's file (PAN-6711): an explorer root id and a `/`-separated path inside it. */
+export interface ImpactOpenTarget {
+  rootId: string
+  path: string
+}
+
+export interface ImpactViewChange extends ImpactChange {
+  open: ImpactOpenTarget | null
+}
+
+export interface ImpactViewBox extends Omit<ImpactBox, "changes"> {
+  changes: ImpactViewChange[]
+}
+
+/** GET /api/projects/:projectKey/map-impact */
+export interface MapImpactResponse extends Omit<ImpactResult, "boxes" | "unmapped"> {
+  boxes: ImpactViewBox[]
+  unmapped: ImpactViewChange[]
+}
+
+/** GET /api/projects/:projectKey/maps */
+export interface ArchMapListResponse {
+  projectKey: string
+  maps: ArchMapSummary[]
+  defaultMap: string | null
+}
+
+/** GET /api/projects/:projectKey/maps/:mapName */
+export interface ArchMapShowResponse {
+  projectKey: string
+  map: ArchMap
+  file: string
+}
+
+/** The error body of the architecture map routes (PAN-6711 D-7). */
+export interface ArchMapRouteError {
+  error: string
+  errors?: string[]
+}

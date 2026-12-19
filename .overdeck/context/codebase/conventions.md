@@ -95,6 +95,9 @@
 - Playwright `getByRole(..., { name })` is a case-insensitive substring match (testing-library's is
   whole-string): use `exact: true` for short names like `Yes`, and build e2e fixture timestamps
   from `Date.now()` (PAN-4757).
+- Playwright's headless Chromium launches with `--hide-scrollbars`, so scrollbars take 0 px. A spec
+  whose behavior depends on scrollbar width (layout loops, overflow) passes
+  `launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] }` (15 px then) or it passes on broken code (PAN-6718).
 - Browser specs (Vite dev server and/or Chromium) live at
   `tests/e2e/browser/<name>.slow.test.ts` and run serially in the `test-browser` CI job, never in
   the default shards (PAN-4733). A fresh-context `page.goto` costs ~5–7 s on a loaded CI runner, so

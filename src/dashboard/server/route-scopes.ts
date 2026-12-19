@@ -53,6 +53,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/workspace-registry/:id/timelapse', scope: 'read:costs' },
   { method: 'GET', path: '/api/projects/:projectKey/timelapse/export.html', scope: 'read:costs' },
   { method: 'GET', path: '/api/workspace-registry/:id/timelapse/export.html', scope: 'read:costs' },
+  // PAN-6711: architecture maps and their impact overlay.
+  { method: 'GET', path: '/api/projects/:projectKey/maps', scope: 'read:state' },
+  { method: 'GET', path: '/api/projects/:projectKey/maps/:mapName', scope: 'read:state' },
+  { method: 'GET', path: '/api/projects/:projectKey/map-impact', scope: 'read:state' },
   // PAN-6522 D-18: which projects have customer feedback on (keys and names only, from projects.yaml).
   { method: 'GET', path: '/api/projects/feedback-enabled', scope: 'read:state' },
   // PAN-6522 D-18: excerpts are private customer text and every pipeline agent token holds read:conversations, so reads need approve.
