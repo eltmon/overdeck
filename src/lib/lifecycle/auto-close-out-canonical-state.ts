@@ -5,12 +5,9 @@
  * has no cloister/state-layer dependency at all, just `gh issue view` +
  * `mapGitHubStateToCanonical`. Misfiled under cloister/, not deleted content.
  */
-import { execFile } from 'child_process';
-import { promisify } from 'util';
 import { mapGitHubStateToCanonical } from '../../core/state-mapping.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
-
-const execFileAsync = promisify(execFile);
+import { runGh } from '../github-quota/run-gh.js';
 
 // Cache for auto-close-out canonical state queries to avoid N+1 shell execs on patrol
 const autoCloseOutCache = new Map<string, { state: string | null; timestamp: number }>();
@@ -29,7 +26,7 @@ export async function getAutoCloseOutCanonicalState(issueId: string): Promise<st
   }
 
   try {
-    const { stdout } = await execFileAsync('gh', [
+    const { stdout } = await runGh([
       'issue',
       'view',
       String(ghResolved.number),
@@ -37,7 +34,7 @@ export async function getAutoCloseOutCanonicalState(issueId: string): Promise<st
       `${ghResolved.owner}/${ghResolved.repo}`,
       '--json',
       'state,labels',
-    ], { encoding: 'utf-8' });
+    ], { caller: 'lifecycle', timeout: 0 });
     const parsed = JSON.parse(stdout) as { state?: string; labels?: Array<string | { name?: string }> };
     const labels = (parsed.labels ?? [])
       .map(label => typeof label === 'string' ? label : label.name)

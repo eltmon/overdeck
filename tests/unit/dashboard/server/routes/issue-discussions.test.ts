@@ -5,7 +5,8 @@
  * Exercises `fetchIssueDiscussions()` — the testable core of the route
  * handler. The route shells out to `gh pr list`, `gh api repos/.../issues/.../comments`,
  * `gh api repos/.../pulls/.../reviews`, and `gh api repos/.../pulls/.../comments`
- * so we mock node:child_process exec; we also mock the tracker resolution and
+ * through the metered `runGh` door (PAN-6698), so we mock that door (and
+ * node:child_process exec); we also mock the tracker resolution and
  * GitHub repo config so non-GH and GH-resolved issues can be exercised without
  * touching projects.yaml.
  *
@@ -24,6 +25,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mockExec = vi.fn();
+/** Every `runGh` call: the argument vector and the options, as the door received them. */
+const ghCalls: Array<{ args: string[]; opts: Record<string, unknown> }> = [];
 const mockResolveGitHubIssue = vi.fn();
 const mockResolveTrackerType = vi.fn();
 const mockGetGitHubConfig = vi.fn();
@@ -57,6 +60,16 @@ vi.mock('node:child_process', async (importOriginal) => {
     },
   };
 });
+
+// PAN-6698: every gh call goes through runGh. The mock answers from the same
+// `mockExec` queue, keyed by the joined command line the assertions read.
+vi.mock('../../../../../src/lib/github-quota/run-gh.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../src/lib/github-quota/run-gh.js')>()),
+  runGh: async (args: string[], opts: Record<string, unknown>) => {
+    ghCalls.push({ args, opts });
+    return mockExec(['gh', ...args].join(' '), opts);
+  },
+}));
 
 vi.mock('../../../../../src/lib/tracker-utils.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../../src/lib/tracker-utils.js')>();
@@ -113,6 +126,7 @@ import { clearIssuePrTabCacheForTests } from '../../../../../src/dashboard/serve
 
 beforeEach(() => {
   vi.clearAllMocks();
+  ghCalls.length = 0;
   clearIssuePrTabCacheForTests();
   mockResolveTrackerType.mockReturnValue('github');
   mockResolveGitHubIssue.mockReturnValue({ isGitHub: false });
@@ -202,6 +216,19 @@ describe('fetchIssueDiscussions — GET /api/issues/:id/discussions', () => {
     expect(inline?.prNumber).toBe(642);
     const review = result.items.find((i) => i.source === 'github-pr-review');
     expect(review?.reviewState).toBe('APPROVED');
+
+    // Each REST path, query string included, reaches gh as one argument
+    // (it was a shell-quoted string before PAN-6698).
+    const apiCalls = ghCalls.filter((call) => call.args[0] === 'api');
+    expect(apiCalls.map((call) => call.args)).toEqual([
+      ['api', 'repos/eltmon/overdeck/issues/830/comments?per_page=100'],
+      ['api', 'repos/eltmon/overdeck/issues/642/comments?per_page=100'],
+      ['api', 'repos/eltmon/overdeck/pulls/642/reviews?per_page=100'],
+      ['api', 'repos/eltmon/overdeck/pulls/642/comments?per_page=100'],
+    ]);
+    for (const call of apiCalls) {
+      expect(call.opts).toEqual({ caller: 'ui', timeout: 15000, maxBuffer: 8 * 1024 * 1024 });
+    }
   });
 
   it('returns issue comments only when no PR exists for the branch', async () => {

@@ -12,8 +12,6 @@
  *   4. Add completion comment
  */
 
-import { exec, execFile } from 'child_process';
-import { promisify } from 'util';
 import { Effect } from 'effect';
 import type { IssueTracker } from '../tracker/interface.js';
 import type { LifecycleContext, StepResult } from './types.js';
@@ -22,10 +20,7 @@ import { extractNumber, extractPrefix, normalizeIssueId } from '../issue-id.js';
 import { getAgentState, markAgentStoppedState, saveAgentState } from '../agents.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { commentOnJiraIssue, linkJiraPullRequest, transitionJiraIssue } from '../tracker/jira-lifecycle.js';
-
-const execAsync = promisify(exec);
-// PAN-5702: the close comment carries teardown details (branch names from `git ls-remote`); argv only.
-const execFileAsync = promisify(execFile);
+import { runGh } from '../github-quota/run-gh.js';
 
 const CLOSED_OUT_LABEL = 'closed-out';
 const CLOSED_OUT_COLOR = '1d4ed8';
@@ -210,9 +205,9 @@ async function closeGitHubDirectImpl(ctx: LifecycleContext, comment?: string): P
   // merges the PR first or tells us why the issue should still close.
   const branchName = `feature/${ctx.issueId.toLowerCase()}`;
   try {
-    const { stdout: prRaw } = await execAsync(
-      `gh pr list --repo ${owner}/${repo} --head "${branchName}" --state open --json number,mergedAt,mergeCommit --jq '.[0]'`,
-      { encoding: 'utf-8' },
+    const { stdout: prRaw } = await runGh(
+      ['pr', 'list', '--repo', `${owner}/${repo}`, '--head', branchName, '--state', 'open', '--json', 'number,mergedAt,mergeCommit', '--jq', '.[0]'],
+      { caller: 'lifecycle', timeout: 0 },
     );
     const trimmed = prRaw.trim();
     if (trimmed) {
@@ -234,8 +229,9 @@ async function closeGitHubDirectImpl(ctx: LifecycleContext, comment?: string): P
 
   try {
     const args = ['issue', 'close', String(number), '--repo', `${owner}/${repo}`];
+    // PAN-5702: the close comment carries teardown details (branch names from `git ls-remote`); argv only.
     if (comment) args.push('--comment', comment);
-    await execFileAsync('gh', args, { encoding: 'utf-8' });
+    await runGh(args, { caller: 'lifecycle', timeout: 0 });
     await markWorkAgentStoppedForIssue(ctx.issueId);
     return stepOk(step, [`Closed GitHub issue #${number} on ${owner}/${repo}`]);
   } catch (err) {
@@ -271,9 +267,9 @@ async function closeGitHubPrImpl(ctx: LifecycleContext): Promise<StepResult> {
     // PAN-1030 state: issue closed + PR left OPEN with real unmerged code,
     // or worse — close a not-yet-merged PR with a "Merged via Overdeck
     // lifecycle" comment that lies about what happened.
-    const { stdout: prListRaw } = await execAsync(
-      `gh pr list --repo ${owner}/${repo} --head "${branchName}" --state open --json number,mergedAt,mergeCommit --jq '.[0]'`,
-      { encoding: 'utf-8' },
+    const { stdout: prListRaw } = await runGh(
+      ['pr', 'list', '--repo', `${owner}/${repo}`, '--head', branchName, '--state', 'open', '--json', 'number,mergedAt,mergeCommit', '--jq', '.[0]'],
+      { caller: 'lifecycle', timeout: 0 },
     );
     const prRaw = prListRaw.trim();
     if (!prRaw) {
@@ -297,9 +293,9 @@ async function closeGitHubPrImpl(ctx: LifecycleContext): Promise<StepResult> {
         `Refusing to close PR #${pr.number} on ${owner}/${repo}: PR is not merged. Investigate why close-out fired without a merge.`,
       );
     }
-    await execAsync(
-      `gh pr close ${pr.number} --repo ${owner}/${repo} --comment "Merged via Overdeck lifecycle"`,
-      { encoding: 'utf-8' },
+    await runGh(
+      ['pr', 'close', String(pr.number), '--repo', `${owner}/${repo}`, '--comment', 'Merged via Overdeck lifecycle'],
+      { caller: 'lifecycle', timeout: 0 },
     );
     return stepOk(step, [`Closed PR #${pr.number} on ${owner}/${repo}`]);
   } catch (err) {
@@ -488,24 +484,27 @@ async function applyLabelGitHubImpl(ctx: LifecycleContext): Promise<StepResult> 
 
   try {
     // Ensure label exists
-    await execAsync(
-      `gh label create "${CLOSED_OUT_LABEL}" --repo ${owner}/${repo} --color "${CLOSED_OUT_COLOR}" --description "Verified and closed out" --force 2>/dev/null || true`,
-      { encoding: 'utf-8' },
-    );
+    try {
+      await runGh(
+        ['label', 'create', CLOSED_OUT_LABEL, '--repo', `${owner}/${repo}`, '--color', CLOSED_OUT_COLOR, '--description', 'Verified and closed out', '--force'],
+        { caller: 'lifecycle', timeout: 0 },
+      );
+    } catch {
+      // The shell form ended in `|| true`: a failed label create never stopped the edit below.
+    }
     // Only remove labels actually on the issue — `gh issue edit` fails the
     // whole edit if any --remove-label names a label missing from the repo.
-    const { stdout: labelsJson } = await execAsync(
-      `gh issue view ${number} --repo ${owner}/${repo} --json labels --jq '[.labels[].name]'`,
-      { encoding: 'utf-8' },
+    const { stdout: labelsJson } = await runGh(
+      ['issue', 'view', String(number), '--repo', `${owner}/${repo}`, '--json', 'labels', '--jq', '[.labels[].name]'],
+      { caller: 'lifecycle', timeout: 0 },
     );
     const currentLabels: string[] = JSON.parse(labelsJson.trim() || '[]');
     const removeLabelArgs = CLOSE_OUT_LABELS_TO_REMOVE
       .filter(label => currentLabels.includes(label))
-      .map(label => `--remove-label "${label}"`)
-      .join(' ');
-    await execAsync(
-      `gh issue edit ${number} --repo ${owner}/${repo} --add-label "${CLOSED_OUT_LABEL}" ${removeLabelArgs}`.trim(),
-      { encoding: 'utf-8' },
+      .flatMap(label => ['--remove-label', label]);
+    await runGh(
+      ['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, '--add-label', CLOSED_OUT_LABEL, ...removeLabelArgs],
+      { caller: 'lifecycle', timeout: 0 },
     );
     return stepOk(step, [`Applied '${CLOSED_OUT_LABEL}' label on GitHub`]);
   } catch (err) {

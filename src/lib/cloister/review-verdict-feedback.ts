@@ -12,14 +12,13 @@
  * Every verdict that does not reach the agent is journaled as
  * `feedback.undelivered` with its reason (PAN-6190).
  */
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 
 import { messageAgent } from '../agents/messaging.js';
+import { runGh } from '../github-quota/run-gh.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import { PAN_DIRNAME } from '../pan-dir/types.js';
 import { writeFeedbackFile } from './feedback-writer.js';
@@ -35,8 +34,6 @@ import {
 import { findVerdictReport } from './review-verdict-report.js';
 import { getPrFacts } from './pr-facts.js';
 import { assessReviewConvergence } from './review-rounds.js';
-
-const execFileAsync = promisify(execFile);
 
 // PAN-1837: bounded same-key retries for ambiguous keyed deliveries. The
 // common ambiguity source is a delivery racing an agent resume, which
@@ -154,10 +151,9 @@ export async function postPrComment(prUrl: string | undefined, body: string): Pr
   const parsed = parseGitHubPrUrl(prUrl);
   if (!parsed) return false;
 
-  await execFileAsync(
-    'gh',
+  await runGh(
     ['api', `repos/${parsed.owner}/${parsed.repo}/issues/${parsed.number}/comments`, '--field', `body=${body}`],
-    { encoding: 'utf-8', timeout: PR_COMMENT_TIMEOUT_MS, killSignal: 'SIGKILL' },
+    { caller: 'review', timeout: PR_COMMENT_TIMEOUT_MS, killSignal: 'SIGKILL' },
   );
   return true;
 }

@@ -11,11 +11,9 @@
  * `hold-for-uat`), which is where an operator toggle can live without Overdeck
  * storing a copy of it.
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
 import { Effect } from 'effect';
 
+import { runGh } from '../github-quota/run-gh.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import type { TrackerType } from '../tracker/interface.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
@@ -23,8 +21,6 @@ import { getProjectAutoMergeDefault, projectAutoMergeDefault, shouldHoldForUat }
 import { evaluateMergeReadiness, getPrFacts, withForgeApprovalAtHead, type MergeReadiness, type PrFacts, type ReadGitHubReviews } from './pr-facts.js';
 import { issueRunsTestsOnCi } from './verification-tests-mode.js';
 import { BATCH_ROUTE_REASON, isHighPriorityMerge, issueDroppedFromBatch, issueTrainOn, mergeRouteFor } from './merge-route.js';
-
-const execFileAsync = promisify(execFile);
 
 /** #3983: a hung `gh issue view` must fail the read, not stall its caller. */
 const LABEL_READ_TIMEOUT_MS = 15_000;
@@ -82,7 +78,7 @@ export async function defaultGetIssueLabels(issueId: string): Promise<string[]> 
     return [];
   }
 
-  const { stdout } = await execFileAsync('gh', [
+  const { stdout } = await runGh([
     'issue',
     'view',
     String(resolved.number),
@@ -92,7 +88,7 @@ export async function defaultGetIssueLabels(issueId: string): Promise<string[]> 
     'labels',
     '--jq',
     '.labels[].name',
-  ], { encoding: 'utf-8', timeout: LABEL_READ_TIMEOUT_MS });
+  ], { caller: 'merge', timeout: LABEL_READ_TIMEOUT_MS });
 
   return stdout.trim().split('\n').filter(Boolean);
 }

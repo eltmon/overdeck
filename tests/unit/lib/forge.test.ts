@@ -8,12 +8,14 @@ const {
   listPullRequestsForHeadMock,
   mergePullRequestWithAppMock,
   parsePullRequestRefMock,
+  runGhMock,
 } = vi.hoisted(() => ({
   appCoversRepoMock: vi.fn<(owner: string, repo: string) => Promise<boolean | undefined>>(),
   execMock: vi.fn<[string, any?], Promise<{ stdout: string; stderr: string }>>(),
   getPullRequestStateMock: vi.fn(),
   isGitHubAppConfiguredMock: vi.fn(),
   listPullRequestsForHeadMock: vi.fn(),
+  runGhMock: vi.fn<(args: string[], options?: Record<string, unknown>) => Promise<{ stdout: string }>>(),
   mergePullRequestWithAppMock: vi.fn(),
   parsePullRequestRefMock: vi.fn(),
 }));
@@ -32,6 +34,9 @@ vi.mock('child_process', () => {
   return { exec };
 });
 
+// PAN-6698: gh goes through the metered door; glab stays on the child_process mock above.
+vi.mock('../../../src/lib/github-quota/run-gh.js', () => ({ runGh: runGhMock }));
+
 vi.mock('../../../src/lib/github-app-installations.js', () => ({
   // PAN-5153: coverage follows isGitHubAppConfigured() unless a test overrides it.
   appCoversRepo: async (owner: string, repo: string) => (await appCoversRepoMock(owner, repo)) ?? isGitHubAppConfiguredMock(),
@@ -46,6 +51,7 @@ vi.mock('../../../src/lib/github-app.js', () => ({
 }));
 
 import { getForgeAdapter, GITHUB_MERGE_TIMEOUT_MS, parseArtifactRef } from '../../../src/lib/forge.js';
+import { GitHubRateLimitedError } from '../../../src/lib/github-quota/pause-gate.js';
 
 describe('parseArtifactRef', () => {
   it('parses GitHub pull request URLs', () => {
@@ -96,10 +102,10 @@ describe('forge adapters', () => {
   });
 
   it('creates GitHub review artifacts using the configured target branch', async () => {
-    execMock
+    runGhMock
       .mockRejectedValueOnce({ stderr: 'no pull requests found for branch "feature/pan-632"\n' })
-      .mockResolvedValueOnce({ stdout: 'https://github.com/org/repo/pull/42\n', stderr: '' })
-      .mockResolvedValueOnce({ stdout: '{"url":"https://github.com/org/repo/pull/42","number":42,"state":"OPEN"}', stderr: '' });
+      .mockResolvedValueOnce({ stdout: 'https://github.com/org/repo/pull/42\n' })
+      .mockResolvedValueOnce({ stdout: '{"url":"https://github.com/org/repo/pull/42","number":42,"state":"OPEN"}' });
 
     const result = await getForgeAdapter('github').createReviewArtifact({
       title: 'PAN-632',
@@ -109,9 +115,10 @@ describe('forge adapters', () => {
       cwd: '/tmp/repo',
     });
 
-    expect(execMock).toHaveBeenCalledWith(
-      expect.stringContaining('gh pr create --head feature/pan-632 --base release'),
-      expect.objectContaining({ cwd: '/tmp/repo' })
+    // The body file is a temp path, so it is matched by shape; every other element is exact.
+    expect(runGhMock).toHaveBeenCalledWith(
+      ['pr', 'create', '--head', 'feature/pan-632', '--base', 'release', '--title', 'PAN-632', '--body-file', expect.stringMatching(/pan-gh-pr-body-\d+\.md$/)],
+      { caller: 'merge', cwd: '/tmp/repo', timeout: 0 },
     );
     expect(result).toMatchObject({
       forge: 'github',
@@ -202,8 +209,8 @@ describe('forge adapters', () => {
     });
 
     expect(listPullRequestsForHeadMock).toHaveBeenCalledWith('org', 'repo', 'feature/pan-632', 'all');
-    expect(execMock).not.toHaveBeenCalledWith(
-      expect.stringContaining('gh pr view feature/pan-632'),
+    expect(runGhMock).not.toHaveBeenCalledWith(
+      expect.arrayContaining(['pr', 'view', 'feature/pan-632']),
       expect.anything(),
     );
     expect(result).toMatchObject({
@@ -246,9 +253,8 @@ describe('forge adapters', () => {
   });
 
   it('falls back to gh for existing GitHub artifact lookup when the App is not configured', async () => {
-    execMock.mockResolvedValueOnce({
+    runGhMock.mockResolvedValueOnce({
       stdout: '{"url":"https://github.com/org/repo/pull/42","number":42,"state":"OPEN"}',
-      stderr: '',
     });
 
     const result = await getForgeAdapter('github').createReviewArtifact({
@@ -261,9 +267,9 @@ describe('forge adapters', () => {
     });
 
     expect(listPullRequestsForHeadMock).not.toHaveBeenCalled();
-    expect(execMock).toHaveBeenCalledWith(
-      'gh pr view feature/pan-632 --repo org/repo --json url,number,state',
-      expect.objectContaining({ cwd: '/tmp/repo' }),
+    expect(runGhMock).toHaveBeenCalledWith(
+      ['pr', 'view', 'feature/pan-632', '--repo', 'org/repo', '--json', 'url,number,state'],
+      { caller: 'merge', cwd: '/tmp/repo', timeout: 30000 },
     );
     expect(result).toMatchObject({
       forge: 'github',
@@ -274,6 +280,10 @@ describe('forge adapters', () => {
   });
 
   describe('branch lookup: failure is not absence (PAN-4263)', () => {
+    const RATE_LIMIT_PAUSE = {
+      pool: 'user', bucket: 'graphql', kind: 'primary', caller: 'merge',
+      since: '2026-12-19T10:00:00.000Z', until: '2026-12-19T10:10:00.000Z',
+    } as const;
     const lookup = (forge: 'github' | 'gitlab') =>
       getForgeAdapter(forge).createReviewArtifact({
         title: 'PAN-4263',
@@ -283,18 +293,16 @@ describe('forge adapters', () => {
       });
 
     it('rejects when gh reports a rate limit instead of reading it as no PR', async () => {
-      execMock.mockRejectedValueOnce({
-        message: 'Command failed: gh pr view feature/x --json url,number,state',
-        stderr: 'GraphQL: API rate limit already exceeded for user ID 1\n',
-      });
+      // PAN-6698: the door turns gh's rate-limit refusal into this error, which has a message and no stderr.
+      runGhMock.mockRejectedValueOnce(new GitHubRateLimitedError(RATE_LIMIT_PAUSE));
 
       await expect(lookup('github')).rejects.toThrow(/rate limit/);
-      expect(execMock).toHaveBeenCalledTimes(1);
+      expect(runGhMock).toHaveBeenCalledTimes(1);
     });
 
     it('discoverArtifact retries a rate limit and rejects with it once the retries run out', async () => {
       vi.useFakeTimers();
-      execMock.mockRejectedValue({ stderr: 'GraphQL: API rate limit already exceeded for user ID 1\n' });
+      runGhMock.mockRejectedValue(new GitHubRateLimitedError(RATE_LIMIT_PAUSE));
 
       const settled = getForgeAdapter('github')
         .discoverArtifact({ sourceBranch: 'feature/x', cwd: '/tmp/repo' })
@@ -302,21 +310,26 @@ describe('forge adapters', () => {
       await vi.advanceTimersByTimeAsync(10_000);
 
       expect(String(await settled)).toMatch(/rate limit/);
-      expect(execMock).toHaveBeenCalledTimes(3);
-      execMock.mockReset();
+      expect(runGhMock).toHaveBeenCalledTimes(3);
+      runGhMock.mockReset();
+    });
+
+    it('rejects with gh\'s stderr when the lookup fails for another reason', async () => {
+      runGhMock.mockRejectedValueOnce({ message: 'Command failed: gh pr view feature/x', stderr: 'HTTP 401: Bad credentials\n' });
+
+      await expect(lookup('github')).rejects.toThrow('gh pr view feature/x failed: HTTP 401: Bad credentials');
     });
 
     it('returns null when gh reports no pull requests for the branch', async () => {
-      execMock.mockRejectedValueOnce({ stderr: 'no pull requests found for branch "feature/x"\n' });
+      runGhMock.mockRejectedValueOnce({ stderr: 'no pull requests found for branch "feature/x"\n' });
 
       await expect(getForgeAdapter('github').discoverArtifact({ sourceBranch: 'feature/x', cwd: '/tmp/repo' }))
         .resolves.toBeNull();
     });
 
     it('returns null when the branch PR gh finds is closed', async () => {
-      execMock.mockResolvedValueOnce({
+      runGhMock.mockResolvedValueOnce({
         stdout: '{"url":"https://github.com/eltmon/overdeck/pull/3670","number":3670,"state":"CLOSED"}',
-        stderr: '',
       });
 
       await expect(getForgeAdapter('github').discoverArtifact({ sourceBranch: 'feature/x', cwd: '/tmp/repo' }))
@@ -324,7 +337,7 @@ describe('forge adapters', () => {
     });
 
     it('rejects with a timed-out message when the gh exec is killed by its timeout', async () => {
-      execMock.mockRejectedValueOnce({ killed: true, signal: 'SIGTERM', stderr: '' });
+      runGhMock.mockRejectedValueOnce({ killed: true, signal: 'SIGTERM' });
 
       await expect(lookup('github')).rejects.toThrow(/timed out/);
     });
@@ -343,10 +356,10 @@ describe('forge adapters', () => {
     });
 
     it('takes the PR number from the created URL when the post-create lookup fails', async () => {
-      execMock
+      runGhMock
         .mockRejectedValueOnce({ stderr: 'no pull requests found for branch "feature/x"\n' })
-        .mockResolvedValueOnce({ stdout: 'https://github.com/org/repo/pull/4251\n', stderr: '' })
-        .mockRejectedValueOnce({ stderr: 'GraphQL: API rate limit already exceeded\n' });
+        .mockResolvedValueOnce({ stdout: 'https://github.com/org/repo/pull/4251\n' })
+        .mockRejectedValueOnce(new GitHubRateLimitedError(RATE_LIMIT_PAUSE));
 
       const result = await getForgeAdapter('github').createReviewArtifact({
         title: 'PAN-4263',
@@ -366,7 +379,7 @@ describe('forge adapters', () => {
   });
 
   it('falls back to gh for GitHub merges when the app is not configured', async () => {
-    execMock.mockResolvedValueOnce({ stdout: '', stderr: '' });
+    runGhMock.mockResolvedValueOnce({ stdout: '' });
 
     await getForgeAdapter('github').mergeReviewArtifact({
       forge: 'github',
@@ -375,9 +388,10 @@ describe('forge adapters', () => {
       method: 'squash',
     });
 
-    expect(execMock).toHaveBeenCalledWith(
-      'gh pr merge https://github.com/org/repo/pull/42 --squash',
-      expect.objectContaining({ cwd: '/tmp/repo' }),
+    // timeout 0: a gh merge has no kill timer.
+    expect(runGhMock).toHaveBeenCalledWith(
+      ['pr', 'merge', 'https://github.com/org/repo/pull/42', '--squash'],
+      { caller: 'merge', cwd: '/tmp/repo', timeout: 0 },
     );
     expect(mergePullRequestWithAppMock).not.toHaveBeenCalled();
   });
@@ -385,7 +399,7 @@ describe('forge adapters', () => {
   it('merges through gh on a repository the App does not cover (PAN-5153)', async () => {
     isGitHubAppConfiguredMock.mockReturnValue(true);
     appCoversRepoMock.mockResolvedValue(false);
-    execMock.mockResolvedValueOnce({ stdout: '', stderr: '' });
+    runGhMock.mockResolvedValueOnce({ stdout: '' });
 
     await getForgeAdapter('github').mergeReviewArtifact({
       forge: 'github',
@@ -395,9 +409,10 @@ describe('forge adapters', () => {
     });
 
     expect(appCoversRepoMock).toHaveBeenCalledWith('org', 'repo');
-    expect(execMock).toHaveBeenCalledWith(
-      'gh pr merge https://github.com/org/repo/pull/42 --squash',
-      expect.objectContaining({ cwd: '/tmp/repo' }),
+    // timeout 0: a gh merge has no kill timer.
+    expect(runGhMock).toHaveBeenCalledWith(
+      ['pr', 'merge', 'https://github.com/org/repo/pull/42', '--squash'],
+      { caller: 'merge', cwd: '/tmp/repo', timeout: 0 },
     );
     expect(mergePullRequestWithAppMock).not.toHaveBeenCalled();
     expect(getPullRequestStateMock).not.toHaveBeenCalled();
@@ -406,7 +421,7 @@ describe('forge adapters', () => {
   it('merges through gh when the input names no parseable repository (PAN-5153)', async () => {
     isGitHubAppConfiguredMock.mockReturnValue(true);
     parsePullRequestRefMock.mockImplementation(() => { throw new Error('Cannot parse GitHub PR reference'); });
-    execMock.mockResolvedValueOnce({ stdout: '', stderr: '' });
+    runGhMock.mockResolvedValueOnce({ stdout: '' });
 
     await getForgeAdapter('github').mergeReviewArtifact({
       forge: 'github',
@@ -415,13 +430,13 @@ describe('forge adapters', () => {
       method: 'squash',
     });
 
-    expect(execMock).toHaveBeenCalledWith(expect.stringMatching(/^gh pr merge 42 --squash/), expect.anything());
+    expect(runGhMock).toHaveBeenCalledWith(['pr', 'merge', '42', '--squash'], expect.anything());
     expect(mergePullRequestWithAppMock).not.toHaveBeenCalled();
     expect(getPullRequestStateMock).not.toHaveBeenCalled();
   });
 
   it('pins a gh merge to the expected head commit (#3983)', async () => {
-    execMock.mockResolvedValueOnce({ stdout: '', stderr: '' });
+    runGhMock.mockResolvedValueOnce({ stdout: '' });
 
     await getForgeAdapter('github').mergeReviewArtifact({
       forge: 'github',
@@ -431,10 +446,36 @@ describe('forge adapters', () => {
       matchHeadCommit: 'ABC1234DEF',
     });
 
-    expect(execMock).toHaveBeenCalledWith(
-      'gh pr merge https://github.com/org/repo/pull/42 --squash --match-head-commit abc1234def',
-      expect.objectContaining({ cwd: '/tmp/repo' }),
+    expect(runGhMock).toHaveBeenCalledWith(
+      ['pr', 'merge', 'https://github.com/org/repo/pull/42', '--squash', '--match-head-commit', 'abc1234def'],
+      { caller: 'merge', cwd: '/tmp/repo', timeout: 0 },
     );
+  });
+
+  it('leaves an empty target and repository out of the gh argv, as the shell command did (PAN-6698)', async () => {
+    runGhMock.mockResolvedValue({ stdout: '' });
+
+    await getForgeAdapter('github').mergeReviewArtifact({ forge: 'github', method: 'squash' });
+
+    expect(runGhMock).toHaveBeenCalledWith(['pr', 'merge', '--squash'], { caller: 'merge', cwd: undefined, timeout: 0 });
+    runGhMock.mockReset();
+  });
+
+  it('comments and approves through gh with each value as one argv element (PAN-6698)', async () => {
+    runGhMock.mockResolvedValue({ stdout: '' });
+    const pr = { forge: 'github' as const, id: '42', repository: 'org/repo', cwd: '/tmp/repo' };
+
+    await getForgeAdapter('github').commentOnArtifact({ ...pr, body: 'It\'s "done" $(now)' });
+    await getForgeAdapter('github').commentOnArtifact({ ...pr, body: '' });
+    await getForgeAdapter('github').approveReviewArtifact(pr);
+
+    const options = { caller: 'merge', cwd: '/tmp/repo', timeout: 0 };
+    expect(runGhMock.mock.calls).toEqual([
+      [['pr', 'comment', '42', '--repo', 'org/repo', '--body-file', expect.stringMatching(/pan-gh-pr-comment-\d+\.md$/)], options],
+      [['pr', 'comment', '42', '--repo', 'org/repo', '--body', ''], options],
+      [['pr', 'review', '42', '--approve', '--repo', 'org/repo'], options],
+    ]);
+    runGhMock.mockReset();
   });
 
   it('refuses a pin that is not a commit SHA (#3983)', async () => {
@@ -444,6 +485,7 @@ describe('forge adapters', () => {
       method: 'squash',
       matchHeadCommit: 'main; rm -rf /',
     })).rejects.toThrow('is not a commit SHA');
+    expect(runGhMock).not.toHaveBeenCalled();
     expect(execMock).not.toHaveBeenCalled();
   });
 
@@ -519,6 +561,7 @@ describe('forge adapters', () => {
     expect(appCoversRepoMock).toHaveBeenCalledWith('org', 'repo');
     expect(getPullRequestStateMock).toHaveBeenCalledTimes(2);
     expect(mergePullRequestWithAppMock).toHaveBeenCalledWith('org', 'repo', 42, 'squash', 'abc123');
+    expect(runGhMock).not.toHaveBeenCalled();
     expect(execMock).not.toHaveBeenCalled();
   });
 

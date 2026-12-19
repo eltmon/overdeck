@@ -88,13 +88,10 @@ function prUrlFor(repo: string, prNumber: number): string {
  */
 async function issueIdForPrNumber(repo: string, prNumber: number): Promise<string | null> {
   try {
-    const { execFile } = await import('node:child_process');
-    const { promisify } = await import('node:util');
-    const execFileAsync = promisify(execFile);
-    const { stdout } = await execFileAsync(
-      'gh',
+    const { runGh } = await import('./github-quota/run-gh.js');
+    const { stdout } = await runGh(
       ['pr', 'view', String(prNumber), '--repo', repo, '--json', 'headRefName'],
-      { encoding: 'utf-8', timeout: 15000 },
+      { caller: 'review', timeout: 15000 },
     );
     const parsed = JSON.parse(stdout) as { headRefName?: string };
     return parsed.headRefName ? issueIdFromBranch(parsed.headRefName) : null;

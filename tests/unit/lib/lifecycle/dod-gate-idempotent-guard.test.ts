@@ -7,6 +7,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
  */
 const mocks = vi.hoisted(() => ({
   execFile: vi.fn(),
+  runGh: vi.fn(),
   resolveGitHubIssue: vi.fn(),
 }));
 
@@ -15,6 +16,9 @@ vi.mock('node:child_process', async (importOriginal) => ({
   execFile: mocks.execFile,
 }));
 
+// PAN-6698: the tracker read goes through the metered door.
+vi.mock('../../../../src/lib/github-quota/run-gh.js', () => ({ runGh: mocks.runGh }));
+
 vi.mock('../../../../src/lib/tracker-utils.js', () => ({
   resolveGitHubIssue: mocks.resolveGitHubIssue,
 }));
@@ -22,14 +26,9 @@ vi.mock('../../../../src/lib/tracker-utils.js', () => ({
 import { readCompletedCloseOut } from '../../../../src/lib/lifecycle/dod-gate.js';
 
 function ghReturns(payload: unknown | Error): void {
-  mocks.execFile.mockImplementation((
-    _cmd: string,
-    _args: string[],
-    _opts: unknown,
-    cb: (err: Error | null, result: { stdout: string; stderr: string }) => void,
-  ) => {
-    if (payload instanceof Error) return cb(payload, { stdout: '', stderr: '' });
-    cb(null, { stdout: JSON.stringify(payload), stderr: '' });
+  mocks.runGh.mockImplementation(async () => {
+    if (payload instanceof Error) throw payload;
+    return { stdout: JSON.stringify(payload) };
   });
 }
 
@@ -43,6 +42,10 @@ describe('readCompletedCloseOut idempotent guard (PAN-3025 WI-4, PAN-3917)', () 
     ghReturns({ state: 'CLOSED', closedAt: '2026-07-28T08:00:00Z', labels: [{ name: 'closed-out' }] });
 
     await expect(readCompletedCloseOut('PAN-3025', '/repo/overdeck')).resolves.toBe('2026-07-28T08:00:00Z');
+    expect(mocks.runGh).toHaveBeenCalledExactlyOnceWith(
+      ['issue', 'view', '3025', '--repo', 'eltmon/overdeck', '--json', 'state,closedAt,labels'],
+      { caller: 'lifecycle', timeout: 15000 },
+    );
   });
 
   it('returns null for a CLOSED issue that was never closed out', async () => {
@@ -67,6 +70,7 @@ describe('readCompletedCloseOut idempotent guard (PAN-3025 WI-4, PAN-3917)', () 
     mocks.resolveGitHubIssue.mockReturnValue({ isGitHub: false });
 
     await expect(readCompletedCloseOut('MIN-1', '/repo/myn')).resolves.toBeNull();
+    expect(mocks.runGh).not.toHaveBeenCalled();
     expect(mocks.execFile).not.toHaveBeenCalled();
   });
 });

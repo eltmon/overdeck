@@ -11,7 +11,7 @@
  * A Semgrep check (PAN-4592) gets its findings block instead.
  * See docs/PIPELINE-GATES.md, "CI failure feedback".
  */
-import { execFile } from 'node:child_process';
+import { runGh } from '../github-quota/run-gh.js';
 
 /** One failing check run on the head. */
 export interface CheckRunFailure {
@@ -61,13 +61,9 @@ export const JOB_LOG_RETRY_DELAYS_MS = [5_000, 10_000, 20_000, 40_000, 45_000] a
 
 const EXCERPT_MAX_CHARS = 2_000;
 
-function gh(args: string[], maxBuffer = 1024 * 1024): Promise<string> {
-  return new Promise((resolve, reject) => {
-    execFile('gh', args, { encoding: 'utf-8', timeout: 30_000, maxBuffer }, (error, stdout) => {
-      if (error) reject(error);
-      else resolve(stdout as string);
-    });
-  });
+async function gh(args: string[], maxBuffer = 1024 * 1024): Promise<string> {
+  const { stdout } = await runGh(args, { caller: 'ci-feedback', timeout: 30_000, maxBuffer });
+  return stdout;
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

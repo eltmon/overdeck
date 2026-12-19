@@ -8,22 +8,19 @@
  * pepper in the source, not a secret: pseudonymity holds only against
  * parties without the Overdeck source.
  *
- * The id comes from `gh api user --jq .id`, once, with a direct async
- * `execFile` — not `runGh`, so telemetry never depends on the quota meter
- * (NFR-8). Only the hash is cached, at `~/.overdeck/telemetry-operator-hash`
+ * The id comes from `gh api user --jq .id`, once, through the metered `runGh`
+ * door as caller `ui` (PAN-6698), so the read is skipped while GitHub is
+ * paused. Only the hash is cached, at `~/.overdeck/telemetry-operator-hash`
  * (mode 0600); the raw id is never written or sent. Without gh (or when it is
- * unauthenticated) no hash exists and the property is omitted.
+ * unauthenticated or paused) no hash exists and the property is omitted.
  */
 import { createHmac } from 'node:crypto';
-import { execFile } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { chmod, mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import { loadConfigSync } from '../config-yaml.js';
+import { runGh } from '../github-quota/run-gh.js';
 import { getOverdeckHome } from '../paths.js';
-
-const execFileAsync = promisify(execFile);
 
 export const OPERATOR_HASH_SALT = 'overdeck-operator-grouping-v1';
 const HASH_PATTERN = /^[0-9a-f]{16}$/;
@@ -74,7 +71,7 @@ export function getOperatorHashIfEnabled(): string | undefined {
  */
 export async function ensureOperatorHash(
   readUserId: () => Promise<string> = async () =>
-    (await execFileAsync('gh', ['api', 'user', '--jq', '.id'], { encoding: 'utf-8', timeout: 15_000 })).stdout,
+    (await runGh(['api', 'user', '--jq', '.id'], { caller: 'ui', timeout: 15_000 })).stdout,
 ): Promise<void> {
   try {
     if (!operatorGroupingEnabled() || readOperatorHash()) return;
@@ -87,6 +84,6 @@ export async function ensureOperatorHash(
     await chmod(tmp, 0o600);
     await rename(tmp, file);
   } catch {
-    // gh missing, unauthenticated or offline: no hash, the property is omitted.
+    // gh missing, unauthenticated, offline or paused: no hash, the property is omitted.
   }
 }

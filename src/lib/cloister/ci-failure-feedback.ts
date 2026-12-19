@@ -31,7 +31,6 @@
  * - PAN-4592: a failing Semgrep check (isSemgrepCheckName) gets the findings excerpt and fix/suppression instructions.
  */
 
-import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { getAgentState, messageAgent } from '../agents.js';
@@ -53,22 +52,7 @@ import { buildFinalFailureInstructions } from './verification-feedback.js';
 import { readDefaultBranchFailingTestChecks } from './ci-default-branch-tests.js';
 import { collectCheckRunFailures, FAILED_CHECK_RUN_CONCLUSIONS, isSemgrepCheckName, listFailingCheckRunNames } from './ci-check-run-failures.js';
 import { isDaggerCloudUrl, resolveVerificationTestsMode, TEST_GATE_NAME } from './verification-tests-mode.js';
-
-function execFilePromise(
-  file: string,
-  args: string[],
-  options: { encoding: 'utf-8'; timeout?: number; maxBuffer?: number },
-): Promise<{ stdout: string; stderr: string }> {
-  return new Promise((resolve, reject) => {
-    execFile(file, args, options, (error, stdout, stderr) => {
-      if (error) {
-        reject(error);
-      } else {
-        resolve({ stdout: stdout as string, stderr: stderr as string });
-      }
-    });
-  });
-}
+import { runGh } from '../github-quota/run-gh.js';
 
 export interface CiFailureFeedbackOptions {
   issueId: string;
@@ -537,8 +521,7 @@ async function listFailingRuns(
   headSha?: string,
 ): Promise<GhRunListItem[]> {
   try {
-    const { stdout } = await execFilePromise(
-      'gh',
+    const { stdout } = await runGh(
       [
         'run', 'list',
         '--repo', `${owner}/${repo}`,
@@ -547,7 +530,7 @@ async function listFailingRuns(
         '--json', 'databaseId,name,workflowName,headSha,conclusion',
         '--limit', '100',
       ],
-      { encoding: 'utf-8', timeout: 30000 },
+      { caller: 'ci-feedback', timeout: 30000 },
     );
     const runs = JSON.parse(stdout) as GhRunListItem[];
     if (headSha) {
@@ -565,10 +548,9 @@ async function listFailingRuns(
 
 async function fetchRunFailedLogExcerpt(owner: string, repo: string, runId: number, maxChars = 2000): Promise<string> {
   try {
-    const { stdout } = await execFilePromise(
-      'gh',
+    const { stdout } = await runGh(
       ['run', 'view', String(runId), '--repo', `${owner}/${repo}`, '--log-failed'],
-      { encoding: 'utf-8', timeout: 30000, maxBuffer: 2 * 1024 * 1024 },
+      { caller: 'ci-feedback', timeout: 30000, maxBuffer: 2 * 1024 * 1024 },
     );
     return stdout.slice(0, maxChars).trim();
   } catch (err) {

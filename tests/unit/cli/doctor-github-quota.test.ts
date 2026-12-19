@@ -70,7 +70,8 @@ describe('pan doctor github-quota (PAN-4264)', () => {
 
   /** PAN-6698 WI-5: two Actions refusals and calls in three families. */
   async function writeFamilyFixture(): Promise<void> {
-    const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+    const nowMs = Date.now();
+    const at = (minutesAgo: number) => new Date(nowMs - minutesAgo * 60_000).toISOString();
     await appendLedgerEntry(call({ ts: at(25), caller: 'pr-cache', family: 'graphql', op: 'pr list', cost: 6 }));
     await appendLedgerEntry(call({ ts: at(24), caller: 'pr-cache', family: 'graphql', op: 'pr list', cost: 6 }));
     await appendLedgerEntry(call({ ts: at(23), caller: 'ci-repair', bucket: 'rest', family: 'actions', op: 'GET repos/:o/:r/actions/workflows/ci.yml/runs', status: 200 }));
@@ -84,7 +85,7 @@ describe('pan doctor github-quota (PAN-4264)', () => {
       outcome: 'secondary_limited', status: 403, resource: 'core', remaining: 4630, retryAfterSec: 60,
     }));
     // The hourly window began 30 minutes ago, before every call above.
-    const resetAt = new Date(Date.now() + 30 * 60_000).toISOString();
+    const resetAt = new Date(nowMs + 30 * 60_000).toISOString();
     await appendLedgerEntry(call({ ts: at(5), kind: 'sample', caller: 'quota-sampler', cost: 0, remaining: 4900, limit: 5000, resetAt }));
     await appendLedgerEntry(call({ ts: at(5), kind: 'sample', caller: 'quota-sampler', bucket: 'rest', cost: 0, remaining: 4990, limit: 5000, resetAt }));
   }

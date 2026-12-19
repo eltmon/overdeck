@@ -17,6 +17,8 @@
  */
 import { isGitHubAppConfigured } from '../github-app.js';
 import { getRepoInstallationToken } from '../github-app-installations.js';
+import { withDefaultGitHubCaller } from '../github-quota/caller-context.js';
+import { appRestFetch } from '../github-quota/rest-meter.js';
 
 export type CheckRunConclusion = 'success' | 'failure' | 'neutral' | 'skipped';
 
@@ -63,9 +65,8 @@ export async function postVerificationCheckRun(
   try {
     const token = await (deps.getToken ?? defaultGetToken)(input.owner, input.repo);
     if (!token) return false;
-    const doFetch = deps.fetchImpl ?? fetch;
-    const response = await doFetch(
-      `https://api.github.com/repos/${input.owner}/${input.repo}/check-runs`,
+    const response = await withDefaultGitHubCaller('review', () => appRestFetch(
+      `/repos/${input.owner}/${input.repo}/check-runs`,
       {
         method: 'POST',
         headers: {
@@ -86,7 +87,8 @@ export async function postVerificationCheckRun(
           },
         }),
       },
-    );
+      deps.fetchImpl,
+    ));
     if (!response.ok) {
       const text = await response.text().catch(() => '');
       console.warn(`[verification] check run rejected: ${response.status} ${text}`);

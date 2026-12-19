@@ -157,7 +157,7 @@ export async function holdApprovalForCodeRabbit(input: VerdictHoldInput, deps: V
     const gh: GhRunner = deps.gh ?? (async args => {
       const timeout = Math.min(GH_TIMEOUT_MS, deadline - now());
       if (timeout <= 0) throw new Error('CodeRabbit read deadline reached');
-      return (await runGh(args, { caller: 'other', timeout })).stdout;
+      return (await runGh(args, { caller: 'review', timeout })).stdout;
     });
 
     let polled = false;

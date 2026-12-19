@@ -5,10 +5,10 @@
 import { writeFile } from 'fs/promises';
 import { dirname, basename } from 'path';
 import { fileURLToPath } from 'url';
-import { spawn, exec } from 'child_process';
-import { promisify } from 'util';
+import { spawn } from 'child_process';
 import { Effect } from 'effect';
 import { sandboxMountPointPaths } from '../agent-isolation/mount-point-shape.js';
+import { runGh } from '../github-quota/run-gh.js';
 import { killSession, listSessionNames } from '../tmux.js';
 import { emitActivityEntry, emitActivityTts } from '../activity-logger.js';
 import { loadConfigSync } from '../config-yaml.js';
@@ -31,8 +31,6 @@ import { isProjectMemoryPath, PROJECT_MEMORY_PATH } from '../state-plane.js';
 import { reviewedRepoDirs } from './pre-sync-bookkeeping.js';
 import { changedGitlinks, parseGitlinks, parseRawDiffZ, pathsNeedingReview } from './bookkeeping-paths.js';
 export type { SyncMainRepoResult, SyncMainResult } from './sync-main-workspace.js';
-
-const execAsync = promisify(exec);
 
 const SYNC_GIT_FETCH_TIMEOUT_MS = 60_000;
 const SYNC_GIT_MERGE_TIMEOUT_MS = 120_000;
@@ -546,20 +544,20 @@ async function transitionIssueToVerifyingOnMain(issueId: string, projectPath: st
   const { LinearClientOptionalLive } = linearModule;
   const { RallyClientOptionalLive } = rallyModule;
   const { IssueNotFound } = errorsModule;
-  const gitHubRepo = (owner: string, repo: string) => shellQuote(`${owner}/${repo}`);
+  const gh = (args: string[]) => runGh(args, { caller: 'lifecycle', cwd: projectPath, timeout: 0 });
   const githubLayer = Layer.succeed(GitHubClient, {
     getIssue: (_owner: string, _repo: string, number: number) => Effect.fail(new IssueNotFound({ id: String(number) })),
-    closeIssue: (owner: string, repo: string, number: number) => Effect.promise(() => execAsync(`gh issue close ${number} --repo ${gitHubRepo(owner, repo)}`, { cwd: projectPath, encoding: 'utf-8' }).then(() => undefined)),
-    reopenIssue: (owner: string, repo: string, number: number) => Effect.promise(() => execAsync(`gh issue reopen ${number} --repo ${gitHubRepo(owner, repo)} 2>/dev/null || true`, { cwd: projectPath, encoding: 'utf-8' }).then(() => undefined)),
+    closeIssue: (owner: string, repo: string, number: number) => Effect.promise(() => gh(['issue', 'close', String(number), '--repo', `${owner}/${repo}`]).then(() => undefined)),
+    reopenIssue: (owner: string, repo: string, number: number) => Effect.promise(() => gh(['issue', 'reopen', String(number), '--repo', `${owner}/${repo}`]).then(() => undefined, () => undefined)),
     addLabel: (owner: string, repo: string, number: number, label: string) => Effect.promise(async () => {
       if (label === 'verifying-on-main') {
-        await execAsync(`gh label create ${shellQuote(label)} --repo ${gitHubRepo(owner, repo)} --color "fbca04" --description "Merged — awaiting verification on main" --force 2>/dev/null || true`, { cwd: projectPath, encoding: 'utf-8' });
+        await gh(['label', 'create', label, '--repo', `${owner}/${repo}`, '--color', 'fbca04', '--description', 'Merged — awaiting verification on main', '--force']).catch(() => undefined);
       }
-      await execAsync(`gh issue edit ${number} --repo ${gitHubRepo(owner, repo)} --add-label ${shellQuote(label)}`, { cwd: projectPath, encoding: 'utf-8' });
+      await gh(['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, '--add-label', label]);
     }),
-    removeLabel: (owner: string, repo: string, number: number, label: string) => Effect.promise(() => execAsync(`gh issue edit ${number} --repo ${gitHubRepo(owner, repo)} --remove-label ${shellQuote(label)} 2>/dev/null || true`, { cwd: projectPath, encoding: 'utf-8' }).then(() => undefined)),
+    removeLabel: (owner: string, repo: string, number: number, label: string) => Effect.promise(() => gh(['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, '--remove-label', label]).then(() => undefined, () => undefined)),
     ensureLabel: (owner: string, repo: string, label: string, color = '0075ca', description = '') => Effect.promise(async () => {
-      await execAsync(`gh label create ${shellQuote(label)} --repo ${gitHubRepo(owner, repo)} --color ${shellQuote(color)} --description ${shellQuote(description)} --force 2>/dev/null || true`, { cwd: projectPath, encoding: 'utf-8' });
+      await gh(['label', 'create', label, '--repo', `${owner}/${repo}`, '--color', color, '--description', description, '--force']).catch(() => undefined);
       return { id: 0, name: label, color };
     }),
     addComment: () => Effect.void,

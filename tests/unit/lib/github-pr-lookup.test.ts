@@ -59,7 +59,7 @@ describe('lookupPullRequestForBranch (PAN-4263)', () => {
     expect(runGhMock).toHaveBeenCalledTimes(1);
     expect(runGhMock).toHaveBeenCalledWith(
       ['pr', 'list', '--repo', 'o/r', '--head', 'feature/x', '--state', 'all', '--json', 'number,state,mergedAt,updatedAt', '--limit', '20'],
-      { timeout: 15_000 },
+      { fallbackCaller: 'pr-facts', timeout: 15_000 },
     );
     expect(listPullRequestsForHeadMock).not.toHaveBeenCalled();
   });

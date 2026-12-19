@@ -1,10 +1,8 @@
-import { exec } from 'node:child_process';
-import { promisify } from 'node:util';
-
 import { Effect } from 'effect';
 
 import { extractPrefix, parseIssueId } from '../issue-id.js';
 import { githubPrLookupSource, lookupPullRequestNumberForBranch } from '../github-pr-lookup.js';
+import { runGh } from '../github-quota/run-gh.js';
 import { resolveGitHubIssue, resolveGitHubPullRequestRepo, resolveTrackerType } from '../tracker-utils.js';
 import { createJiraTrackerForIssue } from '../tracker/factory.js';
 import { getGitHubConfig } from '../../dashboard/server/services/tracker-config.js';
@@ -13,8 +11,6 @@ import {
   getIssuePrTabCacheGeneration,
   setCachedIssuePrTabResponse,
 } from '../../dashboard/server/services/pr-tab-cache.js';
-
-const execAsync = promisify(exec);
 
 function isGitHubIssue(issueId: string): {
   isGitHub: boolean;
@@ -135,9 +131,9 @@ export async function fetchIssueDiscussions(
     if (githubCheck.isGitHub && githubCheck.owner && githubCheck.repo && githubCheck.number) {
       const { owner, repo, number } = githubCheck as { owner: string; repo: string; number: number };
       try {
-        const { stdout } = await execAsync(
-          `gh api "repos/${owner}/${repo}/issues/${number}/comments?per_page=100"`,
-          { encoding: 'utf-8', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
+        const { stdout } = await runGh(
+          ['api', `repos/${owner}/${repo}/issues/${number}/comments?per_page=100`],
+          { caller: 'ui', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
         );
         const arr = JSON.parse(stdout) as Array<{
           id: number;
@@ -230,9 +226,9 @@ export async function fetchIssueDiscussions(
     // 4. PR conversation comments (issue-comments endpoint against the PR).
     const prConversation = (async () => {
       try {
-        const { stdout } = await execAsync(
-          `gh api "repos/${prOwner}/${prRepo}/issues/${prNumber}/comments?per_page=100"`,
-          { encoding: 'utf-8', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
+        const { stdout } = await runGh(
+          ['api', `repos/${prOwner}/${prRepo}/issues/${prNumber}/comments?per_page=100`],
+          { caller: 'ui', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
         );
         const arr = JSON.parse(stdout) as Array<{
           id: number;
@@ -260,9 +256,9 @@ export async function fetchIssueDiscussions(
     // 5. PR review submissions (approve / changes-requested / commented).
     const prReviews = (async () => {
       try {
-        const { stdout } = await execAsync(
-          `gh api "repos/${prOwner}/${prRepo}/pulls/${prNumber}/reviews?per_page=100"`,
-          { encoding: 'utf-8', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
+        const { stdout } = await runGh(
+          ['api', `repos/${prOwner}/${prRepo}/pulls/${prNumber}/reviews?per_page=100`],
+          { caller: 'ui', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
         );
         const arr = JSON.parse(stdout) as Array<{
           id: number;
@@ -293,9 +289,9 @@ export async function fetchIssueDiscussions(
     // 6. Inline PR review comments (review-thread replies on diff lines).
     const prInlineComments = (async () => {
       try {
-        const { stdout } = await execAsync(
-          `gh api "repos/${prOwner}/${prRepo}/pulls/${prNumber}/comments?per_page=100"`,
-          { encoding: 'utf-8', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
+        const { stdout } = await runGh(
+          ['api', `repos/${prOwner}/${prRepo}/pulls/${prNumber}/comments?per_page=100`],
+          { caller: 'ui', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
         );
         const arr = JSON.parse(stdout) as Array<{
           id: number;

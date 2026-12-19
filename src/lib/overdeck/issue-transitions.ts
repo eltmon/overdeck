@@ -1,4 +1,4 @@
-import { exec, execFile } from 'node:child_process';
+import { exec } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -17,9 +17,9 @@ import { getAgentState } from '../agents.js';
 import { extractPrefix } from '../issue-id.js';
 import { reopenWorkspaceState } from '../reopen.js';
 import { removeCompletionMarker } from './workspace-hygiene.js';
+import { runGh } from '../github-quota/run-gh.js';
 
 const execAsync = promisify(exec);
-const execFileAsync = promisify(execFile);
 
 function isGitHubIssue(issueId: string): {
   isGitHub: boolean;
@@ -73,8 +73,7 @@ async function closeIssuePullRequest(issueId: string, reason = 'Canceled via Ove
 
   const branchName = `feature/${issueId.toLowerCase()}`;
   try {
-    const { stdout: prListRaw } = await execFileAsync(
-      'gh',
+    const { stdout: prListRaw } = await runGh(
       [
         'pr', 'list',
         '--repo', `${githubCheck.owner}/${githubCheck.repo}`,
@@ -83,21 +82,20 @@ async function closeIssuePullRequest(issueId: string, reason = 'Canceled via Ove
         '--json', 'number',
         '--jq', '.[0].number',
       ],
-      { encoding: 'utf-8', timeout: 15000 },
+      { caller: 'lifecycle', timeout: 15000 },
     );
     const prNumber = prListRaw.trim();
     if (!prNumber) {
       return ['No open PR found for branch'];
     }
 
-    await execFileAsync(
-      'gh',
+    await runGh(
       [
         'pr', 'close', prNumber,
         '--repo', `${githubCheck.owner}/${githubCheck.repo}`,
         '--comment', reason,
       ],
-      { encoding: 'utf-8', timeout: 15000 },
+      { caller: 'lifecycle', timeout: 15000 },
     );
     return [`Closed PR #${prNumber} on ${githubCheck.owner}/${githubCheck.repo}`];
   } catch (err: any) {
@@ -580,14 +578,13 @@ export function reopenIssueTransition(options: {
           }
           const repoArg = `${githubCheck.owner}/${githubCheck.repo}`;
           const branchName = `feature/${id.toLowerCase()}`;
-          const { stdout } = await execFileAsync(
-            'gh',
+          const { stdout } = await runGh(
             ['pr', 'list', '--repo', repoArg, '--head', branchName, '--state', 'closed', '--json', 'number,mergedAt', '--limit', '1'],
-            { encoding: 'utf-8', timeout: 15000 }
+            { caller: 'lifecycle', timeout: 15000 }
           );
           const prs = JSON.parse(stdout.trim() || '[]');
           if (prs.length > 0 && !prs[0].mergedAt) {
-            await execFileAsync('gh', ['pr', 'reopen', String(prs[0].number), '--repo', repoArg], { encoding: 'utf-8', timeout: 15000 });
+            await runGh(['pr', 'reopen', String(prs[0].number), '--repo', repoArg], { caller: 'lifecycle', timeout: 15000 });
             console.log(`[reopen] Reopened PR #${prs[0].number} for ${id}`);
           }
         } catch (err: any) {

@@ -4,24 +4,21 @@ vi.mock('../../tracker-utils.js', () => ({
   resolveGitHubIssue: vi.fn(),
 }));
 
-vi.mock('node:child_process', () => ({
-  exec: vi.fn(),
+// PAN-6698: the label edit goes through the metered door, as an argument vector.
+vi.mock('../../github-quota/run-gh.js', () => ({
+  runGh: vi.fn(),
 }));
 
-vi.mock('node:util', () => ({
-  promisify: (fn: unknown) => fn,
-}));
-
-import { applyIssueParkedLabel, PARKED_LABEL } from '../label-ops.js';
+import { applyIssueParkedLabel, removeIssueParkedLabel, PARKED_LABEL } from '../label-ops.js';
 import { resolveGitHubIssue } from '../../tracker-utils.js';
-import { exec } from 'node:child_process';
+import { runGh } from '../../github-quota/run-gh.js';
 
-const mockExec = vi.mocked(exec) as unknown as ReturnType<typeof vi.fn>;
+const mockRunGh = vi.mocked(runGh);
 const mockResolve = vi.mocked(resolveGitHubIssue);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockExec.mockResolvedValue({ stdout: '', stderr: '' });
+  mockRunGh.mockResolvedValue({ stdout: '' });
 });
 
 describe('applyIssueParkedLabel – FR-15 parked label on gate=blocked', () => {
@@ -30,11 +27,30 @@ describe('applyIssueParkedLabel – FR-15 parked label on gate=blocked', () => {
 
     await applyIssueParkedLabel('PAN-1866');
 
-    expect(mockExec).toHaveBeenCalledOnce();
-    const [cmd] = mockExec.mock.calls[0] as [string, ...unknown[]];
-    expect(cmd).toContain('gh issue edit 1866');
-    expect(cmd).toContain('--repo eltmon/overdeck');
-    expect(cmd).toContain(`--add-label "${PARKED_LABEL}"`);
+    expect(mockRunGh).toHaveBeenCalledOnce();
+    // The label is one argument: no shell quoting is left around it.
+    expect(mockRunGh).toHaveBeenCalledWith(
+      ['issue', 'edit', '1866', '--repo', 'eltmon/overdeck', '--add-label', PARKED_LABEL],
+      { caller: 'lifecycle', timeout: 0 },
+    );
+  });
+
+  it('removes the parked label with --remove-label', async () => {
+    mockResolve.mockReturnValue({ isGitHub: true, owner: 'eltmon', repo: 'overdeck', prefix: 'PAN', number: 1866 });
+
+    await removeIssueParkedLabel('PAN-1866');
+
+    expect(mockRunGh).toHaveBeenCalledWith(
+      ['issue', 'edit', '1866', '--repo', 'eltmon/overdeck', '--remove-label', PARKED_LABEL],
+      { caller: 'lifecycle', timeout: 0 },
+    );
+  });
+
+  it('ignores a failed edit, as the `|| true` shell form did', async () => {
+    mockResolve.mockReturnValue({ isGitHub: true, owner: 'eltmon', repo: 'overdeck', prefix: 'PAN', number: 1866 });
+    mockRunGh.mockRejectedValue(new Error("'parked' not found"));
+
+    await expect(applyIssueParkedLabel('PAN-1866')).resolves.toBeUndefined();
   });
 
   it('is a no-op when the issue is not a GitHub issue', async () => {
@@ -42,7 +58,7 @@ describe('applyIssueParkedLabel – FR-15 parked label on gate=blocked', () => {
 
     await applyIssueParkedLabel('MIN-999');
 
-    expect(mockExec).not.toHaveBeenCalled();
+    expect(mockRunGh).not.toHaveBeenCalled();
   });
 
   it('resolves the issueId via resolveGitHubIssue', async () => {
@@ -51,8 +67,7 @@ describe('applyIssueParkedLabel – FR-15 parked label on gate=blocked', () => {
     await applyIssueParkedLabel('ACME-42');
 
     expect(mockResolve).toHaveBeenCalledWith('ACME-42');
-    const [cmd] = mockExec.mock.calls[0] as [string, ...unknown[]];
-    expect(cmd).toContain('gh issue edit 42');
-    expect(cmd).toContain('--repo acme/myproject');
+    const [args] = mockRunGh.mock.calls[0]!;
+    expect(args.slice(0, 5)).toEqual(['issue', 'edit', '42', '--repo', 'acme/myproject']);
   });
 });

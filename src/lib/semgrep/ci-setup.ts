@@ -20,6 +20,7 @@ import { promisify } from 'node:util';
 import { resolveSastGateMode } from '../cloister/sast-gate.js';
 import { loadConfigNoMigration } from '../config-yaml.js';
 import type { NormalizedSemgrepConfig } from '../config-yaml/semgrep.js';
+import { runGh } from '../github-quota/run-gh.js';
 import { getOverdeckHome } from '../paths.js';
 import { getProjectSync, type ProjectConfig } from '../projects.js';
 import { getRepoTargetBranch } from '../project-repos.js';
@@ -65,6 +66,16 @@ const defaultDeps: SemgrepCiSetupDeps = {
   loadSemgrepConfig: async () => (await loadConfigNoMigration()).config.security.semgrep,
   getProject: getProjectSync,
   run: async (file, args, opts) => {
+    // PAN-6698: `gh` goes through the metered door, which resolves stdout only.
+    if (file === 'gh') {
+      const { stdout } = await runGh(args, {
+        caller: 'cli',
+        ...(opts.cwd ? { cwd: opts.cwd } : {}),
+        timeout: opts.timeoutMs,
+        env: { OVERDECK_PAN_GIT_OP: '1' },
+      });
+      return { stdout, stderr: '' };
+    }
     const { stdout, stderr } = await execFileAsync(file, args, {
       ...(opts.cwd ? { cwd: opts.cwd } : {}),
       timeout: opts.timeoutMs,

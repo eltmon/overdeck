@@ -9,14 +9,11 @@
  *   c2  P0 count       = substrate bugs filed in the window labelled P0
  *
  * `trend` compares the window with the preceding window of equal length. The
- * default issue reader shells `gh issue list` once for both windows (execFile,
+ * default issue reader shells `gh issue list` once for both windows (`runGh`,
  * 20 s timeout) and caches the answer for 60 s per project. The merged-PR
  * reader wraps `listRepoPullRequests`, which is capped at 100 PRs — a 90-day
  * window on a busy repo undercounts the denominator.
  */
-
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 
 import type {
   FlywheelStats,
@@ -25,7 +22,7 @@ import type {
   FlywheelSubstrateSeverity,
 } from '@overdeck/contracts';
 
-const execFileAsync = promisify(execFile);
+import { runGh } from '../github-quota/run-gh.js';
 
 const SUBSTRATE_LABEL = 'substrate-improvement';
 const DEFAULT_STATS_WINDOW_DAYS = 30;
@@ -105,14 +102,14 @@ interface GhIssueRow {
 async function listSubstrateIssuesWithGh(projectPath: string, since: Date): Promise<readonly SubstrateIssue[]> {
   const cached = issueCache.get(projectPath);
   if (cached && Date.now() - cached.at < ISSUE_CACHE_TTL_MS && cached.since <= since.getTime()) return cached.rows;
-  const { stdout } = await execFileAsync('gh', [
+  const { stdout } = await runGh([
     'issue', 'list',
     '--label', SUBSTRATE_LABEL,
     '--state', 'all',
     '--search', `created:>=${since.toISOString().slice(0, 10)}`,
     '--json', 'number,title,createdAt,closedAt,labels',
     '--limit', '500',
-  ], { cwd: projectPath, encoding: 'utf-8', timeout: 20_000 });
+  ], { caller: 'ui', cwd: projectPath, timeout: 20_000 });
   const rows = (JSON.parse(stdout || '[]') as GhIssueRow[]).flatMap((row): SubstrateIssue[] => (
     typeof row.number === 'number' && typeof row.createdAt === 'string'
       ? [{

@@ -10,8 +10,6 @@ import chalk from 'chalk';
 import type { Command } from 'commander';
 import { Effect } from 'effect';
 import { userInfo } from 'os';
-import { execFile } from 'child_process';
-import { promisify } from 'util';
 import { closeOut, type WorkflowResult } from '../../lib/lifecycle/index.js';
 import { resolveProjectFromIssueSync, extractTeamPrefix, findProjectByTeam } from '../../lib/projects.js';
 import { resolveBareNumericId } from '../../lib/issue-id.js';
@@ -21,8 +19,7 @@ import { isTrackerIssueClosed } from '../../lib/cloister/issue-closed.js';
 import { resolveGitHubIssue } from '../../lib/tracker-utils.js';
 import { createDeaconEventClient } from '../../lib/cloister/deacon-event-client.js';
 import { getDashboardApiUrl } from '../../lib/config.js';
-
-const execFileAsync = promisify(execFile);
+import { runGh } from '../../lib/github-quota/run-gh.js';
 
 async function notifyCloseOutMembershipRefresh(issueId: string): Promise<void> {
   const timestamp = new Date().toISOString();
@@ -129,7 +126,7 @@ export function registerCloseCommand(program: Command): void {
 }
 
 async function readGitHubCanonicalState(owner: string, repo: string, number: number): Promise<CanonicalState> {
-  const { stdout } = await execFileAsync('gh', [
+  const { stdout } = await runGh([
     'issue',
     'view',
     String(number),
@@ -137,7 +134,7 @@ async function readGitHubCanonicalState(owner: string, repo: string, number: num
     `${owner}/${repo}`,
     '--json',
     'state,labels',
-  ], { encoding: 'utf-8', timeout: 10000 });
+  ], { caller: 'cli', timeout: 10000 });
   const parsed = JSON.parse(stdout) as { state?: string; labels?: Array<string | { name?: string }> };
   const labels = (parsed.labels ?? [])
     .map(label => typeof label === 'string' ? label : label.name)
@@ -158,7 +155,7 @@ export interface GitHubCloseState {
  * without reaching past the tracker door.
  */
 export async function readGitHubCloseState(owner: string, repo: string, number: number): Promise<GitHubCloseState> {
-  const { stdout } = await execFileAsync('gh', [
+  const { stdout } = await runGh([
     'issue',
     'view',
     String(number),
@@ -166,7 +163,7 @@ export async function readGitHubCloseState(owner: string, repo: string, number: 
     `${owner}/${repo}`,
     '--json',
     'state,stateReason',
-  ], { encoding: 'utf-8', timeout: 10000 });
+  ], { caller: 'cli', timeout: 10000 });
   const parsed = JSON.parse(stdout) as { state?: string; stateReason?: string | null };
   const stateLower = (parsed.state ?? 'open').toLowerCase();
   const reasonLower = parsed.stateReason?.toLowerCase();

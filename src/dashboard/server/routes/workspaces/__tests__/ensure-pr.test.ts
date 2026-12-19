@@ -61,5 +61,8 @@ describe('ensurePRExists', () => {
 
     const createCall = mocks.execFile.mock.calls.find(([, args]) => args[1] === 'create');
     expect(createCall?.[1]).toEqual(expect.arrayContaining(['--title', 'PAN-4563: Fix the board']));
+    // PAN-6698: through the metered door, still with no kill timer on the create.
+    expect(createCall?.[0]).toBe('gh');
+    expect(createCall?.[2]).toMatchObject({ timeout: 0 });
   });
 });

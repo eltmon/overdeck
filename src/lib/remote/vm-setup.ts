@@ -15,6 +15,7 @@ import { join } from 'path';
 import { homedir } from 'os';
 import { getIsolatedPlaywrightMcpConfig } from '../claude-mcp.js';
 import { BYPASS_PERMISSION_MODE, buildClaudeUserSettings } from '../claude-permissions.js';
+import { runGh } from '../github-quota/run-gh.js';
 import type { ExecResult } from './interface.js';
 
 const execAsync = promisify(exec);
@@ -59,7 +60,12 @@ export async function syncClaudeCredentials(run: VmRun): Promise<boolean> {
  */
 export async function syncGitHubAuth(run: VmRun): Promise<boolean> {
   try {
-    const { stdout } = await execAsync('gh auth token', { timeout: 10000 });
+    // `gh auth token` reads the local credential store and calls no API: cost 0.
+    const { stdout } = await runGh(['auth', 'token'], {
+      caller: 'cli',
+      timeout: 10000,
+      onSuccess: () => ({ cost: 0, estimated: false }),
+    });
     const token = stdout.trim();
     if (!token) return false;
 

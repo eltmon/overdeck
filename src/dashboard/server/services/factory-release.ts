@@ -184,7 +184,7 @@ export function parseForgeDeployment(deploymentJson: unknown, statusesJson: unkn
 }
 
 async function ghJson(path: string): Promise<unknown> {
-  const { stdout } = await runGh(['api', path], { caller: 'other' });
+  const { stdout } = await runGh(['api', path], { caller: 'lifecycle' });
   return JSON.parse(stdout) as unknown;
 }
 

@@ -13,6 +13,8 @@ import type { GitHubQuotaCaller, GitHubQuotaFamily, GitHubQuotaPool } from '@ove
 import { currentGitHubCaller } from './caller-context.js';
 import { classifyGitHubRefusal, type GitHubRefusal } from './classify.js';
 import { familyForRestPath, opForRestPath } from './family.js';
+
+const GITHUB_API_ORIGIN = 'https://api.github.com';
 import { queueLedgerEntry, type LedgerEntry } from './ledger.js';
 import {
   assertGitHubCallAllowed,
@@ -144,6 +146,66 @@ export interface AppRestCall {
   cost: number;
   path?: string;
   method?: string;
+}
+
+/**
+ * PAN-6698: one App installation-token request through the gate and the
+ * meter, for the App sites that read the response themselves (the merge
+ * `PUT`, commit statuses, check runs). It returns the response unchanged and
+ * never throws for a refusal: the refusal is recorded (ledger line and pause)
+ * and the site's own handling of the status stays as it was.
+ */
+export async function appRestFetch(
+  path: string,
+  init: RequestInit = {},
+  fetchImpl: typeof fetch = fetch,
+): Promise<Response> {
+  const call = beginAppRestCall(path, init.method);
+  const response = await fetchImpl(`${GITHUB_API_ORIGIN}${path}`, init);
+  let errorText: string | undefined;
+  if ((response.status === 403 || response.status === 429) && typeof response.clone === 'function') {
+    errorText = await response.clone().text().catch(() => undefined);
+  }
+  await recordRestResponse({
+    caller: call.caller, pool: 'app', response, errorText, cost: call.cost, path, method: call.method,
+  });
+  return response;
+}
+
+/**
+ * PAN-6698: record a call made with the App's own JWT (`/app`,
+ * `/app/installations/:id/access_tokens`, `/repos/:o/:r/installation`). These
+ * spend the App's JWT limit, not an installation's hourly budget, so they are
+ * recorded at cost 0 and are never gated. Never throws.
+ */
+export function recordAppAuthCall(path: string, response: MeteredResponse, method?: string): void {
+  try {
+    queueLedgerEntry({
+      kind: 'call',
+      caller: currentGitHubCaller() ?? 'app-rest',
+      pool: 'app',
+      bucket: 'rest',
+      cost: 0,
+      estimated: false,
+      outcome: response.ok ? 'ok' : 'error',
+      family: 'core',
+      op: opForRestPath(method, path),
+      status: response.status,
+    });
+  } catch {
+    // NFR-2: metering never fails the call.
+  }
+}
+
+/** PAN-6698: `fetch` one App JWT request and record it with `recordAppAuthCall`. */
+export async function appAuthFetch(
+  path: string,
+  init: RequestInit = {},
+  fetchImpl: typeof fetch = fetch,
+): Promise<Response> {
+  const response = await fetchImpl(`${GITHUB_API_ORIGIN}${path}`, init);
+  recordAppAuthCall(path, response, init.method);
+  return response;
 }
 
 /**

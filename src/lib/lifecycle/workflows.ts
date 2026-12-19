@@ -10,8 +10,6 @@
 import { existsSync } from 'fs';
 import { copyFile, readFile, writeFile } from 'fs/promises';
 import { join } from 'path';
-import { exec } from 'child_process';
-import { promisify } from 'util';
 import { Effect } from 'effect';
 import { OVERDECK_HOME } from '../paths.js';
 import type {
@@ -44,8 +42,7 @@ import {
 } from '../telemetry/pipeline.js';
 import { acceptFlagFor, buildAbandonedDodGate, buildResidueDodGate, describeTeardownObserved, DOD_ROWS, type DodGateResult, type DodRowId, type DodRowResult } from './dod.js';
 import { verifyBranchMergedImpl } from './verify-merged.js';
-
-const execAsync = promisify(exec);
+import { runGh } from '../github-quota/run-gh.js';
 
 function trackerName(ctx: LifecycleContext, fallback: string): string {
   const name = ctx.tracker?.name ?? fallback;
@@ -618,16 +615,16 @@ async function resetIssueToTodoImpl(ctx: LifecycleContext): Promise<StepResult> 
     if (ctx.github) {
       const { owner, repo, number } = ctx.github;
       // Reopen the issue
-      await execAsync(
-        `gh issue reopen ${number} --repo ${owner}/${repo}`,
-        { encoding: 'utf-8' },
+      await runGh(
+        ['issue', 'reopen', String(number), '--repo', `${owner}/${repo}`],
+        { caller: 'lifecycle', timeout: 0 },
       ).catch(() => {});  // May already be open
       // Remove lifecycle labels
       const labelsToRemove = ['in-review', 'in-progress', 'planned', 'planning', 'Review: Approved', 'Review: Failed', 'ready-for-merge'];
       for (const label of labelsToRemove) {
-        await execAsync(
-          `gh issue edit ${number} --repo ${owner}/${repo} --remove-label "${label}"`,
-          { encoding: 'utf-8' },
+        await runGh(
+          ['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, '--remove-label', label],
+          { caller: 'lifecycle', timeout: 0 },
         ).catch(() => {});  // Label may not exist
       }
       return stepOk(step, [`Reset GitHub issue #${number}: reopened and cleared labels`]);
@@ -725,9 +722,9 @@ async function resetIssueToCanceledImpl(ctx: LifecycleContext): Promise<StepResu
   try {
     if (ctx.github) {
       const { owner, repo, number } = ctx.github;
-      await execAsync(
-        `gh issue edit ${number} --repo ${owner}/${repo} --add-label "wontfix"`,
-        { encoding: 'utf-8' },
+      await runGh(
+        ['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, '--add-label', 'wontfix'],
+        { caller: 'lifecycle', timeout: 0 },
       ).catch(() => {});
       return stepOk(step, [`Marked GitHub issue #${number} as canceled/wontfix`]);
     }

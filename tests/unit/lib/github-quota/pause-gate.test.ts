@@ -50,10 +50,10 @@ async function writeSample(
   pool: 'user' | 'pat' | 'app',
   bucket: 'graphql' | 'rest',
   remaining: number,
-  ageMs = 2 * MINUTE,
+  takenAtMs = NOW - 2 * MINUTE,
 ): Promise<void> {
   await appendLedgerEntry({
-    ts: new Date(Date.now() - ageMs).toISOString(),
+    ts: new Date(takenAtMs).toISOString(),
     kind: 'sample',
     caller: 'quota-sampler',
     pool,
@@ -358,7 +358,7 @@ describe('GitHub pause gate (PAN-4264)', () => {
     });
 
     it('keeps the bucket pause when the only sample is 10 minutes old or shows 5 % or less', async () => {
-      await writeSample('user', 'rest', 4624, 10 * MINUTE);
+      await writeSample('user', 'rest', 4624, NOW - 10 * MINUTE);
       const stale = await recordGitHubRefusal({ pool: 'user', bucket: 'rest', caller: 'ci-repair', refusal: hiddenActionsRefusal });
       expect(stale.kind).toBe('primary');
 

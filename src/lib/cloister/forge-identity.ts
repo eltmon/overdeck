@@ -9,10 +9,7 @@
  * these rules to verdict markers and reviews.
  */
 
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
-const execFileAsync = promisify(execFile);
+import { runGh } from '../github-quota/run-gh.js';
 
 /**
  * A comment's or review's author. `__typename` is GitHub's GraphQL account
@@ -79,8 +76,8 @@ async function readOverdeckLogins(): Promise<{ logins: readonly string[]; comple
   const logins: string[] = [];
   let complete = true;
   try {
-    const { stdout } = await execFileAsync('gh', ['api', 'user', '--jq', '.login'], {
-      encoding: 'utf-8', timeout: 15_000,
+    const { stdout } = await runGh(['api', 'user', '--jq', '.login'], {
+      caller: 'pr-facts', timeout: 15_000,
     });
     if (stdout.trim()) logins.push(stdout.trim());
   } catch {
@@ -125,10 +122,9 @@ export async function defaultReadAuthorKinds(nodeIds: readonly string[]): Promis
   const kinds = new Map<string, ForgeAuthor>();
   for (let start = 0; start < nodeIds.length; start += 100) {
     const ids = nodeIds.slice(start, start + 100);
-    const { stdout } = await execFileAsync(
-      'gh',
+    const { stdout } = await runGh(
       ['api', 'graphql', '-f', `query=${AUTHOR_KINDS_QUERY}`, ...ids.flatMap((id) => ['-f', `ids[]=${id}`])],
-      { encoding: 'utf-8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
+      { caller: 'pr-facts', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
     );
     const nodes = (JSON.parse(stdout) as { data?: { nodes?: Array<{ id?: string; author?: ForgeAuthor | null } | null> } })
       .data?.nodes ?? [];

@@ -5,6 +5,7 @@ import { statSync } from 'fs';
 import { join } from 'path';
 import type { HygieneReport } from '@overdeck/contracts';
 import { listAgentStates } from './agents.js';
+import { runGh } from './github-quota/run-gh.js';
 import { listSessionsSync } from './tmux.js';
 import { getOverdeckHome } from './paths.js';
 
@@ -44,7 +45,10 @@ interface BranchRow { name: string; remote: boolean; committedAt: number }
 
 export const defaultHygieneRunner: HygieneRunner = {
   async run(command, args, cwd) {
-    const { stdout } = await execFileAsync(command, args, { cwd, encoding: 'utf-8', timeout: 30_000 });
+    // PAN-6698: `gh` goes through the metered door; every other binary execs directly.
+    const { stdout } = command === 'gh'
+      ? await runGh(args, { caller: 'cli', cwd, timeout: 30_000 })
+      : await execFileAsync(command, args, { cwd, encoding: 'utf-8', timeout: 30_000 });
     return stdout;
   },
   agents: () => listAgentStates(),

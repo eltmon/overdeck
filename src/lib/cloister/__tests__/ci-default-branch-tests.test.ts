@@ -4,8 +4,9 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const execFile = vi.hoisted(() => vi.fn());
-vi.mock('node:child_process', () => ({ execFile }));
+// PAN-6698: every gh read goes through the metered door.
+const runGh = vi.hoisted(() => vi.fn());
+vi.mock('../../github-quota/run-gh.js', () => ({ runGh }));
 
 import {
   commitStatusAsCheckRun,
@@ -22,23 +23,20 @@ type Status = { name: string; state: string; targetUrl?: string };
  * so every pre-existing test's verdict is unchanged.
  */
 function forge(commits: Record<string, Run[]>, statuses: Record<string, Status[]> = {}): void {
-  execFile.mockImplementation((_file: string, args: string[], _opts: unknown, callback: (err: Error | null, stdout?: string) => void) => {
+  runGh.mockImplementation(async (args: string[]) => {
     const path = args.find((a) => a.startsWith('repos/o/r/commits')) ?? '';
     if (path.startsWith('repos/o/r/commits?')) {
-      callback(null, JSON.stringify(Object.keys(commits)));
-      return;
+      return { stdout: JSON.stringify(Object.keys(commits)) };
     }
     if (path.includes('/status?')) {
       const sha = path.match(/^repos\/o\/r\/commits\/([^/]+)\/status/)?.[1] ?? '';
-      callback(null, JSON.stringify(statuses[sha] ?? []));
-      return;
+      return { stdout: JSON.stringify(statuses[sha] ?? []) };
     }
     const sha = path.match(/^repos\/o\/r\/commits\/([^/]+)\/check-runs/)?.[1];
     if (sha && commits[sha]) {
-      callback(null, JSON.stringify(commits[sha]));
-      return;
+      return { stdout: JSON.stringify(commits[sha]) };
     }
-    callback(new Error(`unexpected gh call: ${args.join(' ')}`));
+    throw new Error(`unexpected gh call: ${args.join(' ')}`);
   });
 }
 
@@ -46,7 +44,7 @@ const done = (name: string, conclusion: string): Run => ({ name, status: 'comple
 const running = (name: string): Run => ({ name, status: 'in_progress', conclusion: null });
 
 beforeEach(() => {
-  execFile.mockReset();
+  runGh.mockReset();
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -86,7 +84,7 @@ describe('readDefaultBranchFailingTestChecks', () => {
   });
 
   it('is unknown (null) when the forge cannot be read', async () => {
-    execFile.mockImplementation((_f: string, _a: string[], _o: unknown, callback: (err: Error) => void) => callback(new Error('gh: 502')));
+    runGh.mockRejectedValue(new Error('gh: 502'));
 
     await expect(readDefaultBranchFailingTestChecks('o/r')).resolves.toBeNull();
   });
@@ -142,9 +140,9 @@ describe('readDefaultBranchFailingTestChecks', () => {
 
     await expect(readDefaultBranchFailingTestChecks('o/r')).resolves.toBeNull();
 
-    const checkRunCalls = execFile.mock.calls.filter(([, args]) =>
+    const checkRunCalls = runGh.mock.calls.filter(([args]) =>
       (args as string[]).some((a) => a.includes('/check-runs')));
-    const fetchedShas = checkRunCalls.map(([, args]) => (args as string[])
+    const fetchedShas = checkRunCalls.map(([args]) => (args as string[])
       .find((a) => a.includes('/check-runs'))!.match(/commits\/([^/]+)\/check-runs/)![1]);
     expect(fetchedShas).toEqual(['pend-1', 'pend-2', 'pend-3', 'pend-4', 'pend-5', 'pend-6', 'pend-7', 'pend-8', 'pend-9', 'pend-10']);
   });
@@ -168,8 +166,27 @@ describe('readDefaultBranchFailingTestChecks', () => {
 
     await readDefaultBranchFailingTestChecks('o/r');
 
-    expect(execFile.mock.calls.some(([, args]) =>
+    expect(runGh.mock.calls.some(([args]) =>
       (args as string[]).some((a) => a === 'repos/o/r/commits?per_page=100'))).toBe(true);
+  });
+
+  it('sends each read through the door as ci-feedback with its 30 s timeout and 4 MiB buffer (PAN-6698)', async () => {
+    forge({ head: [done('test', 'success')] });
+
+    await readDefaultBranchFailingTestChecks('o/r');
+
+    const door = { caller: 'ci-feedback', timeout: 30000, maxBuffer: 4 * 1024 * 1024 };
+    expect(runGh.mock.calls).toEqual([
+      [['api', 'repos/o/r/commits?per_page=100', '--jq', '[.[].sha]'], door],
+      [['api', 'repos/o/r/commits/head/check-runs?per_page=100', '--jq', '[.check_runs[] | {name, status, conclusion}]'], door],
+      [['api', '--paginate', 'repos/o/r/commits/head/status?per_page=100', '--jq', '[.statuses[] | {name: .context, state, targetUrl: .target_url}]'], door],
+    ]);
+  });
+
+  it('is unknown (null) when a read answers with something that is not JSON', async () => {
+    runGh.mockResolvedValue({ stdout: 'not json' });
+
+    await expect(readDefaultBranchFailingTestChecks('o/r')).resolves.toBeNull();
   });
 });
 
@@ -204,23 +221,20 @@ describe('defaultBranchCommitTestVerdict', () => {
 describe('ghJsonPages flattening (PAN-4589)', () => {
   it('flattens every page of a paginated status call into the resolved set', async () => {
     const daggerUrl = (context: string) => `https://dagger.cloud/o/checks/github.com/o/r@head?check=${context}`;
-    execFile.mockImplementation((_file: string, args: string[], _opts: unknown, callback: (err: Error | null, stdout?: string) => void) => {
+    runGh.mockImplementation(async (args: string[]) => {
       const path = args.find((a) => a.startsWith('repos/o/r/commits')) ?? '';
       if (path.startsWith('repos/o/r/commits?')) {
-        callback(null, JSON.stringify(['head']));
-        return;
+        return { stdout: JSON.stringify(['head']) };
       }
       if (path.includes('/status?')) {
         const page1 = [{ name: 'go-client/test', state: 'failure', targetUrl: daggerUrl('go-client/test') }];
         const page2 = [{ name: 'golang/packages/tests/test', state: 'failure', targetUrl: daggerUrl('golang/packages/tests/test') }];
-        callback(null, `${JSON.stringify(page1)}\n${JSON.stringify(page2)}`);
-        return;
+        return { stdout: `${JSON.stringify(page1)}\n${JSON.stringify(page2)}` };
       }
       if (path.includes('/check-runs')) {
-        callback(null, JSON.stringify([]));
-        return;
+        return { stdout: JSON.stringify([]) };
       }
-      callback(new Error(`unexpected gh call: ${args.join(' ')}`));
+      throw new Error(`unexpected gh call: ${args.join(' ')}`);
     });
 
     await expect(readDefaultBranchFailingTestChecks('o/r')).resolves.toEqual(

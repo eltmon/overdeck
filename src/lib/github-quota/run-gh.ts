@@ -5,7 +5,8 @@
  * `execFile('gh', …)` directly. One call:
  *
  *   1. resolves the caller (`opts.caller`, else the `withGitHubCaller` context,
- *      else `other`) and the bucket the subcommand spends;
+ *      else `opts.fallbackCaller`, else `other`) and the bucket the subcommand
+ *      spends;
  *   2. checks the pause gate, so a non-essential caller skips GitHub while its
  *      user-pool bucket is paused (throws `GitHubQuotaPausedError`);
  *   3. execs `gh` asynchronously;
@@ -42,13 +43,18 @@ export interface GhExecOptions {
   maxBuffer: number;
   /** Extra environment, merged over `process.env` by the default exec. */
   env?: Record<string, string | undefined>;
+  /** The signal sent when `timeout` passes; Node's default is `SIGTERM`. */
+  killSignal?: NodeJS.Signals;
 }
 
 /** The injectable exec seam; the default is async `execFile('gh', args)`. */
 export type GhExecFn = (args: string[], options: GhExecOptions) => Promise<{ stdout: string }>;
 
 export interface RunGhOptions {
+  /** The caller to record. It wins over an enclosing `withGitHubCaller`. */
   caller?: GitHubQuotaCaller;
+  /** PAN-6698: the caller to record when neither `caller` nor an enclosing `withGitHubCaller` names one. */
+  fallbackCaller?: GitHubQuotaCaller;
   cwd?: string;
   /** Milliseconds before the exec is killed; default 30 s. `0` means no limit. */
   timeout?: number;
@@ -62,6 +68,8 @@ export interface RunGhOptions {
   env?: Record<string, string | undefined>;
   /** PAN-6698: the pool this exec spends; default `user`, or `app` when `env.GH_TOKEN` is set. */
   pool?: GitHubQuotaPool;
+  /** PAN-6698: the signal sent when `timeout` passes (default `SIGTERM`); `SIGKILL` for a `gh` that must not outlive it. */
+  killSignal?: NodeJS.Signals;
   exec?: GhExecFn;
   /** Extra ledger fields read from a successful stdout (e.g. GraphQL `rateLimit`). */
   onSuccess?: (stdout: string) => Partial<LedgerEntry>;
@@ -107,7 +115,7 @@ interface GhExecFailure {
 
 /** Exec `gh` through the quota meter and pause gate. */
 export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ stdout: string }> {
-  const caller = opts.caller ?? currentGitHubCaller() ?? 'other';
+  const caller = opts.caller ?? currentGitHubCaller() ?? opts.fallbackCaller ?? 'other';
   const { bucket, estimated } = classifyGhInvocation(args);
   const pool: GitHubQuotaPool = opts.pool ?? (opts.env?.GH_TOKEN ? 'app' : 'user');
   // PAN-6698 FR-1: every line names the endpoint family and the operation.
@@ -125,6 +133,7 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
       timeout: opts.timeout ?? DEFAULT_TIMEOUT_MS,
       maxBuffer: opts.maxBuffer ?? DEFAULT_MAX_BUFFER,
       ...(opts.env ? { env: opts.env } : {}),
+      ...(opts.killSignal ? { killSignal: opts.killSignal } : {}),
     });
   } catch (error) {
     // Classify on stderr, not on the exec message: the message repeats the

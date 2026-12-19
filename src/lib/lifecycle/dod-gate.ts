@@ -67,6 +67,7 @@ import { checkPostMergeRow } from './dod-post-merge-row.js';
 
 export { checkPostMergeRow, readPullRequestMergedAt } from './dod-post-merge-row.js';
 import type { LifecycleContext, StepResult } from './types.js';
+import { runGh } from '../github-quota/run-gh.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -958,14 +959,13 @@ export async function readCompletedCloseOut(issueId: string, projectPath: string
     const { resolveGitHubIssue } = await import('../tracker-utils.js');
     const gh = resolveGitHubIssue(issueId);
     if (!gh.isGitHub || !gh.number) return null;
-    const { stdout } = await execFileAsync(
-      'gh',
+    const { stdout } = await runGh(
       [
         'issue', 'view', String(gh.number),
         '--repo', `${gh.owner}/${gh.repo}`,
         '--json', 'state,closedAt,labels',
       ],
-      { encoding: 'utf-8', timeout: 15000 },
+      { caller: 'lifecycle', timeout: 15000 },
     );
     const issue = JSON.parse(stdout) as {
       state?: string;
