@@ -18,6 +18,14 @@
  * polyrepo project's listing is its writable member repos' listings, each
  * read with that repo's own forge (PAN-3657, WI-4).
  *
+ * A polyrepo car is judged across its member PRs and MRs, never by
+ * `getPrFacts` (PAN-5641): that read finds one PR per issue through the
+ * project's `github_repo` or its GitLab members, so it cannot see a GitHub
+ * member PR of a Linear-tracked project. Each member row is read through the
+ * ready set's own per-head caches (`readMemberPrFacts`). The car is a
+ * candidate when any member's review is decided, and in the ready set only
+ * when every member passes the ready set's rule.
+ *
  * One project's failure never blanks the board (NFR-7): it returns that
  * project's card with `error` and empty lists.
  */
@@ -77,6 +85,9 @@ export interface OpenPr {
 
 export interface ProjectListing { open: OpenPr[]; merged: MergedPr[] }
 
+/** One writable polyrepo member repo; `ciNone` when it declares `ci: none` (PAN-5637). */
+export interface BoardMemberRepo { repoKey: string; repoPath: string; forge: 'github' | 'gitlab'; ciNone?: boolean }
+
 export interface BoardDeps {
   listProjects(): Array<{ key: string; config: ProjectConfig }>;
   masterEnabled(): boolean;
@@ -85,7 +96,9 @@ export interface BoardDeps {
   forgeOf(projectPath: string): 'github' | 'gitlab';
   listing(projectPath: string, forge: 'github' | 'gitlab'): Promise<ProjectListing>;
   /** A polyrepo project's writable member repos (WI-4); none when omitted. */
-  memberRepos?(projectPath: string, config: ProjectConfig): ReadonlyArray<{ repoKey: string; repoPath: string; forge: 'github' | 'gitlab' }>;
+  memberRepos?(projectPath: string, config: ProjectConfig): ReadonlyArray<BoardMemberRepo>;
+  /** PAN-5641: one polyrepo member PR or MR's facts (`readMemberPrFacts`); `error` set on a failed read. */
+  memberFacts?(repo: BoardMemberRepo, issueId: string, row: OpenPr): Promise<PrFacts>;
   unresolvedThreads(repoSlug: string, projectPath: string): Promise<ReadonlyMap<number, number>>;
   approvalAtHead(issueId: string, headSha: string | null): boolean | undefined;
   /** Feature facts (cached); with `strikeBranch`, the strike PR's facts. Null on failure. */
@@ -146,6 +159,11 @@ function rowAtHead(row: PendingAutoMerge | null, head: string | null | undefined
   return !!row && (!row.headSha || !head || row.headSha === head);
 }
 
+/** Polyrepo: the row names one member's head; it still applies while that member has not moved. */
+function rowAtAnyHead(row: PendingAutoMerge | null, heads: readonly string[]): boolean {
+  return !!row && (!row.headSha || heads.length === 0 || heads.includes(row.headSha));
+}
+
 /** The journal's newest merge outcome is a failure newer than any later attempt. */
 function journalFailure(entries: readonly PipelineJournalEntry[]): string | null {
   for (let i = entries.length - 1; i >= 0; i -= 1) {
@@ -179,6 +197,64 @@ function blockersOf(facts: PrFacts | null, unresolvedThreads: number): CarBlocke
     const failed = reason.type === 'failing_checks' ? (facts.checkFailures ?? []).map((check) => check.name) : [];
     return { ...reason, ...(failed.length > 0 ? { details: `failing: ${failed.join(', ')}` } : {}) };
   });
+}
+
+/** What a polyrepo car reads from its member PRs and MRs (PAN-5641). */
+interface MemberCarFacts {
+  /** Some member's review is decided: approved, approved at head, or changes requested. */
+  decided: boolean;
+  /** Every member is approved. */
+  approved: boolean;
+  /** Every member passes the ready set's rule: open, not a draft, approved, green, mergeable. */
+  ready: boolean;
+  /** No member PR or MR is open any more: each merged or closed (a row or run needed one to exist). */
+  gone: boolean;
+  blockers: CarBlocker[];
+  heads: string[];
+  /** Members not yet approved, by label (`fe !12`). */
+  awaiting: string[];
+}
+
+function memberLabel(row: OpenPr): string {
+  return `${row.repoKey ? `${row.repoKey} ` : ''}${row.forge === 'gitlab' ? '!' : '#'}${row.number}`;
+}
+
+/**
+ * Judge a polyrepo issue across its open member rows. A member whose facts
+ * could not be read leaves the whole car unknown: not decided and not ready,
+ * as a failed `getPrFacts` leaves a monorepo car, so an outage never reads as
+ * ready and never fails the project card.
+ */
+async function polyrepoCarFacts(
+  issueId: string,
+  listing: ProjectListing,
+  repos: readonly BoardMemberRepo[],
+  deps: BoardDeps,
+): Promise<MemberCarFacts> {
+  const rows = listing.open.filter((row) => row.kind === 'feature' && row.issueId === issueId);
+  const heads = rows.flatMap((row) => (row.headSha ? [row.headSha] : []));
+  const unknown: MemberCarFacts = { decided: false, approved: false, ready: false, gone: false, blockers: [], heads, awaiting: [] };
+  if (rows.length === 0) return { ...unknown, gone: true };
+  const byKey = new Map(repos.map((repo) => [repo.repoKey, repo]));
+  const read = deps.memberFacts;
+  const reads = await Promise.all(rows.map(async (row) => {
+    const repo = row.repoKey ? byKey.get(row.repoKey) : undefined;
+    const facts = repo && read ? await read(repo, issueId, row).catch(() => null) : null;
+    return { row, facts: facts && !facts.error ? facts : null };
+  }));
+  if (reads.some((member) => !member.facts)) return unknown;
+  const members = reads as Array<{ row: OpenPr; facts: PrFacts }>;
+  return {
+    decided: members.some(({ facts }) => facts.approved || facts.approvedAtHead === true || facts.changesRequested),
+    approved: members.every(({ facts }) => facts.approved),
+    ready: members.every(({ facts }) => facts.open && !facts.draft && !facts.changesRequested && facts.approved
+      && checksPass(facts) && facts.mergeable === true),
+    gone: false,
+    blockers: members.flatMap(({ row, facts }) => blockersOf(facts, row.discussionsOpen ? 1 : 0)
+      .map((blocker) => ({ ...blocker, summary: `${memberLabel(row)}: ${blocker.summary}` }))),
+    heads,
+    awaiting: members.filter(({ facts }) => !facts.approved).map(({ row }) => memberLabel(row)),
+  };
 }
 
 function projectIdentity(key: string, config: ProjectConfig, deps: BoardDeps, master: boolean) {
@@ -248,7 +324,8 @@ async function boardProject(
   const trainOn = identity.enabled && !deps.lacksBatchCi(root);
   const forge = identity.forge;
 
-  const listing: ProjectListing = identity.polyrepo ? await polyrepoListing(root, config, deps)
+  const members = identity.polyrepo ? deps.memberRepos?.(root, config) ?? [] : [];
+  const listing: ProjectListing = identity.polyrepo ? await polyrepoListing(members, deps)
     : forge ? await deps.listing(root, forge) : { open: [], merged: [] };
   const threads = forge === 'github' && identity.repo
     ? await deps.unresolvedThreads(identity.repo, root).catch(() => new Map<number, number>())
@@ -297,24 +374,29 @@ async function boardProject(
   for (const issueId of candidates) {
     const pr = openById.get(issueId);
     const branch = pr?.branch ?? `feature/${issueId.toLowerCase()}`;
-    const facts = await deps.facts(issueId).catch(() => null);
+    // PAN-5641: a polyrepo car reads its member PRs and MRs, never `getPrFacts`.
+    const member = identity.polyrepo ? await polyrepoCarFacts(issueId, listing, members, deps) : null;
+    const facts = member ? null : await deps.facts(issueId).catch(() => null);
     const run = runs.get(issueId);
     const row = deps.latestAutoMerge(issueId);
     const rowLive = row && (row.status === 'pending' || row.status === 'merging' || row.status === 'failed' || row.status === 'blocked');
     // PRD candidate rule: approved, approved at head or changes requested,
     // unless a row or a run already puts it on the train.
-    if (!run && !rowLive && !(facts && (facts.approved || facts.approvedAtHead === true || facts.changesRequested))) continue;
-    if (facts && (facts.merged || (facts.exists && !facts.open)) && !runActive(run)) continue;
+    const decided = member ? member.decided : !!facts && (facts.approved || facts.approvedAtHead === true || facts.changesRequested);
+    if (!run && !rowLive && !decided) continue;
+    const gone = member ? member.gone : !!facts && (facts.merged || (facts.exists && !facts.open));
+    if (gone && !runActive(run)) continue;
 
     const journal = deps.journal(issueId, branch);
     const head = facts?.headSha ?? pr?.headSha ?? null;
     const unresolved = pr ? (threads.get(pr.number) ?? (pr.discussionsOpen ? 1 : 0)) : 0;
-    const blockers = blockersOf(facts, unresolved);
+    const blockers = member ? member.blockers : blockersOf(facts, unresolved);
     const routing = routingFor(issueId, branch, config, root, trainOn, deps);
     const live = liveBatchOf(issueId);
-    const inReadySet = !!facts && facts.approved && checksPass(facts) && facts.mergeable === true;
+    const inReadySet = member ? member.ready : !!facts && facts.approved && checksPass(facts) && facts.mergeable === true;
+    const atHead = member ? rowAtAnyHead(row, member.heads) : rowAtHead(row, head);
     const failure = run?.phase === 'failed' ? (run.notes ?? 'the last merge failed')
-      : row?.status === 'failed' && rowAtHead(row, head) ? (row.failureReason ?? 'the last merge failed')
+      : row?.status === 'failed' && atHead ? (row.failureReason ?? 'the last merge failed')
       // A row re-armed as pending after the journaled failure is newer evidence.
       : row?.status === 'pending' ? null
       : journalFailure(journal);
@@ -340,6 +422,9 @@ async function boardProject(
     if (!notes && (state === 'ready' || state === 'held') && skipReason.has(issueId)) {
       notes = `Not scheduled: ${skipReason.get(issueId)}`;
     }
+    if (!notes && state === 'ready' && member && member.awaiting.length > 0) {
+      notes = `Awaiting approval: ${member.awaiting.join(', ')}`;
+    }
     if (state === 'held' && !routing.heldForUat) waitingSince.push(pr?.readySince ?? now);
 
     cars.push({
@@ -357,7 +442,7 @@ async function boardProject(
       policy: routing.policy,
       effectivePolicy: routing.heldForUat ? 'hold' : 'auto',
       policyWritable,
-      readyAt: facts?.approved ? iso(pr?.readySince) : null,
+      readyAt: (member ? member.approved : facts?.approved) ? iso(pr?.readySince) : null,
       mergeAt: state === 'cooldown' ? row?.scheduledMergeAt ?? null : null,
       autoMergeRowId: state === 'cooldown' ? row?.id ?? null : null,
       step: state === 'merging' || state === 'failed' ? stepOf(run) : null,
@@ -403,9 +488,9 @@ async function boardProject(
 }
 
 /** Every writable member repo's listing, rows tagged with the repo they came from. */
-async function polyrepoListing(root: string, config: ProjectConfig, deps: BoardDeps): Promise<ProjectListing> {
+async function polyrepoListing(repos: readonly BoardMemberRepo[], deps: BoardDeps): Promise<ProjectListing> {
   const out: ProjectListing = { open: [], merged: [] };
-  for (const repo of deps.memberRepos?.(root, config) ?? []) {
+  for (const repo of repos) {
     const listed = await deps.listing(repo.repoPath, repo.forge);
     out.open.push(...listed.open.map((row) => ({ ...row, repoKey: repo.repoKey, forge: repo.forge })));
     out.merged.push(...listed.merged);
@@ -616,6 +701,7 @@ async function defaultBoardDeps(): Promise<BoardDeps> {
     forgeOf: (projectPath) => derived.forgeForProject(projectPath),
     listing: (projectPath, forge) => (forge === 'gitlab' ? gitlabListing(projectPath) : githubListing(projectPath)),
     memberRepos: (projectPath, config) => readySet.memberReposForProject(projectPath, config),
+    memberFacts: (repo, issueId, row) => readySet.readMemberPrFacts(repo, issueId, row),
     unresolvedThreads: (repoSlug, projectPath) => threads.listUnresolvedThreadCounts(repoSlug, projectPath),
     approvalAtHead: (issueId, headSha) => approval.cachedApprovalAtHead(issueId, headSha),
     facts: async (issueId, strikeBranch, headSha) => {

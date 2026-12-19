@@ -16,6 +16,7 @@ import {
   listReadyIssuesForProject,
   memberReposForProject,
   mergedIssueIdsForProject,
+  readMemberPrFacts,
   ReadySetUnavailableError,
   type ReadySetDeps,
   type ReadySetRepo,
@@ -435,6 +436,42 @@ describe('listReadyIssuesForProject — the per-member-PR-head facts cache (GitH
     fail = false;
     await expect(listReadyIssuesForProject('/repos/myn', deps)).resolves.toHaveLength(1);
     expect(facts).toHaveBeenCalledTimes(5);
+  });
+});
+
+// PAN-5641: the merge-train board judges a polyrepo car member by member
+// through the ready set's own reads and caches.
+describe('readMemberPrFacts', () => {
+  it('reads a GitHub member PR through the cache the ready set fills', async () => {
+    const facts = vi.fn(async (issueId: string, row: GhPrRow) => ghFacts(issueId, { headSha: row.headRefOid ?? null, approved: true }));
+    const deps: ReadySetDeps = {
+      projectConfig: () => POLY,
+      forgeOf: () => 'gitlab',
+      memberRepos: () => POLY_REPOS,
+      readMergeRequests: async () => [],
+      readOpenPullRequests: async (repoPath) => (repoPath === '/repos/myn/myn-skills' ? [ghRow('feature/min-1', 30, { reviewDecision: null })] : []),
+      githubPrFacts: facts,
+    };
+    await expect(listReadyIssuesForProject('/repos/myn', deps)).resolves.toHaveLength(1);
+
+    const read = await readMemberPrFacts(POLY_REPOS[2]!, 'MIN-1', {
+      number: 30, url: 'https://github.com/eltmon/x/pull/30', headSha: 'sha-30', branch: 'feature/min-1',
+    }, { githubPrFacts: facts });
+
+    expect(read).toMatchObject({ approved: true, headSha: 'sha-30' });
+    expect(facts).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads a GitLab member MR by its row and marks a ci: none member', async () => {
+    const facts = vi.fn(async (issueId: string, row: { iid?: number; sha?: string; web_url?: string; source_branch?: string }) => mrFacts(issueId, {
+      checks: 'none', number: row.iid ?? null, headSha: row.sha ?? null, url: row.web_url ?? null, headBranch: row.source_branch ?? null,
+    }));
+    const read = await readMemberPrFacts({ ...POLY_REPOS[0]!, ciNone: true }, 'MIN-1', {
+      number: 11, url: 'https://gitlab.com/x/fe/-/merge_requests/11', headSha: 'mrsha-11', branch: 'feature/min-1',
+    }, { gitlabMrFacts: facts });
+
+    expect(facts).toHaveBeenCalledWith('MIN-1', expect.objectContaining({ iid: 11, sha: 'mrsha-11', source_branch: 'feature/min-1' }));
+    expect(read).toMatchObject({ number: 11, headSha: 'mrsha-11', checks: 'none', ciNone: true });
   });
 });
 
