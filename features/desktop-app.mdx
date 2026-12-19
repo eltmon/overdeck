@@ -169,6 +169,19 @@ In every case, the **Open another machine** window opens with the reason and off
 
 **Use this computer** keeps the pairing on record but starts the embedded server and shows it instead. **Forget `<label>`** revokes this computer's access on that machine, then removes the local record either way; if the machine cannot be reached, revoke the device from that machine's **Settings → Anywhere → Paired devices** instead. While a chosen machine is shown, links to other origins open in your regular browser, and restarting the dashboard from the app is refused: restart it on the machine that is showing it.
 
+## Open code links in the app
+
+An installed app registers itself for `overdeck://` links each time it starts, so open it once after installing it. Then, on a portable code link's page at `links.overdeck.ai`, choose **Open in the desktop app** (or **Use the desktop app** on `https://links.overdeck.ai`). Later links in that browser open the file in the app window instead of a browser tab. Your browser may ask you to confirm opening Overdeck; that prompt is the browser's own.
+
+- A link opens in the app's main window, which reloads to show it.
+- When the app shows another machine, the link opens on that machine, which finds the repository in its own checkouts.
+- A link the app cannot validate opens nothing and brings no window forward.
+- On macOS and Windows, the installed app registers with the operating system. On Windows the registration passes `--` before the link, so a crafted link cannot add a command-line switch.
+- On Linux, only the AppImage registers. It writes `~/.local/share/applications/overdeck-url-handler.desktop` (`$XDG_DATA_HOME/applications` when that is set) and sets it as the `x-scheme-handler/overdeck` default with `xdg-mime`. The entry is hidden from application menus and is separate from the file-manager **Open in Overdeck** entry.
+- An app run from npm or from a development checkout does not register, because it would register a generic Electron binary.
+
+To send links to a dashboard address again, save one on `https://links.overdeck.ai` or click **use a dashboard address instead** on a link's page.
+
 ## Native browser tabs
 
 On your own machine the app shows browser tabs natively: pages run in the app's own Chromium, so
