@@ -1107,7 +1107,10 @@ archives the issue's Claude Code Flywheel handoff successors whose last turn end
 (successors on other harnesses are kept)
 (`close-out:archive-handoff-successor`) and removes their clean, pushed handoff
 worktrees that hold no ignored files beyond rebuildable build and dependency
-folders (`close-out:remove-handoff-worktree`); both only report what they
+folders, the root `.pan/handoff-*.md` brief, `apps/mobile/android/build/` and
+`apps/mobile/android/.gradle/` (`close-out:remove-handoff-worktree`, PAN-6828).
+Any other ignored file, such as one under `.tmp/`, keeps the worktree, and the
+step names the file; both only report what they
 kept and never fail the close-out (PAN-5853). Host
 hygiene (orphaned Docker networks/containers, stale worktrees, disk
 pressure) also runs from a plain interval scheduler independent of any
