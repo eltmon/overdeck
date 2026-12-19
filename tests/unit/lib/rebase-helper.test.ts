@@ -27,7 +27,7 @@ vi.mock('../../../src/lib/git/trusted-git-env.js', () => ({
 vi.mock('../../../src/lib/git/private-worktree.js', async () => (await import('../../helpers/fake-private-worktree.js')).fakePrivateWorktree(origin));
 
 import { rebaseAndPushRepos } from '../../../src/lib/rebase-helper.js';
-import { mergeInPrivateWorktree, moveWorkspace } from '../../../src/lib/git/private-worktree.js';
+import { mergeInPrivateWorktree, moveWorkspace, readHead } from '../../../src/lib/git/private-worktree.js';
 import { HEAD_SHA, MERGED_SHA, PRIVATE_TREE, TARGET_SHA } from '../../helpers/fake-private-worktree.js';
 
 const BRANCH = 'feature/min-882';
@@ -80,6 +80,16 @@ describe('rebaseAndPushRepos', () => {
 
     expect(result).toEqual({ success: true, results: [{ repoKey: 'api', outcome: 'already-current' }] });
     expect(pushes()).toEqual([]);
+  });
+
+  it.each([['before', HEAD_SHA], ['after', REMOTE_SHA]])('does not call a branch current when the agent committed meanwhile, %s a push', async (_when, remote) => {
+    origin[BRANCH] = remote;
+    answer({ [TARGET_CONTAINED]: '', [REMOTE_CONTAINED]: '', 'git push': '' });
+    vi.mocked(readHead).mockResolvedValueOnce(HEAD_SHA).mockResolvedValueOnce('e'.repeat(40));
+
+    const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
+
+    expect(result.firstFailure).toMatchObject({ outcome: 'error', message: expect.stringContaining('new commit meanwhile') });
   });
 
   it('uses a plain push for an unpublished commit on an up-to-date branch', async () => {

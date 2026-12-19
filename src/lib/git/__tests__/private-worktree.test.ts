@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -221,15 +221,16 @@ describe('a merge in a private tree (PAN-6855)', () => {
       git(checkout, 'remote', 'set-url', 'origin', `ssh://host${origin}`);
     });
 
-    it('has every setting the workspace has, once, and no config file of its own', async () => {
+    it('has every setting the workspace has, once, but those of branches', async () => {
       const env = await trustedGitEnv(workspace, checkout);
       const list = (cwd: string, gitEnv: NodeJS.ProcessEnv) => execFileSync('git', ['config', '--list', '-z'], { cwd, env: gitEnv, encoding: 'utf8' }).split('\0')
         .filter((entry) => !/^(?:core\.(?:repositoryformatversion|bare)|extensions\.|include|gc\.auto)/.test(entry));
+      git(checkout, 'config', `branch.${BRANCH}.description`, 'not needed there');
       const expected = list(workspace, env);
       expect(expected).toEqual(expect.arrayContaining(['user.email\nwork@x', 'user.name\non-branch', 'overdeck.test\nin-repo']));
 
       await withPrivateWorktree({ dir: workspace, env }, await readHead({ dir: workspace, env }), async (tree) => {
-        expect(list(tree.dir, tree.env)).toEqual(expected);
+        expect(list(tree.dir, tree.env)).toEqual(expected.filter((entry) => !entry.startsWith('branch.')));
       });
     });
 
@@ -296,15 +297,68 @@ describe('a merge in a private tree (PAN-6855)', () => {
     expect(readFileSync(join(workspace, 'f.txt'), 'utf8')).toBe('uncommitted\n');
   });
 
-  it('does not move a workspace the agent committed in meanwhile', async () => {
-    const from = git(workspace, 'rev-parse', 'HEAD');
-    const to = commitFile(seed, 'new.txt', 'new\n');
-    git(seed, 'push', '-q', 'origin', 'main');
-    git(checkout, 'fetch', '-q', 'origin');
-    const agent = commitFile(workspace, 'agent.txt', 'agent\n');
+  describe('moving the workspace to the result', () => {
+    let from: string;
+    let to: string;
 
-    await expect(moveWorkspace({ dir: workspace }, from, to)).rejects.toThrow(/the workspace moved/);
-    expect(git(workspace, 'rev-parse', 'HEAD')).toBe(agent);
+    beforeEach(() => {
+      from = git(workspace, 'rev-parse', 'HEAD');
+      commitFile(seed, 'new.txt', 'new\n');
+      to = commitFile(seed, 'f.txt', lines('theirs', 'last'));
+      git(seed, 'push', '-q', 'origin', 'main');
+      git(checkout, 'fetch', '-q', 'origin');
+    });
+
+    it('does not move one the agent committed in before', async () => {
+      const agent = commitFile(workspace, 'agent.txt', 'agent\n');
+      await expect(moveWorkspace({ dir: workspace }, from, to)).rejects.toThrow(/the workspace moved/);
+      expect(git(workspace, 'rev-parse', 'HEAD')).toBe(agent);
+    });
+
+    it.each([['forward', () => [from, to]], ['back', () => [to, from]]])('keeps a commit the agent makes during the move %s, and puts the files back', async (_way, ends) => {
+      const [start, end] = ends() as [string, string];
+      git(workspace, 'reset', '-q', '--hard', start);
+      // The stand-in commits, as the agent would, between the files and HEAD.
+      const bin = join(root, 'bin');
+      mkdirSync(bin);
+      const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+      writeFileSync(join(bin, 'git'), `#!/bin/sh\nif [ "$1" = update-ref ]; then '${real}' commit-tree -p HEAD -m agent 'HEAD^{tree}' > '${root}/agent' && '${real}' update-ref HEAD "$(cat '${root}/agent')"; fi\nexec '${real}' "$@"\n`, { mode: 0o755 });
+
+      await expect(moveWorkspace({ dir: workspace, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } }, start, end)).rejects.toThrow(/the workspace moved/);
+
+      expect(git(workspace, 'log', '-1', '--format=%s %P')).toBe(`agent ${start}`);
+      expect(git(workspace, 'status', '--porcelain')).toBe('');
+    });
+
+    it('moves HEAD whatever the merge settings say, and never stashes a local edit', async () => {
+      git(checkout, 'config', `branch.${BRANCH}.mergeOptions`, '--squash');
+      git(checkout, 'config', 'merge.autoStash', 'true');
+      writeFileSync(join(workspace, 'f.txt'), 'uncommitted\n');
+      await expect(moveWorkspace({ dir: workspace }, from, to)).rejects.toThrow(/f\.txt/);
+      expect(readFileSync(join(workspace, 'f.txt'), 'utf8')).toBe('uncommitted\n');
+      git(workspace, 'checkout', '-q', '--', 'f.txt');
+
+      await moveWorkspace({ dir: workspace }, from, to);
+
+      expect(git(workspace, 'rev-parse', 'HEAD')).toBe(to);
+      expect(git(workspace, 'status', '--porcelain')).toBe('');
+      expect(git(workspace, 'reflog', '-1', '--format=%gs')).toContain('overdeck: move');
+    });
+
+    it('refuses while the agent has a merge in progress', async () => {
+      git(workspace, 'merge', '-q', '--no-ff', '--no-commit', to);
+      await expect(moveWorkspace({ dir: workspace }, from, to)).rejects.toThrow(/a merge is in progress/);
+    });
+  });
+
+  it('fetches from a relative remote, as the workspace does', async () => {
+    const main = commitFile(seed, 'new.txt', 'new\n');
+    git(seed, 'push', '-q', 'origin', 'main');
+    git(checkout, 'remote', 'set-url', 'origin', relative(workspace, origin));
+    git(workspace, 'fetch', '-q', 'origin', 'main');
+
+    expect(await syncSingleRepo(workspace, 'main', await trustedGitEnv(workspace, checkout))).toMatchObject({ success: true });
+    expect(git(workspace, 'rev-parse', 'HEAD')).toBe(main);
   });
 
   it('merges a local branch with a merge commit, as git merge --no-ff does', async () => {

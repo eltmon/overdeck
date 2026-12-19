@@ -63,11 +63,17 @@ const TREE_ENV = { GIT_DIR: '/private/git', GIT_WORK_TREE: TREE };
 const withPrivateWorktree: TrainIo['withPrivateWorktree'] = (_workspace, head, fn) =>
   fn({ head, dir: TREE, env: TREE_ENV, fetch: async () => MAIN, checkout: async () => undefined });
 
+/** PAN-6855: where the workspace was moved, in order. */
+function moves() {
+  return vi.fn(async (_workspace: { dir: string; env?: NodeJS.ProcessEnv }, _from: string, _to: string) => undefined);
+}
+
 function io(overrides: Partial<TrainIo> = {}): Partial<TrainIo> {
   return {
     workspacePathFor: () => WS,
     gitEnvFor: async () => TRUSTED_ENV,
     withPrivateWorktree,
+    moveWorkspace: moves(),
     patchId: patchIds('p1', 'p2'),
     log: () => undefined,
     waitsForBatch: async () => false,
@@ -134,9 +140,11 @@ describe('merge-train real deps: sibling set (PAN-4801)', () => {
 describe('merge-train real deps: rebaseSibling (PAN-4801)', () => {
   it('rebases the PR head onto origin/main and pushes with a lease on that head', async () => {
     const { git, calls } = gitDouble();
-    const deps = buildRealReconcileDeps(io({ git }));
+    const moveWorkspace = moves();
+    const deps = buildRealReconcileDeps(io({ git, moveWorkspace }));
 
     expect(await deps.rebaseSibling('PAN-2')).toEqual({ status: 'clean' });
+    expect(moveWorkspace.mock.calls).toEqual([[{ dir: WS, env: TRUSTED_ENV }, PR_HEAD, NEW_HEAD]]);
     expect(calls).toEqual([
       'branch --show-current',
       'status --porcelain --untracked-files=no',
@@ -147,8 +155,6 @@ describe('merge-train real deps: rebaseSibling (PAN-4801)', () => {
       `merge-base ${PR_HEAD} ${MAIN}`,
       `rebase ${MAIN}`,
       'rev-parse HEAD',
-      'rev-parse HEAD',
-      `reset --keep ${NEW_HEAD}`,
       `push --force-with-lease=refs/heads/feature/pan-2:${PR_HEAD} origin ${NEW_HEAD}:refs/heads/feature/pan-2`,
     ]);
     // PAN-6735, PAN-6855: every git command runs through the trusted git dir, never the workspace's .git file,
@@ -198,18 +204,21 @@ describe('merge-train real deps: rebaseSibling (PAN-4801)', () => {
 
   it('reports a conflicting rebase, and neither moves the workspace nor pushes', async () => {
     const { git, calls } = gitDouble({ rebase: new Error('CONFLICT (content)') });
-    const deps = buildRealReconcileDeps(io({ git }));
+    const moveWorkspace = moves();
+    const deps = buildRealReconcileDeps(io({ git, moveWorkspace }));
 
     expect(await deps.rebaseSibling('PAN-2')).toEqual({ status: 'conflict' });
-    expect(calls.some((line) => line.startsWith('push') || line.startsWith('reset'))).toBe(false);
+    expect(calls.some((line) => line.startsWith('push'))).toBe(false);
+    expect(moveWorkspace).not.toHaveBeenCalled();
   });
 
   it('restores the PR head and throws when the push fails, never calling it a conflict', async () => {
-    const { git, calls } = gitDouble({ push: new Error('stale info') });
-    const deps = buildRealReconcileDeps(io({ git }));
+    const { git } = gitDouble({ push: new Error('stale info') });
+    const moveWorkspace = moves();
+    const deps = buildRealReconcileDeps(io({ git, moveWorkspace }));
 
     await expect(deps.rebaseSibling('PAN-2')).rejects.toThrow(/push of the rebased feature\/pan-2 failed: stale info/);
-    expect(calls).toContain(`reset --keep ${PR_HEAD}`);
+    expect(moveWorkspace.mock.calls.map(([, from, to]) => [from, to])).toEqual([[PR_HEAD, NEW_HEAD], [NEW_HEAD, PR_HEAD]]);
   });
 
   it('throws without touching the branch when the workspace is on another branch', async () => {

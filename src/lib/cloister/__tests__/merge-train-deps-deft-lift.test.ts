@@ -20,7 +20,6 @@ function world(options: { conflict?: boolean } = {}) {
   const git: TrainIo['git'] = async (cwd, args) => {
     const command = args.join(' ');
     if (command.startsWith('rebase')) calls.push(command);
-    if (command.startsWith('reset')) calls.push(command);
     if (command.startsWith('push')) calls.push('push');
     switch (true) {
       case command === 'branch --show-current': return 'feature/pan-1\n';
@@ -51,6 +50,7 @@ function world(options: { conflict?: boolean } = {}) {
     gitEnvFor: async () => TRUSTED_ENV,
     patchId: async () => 'patch',
     withPrivateWorktree: (_workspace, head, fn) => fn({ head, dir: TREE, env: {}, fetch: async () => MAIN, checkout: async () => undefined }),
+    moveWorkspace: async (_workspace, _from, to) => { calls.push(`move ${to}`); },
     withDeftInstallLifted: lift as TrainIo['withDeftInstallLifted'],
   });
   return { calls, deps, lift };
@@ -64,7 +64,7 @@ describe('rebaseSibling with a Deft install (PAN-4820)', () => {
 
     expect(result.status).toBe('clean');
     expect(lift).toHaveBeenCalledWith('/ws/feature-pan-1', 'origin/main', expect.any(Function), TRUSTED_ENV);
-    expect(calls).toEqual([`rebase ${MAIN}`, 'lift:start', `reset --keep ${REBASED}`, 'push', 'lift:end']);
+    expect(calls).toEqual([`rebase ${MAIN}`, 'lift:start', `move ${REBASED}`, 'push', 'lift:end']);
   });
 
   it('lifts nothing for a conflicting rebase and reports the conflict', async () => {

@@ -777,16 +777,11 @@ function announceMerge(
 // defaultWorkspaceForIssue) removed. Rebase is now performed in-process via
 // rebaseFeatureBranch() in src/lib/cloister/merge-rebase.ts. See docs/MERGE-WORKFLOW.md.
 
-async function collectSyncMergeStats(projectPath: string, from: string, to: string, signal?: AbortSignal, gitEnv?: NodeJS.ProcessEnv): Promise<Pick<SyncMainResult, 'commitCount' | 'changedFiles'>> {
-  const lines = async (command: string): Promise<string[]> => {
-    try {
-      const { stdout } = await runSyncGitCommand(command, { cwd: projectPath, timeout: SYNC_GIT_STATUS_TIMEOUT_MS, signal, env: gitEnv });
-      return stdout.trim().split('\n').filter(Boolean);
-    } catch (error) {
-      if (isSyncGitTermination(error)) throw error;
-      return [];
-    }
-  };
+/** What the sync brought in. The workspace has moved, so this is not cancelled, and a failure counts as nothing. */
+async function collectSyncMergeStats(projectPath: string, from: string, to: string, gitEnv?: NodeJS.ProcessEnv): Promise<Pick<SyncMainResult, 'commitCount' | 'changedFiles'>> {
+  const lines = (command: string): Promise<string[]> =>
+    runSyncGitCommand(command, { cwd: projectPath, timeout: SYNC_GIT_STATUS_TIMEOUT_MS, env: gitEnv })
+      .then(({ stdout }) => stdout.trim().split('\n').filter(Boolean), () => []);
   return {
     changedFiles: await lines(`git diff --name-only ${from} ${to}`),
     commitCount: (await lines(`git log ${from}..${to} --oneline`)).length,
@@ -900,6 +895,8 @@ async function mergeTargetIntoRepo(
 
   const finish = async (): Promise<Omit<SyncMainRepoResult, 'repoKey' | 'skipped'>> => {
     const merged = (await run('git rev-parse --verify HEAD')).stdout.trim();
+    // Cancelled: do not start the move. Once started it is short, and killing it would leave half the files moved.
+    if (signal?.aborted) throw new SyncGitCommandAbortError('moving the workspace');
     try {
       await moveWorkspace(workspace, head, merged);
     } catch (error) {
@@ -907,7 +904,7 @@ async function mergeTargetIntoRepo(
       logActivity('sync_main_blocked', message, issueId);
       return { success: false, reason: message };
     }
-    return { success: true, ...await collectSyncMergeStats(workspace.dir, head, merged, signal, workspace.env) };
+    return { success: true, ...await collectSyncMergeStats(workspace.dir, head, merged, workspace.env) };
   };
 
   await run('git reset --quiet --hard', SYNC_GIT_MERGE_TIMEOUT_MS);

@@ -132,7 +132,11 @@ async function rebaseOneRepo(
       if (await isAncestor(git, target, head)) {
         // A new branch has no remote ref yet; the plain push below creates it.
         const remoteHead = await tree.fetch(sourceBranch).catch(() => '');
-        if (head === remoteHead) return { repoKey, outcome: 'already-current' };
+        // A commit made in the workspace since `head` was read is not on origin, so this is not current.
+        const current = async (): Promise<RebaseResult> => (await readHead(workspace) === head
+          ? { repoKey, outcome: 'already-current' }
+          : { repoKey, outcome: 'error', message: 'The workspace got a new commit meanwhile, which was not pushed; run pan done again.' });
+        if (head === remoteHead) return current();
         const lease: string[] = [];
         if (remoteHead) {
           try {
@@ -143,7 +147,7 @@ async function rebaseOneRepo(
         }
         try {
           await git(['push', ...lease, 'origin', `${head}:refs/heads/${sourceBranch}`], 60000);
-          return { repoKey, outcome: 'already-current' };
+          return current();
         } catch (err: any) {
           return { repoKey, outcome: 'error', message: `Push failed: ${err.message?.trim() || err.message}` };
         }

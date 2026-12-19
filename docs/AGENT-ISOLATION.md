@@ -156,15 +156,16 @@ per request — a stdio server serves one caller for its whole life.
     only the host-made file and `git worktree list` shows the host folder as the main worktree. Code that
     writes config, or lists, adds or removes worktrees, finds the registered git dir with `registeredCommonDir`.
     `git worktree remove` without `--force` runs a `git status` inside the worktree, so it takes
-    `worktreeRemovalEnv`, or that status would read `config.worktree`.
+    `worktreeRemovalEnv` of the worktree's pinned environment, or that status would read `config.worktree`.
   - *Outside the workspace* (every merge, rebase and `merge-tree`): `withPrivateWorktree`
     (`src/lib/git/private-worktree.ts`) makes a git dir and a work tree under `<OVERDECK_HOME>/host-git/private/`,
     on the commit the workspace is at, and deletes them afterwards. It is no worktree record. The target commit is
     the `FETCH_HEAD` of a fetch run there. No submodule repository can exist in that tree, so git cannot open one
     of the agent's, and on-demand fetches stay on for a partial clone. Git picks `includeIf "gitdir:"` files by the
-    git dir it runs on, so `withResolvedConfig` lists every setting once in the workspace and gives git that list as
-    `GIT_CONFIG_*` entries; SSH key, identity and signing are the workspace's. The workspace then moves to the result with
-    `merge --ff-only` or `reset --keep`, which open no submodule and refuse to overwrite uncommitted work. Callers:
+    git dir it runs on, so `withResolvedConfig` lists the settings once in the workspace and gives git that list, without
+    `branch.*`, as `GIT_CONFIG_*` entries; SSH key, identity and signing are the workspace's. The workspace then moves to the result with
+    `moveWorkspace`: `read-tree -m -u` for the files, then `update-ref` with the expected old commit, so a commit the
+    agent makes meanwhile is kept and uncommitted work is never overwritten. It opens no submodule. Callers:
     `pan done`, `pan sync-main`, the server rebase, the merge train, verification's merge and clean-merge probe,
     the polyrepo door's `merge-tree`, slot merges, merged-slot cleanup, the conflict probe. **New host code that
     merges an agent's branch must use it.**

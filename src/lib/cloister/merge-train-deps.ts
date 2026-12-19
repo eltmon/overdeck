@@ -26,7 +26,7 @@ import { existsSync } from 'fs';
 import { join } from 'path';
 import { promisify } from 'util';
 import { withDeftInstallLifted } from '../deft/lift.js';
-import { withPrivateWorktree } from '../git/private-worktree.js';
+import { moveWorkspace, withPrivateWorktree } from '../git/private-worktree.js';
 import { workspaceGitEnvFor } from '../git/trusted-git-env.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import type { MergeGateResult } from './merge-gate.js';
@@ -68,11 +68,14 @@ export interface TrainIo {
   withDeftInstallLifted: <T>(worktree: string, targetRef: string, fn: (gitEnv?: NodeJS.ProcessEnv) => Promise<T>, env?: NodeJS.ProcessEnv) => Promise<T>;
   /** PAN-6855: the private tree a rebase runs in; `withPrivateWorktree` by default. */
   withPrivateWorktree: typeof withPrivateWorktree;
+  /** Moves the workspace to the result, only from the commit it was at; `moveWorkspace` by default. */
+  moveWorkspace: typeof moveWorkspace;
 }
 
 const defaultIo: TrainIo = {
   withDeftInstallLifted,
   withPrivateWorktree,
+  moveWorkspace,
   git: async (cwd, args, env) => (await execFileAsync('git', args, { cwd, encoding: 'utf-8', ...(env ? { env } : {}) })).stdout,
   gitEnvFor: (issueId, workspacePath) => workspaceGitEnvFor(issueId)(workspacePath),
   workspacePathFor: (issueId) => {
@@ -156,8 +159,7 @@ export function buildRealReconcileDeps(overrides: Partial<TrainIo> = {}): Reconc
       const ws = io.workspacePathFor(issueId);
       if (!ws) throw new Error(`no workspace for ${issueId}`);
       const env = await io.gitEnvFor(issueId, ws);
-      const gitWith = (gitEnv: NodeJS.ProcessEnv | undefined, ...args: string[]) => io.git(ws, args, gitEnv ?? env).then((out) => out.trim());
-      const git = (...args: string[]) => gitWith(env, ...args);
+      const git = (...args: string[]) => io.git(ws, args, env).then((out) => out.trim());
       const branch = `feature/${issueId.toLowerCase()}`;
 
       const current = await git('branch', '--show-current');
@@ -190,16 +192,14 @@ export function buildRealReconcileDeps(overrides: Partial<TrainIo> = {}): Reconc
         // PAN-4820: a Deft issue's hidden install is lifted while the workspace moves
         // (skip-worktree files abort it). Without an install this runs the body alone.
         await io.withDeftInstallLifted(ws, 'origin/main', async (liftedEnv) => {
-          const lifted = (...args: string[]) => gitWith(liftedEnv, ...args);
-          const now = await lifted('rev-parse', 'HEAD');
-          if (now !== head) throw new Error(`workspace moved to ${now.slice(0, 12)} during the rebase`);
-          await lifted('reset', '--keep', newHead);
+          const workspace = { dir: ws, env: liftedEnv ?? env };
+          await io.moveWorkspace(workspace, head, newHead);
           try {
             await inTree('push', `--force-with-lease=refs/heads/${branch}:${prHead}`, 'origin', `${newHead}:refs/heads/${branch}`);
           } catch (err) {
             // Put the workspace back on the PR head it had, so the agent's next
             // push is not a surprise rebase.
-            await lifted('reset', '--keep', prHead).catch(() => {});
+            await io.moveWorkspace(workspace, newHead, prHead).catch(() => {});
             const message = err instanceof Error ? err.message : String(err);
             throw new Error(`push of the rebased ${branch} failed: ${message}`);
           }

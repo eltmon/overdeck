@@ -20,6 +20,7 @@ const { workerDir } = await import('../../agents/worker/ids.js');
 const { writeWorkerReport } = await import('../../agents/worker/report.js');
 const { reapLane, LaneReapError } = await import('../reap.js');
 const { applyGitRepoExecGuard } = await import('../../git-repo-exec-guard.js');
+const { setExcludeBlock } = await import('../../git/worktree-exclude.js');
 
 const execFileAsync = promisify(execFile);
 const GIT_ENV = {
@@ -109,6 +110,30 @@ afterAll(() => {
 });
 
 describe('reapLane (PAN-4223 WI-7)', () => {
+  it.each([{}, { park: true }])('removes a lane that holds files Overdeck hides through the worktree excludes (%o)', async (options) => {
+    const { name, cwd } = builderLane(`hidden-${'park' in options}`);
+    await setExcludeBlock(cwd, 'sageox', ['/.sageox/']);
+    mkdirSync(join(cwd, '.sageox'));
+    writeFileSync(join(cwd, '.sageox', 'config.json'), '{}\n');
+    expect(git(cwd, 'status', '--porcelain')).toBe('');
+
+    expect(await reapLane(name, options, harness().deps)).toMatchObject({ removed: true, parkedPatch: null });
+    expect(existsSync(cwd)).toBe(false);
+  });
+
+  it('still refuses a file made after the lane\'s own status, which nothing hides', async () => {
+    const { name, cwd } = builderLane('late-file');
+    const { deps } = harness();
+    const run = deps.git.getMockImplementation()!;
+    deps.git.mockImplementation(async (args, dir, env) => {
+      if (args[0] === 'worktree' && args[1] === 'remove') writeFileSync(join(cwd, 'late.txt'), 'late\n');
+      return run(args, dir, env);
+    });
+
+    expect((await rejection(reapLane(name, {}, deps))).message).toContain('contains modified or untracked files');
+    expect(existsSync(join(cwd, 'late.txt'))).toBe(true);
+  });
+
   it('runs no command the lane\'s own worktree record names when it removes the worktree (PAN-6860)', async () => {
     const { name, cwd } = builderLane('record');
     const marker = join(TEST_HOME, 'record-command-ran');

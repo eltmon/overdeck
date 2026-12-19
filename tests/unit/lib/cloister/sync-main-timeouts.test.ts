@@ -79,6 +79,7 @@ vi.mock('fs', async (importOriginal) => {
   return { ...actual, appendFileSync: vi.fn() };
 });
 
+import { moveWorkspace } from '../../../../src/lib/git/private-worktree.js';
 import { PRIVATE_TREE, TARGET_SHA } from '../../../helpers/fake-private-worktree.js';
 import {
   autoCommitWorkspaceChangesBeforeSync,
@@ -153,6 +154,25 @@ describe('sync-main git timeouts', () => {
     expect(result).toMatchObject({ success: false, reason: `${merge} timed out after 120s` });
     expect(execMock).toHaveBeenCalledWith(merge, expect.objectContaining({ cwd: PRIVATE_TREE, timeout: 120_000 }));
     expect(execMock).not.toHaveBeenCalledWith('git merge --abort', expect.anything());
+  });
+
+  it('does not move the workspace when it is cancelled during the merge, and reports a finished move', async () => {
+    const controller = new AbortController();
+    const answers = (onMerge: () => void) => async (command: string) => {
+      if (command === 'git rev-parse --verify FETCH_HEAD') return { stdout: `${TARGET_SHA}\n`, stderr: '' };
+      if (command.startsWith('git rev-list --count')) return { stdout: '1\n', stderr: '' };
+      if (command === 'git rev-parse --verify HEAD') onMerge();
+      return { stdout: '', stderr: '' };
+    };
+    vi.mocked(moveWorkspace).mockImplementation(async () => { controller.abort(); });
+    execMock.mockImplementation(answers(() => undefined));
+    expect(await syncMainIntoWorkspace(PROJECT_PATH, ISSUE_ID, controller.signal)).toMatchObject({ success: true });
+
+    vi.mocked(moveWorkspace).mockReset();
+    const second = new AbortController();
+    execMock.mockImplementation(answers(() => second.abort()));
+    expect(await syncMainIntoWorkspace(PROJECT_PATH, ISSUE_ID, second.signal)).toMatchObject({ success: false, reason: expect.stringContaining('cancelled') });
+    expect(moveWorkspace).not.toHaveBeenCalled();
   });
 
   it('stops sync with a named failure when the auto-commit hook times out', async () => {

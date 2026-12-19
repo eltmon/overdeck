@@ -171,8 +171,9 @@ export async function removeHandoffWorktrees(
       // PAN-6860: the pinned environment names a shared git dir Overdeck made, so `git worktree list` there
       // does not show the main checkout.
       const repository = await registeredCommonDir((await deps.git(['rev-parse', '--path-format=absolute', '--git-common-dir'], path)).trim());
+      const pinned = await gitEnvForFolder(path); // unset for a project nobody registered: git finds the repository itself
       try {
-        await deps.git(['worktree', 'remove', path], repository, await worktreeRemovalEnv(repository));
+        await deps.git(['worktree', 'remove', path], repository, pinned && worktreeRemovalEnv(pinned));
       } catch (error) {
         kept(`git worktree remove failed: ${message(error)}`);
         continue;

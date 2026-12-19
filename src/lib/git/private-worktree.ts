@@ -157,17 +157,34 @@ export async function mergeInPrivateWorktree(
 }
 
 /**
- * Move a workspace from the commit `from` to `to`, a commit made in a private tree. Refuses, changing
- * nothing, when the workspace is no longer at `from`, or when the move would overwrite an uncommitted
- * change. It opens no submodule.
+ * Move a workspace from the commit `from` to `to`, a commit made in a private tree. Uncommitted changes in
+ * files the move does not touch stay. Refuses, changing nothing, when the workspace is not at `from`, when
+ * a merge is in progress, or when the move would overwrite an uncommitted change.
+ *
+ * The files move first (`read-tree`, which refuses as `git reset --keep` does), then HEAD, and only if it is
+ * still at `from`: a commit the agent makes meanwhile is kept, and the files go back. Not `git merge
+ * --ff-only` or `git reset --keep`: the first obeys settings (`--squash`, `merge.autoStash`) under which it
+ * succeeds without doing this, and the second drops such a commit. It opens no submodule.
  */
 export async function moveWorkspace(workspace: WorkspaceRepository, from: string, to: string): Promise<void> {
-  const now = await readHead(workspace);
-  if (now !== from) throw new Error(`the workspace moved from ${from.slice(0, 12)} to ${now.slice(0, 12)} meanwhile; nothing was changed, try again`);
-  const options = { cwd: workspace.dir, encoding: 'utf8' as const, timeout: CHECKOUT_TIMEOUT_MS, maxBuffer: MAX_BUFFER, ...(workspace.env ? { env: workspace.env } : {}) };
-  const descends = await execFileAsync('git', ['merge-base', '--is-ancestor', from, to], options).then(() => true, () => false);
-  // A fast-forward refuses by itself when the agent commits between the read above and here.
-  await execFileAsync('git', descends ? ['merge', '--quiet', '--ff-only', to] : ['reset', '--quiet', '--keep', to], options);
+  const run = (...args: string[]) => execFileAsync('git', args, {
+    cwd: workspace.dir, encoding: 'utf8', timeout: CHECKOUT_TIMEOUT_MS, maxBuffer: MAX_BUFFER, ...(workspace.env ? { env: workspace.env } : {}),
+  });
+  const files = (here: string, there: string) => run('read-tree', '-m', '-u', '--no-recurse-submodules', here, there);
+  const moved = async () => new Error(`the workspace moved from ${from.slice(0, 12)} to ${(await readHead(workspace)).slice(0, 12)} meanwhile; nothing was changed, try again`);
+  if (await readHead(workspace) !== from) throw await moved();
+  if (await run('rev-parse', '--quiet', '--verify', 'MERGE_HEAD').then(() => true, () => false)) {
+    throw new Error('a merge is in progress in the workspace; commit it or run git merge --abort');
+  }
+  // `read-tree` trusts the index's file times; this exits 1 when a file differs, which is no error here.
+  await run('update-index', '-q', '--refresh').catch(() => undefined);
+  await files(from, to);
+  try {
+    await run('update-ref', '-m', `overdeck: move to ${to.slice(0, 12)}`, 'HEAD', to, from);
+  } catch (error) {
+    await files(to, from);
+    throw await readHead(workspace) === from ? error : await moved();
+  }
 }
 
 /**

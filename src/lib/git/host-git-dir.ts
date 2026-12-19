@@ -23,8 +23,8 @@
  */
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdir, readFile, readlink, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { lstat, mkdir, readFile, readlink, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 import { applyGitRepoExecGuard, GIT_REPO_EXEC_GUARD_MARKER, withGitConfigEntries } from '../git-repo-exec-guard.js';
@@ -159,11 +159,15 @@ export async function pinnedGitEnv({ gitDir, commonDir, workTree }: { gitDir: st
   return withGitConfigEntries(env, [...await worktreeSettings(gitDir), ['diff.submodule', 'short']]);
 }
 
-/** Settings that say what a repository is, not how git works in it; a private tree has its own. */
-const REPOSITORY_KEYS = /^(?:core\.(?:repositoryformatversion|bare|worktree)|extensions\..*|include\.path|includeif\..*\.path)$/;
+/**
+ * Settings a private tree does not get: those that say what a repository is, includes git has followed, and
+ * `branch.*`. HEAD is detached there and every fetch and push names its refs, so no branch setting applies,
+ * and a repository can have thousands, which git reads from the environment ever more slowly.
+ */
+const OMITTED_KEYS = /^(?:core\.(?:repositoryformatversion|bare|worktree)|extensions\..*|include\.path|includeif\..*\.path|branch\..*)$/s;
 
 /**
- * `env` for git at another git dir of the same repository, with every setting git resolves in the work
+ * `env` for git at another git dir of the same repository, with the settings git resolves in the work
  * tree `dir`. Git picks `includeIf "gitdir:"` and `"onbranch:"` files by the git dir and branch it runs
  * on, so there it would otherwise use another SSH key or identity than in the workspace. The settings
  * become `GIT_CONFIG_*` entries, in git's own order, and git reads no config file but the repository's
@@ -174,7 +178,9 @@ export async function withResolvedConfig(dir: string, env: NodeJS.ProcessEnv, co
   const entries = stdout.split('\0').filter(Boolean).map((entry): ConfigEntry => {
     const split = entry.indexOf('\n');
     return split === -1 ? [entry, 'true'] : [entry.slice(0, split), entry.slice(split + 1)];
-  }).filter(([key]) => !REPOSITORY_KEYS.test(key));
+  }).filter(([key]) => !OMITTED_KEYS.test(key))
+    // Git reads a relative remote path from the top of the work tree it runs in.
+    .map(([key, value]): ConfigEntry => (/^remote\..*\.(?:push)?url$/s.test(key) && /^\.\.?(?:\/|$)/.test(value) ? [key, resolve(dir, value)] : [key, value]));
   const base: NodeJS.ProcessEnv = { ...env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_COMMON_DIR: await hostCommonDir(commonDir, 'format') };
   // The entries `env` already had are in the list, after every file, as git ranks them.
   for (const name of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG', GIT_REPO_EXEC_GUARD_MARKER]) delete base[name];
@@ -182,14 +188,15 @@ export async function withResolvedConfig(dir: string, env: NodeJS.ProcessEnv, co
 }
 
 /**
- * The environment for `git worktree remove <path>`, without `--force`, run in `repository` (a registered
- * checkout or its git dir). Git checks that the worktree is clean with a `git status` inside it, which
- * would read the record's `config.worktree` and run a filter it names.
+ * The environment for `git worktree remove <path>`, without `--force`, run in the registered checkout or its
+ * git dir: `pinned`, the worktree's own environment, without its git dir and work tree. Git checks that the
+ * worktree is clean with a `git status` inside it, which inherits this. Without it that status would read the
+ * record's `config.worktree` and run a filter it names; with less of it, files that the told
+ * `core.excludesFile` hides would count as untracked and refuse the removal.
  */
-export async function worktreeRemovalEnv(repository: string): Promise<NodeJS.ProcessEnv> {
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const name of ['GIT_DIR', 'GIT_WORK_TREE', ...LOCATION_VARS]) delete env[name];
-  applyGitRepoExecGuard(env);
-  const { stdout } = await execFileAsync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: repository, env, encoding: 'utf8', timeout: 10_000 });
-  return { ...env, GIT_COMMON_DIR: await hostCommonDir(await realpath(stdout.trim())) };
+export function worktreeRemovalEnv(pinned: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env = { ...pinned };
+  delete env.GIT_DIR;
+  delete env.GIT_WORK_TREE;
+  return env;
 }

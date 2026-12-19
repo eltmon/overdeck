@@ -17,7 +17,7 @@ import { join } from 'path';
 import { Effect } from 'effect';
 import { GitError, MergeConflictError } from '../errors.js';
 import { withDeftInstallLifted } from '../deft/lift.js';
-import { readHead, withPrivateWorktree, type PrivateWorktree, type WorkspaceRepository } from '../git/private-worktree.js';
+import { moveWorkspace, readHead, withPrivateWorktree, type PrivateWorktree, type WorkspaceRepository } from '../git/private-worktree.js';
 import type { GitEnvFor } from '../git/trusted-git-env.js';
 import { commitPendingIssueArtifacts } from '../overdeck/plan-artifact-commit.js';
 
@@ -105,7 +105,7 @@ async function catchUpWithBase(
  * (`leaseHead`), so a push that landed on the PR branch meanwhile fails it,
  * else on the last fetched one.
  *
- * The workspace moves (`git reset --keep`) before the push, because the merge's
+ * The workspace moves (`moveWorkspace`) before the push, because the merge's
  * local verification runs there, and only while it is still at `head`; one that
  * moved is refused and nothing is pushed. If the push fails, it moves back.
  */
@@ -118,7 +118,6 @@ async function rebaseHeadAndPush(
   leaseHead: string | undefined,
 ): Promise<RebaseResult> {
   const logPrefix = `[merge-rebase] ${issueId}`;
-  const inWorkspace = { cwd: workspace.dir, encoding: 'utf-8' as const, timeout: 120_000, ...(workspace.env ? { env: workspace.env } : {}) };
   const lease = leaseHead ? `--force-with-lease=refs/heads/${featureBranch}:${leaseHead}` : '--force-with-lease';
 
   return withPrivateWorktree(workspace, head, async (tree): Promise<RebaseResult> => {
@@ -145,14 +144,12 @@ async function rebaseHeadAndPush(
     const rebased = await readHead(tree);
     console.log(`${logPrefix} ${caughtUp.how === 'merge' ? 'Merge' : 'Rebase'} successful`);
 
-    const now = await readHead(workspace);
-    if (now !== head) {
-      return {
-        success: false,
-        reason: `the worktree moved to ${now.slice(0, 12)} during the rebase of ${leaseHead ? 'the approved head ' : ''}${head.slice(0, 12)}; nothing was pushed`,
-      };
+    try {
+      await moveWorkspace(workspace, head, rebased);
+    } catch (moveErr: any) {
+      const detail = String(moveErr.stderr || moveErr.message).trim().slice(0, 300);
+      return { success: false, reason: `could not move the worktree to the rebase of ${leaseHead ? 'the approved head ' : ''}${head.slice(0, 12)}; nothing was pushed: ${detail}` };
     }
-    await execFileAsync('git', ['reset', '--keep', rebased], inWorkspace);
 
     console.log(`${logPrefix} Pushing ${rebased.slice(0, 8)}...`);
     try {
@@ -162,7 +159,7 @@ async function rebaseHeadAndPush(
       // leave the worktree at a commit that was never pushed: the next attempt
       // would refuse it. Move it back, but only from the commit this rebase put it on.
       try {
-        if (await readHead(workspace) === rebased) await execFileAsync('git', ['reset', '--keep', head], inWorkspace);
+        await moveWorkspace(workspace, rebased, head);
       } catch (resetErr: any) {
         console.error(`${logPrefix} could not move the worktree back to ${head.slice(0, 12)}: ${resetErr.message?.slice(0, 200) || 'unknown'}`);
       }
