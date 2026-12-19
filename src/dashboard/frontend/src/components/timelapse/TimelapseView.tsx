@@ -10,11 +10,14 @@
  * - A workspace timelapse opens at its fork point ("Left main") and plays.
  * - The mounted player stays while a later fetch answers 202; it remounts
  *   only for ready data with another head sha.
+ * - A workspace timelapse is live (useTimelapseLive.ts): new commits append
+ *   to the player, and a remount at the same head re-applies them.
  */
 import { mount, type Attributes, type TimelapseController, type TrackPoint } from '@overdeck/timelapse'
 import { useEffect, useRef, useState } from 'react'
 
 import { timelapseTheme } from './timelapseTheme'
+import { useTimelapseLive, type LiveAppend } from './useTimelapseLive'
 import { timelapseExportUrl, useTimelapseData, type TimelapseFetchResult, type TimelapseTarget } from './useTimelapseData'
 import styles from './timelapse.module.css'
 
@@ -101,6 +104,15 @@ export function TimelapseView({ target, actions }: TimelapseViewProps) {
   const [colorBy, setColorBy] = useState<ColorByKey>('extension')
   const [themeVersion, setThemeVersion] = useState(0)
   const [selection, setSelection] = useState<Selection | null>(null)
+  /** Live commits applied to the player since its data was fetched. */
+  const liveAppendsRef = useRef<LiveAppend[]>([])
+
+  const live = useTimelapseLive({
+    target,
+    headSha: ready?.headSha ?? null,
+    getController: () => playerRef.current?.controller ?? null,
+    remember: (append) => liveAppendsRef.current.push(append),
+  })
 
   useEffect(() => {
     actionsRef.current = actions
@@ -146,6 +158,11 @@ export function TimelapseView({ target, actions }: TimelapseViewProps) {
       },
     })
     playerRef.current = { controller, headSha: ready.headSha, themeVersion }
+    if (sameHead) {
+      for (const append of liveAppendsRef.current) controller.appendEvents(append.events, append.attributes)
+    } else {
+      liveAppendsRef.current = []
+    }
 
     if (resume) {
       controller.seek(resume.t)
@@ -207,6 +224,7 @@ export function TimelapseView({ target, actions }: TimelapseViewProps) {
             Export HTML
           </button>
         )}
+        {live && <span className={styles.status}>Live</span>}
         {status && <span className={styles.status}>{status}</span>}
         {(result?.state === 'failed' || query.isError) && (
           <button type="button" className={styles.button} onClick={() => void query.refetch()}>

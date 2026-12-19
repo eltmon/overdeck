@@ -837,6 +837,7 @@ src/components/terminal/terminalControlFrames.test.ts
 src/components/timelapse/__tests__/TimelapseView.test.tsx
 src/components/timelapse/__tests__/openTimelapsePane.test.tsx
 src/components/timelapse/__tests__/timelapseTheme.test.ts
+src/components/timelapse/__tests__/useTimelapseLive.test.tsx
 src/components/tts/TtsControl.test.tsx
 src/components/tts/ttsControlModel.test.ts
 src/components/usage/__tests__/deepLinks.test.tsx
