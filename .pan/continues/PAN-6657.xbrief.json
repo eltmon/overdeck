@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6657",
   "created": "2026-12-19T00:04:17.039Z",
-  "updated": "2026-12-19T00:33:46.000Z",
+  "updated": "2026-12-19T00:33:51.791Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "code-link-builder.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T00:33:45.999Z"
+    },
+    "cli-open-link": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6657",
+      "claimedAt": "2026-12-19T00:33:51.790Z"
     }
   }
 }
