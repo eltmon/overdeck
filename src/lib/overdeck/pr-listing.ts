@@ -9,12 +9,15 @@
  * lists at most 30 rows unless the repo's last open read returned 30 or
  * more, in which case it reads at 100 directly; a 30-row read is re-run at
  * 100 before it settles, so a settled listing never holds fewer rows than a
- * flat 100-row read would.
+ * flat 100-row read would. PAN-6813: every read names its repository with
+ * `--repo` (`gitHubRepoForListing`), because `gh` in a fork checkout lists the
+ * upstream's PRs.
  */
 
 import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { GitHubQuotaPausedError, GitHubRateLimitedError } from '../github-quota/pause-gate.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { gitHubRepoForListing } from './github-listing-repos.js';
 import { prListingTtlMs, shouldListPullRequests } from './pr-cache-policy.js';
 import { prListingActiveTtlMs, prListingIdleTtlMs } from './pr-freshness.js';
 
@@ -175,11 +178,18 @@ const OPEN_READ_SMALL_LIMIT = 30;
 const OPEN_READ_FULL_LIMIT = 100;
 const fullOpenReadRepos = new Set<string>();
 
-async function listOpenRows(projectPath: string, limit: number): Promise<GhPrRow[]> {
-  const { stdout } = await runGh([
-    'pr', 'list', '--state', 'open', '--limit', String(limit), '--json', GH_PR_FIELDS,
-  ], { caller: 'pr-cache', cwd: projectPath, timeout: 20_000 });
+/** One `gh pr list` read of the checkout's own repository (PAN-6813). */
+async function listRows(projectPath: string, args: readonly string[]): Promise<GhPrRow[]> {
+  const repo = await gitHubRepoForListing(projectPath);
+  const { stdout } = await runGh(
+    ['pr', 'list', ...(repo ? ['--repo', repo] : []), ...args],
+    { caller: 'pr-cache', cwd: projectPath, timeout: 20_000 },
+  );
   return JSON.parse(stdout || '[]') as GhPrRow[];
+}
+
+function listOpenRows(projectPath: string, limit: number): Promise<GhPrRow[]> {
+  return listRows(projectPath, ['--state', 'open', '--limit', String(limit), '--json', GH_PR_FIELDS]);
 }
 
 async function loadOpenPullRequests(projectPath: string): Promise<SettledListing | null> {
@@ -231,10 +241,7 @@ async function loadClosedPullRequests(projectPath: string): Promise<ClosedListin
       logPrListingRecovery(projectPath, 'closed');
       return { rows: [], settledAt: Date.now(), generation };
     }
-    const { stdout } = await runGh([
-      'pr', 'list', '--state', 'closed', '--limit', '100', '--json', GH_CLOSED_PR_FIELDS,
-    ], { caller: 'pr-cache', cwd: projectPath, timeout: 20_000 });
-    const rows = JSON.parse(stdout || '[]') as GhPrRow[];
+    const rows = await listRows(projectPath, ['--state', 'closed', '--limit', '100', '--json', GH_CLOSED_PR_FIELDS]);
     logPrListingRecovery(projectPath, 'closed');
     return { rows, settledAt: Date.now(), generation };
   } catch (error) {
@@ -256,10 +263,8 @@ export function readMergedPullRequestForBranch(projectPath: string, branch: stri
   if (!pending) {
     pending = (async () => {
       if (!(await shouldListPullRequests(projectPath))) return null;
-      const { stdout } = await runGh([
-        'pr', 'list', '--state', 'merged', '--head', branch, '--limit', '1', '--json', GH_CLOSED_PR_FIELDS,
-      ], { caller: 'pr-cache', cwd: projectPath, timeout: 20_000 });
-      return (JSON.parse(stdout || '[]') as GhPrRow[])[0] ?? null;
+      const rows = await listRows(projectPath, ['--state', 'merged', '--head', branch, '--limit', '1', '--json', GH_CLOSED_PR_FIELDS]);
+      return rows[0] ?? null;
     })().catch((error) => {
       mergedPrByBranch.delete(key);
       logPrListingFailure(projectPath, 'closed', error);

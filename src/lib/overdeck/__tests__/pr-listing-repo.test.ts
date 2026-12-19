@@ -1,0 +1,99 @@
+/**
+ * PAN-6813: every cached PR listing names its repository with `--repo`. `gh`
+ * run in a fork checkout with an `upstream` remote answers for the upstream,
+ * so a listing that passes only a cwd reads another project's PRs.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ProjectConfig } from '../../projects.js';
+
+const mocks = vi.hoisted(() => ({
+  runGh: vi.fn(),
+  findProjectByPath: vi.fn(),
+  execFileAsync: vi.fn(),
+}));
+
+vi.mock('../../github-quota/run-gh.js', () => ({ runGh: mocks.runGh }));
+vi.mock('../../projects.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../projects.js')>()),
+  findProjectByPath: mocks.findProjectByPath,
+}));
+vi.mock('node:child_process', () => {
+  function execFile(): void {
+    throw new Error('execFile callback form is not used in pr-listing-repo tests');
+  }
+  (execFile as unknown as Record<symbol, unknown>)[Symbol.for('nodejs.util.promisify.custom')] = mocks.execFileAsync;
+  return { execFile };
+});
+
+import { readMergedPullRequestForBranch, readOpenRepoPullRequests, readRepoPullRequests } from '../pr-listing.js';
+
+const BOTLAND = {
+  name: 'botland', path: '/repos/botland', github_repo: 'eltmon/bot-land', workspace: { type: 'polyrepo' },
+} as ProjectConfig;
+
+/** The `origin` URL `git remote get-url origin` answers, or the error it fails with. */
+let origin: string | Error;
+
+function repoArgs(): Array<string | undefined> {
+  return mocks.runGh.mock.calls.map(([args]) => {
+    const index = (args as string[]).indexOf('--repo');
+    return index === -1 ? undefined : (args as string[])[index + 1];
+  });
+}
+
+describe('PR listing repository (PAN-6813)', () => {
+  // Module-level caches outlive a test, so each test uses its own checkout path.
+  let seq = 0;
+  let checkout = '';
+
+  beforeEach(() => {
+    checkout = `/repos/botland/member-${++seq}`;
+    origin = 'git@github.com:eltmon/botland-android-app.git';
+    mocks.runGh.mockReset().mockResolvedValue({ stdout: '[]' });
+    mocks.findProjectByPath.mockReset().mockReturnValue(BOTLAND);
+    mocks.execFileAsync.mockReset().mockImplementation(async (_file: string, args: string[]) => {
+      if (!args.includes('get-url')) return { stdout: 'origin\nupstream\n', stderr: '' };
+      if (origin instanceof Error) throw origin;
+      return { stdout: `${origin}\n`, stderr: '' };
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("reads a polyrepo member's open, closed and merged listings at the member's own origin, not the project's github_repo", async () => {
+    await readRepoPullRequests(checkout);
+    await readMergedPullRequestForBranch(checkout, 'feature/bot-1');
+
+    expect(repoArgs()).toEqual(Array(3).fill('eltmon/botland-android-app'));
+  });
+
+  it("reads a single-repo project at its configured github_repo, which the merge gate uses", async () => {
+    mocks.findProjectByPath.mockReturnValue({ name: 'krux', path: checkout, github_repo: 'eltmon/krux' } as ProjectConfig);
+    origin = 'git@github.com:someone/krux-fork.git';
+
+    await readOpenRepoPullRequests(checkout);
+
+    expect(repoArgs()).toEqual(['eltmon/krux']);
+  });
+
+  it('leaves the choice to gh for a checkout with no origin or a non-GitHub origin', async () => {
+    origin = Object.assign(new Error("error: No such remote 'origin'"), { code: 2 });
+    await readOpenRepoPullRequests(checkout);
+    origin = 'git@git.example.com:team/app.git';
+    await readOpenRepoPullRequests(`${checkout}-ghe`);
+
+    expect(repoArgs()).toEqual([undefined, undefined]);
+  });
+
+  it('fails the read, instead of listing whatever gh picks, when the origin cannot be read', async () => {
+    origin = Object.assign(new Error('fatal: timed out'), { code: 128 });
+
+    await expect(readOpenRepoPullRequests(checkout)).resolves.toBeNull();
+
+    expect(mocks.runGh).not.toHaveBeenCalled();
+  });
+});
