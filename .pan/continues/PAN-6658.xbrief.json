@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6658",
   "created": "2026-12-19T00:05:23.316Z",
-  "updated": "2026-12-19T00:52:25.911Z",
+  "updated": "2026-12-19T00:53:08.460Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -218,6 +218,11 @@
     "cli-maps.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T00:52:25.910Z"
+    },
+    "cli-impact": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6658",
+      "claimedAt": "2026-12-19T00:53:08.460Z"
     }
   }
 }
