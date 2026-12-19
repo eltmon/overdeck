@@ -72,11 +72,11 @@ function builderLane(key: string): { name: string; cwd: string } {
 function harness(overrides: { failApply?: boolean; archiveAnswer?: { body: unknown; status?: number } } = {}) {
   const events: string[] = [];
   const argv: string[][] = [];
-  const gitRunner = vi.fn(async (args: string[], cwd: string) => {
+  const gitRunner = vi.fn(async (args: string[], cwd: string, env?: NodeJS.ProcessEnv) => {
     argv.push(args);
     events.push(`git ${args.slice(0, 2).join(' ')}`);
     if (overrides.failApply && args[0] === 'apply') throw new Error('apply --check failed');
-    const { stdout } = await execFileAsync('git', args, { cwd, env: GIT_ENV, maxBuffer: 64 * 1024 * 1024 });
+    const { stdout } = await execFileAsync('git', args, { cwd, env: { ...GIT_ENV, ...env }, maxBuffer: 64 * 1024 * 1024 });
     return stdout;
   });
   const archiveByName = vi.fn(async () => {
