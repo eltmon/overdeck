@@ -351,7 +351,7 @@ describe('WebRtcViewer (PAN-4475 WI-8)', () => {
 });
 
 describe('WebRtcViewer terminal (PAN-4477 WI-7)', () => {
-  const HELLO = { kind: 'hello', hello: { v: 1, scopeKinds: ['conversation'], scope: SCOPE } };
+  const HELLO = { kind: 'hello', hello: { v: 1, scopeKinds: ['conversation', 'timelapse'], scope: SCOPE } };
   const sentPayloads = (channel: FakeChannel) => channel.sent.map((part) => JSON.parse(part) as SharedEnvelope);
 
   it('forwards a terminal snapshot after the hello with only the known fields', async () => {
@@ -566,6 +566,117 @@ describe('WebRtcViewer controller commands (PAN-4478 WI-5)', () => {
       { v: 1, ch: 'control', streamId: 'conv-a', seq: 2, t: 42, payload: { kind: 'command', clientId: 'k1', command: { type: 'admit', githubId: 200 } } },
       { v: 1, ch: 'control', streamId: 'conv-a', seq: 3, t: 42, payload: { kind: 'controller-send', clientId: 's1', text: 'Run it' } },
       { v: 1, ch: 'control', streamId: 'conv-a', seq: 4, t: 42, payload: { kind: 'controller-send', clientId: 's2', text: 'Edited', draftGithubId: 200 } },
+    ]);
+  });
+});
+
+describe('WebRtcViewer timelapse (PAN-6708 WI-9)', () => {
+  const TIMELAPSE = { kind: 'timelapse' as const, targetId: 'project:alpha' };
+  const SHA = 'abcdef1234567890';
+
+  function timelapseEnvelope(ch: SharedEnvelope['ch'], seq: number, payload: unknown): string {
+    return JSON.stringify({ v: 1, ch, streamId: TIMELAPSE.targetId, seq, t: 1, payload });
+  }
+
+  function timelapseHarness(scopeKinds?: readonly ('conversation' | 'timelapse')[]) {
+    FakePeer.instances = [];
+    const notices: ViewerNotice[] = [];
+    const scopes: unknown[] = [];
+    const payloads: unknown[] = [];
+    const presence: unknown[] = [];
+    const viewer = new WebRtcViewer(
+      {
+        RTCPeerConnection: FakePeer as unknown as typeof RTCPeerConnection,
+        sendSignal: async () => {},
+        fetchIceServers: async () => ICE,
+        now: () => 42,
+        scopeKinds,
+      },
+      {
+        onMessages: vi.fn(),
+        onPresence: (p) => presence.push(p),
+        onPhase: vi.fn(),
+        onNotice: (notice) => notices.push(notice),
+        onTerminal: vi.fn(),
+        onScope: (scope) => scopes.push(scope),
+        onTimelapse: (payload) => payloads.push(payload),
+      },
+    );
+    return { viewer, notices, scopes, payloads, presence };
+  }
+
+  async function negotiated(h: ReturnType<typeof timelapseHarness>) {
+    h.viewer.onSignal(OFFER);
+    await settle();
+    const peer = FakePeer.instances.at(-1) as FakePeer;
+    const control = peer.fireDataChannel('control');
+    const timelapse = peer.fireDataChannel('timelapse');
+    const presence = peer.fireDataChannel('presence');
+    control.receive(
+      timelapseEnvelope('control', 1, { kind: 'hello', hello: { v: 1, scopeKinds: ['conversation', 'timelapse'], scope: { ...TIMELAPSE, extra: 1 } } }),
+    );
+    return { control, timelapse, presence };
+  }
+
+  it('negotiates a timelapse hello, replies and reports the scope', async () => {
+    const h = timelapseHarness();
+    const { control } = await negotiated(h);
+    expect(control.sent).toHaveLength(1);
+    expect(JSON.parse(control.sent[0]).payload.hello.scopeKinds).toEqual(['conversation', 'timelapse']);
+    expect(h.scopes).toEqual([TIMELAPSE]);
+    expect(h.notices).toEqual([]);
+  });
+
+  it('reports scope_unsupported and sends no reply when the viewer accepts only conversations', async () => {
+    const h = timelapseHarness(['conversation']);
+    const { control } = await negotiated(h);
+    expect(control.sent).toEqual([]);
+    expect(h.notices).toEqual([{ kind: 'scope_unsupported' }]);
+    expect(h.scopes).toEqual([]);
+  });
+
+  it('passes a rebuilt data payload to onTimelapse', async () => {
+    const h = timelapseHarness();
+    const { timelapse } = await negotiated(h);
+    timelapse.receive(timelapseEnvelope('timelapse', 1, { kind: 'building', phase: 'git' }));
+    timelapse.receive(
+      timelapseEnvelope('timelapse', 2, { kind: 'data', title: 'Timelapse · Alpha', headSha: SHA, forkT: null, data: { schemaVersion: 1, events: [] }, secret: 'x' }),
+    );
+    expect(h.payloads).toEqual([
+      { kind: 'building', phase: 'git' },
+      { kind: 'data', title: 'Timelapse · Alpha', headSha: SHA, forkT: null, data: { schemaVersion: 1, events: [] } },
+    ]);
+  });
+
+  it('drops malformed timelapse payloads', async () => {
+    const h = timelapseHarness();
+    const { timelapse } = await negotiated(h);
+    const bad = [
+      { kind: 'data', title: 'T', headSha: 'NOT-A-SHA', forkT: null, data: {} },
+      { kind: 'data', title: 'T', headSha: SHA, forkT: null, data: 'packed' },
+      { kind: 'data', title: 'T', headSha: SHA, forkT: 'soon', data: {} },
+      { kind: 'data', title: 'x'.repeat(201), headSha: SHA, forkT: 1, data: {} },
+      { kind: 'building', phase: 'x'.repeat(41) },
+      { kind: 'unavailable', reason: 'nope' },
+      { kind: 'other' },
+    ];
+    bad.forEach((payload, i) => timelapse.receive(timelapseEnvelope('timelapse', i + 1, payload)));
+    timelapse.receive(timelapseEnvelope('timelapse', bad.length + 1, { kind: 'unavailable', reason: 'too_large' }));
+    expect(h.payloads).toEqual([{ kind: 'unavailable', reason: 'too_large' }]);
+  });
+
+  it('keeps a presence stream of kind timelapse without conversation fields', async () => {
+    const h = timelapseHarness();
+    const { presence } = await negotiated(h);
+    presence.receive(
+      timelapseEnvelope('presence', 1, {
+        controllerGithubId: 1,
+        participants: [],
+        streams: [{ streamId: TIMELAPSE.targetId, label: 'Timelapse · Alpha', kind: 'timelapse', agentWorking: true, queued: 2 }],
+      }),
+    );
+    expect(h.presence).toEqual([
+      { controllerGithubId: 1, participants: [], streams: [{ streamId: TIMELAPSE.targetId, label: 'Timelapse · Alpha', kind: 'timelapse' }] },
     ]);
   });
 });

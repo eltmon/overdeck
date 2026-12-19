@@ -12,9 +12,10 @@
  */
 
 import { Camera } from './camera.js';
+import { startPlayerCapture } from './capture.js';
 import { attachCaptionStack } from './caption-stack.js';
 import { legendFor, type LegendEntry } from './colors.js';
-import type { MountOptions, PlayerContext, PlayerEvent, PlayerState, PlayerStats, TimelapseController } from './context.js';
+import type { MountOptions, PlayerContext, PlayerEvent, PlayerState, PlayerStats, TimelapseCapture, TimelapseController } from './context.js';
 import { attachControls } from './controls.js';
 import { buildPlayerDom } from './dom.js';
 import { attachGestures } from './gestures.js';
@@ -31,7 +32,18 @@ import { TimelapseDataError, validateTimelapseData, type Attributes, type Timela
 import { DEFAULT_THEME, parseColorOr, resolveTheme } from './theme.js';
 import { Timeline } from './timeline.js';
 
-export type { MountOptions, PlayerContext, PlayerEvent, PlayerState, PlayerStats, SelectFileInfo, TimelapseController } from './context.js';
+export type {
+  CaptureOptions,
+  MountOptions,
+  PlaybackState,
+  PlayerContext,
+  PlayerEvent,
+  PlayerState,
+  PlayerStats,
+  SelectFileInfo,
+  TimelapseCapture,
+  TimelapseController,
+} from './context.js';
 
 export const DEFAULT_SPEEDS = [0.5, 1, 2, 4];
 export const DEFAULT_NO_WEBGL = 'This view needs WebGL2. Watch the video above instead.';
@@ -113,6 +125,8 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
   /** D34: playback clock, wall ms × speed, advancing only while playing. Glow age is measured on it. */
   let playClockMs = 0;
   const listeners = new Map<PlayerEvent, Set<() => void>>();
+  /** PAN-6708: captures still recording; destroy() stops them. */
+  const captures = new Set<TimelapseCapture>();
   const emit = (event: PlayerEvent): void => {
     for (const listener of listeners.get(event) ?? []) listener();
   };
@@ -353,6 +367,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
       if (rafId !== 0) view?.cancelAnimationFrame(rafId);
       resizeObserver?.disconnect();
       for (const detach of detachers) detach();
+      for (const capture of [...captures]) capture.stop();
       listeners.clear();
       renderer?.destroy();
       dom.root.remove();
@@ -367,11 +382,39 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     getStats(): PlayerStats {
       const sorted = [...frameTimes].sort((a, b) => a - b);
       const p95 = sorted.length === 0 ? 0 : sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))];
-      return { frames: frameTimes.length, elapsedMs: playElapsed, p95FrameMs: p95, playing: state.playing, t: state.t, endT: timeline.endT };
+      return {
+        frames: frameTimes.length,
+        elapsedMs: playElapsed,
+        p95FrameMs: p95,
+        playing: state.playing,
+        t: state.t,
+        endT: timeline.endT,
+        startT: timeline.firstT,
+        speed: state.speed,
+      };
+    },
+    getPlayback() {
+      return { t: state.t, startT: timeline.firstT, endT: timeline.endT, playing: state.playing, speed: state.speed };
     },
     getLegend(): LegendEntry[] {
       const files = [...timeline.alive].map(([path, s]) => ({ path, lastAuthor: s.lastAuthor, lastCommit: s.lastCommit }));
       return legendFor(files, state.colorBy, data.attributes, theme);
+    },
+    startCapture(captureOptions) {
+      if (destroyed || !renderer || renderer.lost) throw new Error('Recording needs WebGL2');
+      // attachLabels inserts its canvas right after the GL canvas.
+      const labelsCanvas = dom.stage.querySelector<HTMLCanvasElement>('canvas.tl-labels');
+      const capture = startPlayerCapture(ctx, labelsCanvas, captureOptions);
+      const stop = capture.stop;
+      const tracked: TimelapseCapture = {
+        ...capture,
+        stop() {
+          captures.delete(tracked);
+          stop();
+        },
+      };
+      captures.add(tracked);
+      return tracked;
     },
   };
 

@@ -96,8 +96,30 @@ From a bundler, import it instead: `import { mount } from '@overdeck/timelapse';
 | `setColorBy(key)` | Recolor by `'extension'`, `'author'` or an attribute key. A legend appears for anything but `'extension'`. |
 | `appendEvents(events, attributes?)` | Add events (live history) and, optionally, the attribute values of their commits. If the player stopped at the end by playing, it resumes into the new events. A seek that lands on the end stops playback, and later appends do not resume it. |
 | `destroy()` | Stop and remove the player from the element. |
-| `getStats()` | `{ frames, elapsedMs, p95FrameMs, playing, t, endT }`; frames and time count only while playing, since the last seek. `elapsedMs` and `p95FrameMs` are wall-clock frame intervals; a long frame counts at its real length even though history advances at most 250 ms per frame. |
+| `getStats()` | `{ frames, elapsedMs, p95FrameMs, playing, t, endT, startT, speed }`; `startT` is the first event's time and `speed` the current speed; frames and time count only while playing, since the last seek. `elapsedMs` and `p95FrameMs` are wall-clock frame intervals; a long frame counts at its real length even though history advances at most 250 ms per frame. |
+| `getPlayback()` | `{ t, startT, endT, playing, speed }`: the playback position without frame statistics, cheap enough to read every frame. |
 | `getLegend()` | `[{ label, color, count }]` for the current `colorBy`: the top 12 plus "Other". |
+| `startCapture(options?)` | Starts recording the player. Returns `{ stream, canvas, width, height, stop() }`. `options.fps` (default 30) is the stream's frame rate; `options.maxWidth` (default 1920) caps the width, and the player is never scaled up. Width and height are even. Throws `Recording needs WebGL2` when WebGL2 is unavailable. |
+
+#### Recording a clip
+
+`startCapture()` draws a 2D compositor canvas on every frame and seek: the scene, the directory labels, the month and, unless coloring by extension, the legend. Captions, the rail and the controls are not drawn. Record its stream with `MediaRecorder`:
+
+```js
+const capture = controller.startCapture({ fps: 30 });
+const recorder = new MediaRecorder(capture.stream, { mimeType: 'video/webm' });
+const chunks = [];
+recorder.ondataavailable = (event) => chunks.push(event.data);
+recorder.onstop = () => {
+  capture.stop();
+  const clip = new Blob(chunks, { type: 'video/webm' });
+};
+recorder.start(1000);
+controller.play();
+// later: recorder.stop();
+```
+
+The compositor only updates while the player draws frames, so a hidden tab (no animation frames) records nothing new until it is visible again. `destroy()` stops any open capture.
 
 ### Overlays
 

@@ -57,6 +57,36 @@ export interface PlayerStats {
   playing: boolean;
   t: number;
   endT: number;
+  /** The first event's time (0 with no events). PAN-6708. */
+  startT: number;
+  /** The current playback speed. PAN-6708. */
+  speed: number;
+}
+
+/** The playback position only, without frame statistics: cheap enough to read every frame (PAN-6708). */
+export interface PlaybackState {
+  t: number;
+  startT: number;
+  endT: number;
+  playing: boolean;
+  speed: number;
+}
+
+/** startCapture options (PAN-6708). */
+export interface CaptureOptions {
+  /** Frame rate of the capture stream; default 30. */
+  fps?: number;
+  /** Widest compositor in pixels; default 1920. The GL canvas is never scaled up. */
+  maxWidth?: number;
+}
+
+/** A running capture: the compositor canvas and its stream. stop() ends every track; a second stop() does nothing. */
+export interface TimelapseCapture {
+  stream: MediaStream;
+  canvas: HTMLCanvasElement;
+  width: number;
+  height: number;
+  stop(): void;
 }
 
 export interface TimelapseController {
@@ -70,7 +100,11 @@ export interface TimelapseController {
   appendEvents(events: TimelapseEvent[], attributes?: Attributes): void;
   destroy(): void;
   getStats(): PlayerStats;
+  /** The playback position without frame statistics; cheap to read every frame (PAN-6708). */
+  getPlayback(): PlaybackState;
   getLegend(): LegendEntry[];
+  /** Records the player: a 2D compositor redrawn on every frame and seek (PAN-6708). Throws without WebGL2. */
+  startCapture(options?: CaptureOptions): TimelapseCapture;
 }
 
 export interface PlayerState {

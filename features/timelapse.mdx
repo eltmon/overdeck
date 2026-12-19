@@ -52,7 +52,31 @@ A workspace timelapse stays live while its tab is open: a new commit in the work
 
 ## Export HTML
 
-**Export HTML** downloads the timelapse as one self-contained HTML file. It opens in any browser without Overdeck or a network connection, and keeps the colors, legends, PR marks and spend strip. Links back into the dashboard are left out.
+**Export → HTML page** downloads the timelapse as one self-contained HTML file. It opens in any browser without Overdeck or a network connection, and keeps the colors, legends, PR marks and spend strip. Links back into the dashboard are left out.
+
+## Save a video clip
+
+**Export → Video clip…** records the player into a video file:
+
+1. Choose **From** and **To** (whole days, in UTC) and a **Speed** (0.5×, 1×, 2× or 4×). The defaults are the whole history, or from the **Left main** marker for a workspace, at the current speed.
+2. Click **Record**. The player jumps to the start and plays the range while the dialog counts the seconds.
+3. The clip saves when playback reaches the end of the range. **Stop and save** ends it early and keeps what was recorded; **Discard** throws it away.
+
+The file is an MP4 (H.264) where the browser can record one, as in Chrome and Edge, and a WebM elsewhere. It is named after the tab and the dates, for example `timelapse-overdeck-timelapse-2026-01-05-to-2026-02-01.mp4`. The clip shows the map, the folder names, the month and, when coloring by something other than the extension, the legend. The controls, the PR strip and captions are not in it.
+
+Keep the tab visible while recording: the browser pauses the player in a hidden tab, and the recording waits with it. A clip stops after 5 minutes of recording and keeps the first 5 minutes. When the browser cannot record video at all, **Video clip…** is disabled.
+
+## Share a timelapse
+
+**Share** in the timelapse toolbar shares the timelapse through [Shared Sessions](/configuration/shared-sessions):
+
+1. Click **Share**, then **Create link**, and send the link to the people you want to show it to.
+2. Each person who opens the link waits in the lobby until you click **Admit** for them.
+3. An admitted viewer sees the same player, read-only, with its own **Color by** menu. They can play, scrub and zoom; nothing they do changes your view.
+
+Viewers get the same data as the **HTML page** export: the history, its merged PRs and its daily token spend, with the agent or conversation name, model, harness and issue behind each change and the commit authors' names. Links back into your dashboard are left out. A viewer sees the history as it was when they connected; reconnecting loads it again. A timelapse share takes no prompts, so the share dialog has no contributor actions, queue or suggestions. **Kick**, **Revoke** and **End share** work as for a conversation.
+
+Viewers need Overdeck: the browser page at the link says so and shows the `npx @overdeck/core join <code>` command. Until the share service is updated for timelapse shares, **Create link** answers "The share service does not accept timelapse shares yet."
 
 ## On your phone
 
@@ -69,4 +93,4 @@ The phone view is read-only: tapping a file does not open it, a workspace timela
 
 - The timelapse needs a git repository. A polyrepo project's wrapper folder and a workspace that is not a git checkout show "Timelapse needs a git repository."
 - Workspaces that run on another machine have no timelapse here.
-- Exporting a video clip and sharing a timelapse through Shared Sessions are tracked in [#6708](https://github.com/eltmon/overdeck/issues/6708). The phone shows a read-only timelapse; see [On your phone](#on-your-phone).
+- The phone shows a read-only timelapse; see [On your phone](#on-your-phone).

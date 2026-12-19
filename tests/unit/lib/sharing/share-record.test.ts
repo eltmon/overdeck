@@ -113,4 +113,38 @@ describe('share record door', () => {
     expect(await findShareRecordByScope('conversation', 'conv-a')).toEqual({ shortCode: 'BCDFGHJK', record: sampleRecord('conv-a') });
     expect(await findShareRecordByScope('conversation', 'conv-z')).toBeNull();
   });
+  describe('timelapse records (PAN-6708)', () => {
+    function timelapseRecord(scopeId = 'project:x', hex = 'c'): ShareRecord {
+      return { ...sampleRecord(scopeId, hex), scopeKind: 'timelapse' };
+    }
+
+    it('round-trips a timelapse record', async () => {
+      const record = timelapseRecord();
+      await putShareRecord('BCDFGHJK', record);
+      expect(await readShareRecords()).toEqual({ BCDFGHJK: record });
+      expect(await findShareRecordByScope('timelapse', 'project:x')).toEqual({ shortCode: 'BCDFGHJK', record });
+    });
+
+    it('rejects a second short code for the same timelapse, naming it', async () => {
+      await putShareRecord('BCDFGHJK', timelapseRecord());
+      await expect(putShareRecord('LMNPQRST', timelapseRecord('project:x', 'd'))).rejects.toThrow(
+        'A share already exists for timelapse project:x (BCDFGHJK)',
+      );
+    });
+
+    it('keeps a conversation and a timelapse record with the same scopeId text', async () => {
+      await putShareRecord('BCDFGHJK', sampleRecord('project:x'));
+      await putShareRecord('LMNPQRST', timelapseRecord('project:x', 'd'));
+      const rooms = await readShareRecords();
+      expect(Object.values(rooms).map((r) => r.scopeKind).sort()).toEqual(['conversation', 'timelapse']);
+      expect(await findShareRecordByScope('conversation', 'project:x')).toMatchObject({ shortCode: 'BCDFGHJK' });
+      expect(await findShareRecordByScope('timelapse', 'project:x')).toMatchObject({ shortCode: 'LMNPQRST' });
+    });
+
+    it('still throws on an unknown scope kind', async () => {
+      const file = { version: 1, rooms: { BCDFGHJK: { ...sampleRecord(), scopeKind: 'task' } } };
+      writeFileSync(sharedSessionsPath(), JSON.stringify(file));
+      await expect(readShareRecords()).rejects.toThrow('has an unknown scope kind');
+    });
+  });
 });

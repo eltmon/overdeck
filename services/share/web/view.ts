@@ -84,11 +84,15 @@ export function avatarUrlFor(githubId: number): string {
   return `https://avatars.githubusercontent.com/u/${githubId}?s=48`;
 }
 
-/** Copied from `noticeText` in the dashboard's SharedConversationView.tsx. */
-export function noticeText(notice: ViewerNotice): string {
+/**
+ * Copied from `noticeText` in the dashboard's SharedConversationView.tsx, except `scope_unsupported`:
+ * this viewer accepts only conversations, so a timelapse share (PAN-6708 D18) points to Overdeck.
+ */
+export function noticeText(notice: ViewerNotice, code = ''): string {
   switch (notice.kind) {
     case 'host_newer': return 'The host is on a newer Overdeck. Some content may not show.';
-    case 'scope_unsupported': return 'Your Overdeck is too old for this share type. Update Overdeck to join.';
+    case 'scope_unsupported':
+      return `This share opens only in Overdeck. Open the link on a computer with Overdeck, or run npx @overdeck/core join ${code}.`;
     case 'hello_failed': return `Could not start the shared session (${notice.code}).`;
     case 'transcript_unavailable': return "The host's conversation transcript is not available.";
     case 'history_too_large': return 'This conversation is too long to share.';
@@ -115,7 +119,7 @@ function conversationOf(model: ViewerModel): ConversationScreen {
     banner: model.join?.state === 'host-disconnected' ? 'Host disconnected — reconnecting…' : null,
     roster,
     messages: model.messages.map((m) => ({ id: m.id, roleLabel: ROLE_LABELS[m.role], text: m.text, streaming: m.streaming === true })),
-    notices: model.notices.map(noticeText),
+    notices: model.notices.map((notice) => noticeText(notice, model.code)),
   };
 }
 
@@ -156,6 +160,8 @@ export function screenFor(model: ViewerModel): Screen {
     case 'admitted':
     case 'host-disconnected':
       if (join.state === 'admitted' && model.peerPhase === 'lost') return screen('lost', ['Connection to the host was lost.'], [button('Reconnect', 'reconnect')]);
+      // A share this viewer cannot render (a timelapse, PAN-6708) never sends history: say so instead of waiting.
+      if (model.notices.some((n) => n.kind === 'scope_unsupported')) return terminal(noticeText({ kind: 'scope_unsupported' }, code), [leave]);
       if (!model.hasHistory) return screen('waiting-offer', ['Connecting to the host…'], [leave]);
       return screen('conversation', [], [leave], { conversation: conversationOf(model) });
     case 'kicked':

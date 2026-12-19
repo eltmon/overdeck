@@ -81,6 +81,8 @@ function start(): void {
       {
         sendSignal: async (data) => join?.sendSignal(data),
         fetchIceServers: () => (join ? join.fetchIceServers() : Promise.resolve([])),
+        // The hosted viewer renders conversations only; a timelapse share answers scope_unsupported (PAN-6708 D18).
+        scopeKinds: ['conversation'],
       },
       {
         onMessages: (messages) => {

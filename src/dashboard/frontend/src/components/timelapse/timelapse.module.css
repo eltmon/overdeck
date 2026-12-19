@@ -46,6 +46,7 @@
 .button {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   padding: 3px 8px;
   border: 1px solid var(--border);
   border-radius: 6px;

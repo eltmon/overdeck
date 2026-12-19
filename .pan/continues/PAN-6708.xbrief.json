@@ -1,0 +1,530 @@
+{
+  "version": "1",
+  "issueId": "PAN-6708",
+  "created": "2026-12-19T05:16:20.334Z",
+  "updated": "2026-12-19T07:47:03.327Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T07:45Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-19T07:45:45.479Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T07:47Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-19T07:47:03.327Z"
+    }
+  ],
+  "items": {
+    "gate-pan-6669": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T05:16:20.334Z",
+      "doneAt": "2026-12-19T05:17:38.209Z"
+    },
+    "gate-pan-6669.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:17:38.209Z"
+    },
+    "gate-pan-6669.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:17:38.209Z"
+    },
+    "pkg-capture": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T05:17:53.892Z",
+      "doneAt": "2026-12-19T05:23:41.493Z"
+    },
+    "pkg-capture.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:23:41.493Z"
+    },
+    "pkg-capture.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:23:41.493Z"
+    },
+    "pkg-capture.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:23:41.493Z"
+    },
+    "pkg-capture.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:23:41.493Z"
+    },
+    "clip-recorder": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T05:23:46.757Z",
+      "doneAt": "2026-12-19T05:27:24.593Z"
+    },
+    "clip-recorder.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:27:24.593Z"
+    },
+    "clip-recorder.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:27:24.593Z"
+    },
+    "clip-recorder.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:27:24.593Z"
+    },
+    "clip-recorder.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:27:24.593Z"
+    },
+    "clip-recorder.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:27:24.593Z"
+    },
+    "player-split": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T05:27:28.972Z",
+      "doneAt": "2026-12-19T05:32:21.094Z"
+    },
+    "player-split.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:32:21.094Z"
+    },
+    "player-split.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:32:21.094Z"
+    },
+    "player-split.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:32:21.094Z"
+    },
+    "player-split.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:32:21.094Z"
+    },
+    "clip-export-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T05:32:26.171Z",
+      "doneAt": "2026-12-19T05:43:08.511Z"
+    },
+    "clip-export-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:43:08.511Z"
+    },
+    "clip-export-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:43:08.511Z"
+    },
+    "clip-export-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:43:08.511Z"
+    },
+    "clip-export-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:43:08.511Z"
+    },
+    "clip-export-ui.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:43:08.511Z"
+    },
+    "e2e-clip": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T05:43:13.265Z",
+      "doneAt": "2026-12-19T05:47:05.347Z"
+    },
+    "e2e-clip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:47:05.347Z"
+    },
+    "e2e-clip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:47:05.347Z"
+    },
+    "e2e-clip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:47:05.347Z"
+    },
+    "scope-contracts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T05:47:10.873Z",
+      "doneAt": "2026-12-19T06:07:36.258Z"
+    },
+    "scope-contracts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:07:36.258Z"
+    },
+    "scope-contracts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:07:36.258Z"
+    },
+    "scope-contracts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:07:36.258Z"
+    },
+    "scope-contracts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:07:36.258Z"
+    },
+    "scope-contracts.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:07:36.258Z"
+    },
+    "worker-scope": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T06:12:53.192Z",
+      "doneAt": "2026-12-19T06:20:58.208Z"
+    },
+    "worker-scope.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:20:58.208Z"
+    },
+    "worker-scope.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:20:58.208Z"
+    },
+    "worker-scope.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:20:58.208Z"
+    },
+    "worker-scope.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:20:58.208Z"
+    },
+    "share-record-kind": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T06:21:01.911Z",
+      "doneAt": "2026-12-19T06:24:38.750Z"
+    },
+    "share-record-kind.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:24:38.750Z"
+    },
+    "share-record-kind.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:24:38.750Z"
+    },
+    "share-record-kind.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:24:38.750Z"
+    },
+    "share-record-kind.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:24:38.750Z"
+    },
+    "viewer-wire": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T06:24:42.951Z",
+      "doneAt": "2026-12-19T06:34:12.329Z"
+    },
+    "viewer-wire.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:34:12.329Z"
+    },
+    "viewer-wire.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:34:12.329Z"
+    },
+    "viewer-wire.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:34:12.329Z"
+    },
+    "viewer-wire.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:34:12.329Z"
+    },
+    "hub-timelapse": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T06:34:18.409Z",
+      "doneAt": "2026-12-19T06:37:49.529Z"
+    },
+    "hub-timelapse.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:37:49.529Z"
+    },
+    "hub-timelapse.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:37:49.529Z"
+    },
+    "hub-timelapse.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:37:49.529Z"
+    },
+    "hub-timelapse.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:37:49.529Z"
+    },
+    "hub-timelapse.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:37:49.529Z"
+    },
+    "timelapse-bridge": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T06:37:53.757Z",
+      "doneAt": "2026-12-19T06:42:57.002Z"
+    },
+    "timelapse-bridge.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:42:57.002Z"
+    },
+    "timelapse-bridge.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:42:57.002Z"
+    },
+    "timelapse-bridge.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:42:57.002Z"
+    },
+    "timelapse-bridge.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:42:57.002Z"
+    },
+    "share-host-timelapse": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T06:43:01.336Z",
+      "doneAt": "2026-12-19T06:46:01.449Z"
+    },
+    "share-host-timelapse.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:46:01.449Z"
+    },
+    "share-host-timelapse.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:46:01.449Z"
+    },
+    "share-host-timelapse.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:46:01.449Z"
+    },
+    "share-host-timelapse.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:46:01.449Z"
+    },
+    "share-host-timelapse.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:46:01.449Z"
+    },
+    "shares-route-timelapse": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T06:46:04.760Z",
+      "doneAt": "2026-12-19T06:49:03.141Z"
+    },
+    "shares-route-timelapse.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:49:03.141Z"
+    },
+    "shares-route-timelapse.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:49:03.141Z"
+    },
+    "shares-route-timelapse.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:49:03.141Z"
+    },
+    "shares-route-timelapse.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:49:03.141Z"
+    },
+    "integration-timelapse-share": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T06:49:07.343Z",
+      "doneAt": "2026-12-19T06:50:37.612Z"
+    },
+    "integration-timelapse-share.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:50:37.612Z"
+    },
+    "integration-timelapse-share.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:50:37.612Z"
+    },
+    "integration-timelapse-share.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:50:37.612Z"
+    },
+    "integration-timelapse-share.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:50:37.612Z"
+    },
+    "web-viewer-scope": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T06:52:51.736Z",
+      "doneAt": "2026-12-19T06:55:45.233Z"
+    },
+    "web-viewer-scope.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:55:45.233Z"
+    },
+    "web-viewer-scope.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:55:45.233Z"
+    },
+    "join-hook-timelapse": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T06:55:49.496Z",
+      "doneAt": "2026-12-19T06:59:08.785Z"
+    },
+    "join-hook-timelapse.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:59:08.785Z"
+    },
+    "join-hook-timelapse.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:59:08.785Z"
+    },
+    "join-hook-timelapse.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T06:59:08.785Z"
+    },
+    "shared-timelapse-screen": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T06:59:13.806Z",
+      "doneAt": "2026-12-19T07:03:07.452Z"
+    },
+    "shared-timelapse-screen.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:03:07.452Z"
+    },
+    "shared-timelapse-screen.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:03:07.452Z"
+    },
+    "shared-timelapse-screen.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:03:07.452Z"
+    },
+    "shared-timelapse-screen.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:03:07.452Z"
+    },
+    "share-dialog-timelapse": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T07:03:11.173Z",
+      "doneAt": "2026-12-19T07:06:42.671Z"
+    },
+    "share-dialog-timelapse.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:06:42.671Z"
+    },
+    "share-dialog-timelapse.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:06:42.671Z"
+    },
+    "share-dialog-timelapse.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:06:42.671Z"
+    },
+    "share-dialog-timelapse.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:06:42.671Z"
+    },
+    "toolbar-share-button": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T07:06:47.022Z",
+      "doneAt": "2026-12-19T07:09:30.526Z"
+    },
+    "toolbar-share-button.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:09:30.526Z"
+    },
+    "toolbar-share-button.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:09:30.526Z"
+    },
+    "timelapse-hub-deps": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T07:09:34.223Z",
+      "doneAt": "2026-12-19T07:12:50.659Z"
+    },
+    "timelapse-hub-deps.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:12:50.659Z"
+    },
+    "timelapse-hub-deps.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:12:50.659Z"
+    },
+    "timelapse-hub-deps.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:12:50.659Z"
+    },
+    "e2e-shared-timelapse": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T07:12:55.944Z",
+      "doneAt": "2026-12-19T07:16:29.372Z"
+    },
+    "e2e-shared-timelapse.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:16:29.372Z"
+    },
+    "e2e-shared-timelapse.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:16:29.372Z"
+    },
+    "e2e-shared-timelapse.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:16:29.372Z"
+    },
+    "e2e-shared-timelapse.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:16:29.372Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T07:16:33.129Z",
+      "doneAt": "2026-12-19T07:19:23.979Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:19:23.979Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:19:23.979Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:19:23.979Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T07:19:23.979Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-19T07:45:45Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6708\n\n# Review — PAN-6708\n## Verdict: CHANGES REQUESTED — AC-81 unmet: the PR body does not record the local Playwright run result or the screenshot paths\n\n## Context\n- Run ID: agent-pan-6708-review-f2ad4dcd\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6708/.pan/review/agent-pan-6708-review-f2ad4dcd/context.json\n- Branch / workspace: feature/pan-6708 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6708\n- PR: https://github.com/eltmon/overdeck/pull/6789\n- HEAD reviewed: f2ad4dcd78a0aef443a25925389d565941982c24\n- Base: c0a94a9c8970 (merge-base with origin/main; the branch contains origin/main). Prior cycle: none.\n\n## Blocking Findings\n\n### [requirements] AC-81: the PR body does not record the local e2e run or the screenshot paths — PR #6789 body\n- Severity: ! (failure of an explicit in-scope acceptance criterion)\n- Classification / requirement scope: validation gap (process evidence); in_pr_scope\n- Trigger and changed-code connection: AC-81 reads \"both dashboards use their own temp OVERDECK_HOME and separate Playwright browser contexts, **and the PR body records the local run result and the screenshot paths**\". The `e2e-shared-timelapse` item (spec `src/dashboard/frontend/tests/pan-6708-shared-timelapse.spec.ts`) is excluded from CI by its first line, so the PR body is the only reviewer-visible record the AC asks for.\n- Expected / observed / impact: Expected the PR body to state the run result and the `docs/screenshots/pan-6708/` (or `test-results/pan-6708/`) paths. Observed: the body is the checklist plus CodeRabbit's summary; it has no run result and no screenshot path. The run result (\"1 passed (23.0 s)\") and the screenshot copy are only in commit `8fe9c54d8ec`'s message, and the clip spec's run (\"Passed locally (18 s)\") is only in its commit message. No product behavior is affected.\n- Evidence: `gh pr view 6789 --json body` (no \"passed\", no \"screenshot\", no path). The isolation half of AC-81 is met: the spec creates `pan-6708-host-`/`pan-6708-viewer-` temp homes and fake HOMEs (lines 164–167) and two `browser.newContext` contexts (lines 197–198).\n- Fix: Edit the PR body to add a \"Local e2e runs\" section: `pan-6708-shared-timelapse.spec.ts` — 1 passed (23.0 s) after `npm run build`; `pan-6708-timelapse-clip.spec.ts` — passed (18 s); screenshots `docs/screenshots/pan-6708/shared-timelapse-host.png`, `shared-timelapse-viewer.png`, `clip-recording.png` (written to `test-results/pan-6708/`). No code change is needed.\n\n## Non-blocking Findings\n\n1. **~ [correctness] Route `.git` check and build-service resolution disagree** — `src/dashboard/server/routes/shares.ts` `createTimelapseShare` / `hasGitDir`. Implementation defect, bounded. The route accepts a project when `<project.path>/.git` exists; the build service (`timelapse-builds.ts` `resolve`) instead answers `not-git` for a polyrepo project and otherwise relies on `git rev-parse`. So (a) a polyrepo wrapper with its own `.git` gets a share whose viewers see \"The host's timelapse needs a git repository.\", and (b) a project registered at a subdirectory of a repository (no `.git` in its own path) gets a ready pane with a **Share** button, but **Create link** answers 409 `not_a_git_repo`. Path (a) is not reachable from the UI, because the pane hides Share on the data route's 409. Fix: reuse the build service's resolution (or the data route's answer) instead of a separate `.git` stat. Static trace only.\n2. **~ [correctness] A malformed or newer-format timelapse payload takes the viewer to the root recovery screen** — `SharedTimelapseView.tsx` → `TimelapsePlayer.tsx` mount effect. `readTimelapsePayload` checks only that `data` is an object; `mount()` throws `TimelapseDataError` inside a `useEffect`, and the shared route (`App.tsx` line 134) sits only under `RootErrorBoundary` (`main.tsx`). Same-version hosts send data that their own pane mounts, so this needs version skew (a future packed format) or a hostile host. Fix: catch the mount error in `TimelapsePlayer` (or a local boundary in `SharedTimelapseView`) and show \"This timelapse could not be shown.\" Hypothesis for skew; not reproduced.\n3. **~ [ux] A renegotiation restarts the viewer's player** — `useSharedJoin.ts` `nextTimelapseState`. Each new peer gets the memoized payload again, but it arrives as a new object, so `data` identity changes and `TimelapsePlayer` remounts and replays from `forkT`/start even at the same `headSha`. AC-67 (state stays `ready`) is still met. Fix: keep the current state when `payload.headSha === current.headSha`.\n4. **~ [correctness] The bridge's 5-minute build wait is shared by all waiters** — `timelapse-bridge.ts` `run()`. `waited` counts from the first waiter, so a viewer who joins late in a long build can get `build_failed` after less than 5 minutes; reconnecting retries. Bounded.\n5. **≉ [spec] AC-27 \"pass unchanged\" conflicts with AC-28** — Specification defect. `peer-hub.test.ts` and `peer-hub-loopback`/`loopback-viewer` needed expectation edits for the sixth `timelapse` label and `scopeKinds: ['conversation','timelapse']`, which AC-28 and FR-7 require. Only the hello/label expectations changed; no conversation-behavior assertion changed, and `share-host.test.ts` is untouched and passes (48/48). Spec correction: AC-27 should say \"pass with only the channel-list and hello `scopeKinds` expectations updated\".\n6. **? [security] What a share sends** — The payload equals the HTML export (`exportableData`, now in `src/lib/timelapse/export-data.ts`): git author display names (`%an`, no emails), the `agent` attribute (`conversation:<name>` or an agent id), model, harness, issue, merged PRs and daily spend. The dialog tells the host about history, PRs and spend, but not that conversation names and agent ids are included. Optional: mention it in the dialog copy. Admission by the host is required, and the route stays at admin scope, so no exposure beyond an explicit host decision.\n7. **? Stub-UI scanner flag** — `TimelapseView.tsx:107` `useState(false)` for `exportOpen` is not a stub: `setExportOpen` toggles it from the Export button and closes it from the overlay, the menu and each item.\n8. **Note** — The `clip-recording.png` screenshot predates the Share button (the toolbar shows only Export). It is not a defect; it may be worth re-capturing for docs.\n9. **Note** — The two Playwright specs are excluded from CI (`playwright-ci: exclude`), like `pan-4475-shared-viewer.spec.ts`; ACs 21–23 and 78–80 rest on the author's local runs and screenshots.\n\nCodeRabbit: its review was still in progress at this head, and it had posted no inline comments (`gh api repos/eltmon/overdeck/pulls/6789/comments` empty), so there was nothing to verify.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| packages/contracts/src/sharing.ts, sharing-wire.ts (+ test) | Reviewed: scope union, 6 channels, `shareScopeId`, `parseTimelapseTargetId` (regex 1–190 non-control chars), `negotiateHello` per-kind id check |\n| services/share/src/routes.ts | Reviewed: `parseScope` rebuilds from known keys, prefix + length + control-char checks |\n| services/share/src/pages.ts | Reviewed: scope-neutral copy (AC-32) |\n| services/share/web/main.ts, view.ts | Reviewed: `scopeKinds: ['conversation']`, scope_unsupported screen with `npx @overdeck/core join <code>` |\n| src/lib/sharing/share-record.ts | Reviewed: `scopeKind` union, per-kind uniqueness, unknown kind throws |\n| src/lib/timelapse/export-data.ts, routes/timelapse.ts | Reviewed: verbatim move; both callers import it (no other importers) |\n| src/dashboard/server/routes/shares.ts | Reviewed (finding 1) |\n| src/dashboard/server/services/share-host.ts | Reviewed: `scopeOf`, `share_service_outdated` only for timelapse 400, `sendPrompt` 409, resume, production `createHub` |\n| src/dashboard/server/sharing/peer-hub.ts | Reviewed: read-only guards on submit, controller-send, terminal-watch, drafts, conversation; timelapse attach after hello and channel open; RangeError → too_large; detach on close |\n| src/dashboard/server/sharing/timelapse-bridge.ts, timelapse-share.ts | Reviewed (finding 4): shared wait, phase dedupe, memo by headSha, catch → build_failed, restart for late sinks, inert deps |\n| packages/timelapse/src/core/capture.ts, context.ts, mount.ts, index.ts, README.md | Reviewed: compositor redraw in frame/seek events, even sizes, idempotent stop, destroy stops captures, getStats startT/speed |\n| frontend clipRecorder.ts, ClipExportDialog.tsx | Reviewed: mime order, restore, 5-min truncation, cancel; Modal `dismissible={false}` disables X, Escape and backdrop (Modal.tsx lines 142, 175, 205) |\n| frontend TimelapsePlayer.tsx, TimelapseView.tsx, TimelapsePane.tsx, colorByOptions.ts, timelapse.module.css | Reviewed: remount rules, holdRemount, onController(null) cancels a recording before destroy, live re-apply keyed by head, Share hidden for not-found/not-git |\n| frontend webrtc-viewer.ts, useSharedJoin.ts, SharedTimelapseView.tsx, SharedConversationView.tsx, ShareDialog.tsx, SharingLobbyPanel.tsx, shareApi.ts | Reviewed (findings 2, 3) |\n| All new/changed test files (contracts, unit, server `__tests__`, integration, frontend `__tests__`, loopback-viewer.ts) | Reviewed by diff and run (see Verification); existing-test edits limited to the hello/channel expectations (finding 5) |\n| src/dashboard/frontend/tests/pan-6708-*.spec.ts, tests/e2e/browser/timelapse-capture.slow.test.ts | Reviewed: isolation, magic-byte checks; capture test runs in CI `test-browser` |\n| scripts/frontend-test-subset.txt | Reviewed: the 4 new frontend test files are listed in sorted position; modified ones already listed |\n| features/timelapse.mdx, docs/SHARED-SESSIONS.md, configuration/shared-sessions.mdx, docs/DASHBOARD-ARCHITECTURE.md, .overdeck/context/codebase/architecture.md, changelog.d/pan-6708.md | Reviewed |\n| docs/screenshots/pan-6708/*.png | Reviewed (viewed): viewer shows the canvas, Color by, no Terminal/composer; clip dialog in recording state |\n| .pan/drafts/PAN-6708.md, .pan/continues/*, .pan/specs/* xBRIEF | Reviewed the `## PAN-6669 as merged` table (AC-2); other plan artifacts not applicable (planning metadata) |\n\n### Dimensions\n- Correctness: findings 1–4; no blocker.\n- Security: target ids parsed by regex and looked up by key/param query; Worker rebuilds scope from known keys; host admission required; route at admin scope; sanitizer shared with the export; `__proto__`-shaped project keys reach an admin-only lookup that fails closed with a 500 (harmless, pre-existing pattern in the timelapse route). Finding 6.\n- Performance: one `get` per poll shared across viewers; payload memoized per head; 32 Mi-char cap; capture runs no loop of its own; no sync blocking added beyond the existing `getProjectSync` config read used elsewhere in the server.\n- Requirements/UX: AC matrix below; one unmet AC (81).\n\n### AC matrix\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1 | Met (not triggered) | Markers present; gate took the AC-2 path |\n| 2 | Met | `.pan/drafts/PAN-6708.md` line 499 table; `merge-base --is-ancestor origin/main HEAD` true |\n| 3–6 | Met | `tests/e2e/browser/timelapse-capture.slow.test.ts`; CI `test-browser` pass on this head |\n| 7–11 | Met | clipRecorder.test.ts (run, pass) |\n| 12–15 | Met | TimelapsePlayer.test.tsx, TimelapseView.test.tsx (run, pass) |\n| 16–20 | Met | TimelapseView.test.tsx, ClipExportDialog.test.tsx (run, pass) |\n| 21–23 | Unverified by this review | Local-only spec; author's commit message reports a pass; not in CI |\n| 24–26 | Met | sharing-wire.test.ts (run, pass) |\n| 27 | Met with spec caveat | share-host.test.ts unchanged, 48/48; peer-hub.test.ts needed AC-28 expectation edits (finding 5) |\n| 28 | Met | peer-hub.test.ts (run, pass) |\n| 29–32 | Met | tests/unit/services/share/routes.test.ts (run, pass) |\n| 33–36 | Met | share-record.test.ts (run, pass) |\n| 37–40 | Met | webrtc-viewer.test.ts (run, pass) |\n| 41–44 | Met | timelapse-bridge.test.ts (run, pass) |\n| 45–49 | Met | peer-hub-timelapse.test.ts (run, pass) |\n| 50–54 | Met | share-host-timelapse.test.ts (run, pass) |\n| 55–58 | Met | shares.test.ts (run, pass); existing route tests untouched |\n| 59–62 | Met | tests/integration/services/share/timelapse-share.test.ts (Miniflare + werift, run, pass) |\n| 63 | Met | view.test.ts (run, pass) |\n| 64 | Met | `node services/share/scripts/build-web.mjs` → viewer.js 28,287 bytes |\n| 65–67 | Met | useSharedJoin.test.tsx (run, pass); finding 3 |\n| 68–71 | Met | SharedTimelapseView.test.tsx, SharedConversationView.test.tsx (run, pass) |\n| 72–75 | Met | ShareDialog.test.tsx, SharingLobbyPanel.test.tsx (run, pass) |\n| 76–77 | Met | TimelapseView.test.tsx (run, pass) |\n| 78–80 | Unverified by this review | Local-only spec; screenshots in docs/screenshots/pan-6708 show the canvas and Color by and no Terminal |\n| 81 | **Unmet** | Isolation met; PR body lacks run result and screenshot paths (blocker) |\n| 82–84 | Met | features/timelapse.mdx headings; SHARED-SESSIONS.md section + channel row; changelog `#### New` with two linked bullets |\n| 85 | Met | `npm run lint:docs` → passed |\n| 86–88 | Met | timelapse-share.test.ts (run, pass) |\n\n## Verification\n- Root Vitest (10 files): sharing-wire, share-record, shares route, Worker routes, web view, timelapse-bridge, peer-hub-timelapse, share-host-timelapse, timelapse-share, peer-hub → 10 passed, 255 tests.\n- Root Vitest: share-host.test.ts → 48 passed.\n- Integration: timelapse-share, share peer-hub, peer-hub-loopback → 3 files, 5 tests passed.\n- Frontend Vitest (10 files): ClipExportDialog, TimelapsePlayer, TimelapseView, clipRecorder, SharedTimelapseView, SharedConversationView, ShareDialog, SharingLobbyPanel, useSharedJoin, webrtc-viewer → 197 passed.\n- `npm run lint:effect-diagnostics` → passed (227 known, none new); CI `lint-group (effect)` also pass.\n- `npm run lint:docs` → passed.\n- Hosted viewer build → 28,287 bytes; tree clean afterwards.\n- CI on f2ad4dcd: pass — build, lint, lint-groups, test-browser, test-shard 2/4 and 3/4, integrations, smoke, mobile-android, overdeck/test (verification gate: install + typecheck). Pending at review time — test-shard 1/4 and 4/4, test-frontend, test-e2e, bare-host-linux, CodeRabbit: unverified.\n- Not run: the two local-only Playwright specs (need two dashboards + Miniflare); evidence is the author's commit messages and screenshots.\n\n## Scope Note\nThe single blocker is a PR-body edit; no code change is required. A re-review should only need to confirm the PR body and the then-finished CI shards.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6708/.pan/review/agent-pan-6708-review-f2ad4dcd/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6708 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-19T07:47:03Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6708 (PR #6789)\n\nCodeRabbit posted 17 inline finding(s). CodeRabbit is advisory.\n\n- Thread 4986869874 · .pan/specs/2026-12-18-PAN-6708-timelapse-mp4-clip-export-and-sharing-through-shared-sessions.xbrief.json:166 [Minor]: Run the capture test at its actual path.\n  https://github.com/eltmon/overdeck/pull/6789#discussion_r4986869874\n- Thread 4986869877 · docs/SHARED-SESSIONS.md:166 [Minor]: Correct the recovery condition after a downgrade.\n  https://github.com/eltmon/overdeck/pull/6789#discussion_r4986869877\n- Thread 4986869882 · packages/timelapse/src/core/capture.ts:101 [Minor]: Remove the listeners when stream creation fails.\n  https://github.com/eltmon/overdeck/pull/6789#discussion_r4986869882\n- Thread 4986869887 · src/dashboard/frontend/src/components/chat/sharing/SharedConversationView.tsx:374 [Minor]: Keep room-management controls for timelapse controllers.\n  https://github.com/eltmon/overdeck/pull/6789#discussion_r4986869887\n- Thread 4986869890 · src/dashboard/frontend/src/components/chat/sharing/webrtc-viewer.ts:230 [Minor]: Shorten the timelapse title before the producer sends it.\n  https://github.com/eltmon/overdeck/pull/6789#discussion_r4986869890\n- Thread 4986869894 · src/dashboard/frontend/src/components/chat/sharing/webrtc-viewer.ts:235 [Minor]: Contain invalid timelapse data before mounting the player.\n  https://github.com/eltmon/overdeck/pull/6789#discussion_r4986869894\n- Thread 4986869897 · src/dashboard/frontend/src/components/timelapse/ClipExportDialog.tsx:65 [Minor]: Enforce the date limits when Record is clicked.\n  https://github.com/eltmon/overdeck/pull/6789#discussion_r4986869897\n- Thread 4986869898 · src/dashboard/frontend/src/components/timelapse/clipRecorder.ts:122 [Minor]: Restore live playback’s natural-end state.\n  https://github.com/eltmon/overdeck/pull/6789#discussion_r4986869898\n- Thread 4986869900 · src/dashboard/frontend/src/components/timelapse/clipRecorder.ts:138 [Minor]: Release capture on both recorder startup failures.\n  https://github.com/eltmon/overdeck/pull/6789#discussion_r4986869900\n- Thread 4986869902 · src/dashboard/frontend/src/components/timelapse/clipRecorder.ts:179 [Minor]: Read playback progress without sorting frame telemetry.\n  https://github.com/eltmon/overdeck/pull/6789#discussion_r4986869902\n- Thread 4986869904 · src/dashboard/frontend/src/components/timelapse/clipRecorder.ts:188 [Minor]: Enforce the recording deadline independently of animation frames.\n  https://github.com/eltmon/overdeck/pull/6789#discussion_r4986869904\n- Thread 4986869908 · src/dashboard/frontend/src/components/timelapse/clipRecorder.ts:192 [Minor]: Do not rewind a clip that starts at the end of history.\n  https://github.com/eltmon/overdeck/pull/6789#discussion_r4986869908\n- Thread 4986869911 · src/dashboard/frontend/src/components/timelapse/TimelapsePlayer.tsx:99 [Minor]: Keep playback speed when applying a deferred theme change.\n  https://github.com/eltmon/overdeck/pull/6789#discussion_r4986869911\n- Thread 4986869913 · src/dashboard/frontend/src/components/timelapse/TimelapseView.tsx:303 [Minor]: Close or refresh the clip dialog when the player controller changes.\n  https://github.com/eltmon/overdeck/pull/6789#discussion_r4986869913\n- Thread 4986869916 · src/dashboard/frontend/src/components/timelapse/TimelapseView.tsx:305 [Minor]: Return focus to Export when the clip dialog closes.\n  https://github.com/eltmon/overdeck/pull/6789#discussion_r4986869916\n- Thread 4986869920 · src/dashboard/server/sharing/timelapse-bridge.ts:107 [Minor]: Apply the maximum wait to pending build-service calls.\n  https://github.com/eltmon/overdeck/pull/6789#discussion_r4986869920\n- Thread 4986869923 · src/dashboard/server/sharing/timelapse-bridge.ts:141 [Minor]: Do not use the Git SHA as the complete payload cache key.\n  https://github.com/eltmon/overdeck/pull/6789#discussion_r4986869923\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6789/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6708 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #6789 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

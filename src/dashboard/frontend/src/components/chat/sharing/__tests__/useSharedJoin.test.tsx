@@ -555,3 +555,65 @@ describe('useSharedJoin controller commands (PAN-4478 WI-6)', () => {
     expect(result.current.selfGithubId).toBeNull();
   });
 });
+
+describe('useSharedJoin timelapse shares (PAN-6708 WI-16)', () => {
+  const TIMELAPSE = { kind: 'timelapse' as const, targetId: 'project:alpha' };
+  const DATA = { kind: 'data' as const, title: 'Timelapse · Alpha', headSha: 'abcdef1', forkT: null, data: { schemaVersion: 1, events: [] } };
+
+  async function admitted() {
+    const f = fakes(view('admitted'));
+    const hook = renderHook(() => useSharedJoin(CODE, { api: f.api, viewer: f.viewer }));
+    await waitFor(() => expect(hook.result.current.phase).toBe('live'));
+    emit(f, { type: 'signal', data: OFFER });
+    return { f, ...hook, peer: f.viewers[0]! };
+  }
+
+  it('keeps the negotiated scope', async () => {
+    const { result, peer } = await admitted();
+    expect(result.current.scope).toBeNull();
+    expect(result.current.timelapse).toEqual({ status: 'waiting' });
+    act(() => peer.callbacks.onScope?.(TIMELAPSE));
+    expect(result.current.scope).toEqual(TIMELAPSE);
+  });
+
+  it('moves from building to ready', async () => {
+    const { result, peer } = await admitted();
+    act(() => peer.callbacks.onTimelapse?.({ kind: 'building', phase: 'git' }));
+    expect(result.current.timelapse).toEqual({ status: 'building', phase: 'git' });
+    act(() => peer.callbacks.onTimelapse?.(DATA));
+    expect(result.current.timelapse).toEqual({ status: 'ready', title: DATA.title, headSha: DATA.headSha, forkT: null, data: DATA.data });
+  });
+
+  it('keeps a ready timelapse through a renegotiation, and a new data replaces it', async () => {
+    const { result, peer } = await admitted();
+    act(() => peer.callbacks.onTimelapse?.(DATA));
+    act(() => peer.callbacks.onScope?.(TIMELAPSE));
+    act(() => peer.callbacks.onTimelapse?.({ kind: 'building', phase: 'git' }));
+    expect(result.current.timelapse.status).toBe('ready');
+    const ready = result.current.timelapse;
+    act(() => peer.callbacks.onTimelapse?.({ ...DATA, data: { schemaVersion: 1, events: [] } }));
+    expect(result.current.timelapse).toBe(ready);
+    act(() => peer.callbacks.onTimelapse?.({ ...DATA, headSha: 'abcdef2' }));
+    expect(result.current.timelapse).toMatchObject({ status: 'ready', headSha: 'abcdef2' });
+    act(() => peer.callbacks.onTimelapse?.({ kind: 'unavailable', reason: 'target_not_found' }));
+    expect(result.current.timelapse).toEqual({ status: 'unavailable', reason: 'target_not_found' });
+  });
+
+  it('resets scope and timelapse when the join leaves the live states', async () => {
+    const { f, result, peer } = await admitted();
+    act(() => peer.callbacks.onScope?.(TIMELAPSE));
+    act(() => peer.callbacks.onTimelapse?.(DATA));
+    emit(f, { type: 'state', view: view('left') });
+    expect(result.current.scope).toBeNull();
+    expect(result.current.timelapse).toEqual({ status: 'waiting' });
+  });
+
+  it('resets them on leave()', async () => {
+    const { result, peer } = await admitted();
+    act(() => peer.callbacks.onScope?.(TIMELAPSE));
+    act(() => peer.callbacks.onTimelapse?.(DATA));
+    act(() => result.current.leave());
+    expect(result.current.scope).toBeNull();
+    expect(result.current.timelapse).toEqual({ status: 'waiting' });
+  });
+});
