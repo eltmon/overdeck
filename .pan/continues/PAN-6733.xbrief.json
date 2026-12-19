@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6733",
   "created": "2026-12-19T00:50:57.361Z",
-  "updated": "2026-12-19T01:07:41.721Z",
+  "updated": "2026-12-19T01:07:48.263Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "status-key-source.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T01:07:41.720Z"
+    },
+    "key-change-restarts-search": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6733",
+      "claimedAt": "2026-12-19T01:07:48.263Z"
     }
   }
 }
