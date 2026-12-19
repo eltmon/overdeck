@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6799",
+  "created": "2026-12-19T09:54:58.761Z",
+  "updated": "2026-12-19T09:54:58.762Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "skill-failed-push-branch": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6799",
+      "claimedAt": "2026-12-19T09:54:58.761Z"
+    }
+  }
+}
