@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6708",
   "created": "2026-12-19T05:16:20.334Z",
-  "updated": "2026-12-19T06:50:37.613Z",
+  "updated": "2026-12-19T06:52:51.737Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -346,6 +346,11 @@
     "integration-timelapse-share.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T06:50:37.612Z"
+    },
+    "web-viewer-scope": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T06:52:51.736Z"
     }
   }
 }
