@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6711",
   "created": "2026-12-19T02:06:59.601Z",
-  "updated": "2026-12-19T02:37:25.866Z",
+  "updated": "2026-12-19T02:37:31.981Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "maps-routes.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T02:37:25.866Z"
+    },
+    "impact-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6711",
+      "claimedAt": "2026-12-19T02:37:31.980Z"
     }
   }
 }
