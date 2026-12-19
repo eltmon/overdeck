@@ -4,17 +4,17 @@
     "created": "2026-12-18T23:47:31Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6711: Architecture map view: impact overlay in the dashboard with click-through to plan items, PRs and files",
-    "updated": "2026-12-18T23:54:15.571Z"
+    "updated": "2026-12-19T02:05:02.172Z"
   },
   "plan": {
     "id": "pan-6711",
     "title": "Architecture map view: impact overlay in the dashboard with click-through to plan items, PRs and files",
-    "status": "proposed",
+    "status": "running",
     "uid": "e40819a9-2405-499c-a7d7-e3a60a37ac37",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-18T23:47:31Z",
-    "updated": "2026-12-18T23:54:15.571Z",
+    "updated": "2026-12-19T02:05:02.172Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6711",
@@ -725,5 +725,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
