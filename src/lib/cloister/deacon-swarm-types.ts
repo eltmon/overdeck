@@ -67,7 +67,9 @@ export interface CoordinateSwarmSlotsDeps {
   ) => Promise<string[]>;
   recordSlotAssignment: (workspacePath: string, issueId: string, assignment: SlotAssignment) => Promise<void>;
   clearSlotAssignment: (workspacePath: string, issueId: string, slotIndex: number, itemId?: string) => Promise<void>;
-  runGitCommand: (command: string, cwd: string) => Promise<unknown>;
+  runGitCommand: (command: string, cwd: string, env?: NodeJS.ProcessEnv) => Promise<unknown>;
+  /** PAN-6850: the trusted git environment of a workspace or slot repository; `workspaceRootGitEnv` by default. */
+  gitEnvFor?: (issueId: string, root: { repoKey: string; dir: string }) => Promise<NodeJS.ProcessEnv>;
   /**
    * PAN-6734: force-delete a local slot branch without replacing the repository's config file.
    * Optional; the default is `deleteLocalBranch(repo, branch, { force: true })`.

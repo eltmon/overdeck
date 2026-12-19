@@ -80,6 +80,8 @@ vi.mock('../../../src/lib/projects.js', () => ({
   findProjectByTeam: () => ({ path: mocks.home }),
 }));
 
+// PAN-6850: no registered checkout here; the resolver has its own real-git tests.
+vi.mock('../../../src/lib/git/trusted-git-env.js', () => ({ workspacePathGitEnv: async () => undefined }));
 vi.mock('../../../src/lib/workspace-manager.js', () => ({ createWorkspace: vi.fn() }));
 vi.mock('../../../src/lib/workspace-manager/setup-marker.js', () => ({ workspaceNeedsSetup: () => false }));
 vi.mock('../../../src/lib/review-artifacts.js', () => ({

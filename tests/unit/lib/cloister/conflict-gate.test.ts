@@ -21,6 +21,9 @@ function makeRunner(results: Array<{ stdout?: string; stderr?: string } | Error>
   });
 }
 
+/** '/workspace' is no registered worktree; the real resolver is covered by agent-writable-git.test.ts. */
+const resolveGitEnv = async () => undefined;
+
 function commandError(message: string, fields: { code?: number; stdout?: string; stderr?: string } = {}): Error {
   return Object.assign(new Error(message), fields);
 }
@@ -48,10 +51,19 @@ function makeGateDeps(facts: PrFacts, mergeability: 'clean' | 'conflicts' | 'unk
 }
 
 describe('checkBranchMergeability', () => {
+  it('answers unknown and runs no git when the workspace has no trusted git environment (PAN-6850)', async () => {
+    const exec = makeRunner([]);
+    const refuse = async () => { throw new Error('not a worktree'); };
+
+    await expect(checkBranchMergeability('PAN-1765', '/workspace', 'main', { exec, resolveGitEnv: refuse })).resolves.toBe('unknown');
+
+    expect(exec).not.toHaveBeenCalled();
+  });
+
   it('returns clean when merge-tree reports a writable tree', async () => {
     const exec = makeRunner([{ stdout: '' }, { stdout: 'tree-hash\n' }]);
 
-    await expect(checkBranchMergeability('/workspace', 'main', { exec })).resolves.toBe('clean');
+    await expect(checkBranchMergeability('PAN-1765', '/workspace', 'main', { exec, resolveGitEnv })).resolves.toBe('clean');
 
     expect(exec).toHaveBeenNthCalledWith(
       1,
@@ -74,13 +86,13 @@ describe('checkBranchMergeability', () => {
       }),
     ]);
 
-    await expect(checkBranchMergeability('/workspace', 'main', { exec })).resolves.toBe('conflicts');
+    await expect(checkBranchMergeability('PAN-1765', '/workspace', 'main', { exec, resolveGitEnv })).resolves.toBe('conflicts');
   });
 
   it('returns unknown when fetch fails', async () => {
     const exec = makeRunner([commandError('network failed', { code: 128, stderr: 'fatal: unable to access origin' })]);
 
-    await expect(checkBranchMergeability('/workspace', 'main', { exec })).resolves.toBe('unknown');
+    await expect(checkBranchMergeability('PAN-1765', '/workspace', 'main', { exec, resolveGitEnv })).resolves.toBe('unknown');
     expect(exec).toHaveBeenCalledTimes(1);
   });
 
@@ -90,13 +102,13 @@ describe('checkBranchMergeability', () => {
       commandError('old git', { code: 129, stderr: 'usage: git merge-tree [--write-tree]' }),
     ]);
 
-    await expect(checkBranchMergeability('/workspace', 'main', { exec })).resolves.toBe('unknown');
+    await expect(checkBranchMergeability('PAN-1765', '/workspace', 'main', { exec, resolveGitEnv })).resolves.toBe('unknown');
   });
 
   it('uses only fetch and merge-tree commands', async () => {
     const exec = makeRunner([{ stdout: '' }, { stdout: 'tree-hash\n' }]);
 
-    await checkBranchMergeability('/workspace', 'main', { exec });
+    await checkBranchMergeability('PAN-1765', '/workspace', 'main', { exec, resolveGitEnv });
 
     const commands = vi.mocked(exec).mock.calls.map(([command]) => command);
     expect(commands).toEqual([
@@ -157,7 +169,7 @@ describe('probeBranchConflictPaths', () => {
       }),
     ]);
 
-    await expect(probeBranchConflictPaths('/workspace', 'main', { exec })).resolves.toEqual({
+    await expect(probeBranchConflictPaths('PAN-1765', '/workspace', 'main', { exec, resolveGitEnv })).resolves.toEqual({
       mergeability: 'conflicts',
       paths: ['a.txt'],
     });
@@ -180,7 +192,7 @@ describe('probeBranchConflictPaths', () => {
       }),
     ]);
 
-    await expect(probeBranchConflictPaths('/workspace', 'main', { exec })).resolves.toEqual({
+    await expect(probeBranchConflictPaths('PAN-1765', '/workspace', 'main', { exec, resolveGitEnv })).resolves.toEqual({
       mergeability: 'conflicts',
       paths: ['a.txt', 'b.txt', 'c.txt'],
     });
@@ -189,7 +201,7 @@ describe('probeBranchConflictPaths', () => {
   it('returns clean with an empty paths array', async () => {
     const exec = makeRunner([{ stdout: '' }, { stdout: 'cae77a980c249d3659de60a47ca6d238132e3015\n' }]);
 
-    await expect(probeBranchConflictPaths('/workspace', 'main', { exec })).resolves.toEqual({
+    await expect(probeBranchConflictPaths('PAN-1765', '/workspace', 'main', { exec, resolveGitEnv })).resolves.toEqual({
       mergeability: 'clean',
       paths: [],
     });
@@ -201,7 +213,7 @@ describe('probeBranchConflictPaths', () => {
       commandError('old git', { code: 129, stderr: 'usage: git merge-tree [--write-tree]' }),
     ]);
 
-    await expect(probeBranchConflictPaths('/workspace', 'main', { exec })).resolves.toEqual({
+    await expect(probeBranchConflictPaths('PAN-1765', '/workspace', 'main', { exec, resolveGitEnv })).resolves.toEqual({
       mergeability: 'unknown',
       paths: [],
     });
@@ -210,7 +222,7 @@ describe('probeBranchConflictPaths', () => {
   it('returns unknown with an empty paths array when fetch fails', async () => {
     const exec = makeRunner([commandError('network failed', { code: 128, stderr: 'fatal: unable to access origin' })]);
 
-    await expect(probeBranchConflictPaths('/workspace', 'main', { exec })).resolves.toEqual({
+    await expect(probeBranchConflictPaths('PAN-1765', '/workspace', 'main', { exec, resolveGitEnv })).resolves.toEqual({
       mergeability: 'unknown',
       paths: [],
     });

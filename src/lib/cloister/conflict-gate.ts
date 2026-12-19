@@ -2,6 +2,7 @@ import { exec, type ExecOptions } from 'node:child_process';
 import { promisify } from 'node:util';
 import { emitActivityEntry } from '../activity-logger.js';
 import { messageAgent } from '../agents/messaging.js';
+import { workspacePathGitEnv } from '../git/trusted-git-env.js';
 import { spawnRun } from '../agents/spawn.js';
 import { readWorkspacePlanSync } from '../xbrief/io.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
@@ -26,6 +27,8 @@ export type ExecRunner = (command: string, options: ExecOptions) => Promise<Exec
 
 export interface CheckBranchMergeabilityDeps {
   exec?: ExecRunner;
+  /** PAN-6850: the workspace's trusted git environment; `workspacePathGitEnv` by default. */
+  resolveGitEnv?: (issueId: string, workspacePath: string) => Promise<NodeJS.ProcessEnv | undefined>;
 }
 
 /**
@@ -56,7 +59,7 @@ export interface DispatchResolverInput {
 export interface ResolveConflictGateDeps {
   /** The forge's view of the issue's PR. PAN-3917: no stored blocker rows. */
   getFacts: (issueId: string) => PrFacts | Promise<PrFacts>;
-  probeMergeability?: (workspacePath: string, targetBranch: string) => BranchMergeability | Promise<BranchMergeability>;
+  probeMergeability?: (issueId: string, workspacePath: string, targetBranch: string) => BranchMergeability | Promise<BranchMergeability>;
   dispatchResolver: (input: DispatchResolverInput) => ResolverDispatchState | void | Promise<ResolverDispatchState | void>;
   now?: () => Date;
   log?: (message: string) => void;
@@ -88,18 +91,29 @@ export interface BranchConflictProbeResult {
  * Non-destructively checks whether HEAD can merge with origin/<targetBranch>,
  * returning the conflicting paths (if any). Uses git merge-tree only — never
  * git merge — so HEAD, the index, and the working tree are left untouched.
+ * PAN-6850: git runs with the workspace's trusted environment, because merge-tree
+ * can run a fetch command a submodule's config names; `unknown` when there is none.
  */
 export async function probeBranchConflictPaths(
+  issueId: string,
   workspacePath: string,
   targetBranch: string,
   deps: CheckBranchMergeabilityDeps = {},
 ): Promise<BranchConflictProbeResult> {
   const run = deps.exec ?? execAsync;
+  let env: NodeJS.ProcessEnv | undefined;
+  try {
+    env = await (deps.resolveGitEnv ?? workspacePathGitEnv)(issueId, workspacePath);
+  } catch (error) {
+    console.warn(`[conflict-gate] ${issueId}: ${error instanceof Error ? error.message : String(error)}`);
+    return { mergeability: 'unknown', paths: [] };
+  }
   const options: ExecOptions = {
     cwd: workspacePath,
     encoding: 'utf-8',
     timeout: GIT_TIMEOUT_MS,
     maxBuffer: GIT_MAX_BUFFER,
+    ...(env ? { env } : {}),
   };
 
   try {
@@ -132,11 +146,12 @@ export async function probeBranchConflictPaths(
  * need the tri-state result.
  */
 export async function checkBranchMergeability(
+  issueId: string,
   workspacePath: string,
   targetBranch: string,
   deps: CheckBranchMergeabilityDeps = {},
 ): Promise<BranchMergeability> {
-  return (await probeBranchConflictPaths(workspacePath, targetBranch, deps)).mergeability;
+  return (await probeBranchConflictPaths(issueId, workspacePath, targetBranch, deps)).mergeability;
 }
 
 /**
@@ -313,7 +328,7 @@ async function getCachedMergeability(
 
   const promise = (async () => {
     try {
-      const result = await (deps.probeMergeability ?? checkBranchMergeability)(workspacePath, targetBranch);
+      const result = await (deps.probeMergeability ?? checkBranchMergeability)(issueId, workspacePath, targetBranch);
       // Move to end for LRU ordering, then enforce size cap.
       probeCache.delete(key);
       probeCache.set(key, { checkedAtMs: nowMs, result });

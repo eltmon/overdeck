@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { findPlanSync } from './xbrief/io.js';
 import { promisify } from 'node:util';
 import { getForgeAdapter } from './forge.js';
+import { workspaceRootGitEnv } from './git/trusted-git-env.js';
 import { extractNumber } from './issue-id.js';
 import {
   ensureMergeSetForIssue,
@@ -72,14 +73,14 @@ function getRepoWorkspacePath(workspacePath: string, mergeSet: MergeSet, repo: M
     : workspacePath;
 }
 
-async function repoHasChanges(repoWorkspacePath: string, targetBranch: string): Promise<boolean> {
-  if (!existsSync(join(repoWorkspacePath, '.git'))) return false;
+async function repoHasChanges(repoWorkspacePath: string, targetBranch: string, env: NodeJS.ProcessEnv): Promise<boolean> {
 
   try {
     await execAsync(`git fetch origin ${targetBranch}`, {
       cwd: repoWorkspacePath,
       encoding: 'utf-8',
       timeout: 30000,
+      env,
     });
   } catch {
     // Non-fatal. Diff may still work from local refs.
@@ -90,6 +91,7 @@ async function repoHasChanges(repoWorkspacePath: string, targetBranch: string): 
       cwd: repoWorkspacePath,
       encoding: 'utf-8',
       timeout: 15000,
+      env,
     });
     return false;
   } catch (err: any) {
@@ -114,7 +116,11 @@ export async function createReviewArtifactsForIssue(
 
   for (const repo of mergeSet.repos) {
     const repoWorkspacePath = getRepoWorkspacePath(workspacePath, mergeSet, repo);
-    const hasChanges = await repoHasChanges(repoWorkspacePath, repo.targetBranch);
+    // PAN-6850: git and the forge CLI run through the registered git dir; a checkout that has none throws.
+    const env = existsSync(join(repoWorkspacePath, '.git'))
+      ? await workspaceRootGitEnv(issueId, { repoKey: repo.repoKey, dir: repoWorkspacePath })
+      : undefined;
+    const hasChanges = env !== undefined && await repoHasChanges(repoWorkspacePath, repo.targetBranch, env);
 
     if (!hasChanges) {
       mergeSet = withRepoState(mergeSet, repo.repoKey, {
@@ -135,6 +141,7 @@ export async function createReviewArtifactsForIssue(
       sourceBranch: repo.sourceBranch,
       targetBranch: repo.targetBranch,
       cwd: repoWorkspacePath,
+      env,
     });
 
     if (artifact.url) {

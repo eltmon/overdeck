@@ -134,7 +134,7 @@ describe('concerns.md union merge (PAN-4614)', () => {
     const fixture = setup(REPO_GITATTRIBUTES);
     root = fixture.root;
 
-    const probe = await probeBranchConflictPaths(fixture.work, 'main');
+    const probe = await probeBranchConflictPaths('PAN-1', fixture.work, 'main', { resolveGitEnv: async () => undefined });
 
     expect(probe).toEqual({ mergeability: 'clean', paths: [] });
   });

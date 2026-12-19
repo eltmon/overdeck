@@ -30,6 +30,8 @@ vi.mock('../merge-set.js', () => ({
   }),
 }));
 
+// PAN-6850: no registered checkout here; the resolver has its own real-git tests.
+vi.mock('../git/trusted-git-env.js', () => ({ workspaceRootGitEnv: async () => process.env }));
 vi.mock('../forge.js', () => ({
   getForgeAdapter: () => ({ forge: 'github', createReviewArtifact: mocks.createReviewArtifact }),
 }));

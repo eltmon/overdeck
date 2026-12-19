@@ -30,7 +30,7 @@ export async function sweepOrphanedSwarmSlots(): Promise<string[]> {
   if (liveAgentIds === null) return [];
 
   const deps = {
-    runGitCommand: (command: string, cwd: string) => execAsync(command, { cwd }),
+    runGitCommand: (command: string, cwd: string, env?: NodeJS.ProcessEnv) => execAsync(command, { cwd, ...(env ? { env } : {}) }),
     listSessionNames: async () => [...liveAgentIds],
     listSlotAssignments,
   };

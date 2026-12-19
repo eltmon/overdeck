@@ -3,6 +3,9 @@ import { verifyAndMergeSlot } from '../../../../src/lib/agents/slot-merge.js';
 import type { WorkspaceRepoRoot } from '../../../../src/lib/project-repos.js';
 import type { XBriefItem } from '../../../../src/lib/xbrief/types.js';
 
+const GIT_ENV: NodeJS.ProcessEnv = { GIT_DIR: '/trusted' };
+const gitEnvFor = async () => GIT_ENV;
+
 function item(overrides: Partial<XBriefItem['metadata']> = {}): XBriefItem {
   return {
     id: 'workspace-abc',
@@ -37,6 +40,20 @@ function polyrepoRoot(repoKey: string, workspace: string): WorkspaceRepoRoot {
 }
 
 describe('verifyAndMergeSlot', () => {
+  it('merges nothing and runs no git when a root has no trusted git environment (PAN-6850)', async () => {
+    const run = vi.fn(async () => ({ stdout: '1', stderr: '' }));
+
+    const result = await verifyAndMergeSlot(
+      { issueId: 'PAN-1762', featureWorkspace: '/repo/workspaces/feature-pan-1762' },
+      1,
+      item(),
+      { deps: { run, gitEnvFor: async () => { throw new Error('Refused to run git'); }, resolveRepoRoots: (_id, ws) => monorepoRoot(ws) } },
+    );
+
+    expect(result).toMatchObject({ merged: false, conflicts: false, failure: 'Refused to run git' });
+    expect(run.mock.calls).toEqual([['npm test', '/repo/workspaces/feature-pan-1762-slot-1']]);
+  });
+
   it('does not merge when verify_commands fail in the slot worktree', async () => {
     const run = vi.fn(async (command: string) => {
       if (command === 'npm test') {
@@ -49,7 +66,7 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'PAN-1762', featureWorkspace: '/repo/workspaces/feature-pan-1762' },
       1,
       item(),
-      { deps: { run, resolveRepoRoots: (_id, ws) => monorepoRoot(ws) } },
+      { deps: { run, gitEnvFor, resolveRepoRoots: (_id, ws) => monorepoRoot(ws) } },
     );
 
     expect(result).toMatchObject({ verified: false, merged: false, conflicts: false });
@@ -67,7 +84,7 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'PAN-1762', featureWorkspace: '/repo/workspaces/feature-pan-1762' },
       2,
       item(),
-      { deps: { run, resolveRepoRoots: (_id, ws) => monorepoRoot(ws) } },
+      { deps: { run, gitEnvFor, resolveRepoRoots: (_id, ws) => monorepoRoot(ws) } },
     );
 
     expect(result).toMatchObject({ verified: true, merged: true, conflicts: false });
@@ -76,11 +93,13 @@ describe('verifyAndMergeSlot', () => {
       2,
       'git rev-list --count "feature/pan-1762".."feature/pan-1762-slot-2"',
       '/repo/workspaces/feature-pan-1762-slot-2',
+      GIT_ENV,
     );
     expect(run).toHaveBeenNthCalledWith(
       3,
       'git merge --no-ff "feature/pan-1762-slot-2"',
       '/repo/workspaces/feature-pan-1762',
+      GIT_ENV,
     );
     expect(result.evidence.commandOutputs).toEqual([{ command: 'npm test', stdout: 'ok', stderr: '' }]);
   });
@@ -97,7 +116,7 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'PAN-1762', featureWorkspace: '/repo/workspaces/feature-pan-1762' },
       3,
       item(),
-      { deps: { run, resolveRepoRoots: (_id, ws) => monorepoRoot(ws) } },
+      { deps: { run, gitEnvFor, resolveRepoRoots: (_id, ws) => monorepoRoot(ws) } },
     );
 
     expect(result).toMatchObject({ verified: true, merged: false, conflicts: true });
@@ -106,6 +125,7 @@ describe('verifyAndMergeSlot', () => {
       4,
       'git merge --abort',
       '/repo/workspaces/feature-pan-1762',
+      GIT_ENV,
     );
   });
 
@@ -116,7 +136,7 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'PAN-1762', featureWorkspace: '/repo/workspaces/feature-pan-1762' },
       1,
       item({ expected_outputs: [] }),
-      { deps: { run, resolveRepoRoots: (_id, ws) => monorepoRoot(ws) } },
+      { deps: { run, gitEnvFor, resolveRepoRoots: (_id, ws) => monorepoRoot(ws) } },
     );
 
     expect(result).toMatchObject({ verified: false, merged: false, conflicts: false });
@@ -136,12 +156,12 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'PAN-1762', featureWorkspace: '/repo/workspaces/feature-pan-1762' },
       2,
       item(),
-      { deps: { run, resolveRepoRoots: (_id, ws) => monorepoRoot(ws) } },
+      { deps: { run, gitEnvFor, resolveRepoRoots: (_id, ws) => monorepoRoot(ws) } },
     );
 
     expect(result).toMatchObject({ verified: true, merged: false, conflicts: false });
     expect(result.failure).toContain('no unmerged current-item changes');
-    expect(run).not.toHaveBeenCalledWith(expect.stringContaining('git merge --no-ff'), expect.anything());
+    expect(run).not.toHaveBeenCalledWith(expect.stringContaining('git merge --no-ff'), expect.anything(), GIT_ENV);
   });
 
   // PAN-3691 live repro (MIN-888 slot 2): the outer wrapper branch is ahead
@@ -159,12 +179,12 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'MIN-888', featureWorkspace: '/repo/workspaces/feature-min-888' },
       2,
       item(),
-      { deps: { run, resolveRepoRoots: () => [polyrepoRoot('api', slotWorkspace), polyrepoRoot('fe', slotWorkspace)] } },
+      { deps: { run, gitEnvFor, resolveRepoRoots: () => [polyrepoRoot('api', slotWorkspace), polyrepoRoot('fe', slotWorkspace)] } },
     );
 
     expect(result).toMatchObject({ verified: true, merged: false, conflicts: false });
     expect(result.failure).toContain('no unmerged current-item changes');
-    expect(run).not.toHaveBeenCalledWith(expect.stringContaining('git merge --no-ff'), expect.anything());
+    expect(run).not.toHaveBeenCalledWith(expect.stringContaining('git merge --no-ff'), expect.anything(), GIT_ENV);
   });
 
   it('merges each nested polyrepo slot branch with work into its base feature checkout', async () => {
@@ -183,18 +203,20 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'MIN-888', featureWorkspace },
       4,
       item(),
-      { deps: { run, resolveRepoRoots } },
+      { deps: { run, gitEnvFor, resolveRepoRoots } },
     );
 
     expect(result).toMatchObject({ verified: true, merged: true, conflicts: false });
     expect(run).toHaveBeenCalledWith(
       'git merge --no-ff "feature/min-888-slot-4"',
       `${featureWorkspace}/api`,
+      GIT_ENV,
     );
     // The fe repo had no slot work — nothing to integrate there.
     expect(run).not.toHaveBeenCalledWith(
       'git merge --no-ff "feature/min-888-slot-4"',
       `${featureWorkspace}/fe`,
+      GIT_ENV,
     );
     expect(result.evidence.repoMergeOutputs).toEqual([{ repoKey: 'api', stdout: 'ok', stderr: '' }]);
   });
@@ -220,11 +242,11 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'MIN-888', featureWorkspace },
       4,
       item(),
-      { deps: { run, resolveRepoRoots } },
+      { deps: { run, gitEnvFor, resolveRepoRoots } },
     );
 
     expect(result).toMatchObject({ verified: true, merged: false, conflicts: true });
     expect(result.failure).toContain('did not merge cleanly into api');
-    expect(run).toHaveBeenCalledWith('git merge --abort', `${featureWorkspace}/api`);
+    expect(run).toHaveBeenCalledWith('git merge --abort', `${featureWorkspace}/api`, GIT_ENV);
   });
 });

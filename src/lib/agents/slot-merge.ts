@@ -1,6 +1,7 @@
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import { defaultRunWorkspace } from './spawn-prep.js';
+import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
 import type { XBriefItem } from '../xbrief/types.js';
 
@@ -31,9 +32,15 @@ export interface SlotMergeResult {
 }
 
 export interface SlotMergeDeps {
-  run: (command: string, cwd: string) => Promise<{ stdout: string; stderr: string }>;
+  /** `env` is given for the git commands only, never for the item's verify commands. */
+  run: (command: string, cwd: string, env?: NodeJS.ProcessEnv) => Promise<{ stdout: string; stderr: string }>;
   /** Polyrepo-aware repo roots for a workspace path. Defaults to the canonical resolver. */
   resolveRepoRoots: (issueId: string, workspacePath: string) => WorkspaceRepoRoot[];
+  /**
+   * PAN-6850: the trusted git environment of a root (`workspaceRootGitEnv`). An agent makes both
+   * branches, so a merge with plain git could run a fetch command its submodule's config names.
+   */
+  gitEnvFor: (issueId: string, root: Pick<WorkspaceRepoRoot, 'repoKey' | 'dir'>) => Promise<NodeJS.ProcessEnv>;
 }
 
 export interface SlotMergeOptions {
@@ -53,8 +60,9 @@ export async function verifyAndMergeSlot(
   const slotWorkspace = typeof issue === 'string' ? `${featureWorkspace}-slot-${slotIndex}` : issue.slotWorkspace ?? `${featureWorkspace}-slot-${slotIndex}`;
   const slotBranch = typeof issue === 'string' ? `feature/${issueId.toLowerCase()}-slot-${slotIndex}` : issue.slotBranch ?? `feature/${issueId.toLowerCase()}-slot-${slotIndex}`;
   const deps: SlotMergeDeps = {
-    run: async (command, cwd) => execAsync(command, { cwd }),
+    run: async (command, cwd, env) => execAsync(command, { cwd, ...(env ? { env } : {}) }),
     resolveRepoRoots: resolveWorkspaceRepoRoots,
+    gitEnvFor: (id, root) => workspaceRootGitEnv(id, root),
     ...options.deps,
   };
   const verifyCommands = item.metadata?.verify_commands ?? [];
@@ -108,9 +116,22 @@ export async function verifyAndMergeSlot(
       failure: `Could not resolve polyrepo roots for slot ${slotIndex} — refusing to infer a merge`,
     };
   }
+  const refused = (error: unknown, repoMergeOutputs?: SlotMergeEvidence['repoMergeOutputs']): SlotMergeResult => ({
+    verified: true,
+    merged: false,
+    conflicts: false,
+    evidence: { ...evidence, ...(repoMergeOutputs ? { repoMergeOutputs } : {}) },
+    failure: error instanceof Error ? error.message : String(error),
+  });
   const aheadByRepo = new Map<string, number>();
   for (const root of slotRoots) {
-    aheadByRepo.set(root.repoKey, await aheadCount(deps.run, root.dir, root.sourceBranch, slotBranch));
+    let env: NodeJS.ProcessEnv;
+    try {
+      env = await deps.gitEnvFor(issueId, root);
+    } catch (error) {
+      return refused(error);
+    }
+    aheadByRepo.set(root.repoKey, await aheadCount(deps.run, root.dir, root.sourceBranch, slotBranch, env));
   }
   const rootsWithWork = slotRoots.filter(root => (aheadByRepo.get(root.repoKey) ?? 0) > 0);
   if (rootsWithWork.length === 0) {
@@ -125,14 +146,20 @@ export async function verifyAndMergeSlot(
 
   const isPolyrepo = slotRoots.some(root => root.isPolyrepo);
   if (!isPolyrepo) {
+    let env: NodeJS.ProcessEnv;
     try {
-      const mergeOutput = await deps.run(`git merge --no-ff ${JSON.stringify(slotBranch)}`, featureWorkspace);
+      env = await deps.gitEnvFor(issueId, { repoKey: slotRoots[0]!.repoKey, dir: featureWorkspace });
+    } catch (error) {
+      return refused(error);
+    }
+    try {
+      const mergeOutput = await deps.run(`git merge --no-ff ${JSON.stringify(slotBranch)}`, featureWorkspace, env);
       evidence.mergeOutput = mergeOutput;
       return { verified: true, merged: true, conflicts: false, evidence };
     } catch (error) {
       const failed = commandFailure(error);
       evidence.mergeOutput = { stdout: failed.stdout, stderr: failed.stderr };
-      await deps.run('git merge --abort', featureWorkspace).catch(() => {});
+      await deps.run('git merge --abort', featureWorkspace, env).catch(() => {});
       return {
         verified: true,
         merged: false,
@@ -160,13 +187,19 @@ export async function verifyAndMergeSlot(
         failure: `No base feature-workspace checkout for repo ${root.repoKey} — cannot integrate slot ${slotIndex}`,
       };
     }
+    let env: NodeJS.ProcessEnv;
     try {
-      const output = await deps.run(`git merge --no-ff ${JSON.stringify(slotBranch)}`, baseRoot.dir);
+      env = await deps.gitEnvFor(issueId, baseRoot);
+    } catch (error) {
+      return refused(error, repoMergeOutputs);
+    }
+    try {
+      const output = await deps.run(`git merge --no-ff ${JSON.stringify(slotBranch)}`, baseRoot.dir, env);
       repoMergeOutputs.push({ repoKey: root.repoKey, stdout: output.stdout, stderr: output.stderr });
     } catch (error) {
       const failed = commandFailure(error);
       repoMergeOutputs.push({ repoKey: root.repoKey, stdout: failed.stdout, stderr: failed.stderr });
-      await deps.run('git merge --abort', baseRoot.dir).catch(() => {});
+      await deps.run('git merge --abort', baseRoot.dir, env).catch(() => {});
       return {
         verified: true,
         merged: false,
@@ -185,11 +218,13 @@ async function aheadCount(
   cwd: string,
   baseBranch: string,
   branch: string,
+  env: NodeJS.ProcessEnv,
 ): Promise<number> {
   try {
     const { stdout } = await run(
       `git rev-list --count ${JSON.stringify(baseBranch)}..${JSON.stringify(branch)}`,
       cwd,
+      env,
     );
     const count = Number(stdout.trim());
     return Number.isFinite(count) && count > 0 ? count : 0;

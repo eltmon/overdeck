@@ -144,6 +144,7 @@ describe('foreman swarm dogfood', () => {
         {
           deps: {
             run,
+            gitEnvFor: async () => ({}),
             // Deterministic single-repo roots seam — one root at the slot
             // workspace on the issue's feature branch.
             resolveRepoRoots: (_id, ws) => [{
