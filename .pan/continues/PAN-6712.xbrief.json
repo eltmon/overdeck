@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6712",
   "created": "2026-12-19T00:11:41.668Z",
-  "updated": "2026-12-19T00:11:46.626Z",
+  "updated": "2026-12-19T00:11:48.688Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -16,6 +16,9 @@
       "status": "blocked"
     },
     "layout-gradle": {
+      "status": "blocked"
+    },
+    "layout-maven": {
       "status": "blocked"
     }
   }
