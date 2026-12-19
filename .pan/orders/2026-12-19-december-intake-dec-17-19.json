@@ -1,7 +1,7 @@
 {
   "id": "2026-12-19-december-intake-dec-17-19",
   "name": "December intake (Dec 17-19)",
-  "status": "draft",
+  "status": "ready",
   "settings": {
     "laneAConcurrency": 8,
     "posture": "open"
@@ -365,5 +365,5 @@
     }
   ],
   "createdAt": "2026-12-19T00:17:20.937Z",
-  "updatedAt": "2026-12-19T00:24:09.252Z"
+  "updatedAt": "2026-12-19T00:25:02.445Z"
 }

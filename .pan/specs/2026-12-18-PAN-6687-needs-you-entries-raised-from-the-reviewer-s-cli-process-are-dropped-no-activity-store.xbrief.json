@@ -1,0 +1,342 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T22:25:42Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6687: Needs-you entries raised from the reviewer's CLI process are dropped (no activity store)",
+    "updated": "2026-12-18T22:31:37.723Z"
+  },
+  "plan": {
+    "id": "pan-6687",
+    "title": "Needs-you entries raised from the reviewer's CLI process are dropped (no activity store)",
+    "status": "running",
+    "uid": "218df29f-7476-46d5-bf1b-0aaf891732df",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-18T22:25:42Z",
+    "updated": "2026-12-18T22:31:37.723Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6687",
+        "label": "PAN-6687",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6687.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "cloister",
+      "activity-feed",
+      "needs-you",
+      "review-pipeline",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "surfaceIssueFeedbackNeedsYou (src/lib/cloister/feedback-target.ts) emits its needs-you activity entry with emitActivityEntry, which needs a process-local activity event store. Only the dashboard server and the deacon child wire one. pan admin specialists done runs in a CLI process with no store, so its needs-you entries (the FeedbackDeliveryTimeoutError branches in done.ts, plus review-verdict-feedback.ts and uat-failure-feedback.ts, which done.ts imports) are silently dropped. The feedback.undelivered journal entry still appears on the Flywheel board, but the operator's activity feed shows nothing.",
+      "Proposal": "Change surfaceIssueFeedbackNeedsYou to await emitActivityEntryOncePortable (in-process store when wired, the dashboard's /api/internal/events/append-once route otherwise), with an optional options.id idempotency key; without one the key is needs-you:<issue>:<uuid>, so existing callers keep one entry per call. On a 'failed' settled outcome the helper also queues the same entry and id through emitActivityEntry (the deacon child's retried path; a no-op in the CLI). done.ts passes stable ids in its two timeout branches when it has a discriminator (review-feedback-timeout:<issue>:<runId>, uat-feedback-timeout:<issue>:<anchor>), else {}. Add a no-store test proving the HTTP path, update the three tests that mock activity-logger with only emitActivityEntry, and document the behavior in docs/PIPELINE-GATES.md plus changelog.d/pan-6687.md.",
+      "NonGoals": "- Must not change emitActivityEntry itself or any other direct emitActivityEntry caller.\n- Must not change the /api/internal/events/append-once route or its auth (internal token only).\n- Must not add dedup to callers other than the two done.ts timeout branches: they keep a fresh key per call.\n- Must not derive the default key from issueId + reason (that would silence legitimate repeats for 7 days).\n- Must not change derived issue attention (the journal-driven needs-you state); only the activity entry is in scope.\n- Must not add a retry loop in the CLI when the HTTP append fails; the helper logs, falls back to emitActivityEntry (a no-op there), and feedback.undelivered stays the durable record.\n- Must not fall back to artifact.url for the done.ts timeout ids: with no run id or anchor, pass {} so a fresh key is used.\n- Must not make real HTTP requests from tests."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Default idempotency key is needs-you:<issueId>:<randomUUID()> when the caller passes no options.id.",
+        "rationale": "About 25 callers in the dashboard and deacon rely on one entry per call today; appendOnce would silence any repeated key for 7 days (event_idempotency compaction), and the same reason text recurs legitimately after a new push. A per-call key keeps current behavior exactly; only callers that know their episode opt into dedup."
+      },
+      {
+        "summary": "Fix inside surfaceIssueFeedbackNeedsYou rather than at each CLI call site.",
+        "rationale": "The issue names this fix. One change covers done.ts, review-verdict-feedback.ts and uat-failure-feedback.ts in the CLI process, and in-process callers keep their store through emitActivityEntryOnce."
+      },
+      {
+        "summary": "done.ts timeout ids: review-feedback-timeout:<ISSUE>:<runId> when options.runId is set, uat-feedback-timeout:<ISSUE>:<uatAnchor> when the anchor is set; otherwise pass {} (fresh key).",
+        "rationale": "The issue asks for a stable id as PAN-5819 did; the same verdict re-recorded (reviewer retries, exit 75 holds) then shows one entry, while a new run id or a new UAT head shows a new one. The PR URL fallback was rejected because it is constant across rounds and would silence later timeouts on the PR for 7 days."
+      },
+      {
+        "summary": "No change for isolated agents.",
+        "rationale": "Verified: an isolated reviewer's pan admin specialists done is a forwarded verb (self-cli-verbs/review.ts) run by the dashboard as a child whose env is the dashboard's own (selfJobEnv), which has no OVERDECK_AGENT_TOKEN_FILE, so isIsolatedAgentContext is false and dashboardAuthHeaders sends the internal token the append-once route requires."
+      },
+      {
+        "summary": "On a 'failed' outcome from the settled emit, also call emitActivityEntry with the same entry and id.",
+        "rationale": "Today the deacon child queues and retries these entries; a single settled HTTP attempt that fails during a dashboard restart would otherwise lose the entry, re-creating this bug there. In a CLI process the fallback is a no-op, so stable-id dedup still holds. Cost: a timed-out append that did commit can show one repeat row."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-6687-needs-you-entries-raised-from-the-reviewer-s-cli-process-are-dropped-no-activity-store.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "portable-needs-you-emit",
+        "title": "Route surfaceIssueFeedbackNeedsYou through emitActivityEntryOncePortable with an optional id",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:25:42Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6687",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "no-store-http-test",
+            "done-timeout-stable-ids"
+          ],
+          "files_scope": [
+            "src/lib/cloister/feedback-target.ts",
+            "src/lib/cloister/__tests__/feedback-target.test.ts",
+            "tests/unit/lib/cloister/feedback-target.test.ts",
+            "tests/unit/lib/cloister/verification-stuck-no-unpause.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/feedback-target.test.ts tests/unit/lib/cloister/feedback-target.test.ts tests/unit/lib/cloister/verification-stuck-no-unpause.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all three named test files pass",
+            "lint:changed exits 0",
+            "typecheck completes without errors (the new optional fourth parameter stays assignable to SurfaceFeedbackNeedsYou-style 3-argument function types)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/cloister/feedback-target.ts replace the body of surfaceIssueFeedbackNeedsYou exactly as the PRD's 'After (feedback-target.ts)' snippet: add `import { randomUUID } from 'node:crypto';`, export `interface SurfaceNeedsYouOptions { id?: string }`, add a fourth parameter `options: SurfaceNeedsYouOptions = {}`, move the dynamic `await import('../activity-logger.js')` inside the try, destructure emitActivityEntry and emitActivityEntryOncePortable, await it with `id: options.id ?? \\`needs-you:${issueId}:${randomUUID()}\\`` and the unchanged source/level/message/issueId/details fields, build the entry object once (const entry = {...}), and when the outcome is 'failed' call emitActivityEntry(entry) (same id; the deacon child's retried queue, a no-op in the CLI) and console.warn `[feedback-target] Could not tell the dashboard that ${issueId} needs you`, keep the catch's warn and the trailing `console.warn(\\`[feedback-target] ${reason}\\`)`. Update the doc comment above the function to say it is settled and portable (PAN-6687). Then update the three tests: (1) src/lib/cloister/__tests__/feedback-target.test.ts — the activity-logger mock factory (~line 86) also exports emitActivityEntryOncePortable: vi.fn(async () => 'appended'); rewrite the three tests in describe('surfaceIssueFeedbackNeedsYou …') (~line 327) to assert on emitActivityEntryOncePortable (fields + id matching /^needs-you:PAN-9999:/; details undefined when empty; resolves undefined when the emit rejects); add a test that { id: 'fixed-key' } is passed through as id; add a test that two calls without an id get different ids; add a test that when emitActivityEntryOncePortable resolves 'failed', emitActivityEntry receives the same entry with the same id (the mock factory must export emitActivityEntry too). (2) tests/unit/lib/cloister/feedback-target.test.ts — the activity-logger mock (~line 35) also exports emitActivityEntryOncePortable; the test at ~line 294 asserts on it. (3) tests/unit/lib/cloister/verification-stuck-no-unpause.test.ts line 75 mock becomes `({ emitActivityEntry: h.emitActivity, emitActivityEntryOncePortable: h.emitActivity })`."
+        },
+        "items": [
+          {
+            "id": "portable-needs-you-emit.ac1",
+            "title": "Given surfaceIssueFeedbackNeedsYou('PAN-9999', 'no live feedback target', { agentId: 'agent-pan-9999' }), when it resolves, then emitActivityEntryOncePortable was awaited once with source 'cloister', level 'warn', issueId 'PAN-9999', message 'PAN-9999 needs you: no live feedback target', details JSON.stringify({ agentId: 'agent-pan-9999' }) and an id matching /^needs-you:PAN-9999:/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "portable-needs-you-emit.ac2",
+            "title": "Given options { id: 'fixed-key' }, the emit receives id 'fixed-key'; given two calls without an id, the two emitted ids differ",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "portable-needs-you-emit.ac3",
+            "title": "Given emitActivityEntryOncePortable resolves 'failed', the helper calls emitActivityEntry with the same entry and id, logs a console.warn, and resolves undefined; given it rejects, the helper resolves undefined without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "portable-needs-you-emit.ac4",
+            "title": "src/lib/cloister/feedback-target.ts contains no call to emitActivityEntry( and the three named test files pass under npx vitest run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "no-store-http-test",
+        "title": "Add a no-store test proving surfaceIssueFeedbackNeedsYou posts to the append-once route",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:25:42Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6687",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/cloister/__tests__/feedback-target-no-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/feedback-target-no-store.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "feedback-target-no-store.test.ts passes with 3 tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/cloister/__tests__/feedback-target-no-store.test.ts. Do NOT mock activity-logger.js; import the real setActivityEventStoreProvider and call setActivityEventStoreProvider(null) in beforeEach. vi.mock('../deacon-event-client.js', () => ({ createDeaconEventClient: h.createClient })) where h.createClient returns { appendOnce: h.appendOnce } and h.appendOnce is vi.fn(async () => 'appended'). Spy console.warn. Tests: (1) surfaceIssueFeedbackNeedsYou('PAN-9999', 'no live feedback target', { runId: 'r1' }, { id: 'k1' }) calls h.appendOnce once with (expect.objectContaining({ type: 'activity.entry', payload: expect.objectContaining({ id: 'k1', issueId: 'PAN-9999', message: 'PAN-9999 needs you: no live feedback target', level: 'warn', source: 'cloister', details: JSON.stringify({ runId: 'r1' }) }) }), 'k1'). (2) h.appendOnce resolves 'failed' → helper resolves undefined and console.warn was called with a string containing 'Could not tell the dashboard'. (3) h.createClient throws → helper resolves undefined. If importing feedback-target.ts triggers a load-time side effect in this environment, add an empty vi.mock for that module only. No real HTTP: the test must not reach fetch. Do not read source files and do not use .skip/.only/skipIf."
+        },
+        "items": [
+          {
+            "id": "no-store-http-test.ac1",
+            "title": "Given no activity store is wired, when surfaceIssueFeedbackNeedsYou is called with { id: 'k1' }, then the mocked deacon client's appendOnce receives an activity.entry event whose payload id is 'k1' and message is 'PAN-9999 needs you: no live feedback target', with idempotency key 'k1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-store-http-test.ac2",
+            "title": "Given appendOnce resolves 'failed', the helper resolves undefined and emits a console.warn containing 'Could not tell the dashboard'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-store-http-test.ac3",
+            "title": "Given createDeaconEventClient throws, the helper resolves undefined without throwing, and npx vitest run on the new file exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "done-timeout-stable-ids",
+        "title": "Pass stable needs-you ids from the done.ts feedback-timeout branches",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:25:42Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6687",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/specialists/done.ts",
+            "tests/cli/commands/specialists/done.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/cli/commands/specialists/done.test.ts tests/cli/commands/specialists/done-uat-feedback.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "done.test.ts and done-uat-feedback.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/cli/commands/specialists/done.ts, in both `if (err instanceof FeedbackDeliveryTimeoutError) {` branches that call surfaceIssueFeedbackNeedsYou (review ~line 613, UAT ~line 674), add a fourth argument exactly as the PRD 'After (done.ts …)' snippets: review `options.runId ? { id: \\`review-feedback-timeout:${normalizedIssueId}:${options.runId}\\` } : {}`; UAT `uatAnchor ? { id: \\`uat-feedback-timeout:${normalizedIssueId}:${uatAnchor}\\` } : {}`. Never fall back to artifact.url. Change nothing else in done.ts. In tests/cli/commands/specialists/done.test.ts, the two timeout tests (~lines 762 and 782) assert toHaveBeenCalledWith with three args; add the fourth: review expects { id: 'review-feedback-timeout:PAN-1059:agent-pan-1059-review-abcdef12' }; UAT expects { id: expect.stringMatching(/^uat-feedback-timeout:PAN-1059:/) }. Keep vi.useFakeTimers as those tests already do. Add one test in done.test.ts: the review timeout path with no runId passes a fourth argument equal to {}."
+        },
+        "items": [
+          {
+            "id": "done-timeout-stable-ids.ac1",
+            "title": "Given review feedback delivery exceeds FEEDBACK_DELIVERY_TIMEOUT_MS with runId 'agent-pan-1059-review-abcdef12', surfaceIssueFeedbackNeedsYou receives a fourth argument { id: 'review-feedback-timeout:PAN-1059:agent-pan-1059-review-abcdef12' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-timeout-stable-ids.ac2",
+            "title": "Given UAT failure relay exceeds FEEDBACK_DELIVERY_TIMEOUT_MS, surfaceIssueFeedbackNeedsYou receives a fourth argument whose id starts with 'uat-feedback-timeout:PAN-1059:'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-timeout-stable-ids.ac4",
+            "title": "Given review feedback delivery times out and no runId is passed, surfaceIssueFeedbackNeedsYou receives {} as its fourth argument (no artifact.url-based id)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-timeout-stable-ids.ac3",
+            "title": "npx vitest run tests/cli/commands/specialists/done.test.ts exits 0 and the reason text, details payload and other done.ts behavior are unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-needs-you-portable",
+        "title": "Document portable needs-you announcements in PIPELINE-GATES.md and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:25:42Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6687",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-6687.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'review-feedback-timeout:' docs/PIPELINE-GATES.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints a line inside the specialists-done relay paragraph"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "In docs/PIPELINE-GATES.md, at the end of the paragraph that starts 'Review and UAT feedback are relayed from `pan admin specialists done`' (~line 2030) and ends '…record the agent reads on its next start.' (~line 2052), append sentences saying: the relay's needs-you announcements (`surfaceIssueFeedbackNeedsYou`) go through `emitActivityEntryOncePortable`, because the CLI process has no activity store; with no store the entry is posted to the dashboard's `/api/internal/events/append-once` route; the `specialists done` deadline branches use the keys `review-feedback-timeout:<issue>:<run id>` and `uat-feedback-timeout:<issue>:<UAT anchor>` when those exist, so a re-recorded verdict shows one entry; other calls get a fresh key per call; a failed settled append falls back to the queued emitActivityEntry path with the same id (PAN-6687). Create changelog.d/pan-6687.md with exactly one `#### Fixed` heading and one bullet starting `- **Needs-you notices from review and UAT verdicts now reach the dashboard:**` explaining the entry was dropped because the verdict command has no activity store and now goes to the dashboard, ending with `([#6687](https://github.com/eltmon/overdeck/issues/6687))`. Follow changelog.d/README.md format."
+        },
+        "items": [
+          {
+            "id": "docs-needs-you-portable.ac1",
+            "title": "docs/PIPELINE-GATES.md's specialists-done relay paragraph contains emitActivityEntryOncePortable, the /api/internal/events/append-once route and the review-feedback-timeout: and uat-feedback-timeout: key shapes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-needs-you-portable.ac2",
+            "title": "changelog.d/pan-6687.md exists with one '#### Fixed' heading and one bullet linking issue #6687, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "portable-needs-you-emit",
+        "to": "no-store-http-test",
+        "type": "blocks"
+      },
+      {
+        "from": "portable-needs-you-emit",
+        "to": "done-timeout-stable-ids",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

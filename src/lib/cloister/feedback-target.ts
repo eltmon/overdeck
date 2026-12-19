@@ -1,5 +1,6 @@
 import { existsSync } from 'fs';
 import { join } from 'path';
+import { randomUUID } from 'node:crypto';
 import { Effect } from 'effect';
 
 import { isOperatorPause } from '../agents/agent-state-read.js';
@@ -333,6 +334,11 @@ async function resurrectAgentForFeedback(
   }
 }
 
+export interface SurfaceNeedsYouOptions {
+  /** Idempotency key: one entry per key. Omit for a fresh entry per call. */
+  id?: string;
+}
+
 /**
  * Report that feedback for an issue has no reachable agent and needs a human.
  *
@@ -340,21 +346,35 @@ async function resurrectAgentForFeedback(
  * row for the dashboard to read back. The flag is gone; the delivery failure is
  * announced on the activity stream, where the dashboard already listens, and
  * the feedback file the caller wrote remains on disk as the durable artifact.
+ *
+ * PAN-6687: settled and portable. In the dashboard or deacon this appends to
+ * the in-process store; in a CLI process (pan admin specialists done) it goes
+ * to the dashboard's append-once route, because that process has no store.
  */
 export async function surfaceIssueFeedbackNeedsYou(
   issueId: string,
   reason: string,
   details: Record<string, unknown> = {},
+  options: SurfaceNeedsYouOptions = {},
 ): Promise<void> {
-  const { emitActivityEntry } = await import('../activity-logger.js');
   try {
-    emitActivityEntry({
-      source: 'cloister',
-      level: 'warn',
+    const { emitActivityEntry, emitActivityEntryOncePortable } = await import('../activity-logger.js');
+    const entry = {
+      id: options.id ?? `needs-you:${issueId}:${randomUUID()}`,
+      source: 'cloister' as const,
+      level: 'warn' as const,
       message: `${issueId} needs you: ${reason}`,
       issueId,
       details: Object.keys(details).length > 0 ? JSON.stringify(details) : undefined,
-    });
+    };
+    const outcome = await emitActivityEntryOncePortable(entry);
+    if (outcome === 'failed') {
+      // A settled append failed. Where a store is wired (the deacon child's
+      // batched, retried client) hand the same entry and id to the queued
+      // path; in a CLI process this is a no-op.
+      emitActivityEntry(entry);
+      console.warn(`[feedback-target] Could not tell the dashboard that ${issueId} needs you`);
+    }
   } catch (err) {
     console.warn(`[feedback-target] Failed to announce needs-you for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
   }

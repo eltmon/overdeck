@@ -1,0 +1,89 @@
+{
+  "version": "1",
+  "issueId": "PAN-6687",
+  "created": "2026-12-18T22:32:15.622Z",
+  "updated": "2026-12-18T22:54:38.841Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "portable-needs-you-emit": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6687",
+      "claimedAt": "2026-12-18T22:32:15.622Z",
+      "doneAt": "2026-12-18T22:39:00.888Z"
+    },
+    "portable-needs-you-emit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:39:00.888Z"
+    },
+    "portable-needs-you-emit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:39:00.888Z"
+    },
+    "portable-needs-you-emit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:39:00.888Z"
+    },
+    "portable-needs-you-emit.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:39:00.888Z"
+    },
+    "no-store-http-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6687",
+      "claimedAt": "2026-12-18T22:39:09.546Z",
+      "doneAt": "2026-12-18T22:45:53.490Z"
+    },
+    "no-store-http-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:45:53.490Z"
+    },
+    "no-store-http-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:45:53.490Z"
+    },
+    "no-store-http-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:45:53.490Z"
+    },
+    "done-timeout-stable-ids": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6687",
+      "claimedAt": "2026-12-18T22:46:03.694Z",
+      "doneAt": "2026-12-18T22:51:50.476Z"
+    },
+    "done-timeout-stable-ids.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:51:50.476Z"
+    },
+    "done-timeout-stable-ids.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:51:50.476Z"
+    },
+    "done-timeout-stable-ids.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:51:50.476Z"
+    },
+    "done-timeout-stable-ids.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:51:50.476Z"
+    },
+    "docs-needs-you-portable": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6687",
+      "claimedAt": "2026-12-18T22:51:58.974Z",
+      "doneAt": "2026-12-18T22:54:38.841Z"
+    },
+    "docs-needs-you-portable.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:54:38.841Z"
+    },
+    "docs-needs-you-portable.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:54:38.841Z"
+    }
+  }
+}

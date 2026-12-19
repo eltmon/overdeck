@@ -100,6 +100,7 @@ pan conversations enrich [ids...] [--tier <n>] [--deep] [--full] [--upgrade] [--
   conversation so its row and header show the PR badge. `<query>` resolves like
   `move`; `pan conv current` names your own conversation. Only a repository
   configured for the conversation's project is accepted (`#42` = that repo).
+  With no configured repository, a full PR URL is accepted and `#42` is refused.
   Inside an agent the source is `agent`. Branch detection links a PR on its
   own only for a conversation in a linked git worktree, or an agent
   conversation, never one in the primary checkout. Unlinking hides the PR from
