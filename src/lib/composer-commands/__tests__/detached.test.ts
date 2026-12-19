@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveRequestedStartedBy, spawnPanCommandDetached } from '../../../dashboard/server/routes/agents/shared.js';
 import type { EmitActivityOptions } from '../../activity-logger.js';
 import {
+  detachedSpawnNeedsScope,
+  detachedSpawnScopeUnit,
   launchPanCommandDetached,
   runDetachedCommand,
 } from '../detached.js';
@@ -269,5 +271,108 @@ describe('detached composer command execution', () => {
     });
     expect(await readFile(join(overdeckHome, 'agents', 'agent-pan-42', 'lifecycle.log'), 'utf8'))
       .toContain('agent.work_spawn_process_closed');
+  });
+
+  describe('PAN-6800: spawn outside the dashboard systemd unit', () => {
+    const dashboardCgroup = '0::/user.slice/user-1000.slice/user@1000.service/app.slice/overdeck-dashboard-1797670966963.service\n';
+    const terminalCgroup = '0::/user.slice/user-1000.slice/session-2.scope\n';
+    const workInput = {
+      agentSessionName: 'agent-pan-42',
+      issueId: 'PAN-42',
+      role: 'work',
+      workspacePath: '/tmp/pan-42',
+      args: ['start', 'PAN-42'],
+    };
+
+    it('scopes only a Linux process running inside a user-manager service', () => {
+      expect(detachedSpawnNeedsScope({}, 'linux', dashboardCgroup)).toBe(true);
+      expect(detachedSpawnNeedsScope({}, 'linux', terminalCgroup)).toBe(false);
+      expect(detachedSpawnNeedsScope({}, 'linux', '')).toBe(false);
+      expect(detachedSpawnNeedsScope({}, 'darwin', dashboardCgroup)).toBe(false);
+      expect(detachedSpawnNeedsScope({ OVERDECK_SPAWN_SYSTEMD_SCOPE: '0' }, 'linux', dashboardCgroup)).toBe(false);
+      expect(detachedSpawnNeedsScope({ VITEST: 'true' }, 'linux', dashboardCgroup)).toBe(false);
+      expect(detachedSpawnNeedsScope({ VITEST: 'true', OVERDECK_SPAWN_SYSTEMD_SCOPE: '1' }, 'linux', terminalCgroup)).toBe(true);
+    });
+
+    it('names each scope uniquely with only unit-safe characters', () => {
+      expect(detachedSpawnScopeUnit('agent-pan-42', 'activity-7777', 'ab12cd34'))
+        .toBe('overdeck-spawn-agent-pan-42-activity-7777-ab12cd34.scope');
+      expect(detachedSpawnScopeUnit('agent@x', 'a b', 'n')).toBe('overdeck-spawn-agent-x-a-b-n.scope');
+      expect(detachedSpawnScopeUnit('agent-pan-42', 'activity-1'))
+        .not.toBe(detachedSpawnScopeUnit('agent-pan-42', 'activity-1'));
+    });
+
+    it('launches pan start in its own scope when the dashboard runs in a systemd service', async () => {
+      const child = createChild();
+      const spawnPanCli = vi.fn(() => child);
+      const launchPromise = launchPanCommandDetached(workInput, {
+        now: () => 7777,
+        overdeckHome,
+        spawnPanCli,
+        platform: 'linux',
+        hostEnv: {},
+        readSelfCgroup: async () => dashboardCgroup,
+      });
+
+      await emitSpawnWhenReady(spawnPanCli, child);
+      const launch = await launchPromise;
+      expect(spawnPanCli).toHaveBeenCalledTimes(1);
+      expect(spawnPanCli.mock.calls[0][0]).toEqual(['start', 'PAN-42']);
+      expect(spawnPanCli.mock.calls[0][2]).toEqual({
+        systemdScope: expect.stringMatching(/^overdeck-spawn-agent-pan-42-activity-7777-[0-9a-f]{8}\.scope$/),
+      });
+      child.emit('close', 0, null);
+      await launch.completion;
+      expect(await readFile(join(overdeckHome, 'agents', 'agent-pan-42', 'lifecycle.log'), 'utf8'))
+        .toMatch(/"event":"agent\.work_spawn_process_spawned".*"systemdScope":"overdeck-spawn-agent-pan-42-/);
+    });
+
+    it('spawns without a scope outside a systemd service', async () => {
+      const child = createChild();
+      const spawnPanCli = vi.fn(() => child);
+      const launchPromise = launchPanCommandDetached(workInput, {
+        overdeckHome,
+        spawnPanCli,
+        platform: 'linux',
+        hostEnv: {},
+        readSelfCgroup: async () => terminalCgroup,
+      });
+
+      await emitSpawnWhenReady(spawnPanCli, child);
+      await launchPromise;
+      expect(spawnPanCli.mock.calls[0]).toHaveLength(2);
+      child.emit('close', 0, null);
+    });
+
+    it('falls back to a plain detached spawn when systemd-run cannot start', async () => {
+      const scoped = createChild();
+      const plain = createChild();
+      // The launcher attaches its listeners as soon as the spawn returns, so
+      // each fake child reports on the next microtask, as a real spawn does.
+      const spawnPanCli = vi.fn()
+        .mockImplementationOnce(() => {
+          queueMicrotask(() => scoped.emit('error', Object.assign(new Error('spawn systemd-run ENOENT'), { code: 'ENOENT' })));
+          return scoped;
+        })
+        .mockImplementationOnce(() => {
+          queueMicrotask(() => plain.emit('spawn'));
+          return plain;
+        });
+      const launch = await launchPanCommandDetached(workInput, {
+        now: () => 8888,
+        overdeckHome,
+        spawnPanCli,
+        platform: 'linux',
+        hostEnv: { OVERDECK_SPAWN_SYSTEMD_SCOPE: '1' },
+      });
+
+      expect(spawnPanCli.mock.calls[0][2]).toEqual({ systemdScope: expect.stringContaining('overdeck-spawn-') });
+      expect(spawnPanCli.mock.calls[1]).toHaveLength(2);
+      expect(launch.activityId).toBe('activity-8888');
+      plain.emit('close', 0, null);
+      await launch.completion;
+      expect(await readFile(join(overdeckHome, 'agents', 'agent-pan-42', 'lifecycle.log'), 'utf8'))
+        .toContain('agent.work_spawn_scope_unavailable');
+    });
   });
 });

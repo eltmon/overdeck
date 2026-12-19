@@ -3640,16 +3640,32 @@ card, with its existing Start work button (`POST /api/agents`) unchanged.
 ### Work agent never started: pane up, kickoff lost (PAN-6792)
 
 `spawnAgent` pastes the kickoff into the new pane and presses Enter from the
-`pan start` process. The dashboard starts that process as a `detached` child
-(`composer-commands/detached.ts`), which leaves it in the dashboard's
-transient systemd unit (`systemd-run` in `cli/commands/restart.ts`, default
-`KillMode=control-group`). A dashboard reload that SIGKILLs the unit
-therefore kills a spawn in progress. If the kill lands between the paste and Enter, the pane stays up
-with the kickoff unsent in the input box, and `state.json` stays at
-`status: starting` with `kickoffDelivered: false`. PAN-6476 sat like that for
-14 hours while every health read called it healthy. The settle routine
-leaves it alone because its pane is live, and the crash routine leaves it
-alone because it is not dead.
+`pan start` process. Before PAN-6800 the dashboard started that process as a
+plain `detached` child (`composer-commands/detached.ts`), which left it in the
+dashboard's transient systemd unit (`systemd-run` in
+`cli/commands/restart.ts`, default `KillMode=control-group`). A dashboard
+reload that SIGKILLed the unit therefore killed a spawn in progress. If the
+kill landed between the paste and Enter, the pane stayed up with the kickoff
+unsent in the input box, and `state.json` stayed at `status: starting` with
+`kickoffDelivered: false`. PAN-6476 sat like that for 14 hours while every
+health read called it healthy. The settle routine leaves such an agent alone
+because its pane is live, and the crash routine leaves it alone because it is
+not dead.
+
+**PAN-6800 removes the cause.** When the dashboard runs inside a systemd
+user-manager service on Linux (its own `/proc/self/cgroup` ends in
+`user@<uid>.service/…/<unit>.service`), `launchPanCommandDetached` starts each
+`pan start`, `pan plan` and delegated worker in its own transient scope:
+`systemd-run --user --scope --unit overdeck-spawn-<agent>-<activity>-<nonce>.scope`
+(`panCliInvocation` in `src/lib/pan-cli-invocation.ts`). In scope mode
+systemd-run execs the CLI in place, so the pid, exit code, environment and
+`spawn.log` descriptors stay the CLI's own, and the `spawned` lifecycle entry
+records the scope name. A reload that stops the dashboard unit no longer
+reaches the spawn. If `systemd-run` cannot be started at all, the launcher
+logs `agent.work_spawn_scope_unavailable` and spawns without the scope.
+`OVERDECK_SPAWN_SYSTEMD_SCOPE=0` turns the scope off and `=1` forces it. The
+never-started detection below stays as the backstop for any other launcher
+death.
 
 `src/lib/agents/never-started.ts` names this state. A work or strike agent
 is **never started** when all of these hold:

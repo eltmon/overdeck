@@ -30,4 +30,19 @@ describe('panCliInvocation', () => {
       process.env.PATH = previousPath;
     }
   });
+
+  it('wraps the CLI in a transient systemd scope when asked (PAN-6800)', () => {
+    expect(panCliInvocation(['start', 'PAN-42'], {
+      nodePath: '/opt/node/bin/node',
+      root: '/opt/overdeck',
+    }, { systemdScope: 'overdeck-spawn-agent-pan-42-a-1.scope' })).toEqual({
+      command: 'systemd-run',
+      args: [
+        '--user', '--scope',
+        '--unit', 'overdeck-spawn-agent-pan-42-a-1.scope',
+        '--collect', '--quiet', '--same-dir',
+        '/opt/node/bin/node', join('/opt/overdeck', 'dist', 'cli', 'index.js'), 'start', 'PAN-42',
+      ],
+    });
+  });
 });
