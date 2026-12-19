@@ -4,17 +4,17 @@
     "created": "2026-12-18T22:43:25Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6657: Portable code links: open repo + path in each viewer's own Overdeck, not an absolute path on one machine",
-    "updated": "2026-12-18T22:54:53.950Z"
+    "updated": "2026-12-19T00:04:01.959Z"
   },
   "plan": {
     "id": "pan-6657",
     "title": "Portable code links: open repo + path in each viewer's own Overdeck, not an absolute path on one machine",
-    "status": "proposed",
+    "status": "running",
     "uid": "08fa834c-7827-45fa-80d3-808330e6937f",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-18T22:43:25Z",
-    "updated": "2026-12-18T22:54:53.950Z",
+    "updated": "2026-12-19T00:04:01.959Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6657",
@@ -905,5 +905,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
