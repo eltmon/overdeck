@@ -1,7 +1,6 @@
 /**
  * Tests for coderabbit-ingestion.ts (PAN-2374)
  */
-import { exec } from 'node:child_process';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   fetchCodeRabbitFindings,
@@ -14,18 +13,12 @@ import {
 import { lookupPullRequestNumberForBranch } from '../../../../src/lib/github-pr-lookup.js';
 import { postPrComment } from '../../../../src/lib/cloister/review-verdict-feedback.js';
 
-const { mockExec } = vi.hoisted(() => ({
-  mockExec: vi.fn(),
+const { mockRunGh } = vi.hoisted(() => ({
+  mockRunGh: vi.fn<(args: string[], options?: Record<string, unknown>) => Promise<{ stdout: string }>>(),
 }));
 
-vi.mock('node:child_process', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:child_process')>();
-  mockExec[Symbol.for('nodejs.util.promisify.custom')] = mockExec;
-  return {
-    ...actual,
-    exec: mockExec,
-  };
-});
+// PAN-6698: gh goes through the metered door, which takes an argument vector.
+vi.mock('../../../../src/lib/github-quota/run-gh.js', () => ({ runGh: mockRunGh }));
 
 vi.mock('../../../../src/lib/github-pr-lookup.js', () => ({
   lookupPullRequestNumberForBranch: vi.fn(),
@@ -38,13 +31,11 @@ vi.mock('../../../../src/lib/cloister/review-verdict-feedback.js', () => ({
 const mockLookupPullRequestNumberForBranch = vi.mocked(lookupPullRequestNumberForBranch);
 const mockPostPrComment = vi.mocked(postPrComment);
 
+const REPO_VIEW = { stdout: JSON.stringify({ owner: { login: 'eltmon' }, name: 'overdeck' }) };
+const isRepoView = (args: string[]) => args[0] === 'repo' && args[1] === 'view';
+
 function givenRepoView() {
-  mockExec.mockImplementation((cmd: string) => {
-    if (cmd.includes('gh repo view')) {
-      return Promise.resolve({ stdout: JSON.stringify({ owner: { login: 'eltmon' }, name: 'overdeck' }), stderr: '' });
-    }
-    return Promise.resolve({ stdout: '[]', stderr: '' });
-  });
+  mockRunGh.mockImplementation((args) => Promise.resolve(isRepoView(args) ? REPO_VIEW : { stdout: '[]' }));
 }
 
 beforeEach(() => {
@@ -72,12 +63,7 @@ describe('fetchCodeRabbitFindings', () => {
   });
 
   it('returns empty array and never throws when gh api rejects', async () => {
-    mockExec.mockImplementation((cmd: string) => {
-      if (cmd.includes('gh repo view')) {
-        return Promise.resolve({ stdout: JSON.stringify({ owner: { login: 'eltmon' }, name: 'overdeck' }), stderr: '' });
-      }
-      return Promise.reject(new Error('network error'));
-    });
+    mockRunGh.mockImplementation((args) => (isRepoView(args) ? Promise.resolve(REPO_VIEW) : Promise.reject(new Error('network error'))));
 
     const result = await fetchCodeRabbitFindings({ workspace: '/tmp/ws', branch: 'feature/pan-2374' });
 
@@ -85,32 +71,34 @@ describe('fetchCodeRabbitFindings', () => {
   });
 
   it('returns findings from coderabbitai[bot] reviews and inline comments', async () => {
-    mockExec.mockImplementation((cmd: string) => {
-      if (cmd.includes('gh repo view')) {
-        return Promise.resolve({ stdout: JSON.stringify({ owner: { login: 'eltmon' }, name: 'overdeck' }), stderr: '' });
-      }
-      if (cmd.includes('/pulls/42/reviews')) {
+    mockRunGh.mockImplementation((args) => {
+      if (isRepoView(args)) return Promise.resolve(REPO_VIEW);
+      if (args[1] === 'repos/eltmon/overdeck/pulls/42/reviews?per_page=100') {
         return Promise.resolve({
           stdout: JSON.stringify([
             { id: 1, user: { login: 'coderabbitai[bot]' }, body: 'Consider extracting this.', state: 'COMMENTED', html_url: 'https://github.com/eltmon/overdeck/pull/42#discussion_r1' },
             { id: 2, user: { login: 'coderabbitai[bot]' }, body: 'Dismissed finding', state: 'DISMISSED', html_url: 'https://github.com/eltmon/overdeck/pull/42#discussion_r2' },
           ]),
-          stderr: '',
         });
       }
-      if (cmd.includes('/pulls/42/comments')) {
+      if (args[1] === 'repos/eltmon/overdeck/pulls/42/comments?per_page=100') {
         return Promise.resolve({
           stdout: JSON.stringify([
             { id: 10, user: { login: 'coderabbitai[bot]' }, body: 'Unused import.', path: 'src/lib/foo.ts', line: 7, html_url: 'https://github.com/eltmon/overdeck/pull/42#discussion_r10' },
           ]),
-          stderr: '',
         });
       }
-      return Promise.resolve({ stdout: '[]', stderr: '' });
+      return Promise.resolve({ stdout: '[]' });
     });
 
     const result = await fetchCodeRabbitFindings({ workspace: '/tmp/ws', branch: 'feature/pan-2374' });
 
+    // Each endpoint, query string included, is one argv element; the timeouts and buffer are unchanged.
+    expect(mockRunGh.mock.calls).toEqual([
+      [['repo', 'view', '--json', 'owner,name'], { caller: 'review', cwd: '/tmp/ws', timeout: 15000 }],
+      [['api', 'repos/eltmon/overdeck/pulls/42/reviews?per_page=100'], { caller: 'review', timeout: 15000, maxBuffer: 8 * 1024 * 1024 }],
+      [['api', 'repos/eltmon/overdeck/pulls/42/comments?per_page=100'], { caller: 'review', timeout: 15000, maxBuffer: 8 * 1024 * 1024 }],
+    ]);
     expect(result).toHaveLength(2);
     expect(result).toContainEqual<CodeRabbitFinding>({
       body: 'Consider extracting this.',

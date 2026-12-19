@@ -14,6 +14,7 @@ import {
 } from './github-app.js';
 import { appCoversRepo } from './github-app-installations.js';
 import { retryTransientForgeOp } from './forge-transient.js';
+import { runGh } from './github-quota/run-gh.js';
 import { selectPullRequestForHead } from './github-pr-selection.js';
 import {
   cancelGitLabAutoMerge,
@@ -211,6 +212,10 @@ function buildRepositoryFlag(repository?: string): string {
   return repository ? ` --repo ${repository}` : '';
 }
 
+/** `gh` argv for a value the shell command interpolated bare: an empty one adds no argument. */
+const optionalArg = (value?: string): string[] => (value ? [value] : []);
+const repoArgs = (repository?: string): string[] => (repository ? ['--repo', repository] : []);
+
 function buildGitHubReviewTarget(input: Pick<MergeReviewArtifactInput | CommentOnArtifactInput, 'url' | 'id'>): string {
   return input.url || input.id || '';
 }
@@ -252,9 +257,9 @@ async function getExistingGitHubArtifact(
   // gh's own "no pull requests found" answer means absence; anything else throws.
   let stdout: string;
   try {
-    ({ stdout } = await execAsync(
-      `gh pr view ${branchName}${buildRepositoryFlag(repository)} --json url,number,state`,
-      { cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS, ...(env ? { env } : {}) },
+    ({ stdout } = await runGh(
+      ['pr', 'view', ...optionalArg(branchName), ...repoArgs(repository), '--json', 'url,number,state'],
+      { caller: 'merge', cwd, timeout: FORGE_OBSERVATION_TIMEOUT_MS, env },
     ));
   } catch (err: any) {
     const stderr = String(err?.stderr ?? '');
@@ -379,9 +384,9 @@ async function findMergedGitHubArtifact(
 
   if (Number.isFinite(exactNumber)) {
     const target = input.artifactUrl || input.artifactId!;
-    const { stdout } = await execAsync(
-      `gh pr view ${target}${buildRepositoryFlag(input.repository)} --json url,number,state,mergedAt,headRefOid,baseRefName,headRefName,mergeCommit,isCrossRepository`,
-      { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS, ...(input.env ? { env: input.env } : {}) },
+    const { stdout } = await runGh(
+      ['pr', 'view', target, ...repoArgs(input.repository), '--json', 'url,number,state,mergedAt,headRefOid,baseRefName,headRefName,mergeCommit,isCrossRepository'],
+      { caller: 'merge', cwd: input.cwd, timeout: FORGE_OBSERVATION_TIMEOUT_MS, env: input.env },
     );
     const pr = JSON.parse(stdout.trim()) as GhMergedPr;
     if (!pr.mergedAt || !matchesCurrentArtifact(input, {
@@ -395,9 +400,9 @@ async function findMergedGitHubArtifact(
     };
   }
 
-  const { stdout } = await execAsync(
-    `gh pr list --state merged --head ${input.sourceBranch}${buildRepositoryFlag(input.repository)} --json url,number,mergedAt,headRefOid,baseRefName,headRefName,mergeCommit,isCrossRepository`,
-    { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS, ...(input.env ? { env: input.env } : {}) },
+  const { stdout } = await runGh(
+    ['pr', 'list', '--state', 'merged', '--head', input.sourceBranch, ...repoArgs(input.repository), '--json', 'url,number,mergedAt,headRefOid,baseRefName,headRefName,mergeCommit,isCrossRepository'],
+    { caller: 'merge', cwd: input.cwd, timeout: FORGE_OBSERVATION_TIMEOUT_MS, env: input.env },
   );
   const parsed = JSON.parse(stdout.trim() || '[]') as GhMergedPr[];
   // PAN-5964: `--head` also matches a fork's branch of the same name.
@@ -486,10 +491,9 @@ const githubForgeAdapter: ForgeAdapter = {
     if (existing) return existing;
 
     return withBodyFile(input.body, 'pan-gh-pr-body', async (bodyFile) => {
-      const bodyFlag = bodyFile ? ` --body-file "${bodyFile}"` : '';
-      const { stdout } = await execAsync(
-        `gh pr create --head ${input.sourceBranch} --base ${input.targetBranch} --title "$PAN_PR_TITLE"${bodyFlag}${buildRepositoryFlag(input.repository)}`,
-        { cwd: input.cwd, encoding: 'utf-8', env: { ...(input.env ?? process.env), PAN_PR_TITLE: input.title }, shell: '/bin/bash' }
+      const { stdout } = await runGh(
+        ['pr', 'create', '--head', input.sourceBranch, '--base', input.targetBranch, '--title', input.title, ...(bodyFile ? ['--body-file', bodyFile] : []), ...repoArgs(input.repository)],
+        { caller: 'merge', cwd: input.cwd, timeout: 0, env: input.env },
       );
       const url = stdout.trim().split('\n').pop()?.trim() || stdout.trim();
       // The PR exists now; a failed follow-up lookup must not lose it (PAN-4263).
@@ -517,9 +521,9 @@ const githubForgeAdapter: ForgeAdapter = {
     if (!ref || !(await appCoversRepo(ref.owner, ref.repo))) {
       try {
         console.log(`[forge] gh pr merge: executing ${method} merge for ${target}`);
-        await execAsync(
-          `gh pr merge ${target}${buildRepositoryFlag(input.repository)} --${method}${pin ? ` --match-head-commit ${pin}` : ''}`,
-          { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) }
+        await runGh(
+          ['pr', 'merge', ...optionalArg(target), ...repoArgs(input.repository), `--${method}`, ...(pin ? ['--match-head-commit', pin] : [])],
+          { caller: 'merge', cwd: input.cwd, timeout: 0, env: input.env },
         );
         console.log(`[forge] gh pr merge: completed successfully for ${target}`);
         return;
@@ -612,9 +616,9 @@ const githubForgeAdapter: ForgeAdapter = {
   // Overdeck never arms GitHub auto-merge, so there is nothing to cancel. PAN-6070 review: it still
   // reads whether the PR merged, so a polyrepo cleanup can tell a half-landed set; a failed read throws.
   async cancelAutoMerge(input) {
-    const { stdout } = await execAsync(
-      `gh pr view ${buildGitHubReviewTarget(input)}${buildRepositoryFlag(input.repository)} --json state,mergedAt`,
-      { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS, ...(input.env ? { env: input.env } : {}) },
+    const { stdout } = await runGh(
+      ['pr', 'view', ...optionalArg(buildGitHubReviewTarget(input)), ...repoArgs(input.repository), '--json', 'state,mergedAt'],
+      { caller: 'merge', cwd: input.cwd, timeout: FORGE_OBSERVATION_TIMEOUT_MS, env: input.env },
     );
     const pr = JSON.parse(stdout.trim()) as { state?: string; mergedAt?: string | null };
     return pr.mergedAt || (pr.state ?? '').toUpperCase() === 'MERGED' ? 'merged' : 'not-armed';
@@ -623,20 +627,16 @@ const githubForgeAdapter: ForgeAdapter = {
   async commentOnArtifact(input) {
     const target = buildGitHubReviewTarget(input);
     await withBodyFile(input.body, 'pan-gh-pr-comment', async (bodyFile) => {
-      const bodyFlag = bodyFile ? ` --body-file "${bodyFile}"` : ` --body "${input.body.replace(/"/g, '\\"')}"`;
-      await execAsync(
-        `gh pr comment ${target}${buildRepositoryFlag(input.repository)}${bodyFlag}`,
-        { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) }
+      await runGh(
+        ['pr', 'comment', ...optionalArg(target), ...repoArgs(input.repository), ...(bodyFile ? ['--body-file', bodyFile] : ['--body', input.body])],
+        { caller: 'merge', cwd: input.cwd, timeout: 0, env: input.env },
       );
     });
   },
 
   async approveReviewArtifact(input) {
     const target = buildGitHubReviewTarget(input);
-    await execAsync(
-      `gh pr review ${target} --approve${buildRepositoryFlag(input.repository)}`,
-      { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) }
-    );
+    await runGh(['pr', 'review', ...optionalArg(target), '--approve', ...repoArgs(input.repository)], { caller: 'merge', cwd: input.cwd, timeout: 0, env: input.env });
   },
 
   async discoverArtifact(input) {

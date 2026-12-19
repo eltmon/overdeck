@@ -1,29 +1,19 @@
 /**
  * Unit tests for src/lib/first-run-checks.ts (PAN-4282 item A).
  *
- * `gh auth status` is exercised through a mocked `node:child_process.execFile`
- * (callback style, matching how `promisify` wraps it). The 60 s memo is
- * exercised with fake timers around `Date.now()` only — `execFile` resolves
- * synchronously via the mock, never a real delay.
+ * `gh auth status` is exercised through a mocked `runGh`, the metered door
+ * the probe calls (PAN-6698). The 60 s memo is exercised with fake timers
+ * around `Date.now()` only — the mock resolves at once, never a real delay.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Effect } from 'effect';
 
-const mockExecFile = vi.fn();
+const mockRunGh = vi.fn();
 
-vi.mock('node:child_process', () => ({
-  execFile: (...args: unknown[]) => {
-    const cb = args[args.length - 1] as (err: unknown, result?: unknown) => void;
-    const file = args[0] as string;
-    const cmdArgs = args[1] as string[];
-    const result = mockExecFile(file, cmdArgs);
-    Promise.resolve(result).then(
-      (val) => cb(null, val),
-      (err) => cb(err),
-    );
-    return {};
-  },
+vi.mock('../../../src/lib/github-quota/run-gh.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/github-quota/run-gh.js')>()),
+  runGh: (...args: unknown[]) => mockRunGh(...args),
 }));
 
 const mockGetClaudeAuthStatus = vi.fn();
@@ -71,7 +61,7 @@ function claudeStatus(overrides: Partial<{
 describe('first-run-checks', () => {
   beforeEach(() => {
     resetFirstRunCheckMemo();
-    mockExecFile.mockReset();
+    mockRunGh.mockReset();
     mockGetClaudeAuthStatus.mockReset();
     mockHostTerminalBackendName.mockReset();
     mockProbeHerdrAvailability.mockReset();
@@ -83,37 +73,39 @@ describe('first-run-checks', () => {
 
   describe('checkGhLogin', () => {
     it('resolves ok when gh auth status exits 0', async () => {
-      mockExecFile.mockResolvedValue({ stdout: '', stderr: '' });
+      mockRunGh.mockResolvedValue({ stdout: '' });
       const result = await checkGhLogin();
       expect(result).toEqual({ installed: true, ok: true });
+      // Caller `cli` is essential: a quota pause never stops this probe.
+      expect(mockRunGh).toHaveBeenCalledWith(['auth', 'status'], { caller: 'cli', timeout: 5000 });
     });
 
     it('reports installed but not ok on a non-zero exit', async () => {
-      mockExecFile.mockRejectedValue(Object.assign(new Error('exit 1'), { code: 1 }));
+      mockRunGh.mockRejectedValue(Object.assign(new Error('exit 1'), { code: 1 }));
       const result = await checkGhLogin();
       expect(result).toEqual({ installed: true, ok: false });
     });
 
     it('reports not installed on ENOENT', async () => {
-      mockExecFile.mockRejectedValue(Object.assign(new Error('not found'), { code: 'ENOENT' }));
+      mockRunGh.mockRejectedValue(Object.assign(new Error('not found'), { code: 'ENOENT' }));
       const result = await checkGhLogin();
       expect(result).toEqual({ installed: false, ok: false });
     });
 
     it('memoizes for 60s, then re-probes; force bypasses the memo', async () => {
       vi.useFakeTimers();
-      mockExecFile.mockResolvedValue({ stdout: '', stderr: '' });
+      mockRunGh.mockResolvedValue({ stdout: '' });
 
       await checkGhLogin();
       await checkGhLogin();
-      expect(mockExecFile).toHaveBeenCalledTimes(1);
+      expect(mockRunGh).toHaveBeenCalledTimes(1);
 
       await checkGhLogin({ force: true });
-      expect(mockExecFile).toHaveBeenCalledTimes(2);
+      expect(mockRunGh).toHaveBeenCalledTimes(2);
 
       vi.advanceTimersByTime(60_001);
       await checkGhLogin();
-      expect(mockExecFile).toHaveBeenCalledTimes(3);
+      expect(mockRunGh).toHaveBeenCalledTimes(3);
     });
   });
 

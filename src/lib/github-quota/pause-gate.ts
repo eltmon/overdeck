@@ -7,7 +7,10 @@
  * the FR-5 rules. Every process checks the file with `assertGitHubCallAllowed`
  * before a metered call: non-essential read-model pollers skip GitHub until
  * the pause ends, while essential callers (merge, verdicts, tracker writes,
- * agents) are never paused. A pause blocks only its exact `(pool, bucket)`.
+ * agents) are never paused. A pause blocks only its exact `(pool, bucket)`,
+ * or, for a secondary (burst) limit whose endpoint family is known, only that
+ * family of the pool and bucket (PAN-6698 D-7): pause keys are `<pool>:<bucket>`
+ * and `<pool>:<bucket>:<family>`.
  *
  * The secondary-limit back-off counter lives in the same file, because the
  * next refusal may be observed by a different process (dashboard, deacon
@@ -25,6 +28,7 @@ import {
   NON_ESSENTIAL_GITHUB_CALLERS,
   type GitHubQuotaBucket,
   type GitHubQuotaCaller,
+  type GitHubQuotaFamily,
   type GitHubQuotaPause,
   type GitHubQuotaPool,
   type GitHubRateLimitKind,
@@ -36,7 +40,9 @@ import {
   computeOwnUsageLow,
   getGitHubQuotaDir,
   readLedgerWindow,
+  SAMPLE_FRESH_MS,
   type LedgerEntryInput,
+  type LedgerSample,
 } from './ledger.js';
 import { notifyGitHubRefusal, type GitHubRefusalEvent } from './refusal-listeners.js';
 
@@ -55,6 +61,11 @@ export const SECONDARY_BASE_PAUSE_MS = 60_000;
 export const SECONDARY_MAX_PAUSE_MS = 15 * 60_000;
 /** Secondary refusals further apart than this restart the doubling. */
 export const SECONDARY_STREAK_WINDOW_MS = 30 * 60_000;
+/**
+ * PAN-6698 D-8: a headerless REST "rate limit exceeded" is a burst limit when a
+ * fresh sample of the same pool still shows more than this fraction remaining.
+ */
+export const HIDDEN_REFUSAL_REMAINING_FRACTION = 0.05;
 
 interface SecondaryBackoff {
   consecutive: number;
@@ -71,9 +82,10 @@ function formatLocalTime(ms: number): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-function pauseMessage(bucket: GitHubQuotaBucket, untilMs: number, kind: GitHubRateLimitKind): string {
-  const cause = kind === 'secondary' ? 'secondary rate limit' : 'rate limit';
-  return `GitHub ${bucket} calls paused until ${formatLocalTime(untilMs)} (${cause})`;
+function pauseMessage(pause: PauseRecord): string {
+  const cause = pause.kind === 'secondary' ? 'secondary rate limit' : 'rate limit';
+  const scope = pause.family === undefined ? '' : ` on ${pause.family} calls`;
+  return `GitHub ${pause.bucket} calls paused until ${formatLocalTime(Date.parse(pause.until))} (${cause}${scope})`;
 }
 
 /** GitHub refused a call for a rate limit. Never read it as "no data". */
@@ -83,14 +95,17 @@ export class GitHubRateLimitedError extends Error {
   readonly kind: GitHubRateLimitKind;
   /** ISO time the resulting pause ends. */
   readonly until: string;
+  /** PAN-6698: set when the pause covers one endpoint family only. */
+  readonly family?: GitHubQuotaFamily;
 
   constructor(pause: PauseRecord, options?: { cause?: unknown }) {
-    super(pauseMessage(pause.bucket, Date.parse(pause.until), pause.kind), options);
+    super(pauseMessage(pause), options);
     this.name = 'GitHubRateLimitedError';
     this.pool = pause.pool;
     this.bucket = pause.bucket;
     this.kind = pause.kind;
     this.until = pause.until;
+    if (pause.family !== undefined) this.family = pause.family;
   }
 }
 
@@ -101,19 +116,23 @@ export class GitHubQuotaPausedError extends Error {
   readonly kind: GitHubRateLimitKind;
   /** ISO time the pause ends. */
   readonly until: string;
+  /** PAN-6698: set when the pause covers one endpoint family only. */
+  readonly family?: GitHubQuotaFamily;
 
   constructor(pause: PauseRecord) {
-    super(pauseMessage(pause.bucket, Date.parse(pause.until), pause.kind));
+    super(pauseMessage(pause));
     this.name = 'GitHubQuotaPausedError';
     this.pool = pause.pool;
     this.bucket = pause.bucket;
     this.kind = pause.kind;
     this.until = pause.until;
+    if (pause.family !== undefined) this.family = pause.family;
   }
 }
 
-function pauseKey(pool: GitHubQuotaPool, bucket: GitHubQuotaBucket): string {
-  return `${pool}:${bucket}`;
+/** `<pool>:<bucket>` for a whole-bucket pause, `<pool>:<bucket>:<family>` for one family (D-7). */
+function pauseKey(pool: GitHubQuotaPool, bucket: GitHubQuotaBucket, family?: GitHubQuotaFamily): string {
+  return family === undefined ? `${pool}:${bucket}` : `${pool}:${bucket}:${family}`;
 }
 
 function pauseFilePath(): string {
@@ -129,6 +148,7 @@ function isPauseRecord(value: unknown): value is PauseRecord {
   const v = value as Record<string, unknown>;
   return typeof v.pool === 'string'
     && typeof v.bucket === 'string'
+    && (v.family === undefined || typeof v.family === 'string')
     && (v.kind === 'primary' || v.kind === 'secondary')
     && typeof v.caller === 'string'
     && typeof v.since === 'string'
@@ -195,27 +215,36 @@ export function readActivePause(nowMs: number = Date.now()): PauseRecord[] {
   return Object.values(readPauseFile().pauses).filter((pause) => Date.parse(pause.until) > nowMs);
 }
 
-/** The active pause on exactly `(pool, bucket)`, if any. */
+/**
+ * The active pause that stops a `(pool, bucket)` call, if any: the whole-bucket
+ * pause, or, when `family` is given, the pause on that family. A pause on
+ * another family never matches, and without `family` only a whole-bucket pause
+ * does.
+ */
 export function activeGitHubPause(
   pool: GitHubQuotaPool,
   bucket: GitHubQuotaBucket,
   nowMs: number = Date.now(),
+  family?: GitHubQuotaFamily,
 ): PauseRecord | undefined {
-  return readActivePause(nowMs).find((p) => p.pool === pool && p.bucket === bucket);
+  const active = readActivePause(nowMs).filter((p) => p.pool === pool && p.bucket === bucket);
+  return active.find((p) => p.family === undefined)
+    ?? (family === undefined ? undefined : active.find((p) => p.family === family));
 }
 
 /**
  * Throw `GitHubQuotaPausedError` when `caller` is non-essential and a pause is
- * active on exactly `(pool, bucket)`. Essential callers always pass.
+ * active on `(pool, bucket)` or on `family` of it. Essential callers always pass.
  */
 export function assertGitHubCallAllowed(
   caller: GitHubQuotaCaller,
   pool: GitHubQuotaPool,
   bucket: GitHubQuotaBucket,
   nowMs: number = Date.now(),
+  family?: GitHubQuotaFamily,
 ): void {
   if (!NON_ESSENTIAL_GITHUB_CALLERS.has(caller)) return;
-  const pause = activeGitHubPause(pool, bucket, nowMs);
+  const pause = activeGitHubPause(pool, bucket, nowMs, family);
   if (pause) throw new GitHubQuotaPausedError(pause);
 }
 
@@ -226,7 +255,32 @@ export interface RecordGitHubRefusalInput {
   refusal: GitHubRefusal;
   nowMs?: number;
   /** Extra fields for the refused call's ledger line (defaults: cost 1, estimated). */
-  ledger?: Partial<Pick<LedgerEntryInput, 'cost' | 'estimated' | 'remaining' | 'limit' | 'resetAt'>>;
+  ledger?: Partial<Pick<
+    LedgerEntryInput,
+    'cost' | 'estimated' | 'remaining' | 'limit' | 'resetAt' | 'family' | 'op' | 'status' | 'resource' | 'retryAfterSec'
+  >>;
+}
+
+/** The latest ledger sample for `(pool, bucket)` in the last hour, if any. */
+function latestSampleFor(pool: GitHubQuotaPool, bucket: GitHubQuotaBucket, nowMs: number): LedgerSample | undefined {
+  return aggregateLedger(readLedgerWindow(nowMs)).samples[pool]?.[bucket];
+}
+
+/**
+ * PAN-6698 D-8, second rule: a primary-looking refusal with no headers (a `gh`
+ * exec) on the REST bucket is a burst limit when a sample of the same pool,
+ * younger than 10 minutes, still shows more than 5 % remaining. Never applied
+ * to GraphQL, whose hidden per-user limit the samples under-report, nor to a
+ * refusal whose own headers were read.
+ */
+function isHiddenBurstRefusal(input: RecordGitHubRefusalInput, nowMs: number): boolean {
+  const { refusal, bucket, pool } = input;
+  if (refusal.kind !== 'primary' || bucket !== 'rest' || refusal.headersSeen === true) return false;
+  const sample = latestSampleFor(pool, 'rest', nowMs);
+  if (!sample || sample.limit <= 0) return false;
+  const sampleMs = Date.parse(sample.ts);
+  if (!Number.isFinite(sampleMs) || nowMs - sampleMs >= SAMPLE_FRESH_MS) return false;
+  return sample.remaining / sample.limit > HIDDEN_REFUSAL_REMAINING_FRACTION;
 }
 
 function primaryPauseUntil(input: RecordGitHubRefusalInput, nowMs: number): number {
@@ -235,7 +289,7 @@ function primaryPauseUntil(input: RecordGitHubRefusalInput, nowMs: number): numb
     return Math.max(input.refusal.resetAtSec * 1000, floor);
   }
 
-  const sample = aggregateLedger(readLedgerWindow(nowMs)).samples[input.pool]?.[input.bucket];
+  const sample = latestSampleFor(input.pool, input.bucket, nowMs);
   const resetMs = sample?.resetAt ? Date.parse(sample.resetAt) : Number.NaN;
 
   if (Number.isFinite(resetMs) && resetMs > nowMs) {
@@ -250,7 +304,7 @@ function secondaryPauseUntil(
   nowMs: number,
   file: PauseFile,
 ): number {
-  const key = pauseKey(input.pool, input.bucket);
+  const key = pauseKey(input.pool, input.bucket, input.refusal.family);
   const previous = file.secondaryBackoff[key];
   const previousMs = previous ? Date.parse(previous.lastAt) : Number.NaN;
   const inStreak = Number.isFinite(previousMs) && nowMs - previousMs <= SECONDARY_STREAK_WINDOW_MS;
@@ -267,13 +321,20 @@ function secondaryPauseUntil(
 /**
  * Record a rate-limit refusal: write the pause for its pool and bucket, append
  * the refused call's ledger line, and notify `onGitHubRefusal` listeners.
- * An existing pause on the same bucket that ends later is kept. A secondary
+ * An existing pause on the same key that ends later is kept. A secondary
  * refusal ignores `resetAtSec`, which describes the hourly window, not the
- * burst limit.
+ * burst limit, and pauses only its endpoint family when the door named one
+ * (PAN-6698 D-7). A headerless REST "rate limit exceeded" with budget left in
+ * a fresh sample is recorded as secondary (D-8).
  */
-export async function recordGitHubRefusal(input: RecordGitHubRefusalInput): Promise<PauseRecord> {
-  const nowMs = input.nowMs ?? Date.now();
+export async function recordGitHubRefusal(rawInput: RecordGitHubRefusalInput): Promise<PauseRecord> {
+  const nowMs = rawInput.nowMs ?? Date.now();
+  const input: RecordGitHubRefusalInput = isHiddenBurstRefusal(rawInput, nowMs)
+    ? { ...rawInput, refusal: { ...rawInput.refusal, kind: 'secondary' } }
+    : rawInput;
   const { pool, bucket, caller, refusal } = input;
+  // Only a burst limit is scoped to a family; the hourly budget covers the whole bucket.
+  const family = refusal.kind === 'secondary' ? refusal.family : undefined;
   const file = readPauseFile();
   const next: PauseFile = {
     pauses: { ...file.pauses },
@@ -284,7 +345,7 @@ export async function recordGitHubRefusal(input: RecordGitHubRefusalInput): Prom
     ? secondaryPauseUntil(input, nowMs, next)
     : primaryPauseUntil(input, nowMs);
 
-  const key = pauseKey(pool, bucket);
+  const key = pauseKey(pool, bucket, family);
   const existing = next.pauses[key];
   const existingUntil = existing ? Date.parse(existing.until) : Number.NaN;
   const keepExisting = existing !== undefined && existingUntil > computedUntil;
@@ -293,6 +354,7 @@ export async function recordGitHubRefusal(input: RecordGitHubRefusalInput): Prom
     : {
         pool,
         bucket,
+        ...(family === undefined ? {} : { family }),
         kind: refusal.kind,
         caller,
         since: new Date(nowMs).toISOString(),
@@ -317,6 +379,11 @@ export async function recordGitHubRefusal(input: RecordGitHubRefusalInput): Prom
     bucket,
     cost: 1,
     estimated: true,
+    // PAN-6698 C-1: what GitHub said about the refusal, for the doctor's refusal log.
+    ...(refusal.family === undefined ? {} : { family: refusal.family }),
+    ...(refusal.remaining === undefined ? {} : { remaining: refusal.remaining }),
+    ...(refusal.resource === undefined ? {} : { resource: refusal.resource }),
+    ...(refusal.retryAfterSec === undefined ? {} : { retryAfterSec: refusal.retryAfterSec }),
     ...input.ledger,
     outcome: refusal.kind === 'secondary' ? 'secondary_limited' : 'rate_limited',
   });
@@ -338,7 +405,7 @@ export async function recordGitHubRefusal(input: RecordGitHubRefusalInput): Prom
  * a fresh sample: a sample showing headroom (`remaining > 0`) lifts the pause,
  * and a still-exhausted sample (`remaining === 0`) with a future `resetAt`
  * moves the pause to match the current window's actual reset. Secondary
- * pauses and every other key are untouched. Never throws (NFR-2).
+ * pauses, family pauses and every other key are untouched. Never throws (NFR-2).
  */
 export async function reconcileGitHubPauseWithSample(
   sample: { pool: GitHubQuotaPool; bucket: GitHubQuotaBucket; remaining: number; resetAt?: string },

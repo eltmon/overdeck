@@ -764,7 +764,7 @@ quality_gates:
 
 A project with extra test roots (e.g. overdeck's `src/dashboard/frontend`) appends them in its own explicit `quality_gates.test` (`… && cd src/dashboard/frontend && npx vitest run --changed {{CHANGED_BASE}}`). The generic default stays single-root so it works for any project.
 
-`{{CHANGED_BASE}}` is injected as `origin/<target-branch>` after the verification runner syncs the target branch. This keeps unrelated pre-existing failures from failing every work agent gate. Vitest's `--changed` graph follows static imports; dynamic imports, fixtures, generated files, and environment-driven branches may need explicit tests because they can be invisible to the changed-file graph.
+`{{CHANGED_BASE}}` is injected as `origin/<target-branch>` after the verification runner merges the target branch, or as the merge base commit when the runner verifies the PR head without that merge ([PAN-6113](PIPELINE-GATES.md#verifying-the-pr-head-without-a-merge-commit-pan-6113)). This keeps unrelated pre-existing failures from failing every work agent gate. Vitest's `--changed` graph follows static imports; dynamic imports, fixtures, generated files, and environment-driven branches may need explicit tests because they can be invisible to the changed-file graph.
 
 Gate commands do not inherit the dashboard's `OVERDECK_*` environment (PAN-3902). Variables such as `OVERDECK_NO_RESUME` or `OVERDECK_TERMINAL_BACKEND` describe how the host booted, and a gate that saw them would pass or fail by boot state instead of by the diff. Only `OVERDECK_HOME` passes through. A gate that needs another `OVERDECK_*` value sets it in its `env:` map. The dashboard's `API_PORT`, `PORT`, and `DASHBOARD_URL` are dropped the same way.
 
@@ -788,6 +788,8 @@ verification:
 | unset | `ci` when the project has `github_repo` and a GitHub Actions workflow that runs on pull requests and defines a job named `test`/`tests`/`test-*`/`test (…)`, else `local`. The verification artifact's `testsMode` records the mode and the reason. Commit-status CI such as Dagger Cloud is never auto-detected — set `ci` explicitly. |
 
 Agent feedback for a red CI test job comes from the GitHub webhooks, so a GitLab project that sets `ci` gets the pipeline merge gate but no automatic feedback message. See [PIPELINE-GATES.md](PIPELINE-GATES.md#one-full-suite-run-per-push-on-ci-pan-3965).
+
+**`verification.max_commits_behind`** (default `50`). When GitHub Actions tests a single-repo project's PR merged with its target, verification does not merge the target into a branch that merges cleanly and is at most this many commits behind. The push before review then does not restart CI. `0` merges whenever the branch is behind. See [PIPELINE-GATES.md](PIPELINE-GATES.md#verifying-the-pr-head-without-a-merge-commit-pan-6113).
 
 **Dagger Cloud.** Dagger Cloud posts its checks as commit statuses (no `name`,
 only a `context` check path and a `dagger.cloud` `target_url`), which

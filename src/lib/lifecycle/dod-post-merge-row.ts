@@ -91,6 +91,12 @@ export async function checkPostMergeRow(
     const agentsObserved = blockingParts.length > 0
       ? blockingParts.join('; ')
       : `no running work/planning agents${exitedNote}`;
+    // PAN-5863: `pan close` prints only this text, so a miss caused by an agent
+    // names the agent first. Behind the forge evidence it read as a refusal of
+    // the merge itself.
+    const observe = (evidence: string): string => blockingAgents.length > 0
+      ? `${agentsObserved}; ${evidence}`
+      : `${evidence}; ${agentsObserved}`;
     // PAN-3188 (row 5): terminal canonical states settle this row. 'done'
     // proves the post-merge lifecycle already ran to close-out; 'canceled'
     // makes it moot. Requiring the transient verifying_on_main marker here
@@ -100,14 +106,14 @@ export async function checkPostMergeRow(
       return result(
         'post-merge',
         blockingAgents.length === 0 ? 'pass' : 'miss',
-        `terminal canonical state: done — the post-merge lifecycle already ran to close-out; ${agentsObserved}`,
+        observe('terminal canonical state: done — the post-merge lifecycle already ran to close-out'),
       );
     }
     if (canonicalState === 'canceled') {
       return result(
         'post-merge',
         blockingAgents.length === 0 ? 'skip' : 'miss',
-        `terminal canonical state: canceled — post-merge lifecycle not applicable; ${agentsObserved}`,
+        observe('terminal canonical state: canceled — post-merge lifecycle not applicable'),
       );
     }
     const lifecycleObserved = canonicalState === 'verifying_on_main' || Boolean(mergedAt);
@@ -121,14 +127,14 @@ export async function checkPostMergeRow(
       return result(
         'post-merge',
         blockingAgents.length === 0 ? 'skip' : 'miss',
-        `strike landing (strike/${ctx.issueId.toLowerCase()} contained in main) — the work-agent post-merge handoff is not the strike path's lifecycle; ${stateObserved}; ${agentsObserved}`,
+        observe(`strike landing (strike/${ctx.issueId.toLowerCase()} contained in main) — the work-agent post-merge handoff is not the strike path's lifecycle; ${stateObserved}`),
       );
     }
     if (!lifecycleObserved && merged?.evidence === 'branch-containment') {
       return result(
         'post-merge',
         blockingAgents.length === 0 ? 'pass' : 'miss',
-        `non-PR landing (branch-containment evidence) — post-merge lifecycle not applicable; ${agentsObserved}`,
+        observe('non-PR landing (branch-containment evidence) — post-merge lifecycle not applicable'),
       );
     }
     // PAN-5225: a non-GitHub-tracked issue has no canonical state and no PR mergedAt;
@@ -139,14 +145,14 @@ export async function checkPostMergeRow(
         return result(
           'post-merge',
           blockingAgents.length === 0 ? 'pass' : 'miss',
-          `${stateObserved}; ${verdict.text} — merged forge artifacts stand in for the PR mergedAt on a non-GitHub-tracked issue; ${agentsObserved}`,
+          observe(`${stateObserved}; ${verdict.text} — merged forge artifacts stand in for the PR mergedAt on a non-GitHub-tracked issue`),
         );
       }
     }
     return result(
       'post-merge',
       lifecycleObserved && blockingAgents.length === 0 ? 'pass' : 'miss',
-      `${stateObserved}; ${agentsObserved}`,
+      observe(stateObserved),
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

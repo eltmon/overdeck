@@ -39,7 +39,7 @@ export interface UnresolvedThreadsDeps {
 const cache = createSettledTtlPromiseCache<string, ReadonlyMap<number, number>>(UNRESOLVED_THREADS_TTL_MS);
 
 async function defaultGh(args: string[], cwd: string): Promise<string> {
-  return (await runGh(args, { caller: 'pr-cache', cwd, timeout: 20_000 })).stdout;
+  return (await runGh(args, { caller: 'github-state', cwd, timeout: 20_000 })).stdout;
 }
 
 /** Parse the GraphQL answer into PR number → unresolved thread count (zeros omitted). */

@@ -37,7 +37,7 @@ type RepoProtection = Readable | Unreadable;
 const NAME = 'Branch protection';
 
 async function defaultGhApi(path: string, jq: string): Promise<string> {
-  const { stdout } = await runGh(['api', path, '--jq', jq], { timeout: 15_000 });
+  const { stdout } = await runGh(['api', path, '--jq', jq], { caller: 'cli', timeout: 15_000 });
   return stdout;
 }
 

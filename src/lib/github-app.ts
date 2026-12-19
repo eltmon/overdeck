@@ -17,14 +17,16 @@
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { exec, execFile } from 'child_process';
+import { exec } from 'child_process';
 import { promisify } from 'util';
 import { Effect } from 'effect';
 import { GitHubApiError, ConfigError, FsError } from './errors.js';
 import { ensureBotCredentialFile, resolveWorkspaceRemote } from './github-credentials.js';
 import { withConcurrencyLimit } from './concurrency.js';
 import { isAdvisoryCheckName } from './advisory-checks.js';
-import { beginAppRestCall, finishAppRestCall } from './github-quota/rest-meter.js';
+import { withDefaultGitHubCaller, withGitHubCaller } from './github-quota/caller-context.js';
+import { appAuthFetch, appRestFetch, beginAppRestCall, finishAppRestCall } from './github-quota/rest-meter.js';
+import { runGh } from './github-quota/run-gh.js';
 import {
   APP_DIR,
   generateAppJwt,
@@ -52,7 +54,6 @@ export {
 } from './github-app-auth.js';
 
 const execAsync = promisify(exec);
-const execFileAsync = promisify(execFile);
 
 /**
  * Detects the GitHub App 403 "Resource not accessible by integration" error
@@ -213,7 +214,7 @@ type GitHubCheckRunApiResponse = {
 
 async function defaultCheckGhAuth(): Promise<boolean> {
   try {
-    await execFileAsync('gh', ['auth', 'status'], { timeout: 5000 });
+    await runGh(['auth', 'status'], { fallbackCaller: 'merge', timeout: 5000 });
     return true;
   } catch {
     return false;
@@ -252,7 +253,7 @@ async function githubApiWithToken<T>(
   init: RequestInit = {},
   extraHeaders: Record<string, string> = {}
 ): Promise<{ data: T; headers: Headers; status: number }> {
-  const quotaCall = beginAppRestCall(path);
+  const quotaCall = beginAppRestCall(path, init.method);
   return withGitHubTimeout(`${init.method || 'GET'} ${path}`, async (signal) => {
     const response = await fetch(`https://api.github.com${path}`, {
       ...init,
@@ -280,7 +281,7 @@ async function githubApiWithToken<T>(
 
 /** PAN-4264: the App installation's `/rate_limit` (free; recorded at cost 0). */
 export function getAppRateLimit(): Promise<unknown> {
-  return githubApi<unknown>('/rate_limit');
+  return withDefaultGitHubCaller('quota-sampler', () => githubApi<unknown>('/rate_limit'));
 }
 
 export async function githubApi<T>(
@@ -415,9 +416,9 @@ export async function getCiCheckRunsState(
   repo: string,
   sha: string,
 ): Promise<GitHubCiCheckRunsState> {
-  const checkRuns = await githubApiAllCheckRunPages(
+  const checkRuns = await withDefaultGitHubCaller('merge', () => githubApiAllCheckRunPages(
     `/repos/${owner}/${repo}/commits/${sha}/check-runs`
-  );
+  ));
   return summarizeCiCheckRuns(checkRuns);
 }
 
@@ -426,12 +427,12 @@ async function getCommitCheckState(
   repo: string,
   sha: string,
 ): Promise<{ pending: boolean; failed: boolean }> {
-  const [combinedStatus, checkRuns] = await Promise.all([
+  const [combinedStatus, checkRuns] = await withDefaultGitHubCaller('merge', () => Promise.all([
     githubApi<{ state?: string; statuses?: Array<{ context?: string; state?: string }> }>(`/repos/${owner}/${repo}/commits/${sha}/status`),
     githubApi<GitHubCheckRunApiResponse>(
       `/repos/${owner}/${repo}/commits/${sha}/check-runs`
     ),
-  ]);
+  ]));
 
   // Aggregate state includes advisory contexts, so derive merge-gating status per context.
   const statuses = (combinedStatus.statuses ?? []).filter((status) => !isAdvisoryCheckName(status.context));
@@ -451,7 +452,7 @@ export async function getPullRequestState(
   repo: string,
   number: number,
 ): Promise<GitHubPullRequestState> {
-  const pull = await githubApi<{
+  const pull = await withDefaultGitHubCaller('merge', () => githubApi<{
     html_url?: string;
     state: 'open' | 'closed';
     merged?: boolean;
@@ -460,7 +461,7 @@ export async function getPullRequestState(
     draft?: boolean;
     head?: { sha?: string; ref?: string };
     base?: { ref?: string };
-  }>(`/repos/${owner}/${repo}/pulls/${number}`);
+  }>(`/repos/${owner}/${repo}/pulls/${number}`));
   const headSha = pull.head?.sha || '';
   const checkState = headSha
     ? await getCommitCheckState(owner, repo, headSha)
@@ -494,7 +495,7 @@ export async function listPullRequestsForHead(
     head: `${owner}:${branch}`,
     state,
   });
-  const pulls = await githubApi<Array<{
+  const pulls = await withDefaultGitHubCaller('pr-facts', () => githubApi<Array<{
     number: number;
     html_url?: string;
     state: 'open' | 'closed';
@@ -503,7 +504,7 @@ export async function listPullRequestsForHead(
     merge_commit_sha?: string | null;
     updated_at?: string | null;
     head?: { sha?: string };
-  }>>(`/repos/${owner}/${repo}/pulls?${params.toString()}`);
+  }>>(`/repos/${owner}/${repo}/pulls?${params.toString()}`));
 
   return pulls.map((pull) => ({
     number: pull.number,
@@ -523,7 +524,7 @@ export async function getIssueState(
   repo: string,
   number: number,
 ): Promise<GitHubIssueState> {
-  const issue = await githubApi<{ state: 'open' | 'closed' }>(`/repos/${owner}/${repo}/issues/${number}`);
+  const issue = await withDefaultGitHubCaller('lifecycle', () => githubApi<{ state: 'open' | 'closed' }>(`/repos/${owner}/${repo}/issues/${number}`));
   return { state: issue.state };
 }
 
@@ -532,11 +533,11 @@ export async function listOpenIssuesWithLabels(
   owner: string,
   repo: string,
 ): Promise<GitHubOpenIssueLabels[]> {
-  const issues = await githubApiAllPages<{
+  const issues = await withDefaultGitHubCaller('pipeline-membership', () => githubApiAllPages<{
     number: number;
     pull_request?: unknown;
     labels?: Array<string | { name?: string | null }>;
-  }>(`/repos/${owner}/${repo}/issues?state=open`);
+  }>(`/repos/${owner}/${repo}/issues?state=open`));
 
   return issues
     .filter((issue) => issue.pull_request == null)
@@ -554,14 +555,14 @@ export async function listIssuesWithAnyLabel(
   labels: readonly string[],
 ): Promise<GitHubIssueLabels[]> {
   const byNumber = new Map<number, GitHubIssueLabels>();
-  const issueGroups = await withConcurrencyLimit(labels.map((label) => async () =>
+  const issueGroups = await withDefaultGitHubCaller('pipeline-membership', () => withConcurrencyLimit(labels.map((label) => async () =>
     githubApiAllPages<{
       number: number;
       state: 'open' | 'closed';
       pull_request?: unknown;
       labels?: Array<string | { name?: string | null }>;
     }>(`/repos/${owner}/${repo}/issues?state=all&labels=${encodeURIComponent(label)}`)
-  ), 3);
+  ), 3));
   for (const issues of issueGroups) {
     for (const issue of issues) {
       if (issue.pull_request != null) continue;
@@ -583,7 +584,7 @@ export async function createIssueWithApp(
   repo: string,
   input: { title: string; body: string; assignees?: readonly string[] },
 ): Promise<{ number: number; url: string }> {
-  const issue = await githubApi<{ number: number; html_url: string }>(`/repos/${owner}/${repo}/issues`, {
+  const issue = await withGitHubCaller('review', () => githubApi<{ number: number; html_url: string }>(`/repos/${owner}/${repo}/issues`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -591,7 +592,7 @@ export async function createIssueWithApp(
       body: input.body,
       ...(input.assignees && input.assignees.length > 0 ? { assignees: [...input.assignees] } : {}),
     }),
-  });
+  }));
   return { number: issue.number, url: issue.html_url };
 }
 
@@ -606,8 +607,8 @@ export async function mergePullRequestWithApp(
   const token = await installationTokenForApiPath(`/repos/${owner}/${repo}/pulls`);
   const path = `/repos/${owner}/${repo}/pulls/${number}/merge`;
   return withGitHubTimeout(`PUT ${path}`, async (signal) => {
-    const response = await fetch(
-      `https://api.github.com${path}`,
+    const response = await withGitHubCaller('merge', () => appRestFetch(
+      path,
       {
         method: 'PUT',
         headers: {
@@ -622,7 +623,7 @@ export async function mergePullRequestWithApp(
         }),
         signal,
       }
-    );
+    ));
 
     if (response.ok) {
       const data = await response.json() as { merged?: boolean; message?: string };
@@ -657,7 +658,7 @@ function readAppSlugFile(): string | null {
 async function fetchAppSlug(config: GitHubAppConfig): Promise<string> {
   const jwt = generateAppJwt(config.appId, config.privateKey);
   const data = await withGitHubTimeout('GET /app', async (signal) => {
-    const response = await fetch('https://api.github.com/app', {
+    const response = await appAuthFetch('/app', {
       headers: {
         'Authorization': `Bearer ${jwt}`,
         'Accept': 'application/vnd.github+json',
@@ -785,8 +786,8 @@ export async function reportCommitStatus(
 
   const path = `/repos/${owner}/${repo}/statuses/${sha}`;
   await withGitHubTimeout(`POST ${path}`, async (signal) => {
-    const response = await fetch(
-      `https://api.github.com${path}`,
+    const response = await withGitHubCaller('review', () => appRestFetch(
+      path,
       {
         method: 'POST',
         headers: {
@@ -798,7 +799,7 @@ export async function reportCommitStatus(
         body: JSON.stringify({ state: status, context, description }),
         signal,
       }
-    );
+    ));
 
     if (!response.ok) {
       const text = await response.text();

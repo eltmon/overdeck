@@ -68,11 +68,91 @@ describe('pan doctor github-quota (PAN-4264)', () => {
     expect(text).toContain('eltmon/krux');
   });
 
+  /** PAN-6698 WI-5: two Actions refusals and calls in three families. */
+  async function writeFamilyFixture(): Promise<void> {
+    const nowMs = Date.now();
+    const at = (minutesAgo: number) => new Date(nowMs - minutesAgo * 60_000).toISOString();
+    await appendLedgerEntry(call({ ts: at(25), caller: 'pr-cache', family: 'graphql', op: 'pr list', cost: 6 }));
+    await appendLedgerEntry(call({ ts: at(24), caller: 'pr-cache', family: 'graphql', op: 'pr list', cost: 6 }));
+    await appendLedgerEntry(call({ ts: at(23), caller: 'ci-repair', bucket: 'rest', family: 'actions', op: 'GET repos/:o/:r/actions/workflows/ci.yml/runs', status: 200 }));
+    await appendLedgerEntry(call({ ts: at(22), caller: 'close-out', pool: 'app', bucket: 'rest', family: 'core', op: 'GET repos/:o/:r/issues/:n', status: 200 }));
+    await appendLedgerEntry(call({ ts: at(21), caller: 'agent', bucket: 'rest', outcome: 'unknown' }));
+    await appendLedgerEntry(call({
+      ts: at(20), caller: 'ci-repair', bucket: 'rest', family: 'actions', op: 'run list', outcome: 'secondary_limited', status: 403,
+    }));
+    await appendLedgerEntry(call({
+      ts: at(10), caller: 'ci-repair', pool: 'app', bucket: 'rest', family: 'actions', op: 'GET repos/:o/:r/actions/runs',
+      outcome: 'secondary_limited', status: 403, resource: 'core', remaining: 4630, retryAfterSec: 60,
+    }));
+    // The hourly window began 30 minutes ago, before every call above.
+    const resetAt = new Date(nowMs + 30 * 60_000).toISOString();
+    await appendLedgerEntry(call({ ts: at(5), kind: 'sample', caller: 'quota-sampler', cost: 0, remaining: 4900, limit: 5000, resetAt }));
+    await appendLedgerEntry(call({ ts: at(5), kind: 'sample', caller: 'quota-sampler', bucket: 'rest', cost: 0, remaining: 4990, limit: 5000, resetAt }));
+  }
+
+  it('reports families, top operations, the refusal log and the unattributed gap per pool as JSON (PAN-6698)', async () => {
+    await writeFamilyFixture();
+
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await doctorGithubQuotaCommand({ json: true });
+    const report = JSON.parse(String(log.mock.calls[0]![0]));
+
+    expect(report.families).toEqual([
+      { caller: 'pr-cache', family: 'graphql', points: 12, calls: 2 },
+      { caller: 'ci-repair', family: 'actions', points: 3, calls: 3 },
+      { caller: 'agent', family: 'unknown', points: 1, calls: 1 },
+      { caller: 'close-out', family: 'core', points: 1, calls: 1 },
+    ]);
+    expect(report.topOps.slice(0, 2)).toEqual([
+      { op: 'pr list', family: 'graphql', points: 12, calls: 2 },
+      { op: 'GET repos/:o/:r/actions/runs', family: 'actions', points: 1, calls: 1 },
+    ]);
+    expect(report.topOps).toHaveLength(5);
+    expect(report.refusalLog).toEqual([
+      expect.objectContaining({
+        kind: 'secondary', family: 'actions', caller: 'ci-repair', pool: 'app', bucket: 'rest',
+        status: 403, resource: 'core', remaining: 4630, retryAfterSec: 60,
+      }),
+      expect.objectContaining({ kind: 'secondary', family: 'actions', caller: 'ci-repair', pool: 'user', status: 403 }),
+    ]);
+    // user graphql: 100 spent, 12 metered. user rest: 10 spent, 3 metered. app rest: never sampled.
+    expect(report.unattributedByPool).toEqual([
+      { pool: 'user', bucket: 'graphql', points: 88 },
+      { pool: 'user', bucket: 'rest', points: 7 },
+      { pool: 'app', bucket: 'rest', points: null },
+    ]);
+    expect(report.unattributed).toBe(88);
+  });
+
+  it('prints the family, operation, refusal and unattributed sections as text (PAN-6698)', async () => {
+    await writeFamilyFixture();
+
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await doctorGithubQuotaCommand();
+    const lines = log.mock.calls.map(([line]) => String(line));
+    const text = lines.join('\n');
+
+    expect(text.indexOf('Callers, last hour')).toBeLessThan(text.indexOf('Calls by family'));
+    expect(text.indexOf('Calls by family')).toBeLessThan(text.indexOf('Top operations'));
+    expect(text.indexOf('Top operations')).toBeLessThan(text.indexOf('Refusals, last hour'));
+    expect(text.indexOf('Refusals, last hour')).toBeLessThan(text.indexOf('Unattributed by pool'));
+    expect(text.indexOf('Unattributed by pool')).toBeLessThan(text.indexOf('Latest samples'));
+
+    expect(lines.some((line) => /ci-repair\s+0\s+0\s+3\s+0/.test(line))).toBe(true);
+    expect(lines.some((line) => /2 calls\s+12 pts\s+graphql\s+pr list/.test(line))).toBe(true);
+    const refusals = lines.filter((line) => line.includes('secondary') && line.includes('actions') && line.includes('ci-repair'));
+    expect(refusals).toHaveLength(2);
+    expect(refusals[0]).toContain('HTTP 403 · resource core · 4630 remaining · retry after 60 s');
+    expect(lines.some((line) => /user graphql\s+88 points/.test(line))).toBe(true);
+    expect(lines.some((line) => /user rest\s+7 points/.test(line))).toBe(true);
+    expect(lines.some((line) => /app rest\s+.*no sample/.test(line))).toBe(true);
+  });
+
   it('prints the human sections without a ledger', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     await doctorGithubQuotaCommand();
     const text = log.mock.calls.map(([line]) => String(line)).join('\n');
-    for (const heading of ['Callers, last hour', 'Latest samples', 'Active pause', 'Projects skipped for tracker config', 'Repos where the GitHub App is not installed', 'Other installs for this operator']) {
+    for (const heading of ['Callers, last hour', 'Calls by family', 'Top operations', 'Refusals, last hour', 'Unattributed by pool', 'Latest samples', 'Active pause', 'Projects skipped for tracker config', 'Repos where the GitHub App is not installed', 'Other installs for this operator']) {
       expect(text).toContain(heading);
     }
   });

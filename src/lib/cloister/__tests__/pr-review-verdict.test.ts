@@ -7,6 +7,10 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 
+const meteredGh = vi.hoisted(() => vi.fn<(args: string[], options: Record<string, any>) => Promise<{ stdout: string }>>());
+// PAN-6698: the default gh runner goes through the metered door.
+vi.mock('../../github-quota/run-gh.js', () => ({ runGh: meteredGh }));
+
 import { emptyPrFacts, type PrFacts } from '../pr-facts.js';
 import { postReviewVerdict, type PostReviewVerdictDeps } from '../pr-review-verdict.js';
 
@@ -47,6 +51,21 @@ describe('postReviewVerdict — GitHub App identity', () => {
     const [args, options] = runGh.mock.calls[0] as unknown as [string[], { env?: NodeJS.ProcessEnv }];
     expect(args).toContain('--approve');
     expect(options?.env?.GH_TOKEN).toBe('ghs_installation');
+  });
+
+  it('posts through the metered door by default, as the App, with the 60 s timeout (PAN-6698)', async () => {
+    meteredGh.mockResolvedValue({ stdout: '' });
+    const result = await postReviewVerdict(
+      { issueId: 'PAN-1', verdict: 'approve', body: 'looks good', facts: ghFacts() },
+      { isAppConfigured: () => true, getAppToken: async () => 'ghs_installation' },
+    );
+
+    expect(result).toMatchObject({ posted: true, via: 'review', verdict: 'approve' });
+    expect(meteredGh).toHaveBeenCalledTimes(1);
+    const [args, options] = meteredGh.mock.calls[0]!;
+    expect(args).toEqual(['pr', 'review', '3933', '--repo', 'eltmon/overdeck', '--approve', '--body', 'looks good']);
+    expect(options).toMatchObject({ caller: 'review', timeout: 60_000, maxBuffer: 8 * 1024 * 1024 });
+    expect(options.env.GH_TOKEN).toBe('ghs_installation');
   });
 
   it('falls through to the plain gh identity when the token cannot be minted', async () => {

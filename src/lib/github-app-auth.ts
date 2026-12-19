@@ -15,6 +15,7 @@ import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
 import { createSign } from 'crypto';
+import { appAuthFetch } from './github-quota/rest-meter.js';
 
 export const APP_DIR = join(homedir(), '.overdeck', 'github-app');
 
@@ -154,8 +155,8 @@ export async function generateInstallationTokenBody(
   const id = installationId ?? appConfig.installationId;
 
   const data = await withGitHubTimeout('POST installation access token', async (signal) => {
-    const response = await fetch(
-      `https://api.github.com/app/installations/${id}/access_tokens`,
+    const response = await appAuthFetch(
+      `/app/installations/${id}/access_tokens`,
       {
         method: 'POST',
         headers: {

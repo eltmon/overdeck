@@ -27,6 +27,7 @@ import {
   type GitHubAppConfig,
 } from './github-app-auth.js';
 import { isAppMarkedNotInstalled, markAppNotInstalled } from './github-quota/repo-notes.js';
+import { appAuthFetch } from './github-quota/rest-meter.js';
 
 export const APP_INSTALLATION_TTL_MS = 6 * 60 * 60_000;
 
@@ -67,16 +68,15 @@ async function fetchRepoInstallationId(
   const config = (deps.loadConfig ?? loadGitHubAppConfig)();
   if (!config) return null;
   const jwt = (deps.makeJwt ?? generateAppJwt)(config.appId, config.privateKey);
-  const fetchImpl = deps.fetchImpl ?? fetch;
   const result = await withGitHubTimeout('GET repo installation', async (signal) => {
-    const response = await fetchImpl(`https://api.github.com/repos/${owner}/${repo}/installation`, {
+    const response = await appAuthFetch(`/repos/${owner}/${repo}/installation`, {
       headers: {
         'Authorization': `Bearer ${jwt}`,
         'Accept': 'application/vnd.github+json',
         'User-Agent': 'overdeck',
       },
       signal,
-    });
+    }, deps.fetchImpl);
     if (response.status === 200) {
       const body = await response.json() as { id?: unknown };
       if (body.id === undefined || body.id === null) {

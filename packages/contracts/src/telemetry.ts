@@ -62,6 +62,16 @@ const TELEMETRY_GITHUB_CALLERS = [
   "agent",
   "pr_adoption",
   "other",
+  "github_state",
+  "merge",
+  "review",
+  "ci_feedback",
+  "lifecycle",
+  "pr_facts",
+  "cli",
+  "ui",
+  "plan_usage",
+  "mirror",
 ] as const
 
 /** PAN-5016: route kinds (ROUTE_KINDS in ./machines) plus `stored`, the stored-route probe phase. */

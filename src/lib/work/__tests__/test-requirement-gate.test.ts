@@ -24,6 +24,10 @@ vi.mock('child_process', () => ({
   exec: vi.fn(),
 }));
 
+// PAN-6698: the GitHub body read goes through the metered runGh door.
+const runGhMock = vi.hoisted(() => vi.fn());
+vi.mock('../../github-quota/run-gh.js', () => ({ runGh: runGhMock }));
+
 vi.mock('@linear/sdk', () => ({
   LinearClient: vi.fn(),
 }));
@@ -200,16 +204,15 @@ describe('fetchIssueBodyForGate', () => {
       number: 1501,
     } as ReturnType<typeof resolveGitHubIssue>);
 
-    vi.mocked(exec).mockImplementation(((cmd: string, optionsOrCallback: unknown, maybeCallback?: unknown) => {
-      const callback = (typeof optionsOrCallback === 'function'
-        ? optionsOrCallback
-        : maybeCallback) as (err: Error | null, stdout: { stdout: string }, stderr: string) => void;
-      callback(null, { stdout: 'GitHub body\n' }, '');
-      return undefined as unknown as ReturnType<typeof exec>;
-    }) as typeof exec);
+    runGhMock.mockResolvedValue({ stdout: 'GitHub body\n' });
 
     const body = await Effect.runPromise(fetchIssueBodyForGate('PAN-1501'));
     expect(body).toBe('GitHub body');
+    expect(runGhMock).toHaveBeenCalledWith(
+      ['issue', 'view', '1501', '--repo', 'eltmon/overdeck', '--json', 'body', '--jq', '.body'],
+      { caller: 'lifecycle', timeout: 0 },
+    );
+    expect(exec).not.toHaveBeenCalled();
   });
 
   it('returns null when gh issue view fails (AC3)', async () => {
@@ -220,13 +223,7 @@ describe('fetchIssueBodyForGate', () => {
       number: 1501,
     } as ReturnType<typeof resolveGitHubIssue>);
 
-    vi.mocked(exec).mockImplementation(((cmd: string, optionsOrCallback: unknown, maybeCallback?: unknown) => {
-      const callback = (typeof optionsOrCallback === 'function'
-        ? optionsOrCallback
-        : maybeCallback) as (err: Error | null, stdout: { stdout: string }, stderr: string) => void;
-      callback(new Error('gh not authenticated'), { stdout: '' }, '');
-      return undefined as unknown as ReturnType<typeof exec>;
-    }) as typeof exec);
+    runGhMock.mockRejectedValue(new Error('gh not authenticated'));
 
     const body = await Effect.runPromise(fetchIssueBodyForGate('PAN-1501'));
     expect(body).toBeNull();

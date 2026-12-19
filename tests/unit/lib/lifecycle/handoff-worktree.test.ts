@@ -100,7 +100,7 @@ describe('removeHandoffWorktrees (PAN-5853 WI-6)', () => {
 
     const steps = await removeHandoffWorktrees([{ name: 'notes', cwd: path }], quiet);
 
-    expect(lines(steps)).toEqual([`Kept worktree ${path} of notes: ignored files would be deleted: .tmp/`]);
+    expect(lines(steps)).toEqual([`Kept worktree ${path} of notes: ignored files would be deleted: .tmp/note.md`]);
     expect(existsSync(join(path, '.tmp', 'note.md'))).toBe(true);
   });
 
@@ -124,6 +124,73 @@ describe('removeHandoffWorktrees (PAN-5853 WI-6)', () => {
 
     expect(lines(steps)).toEqual([`Kept worktree ${path} of file: ignored files would be deleted: notes/target`]);
     expect(existsSync(join(path, 'notes', 'target'))).toBe(true);
+  });
+
+  describe('the handoff brief and the Android build directories (PAN-6828)', () => {
+    beforeEach(() => {
+      writeFileSync(join(clone, '.gitignore'), '.tmp/\nnode_modules/\n.pan/handoff-*.md\n.gradle/\nbuild\n');
+      mkdirSync(join(clone, '.pan'));
+      writeFileSync(join(clone, '.pan', 'tracked.md'), 'tracked\n');
+      git(['add', '.'], clone);
+      git(['commit', '-q', '-m', 'ignores'], clone);
+      git(['push', '-q', 'origin', 'HEAD:main'], clone);
+    });
+
+    function write(path: string, file: string): void {
+      mkdirSync(join(path, file, '..'), { recursive: true });
+      writeFileSync(join(path, file), 'content\n');
+    }
+
+    function finishedHandoff(name: string): string {
+      const path = addWorktree(name);
+      for (const file of [
+        '.pan/handoff-brief.md', 'node_modules/left-pad/index.js',
+        'apps/mobile/android/build/out.apk', 'apps/mobile/android/.gradle/cache.bin',
+      ]) write(path, file);
+      return path;
+    }
+
+    it('removes a worktree that holds only those and node_modules', async () => {
+      const path = finishedHandoff('hoff-finished');
+
+      const steps = await removeHandoffWorktrees([{ name: 'finished', cwd: path }], quiet);
+
+      expect(lines(steps)).toEqual([`Removed worktree ${path} (branch kept)`]);
+      expect(existsSync(path)).toBe(false);
+    });
+
+    it('keeps a worktree that also holds .tmp/notes.md, and names that file', async () => {
+      const path = finishedHandoff('hoff-tmp-notes');
+      write(path, '.tmp/notes.md');
+
+      const steps = await removeHandoffWorktrees([{ name: 'notes', cwd: path }], quiet);
+
+      expect(lines(steps)).toEqual([`Kept worktree ${path} of notes: ignored files would be deleted: .tmp/notes.md`]);
+      expect(existsSync(join(path, '.tmp', 'notes.md'))).toBe(true);
+    });
+
+    it.each([
+      ['a build directory elsewhere', 'docs/build/report.html'],
+      ['a regular file where the Android build directory goes', 'apps/mobile/android/build'],
+    ])('keeps %s', async (_name, file) => {
+      const path = addWorktree('hoff-other');
+      write(path, file);
+
+      const steps = await removeHandoffWorktrees([{ name: 'other', cwd: path }], quiet);
+
+      expect(lines(steps)).toEqual([`Kept worktree ${path} of other: ignored files would be deleted: ${file}`]);
+    });
+
+    it('counts the files it does not list', async () => {
+      const path = addWorktree('hoff-many');
+      for (const name of ['a', 'b', 'c', 'd', 'e']) write(path, `.tmp/${name}.md`);
+
+      const steps = await removeHandoffWorktrees([{ name: 'many', cwd: path }], quiet);
+
+      expect(lines(steps)).toEqual([
+        `Kept worktree ${path} of many: ignored files would be deleted: .tmp/a.md, .tmp/b.md, .tmp/c.md (+2 more)`,
+      ]);
+    });
   });
 
   it('keeps the worktree when the process scan cannot run', async () => {

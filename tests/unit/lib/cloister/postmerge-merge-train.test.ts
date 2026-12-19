@@ -34,6 +34,10 @@ const mockExec = vi.hoisted(() => vi.fn((cmd: string, optionsOrCb?: any, maybeCb
   }
 }));
 
+// PAN-6698: gh goes through the metered door. Route it into the same fake by its command line.
+const mockRunGh = vi.hoisted(() => vi.fn((args: string[], _options?: Record<string, unknown>) => mockExecAsync(['gh', ...args].join(' '))));
+vi.mock('../../../../src/lib/github-quota/run-gh.js', () => ({ runGh: mockRunGh }));
+
 vi.mock('child_process', () => {
   (mockExec as any)[Symbol.for('nodejs.util.promisify.custom')] = mockExecAsync;
   return {

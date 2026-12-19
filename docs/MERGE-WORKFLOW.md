@@ -1117,7 +1117,10 @@ archives the issue's Claude Code Flywheel handoff successors whose last turn end
 (successors on other harnesses are kept)
 (`close-out:archive-handoff-successor`) and removes their clean, pushed handoff
 worktrees that hold no ignored files beyond rebuildable build and dependency
-folders (`close-out:remove-handoff-worktree`); both only report what they
+folders, the root `.pan/handoff-*.md` brief, `apps/mobile/android/build/` and
+`apps/mobile/android/.gradle/` (`close-out:remove-handoff-worktree`, PAN-6828).
+Any other ignored file, such as one under `.tmp/`, keeps the worktree, and the
+step names the file; both only report what they
 kept and never fail the close-out (PAN-5853). Host
 hygiene (orphaned Docker networks/containers, stale worktrees, disk
 pressure) also runs from a plain interval scheduler independent of any
@@ -1134,6 +1137,8 @@ reads; it never writes agent status (PAN-4324). For an issue not tracked on GitH
 canonical state and no PR `mergedAt` to read; complete forge landing evidence (the same memoized
 read rows 1/2 use, `src/lib/lifecycle/dod-forge-merge.ts`) stands in for `mergedAt`, so the row passes
 when no work/planning agent is live (PAN-5225, `src/lib/lifecycle/dod-post-merge-row.ts`).
+When a live or unprobeable agent makes the row miss, the observed text starts with that agent and the
+merge evidence follows: `pan close` prints only this text as its failure reason (PAN-5863).
 
 Close-out's DoD row 3 (verification) reads the workspace's `verification-latest.json`. A
 missing or non-terminal (`running`, `skipped`) artifact carries no verdict, so the row passes
@@ -1209,6 +1214,18 @@ Close-out's DoD rows 1 (review) and 2 (tests) read the issue's PR from the forge
 now means only that the forge answered and no PR exists. A failed read is never waived by the strike
 path or by tracker-closed settlement. Each failed attempt prints a `[dod-gate] … pull request read
 failed (attempt n of 2)` warning. `fetchIssuePullRequest` never caches a failed read (PAN-4821).
+
+When the forge answers that a GitHub-tracked issue's own `feature/` and `strike/` branches have no PR, row 4
+looks for a merged PR that closes the issue by reference (`closedByPullRequestsReferences`), because one PR
+can fix two linked issues (PAN-5999, `src/lib/lifecycle/dod-closing-pr.ts`). The PR must be in the issue's
+repository, must not come from a fork, must have merged into the target branch, and its merge commit must be
+on `origin/<target>`: the proof the closed-issue reaper demands (PAN-5979). The newest PR that passes stands
+in for the missing one in rows 1, 2 and 4, and its merge commit feeds rows 6 and 8. The observed text says
+`PR #<n> (<branch>) closes <issue> by reference`; a refused PR is named with its reason in row 4. Unmerged
+work on the issue's own branch still makes row 4 miss, and row 5 does not read the closing PR. An issue with
+more than one required repository gets no such lookup, since one PR cannot prove every member landed. A
+lookup that fails twice is a `MISS` on rows 1 and 2, never "no pull request found". Nothing outside close-out
+(the merge gate, the PR tab, the reaper, automatic close-out's merge read) uses the closing PR.
 
 Row 1 passes on the forge's `reviewDecision: APPROVED`. When the forge reached no decision — the
 reviewer could not submit a formal GitHub review, so the review agent posted its verdict as a

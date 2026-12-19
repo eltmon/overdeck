@@ -81,6 +81,10 @@ const mockExec = vi.hoisted(() =>
   }),
 );
 
+// PAN-6698: gh goes through the metered door. Route it into the same fake by its command line.
+const mockRunGh = vi.hoisted(() => vi.fn((args: string[], _options?: Record<string, unknown>) => mockExecAsync(['gh', ...args].join(' '))));
+vi.mock('../../../../src/lib/github-quota/run-gh.js', () => ({ runGh: mockRunGh }));
+
 vi.mock('child_process', () => {
   (mockExec as any)[Symbol.for('nodejs.util.promisify.custom')] = mockExecAsync;
   return {
@@ -431,6 +435,34 @@ describe('postMergeLifecycle — release trigger does not block cleanup', () => 
   it('adds the merged label for a non-epic issue', async () => {
     await postMergeLifecycle(ISSUE_ID, PROJECT_PATH, SOURCE_BRANCH);
     expect(mockCleanupMergedLabels).toHaveBeenCalledWith(expect.objectContaining({ issueId: ISSUE_ID }), { addMergedLabel: true });
+  });
+
+  it('runs the verifying-on-main transition through gh with one argv element per value and no kill timer (PAN-6698)', async () => {
+    await postMergeLifecycle(ISSUE_ID, PROJECT_PATH, SOURCE_BRANCH);
+
+    const options = { caller: 'lifecycle', cwd: PROJECT_PATH, timeout: 0 };
+    const repo = ['--repo', 'test/test'];
+    expect(mockRunGh).toHaveBeenCalledWith(
+      ['label', 'create', 'verifying-on-main', ...repo, '--color', 'fbca04', '--description', 'Merged — awaiting verification on main', '--force'],
+      options,
+    );
+    expect(mockRunGh).toHaveBeenCalledWith(['issue', 'edit', '399', ...repo, '--add-label', 'verifying-on-main'], options);
+    expect(mockRunGh).toHaveBeenCalledWith(['issue', 'edit', '399', ...repo, '--remove-label', 'in-review'], options);
+    expect(mockRunGh).toHaveBeenCalledWith(['issue', 'reopen', '399', ...repo], options);
+  });
+
+  it('ignores a failed label create, label removal and reopen, as `|| true` did (PAN-6698)', async () => {
+    mockRunGh.mockImplementation(async (args: string[]) => {
+      const cmd = ['gh', ...args].join(' ');
+      if (cmd.includes('label create') || cmd.includes('--remove-label') || cmd.includes('issue reopen')) throw new Error('gh failed');
+      return mockExecAsync(cmd);
+    });
+    try {
+      await expect(postMergeLifecycle(ISSUE_ID, PROJECT_PATH, SOURCE_BRANCH)).resolves.toBeUndefined();
+      expect(mockRunGh).toHaveBeenCalledWith(expect.arrayContaining(['issue', 'reopen']), expect.anything());
+    } finally {
+      mockRunGh.mockImplementation((args: string[]) => mockExecAsync(['gh', ...args].join(' ')));
+    }
   });
 
   it('queues retry ownership when teardown and tracker transition both fail', async () => {
