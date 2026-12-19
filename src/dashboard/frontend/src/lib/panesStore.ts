@@ -87,6 +87,9 @@ export interface WorkspacePane {
   explorerPath?: string
   // code pane: a reusable single-click tab, one per root; italic label (PAN-5187)
   explorerPreview?: boolean
+  // code pane: a full commit id — a read-only tab on that commit's version of the
+  // file, separate from the (root, path) working-copy tab (PAN-6706)
+  explorerRef?: string
   // code pane reveal target, set by content search; the nonce re-triggers a
   // reveal of the same line (same pattern as targetMessageNonce)
   explorerRevealLine?: number
@@ -403,8 +406,10 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
     // (type, issueId) so each issue gets at most one. Browser panes of a
     // conversation or an issue key on that owner (PAN-6038 D-11); floating ones
     // are exempt — several are legitimate.
-    // Explorer panes key on their root, code panes on (root, path) (PAN-5186).
-    // Wiki panes key on (root, base path): one tab per wiki (PAN-6388 D4).
+    // Explorer panes key on their root, code panes on (root, path, ref) — a
+    // commit tab (PAN-6706) is a separate pane from the working-copy tab of
+    // the same (root, path). Wiki panes key on (root, base path): one tab
+    // per wiki (PAN-6388 D4).
     const SINGLETON_TYPES: PaneType[] = ['commits', 'plan', 'docs']
     const existingPanes = get().panesByWorkspace[workspaceId] ?? []
     const dup = existingPanes.find(
@@ -418,7 +423,8 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
           p.wikiRootId === spec.wikiRootId && (p.wikiBasePath ?? '') === (spec.wikiBasePath ?? '')) ||
         (spec.paneType === 'files' && p.paneType === 'files' && !!spec.explorerRootId && p.explorerRootId === spec.explorerRootId) ||
         (spec.paneType === 'code' && p.paneType === 'code' && !!spec.explorerRootId && !!spec.explorerPath &&
-          p.explorerRootId === spec.explorerRootId && p.explorerPath === spec.explorerPath),
+          p.explorerRootId === spec.explorerRootId && p.explorerPath === spec.explorerPath &&
+          (p.explorerRef ?? null) === (spec.explorerRef ?? null)),
     )
     if (dup) {
       set((s) => ({
