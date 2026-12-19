@@ -866,6 +866,7 @@ src/components/wiki/standalone/__tests__/httpWikiSource.test.ts
 src/components/wiki/standalone/__tests__/viewerDocHost.test.ts
 src/components/wiki/standalone/__tests__/viewerLocation.test.ts
 src/components/workspace-rail-filter.test.tsx
+src/components/workspace/__tests__/WorkspaceView.test.tsx
 src/components/workspace/new/__tests__/smartField.test.ts
 src/components/workspace/new/__tests__/useWorkspaceCreateIntent.test.ts
 src/hooks/__tests__/useColorTheme.test.ts
