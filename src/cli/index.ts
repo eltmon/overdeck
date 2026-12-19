@@ -245,6 +245,16 @@ program
   .option('--link', 'Print a portable link to the file or folder instead of opening it')
   .action(lazyAction(() => import('./commands/open.js'), 'openCommand'));
 
+// pan review-branch <repo> <head> — PR-shaped review of a local branch (PAN-6703)
+program
+  .command('review-branch <repo> <head>')
+  .description('Open a PR-shaped diff of a local branch in Overdeck, without a pull request')
+  .option('--base <ref>', 'Compare against this ref (default: the stack parent, else the PR target branch)')
+  .option('--mode <mode>', 'three-dot (default, what a pull request shows) or two-dot')
+  .option('--no-open', 'Print the URL without opening a browser')
+  .option('--json', 'Print the result as JSON')
+  .action(lazyAction(() => import('./commands/review-branch.js'), 'reviewBranchCommand'));
+
 // pan integrate file-manager — right-click "Open in Overdeck" (PAN-5349)
 await groups.register('integrate');
 // pan semgrep ci-setup — Semgrep GitHub Actions workflow (PAN-4592)

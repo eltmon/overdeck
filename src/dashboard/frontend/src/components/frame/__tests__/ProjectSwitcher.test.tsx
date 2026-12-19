@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectSwitcher, projectInitials, tildeHomePath } from '../ProjectSwitcher';
 import { useDashboardStore } from '../../../lib/store';
 import { COLLAPSED_OWNERS_KEY } from '../../sidebar/projectOwners';
-import { NO_PROJECT_KEY, type ProjectData } from '../../CommandDeck/projectsData';
+import { ALL_PROJECTS_KEY, NO_PROJECT_KEY, type ProjectData } from '../../CommandDeck/projectsData';
 
 const working: Record<string, number> = {};
 vi.mock('../../../lib/selectors/agentsWorking', () => ({
@@ -201,6 +201,26 @@ describe('ProjectSwitcher (PAN-5293 F-D7)', () => {
     expect(newWorkspace).toHaveTextContent('New workspace in Overdeck…');
     fireEvent.click(newWorkspace);
     expect(props.onNewWorkspace).toHaveBeenCalledWith('overdeck');
+  });
+
+  // PAN-6703: the branch review page entry point.
+  it('Review branches opens /review for the selected project in a new window', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    renderSwitcher([project('Overdeck')], 'Overdeck');
+    const item = screen.getByTestId('project-switcher-review-branches');
+    expect(item).toHaveTextContent('Review branches in Overdeck…');
+    fireEvent.click(item);
+    expect(open).toHaveBeenCalledWith('/review?project=overdeck', '_blank', 'width=1200,height=850');
+    expect(screen.queryByTestId('project-switcher-menu')).not.toBeInTheDocument();
+    open.mockRestore();
+  });
+
+  it('shows no Review branches item for All projects or No project', () => {
+    renderSwitcher([project('Overdeck')], ALL_PROJECTS_KEY);
+    expect(screen.queryByTestId('project-switcher-review-branches')).not.toBeInTheDocument();
+    cleanup();
+    renderSwitcher([project('Overdeck')], NO_PROJECT_KEY);
+    expect(screen.queryByTestId('project-switcher-review-branches')).not.toBeInTheDocument();
   });
 });
 

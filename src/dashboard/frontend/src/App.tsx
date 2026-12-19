@@ -1,6 +1,7 @@
 import { withDeckHistoryMode } from './lib/deckHistory';
 import { lazy, Suspense, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { BRANCH_REVIEW_PATHNAME } from '@overdeck/contracts';
 import { Toaster, toast } from 'sonner';
 import { capture, capturePageview } from './lib/telemetry';
 import { useVisualViewportVars } from './lib/visualViewport';
@@ -96,6 +97,8 @@ export type { ConversationViewModeMap } from './App/routes';
 // PAN-2355 (D-4) — the phone shell loads in its own chunk; the desktop bundle
 // carries only this lazy import.
 const MobileApp = lazy(() => import('./components/mobile/MobileApp'));
+// PAN-6703 — the branch review page loads in its own chunk.
+const BranchReviewPage = lazy(() => import('./components/review/BranchReviewPage'));
 
 // Auto-start nag toast for desktop app (launched 2-5 times without enabling)
 function showAutoStartNag(count: number, max: number): void {
@@ -150,6 +153,9 @@ export default function App() {
 
   if (terminalPath === '/popout/diff') {
     return <Suspense fallback={null}><StandaloneDiffPopoutRoute /></Suspense>;
+  }
+  if (terminalPath === BRANCH_REVIEW_PATHNAME) {
+    return <Suspense fallback={null}><BranchReviewPage /></Suspense>;
   }
   if (terminalPath === '/popout/pane') return <Suspense fallback={null}><StandalonePaneRoute /></Suspense>;
 
