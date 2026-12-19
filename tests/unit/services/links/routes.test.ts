@@ -32,6 +32,9 @@ describe('GET /open', () => {
     expect(body).toContain('data-page="open"');
     expect(body).toContain('id="origin-form"');
     expect(body).toContain('id="forward-link"');
+    expect(body).toContain('id="choose-desktop"');
+    expect(body).toContain('id="desktop"');
+    expect(body).toContain('id="desktop-link"');
     expect(body).toContain('<script src="/links.js" defer></script>');
   });
 
@@ -50,6 +53,7 @@ describe('GET /', () => {
     const body = await res.text();
     expect(body).toContain('data-page="home"');
     expect(body).toContain('id="forget"');
+    expect(body).toContain('id="use-desktop"');
   });
 });
 

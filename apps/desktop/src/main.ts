@@ -1,4 +1,6 @@
+import { execFile } from "node:child_process";
 import * as FS from "node:fs";
+import * as FSP from "node:fs/promises";
 import * as OS from "node:os";
 import * as Path from "node:path";
 
@@ -40,6 +42,8 @@ import { REMOTE_DASHBOARD_ARGUMENT } from "./browser/native-ipc-channels.js";
 import { configureTouchIdPasskeys, installAccountPicker, touchIdKeychainGroup } from "./browser/passkeys.js";
 import { installPreviewTunnel } from "./browser/preview-tunnel-main.js";
 import { createWebLinkInbox, installWebLinks, WEB_LINK_IPC } from "./browser/web-links.js";
+import { appLinkFromArgv, createCodeLinkInbox, installCodeLinks } from "./code-links.js";
+import { applyAppLinkRegistration, planAppLinkRegistration } from "./app-link-registration.js";
 import { installWebviewGuard } from "./browser/webview-guard.js";
 import { servedFileEtag } from "./csp-policy.js";
 import {
@@ -137,6 +141,23 @@ app.on("second-instance", (_event: unknown, argv: readonly string[] = []) => han
 const webLinks = createWebLinkInbox({ reveal: () => app.isReady() && showOrCreateWindow() });
 installWebLinks(app, webLinks);
 
+// PAN-6723: overdeck://open?… code links from the OS (open-url before ready, second-instance, cold-start argv).
+const codeLinks = createCodeLinkInbox({
+  dashboardBase: () => {
+    const base = resolveWindowUrl();
+    return base.startsWith(`${DESKTOP_SCHEME}:`) ? null : base;
+  },
+  mainWindow: () => mainWindow,
+  createMainWindow: () => {
+    mainWindow = createWindow();
+  },
+  isAppReady: () => app.isReady(),
+  log: (message) => console.warn(message),
+});
+installCodeLinks(app, codeLinks);
+const coldStartLink = appLinkFromArgv(process.argv);
+if (coldStartLink !== null) codeLinks.open(coldStartLink);
+
 /** The value after `--open`, or null when the flag is absent or has no value. */
 export function parseOpenArg(argv: readonly string[]): string | null {
   const index = argv.indexOf("--open");
@@ -146,6 +167,12 @@ export function parseOpenArg(argv: readonly string[]): string | null {
 }
 
 export function handleSecondInstance(argv: readonly string[]): void {
+  const link = appLinkFromArgv(argv);
+  if (link !== null) {
+    // PAN-6723 D-7: an invalid link reveals nothing; a valid one shows the main window itself.
+    codeLinks.open(link);
+    return;
+  }
   showOrCreateWindow();
   const path = parseOpenArg(argv);
   // A remote window shows another machine's files, so a local path means nothing there.
@@ -638,7 +665,7 @@ function onLocalServerReady(port: number, wsUrl: string): void {
   repointTerminalWindows(serverUrl);
   childWindows.repointAll(serverUrl);
   if (mainWindow && !mainWindow.isDestroyed()) {
-    void mainWindow.loadURL(resolveWindowUrl());
+    void mainWindow.loadURL(codeLinks.startUrl(resolveWindowUrl()));
     return;
   }
   mainWindow = createWindow();
@@ -773,7 +800,7 @@ export function createWindow(): BrowserWindow {
     }
   });
 
-  void win.loadURL(resolveWindowUrl());
+  void win.loadURL(codeLinks.startUrl(resolveWindowUrl()));
   return win;
 }
 
@@ -846,6 +873,24 @@ app.on("ready", () => {
   // D-15: Touch ID passkeys for native tabs, before the embedded server's channel says hello.
   touchIdPasskeys = configureTouchIdPasskeys(app, touchIdKeychainGroup({ platform: process.platform, isPackaged: app.isPackaged, readPackageJson: () => readAppPackageJson() }));
   loadDesktopSettings();
+  // PAN-6723 D-8: register the overdeck:// OS URL handler (packaged builds only); never blocks startup.
+  void applyAppLinkRegistration(
+    planAppLinkRegistration({ platform: process.platform, isPackaged: app.isPackaged, execPath: process.execPath, env: process.env, home: OS.homedir() }),
+    {
+      setAsDefaultProtocolClient: (protocol, path, args) =>
+        path === undefined ? app.setAsDefaultProtocolClient(protocol) : app.setAsDefaultProtocolClient(protocol, path, args),
+      readFile: (path) => FSP.readFile(path, "utf8"),
+      writeFile: (path, content) => FSP.writeFile(path, content, { mode: 0o644 }),
+      mkdir: async (path) => {
+        await FSP.mkdir(path, { recursive: true });
+      },
+      run: (command, args) =>
+        new Promise((resolve, reject) =>
+          execFile(command, [...args], { timeout: 30_000 }, (err, stdout) => (err ? reject(err) : resolve(String(stdout)))),
+        ),
+      log: (message) => console.warn(message),
+    },
+  );
   registerIpcHandlers();
   registerNotificationHandlers();
   initializeNotifications();
