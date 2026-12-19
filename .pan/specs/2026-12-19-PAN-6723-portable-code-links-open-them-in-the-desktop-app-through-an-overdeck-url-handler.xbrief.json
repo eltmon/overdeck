@@ -4,17 +4,17 @@
     "created": "2026-12-19T00:37:51Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6723: Portable code links: open them in the desktop app through an overdeck:// URL handler",
-    "updated": "2026-12-19T00:49:30.193Z"
+    "updated": "2026-12-19T04:14:43.828Z"
   },
   "plan": {
     "id": "pan-6723",
     "title": "Portable code links: open them in the desktop app through an overdeck:// URL handler",
-    "status": "proposed",
+    "status": "running",
     "uid": "4b98d490-e261-4ade-9cad-8c7eebe0c86c",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-19T00:37:51Z",
-    "updated": "2026-12-19T00:49:30.193Z",
+    "updated": "2026-12-19T04:14:43.828Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6723",
@@ -723,5 +723,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
