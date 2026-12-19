@@ -20,7 +20,7 @@ import ora from 'ora';
 import { existsSync, readdirSync, readFileSync, mkdirSync, statSync } from 'fs';
 import { join, basename, dirname } from 'path';
 import { homedir } from 'os';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { loadConfigSync } from '../../lib/config.js';
 import { resolveProjectFromIssueSync, extractTeamPrefix, findProjectByTeam, type ProjectConfig } from '../../lib/projects.js';
@@ -38,9 +38,12 @@ import { stopAgent, setAgentPaused } from '../../lib/agents.js';
 import { sessionExists } from '../../lib/tmux.js';
 import type { RemoteWorkspaceMetadata } from '../../lib/remote/interface.js';
 import type { RemoteProvider } from '../../lib/remote/interface.js';
+import { applyGitRepoExecGuard } from '../../lib/git-repo-exec-guard.js';
 import { editGitConfig } from '../../lib/git/config-in-place.js';
+import { NESTED_LIST_MAX_BUFFER, nestedRepositoryExcludes } from '../../lib/git/nested-repositories.js';
+import { workspaceRootGitEnv } from '../../lib/git/trusted-git-env.js';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 export interface MigrateOptions {
   toRemote?: boolean;
@@ -267,6 +270,34 @@ async function copyPlanningStateFromRemote(
 }
 
 /**
+ * PAN-6850: the environment for host git in the workspace an agent wrote: the git dir the registered
+ * checkout records for it, and no repository hooks. Throws when the registered checkout has none.
+ */
+export async function migrationGitEnv(issueId: string, localPath: string): Promise<NodeJS.ProcessEnv> {
+  const env = await workspaceRootGitEnv(issueId, { repoKey: '', dir: localPath });
+  applyGitRepoExecGuard(env);
+  return env;
+}
+
+/**
+ * Commit everything uncommitted at `localPath` except nested repositories, which `git add` would enter
+ * (PAN-6845). `leftOut` counts those: the remote workspace does not get them.
+ */
+export async function commitWipCheckpoint(
+  localPath: string,
+  issueId: string,
+  env: NodeJS.ProcessEnv,
+): Promise<{ committed: boolean; leftOut: number }> {
+  const git = async (...args: string[]): Promise<string> =>
+    (await execFileAsync('git', args, { cwd: localPath, env, maxBuffer: NESTED_LIST_MAX_BUFFER })).stdout;
+  const excludes = await nestedRepositoryExcludes(localPath, (args) => git(...args));
+  await git('--no-literal-pathspecs', 'add', '-A', '--', '.', ...excludes);
+  if (!(await git('diff', '--cached', '--name-only')).trim()) return { committed: false, leftOut: excludes.length };
+  await git('commit', '-m', `chore: wip checkpoint before remote migration (${issueId.toLowerCase()})`);
+  return { committed: true, leftOut: excludes.length };
+}
+
+/**
  * Migrate local workspace to remote (Fly.io)
  */
 export async function migrateLocalToRemote(
@@ -353,7 +384,8 @@ export async function migrateLocalToRemote(
     // 6. Make sure ALL local work reaches origin before anything else:
     // commit a checkpoint if the tree is dirty, then push the branch.
     spinner.text = 'Committing and pushing local work...';
-    const { stdout: branchOut } = await execAsync('git branch --show-current', { cwd: localPath });
+    const gitEnv = await migrationGitEnv(issueId, localPath);
+    const { stdout: branchOut } = await execFileAsync('git', ['branch', '--show-current'], { cwd: localPath, env: gitEnv });
     const branchName = branchOut.trim();
     const expectedBranch = `feature/${issueId.toLowerCase()}`;
     if (branchName !== expectedBranch && !options.force) {
@@ -361,22 +393,15 @@ export async function migrateLocalToRemote(
         `Workspace is on '${branchName}', expected '${expectedBranch}' — worktree drift. Use --force to migrate anyway.`
       );
     }
-    const { stdout: porcelain } = await execAsync('git status --porcelain', { cwd: localPath });
-    if (porcelain.trim()) {
-      await execAsync('git add -A', { cwd: localPath });
-      await execAsync(
-        `git commit -m "chore: wip checkpoint before remote migration (${issueId.toLowerCase()})"`,
-        { cwd: localPath }
-      );
-      result.steps.push('Committed WIP checkpoint (tree was dirty)');
-    }
+    const checkpoint = await commitWipCheckpoint(localPath, issueId, gitEnv);
+    if (checkpoint.committed) result.steps.push('Committed WIP checkpoint (tree was dirty)');
     // No `push -u`: it replaces the repository's shared config file (PAN-6734).
     // The upstream goes in through the in-place writer instead.
-    await execAsync(`git push origin ${branchName}`, { cwd: localPath });
+    await execFileAsync('git', ['push', 'origin', branchName], { cwd: localPath, env: gitEnv });
     await editGitConfig(localPath, [
       { op: 'set', key: `branch.${branchName}.remote`, value: 'origin' },
       { op: 'set', key: `branch.${branchName}.merge`, value: `refs/heads/${branchName}` },
-    ]);
+    ], { env: gitEnv });
     result.steps.push(`Pushed ${branchName} to origin`);
 
     // 7. If --force and a remote workspace already exists, tear it down first
@@ -415,6 +440,10 @@ export async function migrateLocalToRemote(
     // to reach the VM — it's gitignored, so the local copy is the only one.
     const localContinue = join(localPath, PAN_DIRNAME, PAN_CONTINUE_FILENAME);
     let keepLocal = options.keep;
+    if (!keepLocal && checkpoint.leftOut > 0) {
+      result.steps.push('Warning: the workspace holds nested git repositories, which were not migrated — keeping local workspace');
+      keepLocal = true;
+    }
     if (!keepLocal && existsSync(localContinue)) {
       const check = await Effect.runPromise(
         provider.ssh(metadata.vmName, `[ -f /workspace/${PAN_DIRNAME}/${PAN_CONTINUE_FILENAME} ] && echo present`)
