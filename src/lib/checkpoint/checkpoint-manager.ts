@@ -16,6 +16,7 @@ import { join } from 'path'
 import { mkdtemp, rm } from 'fs/promises'
 import { Effect } from 'effect'
 import { CheckpointError, InvalidAgentIdError, VcsError } from '../errors.js'
+import { NESTED_LIST_MAX_BUFFER, nestedRepositoryExcludes } from '../git/nested-repositories.js'
 import { PAN_RUNTIME_SUBDIRS } from '../state-plane.js'
 import { diffOptionArgs, parseNumstatWithStatus, type DiffOptions, type TurnDiffFileChange } from '../diffs/diff-output.js'
 
@@ -139,10 +140,14 @@ async function captureCheckpointBody(cwd: string, agentId: string, turnId: strin
     // fall back to `git add -u` which only stages changes to already-tracked files.
     // This still captures all meaningful code edits; it just won't add new untracked files
     // if the -A pass fails. Better than dropping the entire checkpoint.
+    // PAN-6845: both passes enter a nested repository and run its filters, so leave those out.
+    // The excludes need pathspec magic, which an inherited GIT_LITERAL_PATHSPECS would turn off.
+    const excludes = await nestedRepositoryExcludes(cwd, async (args) =>
+      (await execFileAsync('git', [...args], { cwd, env, encoding: 'utf-8', maxBuffer: NESTED_LIST_MAX_BUFFER })).stdout)
     try {
-      await execFileAsync('git', ['add', '-A', '--', '.'], { cwd, env })
+      await execFileAsync('git', ['--no-literal-pathspecs', 'add', '-A', '--', '.', ...excludes], { cwd, env })
     } catch {
-      await execFileAsync('git', ['add', '-u', '--', '.'], { cwd, env })
+      await execFileAsync('git', ['--no-literal-pathspecs', 'add', '-u', '--', '.', ...excludes], { cwd, env })
     }
 
     // Explicitly exclude workspace-only .pan/ artifacts from checkpoints.

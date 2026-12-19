@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { chmod, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -78,6 +79,48 @@ describe('commitAll', () => {
     const error = await commitAll(repo.dir, 'Fix typo', BASE, { operatorIdentity: fakeIdentity }).catch((e: unknown) => e);
     expect(error).toMatchObject({ code: 'COMMIT_REFUSED', status: 422 });
     expect((error as Error).message).toContain('nope');
+  });
+
+  it('never enters a repository nested in the workspace, whose config can name a command (PAN-6845)', async () => {
+    const { repo } = await repoWithRemote();
+    const marker = join(await tempDir('explorer-marker-'), 'filter-ran');
+    const nested = async (dir: string): Promise<void> => {
+      const git = (...args: string[]) => execFileAsync('git', ['-c', 'user.name=n', '-c', 'user.email=a@b', ...args], { cwd: dir });
+      await execFileAsync('git', ['init', '-q', '-b', 'main', dir]);
+      await writeFile(join(dir, 'f.txt'), 'one\n');
+      await writeFile(join(dir, '.gitattributes'), '* filter=evil\n');
+      await git('add', '-A');
+      await git('commit', '-q', '-m', 'one');
+      await git('config', 'filter.evil.clean', `touch ${marker}; cat`);
+    };
+    const makeStale = async (seconds: number): Promise<void> => {
+      await utimes(join(repo.dir, 'sub', 'f.txt'), seconds, seconds);
+      await rm(marker, { force: true });
+    };
+    await nested(join(repo.dir, 'sub'));
+    await repo.git('add', 'sub');
+    await repo.git('commit', '-q', '-m', 'gitlink');
+    // The attack is live: a plain `git add -A` enters the gitlink and runs its filter.
+    await makeStale(1_000_000_000);
+    await repo.git('add', '-A');
+    expect(existsSync(marker)).toBe(true);
+    await makeStale(1_100_000_000);
+    await nested(join(repo.dir, 'loose'));
+    await writeFile(join(repo.dir, 'new [1].txt'), 'n\n');
+
+    expect(await commitAll(repo.dir, 'chore: add a file', BASE, { operatorIdentity: fakeIdentity })).toEqual({ committed: true });
+
+    expect(existsSync(marker)).toBe(false);
+    expect((await repo.git('show', '--name-only', '--format=', 'HEAD')).trim()).toBe('new [1].txt');
+  });
+
+  it('rejects COMMIT_REFUSED for a nested repository whose path is not UTF-8 (PAN-6845)', async () => {
+    const { repo } = await repoWithRemote();
+    await execFileAsync('sh', ['-c', `git init -q "$(printf 's\\377')"`], { cwd: repo.dir });
+    await expect(commitAll(repo.dir, 'chore: x', BASE, { operatorIdentity: fakeIdentity })).rejects.toMatchObject({
+      code: 'COMMIT_REFUSED',
+      status: 422,
+    });
   });
 });
 

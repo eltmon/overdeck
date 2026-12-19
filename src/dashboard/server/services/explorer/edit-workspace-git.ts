@@ -1,7 +1,7 @@
 /**
  * Commit and push for edit workspaces (PAN-5191 WI-F3).
  *
- * `commitAll` stages every change and commits it as the operator identity
+ * `commitAll` stages every change except nested repositories (PAN-6845) and commits it as the operator identity
  * (`git config --global user.name/user.email`, parent D-10). Repository hooks
  * run: there is no `--no-verify`, and a refused commit or push returns the
  * tail of git's stderr so the dialog can show it (D-F6).
@@ -14,6 +14,7 @@
  */
 import { homedir } from 'node:os';
 import { editGitConfig } from '../../../../lib/git/config-in-place.js';
+import { NESTED_LIST_MAX_BUFFER, NestedRepositoryError, nestedRepositoryExcludes } from '../../../../lib/git/nested-repositories.js';
 import { EditWorkspaceError } from './edit-workspace-errors.js';
 import { runGit } from './git-exec.js';
 
@@ -63,7 +64,16 @@ export async function commitAll(
   const git = deps.runGit ?? runGit;
   const identityOf = deps.operatorIdentity ?? operatorIdentity;
 
-  const add = await git(cwd, ['add', '-A'], { timeoutMs: ADD_TIMEOUT_MS });
+  const excludes = await nestedRepositoryExcludes(cwd, async (args) => {
+    const listed = await git(cwd, args, { timeoutMs: ADD_TIMEOUT_MS, maxBytes: NESTED_LIST_MAX_BUFFER });
+    if (listed.code !== 0) throw new EditWorkspaceError('COMMIT_REFUSED', 422, `Listing the changes failed: ${tail(listed.stderr)}`);
+    return listed.stdout.toString('utf8');
+  }).catch((error: unknown) => {
+    if (!(error instanceof NestedRepositoryError)) throw error;
+    throw new EditWorkspaceError('COMMIT_REFUSED', 422, `The workspace cannot be committed: ${error.message}`);
+  });
+  // `runGit` makes every pathspec literal; the excludes need pathspec magic and are literal themselves.
+  const add = await git(cwd, ['--no-literal-pathspecs', 'add', '-A', '--', '.', ...excludes], { timeoutMs: ADD_TIMEOUT_MS });
   if (add.code !== 0) throw new EditWorkspaceError('COMMIT_REFUSED', 422, `Staging the changes failed: ${tail(add.stderr)}`);
 
   const staged = await git(cwd, ['diff', '--cached', '--quiet']);

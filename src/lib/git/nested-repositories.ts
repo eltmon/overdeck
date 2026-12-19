@@ -6,8 +6,9 @@
  * there runs on the host. `SUBMODULE_GUARD_ENTRIES` (`git-repo-exec-guard.ts`) stops `git status`,
  * `git diff` and `git fetch`, but not `git add -A`, and an `ignore` setting in the agent's
  * `.gitmodules` outranks it (probed with git 2.43.0). So `trustedGitEnv` refuses a nested repository
- * at a path where the registered checkout has no submodule, and the pre-sync commit leaves nested
- * repositories out of `git add -A`.
+ * at a path where the registered checkout has no submodule, and the pre-sync commit, conversation
+ * snapshots, vault captures and edit workspaces leave nested repositories out of `git add`
+ * (`nestedRepositoryExcludes`, PAN-6845).
  */
 import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -42,15 +43,16 @@ async function populatedGitlinks(dir: string, git: NestedRepoGit): Promise<strin
 }
 
 /**
+ * Whether the repository at `dir` holds a nested one at a gitlink path (a registered submodule).
  * Throws `NestedRepositoryError` when host git in `dir` could run a nested repository's config: a
  * gitlink path holds a `.git` and the registered checkout has no submodule there, or `.gitmodules`
  * (the file, else the copy in the index or HEAD, as git reads it) sets an `ignore` that outranks the
  * guard. The registered checkout's submodules come from its index (`sourceGit`), which the agent
  * cannot write, never from its files: a monorepo workspace lies inside the registered checkout.
  */
-export async function assertNoUntrustedNestedRepository(dir: string, git: NestedRepoGit, sourceGit: NestedRepoGit): Promise<void> {
+export async function assertNoUntrustedNestedRepository(dir: string, git: NestedRepoGit, sourceGit: NestedRepoGit): Promise<boolean> {
   const populated = await populatedGitlinks(dir, git);
-  if (populated.length === 0) return;
+  if (populated.length === 0) return false;
   const registered = new Set(await gitlinkPaths(sourceGit));
   for (const path of populated) {
     if (path.includes('\uFFFD') || !registered.has(path)) {
@@ -65,16 +67,42 @@ export async function assertNoUntrustedNestedRepository(dir: string, git: Nested
   if (copies.some((text) => UNSAFE_IGNORE_SETTING.test(text))) {
     throw new NestedRepositoryError('its .gitmodules sets ignore to a value other than all or dirty, which lets host git run a submodule\'s own config. Remove that setting (in the commit too)');
   }
+  return true;
 }
 
+/** The largest index or untracked listing a caller's git runner should accept from `nestedRepositoryPaths`. */
+export const NESTED_LIST_MAX_BUFFER = 256 * 1024 * 1024;
+
 /**
- * Pathspecs that keep every nested repository out of `git add -A`: gitlinks that hold a repository
- * (so a moved submodule pointer is not staged) and untracked ones (so none becomes a gitlink).
+ * Every nested repository under `dir`, relative to it: gitlinks that hold a repository, untracked ones,
+ * and ones that replaced a tracked file. One that .gitignore covers is left out, as `git add` does.
  */
-export async function nestedRepositoryExcludes(dir: string, git: NestedRepoGit): Promise<string[]> {
+export async function nestedRepositoryPaths(dir: string, git: NestedRepoGit): Promise<string[]> {
   // git lists an untracked nested repository as `<path>/`, and every other untracked file by its own path.
   const untracked = (await git(['ls-files', '-o', '--exclude-standard', '-z'])).split('\0')
     .filter((path) => path.endsWith('/'))
     .map((path) => path.slice(0, -1));
-  return [...await populatedGitlinks(dir, git), ...untracked].map((path) => `:(exclude,top,literal)${path}`);
+  // `ls-files -o` omits a path the index holds. One replaced by a repository is listed here, as type-changed, or as
+  // deleted while that repository has no commit.
+  const replaced: string[] = [];
+  for (const path of (await git(['diff-files', '--ignore-submodules=all', '--relative', '--name-only', '--diff-filter=TD', '-z'])).split('\0')) {
+    if (path && await lstat(join(dir, path, '.git')).then(() => true, () => false)) replaced.push(path);
+  }
+  return [...await populatedGitlinks(dir, git), ...untracked, ...replaced];
+}
+
+/**
+ * Pathspecs that keep every nested repository out of `git add -A` run in `dir`: gitlinks that hold a
+ * repository (so a moved submodule pointer is not staged) and untracked ones (so none becomes a
+ * gitlink). `git` must read the index that `git add` writes. The paths are relative to `dir`, as git
+ * lists them, so `dir` may be a folder below the top of the repository. Throws
+ * `NestedRepositoryError` for a path that is not UTF-8: no pathspec built from it would match.
+ */
+export async function nestedRepositoryExcludes(dir: string, git: NestedRepoGit): Promise<string[]> {
+  const paths = await nestedRepositoryPaths(dir, git);
+  const unnameable = paths.find((path) => path.includes('\uFFFD'));
+  if (unnameable !== undefined) {
+    throw new NestedRepositoryError(`it holds a nested git repository at ${unnameable}, a path that is not UTF-8, so git cannot be kept out of it`);
+  }
+  return paths.map((path) => `:(exclude,literal)${path}`);
 }

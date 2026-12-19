@@ -13,13 +13,15 @@
  * Git runs through promisified `execFile` only (never `execSync`, never
  * `git stash`, no shell pipes); intermediate output goes to temp files.
  *
- * Imports only Node built-ins and sibling vault modules (NFR-1).
+ * Imports only Node built-ins, sibling vault modules (NFR-1) and the nested-repository
+ * listing every host `git add -A` shares (PAN-6845).
  */
 import { execFile } from 'node:child_process';
 import { copyFile, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { NESTED_LIST_MAX_BUFFER, nestedRepositoryExcludes } from '../git/nested-repositories.js';
 import { encodeWipParts, type Settlement, type WipSnapshotRef } from './format.js';
 import type { VaultSubkeys } from './identity.js';
 import { scanWipPatch, type WipSecretHit } from './secrets.js';
@@ -145,7 +147,7 @@ export interface WipCommit {
   base: string;
   /** Current branch, or null when detached. */
   branch: string | null;
-  /** Tree of the WIP commit: the whole working tree minus ignored files. */
+  /** Tree of the WIP commit: the whole working tree minus ignored files and nested repositories. */
   tree: string;
   /** The WIP commit sha. It is on no branch. */
   wip: string;
@@ -160,7 +162,8 @@ export interface WipCommit {
  * Build the WIP commit for `cwd`. Returns null when `cwd` is not inside a git
  * work tree, git is unavailable, or HEAD is unborn ("no-git"). The temporary
  * index is a copy of the user's, so tracked-but-ignored files stay tracked;
- * the user's index file is never written.
+ * the user's index file is never written. PAN-6845: a nested repository is never
+ * entered, because `git add` would run the filters its own config names.
  */
 export async function buildWipCommit(cwd: string, vaultId = 'snapshot'): Promise<WipCommit | null> {
   const inside = await tryWipGit(cwd, ['rev-parse', '--is-inside-work-tree']);
@@ -181,7 +184,8 @@ export async function buildWipCommit(cwd: string, vaultId = 'snapshot'): Promise
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
     const env = { GIT_INDEX_FILE: tempIndex };
-    await runWipGit(root, ['add', '-A'], { env });
+    const excludes = await nestedRepositoryExcludes(root, (args) => runWipGit(root, [...args], { env, maxBuffer: NESTED_LIST_MAX_BUFFER }));
+    await runWipGit(root, ['--no-literal-pathspecs', 'add', '-A', '--', '.', ...excludes], { env });
     const tree = (await runWipGit(root, ['write-tree'], { env })).trim();
     const wip = (
       await runWipGit(root, ['commit-tree', '--no-gpg-sign', tree, '-p', base, '-m', `overdeck wip ${vaultId}`])

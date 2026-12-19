@@ -15,10 +15,17 @@
  *
  * PAN-6747: `GIT_DIR` does not reach a repository nested in the workspace repository, so one the
  * registered checkout does not have is refused too, and the submodule guard is always added.
+ *
+ * PAN-6847: a merge or rebase opens a submodule's repository when both sides moved its pointer, and
+ * git fetches the commits it lacks from the promisor remote that repository's config names, with the
+ * upload-pack command it names. `GIT_NO_LAZY_FETCH=1` turns such fetches off (git 2.39.4, 2.43.4,
+ * 2.44.1, 2.45.0 and later; older git ignores it). It would also stop git from fetching the missing
+ * files of a registered checkout that is itself a partial clone, so one that is keeps its fetches
+ * unless a merge or rebase could open a submodule's repository (`couldOpenSubmodule`).
  */
 import { execFile } from 'node:child_process';
-import { realpath } from 'node:fs/promises';
-import { relative, resolve, sep } from 'node:path';
+import { lstat, realpath } from 'node:fs/promises';
+import { join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import { withSubmoduleGuard } from '../git-repo-exec-guard.js';
@@ -29,7 +36,7 @@ import {
   type WorkspaceRepoRoot,
 } from '../project-repos.js';
 import { trustedGitDir } from '../work/branch-push.js';
-import { assertNoUntrustedNestedRepository, NestedRepositoryError } from './nested-repositories.js';
+import { assertNoUntrustedNestedRepository, NestedRepositoryError, type NestedRepoGit } from './nested-repositories.js';
 
 const execFileAsync = promisify(execFile);
 /** A listing of every index entry outgrows the 1 MiB default in a large repository. */
@@ -40,20 +47,51 @@ export type ResolveGitDir = (dir: string, sourceRepoPath: string) => Promise<str
 
 const defaultResolveGitDir: ResolveGitDir = (dir, sourceRepoPath) => trustedGitDir(dir, sourceRepoPath);
 
+/** Whether the config of the registered checkout names a promisor remote: git fetches its missing objects on demand. */
+async function isPartialClone(sourceGit: NestedRepoGit): Promise<boolean> {
+  // `git config` exits 1 when no key matches.
+  return sourceGit(['config', '--get-regexp', '^(extensions\\.partialclone|remote\\..*\\.promisor)$']).then(() => true, () => false);
+}
+
+/**
+ * Whether a merge or rebase could open a submodule's repository although no gitlink in the index has
+ * one at its path. Git falls back to `<git dir>/modules/<name>`, which the agent can write, and a
+ * rebase replays commits that moved a submodule the branch has since deleted. So this looks for that
+ * directory, and for a gitlink change in the commits the registered checkout's HEAD does not have.
+ * A failed read counts as yes.
+ */
+async function couldOpenSubmodule(gitDir: string, git: NestedRepoGit, sourceGit: NestedRepoGit): Promise<boolean> {
+  const hasModules = await lstat(join(gitDir, 'modules')).then(() => true, (error: NodeJS.ErrnoException) => error.code !== 'ENOENT');
+  if (hasModules) return true;
+  try {
+    const base = (await sourceGit(['rev-parse', '--verify', 'HEAD'])).trim();
+    // The flag outranks `ignore = all` in .gitmodules, which would hide the change.
+    const changes = await git(['log', '-m', '--raw', '--no-renames', '--ignore-submodules=dirty', '--format=', 'HEAD', '--not', base]);
+    return /^:(?:160000 \d{6}|\d{6} 160000) /m.test(changes);
+  } catch {
+    return true;
+  }
+}
+
 /**
  * The environment for host git in the repository at `dir`: `process.env` plus `GIT_DIR`,
- * `GIT_WORK_TREE` and the submodule guard. Throws `NestedRepositoryError` when the repository holds
- * a nested one the registered checkout does not have.
+ * `GIT_WORK_TREE`, the submodule guard and `GIT_NO_LAZY_FETCH` (a partial clone gets it only when git
+ * could open a submodule). Throws `NestedRepositoryError` when the repository holds a nested one the
+ * registered checkout does not have.
  */
 export async function trustedGitEnv(
   dir: string,
   sourceRepoPath: string,
   resolveGitDir: ResolveGitDir = defaultResolveGitDir,
 ): Promise<NodeJS.ProcessEnv> {
-  const env = withSubmoduleGuard({ ...process.env, GIT_DIR: await resolveGitDir(dir, sourceRepoPath), GIT_WORK_TREE: resolve(dir) });
+  const gitDir = await resolveGitDir(dir, sourceRepoPath);
+  const env = withSubmoduleGuard({ ...process.env, GIT_DIR: gitDir, GIT_WORK_TREE: resolve(dir) });
   const run = async (args: readonly string[], options: { cwd?: string; env?: NodeJS.ProcessEnv }) =>
     (await execFileAsync('git', [...args], { ...options, encoding: 'utf8', maxBuffer: INDEX_LIST_MAX_BUFFER })).stdout;
-  await assertNoUntrustedNestedRepository(dir, (args) => run(args, { cwd: dir, env }), (args) => run(args, { cwd: sourceRepoPath }));
+  const sourceGit: NestedRepoGit = (args) => run(args, { cwd: sourceRepoPath });
+  const workspaceGit: NestedRepoGit = (args) => run(args, { cwd: dir, env });
+  const nested = await assertNoUntrustedNestedRepository(dir, workspaceGit, sourceGit);
+  if (nested || !(await isPartialClone(sourceGit)) || await couldOpenSubmodule(gitDir, workspaceGit, sourceGit)) env.GIT_NO_LAZY_FETCH = '1';
   return env;
 }
 

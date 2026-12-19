@@ -186,13 +186,42 @@ per request — a stdio server serves one caller for its whole life.
     moved submodule pointer is therefore no longer picked up by the pre-sync commit**; the agent commits it. The
     sync continues with the pointer uncommitted, and `pan done` reports it as an uncommitted change. An untracked
     nested repository stays untracked.
+  - Other host `git add -A` (PAN-6845). `git add` enters a nested repository with `-A` and with `-u`, and no
+    setting stops it, so each caller passes the pathspec from `nestedRepositoryExcludes`, listed from the index
+    that the `git add` writes: conversation snapshots (`checkpoint-manager.ts`, both passes), vault WIP capture
+    (`wip-capture.ts`) and edit workspaces (`edit-workspace-git.ts`). The paths are relative to the folder git
+    runs in, because a conversation's folder can lie below the top of its repository. A nested repository
+    whose path is not UTF-8 cannot be named in a pathspec, so the caller takes no snapshot or commit. So these callers
+    never stage a moved submodule pointer, an untracked nested repository, or one that replaced a tracked file. A
+    pointer someone staged on purpose stays staged, so a vault capture and an edit workspace's PR carry it; git does
+    not enter the submodule for that. `pan lane reap`
+    runs git in the lane through `trustedGitEnv` and refuses to park a lane that holds a nested repository: a
+    patch cannot hold its work, and `git worktree remove` would refuse it after the tree was already reset. One
+    that `.gitignore` covers does not refuse a reap: it is deleted with the lane, like every ignored file.
+  - Which of these callers find the git dir from the registered checkout: only the lane reap, which knows it
+    (`LaneConfig.projectPath`). The other three know a folder, not a project, and use the folder's own `.git`.
+    The sandbox write-denies that `.git` when it exists at launch (`findRepoRoots`).
+  - Promisor fetches (PAN-6847). A merge, rebase, cherry-pick or `merge-tree` in which both sides moved a
+    submodule pointer opens the submodule's repository, and when its config marks it as a partial clone, git
+    fetches the missing commits with the `remote.<x>.uploadpack` command named there. `trustedGitEnv` sets
+    `GIT_NO_LAZY_FETCH=1`, so such a merge or rebase ends in a conflict on the submodule, which the agent resolves.
+    The variable would also stop git from fetching the missing files of a registered checkout that is itself a
+    partial clone (`isPartialClone`, read from the checkout's own config), and its merges would fail. Such a
+    checkout keeps its fetches unless a merge or rebase could open a submodule: a gitlink path holds a `.git`,
+    `<git dir>/modules` exists (git opens `modules/<name>` when the path has no `.git`), or a commit the registered
+    checkout's HEAD lacks changes a gitlink (a rebase replays the move of a submodule the branch has since deleted;
+    `couldOpenSubmodule`). Then a merge that needs a missing file fails, and the agent merges the target branch in
+    its own sandbox, where fetches work. In a partial clone the race below applies to these checks too: a gitlink
+    commit made, or a base ref moved, behind the host's back is not seen. The dashboard's own git guard does not set the
+    variable, because every project's git inherits that guard. Git supports it from 2.39.4, 2.43.4, 2.44.1 and
+    2.45.0, and distributions backport it (Ubuntu's 2.43.0 has it); older git ignores it and stays exposed.
   - Residual: both checks run before the git command they protect. An agent that commits a gitlink with an
     `ignore = none` setting after the environment is resolved can still reach a later `git status` that passes no
     explicit `--ignore-submodules` (the pre-sync commit and the `pan done` check pass it), and one created after
-    `preSyncPathspec` lists can still be entered by that `git add -A`. Host git that runs without `trustedGitEnv`
-    has only the guard entries, so its `git add -A` still enters a nested repository: conversation snapshots
-    (`checkpoint-manager.ts`), vault WIP capture (`wip-capture.ts`), parking a lane (`lanes/reap.ts`) and edit
-    workspaces (`edit-workspace-git.ts`) ([#6845](https://github.com/eltmon/overdeck/issues/6845)).
+    an exclude list is made can still be entered by the `git add` that uses it. Host git that runs without
+    `trustedGitEnv` has only the guard entries, which `ignore = none` in `.gitmodules` outranks, and fetches from a
+    promisor remote (swarm slot merges, the conflict probe); and a snapshot trusts a `.git` the agent made in a folder
+    that had none at launch ([#6850](https://github.com/eltmon/overdeck/issues/6850)).
 - **Merge door, approve route, server rebase and merge train (PAN-6735).** The polyrepo merge door resolves each
   member's `workspaceRootGitEnv` before it runs any git in that member, refuses the merge when one cannot be
   resolved, and runs the member's git (with `DOOR_GIT_ENV` on top) and its `gh`/`glab` readiness, merge and

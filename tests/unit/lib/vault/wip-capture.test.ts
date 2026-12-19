@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Fixture, git } from '../../cli/vault/helpers.js';
 import { decodeWipParts, type Settlement, type WipSnapshotRef } from '../../../../src/lib/vault/format.js';
@@ -10,6 +10,7 @@ import { allowSecret } from '../../../../src/lib/vault/secrets.js';
 import { DirVaultStore } from '../../../../src/lib/vault/store/dir.js';
 import {
   WIP_KEEP,
+  buildWipCommit,
   captureWip,
   latestWipEntry,
   pruneWipEntries,
@@ -115,6 +116,40 @@ describe('captureWip', () => {
   function objectFiles(): string[] {
     return listFiles(join(vaultRoot, 'objects'));
   }
+
+  it('never enters a repository nested in the working tree, whose config can name a command (PAN-6845)', async () => {
+    const marker = join(fixture.root, 'filter-ran');
+    const nested = (dir: string): void => {
+      git(fixture.root, 'init', '-q', '-b', 'main', dir);
+      writeFileSync(join(dir, 'f.txt'), 'one\n');
+      writeFileSync(join(dir, '.gitattributes'), '* filter=evil\n');
+      git(dir, 'add', '-A');
+      git(dir, '-c', 'user.name=n', '-c', 'user.email=a@b', 'commit', '-q', '-m', 'one');
+      git(dir, 'config', 'filter.evil.clean', `touch ${marker}; cat`);
+    };
+    const makeStale = (seconds: number): void => {
+      utimesSync(join(repo, 'sub', 'f.txt'), seconds, seconds);
+      rmSync(marker, { force: true });
+    };
+    nested(join(repo, 'sub'));
+    git(repo, 'add', 'sub');
+    git(repo, 'commit', '-q', '-m', 'gitlink');
+    // The attack is live: a plain `git add -A` enters the gitlink and runs its filter.
+    makeStale(1_000_000_000);
+    git(repo, 'add', '-A');
+    expect(existsSync(marker)).toBe(true);
+    makeStale(1_100_000_000);
+    nested(join(repo, 'loose'));
+    writeFileSync(join(repo, 'untracked.txt'), 'kept\n');
+
+    const commit = await buildWipCommit(repo);
+
+    expect(existsSync(marker)).toBe(false);
+    const files = git(repo, 'ls-tree', '-r', '--name-only', commit!.wip).trim().split('\n');
+    await commit!.cleanup();
+    expect(files).toEqual(expect.arrayContaining(['sub', 'untracked.txt']));
+    expect(files).not.toContain('loose');
+  });
 
   it('captures the working tree and unpushed commits as encrypted parts', async () => {
     makeDirty();

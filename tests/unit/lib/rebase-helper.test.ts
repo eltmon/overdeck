@@ -300,8 +300,12 @@ describe('rebaseAndPushRepos', () => {
 
     expect(result.success).toBe(true);
     expect(resolveGitDir).toHaveBeenCalledWith('/workspace/api', '/projects/mind-your-now/api');
-    expect(execMock.mock.calls.length).toBeGreaterThan(5);
-    for (const [command, options] of execMock.mock.calls) {
+    // PAN-6847: one read of the registered checkout's own config, which the agent cannot write.
+    const inCheckout = execMock.mock.calls.filter(([, options]) => options?.cwd === '/projects/mind-your-now/api');
+    expect(inCheckout.map(([command]) => command)).toEqual([expect.stringMatching(/^git config --get-regexp /)]);
+    const inWorkspace = execMock.mock.calls.filter((call) => !inCheckout.includes(call));
+    expect(inWorkspace.length).toBeGreaterThan(5);
+    for (const [command, options] of inWorkspace) {
       expect(options?.env, command).toEqual(expect.objectContaining({ GIT_DIR: TRUSTED_GIT_DIR, GIT_WORK_TREE: '/workspace/api' }));
     }
   });
