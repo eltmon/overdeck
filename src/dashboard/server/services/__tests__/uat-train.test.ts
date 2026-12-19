@@ -970,6 +970,25 @@ describe('postUatGenerationPromotePayload', () => {
     expect(eligibility?.('MIN-2')).toEqual({ eligible: false, reason: 'needs re-review: api moved after approval (the batch merged 333333333333, the review approved 111111111111)' });
   });
 
+  // PAN-5926: the reviewed-heads check runs git; a check that fails reads as unreadable, never eligible.
+  it('a polyrepo member whose reviewed heads cannot be checked is refused as unreadable', async () => {
+    mocks.findProjectByPath.mockReturnValue({ name: 'myn', path: '/myn', workspace: { type: 'polyrepo' } });
+    const members = [{ issueId: 'MIN-1', repos: [] }];
+    mocks.getUatGeneration.mockReturnValue({ status: 'ready', members, repos: [] });
+    mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: true });
+    mocks.listReadyIssuesForProject.mockResolvedValue([{ issueId: 'MIN-1' }]);
+    mocks.memberReviewedHeadsRefusal.mockRejectedValue(new Error('[uat-train] MIN-1: api at 555555555555 could not be checked'));
+    let eligibility: ((issueId: string) => { eligible: boolean; reason?: string }) | undefined;
+    mocks.promoteUatGeneration.mockImplementation(async (_name: string, _root: string, deps: { memberEligibility: typeof eligibility }) => {
+      eligibility = deps.memberEligibility;
+      return { success: false, reason: 'member-not-ready', message: 'x' };
+    });
+
+    await postUatGenerationPromotePayload('uat/min-dune-1219', vi.fn());
+
+    expect(eligibility?.('MIN-1')).toEqual({ eligible: false, reason: 'state could not be read ([uat-train] MIN-1: api at 555555555555 could not be checked)' });
+  });
+
   // PAN-5995: a partially promoted batch's members read as merged, so the
   // normal gate would refuse its resume; the resume gate replaces it.
   it('never asks the merge gate or the ready set for a partially promoted batch', async () => {
