@@ -110,6 +110,12 @@ export const COMMAND_GROUP_HELP_STUBS: CommandHelpStubs = {
   worker: [
     { name: "worker", aliases: [], args: "", hasOptions: false, description: "Registered workers: spawn an issue-linked agent and get its report back; register external agents" },
   ],
+  pr: [
+    { name: "pr", aliases: [], args: "", hasOptions: false, description: "Pull requests: wait for checks, review, mergeability or merge without polling GitHub" },
+  ],
+  ci: [
+    { name: "ci", aliases: [], args: "", hasOptions: false, description: "CI: wait for a commit's CI result without polling GitHub" },
+  ],
   lane: [
     { name: "lane", aliases: [], args: "", hasOptions: false, description: "Gauntlet lanes: launch, list, show, wait on, report from, stop, reap and disk-check lane conversations" },
   ],
