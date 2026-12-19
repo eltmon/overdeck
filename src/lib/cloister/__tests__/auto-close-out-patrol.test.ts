@@ -16,7 +16,19 @@ import type { LifecycleContext, WorkflowResult } from '../../lifecycle/types.js'
 
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: vi.fn() }));
 
+/** What `readCloseOutSettings` returns for `close_out.auto_delay_minutes` (PAN-6809). */
+let rawDelay: unknown = 60;
+vi.mock('../close-out-settings.js', () => ({
+  readCloseOutSettings: vi.fn(async () => ({
+    remove_workspace: { value: true, source: 'default' },
+    delete_feature_branch: { value: false, source: 'default' },
+    auto: { value: true, source: 'default' },
+    auto_delay_minutes: { value: rawDelay, source: 'cloister.toml' },
+  })),
+}));
+
 const { readPipelineJournal } = await import('../pipeline-journal.js');
+const { productionAutoCloseOutDeps } = await import('../auto-close-out-deps.js');
 const {
   AUTO_CLOSE_OUT_MAX_PER_PASS,
   AUTO_CLOSE_OUT_RETRY_MS,
@@ -113,6 +125,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   workspace = mkdtempSync(join(tmpdir(), 'auto-close-out-'));
   posted = new Map();
+  rawDelay = 60;
   __resetAutoCloseOutPatrolForTests();
 });
 
@@ -157,6 +170,65 @@ describe('autoCloseOutVerifiedIssues (PAN-4547)', () => {
     expect(await pass(deps)).toEqual([]);
     expect(deps.listCandidates).not.toHaveBeenCalled();
     expect(deps.runCloseOut).not.toHaveBeenCalled();
+  });
+
+  it.each([false, '', '60', true])(
+    'fails closed when cloister.toml holds auto_delay_minutes = %j, read through the production settings reader',
+    async (value) => {
+      rawDelay = value;
+      const deps = makeDeps({ readSettings: productionAutoCloseOutDeps().readSettings });
+      at(24 * 60);
+
+      expect(await pass(deps)).toEqual([]);
+      expect(deps.listCandidates).not.toHaveBeenCalled();
+      expect(deps.runCloseOut).not.toHaveBeenCalled();
+    },
+  );
+
+  it('accepts a numeric 0 delay from the production settings reader', async () => {
+    rawDelay = 0;
+    const deps = makeDeps({ readSettings: productionAutoCloseOutDeps().readSettings });
+    at(10);
+
+    await pass(deps);
+    expect(deps.runCloseOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not close out an issue the operator paused while the merge and deploy reads ran', async () => {
+    const issuePause = vi.fn<AutoCloseOutDeps['issuePause']>()
+      .mockReturnValueOnce('unpaused')
+      .mockReturnValue('paused');
+    const deps = makeDeps({ issuePause });
+    at(10);
+    await pass(deps); // deploy observed at merge + 10
+    issuePause.mockReset().mockReturnValueOnce('unpaused').mockReturnValue('paused');
+
+    at(75);
+    expect(await pass(deps)).toEqual([]);
+    expect(issuePause).toHaveBeenCalledTimes(2);
+    expect(deps.runCloseOut).not.toHaveBeenCalled();
+  });
+
+  it('treats a pause that closeOut sees after its gate as a hold: no failure entry and no back-off', async () => {
+    const held: WorkflowResult = {
+      workflow: 'close-out',
+      issueId: ISSUE,
+      success: false,
+      steps: [{ step: 'close-out:operator-hold', success: false, skipped: false, error: 'Stopped — the operator paused this issue' }],
+      duration: 1,
+    };
+    const deps = makeDeps({ runCloseOut: vi.fn(async () => held) });
+    at(10);
+    await pass(deps); // deploy observed at merge + 10
+
+    at(75);
+    expect(await pass(deps)).toEqual([`auto-close-out: ${ISSUE} held, the operator paused it during close-out`]);
+    expect(deps.announce).not.toHaveBeenCalled();
+
+    // No 30-minute back-off: the next scan tries again.
+    at(75 + AUTO_CLOSE_OUT_SCAN_INTERVAL_MS / MINUTE);
+    await pass(deps);
+    expect(deps.runCloseOut).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the delay anchored to the first deploy observation across a deacon restart', async () => {

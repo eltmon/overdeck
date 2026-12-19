@@ -34,7 +34,7 @@ import { resolveProjectReposForIssue } from '../project-repos.js';
 import { isTrackerIssueClosed } from '../cloister/issue-closed.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
-import { clearAgentOperatorGatesForIssue } from '../agents/agent-state.js';
+import { clearAgentOperatorGatesForIssue, getIssuePause } from '../agents/agent-state.js';
 import { evaluateDodGate, readCompletedCloseOut } from './dod-gate.js';
 import { closeResidueConventionPrs, extractGitHubCoordinates, extractGitLabProject } from './pr-residue.js';
 import {
@@ -303,6 +303,23 @@ export function closeOut(
         `Definition-of-Done gate blocked close-out: ${flags.join(', ')}. Re-run with the named --accept-<row> flag to record an explicit override.`,
       ));
       return buildResult('close-out', ctx.issueId, allSteps, start, dodGate);
+    }
+
+    // PAN-6809: automation never tears down an issue the operator holds. The
+    // patrol reads the pause before it calls closeOut, but the gate reads take
+    // time, so read it again here, before the first destructive step. An
+    // unreadable pause counts as a hold.
+    if (ctx.auto) {
+      const pause = getIssuePause(ctx.issueId);
+      if (pause.status !== 'unpaused') {
+        allSteps.push(stepFailed(
+          'close-out:operator-hold',
+          pause.status === 'paused'
+            ? 'Stopped — the operator paused this issue during automatic close-out; workspace and tracker issue preserved'
+            : `Stopped — the operator pause could not be read (${pause.reason}); workspace and tracker issue preserved`,
+        ));
+        return buildResult('close-out', ctx.issueId, allSteps, start, dodGate);
+      }
     }
 
     // 3. Move PRD + archive workspace artifacts

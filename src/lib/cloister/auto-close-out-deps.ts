@@ -80,7 +80,9 @@ export function productionAutoCloseOutDeps(
   return {
     async readSettings() {
       const view = await readCloseOutSettings();
-      return { auto: view.auto.value === true, delayMinutes: Number(view.auto_delay_minutes.value) };
+      // The raw value: the patrol rejects anything that is not a number of
+      // minutes, so `Number(false)` or `Number("")` cannot become a 0 wait.
+      return { auto: view.auto.value === true, delayMinutes: view.auto_delay_minutes.value as unknown };
     },
     listCandidates: () => withGitHubCaller('close-out', listVerifyingOnMainIssues),
     issuePause: (issueId) => getIssuePause(issueId).status,

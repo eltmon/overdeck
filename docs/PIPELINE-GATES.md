@@ -4249,21 +4249,29 @@ running is skipped and logged, never stacked.
       the phase as a label, so their issues are closed out by hand.
     - **Holds.** It never touches an issue with the `parked` label, or one
       whose work agent the operator paused (`getIssuePause` says `paused`,
-      or cannot read the pause).
+      or cannot read the pause). The pause is read again after the merge
+      and deploy reads, just before close-out, and `closeOut` reads it a
+      third time after the gate passes when `ctx.auto` is set
+      (`close-out:operator-hold`, before any archive or teardown step), so
+      a pause during the checks always wins (PAN-6809). The patrol treats
+      that step as a hold too: no activity entry and no back-off.
     - **Delay.** The wait is measured from the deploy that contains the
       merge. The first scan that sees the live build contain the merge
       commit (DoD row 8, `checkDeployRow`) journals
       `close-out.deploy-observed` with the merge commit, and that entry's
       time is the anchor, so a later `pan reload` or deacon restart does not
       restart the clock. When row 8 skips for the project (the live
-      dashboard serves another repo), the merge time is the anchor. Row 8
+      dashboard serves another repo), the merge time is the anchor, so that
+      project's close-out can come before it deploys. Row 8
       is probed on each scan from the merge on, until it passes. An issue
       merged at least the delay ago whose merge is still not live gets one
       activity entry naming row 8. A merged PR's merge time and commit are
       read once per issue.
     - **Bad delay.** A `close_out.auto_delay_minutes` that is not a number
       of minutes 0 or more turns the pass off and logs why, so a typo in
-      `cloister.toml` never closes issues with no wait.
+      `cloister.toml` never closes issues with no wait. The patrol gets the
+      raw TOML value, so `false` or `""` is rejected, not coerced to 0
+      (PAN-6809).
     - **Close-out.** It runs the lifecycle `closeOut` that `pan close <id>
       --force` runs, with `ctx.auto` set and no `--accept-*` override, so
       the Definition-of-Done gate decides. The gate returns before any

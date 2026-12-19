@@ -18,7 +18,9 @@
  *    out of scope: close those out by hand.
  * 3. Skips an issue the operator holds: the `parked` label, or an operator
  *    pause of its work agent (`getIssuePause`; an unreadable pause counts as a
- *    hold).
+ *    hold). The pause is read again just before close-out, because the merge
+ *    and deploy reads take time, and `closeOut` reads it a third time after
+ *    the gate passes (`ctx.auto`).
  * 4. Waits `auto_delay_minutes` from the deploy that contains the merge. The
  *    first pass that sees the live build contain the merge commit journals
  *    `close-out.deploy-observed`, and that entry's time is the anchor, so a
@@ -49,7 +51,11 @@ export const AUTO_CLOSE_OUT_MAX_PER_PASS = 3;
 
 export interface AutoCloseOutSettings {
   auto: boolean;
-  delayMinutes: number;
+  /**
+   * `close_out.auto_delay_minutes` exactly as cloister.toml holds it. The
+   * patrol validates it, so a hand-edited `false` or `""` is not coerced to 0.
+   */
+  delayMinutes: unknown;
 }
 
 export interface AutoCloseOutCandidate {
@@ -195,11 +201,12 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
   if (!settings.auto) return actions;
   // A hand-edited cloister.toml can hold anything. A delay that is not a
   // number of minutes fails closed: no wait would close issues at once.
-  if (typeof settings.delayMinutes !== 'number' || !Number.isFinite(settings.delayMinutes) || settings.delayMinutes < 0) {
-    console.warn(`[deacon-lite] auto close-out is off this pass: close_out.auto_delay_minutes is not a number of minutes (${String(settings.delayMinutes)})`);
+  const delayMinutes = settings.delayMinutes;
+  if (typeof delayMinutes !== 'number' || !Number.isFinite(delayMinutes) || delayMinutes < 0) {
+    console.warn(`[deacon-lite] auto close-out is off this pass: close_out.auto_delay_minutes is not a number of minutes (${typeof delayMinutes === 'number' ? String(delayMinutes) : JSON.stringify(delayMinutes) ?? String(delayMinutes)})`);
     return actions;
   }
-  const delayMs = settings.delayMinutes * 60_000;
+  const delayMs = delayMinutes * 60_000;
 
   let candidates: AutoCloseOutCandidate[];
   try {
@@ -244,8 +251,10 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
         }
         continue;
       }
-      if ('recorded' in anchor) actions.push(`auto-close-out: ${issueId} live build contains its merge; closing after ${settings.delayMinutes} min`);
+      if ('recorded' in anchor) actions.push(`auto-close-out: ${issueId} live build contains its merge; closing after ${delayMinutes} min`);
       if (now - anchor.at < delayMs) continue;
+      // The pause read above is stale after the merge and deploy reads.
+      if (deps.issuePause(issueId) !== 'unpaused') continue;
 
       ran += 1;
       const result = await deps.runCloseOut({ ...ctx, auto: true });
@@ -253,6 +262,10 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
         retryAfter.delete(issueId);
         await deps.notifyClosed(issueId);
         actions.push(`auto-close-out: closed out ${issueId}`);
+      } else if (result.steps.some((step) => step.step === 'close-out:operator-hold')) {
+        // closeOut saw a pause that began after the read above: a hold, like
+        // the skips at the top of the loop, so no failure entry and no back-off.
+        actions.push(`auto-close-out: ${issueId} held, the operator paused it during close-out`);
       } else {
         retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
         actions.push(await announceRefusal(issueId, result, deps));
