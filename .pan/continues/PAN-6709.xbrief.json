@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6709",
   "created": "2026-12-19T05:17:30.859Z",
-  "updated": "2026-12-19T05:25:20.381Z",
+  "updated": "2026-12-19T05:25:26.628Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "issue-workspace-route.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T05:25:20.380Z"
+    },
+    "timelapse-screen": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6709",
+      "claimedAt": "2026-12-19T05:25:26.628Z"
     }
   }
 }
