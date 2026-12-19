@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6814",
+  "created": "2026-12-19T14:02:32.527Z",
+  "updated": "2026-12-19T14:02:32.527Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "tick-line-helper": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6814",
+      "claimedAt": "2026-12-19T14:02:32.527Z"
+    }
+  }
+}
