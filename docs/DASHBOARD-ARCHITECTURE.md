@@ -3897,6 +3897,10 @@ Top to bottom:
    options…**. `newConversationDefaults.ts` asks for the settings' default
    conversation model once at load, so the line names the real default on
    routes without a model picker; a stored manual pick still wins (PAN-5370).
+   Project home renders the same `NewConversationControl` (PAN-6736). The
+   control registers no shortcut and uses no deck navigation, because Home
+   also runs in a detached window. The Retrospective button navigates with
+   `openPath`, which a detached window forwards to the dashboard.
 4. **Conversations** (`ConversationsSection.tsx`). An **Active / All N** switch
    over `ConversationList`, persisted in `overdeck.ui.leftColumnConversationScope`
    (default Active). Active shows Needs you and Inbox; All adds Snoozed and
