@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6715",
   "created": "2026-12-19T00:04:09.366Z",
-  "updated": "2026-12-19T00:30:31.915Z",
+  "updated": "2026-12-19T00:31:00.413Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "trailer-optout-resolver.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T00:30:31.914Z"
+    },
+    "conversation-shim-optout": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6715",
+      "claimedAt": "2026-12-19T00:31:00.413Z"
     }
   }
 }
