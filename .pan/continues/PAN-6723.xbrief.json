@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6723",
   "created": "2026-12-19T04:15:12.622Z",
-  "updated": "2026-12-19T05:29:25.081Z",
+  "updated": "2026-12-19T05:35:20.807Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,9 +22,10 @@
       "doneAt": "2026-12-19T05:29:23.476Z"
     },
     "desktop-code-link-wiring": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-6723",
-      "claimedAt": "2026-12-19T05:29:25.081Z"
+      "claimedAt": "2026-12-19T05:29:25.081Z",
+      "doneAt": "2026-12-19T05:35:20.806Z"
     },
     "desktop-link-registration": {
       "status": "pending"
@@ -72,6 +73,26 @@
     "desktop-code-link-inbox.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T05:29:23.476Z"
+    },
+    "desktop-code-link-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:35:20.806Z"
+    },
+    "desktop-code-link-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:35:20.806Z"
+    },
+    "desktop-code-link-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:35:20.806Z"
+    },
+    "desktop-code-link-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:35:20.806Z"
+    },
+    "desktop-code-link-wiring.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:35:20.806Z"
     }
   }
 }
