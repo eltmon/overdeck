@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6709",
   "created": "2026-12-19T05:17:30.859Z",
-  "updated": "2026-12-19T05:40:32.233Z",
+  "updated": "2026-12-19T05:40:37.633Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "projects-list.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T05:40:32.232Z"
+    },
+    "issue-sheet-entry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6709",
+      "claimedAt": "2026-12-19T05:40:37.633Z"
     }
   }
 }
