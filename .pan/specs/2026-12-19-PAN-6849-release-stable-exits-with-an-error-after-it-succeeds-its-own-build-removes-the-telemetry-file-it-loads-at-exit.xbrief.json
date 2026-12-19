@@ -1,0 +1,272 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T19:54:46Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6849: release stable exits with an error after it succeeds",
+    "updated": "2026-12-19T19:56:14.867Z"
+  },
+  "plan": {
+    "id": "pan-6849",
+    "title": "release stable exits with an error after it succeeds: its own build removes the telemetry file it loads at exit",
+    "status": "proposed",
+    "uid": "626790fb-94c4-42cf-9237-19f82bf21fce",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-19T19:54:46Z",
+    "updated": "2026-12-19T19:56:14.867Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6849",
+        "label": "PAN-6849",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "cli",
+      "telemetry",
+      "release",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "pan release stable rebuilds dist/ while it runs from it. At exit the old entry imports a telemetry chunk whose hashed name is gone, so a release that created its commit and tag exits 1. When a command itself fails, the same rejection hides the command's real error.",
+      "Proposal": "Make the exit finisher in src/cli/cli-run.ts unable to reject: add .catch(() => undefined) inside once(), which both the telemetry and the vault finishers use. Cover it with unit tests through the injectable seams and with a child-process test that hides the chunk from the built CLI.",
+      "NonGoals": "- No preload of the telemetry chunk before the release build.\n- No change to scripts/build-cli.mjs, tsdown clean or chunk naming.\n- No change to what telemetry sends or when it is enabled.\n- No fallback ledger flush when the telemetry chunk is missing.\n- No change to the 'Tag already exists' check in pan release."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Guard the exit finisher in runCli instead of preloading telemetry before the release build.",
+        "rationale": "The issue offers both. The guard covers every command and every flush failure; a preload fixes only release."
+      },
+      {
+        "summary": "Cover the pan vault ledger flush with the same guard.",
+        "rationale": "It shares the once() wrapper, has the same failure, and costs no extra code."
+      },
+      {
+        "summary": "Accept the loss of the cli_command_run event and of still-queued quota ledger lines when the chunk is missing.",
+        "rationale": "Both are measurement data, and a fallback flush would itself need a chunk that may be gone."
+      },
+      {
+        "summary": "Test the real exit code with the read-only `release notes` command rather than `release stable`.",
+        "rationale": "release stable creates a commit and a tag. The exit path is shared by all commands, and planning already verified release stable end to end in a throwaway repo."
+      }
+    ],
+    "items": [
+      {
+        "id": "guard-cli-finisher",
+        "title": "Keep a command's exit code and error when the exit finisher fails",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T19:54:46Z",
+        "metadata": {
+          "issueLabel": "pan-6849",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "files_scope": [
+            "src/cli/cli-run.ts",
+            "tests/unit/cli/cli-run.test.ts",
+            "tests/unit/cli/telemetry-vault-bypass.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/cli-run.test.ts tests/unit/cli/telemetry-vault-bypass.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cli-run.test.ts and telemetry-vault-bypass.test.ts pass with six new tests",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 in .pan/drafts/PAN-6849.md. In src/cli/cli-run.ts, change `pending ??= run(...args);` inside once() to `pending ??= run(...args).catch(() => undefined);`, add the doc comment, and add one sentence to the module header. Add no static import and print nothing. Add the five runCli tests and the one vault test that WI-1 lists."
+        },
+        "items": [
+          {
+            "id": "guard-cli-finisher.ac1",
+            "title": "Given loadTelemetry rejects with ERR_MODULE_NOT_FOUND, when the command succeeds, runCli resolves and leaves process.exitCode unset",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-cli-finisher.ac2",
+            "title": "Given loadTelemetry rejects, when the command sets process.exitCode to 2 or calls exitCli(3), the process code stays 2 and the exit function receives 3 respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-cli-finisher.ac3",
+            "title": "Given loadTelemetry rejects, when the command throws an error, runCli rejects with that same error object and not the module error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-cli-finisher.ac4",
+            "title": "Given the telemetry module loads but finishCliTelemetry rejects, when the command succeeds, runCli resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-cli-finisher.ac5",
+            "title": "Given flushLedger rejects during `pan vault status`, when the command throws an error, runCli rejects with that same error object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hidden-chunk-cli-test",
+        "title": "Test the built CLI's exit code with its telemetry chunk hidden",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T19:54:46Z",
+        "metadata": {
+          "issueLabel": "pan-6849",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "test",
+          "files_scope": [
+            "tests/helpers/hide-telemetry-chunk.mjs",
+            "tests/unit/cli/missing-telemetry-chunk.test.ts"
+          ],
+          "verify_commands": [
+            "npm run build:cli",
+            "npx vitest run tests/unit/cli/missing-telemetry-chunk.test.ts"
+          ],
+          "expected_outputs": [
+            "build:cli exits 0",
+            "missing-telemetry-chunk.test.ts passes with two tests"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 in .pan/drafts/PAN-6849.md. Create the preload tests/helpers/hide-telemetry-chunk.mjs exactly as the PRD shows, and tests/unit/cli/missing-telemetry-chunk.test.ts, which spawns dist/cli/index.js with spawnSync and the environment the PRD lists. Run npm run build:cli first if the workspace has no dist/. Use only the read-only `release notes` command, never `release stable`."
+        },
+        "items": [
+          {
+            "id": "hidden-chunk-cli-test.ac1",
+            "title": "Given the preload hides the telemetry chunk, when `release notes HEAD HEAD` runs from dist/cli/index.js, the process exits 0 and prints `## Summary`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hidden-chunk-cli-test.ac2",
+            "title": "Given the preload hides the telemetry chunk, when `release notes no-such-ref HEAD` runs, the process exits 1 and stderr contains `Could not generate release notes for range: no-such-ref..HEAD` without ERR_MODULE_NOT_FOUND",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hidden-chunk-cli-test.ac3",
+            "title": "Each run's hidden-chunk log file contains a telemetry chunk specifier, so the test fails if the preload hid nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "document-exit-code-rule",
+        "title": "Document that telemetry failures at exit never change the exit code",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T19:54:46Z",
+        "metadata": {
+          "issueLabel": "pan-6849",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "trivial",
+          "kind": "docs",
+          "files_scope": [
+            "docs/TELEMETRY.md",
+            "docs/BUILD.md",
+            "changelog.d/pan-6849.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 in .pan/drafts/PAN-6849.md: one bullet in docs/TELEMETRY.md under Implementation boundaries, one addition to the Lazy command loading bullet in docs/BUILD.md, and the new changelog.d/pan-6849.md with the text the PRD gives."
+        },
+        "items": [
+          {
+            "id": "document-exit-code-rule.ac1",
+            "title": "docs/TELEMETRY.md states that cli-run.ts ignores a telemetry load or flush failure at exit, that the command preserves its own exit code and error, and that the run's cli_command_run event is lost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-exit-code-rule.ac2",
+            "title": "docs/BUILD.md states that Node rejects the import of a not-yet-loaded chunk after a command rebuilds dist/ while it runs, and that the command preserves its exit code because cli-run.ts ignores that failure in the exit finisher",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-exit-code-rule.ac3",
+            "title": "`npm run lint:docs` exits 0 and accepts changelog.d/pan-6849.md, which has one bullet under `#### Fixed` linking issue 6849",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "guard-cli-finisher",
+        "to": "hidden-chunk-cli-test",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-19-PAN-6849-release-stable-exits-with-an-error-after-it-succeeds-its-own-build-removes-the-telemetry-file-it-loads-at-exit.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
