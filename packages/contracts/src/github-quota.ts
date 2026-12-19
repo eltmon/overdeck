@@ -116,6 +116,57 @@ export const GitHubQuotaPause = Schema.Struct({
 })
 export type GitHubQuotaPause = typeof GitHubQuotaPause.Type
 
+/** PAN-6698: one caller's metered usage in one endpoint family over the last hour. */
+export const GitHubQuotaFamilyUsage = Schema.Struct({
+  caller: GitHubQuotaCaller,
+  /** `unknown` counts lines that carry no family (written before PAN-6698, or by an older agent shim). */
+  family: Schema.Literals([...GITHUB_QUOTA_FAMILIES, "unknown"]),
+  points: Schema.Number,
+  calls: Schema.Number,
+})
+export type GitHubQuotaFamilyUsage = typeof GitHubQuotaFamilyUsage.Type
+
+/** PAN-6698: one operation's metered usage over the last hour (`pr view`, `GET repos/:o/:r/actions/runs`). */
+export const GitHubQuotaOpUsage = Schema.Struct({
+  op: Schema.String,
+  family: Schema.optional(GitHubQuotaFamily),
+  points: Schema.Number,
+  calls: Schema.Number,
+})
+export type GitHubQuotaOpUsage = typeof GitHubQuotaOpUsage.Type
+
+/** PAN-6698: one rate-limit refusal seen in the last hour, with what GitHub said about it. */
+export const GitHubQuotaRefusalRecord = Schema.Struct({
+  /** ISO time of the refused call. */
+  ts: Schema.String,
+  kind: GitHubRateLimitKind,
+  caller: GitHubQuotaCaller,
+  pool: GitHubQuotaPool,
+  bucket: GitHubQuotaBucket,
+  family: Schema.optional(GitHubQuotaFamily),
+  op: Schema.optional(Schema.String),
+  /** HTTP status of the refusal. */
+  status: Schema.optional(Schema.Number),
+  /** `x-ratelimit-resource`: the GitHub limit the refusal was charged to. */
+  resource: Schema.optional(Schema.String),
+  /** `x-ratelimit-remaining` on the refusal. */
+  remaining: Schema.optional(Schema.Number),
+  /** `retry-after` seconds. */
+  retryAfterSec: Schema.optional(Schema.Number),
+})
+export type GitHubQuotaRefusalRecord = typeof GitHubQuotaRefusalRecord.Type
+
+/**
+ * PAN-6698: points the latest sample of one pool and bucket shows spent that
+ * no metered caller claims. `null` when the pool and bucket have no sample.
+ */
+export const GitHubQuotaUnattributed = Schema.Struct({
+  pool: GitHubQuotaPool,
+  bucket: GitHubQuotaBucket,
+  points: Schema.NullOr(Schema.Number),
+})
+export type GitHubQuotaUnattributed = typeof GitHubQuotaUnattributed.Type
+
 /**
  * The operator-facing quota view — identical to the body of
  * `GET /api/github-quota`, so the pill, the banner and the CLI read one shape.
@@ -138,5 +189,13 @@ export const GitHubQuotaSnapshot = Schema.Struct({
   unattributed: Schema.Number,
   /** Refusals observed in the last hour. */
   refusals: Schema.Struct({ primary: Schema.Number, secondary: Schema.Number }),
+  /** PAN-6698: usage per caller and endpoint family, highest points first. */
+  families: Schema.optional(Schema.Array(GitHubQuotaFamilyUsage)),
+  /** PAN-6698: the ten operations that spent the most points. */
+  topOps: Schema.optional(Schema.Array(GitHubQuotaOpUsage)),
+  /** PAN-6698: the last hour's refusals, newest first (at most 50). */
+  refusalLog: Schema.optional(Schema.Array(GitHubQuotaRefusalRecord)),
+  /** PAN-6698: the unattributed gap for `user graphql`, `user rest` and `app rest`. */
+  unattributedByPool: Schema.optional(Schema.Array(GitHubQuotaUnattributed)),
 })
 export type GitHubQuotaSnapshot = typeof GitHubQuotaSnapshot.Type
