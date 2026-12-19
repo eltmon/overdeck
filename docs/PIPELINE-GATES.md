@@ -43,8 +43,13 @@ runs these steps in order. Each step that fails returns early with the named
    Then skip the run if this head already used its `VERIFICATION_MAX_CYCLES`
    (3) attempts (outcome `skipped`, no `failedCheck`).
 1. Snapshot the head for the test-skip waiver.
-2. Merge the target branch into each repo root (`syncSingleRepo`), unless the
-   project sets `syncTargetBranch: false` — `failedCheck: sync-target-branch`.
+2. Bring in the target branch, unless the run sets `syncTargetBranch: false`
+   — `failedCheck: sync-target-branch`. A single-repo project whose CI tests
+   the PR merged with its target keeps its PR head when the target merges
+   cleanly and the branch is not too far behind (`skipCleanTargetMerge`). See
+   [Verifying the PR head](#verifying-the-pr-head-without-a-merge-commit-pan-6113).
+   Every other root gets the merge (`syncSingleRepo`), and a conflict fails
+   the run.
 3. Pick the gates to run: the project's declared `quality_gates`, or
    `DEFAULT_GATES` when it declares none; drop the gate named `test` in `ci`
    tests mode (`selectLocalVerificationGates`).
@@ -86,8 +91,8 @@ runs these steps in order. Each step that fails returns early with the named
    (see [Deacon-lite](#deacon-lite-sixteen-routines)). The third consecutive
    review-door deferral at the same PR head stops the retries. The count is
    keyed on the PR head on origin (`readPrHeadIdentity`, every member repo in
-   a polyrepo), never on the workspace head: a deferred run's own merge of
-   `origin/<target>` is never pushed, so the workspace head moves every
+   a polyrepo), never on the workspace head: a deferred run can merge
+   `origin/<target>` without pushing it, so the workspace head can move every
    round. A push, or a run that reaches a verdict, starts the count over.
    The runner only journals the deferral: it runs in the detached
    verification worker, which has no activity store, so anything it
@@ -939,6 +944,41 @@ already queued, without killing them:
   relieve a stall, free memory or lower `resources.governor_soft_reserve_gb`;
   queued gates pick up the new value on their next poll.
 
+### Verifying the PR head without a merge commit (PAN-6113)
+
+A push to the PR starts CI. Verification used to merge `origin/<target>` into
+the branch on every run, and the push before review sent that merge commit to
+the PR. The push cancelled the CI run in flight (`cancel-in-progress`) and
+started another, although CI on `pull_request` already tests the PR merged
+with its target (`refs/pull/<n>/merge`).
+
+The runner now leaves the branch at its PR head when all of these hold. The
+verified head, the review anchor and the head CI is testing are then the same
+commit, and the push before review has nothing new to send.
+
+- The project is a single repository and its tests mode is `ci`.
+- CI tests the merged tree (`targetMergeSkipLimit` in
+  `cloister/verification-tests-mode.ts`): a GitHub Actions workflow in the
+  project root runs the test job on `pull_request`, without a `paths` or
+  `paths-ignore` filter, and no `actions/checkout` step in it sets `ref`. A
+  `pull_request_target` or push-only workflow does not count, nor does GitLab
+  or commit-status CI.
+- The branch is at most `verification.max_commits_behind` commits behind the
+  target (default 50; `0` merges whenever the branch is behind).
+- `git merge-tree` merges the target cleanly. It changes no HEAD, index or
+  file. GitHub's `mergeable` is not used, because it is null right after a push.
+
+Otherwise, and on any git error in these checks, the runner merges the target
+as before. The local gates then run on the PR head, and CI covers the merged
+tree. `{{CHANGED_BASE}}` is the merge base instead of `origin/<target>`, so a
+gate that diffs two-dot does not see the target's newer commits.
+
+CI tests the merge with the target as it was when the run started. The merge
+door merges a PR that GitHub reports as clean directly, without a rebase, even
+when the branch is behind; commits that reached the target after that CI run
+are not tested with the PR before it lands. See
+[Merge-executor escalation](MERGE-WORKFLOW.md#merge-executor-escalation).
+
 ### Same head: joining or restarting a live worker (PAN-4527)
 
 Verification runs in a detached worker process
@@ -948,8 +988,8 @@ workspace, so the workspace HEAD can move while it runs. One rule,
 head the worker launched on:
 
 - **same** — the head has not moved.
-- **synced** — the head is the worker's own target-branch sync: a merge commit
-  whose first parent is the launch head and whose second parent is on
+- **synced** — the head is the worker's own target-branch sync, when the run
+  made one ([PAN-6113](#verifying-the-pr-head-without-a-merge-commit-pan-6113)): a merge commit whose first parent is the launch head and whose second parent is on
   `origin/<target>`, or a fast-forward of the launch head onto it. This still
   counts as the launch head.
 - **moved** — anything else, such as an agent commit since launch. An
@@ -3878,7 +3918,7 @@ for the issue is in flight, the route answers 202 with `adopting: true` and
 starts nothing; the adoption starts the review itself when it finishes.
 "The worktree exists" does not mean "ready to verify": adoption creates the
 worktree before its final head check, and a verification started in that
-window merges `origin/main` into the workspace, moves its head and makes
+window can merge `origin/main` into the workspace, moving its head and making
 adoption refuse with `workspace-head-mismatch`. Adoption's head check stays
 exact.
 

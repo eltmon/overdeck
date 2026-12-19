@@ -40,7 +40,7 @@ const { checkWorkspaceUncommittedWork } = await import('../../../src/lib/workspa
 const { snapshotWorkspaceHeads } = await import('../../../src/lib/git-utils.js');
 const { defaultGetSlotBranchAheadCount, defaultIsSlotWorktreeClean } = await import('../../../src/lib/cloister/deacon-swarm-completion.js');
 const { archiveBlockedSwarmSlot, defaultIsSlotBranchPushed, SlotArchiveRefusedError } = await import('../../../src/lib/cloister/swarm-blocked-slot.js');
-const { syncSingleRepo, syncWorkspaceRootsToPrHead } = await import('../../../src/lib/cloister/workspace-pr-head-sync.js');
+const { skipCleanTargetMerge, syncSingleRepo, syncWorkspaceRootsToPrHead } = await import('../../../src/lib/cloister/workspace-pr-head-sync.js');
 const { readWorkspaceHeadShort } = await import('../../../src/lib/cloister/verification-decided-stop.js');
 const { readStartGateStatus, resolveStartGateGit } = await import('../../../src/lib/workspaces/start-gate-git.js');
 const { workspaceChangesetHasContent } = await import('../../../src/lib/cloister/verification-runner.js');
@@ -395,6 +395,24 @@ describe('verification merge and head reads git dir (PAN-6772)', () => {
     expect(existsSync(marker)).toBe(false);
     expect(git(checkout, 'log', '--format=%s', 'refs/heads/feature/pan-1')).toContain('later main change');
     expect(git(decoy, 'rev-parse', 'HEAD')).toBe(decoyHead);
+  });
+
+  it('trial-merges the target against the registered branch, not the decoy (PAN-6113)', async () => {
+    const seed = join(root, 'seed');
+    commitFile(seed, 'later.txt', 'later\n', 'later main change');
+    git(seed, 'push', '-q', 'origin', 'main');
+    const branchPoint = git(checkout, 'merge-base', 'refs/heads/feature/pan-1', 'refs/remotes/origin/main');
+    const head = registeredHead();
+    const decoy = pointAtDecoy(member, 'decoy');
+    // The decoy already contains the new main, so through it nothing would be behind.
+    git(decoy, 'fetch', '-q', 'origin', 'main');
+    git(decoy, 'reset', '-q', '--hard', 'origin/main');
+    rmSync(marker, { force: true });
+    const env = await workspaceRootGitEnv('PAN-1', { repoKey: 'api', dir: member });
+
+    await expect(skipCleanTargetMerge(member, 'main', 50, env)).resolves.toMatchObject({ success: true, commitsBehind: 1, mergeBase: branchPoint });
+    expect(existsSync(marker)).toBe(false);
+    expect(registeredHead()).toBe(head);
   });
 
   it('reads a monorepo workspace head through its registered git dir', async () => {

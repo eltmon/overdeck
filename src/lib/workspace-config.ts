@@ -131,6 +131,8 @@ export interface TestConfig {
  */
 export interface ProjectVerificationConfig {
   tests?: 'ci' | 'local';
+  /** PAN-6113: commits a branch may be behind its target before verification merges the target in (default 50; 0 = always merge). */
+  max_commits_behind?: number;
   sast?: 'off' | 'advisory' | 'blocking';
   /** PAN-6513: opt-in independent acceptance checks after a passed verification run. */
   acceptance?: {
