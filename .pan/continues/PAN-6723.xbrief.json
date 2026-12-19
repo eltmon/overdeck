@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6723",
   "created": "2026-12-19T04:15:12.622Z",
-  "updated": "2026-12-19T05:48:01.980Z",
+  "updated": "2026-12-19T05:48:03.221Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,7 +46,9 @@
       "doneAt": "2026-12-19T05:48:01.980Z"
     },
     "links-desktop-choice-page": {
-      "status": "pending"
+      "status": "pending",
+      "claimedBy": "agent-pan-6723",
+      "claimedAt": "2026-12-19T05:48:03.221Z"
     },
     "desktop-links-docs": {
       "status": "pending"
