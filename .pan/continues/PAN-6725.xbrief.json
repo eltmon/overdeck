@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6725",
   "created": "2026-12-19T04:44:14.549Z",
-  "updated": "2026-12-19T04:59:09.877Z",
+  "updated": "2026-12-19T04:59:15.155Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "canvas.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T04:59:09.876Z"
+    },
+    "pane-view": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6725",
+      "claimedAt": "2026-12-19T04:59:15.155Z"
     }
   }
 }
