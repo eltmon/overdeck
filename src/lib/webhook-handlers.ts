@@ -47,6 +47,7 @@ export interface WebhookPayload {
     conclusion?: string | null;
     head_branch?: string;
     head_sha?: string;
+    created_at?: string;
     updated_at?: string;
     app?: { slug?: string };
     pull_requests?: Array<{ number: number; head: { ref: string; sha?: string } }>;
@@ -60,7 +61,8 @@ export interface WebhookPayload {
     status?: string;
     conclusion?: string | null;
     head_sha?: string;
-    check_suite?: { head_branch?: string | null; head_sha?: string };
+    started_at?: string | null;
+    check_suite?: { id?: number; head_branch?: string | null; head_sha?: string; created_at?: string };
     pull_requests?: Array<{ number: number; head: { ref: string; sha?: string } }>;
   };
   repository?: { full_name: string };
@@ -184,6 +186,32 @@ async function resolvePullRequestsForHead(
   }
 }
 
+/**
+ * PAN-6698 D-16: keep the suite on its own commit, so a wait on a commit that
+ * is no longer the CI head still sees it finish. The read model cannot: it
+ * drops every suite outside the head. Best effort, like every webhook step.
+ */
+async function recordDefaultBranchSuite(
+  repository: string | undefined,
+  suite: { id?: number; head_branch?: string | null; head_sha?: string; created_at?: string } | undefined,
+  state: { status: string; conclusion: string | null; updatedAt?: string | null },
+): Promise<void> {
+  const project = resolveProjectForRepo(repository);
+  if (!project || !suite?.head_sha || suite.id == null || suite.head_branch !== project.branch) return;
+  try {
+    const { recordCommitSuite } = await import('../dashboard/server/services/github-wait/commit-ring.js');
+    recordCommitSuite(project.repo, project.branch, suite.head_sha, {
+      id: String(suite.id),
+      status: state.status,
+      conclusion: state.conclusion,
+      ...(suite.created_at ? { createdAt: suite.created_at } : {}),
+      ...(state.updatedAt ? { updatedAt: state.updatedAt } : {}),
+    });
+  } catch (err) {
+    console.warn(`[webhook] Could not record a CI suite of ${repository}: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
 /** Handle a `check_suite` GitHub webhook payload. */
 export async function handleCheckSuite(payload: WebhookPayload): Promise<void> {
   // PAN-3537: a push to the default branch produces a check suite with an empty
@@ -194,6 +222,11 @@ export async function handleCheckSuite(payload: WebhookPayload): Promise<void> {
   // never replaces the CI head's suites.
   const project = resolveProjectForRepo(payload.repository?.full_name);
   const projectSuite = payload.check_suite;
+  if (projectSuite?.app?.slug === 'github-actions') {
+    await recordDefaultBranchSuite(payload.repository?.full_name, projectSuite, {
+      status: projectSuite.status ?? 'queued', conclusion: projectSuite.conclusion ?? null, updatedAt: projectSuite.updated_at,
+    });
+  }
   if (
     project
     && projectSuite?.app?.slug === 'github-actions'
@@ -276,6 +309,14 @@ export async function handleCheckSuite(payload: WebhookPayload): Promise<void> {
 
 /** Handle a `check_run` GitHub webhook payload. */
 export async function handleCheckRun(payload: WebhookPayload): Promise<void> {
+  // GitHub sends this App no check_suite event when a suite starts, so a run
+  // that has not finished is what says its suite is running.
+  const startedRun = payload.check_run;
+  if (startedRun?.app?.slug === 'github-actions' && startedRun.status !== undefined && startedRun.status !== 'completed') {
+    await recordDefaultBranchSuite(payload.repository?.full_name, startedRun.check_suite, {
+      status: 'in_progress', conclusion: null, updatedAt: startedRun.started_at,
+    });
+  }
   const tracked = isTrackedRepository(payload.repository?.full_name);
   if (!tracked && !(await isPolyrepoMemberRepository(payload.repository?.full_name))) return;
   const run = payload.check_run;

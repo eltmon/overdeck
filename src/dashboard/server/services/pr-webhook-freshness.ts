@@ -16,6 +16,7 @@ import { invalidateOpenRepoPullRequests, invalidateRepoPullRequests } from '../.
 import { polyrepoMemberPathsForRepo } from '../../../lib/overdeck/github-listing-repos.js';
 import { setWebhookHealthProvider } from '../../../lib/overdeck/pr-freshness.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { emitRepoChange } from './github-wait/changes.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import { isWebhookRelayRunningInLastSample } from './system-health-service.js';
 
@@ -113,6 +114,7 @@ function fire(repoFullName: string, issueIds: ReadonlySet<string>, reasons: Read
 }
 
 function scheduleDerivedRefresh(repoFullName: string, issueIds: ReadonlySet<string>): void {
+  emitRepoChange(repoFullName); // PAN-6698: wake PR waits, now that the listing they re-read is invalidated.
   if (issueIds.size > 0) {
     try {
       getSharedIssueService().scheduleDerivedStateRefreshForIssues(

@@ -1,0 +1,206 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { runGh } = vi.hoisted(() => ({ runGh: vi.fn() }));
+vi.mock('../../../../../lib/github-quota/run-gh.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../lib/github-quota/run-gh.js')>()), runGh,
+}));
+vi.mock('../../../../../lib/projects.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../lib/projects.js')>()),
+  listProjectsSync: () => [{ key: 'overdeck', config: { name: 'Overdeck', path: '/repo', github_repo: 'eltmon/overdeck' } }],
+  listProjectsAsync: async () => [],
+}));
+vi.mock('../../../../../lib/activity-logger.js', () => ({ appendDomainEventAsync: vi.fn(async () => true) }));
+vi.mock('../../tracker-config.js', () => ({ getGitHubConfig: () => null }));
+
+import { handleCheckRun, handleCheckSuite } from '../../../../../lib/webhook-handlers.js';
+import { githubStateChanges, repoChangeKey } from '../changes.js';
+import { CI_CONFIRM_SPACING_MS, CI_HELD_REPAIR_MS, CI_IDLE_REPAIR_MS, CI_POLL_MS, resetCiReaderForTests } from '../ci-reader.js';
+import { COMMIT_RING_SIZE, readBranchRecord, recordCiCheck, recordCommitSuite, resetCommitRingForTests } from '../commit-ring.js';
+import { ciWaitOutcome } from '../predicates.js';
+import { setProjectCiReader } from '../project-ci-view.js';
+import { ciInterestKey, ciJudgementOf, existingDataSource } from '../sources.js';
+
+const REPO = 'eltmon/overdeck';
+const A = 'a'.repeat(40);
+const B = 'b'.repeat(40);
+const NOW = Date.parse('2026-12-19T17:00:00.000Z');
+const at = (offsetMs: number) => new Date(NOW + offsetMs).toISOString();
+const CI = '.github/workflows/ci.yml';
+const GUARD = '.github/workflows/no-planning-on-main.yml';
+
+interface Run { sha: string; id: number; path?: string; status?: string; conclusion?: string | null; created?: number; updated?: number }
+const run = ({ sha, id, path = CI, status = 'completed', conclusion = null, created = -60_000, updated = created }: Run) => ({
+  name: path === CI ? 'CI' : 'guard', path, head_sha: sha, check_suite_id: id, status, conclusion,
+  html_url: `https://github.com/${REPO}/actions/runs/${id}`, created_at: at(created), updated_at: at(updated),
+});
+
+/** A fake Actions API: the CI workflow's runs, and every run of one commit. */
+function fakeGh(runs: () => ReturnType<typeof run>[], options: { noCiWorkflow?: boolean } = {}) {
+  return vi.fn(async (path: string) => {
+    if (path.includes('/workflows/ci.yml/')) {
+      if (options.noCiWorkflow) throw new Error('gh: Not Found (HTTP 404)');
+      return { workflow_runs: runs().filter((candidate) => candidate.path === CI) };
+    }
+    const sha = /head_sha=([0-9a-f]+)/.exec(path)?.[1];
+    return { workflow_runs: runs().filter((candidate) => !sha || candidate.head_sha === sha) };
+  });
+}
+
+const source = (ghApi: ReturnType<typeof fakeGh>, covered = true) => existingDataSource({ ci: { ghApi, webhookCovered: async () => covered } });
+const judge = async (from: ReturnType<typeof source>, sha: string) => {
+  const view = await from.readCi(REPO, 'main', sha);
+  const judgement = view && ciJudgementOf(view);
+  return judgement ? ciWaitOutcome(judgement, Date.now()) : null;
+};
+const suiteEvent = (sha: string, id: number, conclusion: string, updated = 0) => handleCheckSuite({
+  action: 'completed', repository: { full_name: REPO },
+  check_suite: { id, status: 'completed', conclusion, head_branch: 'main', head_sha: sha, updated_at: at(updated), app: { slug: 'github-actions' }, pull_requests: [] },
+});
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  resetCommitRingForTests();
+  resetCiReaderForTests();
+  setProjectCiReader(() => null);
+  // `resolveCiHead` answers B: A is never the authoritative head.
+  runGh.mockReset().mockResolvedValue({ stdout: JSON.stringify({ workflow_runs: [{ head_sha: B }] }) });
+});
+afterEach(() => { vi.useRealTimers(); });
+
+describe('commit ring (PAN-6698 D-16)', () => {
+  it('keeps the result of a commit that is no longer the CI head, while the read model holds the new head', async () => {
+    const runs = [run({ sha: A, id: 1, status: 'in_progress' }), run({ sha: B, id: 2, status: 'queued', created: -10_000 })];
+    setProjectCiReader(() => ({ projectKey: 'overdeck', repo: REPO, branch: 'main', headSha: B, suites: {}, updatedAt: at(0) }));
+    const from = source(fakeGh(() => runs));
+    expect(await judge(from, A)).toBeNull();
+
+    await suiteEvent(A, 1, 'success');
+    const view = await from.readCi(REPO, 'main', A);
+    expect(view).toMatchObject({ headSha: B, sha: A, suites: [{ name: 'CI', status: 'completed', conclusion: 'success', isCi: true }] });
+    expect(await judge(from, A)).toEqual({ outcome: 'success', reason: 'ci-success' });
+  });
+
+  it('an empty ring after a restart is not a result', async () => {
+    const from = source(vi.fn(async () => { throw new Error('rate limited'); }));
+    expect(await judge(from, A)).toBeNull();
+    expect(await from.readCi(REPO, 'main', A)).toMatchObject({ suites: [], hasCiWorkflow: null, verdict: null });
+  });
+
+  it('a green guard suite is not CI success, before or after CI appears', async () => {
+    let runs = [run({ sha: A, id: 9, path: GUARD, conclusion: 'success' })];
+    const from = source(fakeGh(() => runs));
+    await suiteEvent(A, 9, 'success');
+    expect(await judge(from, A)).toBeNull();
+
+    runs = [...runs, run({ sha: A, id: 1, status: 'queued' })];
+    await vi.advanceTimersByTimeAsync(CI_POLL_MS);
+    expect(await judge(from, A)).toBeNull();
+    await suiteEvent(A, 1, 'success', CI_POLL_MS);
+    expect(await judge(from, A)).toEqual({ outcome: 'success', reason: 'ci-success' });
+  });
+
+  it('a bookkeeping commit, which starts no CI run, never becomes the CI head', async () => {
+    const runs = [run({ sha: A, id: 1, status: 'in_progress' }), run({ sha: B, id: 9, path: GUARD, conclusion: 'success', created: -1_000 })];
+    const from = source(fakeGh(() => runs));
+    expect(await judge(from, B)).toBeNull();
+    expect((await from.readCi(REPO, 'main', B))?.headSha).toBe(A);
+    expect(await judge(from, A)).toBeNull();
+  });
+
+  it('a cancelled run is superseded once a fresh read shows the newer head', async () => {
+    let runs = [run({ sha: A, id: 1, status: 'queued' })];
+    const ghApi = fakeGh(() => runs);
+    const from = source(ghApi);
+    expect(await judge(from, A)).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(CI_CONFIRM_SPACING_MS);
+    runs = [run({ sha: A, id: 1, conclusion: 'cancelled', updated: 10_000 }), run({ sha: B, id: 2, status: 'queued', created: 10_000 })];
+    await suiteEvent(A, 1, 'cancelled', 10_000);
+    expect(await judge(from, A)).toEqual({ outcome: 'superseded', reason: 'ci-superseded', supersededBy: B });
+  });
+
+  it('the verdict is the newest decisive commit, not a running or cancelled head (PAN-6765)', async () => {
+    const runs = [
+      run({ sha: B, id: 3, status: 'in_progress', created: -1_000 }),
+      run({ sha: 'c'.repeat(40), id: 2, conclusion: 'cancelled', created: -2_000 }),
+      run({ sha: A, id: 1, conclusion: 'failure', created: -3_000 }),
+      run({ sha: 'd'.repeat(40), id: 4, conclusion: 'success', created: -4_000 }),
+    ];
+    const view = await source(fakeGh(() => runs)).readCi(REPO, 'main');
+    expect(view).toMatchObject({ headSha: B, sha: B, verdict: { sha: A, conclusion: 'failure', url: `https://github.com/${REPO}/actions/runs/1` } });
+  });
+
+  it('in a repository without a CI workflow, every suite counts once a read by commit lists them all', async () => {
+    const runs = [run({ sha: A, id: 1, path: GUARD, conclusion: 'success' }), run({ sha: A, id: 2, path: '.github/workflows/build.yml', status: 'in_progress' })];
+    const from = source(fakeGh(() => runs, { noCiWorkflow: true }));
+    expect(await judge(from, A)).toBeNull();
+    runs[1] = run({ sha: A, id: 2, path: '.github/workflows/build.yml', conclusion: 'success', updated: 1_000 });
+    await vi.advanceTimersByTimeAsync(CI_IDLE_REPAIR_MS);
+    expect(await judge(from, A)).toEqual({ outcome: 'success', reason: 'ci-success' });
+  });
+
+  it('an older delivery never replaces a newer one, and a started run marks its suite running', async () => {
+    const statusOf = () => readBranchRecord(REPO, 'main')?.commits.get(A)?.suites.get('1')?.status;
+    const started = (offset: number) => handleCheckRun({
+      action: 'created', repository: { full_name: REPO },
+      check_run: { name: 'test', status: 'in_progress', head_sha: A, started_at: at(offset), app: { slug: 'github-actions' }, check_suite: { id: 1, head_branch: 'main', head_sha: A } },
+    });
+    await started(0);
+    expect(statusOf()).toBe('in_progress');
+    await suiteEvent(A, 1, 'success', 60_000);
+    await started(30_000);
+    expect(statusOf()).toBe('completed');
+    await started(90_000);
+    expect(statusOf()).toBe('in_progress');
+  });
+
+  it('keeps the newest commits with CI even when bookkeeping commits outnumber them', () => {
+    const sha = (prefix: string, n: number) => prefix + String(n).padStart(40 - prefix.length, '0');
+    recordCiCheck(REPO, 'main', { hasCiWorkflow: true, at: NOW });
+    for (let n = 0; n < COMMIT_RING_SIZE + 5; n += 1) {
+      recordCommitSuite(REPO, 'main', sha('c', n), { id: `ci${n}`, workflowPath: CI, status: 'completed', conclusion: 'success', createdAt: at(n * 1_000) });
+      for (let extra = 0; extra < 3; extra += 1) {
+        recordCommitSuite(REPO, 'main', sha(`f${extra}f`, n), { id: `g${n}-${extra}`, workflowPath: GUARD, status: 'completed', conclusion: 'success', createdAt: at(n * 1_000 + 1 + extra) });
+      }
+    }
+    const commits = readBranchRecord(REPO, 'main')!.commits;
+    expect(commits.size).toBe(2 * COMMIT_RING_SIZE);
+    expect(commits.has(sha('c', 4))).toBe(false);
+    expect(commits.has(sha('c', 5))).toBe(true);
+  });
+
+  it('wakes waits on a change and stays silent on a repeat', () => {
+    const listener = vi.fn();
+    githubStateChanges.on(repoChangeKey(REPO), listener);
+    const suite = { id: '1', status: 'completed', conclusion: 'success', updatedAt: at(0) };
+    recordCommitSuite(REPO, 'main', A, suite);
+    recordCommitSuite(REPO, 'main', A, suite);
+    expect(listener).toHaveBeenCalledTimes(1);
+    githubStateChanges.off(repoChangeKey(REPO), listener);
+  });
+});
+
+describe('CI reads while a wait is held', () => {
+  const held = async (covered: boolean, ms: number) => {
+    const ghApi = fakeGh(() => [run({ sha: A, id: 1, status: 'in_progress' })]);
+    const from = source(ghApi, covered);
+    await from.readCi(REPO, 'main', A);
+    const seeded = ghApi.mock.calls.length;
+    const releases = [1, 2, 3].map(() => from.holdInterest(ciInterestKey(REPO, 'main', A)));
+    await vi.advanceTimersByTimeAsync(ms);
+    releases.forEach((release) => release());
+    const reads = ghApi.mock.calls.length - seeded;
+    await vi.advanceTimersByTimeAsync(CI_IDLE_REPAIR_MS);
+    expect(ghApi.mock.calls.length - seeded).toBe(reads);
+    return { seeded, reads };
+  };
+
+  it('three waits share one read a minute without webhooks', async () => {
+    expect(await held(false, 5 * CI_POLL_MS)).toEqual({ seeded: 1, reads: 5 });
+  });
+
+  it('with webhooks and the CI suite identified, reads only to repair', async () => {
+    expect(await held(true, CI_HELD_REPAIR_MS - CI_CONFIRM_SPACING_MS)).toEqual({ seeded: 1, reads: 0 });
+  });
+});
