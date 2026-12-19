@@ -84,6 +84,11 @@ function parseAccessRequestBody(text: string): ConnectorAccessRequestBody | stri
   return { clientId: body.clientId, name, platform: body.platform as ConnectPlatform, scopes };
 }
 
+/** One row per request: the decision replaces "asks to connect", which takes it out of Needs you. */
+function accessRequestActivityId(requestId: string): string {
+  return `connector-access-request:${requestId}`;
+}
+
 /**
  * The connector's access request, separated from the route so tests can pass
  * the channel marker directly. `channel` must be a connector-request marker.
@@ -102,7 +107,7 @@ export async function handleConnectorAccessRequest(
   const outcome = submitConnectorAccessRequest({ requestId, keyHex: channel.remoteKeyHex, code: channel.approvalSas, body });
   switch (outcome.kind) {
     case 'created':
-      emitActivityEntry({ source: 'dashboard', level: 'info', message: `Bot "${body.name}" asks to connect` });
+      emitActivityEntry({ id: accessRequestActivityId(requestId), source: 'dashboard', level: 'info', audience: 'feed', needsYou: true, message: `Bot "${body.name}" asks to connect` });
       return answer({ v: 1, status: 'pending', requestId, created: true }, 201);
     case 'pending':
       return answer({ v: 1, status: 'pending', requestId }, 202);
@@ -136,6 +141,7 @@ export async function handleConnectorAccessRequest(
   emitActivityEntry({
     source: 'dashboard',
     level: 'info',
+    audience: 'feed',
     message: `Connected bot "${request.name}" after approval`,
     details: JSON.stringify({ tokenId: record.id, clientId: request.clientId, replaced: replaced.length }),
   });
@@ -191,8 +197,10 @@ export function handleConnectorAccessRequestDecision(
   if (result === 'unknown') return answer({ error: 'no such pending request' }, 404);
   if (result === 'not-pending') return answer({ error: 'this request was already decided' }, 409);
   emitActivityEntry({
+    id: accessRequestActivityId(id),
     source: 'dashboard',
     level: 'info',
+    audience: 'feed',
     message: decision === 'approve' ? `Approved bot "${name ?? 'unknown'}" to connect` : `Denied bot "${name ?? 'unknown'}" access`,
   });
   return answer({ ok: true });

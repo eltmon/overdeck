@@ -83,6 +83,7 @@ export const machinesFlyRouteLayer = HttpRouter.add(
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
+      audience: 'feed',
       message: `Added Fly machine "${record.label}" (${record.appName}, ${record.region})${conversation ? ` with conversation ${conversation.name}` : ''}`,
       details: JSON.stringify({ linkId: link.id, environmentId: link.environmentId, machineId: record.machineId, projectKey: record.projectKey, docker: record.docker }),
     });
@@ -119,7 +120,7 @@ export const machinesFlyEnableRemoteRouteLayer = HttpRouter.add(
     const { changed, path } = outcome.value;
     const configFile = displayPath(path);
     if (changed) {
-      emitActivityEntry({ source: 'dashboard', level: 'info', message: `Turned on remote ([remote] enabled = true in ${configFile})` });
+      emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'feed', message: `Turned on remote ([remote] enabled = true in ${configFile})` });
     }
     return jsonResponse({ ok: true, changed, configFile }, { status: 200 });
   }),

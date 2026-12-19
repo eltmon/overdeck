@@ -108,6 +108,7 @@ export async function handleMachinesExchange(
   emitActivityEntry({
     source: 'dashboard',
     level: 'info',
+    audience: 'feed',
     message: `Linked machine "${body.label}"`,
     details: JSON.stringify({ tokenId: record.id, environmentId: body.environmentId, access: body.access, bothWays: body.reverse !== null }),
   });

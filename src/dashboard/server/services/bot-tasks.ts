@@ -545,6 +545,7 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
     deps.emitActivity({
       source: 'dashboard',
       level: held ? 'warn' : 'info',
+      audience: 'diagnostic',
       message: state === 'none'
         ? `Bot task ${task.id} ended (${task.status}); the operator sent it, so nothing was delivered`
         : `Bot task ${task.id} result for the ${task.senderKind} ${task.senderId}: ${state}`,
@@ -559,6 +560,7 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
       deps.emitActivity({
         source: 'dashboard',
         level: 'warn',
+        audience: 'feed',
         message: `Bot task ${task.id} to ${task.botName} expired without a report`,
         details: activityDetails(task),
       });
@@ -630,6 +632,7 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
     deps.emitActivity({
       source: 'dashboard',
       level: 'info',
+      audience: 'diagnostic',
       message: `Bot task ${id} ${outcome} by ${task.botName}`,
       details: activityDetails(task),
     });
@@ -663,6 +666,7 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
     deps.emitActivity({
       source: 'dashboard',
       level: 'info',
+      audience: 'diagnostic',
       message: `Bot task ${id} reported ${task.status} by ${task.botName}`,
       details: activityDetails(task),
     });
@@ -754,6 +758,7 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
     deps.emitActivity({
       source: 'dashboard',
       level: 'info',
+      audience: 'diagnostic',
       message: `Bot task ${id} sent to ${task.botName}`,
       details: activityDetails(task),
     });
@@ -792,6 +797,7 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
       deps.emitActivity({
         source: 'dashboard',
         level: 'info',
+        audience: 'feed',
         message: `Bot file download refused (${reason})`,
         details: task === null ? JSON.stringify({ reason }) : activityDetails(task, { reason }),
       });

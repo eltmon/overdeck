@@ -161,6 +161,8 @@ describe.each([
     })]);
     // The reviewer's CLI has no activity store, so the needs-you item goes over HTTP.
     expect(mocks.emitActivityEntryOncePortable).toHaveBeenCalledWith(expect.objectContaining({
+      audience: 'feed',
+      needsYou: true,
       id: `review-rejection-not-visible:MIN-1161:${RUN_ID}`,
       issueId: 'MIN-1161',
       level: 'warn',

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DiskAlertHolders } from '@overdeck/contracts';
+import { createActivityFeedFold, type DiskAlertHolders } from '@overdeck/contracts';
 import {
   getDiskAlertSnapshot,
   startDiskAlertService,
@@ -104,6 +104,31 @@ describe('disk alert service (PAN-5093)', () => {
     expect(emit).toHaveBeenCalledTimes(1);
     expect(emit.mock.calls[0][0].level).toBe('info');
     expect(getDiskAlertSnapshot().level).toBe('ok');
+  });
+
+  it('keeps one feed row for the whole condition and clears it on recovery (PAN-6732)', async () => {
+    const fold = createActivityFeedFold();
+    emit.mockImplementation((payload: unknown) => {
+      fold.apply({ type: 'activity.entry', timestamp: new Date().toISOString(), payload });
+    });
+
+    availableBytes = 4 * GIB;
+    startDiskAlertService(makeDeps());
+    await flush();
+    expect(fold.rows()).toMatchObject([{ key: `entry:disk-alert:${PATH}`, family: 'disk', level: 'warn' }]);
+
+    availableBytes = 1.5 * GIB;
+    await vi.advanceTimersByTimeAsync(DISK_ALERT_POLL_MS);
+    expect(fold.rows()).toMatchObject([{ key: `entry:disk-alert:${PATH}`, family: 'disk', level: 'error' }]);
+
+    availableBytes = 6 * GIB;
+    await vi.advanceTimersByTimeAsync(DISK_ALERT_POLL_MS);
+    expect(emit).toHaveBeenLastCalledWith(expect.objectContaining({ id: `disk-alert:${PATH}`, audience: 'timeline' }));
+    expect(fold.rows()).toEqual([]);
+
+    availableBytes = 4 * GIB;
+    await vi.advanceTimersByTimeAsync(DISK_ALERT_POLL_MS);
+    expect(fold.rows()).toHaveLength(1);
   });
 
   it('pushes again with a different tag after a recovery and a new crossing', async () => {

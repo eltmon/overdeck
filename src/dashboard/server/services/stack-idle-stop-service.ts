@@ -298,6 +298,7 @@ export async function runStackIdleStopPoll(deps: StackIdleStopDeps, clock: Map<s
     deps.emitActivity({
       source: 'cloister',
       level: 'info',
+      audience: 'diagnostic',
       issueId: candidate.issueId,
       message: `stack-idle-stopped: ${candidate.issueId}`,
       details: idleActivityDetails(

@@ -50,6 +50,7 @@ const defaultDeps: IdleCompactionDeps = {
   record: (conv, tokens) => emitActivityEntry({
     source: 'dashboard',
     level: 'info',
+    audience: 'diagnostic',
     message: `Compacted "${conv.title || conv.name}" (${Math.round(tokens / 1000)}k tokens) before its prompt cache expired`,
     link: `/conv/${encodeURIComponent(conv.name)}`,
   }),

@@ -43,6 +43,7 @@ vi.mock('../../../dashboard/server/services/agent-projection.js', () => ({
 vi.mock('../../activity-logger.js', () => ({
   emitActivityEntry: vi.fn(),
   emitActivityTts: vi.fn(),
+  emitFinalFailure: vi.fn(async () => true),
 }));
 vi.mock('../../pan-dir/index.js', () => ({
   WORKSPACE_RUNTIME_DIRNAME: '.overdeck',

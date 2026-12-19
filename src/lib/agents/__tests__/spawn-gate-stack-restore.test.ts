@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   resolveIssueStackDiskHold: vi.fn(),
   rebuildWorkspaceStack: vi.fn(),
   emitActivityEntry: vi.fn(),
+  emitFinalFailure: vi.fn(),
 }));
 
 vi.mock('../../workspace/stack-restore.js', () => ({
@@ -54,6 +55,7 @@ vi.mock('../../cloister/pr-facts.js', async (importOriginal) => ({
 vi.mock('../../activity-logger.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../activity-logger.js')>()),
   emitActivityEntry: mocks.emitActivityEntry,
+  emitFinalFailure: mocks.emitFinalFailure,
 }));
 
 import { assertWorkspaceStackHealthyForSpawn } from '../spawn-prep.js';
@@ -73,6 +75,7 @@ beforeEach(() => {
   mocks.resolveIssueStackDiskHold.mockResolvedValue(null);
   mocks.rebuildWorkspaceStack.mockReturnValue(Effect.succeed({ success: true }));
   mocks.ensureUiContainersRunning.mockResolvedValue({ kind: 'none' });
+  mocks.emitFinalFailure.mockResolvedValue(true);
 });
 
 afterEach(() => {

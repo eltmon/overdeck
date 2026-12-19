@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const emit = vi.hoisted(() => vi.fn(async (_entry: { output?: string }) => 'appended'));
-vi.mock('../../activity-logger.js', () => ({ emitActivityEntryOncePortable: emit }));
+const emitPortable = vi.hoisted(() => vi.fn(async () => true));
+vi.mock('../../activity-logger.js', () => ({ emitActivityEntryOncePortable: emit, emitActivityEntryPortable: emitPortable }));
 vi.mock('../../config.js', () => ({ getDashboardLoopbackApiUrl: () => 'http://127.0.0.1:3011' }));
 import { reportComposerReloadProgress, runComposerReload } from '../reload.js';
 
@@ -14,6 +15,7 @@ let home: string;
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'composer-reload-'));
   emit.mockClear();
+  emitPortable.mockClear();
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -88,14 +90,19 @@ describe('composer reload', () => {
     expect(emit).toHaveBeenLastCalledWith(expect.objectContaining({
       id: 'reload-123:awaiting-approval', status: 'running',
       message: 'The dashboard build is ready. Use the restart banner to put it live.',
+      audience: 'feed', needsYou: true,
     }));
+    expect(emitPortable).not.toHaveBeenCalled();
     await reportComposerReloadProgress('failed', 'reload-123', path);
     const entry = emit.mock.calls.at(-1)?.[0] as unknown as { output: string; status: string };
-    expect(entry.status).toBe('failed');
+    expect(entry).toMatchObject({ status: 'failed', audience: 'feed' });
+    // PAN-6732: the next phase takes the approval request out of Needs you, once.
+    expect(emitPortable).toHaveBeenCalledWith(expect.objectContaining({ id: 'reload-123:awaiting-approval', audience: 'diagnostic' }));
     expect(Buffer.byteLength(entry.output)).toBe(64 * 1024);
     expect(entry.output).toMatch(/Build failed$/);
     await reportComposerReloadProgress('completed', 'reload-123', path);
-    expect(emit).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'reload-123:completed', status: 'completed' }));
+    expect(emit).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'reload-123:completed', status: 'completed', audience: 'diagnostic' }));
+    expect(emitPortable).toHaveBeenCalledTimes(1);
   });
 
   it('reports superseded as a completed info activity', async () => {

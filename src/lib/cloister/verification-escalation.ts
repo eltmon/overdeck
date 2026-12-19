@@ -63,6 +63,7 @@ export function announceVerificationFailure(issueId: string, failedCheck: string
     emitActivityEntry({
       source: 'cloister',
       level: 'warn',
+      audience: 'timeline',
       message: `Verification failed for ${issueId} at ${failedCheck}`,
       issueId,
       details: summary,

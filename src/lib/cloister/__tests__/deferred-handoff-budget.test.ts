@@ -1,6 +1,7 @@
 /**
  * PAN-6517: a deferred planning hand-off whose retry is refused by a budget
  * hold stands down. Retrying cannot clear it: only an operator resume can.
+ * PAN-6732: a give-up is one pinned feed error; a stand-down is timeline history.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,6 +22,7 @@ vi.mock('../../internal-token.js', async (importOriginal) => ({
 
 const { readPipelineJournal } = await import('../pipeline-journal.js');
 const { setCloisterEventStoreProvider } = await import('../event-store-provider.js');
+const { setActivityEventStoreProvider } = await import('../../activity-logger.js');
 const deferred = await import('../deferred-handoff.js');
 
 const T0 = Date.parse('2026-12-14T10:00:00.000Z');
@@ -29,6 +31,7 @@ const ISSUE = 'PAN-6517';
 
 let workspace: string;
 let spawn: ReturnType<typeof vi.fn>;
+let activity: Array<Record<string, unknown>>;
 
 function deps(): Parameters<typeof deferred.retryDeferredHandoffs>[1] {
   return {
@@ -37,7 +40,6 @@ function deps(): Parameters<typeof deferred.retryDeferredHandoffs>[1] {
     getAgentState: vi.fn(() => null) as never,
     readConsent: vi.fn(async () => true) as never,
     spawn: spawn as never,
-    emitActivity: vi.fn() as never,
   };
 }
 
@@ -56,11 +58,17 @@ beforeEach(() => {
     error: 'PAN-6517 is paused by its book budget (spent $8.00 plus $2.00 in flight of $10.00).',
   }));
   setCloisterEventStoreProvider(() => ({ append: () => 1 }));
+  activity = [];
+  setActivityEventStoreProvider(() => ({
+    append: () => 1,
+    appendAsync: async (event) => activity.push(event.payload as unknown as Record<string, unknown>),
+  }));
   deferred.recordHandoffDeferred({ workspacePath: workspace, issueId: ISSUE, error: 'Agent ceiling reached', httpStatus: 429 });
 });
 
 afterEach(() => {
   setCloisterEventStoreProvider(null);
+  setActivityEventStoreProvider(null);
   vi.useRealTimers();
   rmSync(workspace, { recursive: true, force: true });
 });
@@ -76,5 +84,27 @@ describe('retryDeferredHandoffs on a budget refusal', () => {
     await tick(30);
     await tick(120);
     expect(spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('giving up emits one feed error with the final-failure id; standing down emits a timeline row', async () => {
+    await tick(2); // refused by the budget: stood down
+    expect(activity).toEqual([expect.objectContaining({
+      audience: 'timeline', level: 'info', issueId: ISSUE, message: expect.stringContaining('no longer retried'),
+    })]);
+
+    activity.length = 0;
+    spawn.mockResolvedValue({ spawned: false, skippedReason: 'guardrails', error: 'Agent ceiling reached' });
+    deferred.recordHandoffDeferred({ workspacePath: workspace, issueId: ISSUE, error: 'Agent ceiling reached', httpStatus: 429 });
+    for (let pass = 0; pass < 13; pass += 1) await tick(10);
+
+    expect(readPipelineJournal(workspace).at(-1)).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'gave-up' } });
+    expect(activity).toEqual([expect.objectContaining({
+      id: `final-failure:agent-start:${ISSUE}`,
+      audience: 'feed',
+      level: 'error',
+      needsYou: true,
+      issueId: ISSUE,
+      message: expect.stringContaining(`Run pan start ${ISSUE}`),
+    })]);
   });
 });

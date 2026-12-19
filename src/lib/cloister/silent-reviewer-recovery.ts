@@ -275,7 +275,7 @@ async function recoverOne(
       });
       const detected = `${issueId}: review agent ${s.id} produced no output ${Math.round(silentForMs / 60_000)}m after dispatch (pane ${paneState}) — re-dispatching once`;
       console.warn(`[deacon-lite] ${detected}`);
-      emitActivityEntry({ source: 'review', level: 'warn', message: detected, issueId });
+      emitActivityEntry({ source: 'review', level: 'warn', audience: 'timeline', message: detected, issueId });
 
       let outcome: { success: boolean; message: string };
       try {

@@ -120,6 +120,7 @@ export async function recordKickoffDeliveryFailure(state: AgentState, issueId: s
   emitActivityEntry({
     source,
     level: 'error',
+    audience: 'feed',
     message: `${state.id}: kickoff delivery failed`,
     issueId,
   });

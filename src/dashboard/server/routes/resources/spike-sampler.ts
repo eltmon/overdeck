@@ -116,6 +116,7 @@ export function createResourceSpikeSampler(options: ResourceSpikeSamplerOptions 
         emit({
           source: 'dashboard',
           level: 'warn',
+          audience: 'diagnostic',
           message: spikeMessage(sample, topGroups, loadPerCoreThreshold),
           issueId: topGroup?.issueId,
           link: '/resources',

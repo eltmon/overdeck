@@ -617,7 +617,7 @@ async function spawnRunWithoutConsentClaim(
   if (role !== 'review') {
     emitActivityEntry({
       source: role,
-      level: 'info',
+      level: 'info', audience: role === 'sequencer' || role === 'flywheel' ? 'diagnostic' : 'timeline', // PAN-6732: those two belong to no issue
       message: `${role} role started for ${issueId}`,
       issueId,
     });
@@ -1031,7 +1031,7 @@ async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' 
   // Emit activity + TTS so the user knows an agent has started
   emitActivityEntry({
     source: role,
-    level: 'info',
+    level: 'info', audience: 'timeline',
     message: `Work agent started for ${options.issueId}`,
     issueId: options.issueId,
   });

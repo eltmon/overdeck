@@ -90,6 +90,7 @@ const createAccessTokenRoute = HttpRouter.add(
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
+      audience: 'feed',
       message: `Created access token "${record.name}" (${record.scopes.join(', ')})`,
       details: JSON.stringify({ tokenId: record.id, scopes: record.scopes }),
     });
@@ -118,6 +119,7 @@ const revokeAccessTokenRoute = HttpRouter.add(
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
+      audience: 'feed',
       message: `Revoked access token "${revoked.name}"`,
       details: JSON.stringify({ tokenId: id, closedConnections: closed }),
     });

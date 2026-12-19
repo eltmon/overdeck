@@ -130,6 +130,7 @@ describe('claude.ai connect: version probe, then the 2025 handshake (PAN-6291 FR
     const refusals = entries.filter((entry) => entry.message.startsWith('MCP POST /mcp'));
     expect(refusals).toHaveLength(1);
     expect(refusals[0]!.level).toBe('info');
+    expect(refusals[0]!.audience).toBe('diagnostic');
     expect(refusals[0]!.message).toBe('MCP POST /mcp 400 expected version probe: server/discover 2026-07-28');
     expect(JSON.parse(refusals[0]!.details ?? '{}')).toMatchObject({ ingress: 'relay', expected: 'version-probe' });
 

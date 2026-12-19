@@ -115,6 +115,7 @@ const addRoute = HttpRouter.add(
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
+      audience: 'feed',
       message: `Added SSH machine "${link.label}" (${record.destination}, ${record.launch})`,
       details: JSON.stringify({ linkId: link.id, environmentId: link.environmentId, destination: record.destination, launch: record.launch, access: link.access }),
     });

@@ -332,7 +332,7 @@ export class CloisterService {
         }
       }
       if (clearedSpecialistCount > 0) {
-        emitActivityEntry({ source: 'cloister', level: 'warn', message: `Cleared ${clearedSpecialistCount} stale specialist state(s) on startup` });
+        emitActivityEntry({ source: 'cloister', level: 'warn', audience: 'diagnostic', message: `Cleared ${clearedSpecialistCount} stale specialist state(s) on startup` });
       }
     } catch (error) {
       console.error('  ✗ Failed to clear stale specialist states:', error);
@@ -349,17 +349,17 @@ export class CloisterService {
       startDeaconLite();
       startHygieneScheduler();
       console.log('  ✓ Deacon-lite started');
-      emitActivityEntry({ source: 'cloister', level: 'info', message: 'Deacon-lite and hygiene scheduler started' });
+      emitActivityEntry({ source: 'cloister', level: 'info', audience: 'diagnostic', message: 'Deacon-lite and hygiene scheduler started' });
     } catch (error) {
       console.error('  ✗ Failed to start deacon-lite:', error);
-      emitActivityEntry({ source: 'cloister', level: 'error', message: `Failed to start deacon-lite: ${error instanceof Error ? error.message : String(error)}` });
+      emitActivityEntry({ source: 'cloister', level: 'error', audience: 'feed', message: `Failed to start deacon-lite: ${error instanceof Error ? error.message : String(error)}` });
     }
 
     this.running = true;
     this.starting = false;
     writeStateFile(true);
     this.emit({ type: 'started' });
-    emitActivityEntry({ source: 'cloister', level: 'info', message: 'Cloister agent watchdog started' });
+    emitActivityEntry({ source: 'cloister', level: 'info', audience: 'diagnostic', message: 'Cloister agent watchdog started' });
 
     await this.subscribeToDomainEvents();
 
@@ -389,6 +389,7 @@ export class CloisterService {
               emitActivityEntry({
                 source: 'cloister',
                 level: 'error',
+                audience: 'feed',
                 message: `Reactive lifecycle event handling failed: ${error instanceof Error ? error.message : String(error)}`,
               });
             });
@@ -407,6 +408,7 @@ export class CloisterService {
           emitActivityEntry({
             source: 'cloister',
             level: 'error',
+            audience: 'feed',
             message: `Reactive lifecycle event handling failed: ${error instanceof Error ? error.message : String(error)}`,
           });
         });
@@ -417,6 +419,7 @@ export class CloisterService {
       emitActivityEntry({
         source: 'cloister',
         level: 'error',
+        audience: 'feed',
         message: `Failed to subscribe reactive lifecycle scheduler: ${error instanceof Error ? error.message : String(error)}`,
       });
     }

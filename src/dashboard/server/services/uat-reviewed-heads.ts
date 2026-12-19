@@ -194,6 +194,7 @@ export function reportDroppedMember(issueId: string, reason: string): void {
     id: `uat-reviewed-heads:${issueId}:${createHash('sha1').update(reason).digest('hex').slice(0, 12)}`,
     source: 'cloister',
     level: 'warn',
+    audience: 'timeline',
     issueId,
     message: `${issueId} left out of the UAT batch: ${reason}`,
   }).catch(() => undefined);

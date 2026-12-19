@@ -12,7 +12,7 @@ import { Effect } from 'effect';
 
 export const POST_MERGE_PAUSE_REASON = 'awaiting close-out (verify on main)';
 
-type LogActivity = (action: string, details: string) => void;
+type LogActivity = (action: string, details: string, issueId: string) => void;
 
 /** Close the agent's terminal through the terminal backend; a thrown close reads as not closed. */
 async function tryCloseAgentTerminal(agentId: string): Promise<boolean> {
@@ -39,13 +39,13 @@ async function paneIsLive(agentId: string): Promise<boolean> {
  * planning agent that already exited). When the pane is still live, log an
  * error and retry once, the same way the pause is verified.
  */
-async function closeAgentTerminal(agentId: string, logActivity: LogActivity): Promise<boolean> {
+async function closeAgentTerminal(issueId: string, agentId: string, logActivity: LogActivity): Promise<boolean> {
   if (await tryCloseAgentTerminal(agentId)) return true;
   if (!(await paneIsLive(agentId))) return false;
   console.error(`[merge-agent] ✗ Could not close the live ${agentId} terminal after merge; retrying once`);
   if (await tryCloseAgentTerminal(agentId)) return true;
   console.error(`[merge-agent] ✗ FAILED to close the live ${agentId} terminal after merge — close-out will report it as a running agent`);
-  logActivity('agent_session_kill_failed', `Could not close the live terminal for ${agentId} after merge`);
+  logActivity('agent_session_kill_failed', `Could not close the live terminal for ${agentId} after merge`, issueId);
   return false;
 }
 
@@ -78,15 +78,15 @@ export async function releaseMergedIssueAgents(issueId: string, logActivity: Log
           `[merge-agent] ✗ FAILED to persist pause for ${agentId} after merge — state.json paused=${verify?.paused}. ` +
           `Idle merged work agent may hold a PAN-1665 work slot and throttle dispatch (PAN-1726).`,
         );
-        logActivity('agent_pause_failed', `Could not persist pause for ${agentId} after merge — may throttle dispatch (PAN-1726)`);
+        logActivity('agent_pause_failed', `Could not persist pause for ${agentId} after merge — may throttle dispatch (PAN-1726)`, issueId);
       }
       // PAN-3947: close through the terminal backend — `kill-session` on
       // tmux, `pane.close` on Herdr. A tmux-only kill left every Herdr pane
       // (and the idle harness in it) alive, so close-out's DoD row 5 still
       // saw a running work agent.
-      if (await closeAgentTerminal(agentId, logActivity)) {
+      if (await closeAgentTerminal(issueId, agentId, logActivity)) {
         console.log(`[merge-agent] ✓ Closed ${agentId} terminal to free resources`);
-        logActivity('agent_session_killed', `Freed resources: closed terminal for ${agentId}`);
+        logActivity('agent_session_killed', `Freed resources: closed terminal for ${agentId}`, issueId);
         // PAN-5112: this close is the agent's stop. Record it, or the crash
         // watcher sees a running agent with no pane and pushes a false crash.
         try {

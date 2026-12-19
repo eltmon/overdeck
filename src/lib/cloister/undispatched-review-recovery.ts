@@ -176,7 +176,7 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
         loggedAttemptCapReached.add(issueId);
         const message = `${issueId}: ${attempts} deacon-lite review requests already sent for this verification.passed tail — giving up; the review needs the operator`;
         console.warn(`[deacon-lite] ${message}`);
-        emitActivityEntry({ source: 'review', level: 'warn', message, issueId });
+        emitActivityEntry({ source: 'review', level: 'warn', audience: 'feed', needsYou: true, message, issueId });
       }
       continue;
     }
@@ -217,7 +217,7 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
       if (!outcome.unreachable && announcedRefusalTail.get(issueId) !== last.at) {
         announcedRefusalTail.set(issueId, last.at);
         const message = `${issueId}: the review route refused deacon-lite's re-request of the undispatched review — ${outcome.reason}`;
-        emitActivityEntry({ source: 'review', level: 'warn', message, issueId });
+        emitActivityEntry({ source: 'review', level: 'warn', audience: 'feed', needsYou: true, message, issueId });
         actions.push(`recoverUndispatchedReviews: ${message}`);
       }
     }

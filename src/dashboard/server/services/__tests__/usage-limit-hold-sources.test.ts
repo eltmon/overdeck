@@ -354,6 +354,7 @@ describe('notifyNewHold (PAN-6057 WI-12)', () => {
       id: 'usage-limit-hit:conv-spark:k1',
       source: 'dashboard',
       level: 'warn',
+      audience: 'feed',
       message: 'Spark run stopped on the Codex 5-hour usage limit; reset time unknown',
       link: '/conv/spark',
       desktop: true,

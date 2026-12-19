@@ -1322,6 +1322,7 @@ const postForgeApproveRoute = HttpRouter.add(
         emitActivityEntry({
           source: 'dashboard',
           level: 'success',
+          audience: 'timeline',
           message: `Merge approved for ${issueId}`,
           issueId,
         });
@@ -1461,6 +1462,7 @@ const postForgeMergeRoute = HttpRouter.add(
         emitActivityEntry({
           source: 'dashboard',
           level: 'success',
+          audience: 'timeline',
           message: `Merged ${issueId} on ${mergeSet.repos[0]?.forge ?? 'forge'}`,
           issueId,
         });

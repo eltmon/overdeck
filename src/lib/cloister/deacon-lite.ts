@@ -436,7 +436,7 @@ async function recoverDeadSynthesis(issueId: string, workspacePath: string, runI
     // stalledReviewReason ignores it, so this issue is not patrolled again.
     const message = `${issueId}: review synthesis for run ${runId} died ${attempts} times after recovery — giving up; the review needs the operator`;
     console.warn(`[deacon-lite] ${message}`);
-    emitActivityEntry({ source: 'review', level: 'warn', message, issueId });
+    emitActivityEntry({ source: 'review', level: 'warn', audience: 'feed', needsYou: true, message, issueId });
     appendPipelineEntry(workspacePath, {
       type: 'review.synthesis-gave-up', issueId, source: 'deacon-lite', data: { runId, attempts },
     });

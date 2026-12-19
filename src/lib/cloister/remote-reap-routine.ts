@@ -20,7 +20,7 @@ export async function reapFinishedRemoteAgents(): Promise<string[]> {
       const message = `Remote reap ${r.issueId}: ${r.status} (${r.details.join('; ')})`;
       actions.push(message);
       console.log(`[deacon-lite] ${message}`);
-      emitActivityEntry({ source: 'cloister', level: r.status === 'error' ? 'warn' : 'info', message });
+      emitActivityEntry({ source: 'cloister', level: r.status === 'error' ? 'warn' : 'info', audience: 'timeline', message, issueId: r.issueId });
     }
     return actions;
   } finally {

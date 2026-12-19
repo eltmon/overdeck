@@ -1,5 +1,6 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { resolve } from 'node:path';
+import type { ActivityAudience } from '@overdeck/contracts';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { readCloisterStateFile } from '../../../lib/cloister/service.js';
 
@@ -95,8 +96,8 @@ export function createDeaconSupervisor(deps: DeaconSupervisorDeps = {}): DeaconS
     return state.pid;
   }
 
-  function emit(level: 'info' | 'warn' | 'error', message: string, details?: string): void {
-    emitActivity({ source: 'supervisor', level, message, details });
+  function emit(level: 'info' | 'warn' | 'error', audience: ActivityAudience, message: string, details?: string): void {
+    emitActivity({ source: 'supervisor', level, audience, message, details });
   }
 
   function clearRestartTimer(): void {
@@ -110,7 +111,7 @@ export function createDeaconSupervisor(deps: DeaconSupervisorDeps = {}): DeaconS
     if (foreignPid !== null) {
       const message = `Deacon child not started: live Cloister pid ${foreignPid} already holds the single-deacon lock`;
       console.warn(`[deacon-supervisor] ${message}`);
-      emit('warn', message);
+      emit('warn', 'diagnostic', message);
       return false;
     }
 
@@ -120,7 +121,7 @@ export function createDeaconSupervisor(deps: DeaconSupervisorDeps = {}): DeaconS
     });
     child = next;
     console.log(`[deacon-supervisor] Started deacon child pid=${next.pid ?? 'unknown'}`);
-    emit('info', `Deacon child started${next.pid ? ` (pid ${next.pid})` : ''}`);
+    emit('info', 'diagnostic', `Deacon child started${next.pid ? ` (pid ${next.pid})` : ''}`);
 
     next.on('message', (message: unknown) => {
       if (typeof message !== 'object' || message === null) return;
@@ -137,13 +138,13 @@ export function createDeaconSupervisor(deps: DeaconSupervisorDeps = {}): DeaconS
         const details = `last exit code=${code ?? 'null'} signal=${signal ?? 'null'}`;
         const message = `Deacon child gave up after ${maxRestarts} restart attempt(s) in ${Math.round(restartWindowMs / 1000)}s`;
         console.error(`[deacon-supervisor] ${message}; ${details}`);
-        emit('error', message, details);
+        emit('error', 'feed', message, details);
         return;
       }
       restartTimestamps.push(now());
       const attempt = restartTimestamps.length;
       console.warn(`[deacon-supervisor] Deacon child exited (code=${code ?? 'null'} signal=${signal ?? 'null'}); restarting attempt ${attempt}/${maxRestarts}`);
-      emit('warn', `Deacon child exited; restarting attempt ${attempt}/${maxRestarts}`);
+      emit('warn', 'diagnostic', `Deacon child exited; restarting attempt ${attempt}/${maxRestarts}`);
       restartTimer = setTimer(() => {
         restartTimer = null;
         spawnChild();

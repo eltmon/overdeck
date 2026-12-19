@@ -67,7 +67,14 @@ function defaultDeps(): BridgePoolPatrolDeps {
     deleteRefusal: () => deleteBridgePoolRefusal(),
     now: Date.now,
     emit: (level, message) => {
-      emitActivityEntry({ source: 'cloister', level, message });
+      // One id: exhaustion shows in the feed until the next report replaces it.
+      emitActivityEntry({
+        id: 'docker-bridge-pool',
+        source: 'cloister',
+        level,
+        audience: level === 'error' ? 'feed' : 'diagnostic',
+        message,
+      });
     },
   };
 }

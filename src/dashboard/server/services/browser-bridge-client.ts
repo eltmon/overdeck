@@ -104,6 +104,7 @@ export async function runBridgedRequest(
     deps.activity({
       source: 'dashboard',
       level: answer.status >= 400 ? 'warn' : 'info',
+      audience: 'diagnostic',
       message: `Browser: agent on ${linkLabel} ${request.path} → ${answer.status}${code ? ` ${code}` : ''}`,
       ...(answer.issueId ? { issueId: answer.issueId } : {}),
     });

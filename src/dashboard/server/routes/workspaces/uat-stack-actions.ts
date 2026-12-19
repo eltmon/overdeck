@@ -131,6 +131,7 @@ function spawnCommandActivity(
   emitActivityEntry({
     source: 'dashboard',
     level: 'info',
+    audience: 'timeline',
     issueId: options.issueId.toUpperCase(),
     message: `${description} started`,
   });
@@ -164,6 +165,7 @@ function spawnCommandActivity(
     emitActivityEntry({
       source: 'dashboard',
       level: ok ? 'success' : 'error',
+      audience: ok ? 'timeline' : 'feed',
       issueId: options.issueId.toUpperCase(),
       message: `${description} ${ok ? 'completed' : 'failed'}`,
     });
@@ -183,6 +185,7 @@ function spawnEffectActivity(
   emitActivityEntry({
     source: 'dashboard',
     level: 'info',
+    audience: 'timeline',
     issueId: issueId.toUpperCase(),
     message: `${description} started`,
   });
@@ -201,6 +204,7 @@ function spawnEffectActivity(
       emitActivityEntry({
         source: 'dashboard',
         level: 'success',
+        audience: 'timeline',
         issueId: issueId.toUpperCase(),
         message: `${description} completed`,
       });
@@ -213,6 +217,7 @@ function spawnEffectActivity(
       emitActivityEntry({
         source: 'dashboard',
         level: 'error',
+        audience: 'feed',
         issueId: issueId.toUpperCase(),
         message: `${description} failed`,
       });

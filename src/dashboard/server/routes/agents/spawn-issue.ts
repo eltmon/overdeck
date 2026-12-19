@@ -92,8 +92,11 @@ import { runSpawnWorkspaceCreate } from './spawn-workspace-create.js';
 export function emitDirtyWorkspaceRefusalActivity(issueId: string, porcelain: string): void {
   try {
     emitActivityEntry({
+      id: `agent-start-dirty-workspace:${issueId.toUpperCase()}`,
       source: 'dashboard',
       level: 'warn',
+      audience: 'feed',
+      needsYou: true,
       message: `Workspace dirty — agent start refused for ${issueId}`,
       issueId,
       details: JSON.stringify({
@@ -529,7 +532,16 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
         const diskHold = yield* Effect.promise(() => resolveIssueStackDiskHold(issueId));
         if (diskHold) {
           emitStartAgentPhase(issueId, 'stackHealthGate', 'failure', diskHold, { workspacePath });
-          emitActivityEntry({ source: 'dashboard', level: 'warn', issueId: issueId.toUpperCase(), message: `agent-spawn-held-disk-low: ${issueId.toUpperCase()}`, details: diskHold });
+          emitActivityEntry({
+            id: `agent-spawn-held-disk-low:${issueId.toUpperCase()}`,
+            source: 'dashboard',
+            level: 'warn',
+            audience: 'feed',
+            needsYou: true,
+            issueId: issueId.toUpperCase(),
+            message: `Agent start held for ${issueId.toUpperCase()}: free disk space is low`,
+            details: diskHold,
+          });
           return jsonResponse({
             success: false, blocked: true, skipped: true, diskLow: true,
             error: diskHold,
@@ -558,6 +570,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
           emitActivityEntry({
             source: 'dashboard',
             level: 'error',
+            audience: 'diagnostic',
             issueId: issueId.toUpperCase(),
             message: `agent-spawn-blocked-stack-unhealthy: ${issueId.toUpperCase()}`,
             details: [...stackHealth.reasons, ...(stackRefusal ? [stackRefusal] : [])].join('; '),
@@ -938,6 +951,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
         emitActivityEntry({
           source: 'dashboard',
           level: 'error',
+          audience: 'diagnostic',
           issueId: issueId.toUpperCase(),
           message: `agent-spawn-blocked-stack-unhealthy: ${issueId.toUpperCase()}`,
           details: failedStackHealth.reasons.length > 0 ? failedStackHealth.reasons.join('; ') : output.trim(),

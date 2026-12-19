@@ -187,7 +187,7 @@ export function buildRealConflictGateDeps(overrides: RealConflictGateDepsOverrid
             data: { reviewer: 'review', error },
           });
         }
-        emitActivity({ source: 'review', level: 'warn', issueId: input.issueId, message: `Review deferred for ${input.issueId}: ${error}`, details: input.reason });
+        emitActivity({ source: 'review', level: 'warn', audience: 'timeline', issueId: input.issueId, message: `Review deferred for ${input.issueId}: ${error}`, details: input.reason });
         return 'unavailable';
       }
       const prompt = buildConflictResolverPrompt(input);
@@ -207,6 +207,7 @@ export function buildRealConflictGateDeps(overrides: RealConflictGateDepsOverrid
       emitActivity({
         source: 'review',
         level: 'info',
+        audience: 'timeline',
         issueId: input.issueId,
         message: dispatchState === 'already_running'
           ? `Review deferred — conflict resolver already running for ${input.issueId}; delivered resolver prompt`

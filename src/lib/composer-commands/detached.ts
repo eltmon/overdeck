@@ -352,6 +352,7 @@ export async function runDetachedCommand(
     id: activityId,
     source,
     level,
+    audience: 'timeline',
     status,
     command,
     message,

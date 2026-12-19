@@ -40,6 +40,7 @@ describe('collectProjectCiWarnings (PAN-6689)', () => {
       id: 'project-no-ci:example:o/r',
       source: 'dashboard',
       level: 'warn',
+      audience: 'feed',
       message: noCiWarning('Example', 'o/r'),
     });
   });

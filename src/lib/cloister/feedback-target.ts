@@ -363,6 +363,8 @@ export async function surfaceIssueFeedbackNeedsYou(
       id: options.id ?? `needs-you:${issueId}:${randomUUID()}`,
       source: 'cloister' as const,
       level: 'warn' as const,
+      audience: 'feed' as const,
+      needsYou: true,
       message: `${issueId} needs you: ${reason}`,
       issueId,
       details: Object.keys(details).length > 0 ? JSON.stringify(details) : undefined,

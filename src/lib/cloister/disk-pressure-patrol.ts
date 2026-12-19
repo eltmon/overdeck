@@ -32,6 +32,11 @@ export interface DiskPressurePatrolDeps {
 
 let pruneInFlight = false;
 let nextPruneAttemptAt = 0;
+/** The last report said the floor is unmet; its row stays in the feed until a same-id row replaces it. */
+let alertOpen = false;
+
+/** Not a mount path, so it never collides with disk-alert-service's `disk-alert:<mount>` ids. */
+const DISK_PRESSURE_ACTIVITY_ID = 'disk-alert:buildkit-prune';
 
 function formatGib(bytes: number): string {
   return `${(bytes / GIB).toFixed(1)} GiB`;
@@ -71,6 +76,17 @@ export async function patrolDiskPressure(
   const before = await d.readDiskSpace();
   if (before.availableBytes >= DISK_PRUNE_TRIGGER_BYTES) {
     nextPruneAttemptAt = 0;
+    if (alertOpen) {
+      alertOpen = false;
+      d.emit({
+        id: DISK_PRESSURE_ACTIVITY_ID,
+        level: 'info',
+        audience: 'timeline',
+        source: 'cloister',
+        link: '/resources',
+        message: `Disk pressure cleared: ${formatGib(before.availableBytes)} is available, at or above the ${formatGib(DISK_PRUNE_TRIGGER_BYTES)} safety floor.`,
+      });
+    }
     return [];
   }
 
@@ -87,8 +103,11 @@ export async function patrolDiskPressure(
     const message = recovered
       ? `Disk pressure recovery pruned unused BuildKit cache and reclaimed ${formatGib(reclaimed)}; ${formatGib(after.availableBytes)} is now available.`
       : `Disk pressure recovery pruned unused BuildKit cache, but only ${formatGib(after.availableBytes)} is available; the ${formatGib(DISK_PRUNE_TRIGGER_BYTES)} safety floor is still unmet.`;
+    alertOpen = !recovered;
     d.emit({
+      id: DISK_PRESSURE_ACTIVITY_ID,
       level: recovered ? 'info' : 'error',
+      audience: recovered ? 'diagnostic' : 'feed',
       source: 'cloister',
       link: '/resources',
       message,
@@ -102,8 +121,11 @@ export async function patrolDiskPressure(
     return [`disk-pressure-patrol: pruned BuildKit cache (${formatGib(reclaimed)} reclaimed, ${formatGib(after.availableBytes)} available)`];
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
+    alertOpen = true;
     d.emit({
+      id: DISK_PRESSURE_ACTIVITY_ID,
       level: 'error',
+      audience: 'feed',
       source: 'cloister',
       link: '/resources',
       message: `Disk pressure recovery could not prune unused BuildKit cache: ${reason}`,
@@ -119,4 +141,5 @@ export async function patrolDiskPressure(
 export function resetDiskPressurePatrolForTests(): void {
   pruneInFlight = false;
   nextPruneAttemptAt = 0;
+  alertOpen = false;
 }

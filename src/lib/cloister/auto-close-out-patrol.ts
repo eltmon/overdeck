@@ -40,6 +40,7 @@
  */
 import { existsSync } from 'node:fs';
 
+import type { ActivityAudience } from '@overdeck/contracts';
 import { PARKED_LABEL } from '../backlog/pickup.js';
 import type { DodRowResult } from '../lifecycle/dod.js';
 import type { LifecycleContext, WorkflowResult } from '../lifecycle/types.js';
@@ -84,7 +85,7 @@ export interface AutoCloseOutDeps {
   runCloseOut(ctx: LifecycleContext): Promise<WorkflowResult>;
   notifyClosed(issueId: string): Promise<void>;
   /** `emitOnce`: post an activity entry once per id. */
-  announce(id: string, entry: { level: 'info' | 'warn'; message: string; issueId: string; details?: string }): Promise<boolean>;
+  announce(id: string, entry: { level: 'info' | 'warn'; audience: ActivityAudience; message: string; issueId: string; details?: string }): Promise<boolean>;
 }
 
 let lastScanAt: number | null = null;
@@ -155,12 +156,14 @@ async function deployAnchor(
 async function announceMisses(
   issueId: string,
   rows: readonly DodRowResult[],
+  audience: ActivityAudience,
   deps: AutoCloseOutDeps,
 ): Promise<{ posted: boolean; line: string }> {
   const misses = rows.map((row) => row.id).sort();
   const details = rows.map((row) => `Row ${row.num} (${row.id}) ${row.title}: ${row.observed}`).join('\n');
   const posted = await deps.announce(`auto-close-out-miss:${issueId}:${misses.join(',')}`, {
     level: 'warn',
+    audience,
     message: `Automatic close-out held ${issueId}: Definition-of-Done row${misses.length > 1 ? 's' : ''} ${misses.join(', ')} missed`,
     issueId,
     details,
@@ -174,11 +177,12 @@ function missedRows(result: WorkflowResult): DodRowResult[] {
 
 async function announceRefusal(issueId: string, result: WorkflowResult, deps: AutoCloseOutDeps): Promise<string> {
   const misses = missedRows(result);
-  if (misses.length > 0) return (await announceMisses(issueId, misses, deps)).line;
+  if (misses.length > 0) return (await announceMisses(issueId, misses, 'feed', deps)).line;
   const failed = result.steps.find((step) => !step.success && !step.skipped);
   const stepName = failed?.step ?? 'close-out';
   await deps.announce(`auto-close-out-failed:${issueId}:${stepName}`, {
     level: 'warn',
+    audience: 'feed',
     message: `Automatic close-out of ${issueId} failed at ${stepName}`,
     issueId,
     ...(failed?.error ? { details: failed.error } : {}),
@@ -246,7 +250,8 @@ export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOut
         // delay old, the gate would miss row 8, so say so once.
         retryAfter.set(issueId, now + AUTO_CLOSE_OUT_SCAN_INTERVAL_MS);
         if (now - mergedAtMs >= delayMs) {
-          const told = await announceMisses(issueId, [anchor.deploy], deps);
+          // Clears by itself once the merge goes live, so it is history, not news.
+          const told = await announceMisses(issueId, [anchor.deploy], 'timeline', deps);
           if (told.posted) actions.push(told.line);
         }
         continue;

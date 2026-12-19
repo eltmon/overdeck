@@ -22,6 +22,7 @@
  * With no record the sweep builds no Sprites client (NFR-1). The idle clock
  * lives in memory: after a deacon restart the window starts again.
  */
+import type { ActivityAudience } from '@overdeck/contracts';
 import { emitActivityEntry } from '../activity-logger.js';
 import type { SpriteMachineRecord } from '../anywhere/sprites/machine-store.js';
 import { listSpriteMachines, removeSpriteMachine } from '../anywhere/sprites/machine-store.js';
@@ -45,7 +46,7 @@ export interface SpriteMachineLoopDeps {
   idleMinutes: () => Promise<number>;
   removeLink: (linkId: string) => Promise<unknown>;
   removeRecord: (id: string) => Promise<unknown>;
-  activity: (message: string, details: Record<string, unknown>) => void;
+  activity: (message: string, details: Record<string, unknown>, audience: ActivityAudience) => void;
   now: () => number;
   /** Environments hosting a linked work agent that is `starting` or `running`. */
   activeLinkedAgentEnvironmentIds: () => Set<string>;
@@ -63,7 +64,7 @@ const defaultDeps: SpriteMachineLoopDeps = {
   idleMinutes: async () => (await loadConfig()).remote?.sprites?.machine_idle_minutes ?? DEFAULT_IDLE_MINUTES,
   removeLink,
   removeRecord: removeSpriteMachine,
-  activity: (message, details) => emitActivityEntry({ source: 'cloister', level: 'info', message, details: JSON.stringify(details) }),
+  activity: (message, details, audience) => emitActivityEntry({ source: 'cloister', level: 'info', audience, message, details: JSON.stringify(details) }),
   now: Date.now,
   activeLinkedAgentEnvironmentIds: () => new Set(listActiveRemoteAgentStates()
     .filter((state) => state.linked === true && state.environmentId)
@@ -133,7 +134,7 @@ async function deleteAndForget(
   if (record.linkId !== null) await deps.removeLink(record.linkId);
   await deps.removeRecord(record.id);
   idleSince.delete(record.id);
-  deps.activity(`Destroyed Sprite ${record.label}: ${reason}`, { spriteName: record.spriteName, org: record.org, linkId: record.linkId, reason });
+  deps.activity(`Destroyed Sprite ${record.label}: ${reason}`, { spriteName: record.spriteName, org: record.org, linkId: record.linkId, reason }, 'feed');
   return `destroyed ${record.label}: ${reason}`;
 }
 

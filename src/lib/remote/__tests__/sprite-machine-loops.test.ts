@@ -76,7 +76,7 @@ describe('sweepSpriteMachines (PAN-5838 WI-10)', () => {
     expect(h.deleteSprite).not.toHaveBeenCalled();
     expect(h.removeLink).toHaveBeenCalledWith('link-1');
     expect(h.removeRecord).toHaveBeenCalledWith('rec-1');
-    expect(h.activity).toHaveBeenCalledWith('Destroyed Sprite sprite-1: Sprite gone (404)', expect.objectContaining({ spriteName: 'overdeck-sprite-1' }));
+    expect(h.activity).toHaveBeenCalledWith('Destroyed Sprite sprite-1: Sprite gone (404)', expect.objectContaining({ spriteName: 'overdeck-sprite-1' }), 'feed');
   });
 
   it('removes a record that never linked within 30 minutes, and keeps a younger one', async () => {

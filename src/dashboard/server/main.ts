@@ -656,6 +656,7 @@ void (async () => {
   // through the same non-overlapping project queue.
   void whenDashboardListening().then(async () => {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    void (await import('./services/activity-feed-projection.js')).startActivityFeedProjection().catch((err) => console.warn('[activity-feed] start failed:', err)); // PAN-6732
     const stopTriggers = startResourceRefreshTriggers();
     const stopConvergence = startProjectResourceConvergence();
     const stopResourcesSnapshot = startResourcesSnapshotService({ measureDisk: !isPeerDashboard }); // PAN-5846 D14
@@ -721,7 +722,7 @@ if (isPeerDashboard) {
     console.log('[overdeck] smee-client webhook relay ensured');
   } catch (err) {
     console.warn('[overdeck] Failed to ensure smee-client webhook relay:', err instanceof Error ? err.message : String(err));
-    emitActivityEntry({ source: 'dashboard', level: 'warn', message: `Failed to ensure smee-client webhook relay: ${err instanceof Error ? err.message : String(err)}` });
+    emitActivityEntry({ source: 'dashboard', level: 'warn', audience: 'feed', message: `Failed to ensure smee-client webhook relay: ${err instanceof Error ? err.message : String(err)}` });
   }
 } else {
   console.log('[overdeck] smee-client webhook relay not configured');
@@ -733,6 +734,7 @@ const emitShutdownActivity = () => {
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
+      audience: 'diagnostic',
       message: 'Dashboard stopping',
     });
     emitActivityTts({
@@ -837,12 +839,12 @@ setTimeout(() => {
     .then((n) => {
       if (n > 0) {
         console.log(`[overdeck] Recovered ${n} stuck fork(s)`);
-        emitActivityEntry({ source: 'dashboard', level: 'info', message: `Recovered ${n} stuck fork(s) on startup` });
+        emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'diagnostic', message: `Recovered ${n} stuck fork(s) on startup` });
       }
     })
     .catch((err) => {
       console.warn('[overdeck] Failed to recover stuck forks:', err);
-      emitActivityEntry({ source: 'dashboard', level: 'warn', message: 'Failed to recover stuck forks on startup' });
+      emitActivityEntry({ source: 'dashboard', level: 'warn', audience: 'feed', message: 'Failed to recover stuck forks on startup' });
     });
 }, 1000);
 // PAN-3537: seed the per-project CI chip before the first webhook arrives, and
@@ -871,14 +873,14 @@ if (isPeerDashboard) {
     const resetCount = resetProcessingToQueued();
     if (resetCount > 0) {
       console.log(`[overdeck] Reset ${resetCount} stuck merge queue entries to queued`);
-      emitActivityEntry({ source: 'dashboard', level: 'warn', message: `Reset ${resetCount} stuck merge queue entries to queued on startup` });
+      emitActivityEntry({ source: 'dashboard', level: 'warn', audience: 'diagnostic', message: `Reset ${resetCount} stuck merge queue entries to queued on startup` });
     }
     // PAN-3328: an auto-merge row left in 'merging' by a crash is invisible to the
     // problems endpoint and to the deacon reconciler — requeue it so it is retried.
     const requeuedAutoMerges = requeueOrphanedMergingAutoMerges();
     if (requeuedAutoMerges > 0) {
       console.log(`[overdeck] Requeued ${requeuedAutoMerges} orphaned auto-merge row(s) from merging to pending`);
-      emitActivityEntry({ source: 'dashboard', level: 'warn', message: `Requeued ${requeuedAutoMerges} orphaned auto-merge row(s) stuck in merging on startup` });
+      emitActivityEntry({ source: 'dashboard', level: 'warn', audience: 'diagnostic', message: `Requeued ${requeuedAutoMerges} orphaned auto-merge row(s) stuck in merging on startup` });
     }
     await resumeQueuedMerges();
   } catch (err: any) {
@@ -972,7 +974,7 @@ if (!isPeerDashboard) {
     .then((issues) => {
       if (issues.length > 0) {
         console.log(`[overdeck] Re-attached review dispatch to ${issues.length} surviving verification worker(s): ${issues.join(', ')}`);
-        emitActivityEntry({ source: 'dashboard', level: 'info', message: `Re-attached review dispatch to surviving verification workers: ${issues.join(', ')}` });
+        emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'diagnostic', message: `Re-attached review dispatch to surviving verification workers: ${issues.join(', ')}` });
       }
     })
     .catch((err: unknown) => {
@@ -982,15 +984,15 @@ if (!isPeerDashboard) {
 
 if (isPeerDashboard) {
   console.log('[overdeck] Cloister auto-start SKIPPED (OVERDECK_DISABLE_DEACON=1)');
-  emitActivityEntry({ source: 'dashboard', level: 'warn', message: 'Cloister auto-start skipped via OVERDECK_DISABLE_DEACON — deacon is not running' });
+  emitActivityEntry({ source: 'dashboard', level: 'warn', audience: 'diagnostic', message: 'Cloister auto-start skipped via OVERDECK_DISABLE_DEACON — deacon is not running' });
 } else if (shouldAutoStart()) {
   // PAN-3917: there is no state plane left to migrate, so nothing gates the
   // Deacon's boot any more — deacon-lite reads the forge and the terminal
   // backend and writes no status.
   startDeaconChild().catch((err) => {
     console.error('[overdeck] Cloister auto-start failed:', err);
-    emitActivityEntry({ source: 'dashboard', level: 'error', message: `Cloister auto-start failed: ${err instanceof Error ? err.message : String(err)}` });
+    emitActivityEntry({ source: 'dashboard', level: 'error', audience: 'feed', message: `Cloister auto-start failed: ${err instanceof Error ? err.message : String(err)}` });
   });
   console.log('[overdeck] Cloister auto-starting (startup.auto_start=true)');
-  emitActivityEntry({ source: 'dashboard', level: 'info', message: 'Cloister auto-starting on dashboard boot' });
+  emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'diagnostic', message: 'Cloister auto-starting on dashboard boot' });
 }

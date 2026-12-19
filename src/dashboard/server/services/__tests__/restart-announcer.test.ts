@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { composeFeed, createActivityFeedFold } from '@overdeck/contracts';
 import type { EmitActivityOptions } from '../../../../lib/activity-logger.js';
 import type { RestartStatus } from '../../../../lib/restart-status.js';
 import {
@@ -150,6 +151,41 @@ describe('describeRestart', () => {
     expect(entry.message).toContain('by agent-pan-1647-review');
     expect(entry.issueId).toBe('PAN-1647');
     expect(entry.link).toBeUndefined();
+  });
+});
+
+describe('restart rows in the activity feed (PAN-6732 FR-10)', () => {
+  function feedOf(entries: EmitActivityOptions[]) {
+    const fold = createActivityFeedFold();
+    entries.forEach((payload, i) => fold.apply({
+      type: 'activity.entry',
+      timestamp: new Date(ONE_MINUTE_LATER + i * 1_000).toISOString(),
+      payload: { ...payload, id: payload.id ?? `random-${i}` },
+    }));
+    return composeFeed(fold.rows(), { now: ONE_MINUTE_LATER + 60_000 });
+  }
+  const manual: RestartStatus = { ...watchdogSuccess, trigger: 'pan reload', reason: undefined };
+
+  it('collapses completed restarts of one day into one restart row, also when an issue agent started one', () => {
+    const feed = feedOf([
+      describeRestart(watchdogSuccess),
+      describeRestart({ ...manual, ts: '2026-06-10T01:00:10.000Z' }),
+      describeRestart({ ...manual, ts: '2026-06-10T01:00:20.000Z', initiator: 'agent-pan-1-review', issueId: 'PAN-1' }),
+    ]);
+    expect(feed.system).toHaveLength(1);
+    expect(feed.system[0]).toMatchObject({ family: 'restart' });
+    expect(feed.system[0]!.items).toHaveLength(3);
+    expect(feed.rows).toEqual([]);
+  });
+
+  it('never folds a failed restart into the restart row', () => {
+    const failed = describeRestart({ ...manual, success: false, error: 'boom' });
+    const gaveUp = describeRestart({ ...watchdogSuccess, success: false, gaveUp: true });
+    expect(feedOf([failed, gaveUp]).system.map((row) => row.family)).toEqual(['other', 'other']);
+  });
+
+  it('keeps a retried watchdog attempt out of the feed', () => {
+    expect(describeRestart({ ...watchdogSuccess, success: false }).audience).toBe('diagnostic');
   });
 });
 
@@ -332,6 +368,31 @@ describe('announceNewRestart on darwin (PAN-5170)', () => {
 
     await pass(T + 120_000);
     expect(t.emitted).toHaveLength(1);
+  });
+
+  it('pins the down row to Needs you and clears it with the same id when the supervisor answers (PAN-6732)', async () => {
+    const t = makeDeps(null);
+    const T = Date.parse(RESTART_TS);
+    let answered = true;
+    const pass = (nowMs: number) => announceNewRestart({
+      ...t.deps,
+      platform: 'darwin',
+      supervisorUrl: () => 'http://127.0.0.1:3012',
+      probeSupervisor: async () => answered,
+      now: () => nowMs,
+    });
+
+    await pass(T);
+    answered = false;
+    await pass(T + 1_000);
+    await pass(T + 61_000);
+    expect(t.emitted).toMatchObject([{ id: 'supervisor-unreachable', audience: 'feed', needsYou: true }]);
+
+    answered = true;
+    await pass(T + 76_000);
+    await pass(T + 91_000);
+    expect(t.emitted).toHaveLength(2);
+    expect(t.emitted[1]).toMatchObject({ id: 'supervisor-unreachable', audience: 'timeline' });
   });
 
   it('emits nothing across 10 minutes of passes when the supervisor never answers', async () => {

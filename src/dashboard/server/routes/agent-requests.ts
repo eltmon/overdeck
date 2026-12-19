@@ -180,7 +180,7 @@ export async function handleAgentRequestSecret(
   }
 
   if (!requests.settle(id, 'delivered', { file })) return notPending(requests.getForAnswer(id)?.view.status ?? 'expired');
-  emitActivityEntry({ source: 'dashboard', level: 'info', message: `Secret ${name} delivered to ${view.label}` });
+  emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'feed', message: `Secret ${name} delivered to ${view.label}` });
   return { status: 200, body: { requestId: id, status: 'delivered' } };
 }
 
@@ -213,7 +213,7 @@ export async function handleAgentRequestLinked(
   }
 
   if (!requests.settle(id, 'linked', { machine })) return notPending(requests.getForAnswer(id)?.view.status ?? 'expired');
-  emitActivityEntry({ source: 'dashboard', level: 'info', message: `Machine ${machine.label} linked for ${view.label}` });
+  emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'feed', message: `Machine ${machine.label} linked for ${view.label}` });
   return { status: 200, body: { requestId: id, status: 'linked', machine } };
 }
 
@@ -230,7 +230,7 @@ export function handleAgentRequestDecline(
   const { view } = found.held;
   requests.settle(id, 'declined');
   const message = view.kind === 'secret' ? `Secret ${view.name ?? ''} declined for ${view.label}` : `Machine link declined for ${view.label}`;
-  emitActivityEntry({ source: 'dashboard', level: 'info', message });
+  emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'diagnostic', message });
   return { status: 200, body: { requestId: id, status: 'declined' } };
 }
 

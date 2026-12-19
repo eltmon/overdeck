@@ -501,6 +501,7 @@ export function recordWorkspaceStackHealthTransition(issueId: string, health: Wo
   emitActivityEntry({
     source: 'cloister',
     level: 'error',
+    audience: 'timeline',
     issueId: issueId.toUpperCase(),
     message: `workspace-stack-unhealthy: ${issueId.toUpperCase()}`,
     details: health.reasons.join('; '),

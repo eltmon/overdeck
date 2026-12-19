@@ -86,6 +86,7 @@ export const machinesSpritesRouteLayer = HttpRouter.add(
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
+      audience: 'feed',
       message: `Added Sprite "${record.label}" (${record.url})${conversation ? ` with conversation ${conversation.name}` : ''}`,
       details: JSON.stringify({ linkId: link.id, environmentId: link.environmentId, spriteName: record.spriteName, projectKey: record.projectKey }),
     });

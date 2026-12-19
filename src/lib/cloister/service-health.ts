@@ -368,10 +368,12 @@ function recordCostAlertActivity(alert: CostAlert, entityLabel: string): void {
     id: `cost-alert:${alert.type}:${entityLabel}:${alert.level}:${day}`,
     source: 'cloister',
     level: reached ? 'error' : 'warn',
+    audience: 'feed',
     message: reached
       ? `Cost limit reached: ${limitName} ${entityLabel} ${amounts}`
       : `Cost at ${alert.percentUsed.toFixed(0)}% of the ${limitName} limit for ${entityLabel} (${amounts})`,
     ...(alert.issueId ? { issueId: alert.issueId } : {}),
+    link: '/usage?metric=cost',
     desktop: reached,
   }).catch(() => undefined);
 }

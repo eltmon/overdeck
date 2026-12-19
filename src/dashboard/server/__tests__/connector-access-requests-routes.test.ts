@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../lib/activity-logger.js', () => ({ emitActivityEntry: vi.fn() }));
 
+const { emitActivityEntry } = await import('../../../lib/activity-logger.js');
 const {
   _resetAccessTokensForTests,
   _settleAccessTokenWritesForTests,
@@ -221,6 +222,17 @@ describe('operator routes (PAN-5686 FR-10, FR-11)', () => {
     expect((await read(handleConnectorAccessRequestDecision('root-session', REQUEST_ID, 'approve'))).status).toBe(409);
     expect((await read(handleConnectorAccessRequestDecision('root-session', REQUEST_ID, 'deny'))).status).toBe(409);
     expect((await read(handleConnectorAccessRequestList('root-session'))).json.requests).toEqual([]);
+  });
+
+  it('pins the request to Needs you until the decision replaces its row (PAN-6732)', async () => {
+    vi.mocked(emitActivityEntry).mockClear();
+    await post();
+    handleConnectorAccessRequestDecision('root-session', REQUEST_ID, 'approve');
+    const rows = vi.mocked(emitActivityEntry).mock.calls.map(([entry]) => entry);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ audience: 'feed', needsYou: true, message: 'Bot "Hermes" asks to connect' });
+    expect(rows[1]).toMatchObject({ id: rows[0]!.id, audience: 'feed', message: 'Approved bot "Hermes" to connect' });
+    expect(rows[1]!.needsYou).toBeUndefined();
   });
 
   it('lets root deny a pending request', async () => {

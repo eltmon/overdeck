@@ -185,6 +185,7 @@ describe('reapHerdrResiduePanes', () => {
     expect(emitActivityEntry).toHaveBeenCalledWith({
       source: 'cloister',
       level: 'warn',
+      audience: 'diagnostic',
       message: 'Deacon closed 1 idle Herdr shell pane(s)',
     });
     expect(logDeaconEvent).toHaveBeenCalledTimes(1);

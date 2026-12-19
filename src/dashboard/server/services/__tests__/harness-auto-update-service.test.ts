@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { feedFamilyOf } from '@overdeck/contracts';
 import type { InstalledHarnessCli } from '../../../../lib/fleet/harness-versions.js';
 import {
   getHarnessAutoUpdateSnapshot,
@@ -116,6 +117,10 @@ describe('harness auto-update service (PAN-5108)', () => {
     expect(log.mock.calls[0]![0]).toContain('updated 2.1.293 -> 2.1.321');
     expect(log.mock.calls[0]![0]).toContain('running sessions keep 2.1.293');
     expect(emit).toHaveBeenCalledWith(expect.objectContaining({ level: 'info' }));
+    // PAN-6732 FR-10: a successful update joins the feed's one-row-per-day update family.
+    const row = emit.mock.calls[0]![0] as { id: string; audience: string };
+    expect(row.audience).toBe('feed');
+    expect(feedFamilyOf(row.id)).toBe('harness-update');
     expect(getHarnessAutoUpdateSnapshot().failures).toEqual([]);
   });
 
@@ -156,7 +161,7 @@ describe('harness auto-update service (PAN-5108)', () => {
     expect(failures).toHaveLength(1);
     expect(failures[0]).toMatchObject({ binary: 'claude', label: 'Claude Code', command: clis[0]!.plan.display });
     expect(failures[0]!.error).toContain('E404');
-    expect(emit).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn' }));
+    expect(emit).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', audience: 'diagnostic' }));
     expect(log).toHaveBeenCalledTimes(1);
     expect(log.mock.calls[0]![0]).toContain('Overdeck retries at the next daily check');
 

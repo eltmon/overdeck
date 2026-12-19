@@ -371,6 +371,7 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     emitActivityEntry({
       source: 'strike',
       level: 'info',
+      audience: 'timeline',
       issueId,
       message: `Strike ${issueId} merged to main${options.comment ? `: ${options.comment}` : ''}`,
     });
@@ -503,6 +504,7 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     emitActivityEntry({
       source: 'work-agent',
       level: 'info',
+      audience: 'timeline',
       message: `${issueId} work complete — pull request open for review`,
       issueId,
     });

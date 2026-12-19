@@ -137,6 +137,7 @@ function emitAutoPromotePhase(
   emitActivityEntry({
     source: 'plan-finalize',
     level: status === 'failure' ? 'error' : 'info',
+    audience: 'diagnostic',
     message: `auto-promote.phase=${phase}`,
     issueId,
     details: JSON.stringify({ issueId, timestamp, phase, status, reason, ...details }),
@@ -429,6 +430,7 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
   emitActivityEntry({
     source: 'plan',
     level: 'info',
+    audience: 'timeline',
     message: autoSpawnOnFinalize
       ? `${issueId} planning finalized — promoting with auto-start`
       : `${issueId} planning finalized — awaiting your approval`,
@@ -500,6 +502,7 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
     emitActivityEntry({
       source: 'plan',
       level: 'error',
+      audience: 'feed',
       message: `${issueId} plan promotion not confirmed — run pan plan done ${issueId} if it did not reach Planned`,
       issueId,
     });

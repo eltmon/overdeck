@@ -128,7 +128,7 @@ export interface BatchAutoPromoteDeps {
   /** The project has no batch CI; `projectLacksBatchCi` by default. */
   lacksBatchCi?: (projectRoot: string) => boolean;
   /** One activity-feed notice; `emitActivityEntry` by default. */
-  notify?: (entry: { message: string; level: 'warn' }) => void;
+  notify?: (entry: { id: string; message: string; level: 'warn' }) => void;
   now?: () => number;
   /** Live `ready` generations for the project (both lanes), newest first. */
   listReady?: (projectRoot: string) => UatGeneration[];
@@ -244,7 +244,8 @@ async function runTick(
     ?? (await import('../../../lib/cloister/factory-release-store.js')).readReleaseHold;
   const notify = deps.notify ?? (await (async () => {
     const { emitActivityEntry } = await import('../../../lib/activity-logger.js');
-    return (entry: { message: string; level: 'warn' }) => emitActivityEntry({ source: 'dashboard', link: '/flywheel', ...entry });
+    return (entry: { id: string; message: string; level: 'warn' }) =>
+      emitActivityEntry({ source: 'dashboard', audience: 'feed', needsYou: true, link: '/flywheel', ...entry });
   })());
   const say = (gen: string, line: string) => {
     if (lastLogged.get(gen) === line) return;
@@ -329,6 +330,7 @@ async function runTick(
         if (verdict === 'none' && !fastForwarded && !noBatchCiNoticeSent.has(key)) {
           noBatchCiNoticeSent.add(key);
           notify({
+            id: `merge-train-batching-paused:${key}`,
             level: 'warn',
             message: `Merge train batching is paused for ${key}: its CI never ran on batch branch ${gen.name}. `
               + `Add 'uat/**' to the push branches of a workflow named ${BATCH_CI_WORKFLOW}. Until then its PRs merge one at a time (batching is retried after a day).`,

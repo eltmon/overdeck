@@ -110,7 +110,7 @@ async function checkCli(
     const firstLine = error.trim().slice(0, 200);
     const message = `${LOG_PREFIX} ${label}: update failed: ${firstLine}. Overdeck retries at the next daily check.`;
     deps.log(message);
-    deps.emit({ source: 'dashboard', level: 'warn', message });
+    deps.emit({ source: 'dashboard', level: 'warn', audience: 'diagnostic', message });
     failures.push({
       binary: cli.binary,
       label,
@@ -154,7 +154,14 @@ async function checkCli(
       `${LOG_PREFIX} ${label}: updated ${version} -> ${after}. ` +
       `New launches use ${after}; running sessions keep ${version} until they restart.`;
     deps.log(message);
-    deps.emit({ source: 'dashboard', level: 'info', message });
+    deps.emit({
+      // PAN-6732: the `harness-update` prefix puts the row in the feed's one-row-per-day update family.
+      id: `harness-update:${cli.binary}:${after}:${new Date(deps.now()).toISOString()}`,
+      source: 'dashboard',
+      level: 'info',
+      audience: 'feed',
+      message,
+    });
     return 'updated';
   }
   if (result.code !== 0) return fail(result.output.trim() || `exited with code ${result.code}`);

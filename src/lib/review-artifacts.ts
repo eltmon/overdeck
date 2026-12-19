@@ -154,6 +154,7 @@ export async function createReviewArtifactsForIssue(
       emitActivityEntry({
         source: 'ship',
         level: 'info',
+        audience: 'timeline',
         message: `Merge request created for ${issueId}${repoSuffix}`,
         details: artifact.url,
         issueId,

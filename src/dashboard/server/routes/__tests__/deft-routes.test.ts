@@ -205,7 +205,7 @@ describe('POST /api/issues/:id/pipeline', () => {
     expect(spawner).toHaveBeenCalledTimes(1);
 
     children[0]!.emit('exit', 0);
-    expect(mocks.emitActivityEntry).toHaveBeenCalledWith({ source: 'dashboard', level: 'info', message: 'Switched PAN-1 to deft', issueId: 'PAN-1' });
+    expect(mocks.emitActivityEntry).toHaveBeenCalledWith({ source: 'dashboard', level: 'info', audience: 'timeline', message: 'Switched PAN-1 to deft', issueId: 'PAN-1' });
     expect((await call('POST', '/api/issues/PAN-1/pipeline', { body: { pipeline: 'overdeck' } })).status).toBe(202);
   });
 
@@ -216,6 +216,7 @@ describe('POST /api/issues/:id/pipeline', () => {
     expect(mocks.emitActivityEntry).toHaveBeenCalledWith({
       source: 'dashboard',
       level: 'error',
+      audience: 'feed',
       message: 'Pipeline switch for PAN-1 failed: line 2\nline 3\nline 4\nline 5\nline 6',
       issueId: 'PAN-1',
     });

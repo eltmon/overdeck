@@ -4,8 +4,8 @@
  * A spawn guardrail refused the post-planning work-agent start. The retry
  * re-sends it on a backoff read from the pipeline journal, with the same
  * scoped acknowledgement as the first request (PAN-4710), stands down when the
- * operator acted, and gives up after two hours with `planning.failed` and an
- * activity warning.
+ * operator acted, and gives up after two hours with `planning.failed` and a
+ * final failure in the activity feed (PAN-6732).
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -38,6 +38,7 @@ const ISSUE = 'PAN-4155';
 let workspace: string;
 let spawn: ReturnType<typeof vi.fn>;
 let emitActivity: ReturnType<typeof vi.fn>;
+let emitFinalFailure: ReturnType<typeof vi.fn>;
 let getAgentState: ReturnType<typeof vi.fn>;
 let readConsent: ReturnType<typeof vi.fn>;
 let liveAgentInventory: ReturnType<typeof vi.fn>;
@@ -51,6 +52,7 @@ function deps(): Parameters<typeof deferred.retryDeferredHandoffs>[1] {
     readConsent: readConsent as never,
     spawn: spawn as never,
     emitActivity: emitActivity as never,
+    emitFinalFailure: emitFinalFailure as never,
   };
 }
 
@@ -72,6 +74,7 @@ beforeEach(() => {
   workspace = mkdtempSync(join(tmpdir(), 'pan-4155-retry-'));
   spawn = vi.fn(async () => refused);
   emitActivity = vi.fn();
+  emitFinalFailure = vi.fn(async () => true);
   getAgentState = vi.fn(() => null);
   readConsent = vi.fn(async () => true);
   liveAgentInventory = vi.fn(async () => ({ backend: 'herdr', panes: [] }));
@@ -135,7 +138,7 @@ describe('retryDeferredHandoffs', () => {
     expect(spawn).toHaveBeenCalledTimes(2);
   });
 
-  it('gives up after two hours, records planning.failed and warns in activity', async () => {
+  it('gives up after two hours, records planning.failed and pins a final failure in activity', async () => {
     spawn.mockResolvedValue({ spawned: false, skippedReason: 'guardrails', error: 'Work agent count is at the configured ceiling (10/10).' });
     for (let minute = 0; minute < 125; minute += 1) await tick(1);
 
@@ -146,15 +149,13 @@ describe('retryDeferredHandoffs', () => {
     expect(handoffEntries().filter((entry) => entry.type === 'handoff.abandoned')).toHaveLength(1);
     expect(appended).toHaveLength(1);
     expect(appended[0]).toMatchObject({ type: 'planning.failed', payload: { issueId: ISSUE, stage: 'auto-handoff', workAgentSkipReason: 'guardrails' } });
-    expect(emitActivity).toHaveBeenCalledWith(expect.objectContaining({
-      source: 'plan',
-      level: 'warn',
+    expect(emitFinalFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      operation: 'agent-start',
       issueId: ISSUE,
       message: expect.stringContaining(`pan start ${ISSUE}`),
     }));
-    // PAN-4710: the warning names the last refusal, not the first deferral's error.
-    expect(emitActivity).toHaveBeenCalledWith(expect.objectContaining({
-      level: 'warn',
+    // PAN-4710: the failure names the last refusal, not the first deferral's error.
+    expect(emitFinalFailure).toHaveBeenCalledWith(expect.objectContaining({
       message: expect.stringContaining('Work agent count is at the configured ceiling (10/10).'),
     }));
   });
@@ -500,9 +501,8 @@ describe('retryDeferredHandoffs', () => {
         type: 'handoff.abandoned',
         data: { outcome: 'gave-up', skipReason: 'stack-unhealthy' },
       });
-      expect(emitActivity).toHaveBeenCalledWith(expect.objectContaining({
-        source: 'plan',
-        level: 'warn',
+      expect(emitFinalFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        operation: 'agent-start',
         issueId: ISSUE,
         message: expect.stringContaining(`pan start ${ISSUE}`),
       }));

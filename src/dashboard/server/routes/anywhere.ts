@@ -103,7 +103,7 @@ const addTrustedOriginRoute = HttpRouter.add(
     if (added.added) {
       invalidateTrustedOriginsCache();
       invalidateRemoteAccessConfig(); // PAN-4645 D-4645-12: a remote address turns require_token_mint on.
-      emitActivityEntry({ source: 'dashboard', level: 'info', message: `Added trusted address ${added.origin}`, details: '{}' });
+      emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'feed', message: `Added trusted address ${added.origin}`, details: '{}' });
     }
     return noStore(jsonResponse({ origin: added.origin, added: added.added }));
   }),

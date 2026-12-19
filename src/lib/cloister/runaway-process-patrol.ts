@@ -262,9 +262,12 @@ function ageMinutes(ageMs: number): number {
   return Math.round(ageMs / 60_000);
 }
 
+/** One id per process group, so a reminder replaces the warning and the exit row clears it from the feed. */
 function feedEntry(group: RunawayGroup, level: 'warn' | 'info', message: string): RunawayFeedEntry {
   return {
+    id: `runaway-process:${group.pgid}`,
     level,
+    audience: level === 'warn' ? 'feed' : 'timeline',
     source: 'cloister',
     link: '/resources',
     message,

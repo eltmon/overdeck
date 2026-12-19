@@ -55,12 +55,16 @@ describe('reapFinishedRemoteAgents', () => {
     expect(mocks.emitActivityEntry).toHaveBeenNthCalledWith(1, {
       source: 'cloister',
       level: 'info',
+      audience: 'timeline',
       message: 'Remote reap PAN-4: handed-off (a; b)',
+      issueId: 'PAN-4',
     });
     expect(mocks.emitActivityEntry).toHaveBeenNthCalledWith(2, {
       source: 'cloister',
       level: 'warn',
+      audience: 'timeline',
       message: 'Remote reap PAN-5: error (crash)',
+      issueId: 'PAN-5',
     });
   });
 

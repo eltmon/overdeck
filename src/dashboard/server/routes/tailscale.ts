@@ -189,7 +189,7 @@ const tailscaleServeRoute = HttpRouter.add(
     const serve = result.success;
     if (!serve.ok) return noStore(jsonResponse(serve, { status: 409 }));
     if (serve.changed) {
-      emitActivityEntry({ source: 'dashboard', level: 'info', message: `Turned on Tailscale Serve at ${serve.url}`, details: '{}' });
+      emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'feed', message: `Turned on Tailscale Serve at ${serve.url}`, details: '{}' });
     }
     return noStore(jsonResponse(serve));
   }),

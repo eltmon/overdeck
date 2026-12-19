@@ -58,7 +58,7 @@ const defaultFlyTargetDeps = (): FlyTargetDeps => ({
   unlink: async (id) => {
     await handleMachinesUnlink(id);
   },
-  activity: (message, details) => emitActivityEntry({ source: 'dashboard', level: 'info', message, details: JSON.stringify(details) }),
+  activity: (message, details) => emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'feed', message, details: JSON.stringify(details) }),
   warn: (message) => console.warn(`[fleet-fly] ${message}`),
 });
 

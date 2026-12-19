@@ -125,6 +125,7 @@ function openingEntry(record: GateStarvationRecord, nowMs: number): EmitActivity
     id: `gate-starvation:${record.since}:opened`,
     source: 'cloister',
     level: 'warn',
+    audience: 'diagnostic',
     link: '/flywheel',
     message: formatGateStarvationLine(record, { now: nowMs }),
     desktop: false,
@@ -139,6 +140,7 @@ function recoveryEntry(record: GateStarvationRecord): EmitActivityOptions & { id
     id: `gate-starvation:${record.since}:recovered`,
     source: 'cloister',
     level: 'info',
+    audience: 'diagnostic',
     link: '/flywheel',
     message: `Gate admission queue is moving again after ${minutes} min: ${cause}.`,
   };

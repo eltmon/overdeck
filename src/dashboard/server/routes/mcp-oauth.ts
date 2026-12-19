@@ -18,7 +18,7 @@
  * unknown client or an unregistered redirect URI gets an error page, never a
  * redirect.
  */
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
@@ -125,8 +125,10 @@ export function makeMcpOAuthRouteLayer(deps: McpOAuthRouteDeps) {
     // undefined when the request was refused before its body was parsed.
     const refuse = (status: number, errorBody: { error: string; error_description?: string }, body?: unknown) => {
       audit({
+        id: `mcp-refusal:${status}:${randomUUID()}`,
         source: 'dashboard',
         level: 'warn',
+        audience: 'feed',
         message: 'MCP client registration refused',
         details: JSON.stringify({ error: errorBody.error, redirectOrigins: redirectOriginsOf(body) }),
       });

@@ -33,7 +33,7 @@ function recordSuccess(issueId: string, steps: string[]): void {
   const message = `Removed merged-issue Docker stack/network for ${issueId}: ${steps.join('; ')}`;
   console.log(`[deacon] ${message}`);
   try {
-    emitActivityEntry({ source: 'cloister', level: 'info', issueId, message: `[deacon] ${message}` });
+    emitActivityEntry({ source: 'cloister', level: 'info', audience: 'timeline', issueId, message: `[deacon] ${message}` });
   } catch (error) {
     console.warn(`[deacon] Could not record merged Docker cleanup activity for ${issueId}: ${error}`);
   }

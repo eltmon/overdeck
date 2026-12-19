@@ -41,8 +41,11 @@ const BOOTSTRAP_FAST_POLL_COUNT = 30;
 const ANNOUNCE_MAX_AGE_MS = 60 * 60_000;
 const SUPERVISOR_UNIT_FAILED_REASON = 'supervisor-unit-failed';
 const SUPERVISOR_PROBE_TIMEOUT_MS = 2_000;
+const SUPERVISOR_DOWN_ACTIVITY_ID = 'supervisor-unreachable';
 let supervisorUnitFailureEpisodeActive = false;
 let supervisorReachability: SupervisorReachabilityTracker = createSupervisorReachabilityTracker();
+/** A supervisor-down row is in the feed; the next answered probe clears it. */
+let supervisorDownAnnounced = false;
 let cachedSupervisorUrl: string | null = null;
 
 /** Minimal conversation shape the announcer needs from the initiator's tmux session. */
@@ -92,6 +95,14 @@ function describeInitiator(
   return ` by ${initiator}`;
 }
 
+/**
+ * PAN-6732 FR-10: the `dashboard-restart` prefix puts a completed restart in the feed's
+ * one-row-per-day restart family. A failed restart keeps its own row, so it gets no prefix.
+ */
+function restartActivityId(status: RestartStatus): string {
+  return `dashboard-restart:${status.ts}`;
+}
+
 /** Map a restart-status entry to an activity-feed entry. Pure; exported for tests. */
 export function describeRestart(
   status: RestartStatus,
@@ -103,6 +114,7 @@ export function describeRestart(
       return {
         source: 'supervisor',
         level: 'error',
+        audience: 'feed',
         message: `Supervisor watchdog GAVE UP restarting the dashboard after ${status.attempts} attempt(s) — manual intervention required`,
         details: status.error,
       };
@@ -111,20 +123,25 @@ export function describeRestart(
       return {
         source: 'supervisor',
         level: 'error',
+        audience: 'diagnostic',
         message: `Supervisor watchdog dashboard restart failed (attempt ${status.attempts})${status.reason ? ` — ${status.reason}` : ''}`,
         details: status.error,
       };
     }
     return {
+      id: restartActivityId(status),
       source: 'supervisor',
       level: 'warn',
+      audience: 'feed',
       message: `Supervisor watchdog restarted the dashboard (attempt ${status.attempts}, ${seconds}s)${status.reason ? ` — ${status.reason}` : ''}`,
     };
   }
   const actor = describeInitiator(status.initiator, resolveConversation);
   return {
+    ...(status.success ? { id: restartActivityId(status) } : {}),
     source: 'dashboard',
     level: status.success ? 'info' : 'error',
+    audience: 'feed',
     message: status.success
       ? `Dashboard restarted via ${status.trigger}${actor} (${seconds}s)`
       : `Dashboard restart via ${status.trigger}${actor} failed`,
@@ -181,10 +198,24 @@ async function checkSupervisorReachable(deps: {
 }): Promise<void> {
   const answered = await deps.probe().catch(() => false);
   const report = supervisorReachability.observe(answered, deps.now());
+  if (answered && supervisorDownAnnounced) {
+    supervisorDownAnnounced = false;
+    deps.emit({
+      id: SUPERVISOR_DOWN_ACTIVITY_ID,
+      source: 'supervisor',
+      level: 'info',
+      audience: 'timeline',
+      message: `The supervisor at ${deps.url()} answers again.`,
+    });
+  }
   if (!report) return;
+  supervisorDownAnnounced = true;
   deps.emit({
+    id: SUPERVISOR_DOWN_ACTIVITY_ID,
     source: 'supervisor',
     level: 'error',
+    audience: 'feed',
+    needsYou: true,
     desktop: false,
     message: `The supervisor at ${deps.url()} has not answered for ${Math.floor(report.unreachableForMs / 1000)} s. `
       + 'Force Restart and the dashboard watchdog do not work until it runs again. Run `pan up` to start it.',
@@ -323,4 +354,5 @@ export function stopRestartAnnouncer(): void {
   if (timer) clearTimeout(timer);
   timer = null;
   supervisorReachability = createSupervisorReachabilityTracker();
+  supervisorDownAnnounced = false;
 }

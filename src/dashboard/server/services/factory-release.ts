@@ -383,6 +383,7 @@ async function applyFailed(
     id: `release-failed:${projectKey}:${snapshot.deploymentId}`,
     source: 'dashboard',
     level: 'error',
+    audience: 'feed',
     desktop: true,
     message:
       `Release failed in ${snapshot.environment} for ${projectKey} at ${sha7(snapshot.sha)}: ${reasonText}.` +
@@ -404,6 +405,7 @@ async function applyUnknownOrVerified(
       id: `release-unknown:${projectKey}:${snapshot.deploymentId}`,
       source: 'dashboard',
       level: 'warn',
+      audience: 'feed',
       message: `Release in ${snapshot.environment} for ${projectKey} at ${sha7(snapshot.sha)} could not be verified: ${reason}.`,
       details: `Inspect: pan rollout show ${projectKey} ${snapshot.deploymentId}\n\nRun the checks again: pan rollout recheck ${projectKey} ${snapshot.deploymentId}`,
     });
@@ -414,6 +416,7 @@ async function applyUnknownOrVerified(
     id: `release-verified:${projectKey}:${snapshot.deploymentId}`,
     source: 'dashboard',
     level: 'success',
+    audience: 'feed',
     message:
       `Release verified in ${snapshot.environment} for ${projectKey} at ${sha7(snapshot.sha)}.` +
       (hold
@@ -607,6 +610,7 @@ export async function handleDeploymentStatus(payload: unknown, deps: VerifyRelea
       id: `release-unavailable:${projectKey}:${deploymentId}`,
       source: 'dashboard',
       level: 'warn',
+      audience: 'feed',
       message: `Could not read deployment ${deploymentId} of ${fullName} from GitHub (${result.reason}). Run pan rollout sync ${projectKey} to retry.`,
     });
   }

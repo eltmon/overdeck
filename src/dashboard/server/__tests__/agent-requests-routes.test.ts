@@ -583,7 +583,7 @@ describe('operator agent request handlers', () => {
       status: 200,
       body: { requestId, status: 'delivered', file },
     });
-    expect(emitActivityEntryMock).toHaveBeenCalledWith({ source: 'dashboard', level: 'info', message: 'Secret OPENAI_API_KEY delivered to agent-pan-1 · PAN-1' });
+    expect(emitActivityEntryMock).toHaveBeenCalledWith({ source: 'dashboard', level: 'info', audience: 'feed', message: 'Secret OPENAI_API_KEY delivered to agent-pan-1 · PAN-1' });
 
     await expect(handleAgentRequestSecret(ROOT, requestId, JSON.stringify({ value: 'again' }), { requests, hasActiveAgentToken: active })).resolves.toEqual({
       status: 409,
@@ -628,7 +628,7 @@ describe('operator agent request handlers', () => {
       status: 200,
       body: { requestId, status: 'declined' },
     });
-    expect(emitActivityEntryMock).toHaveBeenCalledWith({ source: 'dashboard', level: 'info', message: 'Secret OPENAI_API_KEY declined for agent-pan-1 · PAN-1' });
+    expect(emitActivityEntryMock).toHaveBeenCalledWith({ source: 'dashboard', level: 'info', audience: 'diagnostic', message: 'Secret OPENAI_API_KEY declined for agent-pan-1 · PAN-1' });
     expect(handleAgentRequestDecline(ROOT, requestId, { requests })).toMatchObject({ status: 409, body: { code: 'not-pending' } });
   });
 
@@ -802,7 +802,7 @@ describe('operator machine-link handlers', () => {
       status: 200,
       body: { requestId, status: 'declined' },
     });
-    expect(emitActivityEntryMock).toHaveBeenCalledWith({ source: 'dashboard', level: 'info', message: 'Machine link declined for agent-pan-1 · PAN-1' });
+    expect(emitActivityEntryMock).toHaveBeenCalledWith({ source: 'dashboard', level: 'info', audience: 'diagnostic', message: 'Machine link declined for agent-pan-1 · PAN-1' });
   });
 
   it('links end to end: the agent gets the link store label, and no pairing code or body label reaches it', async () => {
@@ -819,7 +819,7 @@ describe('operator machine-link handlers', () => {
     const body = JSON.stringify({ environmentId: 'env-1', label: 'spoofed', pairingUrl: 'https://desk/#pair=odp_secret' });
     const linked = await handleAgentRequestLinked(ROOT, requestId, body, { requests, hasActiveAgentToken: active, findActiveLink: deskLink });
     expect(linked).toEqual({ status: 200, body: { requestId, status: 'linked', machine: { environmentId: 'env-1', label: 'desk' } } });
-    expect(emitActivityEntryMock).toHaveBeenCalledWith({ source: 'dashboard', level: 'info', message: 'Machine desk linked for agent-pan-1 · PAN-1' });
+    expect(emitActivityEntryMock).toHaveBeenCalledWith({ source: 'dashboard', level: 'info', audience: 'feed', message: 'Machine desk linked for agent-pan-1 · PAN-1' });
 
     const waited = await handleMachineLinkRequestWait(agentCredential('agent-pan-1'), requestId, null, undefined, { requests, caller: callerDeps });
     agentAnswers.push(waited);
@@ -898,7 +898,7 @@ describe('secret request flow (AC-12)', () => {
       expect(JSON.stringify(emitActivityEntryMock.mock.calls)).not.toContain(canary);
       for (const spy of spies) expect(JSON.stringify(spy.mock.calls)).not.toContain(canary);
       const delivered = emitActivityEntryMock.mock.calls.filter(([entry]) => String((entry as { message?: unknown }).message).startsWith('Secret '));
-      expect(delivered).toEqual([[{ source: 'dashboard', level: 'info', message: 'Secret EVAL_API_KEY delivered to agent-pan-1 · PAN-1' }]]);
+      expect(delivered).toEqual([[{ source: 'dashboard', level: 'info', audience: 'feed', message: 'Secret EVAL_API_KEY delivered to agent-pan-1 · PAN-1' }]]);
     } finally {
       for (const spy of spies) spy.mockRestore();
     }

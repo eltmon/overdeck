@@ -130,7 +130,8 @@ describe('public MCP Funnel middleware (PAN-4947)', () => {
     expect(refused.status).toBe(429);
     expect(refused.headers['retry-after']).toBe('50');
     expect(audit).toHaveBeenLastCalledWith({
-      source: 'dashboard', level: 'warn', message: 'Public MCP POST /oauth/mcp/register 429', details: '{"clientId":null,"ingress":"funnel"}',
+      id: expect.stringMatching(/^mcp-refusal:429:/),
+      source: 'dashboard', level: 'warn', audience: 'feed', message: 'Public MCP POST /oauth/mcp/register 429', details: '{"clientId":null,"ingress":"funnel"}',
     });
     expect((await send('POST', '/oauth/mcp/register', { ...FUNNEL, 'x-forwarded-for': '198.51.100.9' })).status).toBe(200);
     clock += 50_000;
@@ -368,6 +369,26 @@ describe('public MCP usage counting (PAN-6731)', () => {
     const snapshot = await realUsage.snapshot();
     const row = snapshot.clients.find((c) => c.clientId === `odc_${'2'.repeat(32)}`);
     expect(row?.lastHour).toEqual({ ok: 60, refused: 1 });
+  });
+
+  it('a 200 request writes no row; a 429 and a refusal are feed; a 401 is diagnostic (PAN-6732)', async () => {
+    const audienceFor = async (status: number) => {
+      audit.mockClear();
+      const layer = makeApp(HttpRouter.add('POST', '/mcp', Effect.succeed(HttpServerResponse.text('{}', { status }))));
+      await send('POST', '/mcp', FUNNEL, layer);
+      return audit.mock.calls.map(([entry]) => entry.audience);
+    };
+    expect(await audienceFor(200)).toEqual([]);
+    // Every OAuth sign-in starts with a 401 challenge, so it is routine.
+    expect(await audienceFor(401)).toEqual(['diagnostic']);
+    expect(await audienceFor(403)).toEqual(['feed']);
+    expect(await audienceFor(500)).toEqual(['feed']);
+
+    audit.mockClear();
+    for (let i = 0; i < 20; i += 1) expect((await send('POST', '/mcp')).status).toBe(200);
+    expect(audit).not.toHaveBeenCalled();
+    expect((await send('POST', '/mcp')).status).toBe(429);
+    expect(audit.mock.calls.map(([entry]) => entry.audience)).toEqual(['feed']);
   });
 
   it('announces a new client once (PAN-6731)', async () => {

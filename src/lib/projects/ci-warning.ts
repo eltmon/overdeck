@@ -17,7 +17,7 @@ export function noCiWarning(projectName: string, slug: string): string {
 export interface ProjectCiWarningDeps {
   readOriginUrl(path: string): Promise<string | null>;
   detect(slug: string): Promise<RepoCiPresence>;
-  emit(options: { id: string; source: 'dashboard'; level: 'warn'; message: string }): Promise<unknown>;
+  emit(options: { id: string; source: 'dashboard'; level: 'warn'; audience: 'feed'; message: string }): Promise<unknown>;
 }
 
 export const defaultProjectCiWarningDeps: ProjectCiWarningDeps = {
@@ -59,7 +59,7 @@ export async function collectProjectCiWarnings(
       const message = noCiWarning(config.name, slug);
       warnings.push(message);
       try {
-        await deps.emit({ id: `project-no-ci:${key}:${slug}`, source: 'dashboard', level: 'warn', message });
+        await deps.emit({ id: `project-no-ci:${key}:${slug}`, source: 'dashboard', level: 'warn', audience: 'feed', message });
       } catch {
         // NFR-1: the activity feed is best-effort; the warning is still returned.
       }

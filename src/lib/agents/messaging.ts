@@ -431,7 +431,7 @@ export async function messageAgent(
         : 'resume succeeded but message delivery timed out';
       const stopMsg = `Not restarting ${normalizedId} with a fresh session — ${why}; session rotation is disabled (PAN-1980). Agent left stopped; feedback queued in mail.`;
       console.warn(`[agents] ${stopMsg}`);
-      emitActivityEntry({ source: 'work-agent', level: 'error', message: `${normalizedId}: ${stopMsg}`, issueId: agentState.issueId });
+      emitActivityEntry({ source: 'work-agent', level: 'error', audience: 'feed', message: `${normalizedId}: ${stopMsg}`, issueId: agentState.issueId });
       return { delivered: false, queuedToMail: true, reason: stopMsg };
     }
 
@@ -554,6 +554,7 @@ export async function messageAgent(
       emitActivityEntry({
         source: 'work-agent',
         level: 'error',
+        audience: 'feed',
         message: `${normalizedId}: ${resumeMessage.error}`,
         issueId: agentState.issueId,
       });

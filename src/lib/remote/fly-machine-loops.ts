@@ -34,6 +34,7 @@
  */
 import { readFile } from 'node:fs/promises';
 
+import type { ActivityAudience } from '@overdeck/contracts';
 import { decideCodexAuthSync, parseCodexAuthSnapshot, pushVmCodexAuth, readVmCodexAuth, writeHomeCodexAuth } from '../anywhere/fly/codex-auth.js';
 import type { FlyMachineRecord } from '../anywhere/fly/machine-store.js';
 import { listFlyMachines, removeFlyMachine } from '../anywhere/fly/machine-store.js';
@@ -71,7 +72,7 @@ export interface FlyMachineLoopDeps {
   idleMinutes: () => Promise<number>;
   removeLink: (linkId: string) => Promise<unknown>;
   removeRecord: (id: string) => Promise<unknown>;
-  activity: (message: string, details: Record<string, unknown>) => void;
+  activity: (message: string, details: Record<string, unknown>, audience: ActivityAudience) => void;
   now: () => number;
   /** Environments hosting a linked work agent that is `starting` or `running` (PAN-4734 FR-11). */
   activeLinkedAgentEnvironmentIds: () => Set<string>;
@@ -89,7 +90,7 @@ const defaultDeps: FlyMachineLoopDeps = {
   idleMinutes: async () => (await loadConfig()).remote?.fly?.machine_idle_minutes ?? DEFAULT_IDLE_MINUTES,
   removeLink,
   removeRecord: removeFlyMachine,
-  activity: (message, details) => emitActivityEntry({ source: 'cloister', level: 'info', message, details: JSON.stringify(details) }),
+  activity: (message, details, audience) => emitActivityEntry({ source: 'cloister', level: 'info', audience, message, details: JSON.stringify(details) }),
   now: Date.now,
   activeLinkedAgentEnvironmentIds: () => new Set(listActiveRemoteAgentStates()
     .filter((state) => state.linked === true && state.environmentId)
@@ -203,7 +204,7 @@ export async function destroyAndForgetFlyMachine(
   if (record.linkId !== null) await deps.removeLink(record.linkId);
   await deps.removeRecord(record.id);
   idleSince.delete(record.id);
-  deps.activity(`Destroyed Fly machine ${record.label}: ${reason}`, { machineId: record.machineId, appName: record.appName, linkId: record.linkId, reason });
+  deps.activity(`Destroyed Fly machine ${record.label}: ${reason}`, { machineId: record.machineId, appName: record.appName, linkId: record.linkId, reason }, 'feed');
   return { destroyed: true, line: `destroyed ${record.label}: ${reason}` };
 }
 
@@ -244,7 +245,7 @@ export interface FlyCodexSyncDeps {
   /** Home's native Codex `auth.json`, or null when it does not exist. */
   readHomeAuth: () => Promise<string | null>;
   writeHomeAuth: (raw: string) => Promise<void>;
-  activity: (message: string, details: Record<string, unknown>) => void;
+  activity: (message: string, details: Record<string, unknown>, audience: ActivityAudience) => void;
 }
 
 async function readNativeCodexAuth(): Promise<string | null> {
@@ -303,7 +304,7 @@ export async function syncFlyCodexAuth(overrides: Partial<FlyCodexSyncDeps> = {}
         }
         await deps.writeHomeAuth(vm!.raw);
         home = parseCodexAuthSnapshot(vm!.raw);
-        deps.activity(`Codex sign-in refreshed on Fly machine ${record.label} copied home`, { machineId: record.machineId, appName: record.appName, linkId: record.linkId });
+        deps.activity(`Codex sign-in refreshed on Fly machine ${record.label} copied home`, { machineId: record.machineId, appName: record.appName, linkId: record.linkId }, 'diagnostic');
         lines.push(`Codex sign-in refreshed on ${record.label} copied home`);
       }
     } catch (error) {

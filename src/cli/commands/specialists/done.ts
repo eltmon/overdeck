@@ -254,6 +254,7 @@ export async function doneCommand(
     emitActivityEntry({
       source: 'review',
       level: 'warn',
+      audience: 'timeline',
       issueId: normalizedIssueId,
       message: `${normalizedIssueId} review verdict (${options.status}) refused: ${refusal}`,
     });
@@ -587,6 +588,8 @@ export async function doneCommand(
           id: `review-rejection-not-visible:${normalizedIssueId}:${options.runId ?? artifact.url}`,
           source: 'cloister',
           level: 'warn',
+          audience: 'feed',
+          needsYou: true,
           message: `${normalizedIssueId} needs you: ${reason}`,
           issueId: normalizedIssueId,
           details: JSON.stringify({ specialist: 'review-agent', source: 'specialists-done-rejection-not-visible', ...(options.runId ? { runId: options.runId } : {}) }),

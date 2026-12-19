@@ -210,7 +210,7 @@ export async function redispatchReviewSynthesis(
 
       const message = `Synthesis recovery for ${normalized}${opts.source ? ` (${opts.source})` : ''}: ${via} ${parentId} for run ${opts.runId}`;
       console.log(`[review-agent] ${message}`);
-      emitActivityEntry({ source: 'review', level: 'info', message, issueId: normalized });
+      emitActivityEntry({ source: 'review', level: 'info', audience: 'timeline', message, issueId: normalized });
       return { success: true, message };
     });
   } finally {

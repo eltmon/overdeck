@@ -125,6 +125,8 @@ export async function replayDeferredReviewVerdict(
     emitActivityEntry({
       source: 'review',
       level: 'warn',
+      audience: 'feed',
+      needsYou: true,
       issueId,
       message: `${issueId}: a ${status} review verdict could not be recorded after ${attempts} attempts — the review needs the operator`,
     });

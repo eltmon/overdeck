@@ -445,6 +445,7 @@ export function spawnPanCommand(
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
+      audience: 'timeline',
       issueId: issueId.toUpperCase(),
       message: `${description} started`,
     });
@@ -464,6 +465,7 @@ export function spawnPanCommand(
       emitActivityEntry({
         source: 'dashboard',
         level: code === 0 ? 'success' : 'error',
+        audience: code === 0 ? 'timeline' : 'feed',
         issueId: issueId.toUpperCase(),
         message: `${description} ${code === 0 ? 'completed' : 'failed'}`,
       });
@@ -479,6 +481,7 @@ export function spawnPanCommand(
         emitActivityEntry({
           source: 'dashboard',
           level: 'info',
+          audience: 'timeline',
           issueId: issueId.toUpperCase(),
           message: chain.phaseLabel,
         });

@@ -771,6 +771,7 @@ export const makeServerLayer = Layer.unwrap(
           emitActivityEntry({
             source: 'dashboard',
             level: 'success',
+            audience: 'diagnostic',
             message: `Dashboard started in ${mode}`,
           });
           emitActivityTts({

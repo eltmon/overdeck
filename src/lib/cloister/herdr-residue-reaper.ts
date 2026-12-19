@@ -210,7 +210,7 @@ async function sweep(deps: HerdrResidueReapDeps): Promise<string[]> {
 
     if (actions.length > 0) {
       logDeaconEvent(`[herdr-residue-reaper] ${actions.join('; ')}`);
-      emitActivityEntry({ source: 'cloister', level: 'warn', message: `Deacon closed ${actions.length} idle Herdr shell pane(s)` });
+      emitActivityEntry({ source: 'cloister', level: 'warn', audience: 'diagnostic', message: `Deacon closed ${actions.length} idle Herdr shell pane(s)` });
     }
     return actions;
   } catch {

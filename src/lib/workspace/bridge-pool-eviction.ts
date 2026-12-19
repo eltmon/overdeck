@@ -245,6 +245,7 @@ function recordEviction(
     d.emitActivity({
       source: 'cloister',
       level: 'warn',
+      audience: 'timeline',
       issueId: candidate.issueId,
       message: `stack-evicted: ${candidate.issueId}`,
       details: `Docker's bridge network pool was full, so ${candidate.composeProject} was brought down to free a network for ${requesterIssueId}. Its volumes were kept.${remaining} Run pan workspace rebuild ${candidate.issueId} to recreate it.`,

@@ -286,6 +286,7 @@ async function runFinishStrike(
   emitActivityEntry({
     source: 'cloister',
     level: notes.length > 0 ? 'warn' : 'info',
+    audience: 'timeline',
     message: `[strike-completion] ${summary}`,
     issueId: result.issueId,
   });

@@ -42,6 +42,7 @@ function activityEntry(hostname: string, cert: CtUnknownCertificate): EmitActivi
     id: `mcp-relay-ct:${hostname}:${serial}`,
     source: 'dashboard',
     level: 'error',
+    audience: 'feed',
     message: `Certificate Transparency shows a certificate for ${hostname} that this machine did not request`,
     details: JSON.stringify({ hostname, serial, issuer, names, notBefore, notAfter, crtShId }),
     link: '/settings/anywhere',
