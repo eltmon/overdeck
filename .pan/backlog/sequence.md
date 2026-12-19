@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T21:31:13.000Z · model: claude-opus-5-5 · open: 785_
+_Last sequenced: 2026-12-19T21:49:21.000Z · model: claude-opus-5-5 · open: 788_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -33,6 +33,7 @@ _Last sequenced: 2026-12-19T21:31:13.000Z · model: claude-opus-5-5 · open: 785
 | 16 | PAN-6335 | S | high | ok |  |  | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
 | 16 | PAN-6543 | M | high | ok |  |  | 15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result). |
 | 16 | PAN-6858 | S | high | ok |  |  | Agent gh shim refuses gh run watch, pr checks --watch and repeats within 30 s; stops agents draining the shared GitHub quota. |
+| 16 | PAN-6861 | S | high | ok |  | PAN-6858 | gh -R o/r before the command skips the shim's grant-label and destructive denies; agents could add released or merge a PR. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -72,6 +73,7 @@ _Last sequenced: 2026-12-19T21:31:13.000Z · model: claude-opus-5-5 · open: 785
 | 24 | PAN-6205 | S | high | ok |  |  | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
 | 24 | PAN-6301 | S | high | ok |  |  | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
 | 24 | PAN-6302 | XS | high | ok |  |  | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
+| 24 | PAN-6862 | S | high | needs-refinement |  | PAN-6858 | Sandboxed agents cannot append to the GitHub quota ledger, so doctor undercounts them; writable dir vs per-agent file undecided. |
 | 25 | PAN-6561 | XS | high | ok |  |  | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
 | 25 | PAN-6586 | M | high | ok |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
 | 25 | PAN-6587 | M | high | ok |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
@@ -87,6 +89,7 @@ _Last sequenced: 2026-12-19T21:31:13.000Z · model: claude-opus-5-5 · open: 785
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
 | 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
 | 30 | PAN-6850 | L | high | ok |  |  | Six gaps left after #6851: swarm merges, git status, late .git, migrate, partial clones, and lane reap deleting a nested repo's history. |
+| 30 | PAN-6860 | M | high | ok |  | PAN-6850 | trustedGitDir accepts a forged worktree record whose config.worktree runs a command on the host; reuse the #6856 checks, close the race. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
@@ -905,6 +908,10 @@ New follow-up on the just-merged multi-tenant ACL work; several Major findings t
 
 New child of PAN-6698 (phase 3, WI-11 and WI-24): the PRD gives the exact shim changes and tests, and its prerequisite wait verbs merged in #6844. It ranks in the top substrate tier because agent polling spends the same GitHub quota that merges and deploys need.
 
+### PAN-6861 (rank 16)
+
+New substrate issue: a leading -R reaches the real gh, so the shim's guards on operator-only labels and gh pr merge do not hold. The bypass was reproduced against a fake gh, and the fix reuses the command parser that PAN-6858 adds, so it ranks beside that issue and follows it.
+
 ### PAN-5833 (rank 17)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
@@ -1061,6 +1068,10 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
 
 New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is non-blocking, so it joins the small-hardening band at 24.
 
+### PAN-6862 (rank 24)
+
+New substrate issue: it weakens the measurement behind the PAN-6698 polling work but blocks no merge or deploy, so it ranks below the polling fixes. The issue leaves the ledger's write location as an open decision.
+
 ### PAN-6561 (rank 25)
 
 New issue. A flaky CI test fails unrelated PRs (seen on #6555 shard 2/4), which stalls the merge pipeline, so it ranks with the other quality-gate-admission test hardening (PAN-4705) near the top; the fix is a small change to the drive budget or to fake-time-only admission in one test file.
@@ -1105,14 +1116,6 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
 
 New issue: the findings are low severity while /ws/browser stays admin-only, but item 6 is a precondition for PAN-6042 (agent browser control), so it ranks in the substrate band below the pipeline-blocking fixes.
 
-### PAN-6288 (rank 30)
-
-New this run. Isolated-token and auth hardening finding from the PAN-6231 second security pass; substrate label sets a high floor, so it ranks with the earlier audit follow-ups (PAN-6255..6258).
-
-### PAN-6303 (rank 30)
-
-New PAN-6231 follow-up with a substrate label. The body rates it low risk (sequencing metadata only) and allows documenting it as intended, so it sits with the other minor hardening at 30.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1120,10 +1123,10 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T21:31:13.000Z",
+  "generatedAt": "2026-12-19T21:49:21.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 785,
+  "openCount": 788,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1488,6 +1491,21 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "dependsOn": [],
       "why": "Agent gh shim refuses gh run watch, pr checks --watch and repeats within 30 s; stops agents draining the shared GitHub quota.",
       "rationale": "New child of PAN-6698 (phase 3, WI-11 and WI-24): the PRD gives the exact shim changes and tests, and its prerequisite wait verbs merged in #6844. It ranks in the top substrate tier because agent polling spends the same GitHub quota that merges and deploys need.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6861",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6858"
+      ],
+      "why": "gh -R o/r before the command skips the shim's grant-label and destructive denies; agents could add released or merge a PR.",
+      "rationale": "New substrate issue: a leading -R reaches the real gh, so the shim's guards on operator-only labels and gh pr merge do not hold. The bypass was reproduced against a fake gh, and the fix reuses the command parser that PAN-6858 adds, so it ranks beside that issue and follows it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1999,6 +2017,21 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "planning": "auto"
     },
     {
+      "issue": "PAN-6862",
+      "rank": 24,
+      "size": "S",
+      "importance": "high",
+      "score": 60,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6858"
+      ],
+      "why": "Sandboxed agents cannot append to the GitHub quota ledger, so doctor undercounts them; writable dir vs per-agent file undecided.",
+      "rationale": "New substrate issue: it weakens the measurement behind the PAN-6698 polling work but blocks no merge or deploy, so it ranks below the polling fixes. The issue leaves the ledger's write location as an open decision.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-6561",
       "rank": 25,
       "size": "XS",
@@ -2190,6 +2223,21 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "dependsOn": [],
       "why": "Six gaps left after #6851: swarm merges, git status, late .git, migrate, partial clones, and lane reap deleting a nested repo's history.",
       "rationale": "Rank held: PR #6851 merged, so the code this builds on is on main, and a new comment adds a sixth gap (pan lane reap can delete a repository made inside a tracked directory), but that gap is non-blocking lost history and isolation is still off by default.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6860",
+      "rank": 30,
+      "size": "M",
+      "importance": "high",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6850"
+      ],
+      "why": "trustedGitDir accepts a forged worktree record whose config.worktree runs a command on the host; reuse the #6856 checks, close the race.",
+      "rationale": "New follow-up to PAN-6850: host git used by pan done, the merge door and verification can run a filter from a forged worktree record. It ranks with PAN-6850 because isolation is still off by default and the issue was not exercised from inside a sandbox.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12278,6 +12326,27 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6850",
+      "to": "PAN-6860",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6858",
+      "to": "PAN-6861",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6858",
+      "to": "PAN-6862",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.8
     },
     {
       "from": "PAN-750",
