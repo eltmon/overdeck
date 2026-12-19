@@ -311,6 +311,23 @@ describe("composeFeed", () => {
     expect(fold.prune(threeDays + 5 * 24 * 60 * 60 * 1000)).toEqual(["issue:PAN-1"])
   })
 
+  it("an issue that comes back after its row aged out reads the same as after a restart", () => {
+    const day = 24 * 60 * 60 * 1000
+    const merged = journal("10:00", "PAN-1", "merge.completed", { reason: "GitHub PR #12 is merged" })
+    const later = new Date(Date.parse(at("10:00")) + 2 * day).toISOString()
+    const closed: FeedSourceEvent = { type: "issue.statusChanged", timestamp: later, payload: { issueId: "PAN-1", canonicalStatus: "done" } }
+    const live = createActivityFeedFold()
+    live.apply(merged)
+    expect(live.prune(Date.parse(later) - 1)).toEqual(["issue:PAN-1"])
+    expect(live.rows()).toEqual([])
+    live.apply(closed)
+    const restarted = createActivityFeedFold()
+    restarted.apply(merged)
+    restarted.apply(closed)
+    expect(live.rows()).toEqual(restarted.rows())
+    expect(live.rows()).toEqual([expect.objectContaining({ summary: "PR #12 merged and the issue is closed." })])
+  })
+
   it("rows older than the window are pruned and not shown", () => {
     const fold = createActivityFeedFold()
     fold.apply(planning("10:00", "PAN-1"))

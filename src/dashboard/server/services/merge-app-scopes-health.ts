@@ -33,7 +33,6 @@ export async function warnIfAppCannotMerge(deps: WarnAppCannotMergeDeps = {}): P
       source: 'dashboard',
       level: 'warn',
       audience: 'feed',
-      needsYou: true,
       message: `GitHub App installation cannot merge: missing ${missing.join(', ')}`,
     });
   } catch (error) {

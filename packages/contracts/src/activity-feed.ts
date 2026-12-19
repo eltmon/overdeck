@@ -479,13 +479,18 @@ export interface ActivityFeedFold {
   /** The row for a key, or null when it no longer shows. */
   row(key: string): FeedRow | null
   rows(): FeedRow[]
-  /** Forget rows older than the window or past the caps. Returns the removed keys. */
+  /** Take rows older than the window, or past the caps, out of the feed. Returns their keys. */
   prune(now: number, windowMs?: number): string[]
 }
 
 export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): ActivityFeedFold {
   const issues = new Map<string, IssueState>()
   const entries = new Map<string, FeedEntryRow>()
+  /**
+   * Issues whose row aged out. Their state stays for the retention period, so an issue that merged on
+   * Monday and closes on Wednesday reads the same as after a restart, which folds the whole period.
+   */
+  const hidden = new Set<string>()
 
   const stateFor = (issueId: string): IssueState => {
     const known = issues.get(issueId)
@@ -653,18 +658,24 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
   const rows = (): FeedRow[] => {
     const all: FeedRow[] = [...entries.values()]
     for (const state of issues.values()) {
+      if (hidden.has(state.issueId)) continue
       const row = issueRow(state)
       if (row) all.push(row)
     }
     return all.sort(byNewest)
   }
 
+  const applyEvent = (event: FeedSourceEvent): string | null => {
+    if (event.type === "activity.entry") return applyActivity(event)
+    const issueId = eventIssueId(event)
+    return issueId && applyStage(event, issueId) ? `issue:${issueId}` : null
+  }
+
   return {
     apply(event) {
-      if (event.type === "activity.entry") return applyActivity(event)
-      const issueId = eventIssueId(event)
-      if (!issueId) return null
-      return applyStage(event, issueId) ? `issue:${issueId}` : null
+      const key = applyEvent(event)
+      if (key?.startsWith("issue:")) hidden.delete(key.slice("issue:".length))
+      return key
     },
     row: rowFor,
     rows,
@@ -675,8 +686,14 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
         const max = row.kind === "issue" ? MAX_ISSUE_ROWS : MAX_ENTRY_ROWS
         if (isCurrent(row, now, windowMs) && ++counts[row.kind] <= max) continue
         removed.push(row.key)
-        if (row.kind === "issue") issues.delete(row.issueId)
+        if (row.kind === "issue") hidden.add(row.issueId)
         else entries.delete(row.key)
+      }
+      const oldest = new Date(now - Math.max(windowMs, ACTIVITY_FEED_RETENTION_MS)).toISOString()
+      for (const issueId of hidden) {
+        if ((issues.get(issueId)?.at ?? "") >= oldest) continue
+        issues.delete(issueId)
+        hidden.delete(issueId)
       }
       return removed
     },

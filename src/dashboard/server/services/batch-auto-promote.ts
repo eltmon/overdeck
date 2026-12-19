@@ -245,7 +245,7 @@ async function runTick(
   const notify = deps.notify ?? (await (async () => {
     const { emitActivityEntry } = await import('../../../lib/activity-logger.js');
     return (entry: { id: string; message: string; level: 'warn' }) =>
-      emitActivityEntry({ source: 'dashboard', audience: 'feed', needsYou: true, link: '/flywheel', ...entry });
+      emitActivityEntry({ source: 'dashboard', audience: 'feed', link: '/flywheel', ...entry });
   })());
   const say = (gen: string, line: string) => {
     if (lastLogged.get(gen) === line) return;
