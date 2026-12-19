@@ -19,12 +19,14 @@ export type { PackedCommit, PackedTimelapseData } from './packed.js';
 export { PACKED_FORMAT, isPacked, pack, unpack } from './packed.js';
 export { DEFAULT_NO_WEBGL, DEFAULT_SPEEDS, mount, normalizeData } from './mount.js';
 export type {
+  CaptureOptions,
   MountOptions,
   PlayerContext,
   PlayerEvent,
   PlayerState,
   PlayerStats,
   SelectFileInfo,
+  TimelapseCapture,
   TimelapseController,
 } from './mount.js';
 export type { LegendEntry } from './colors.js';
