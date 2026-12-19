@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T12:01:27.912381Z · model: claude-opus-5-5 · open: 805_
+_Last sequenced: 2026-12-19T12:31:40.654280Z · model: claude-opus-5-5 · open: 805_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -12,8 +12,8 @@ _Last sequenced: 2026-12-19T12:01:27.912381Z · model: claude-opus-5-5 · open: 
 | 10 | PAN-6698 | L | critical | ok |  |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
-| 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
-| 14 | PAN-5983 | M | high | ok |  |  | Auto-start retry after a failed remote start is refused as 'already running' with no agent alive, then abandoned for good. |
+| 14 | PAN-5529 | M | high | ok |  | PAN-4554 | Fixed by PR #6808 (PAN-4554, in review), which closes it; don't pick up separately. Auto-start recovery gaps. |
+| 14 | PAN-5983 | M | high | ok |  | PAN-4554 | Fixed by PR #6808 (PAN-4554, in review), which closes it; don't pick up separately. Leaked start claim abandoned retries. |
 | 14 | PAN-5994 | S | high | ok |  |  | Deleted-branch MR lookup can count an older merged MR on the same branch name; require reviewed head as ancestor of merged head. |
 | 14 | PAN-6006 | M | high | ok |  |  | Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones. |
 | 15 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
@@ -843,11 +843,11 @@ Rank unchanged; PAN-5526 merged, so that dependency is removed and the remaining
 
 ### PAN-5529 (rank 14)
 
-Rank unchanged; PAN-5498 closed, so that dependency is removed.
+Rank unchanged. PR #6808 for PAN-4554 fixes all five recovery gaps with tests and closes this issue on merge, so it now depends on PAN-4554.
 
 ### PAN-5983 (rank 14)
 
-New bug: a stale start claim makes the post-planning hand-off retry stand down permanently, so planned issues never start without a manual pan start. It belongs with the PAN-5529/PAN-4710 auto-start hand-off cluster at rank 14 because it strands pipeline pickup.
+Rank unchanged. PR #6808 for PAN-4554 names this as its root cause and closes it on merge, so it now depends on PAN-4554 instead of needing its own pickup.
 
 ### PAN-5994 (rank 14)
 
@@ -1140,7 +1140,7 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T12:01:27.912381Z",
+  "generatedAt": "2026-12-19T12:31:40.654280Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 805,
@@ -1244,9 +1244,11 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
       "importance": "high",
       "score": 74,
       "condition": "ok",
-      "dependsOn": [],
-      "why": "Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked.",
-      "rationale": "Rank unchanged; PAN-5498 closed, so that dependency is removed.",
+      "dependsOn": [
+        "PAN-4554"
+      ],
+      "why": "Fixed by PR #6808 (PAN-4554, in review), which closes it; don't pick up separately. Auto-start recovery gaps.",
+      "rationale": "Rank unchanged. PR #6808 for PAN-4554 fixes all five recovery gaps with tests and closes this issue on merge, so it now depends on PAN-4554.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1257,9 +1259,11 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
       "importance": "high",
       "score": 72,
       "condition": "ok",
-      "dependsOn": [],
-      "why": "Auto-start retry after a failed remote start is refused as 'already running' with no agent alive, then abandoned for good.",
-      "rationale": "New bug: a stale start claim makes the post-planning hand-off retry stand down permanently, so planned issues never start without a manual pan start. It belongs with the PAN-5529/PAN-4710 auto-start hand-off cluster at rank 14 because it strands pipeline pickup.",
+      "dependsOn": [
+        "PAN-4554"
+      ],
+      "why": "Fixed by PR #6808 (PAN-4554, in review), which closes it; don't pick up separately. Leaked start claim abandoned retries.",
+      "rationale": "Rank unchanged. PR #6808 for PAN-4554 names this as its root cause and closes it on merge, so it now depends on PAN-4554 instead of needing its own pickup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11929,6 +11933,20 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.35
+    },
+    {
+      "from": "PAN-4554",
+      "to": "PAN-5529",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-4554",
+      "to": "PAN-5983",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-4629",
