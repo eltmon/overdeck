@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6657",
   "created": "2026-12-19T00:04:17.039Z",
-  "updated": "2026-12-19T01:05:53.422Z",
+  "updated": "2026-12-19T01:06:31.934Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -142,14 +142,31 @@
       "doneAt": "2026-12-19T00:57:13.608Z"
     },
     "frontend-open-repo-link": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6657",
-      "claimedAt": "2026-12-19T01:05:51.639Z"
+      "claimedAt": "2026-12-19T01:05:51.639Z",
+      "doneAt": "2026-12-19T01:06:31.934Z"
     },
     "frontend-ref-notice-toast": {
       "status": "in_progress",
       "claimedBy": "agent-pan-6657",
       "claimedAt": "2026-12-19T01:05:53.422Z"
+    },
+    "frontend-open-repo-link.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:06:31.934Z"
+    },
+    "frontend-open-repo-link.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:06:31.934Z"
+    },
+    "frontend-open-repo-link.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:06:31.934Z"
+    },
+    "frontend-open-repo-link.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:06:31.934Z"
     }
   }
 }
