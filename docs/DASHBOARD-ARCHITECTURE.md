@@ -2503,6 +2503,24 @@ window while the question it copies, and its answer, are not. Reading the
 copy re-showed an answered question dated "now". Every record type other
 than `assistant` and `user` is skipped for this reason.
 
+**Questions older than the scan window (PAN-6682).** The window is the last
+512 KB of the transcript, aligned to a line start `W`
+(`readPendingInputWindow` in `src/lib/pending-input-window.ts`). A
+hook-denied AskUserQuestion whose `tool_use` line falls before `W` stays
+pending until an operator turn — the same rule as above — but more than
+512 KB of non-operator records (task notifications, `api-request-blob`
+copies, large attachments) between the denial and `W` used to push it out of
+the window and drop it from Needs-You. `carriedAsksBefore`, also in
+`pending-input-window.ts`, closes that gap with a second, capped scan over
+`[W - 16 MiB, W)` that `scanPendingInputs` merges ahead of the window's own
+questions. The carry adds only AskUserQuestions; it never carries
+`EnterPlanMode`/`ExitPlanMode` state, which stays scoped to the live window.
+A per-transcript memo (`(path, ino, offset)`, 512-entry LRU) makes a rescan
+of an unchanged transcript read only the bytes appended since the last
+scan; a cold scan (no memo hit, or a different inode) reads at most 16 MiB
+before `W`. An operator turn found inside the window resolves everything
+before it too, so the scan skips the carry entirely for that turn.
+
 **Detection.** `src/dashboard/server/services/needs-you-push-service.ts` feeds
 one dispatcher from four sources:
 
@@ -4513,7 +4531,9 @@ per agent. PRD: `.pan/drafts/pan-6440.md`.
 - **Pending-input scans**: `scanPendingInputs()` stats the transcript
   asynchronously and returns a cached result while its `(size, mtimeMs)` holds
   (`src/lib/pending-inputs-cache.ts`, 512-entry LRU, structured clones). A
-  failed read is never cached.
+  failed read is never cached. A second, separate 512-entry LRU in
+  `src/lib/pending-input-window.ts` memoizes the PAN-6682 carry scan by
+  `(path, ino, offset)` so a rescan reads only newly appended bytes.
 - **Needs-You**: `buildNeedsYou()` and the push service share one
   pending-input conversation read (`readConversationsPendingInputShared()` in
   `services/needs-you-feed.ts`): one read in flight, a success reused 5 s, a

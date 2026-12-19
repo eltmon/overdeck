@@ -176,6 +176,11 @@ export const COMMAND_GROUPS = {
     load: () => import('./commands/scope.js'),
     register: (mod, program) => mod.registerScopeCommands(program),
   }),
+  map: group({
+    names: ['map'],
+    load: () => import('./commands/map.js'),
+    register: (mod, program) => mod.registerMapCommands(program),
+  }),
   spawn: group({
     names: ['spawn'],
     load: () => import('./commands/spawn.js'),

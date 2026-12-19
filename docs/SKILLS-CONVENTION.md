@@ -55,7 +55,7 @@ Verbs that **don't** get wrapped (current exclusion list, with rationale):
 | `pan backup`, `pan restore` | `--help` is sufficient; no judgment calls. |
 | `pan caveman-compress` | Internal-only utility. |
 | `pan fork`, `pan unarchive-conversation`, `pan resume` | Single-purpose, output is self-explanatory. |
-| `pan map` | No CLI verb exists; `/pan-map` is a topical skill for bootstrapping `.overdeck/context/codebase/` orientation files. |
+| `pan map` | `pan map` manages architecture maps and its `--help` plus `features/architecture-maps.mdx` cover it; `/pan-map` is the unrelated topical skill for `.overdeck/context/codebase/` orientation files. |
 | `pan open` | `--help` covers targets and flags; see `features/open-in-overdeck.mdx`. |
 | `pan integrate` | `--help` covers targets and flags; see `features/open-in-overdeck.mdx`. |
 | `pan recover`, `pan restore` | Recovery flows are documented in workflow skills (`pan-diagnose`). |
