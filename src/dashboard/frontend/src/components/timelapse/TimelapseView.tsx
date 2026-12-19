@@ -12,9 +12,17 @@
  *   only for ready data with another head sha.
  * - A workspace timelapse is live (useTimelapseLive.ts): new commits append
  *   to the player, and a remount at the same head re-applies them.
+ * - Export (PAN-6708) offers the HTML page and a Video clip (ClipExportDialog);
+ *   Share opens the Shared Sessions dialog for this timelapse. Neither shows
+ *   for a target that is missing or not a git repository (Share) or not ready
+ *   (Export).
  */
+import { timelapseTargetId } from '@overdeck/contracts'
 import type { Attributes, TimelapseController, TrackPoint } from '@overdeck/timelapse'
+import { Users } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+
+import { openShareDialog } from '../chat/sharing/ShareDialog'
 
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu'
 import { ClipExportDialog, type ClipExportDeps } from './ClipExportDialog'
@@ -214,6 +222,16 @@ export function TimelapseView({ target, actions, label, clipDeps }: TimelapseVie
             </>
           )}
         </span>
+        {result?.state !== 'not-found' && result?.state !== 'not-git' && (
+          <button
+            type="button"
+            className={styles.button}
+            onClick={() => openShareDialog({ kind: 'timelapse', targetId: timelapseTargetId(target), title: label ?? 'Timelapse' })}
+          >
+            <Users size={12} aria-hidden="true" />
+            Share
+          </button>
+        )}
         {live && <span className={styles.status}>Live</span>}
         {status && <span className={styles.status}>{status}</span>}
         {(result?.state === 'failed' || query.isError) && (

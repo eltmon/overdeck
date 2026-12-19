@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { useShareDialogStore } from '../../chat/sharing/ShareDialog'
 import { TimelapseView, type TimelapseActions, type TimelapseViewProps } from '../TimelapseView'
 
 const player = vi.hoisted(() => {
@@ -199,5 +200,21 @@ describe('TimelapseView', () => {
     view.unmount()
     expect(recording.cancel).toHaveBeenCalled()
     document.documentElement.className = ''
+  })
+
+  it('Share opens the share dialog for the workspace timelapse', async () => {
+    respond(200, { status: 'ready', headSha: 'h1', forkT: null, data: DATA })
+    renderView(actions(), { target: { kind: 'workspace', workspaceId: 'ws-1' }, label: 'Timelapse · ws-1' })
+    await waitFor(() => expect(player.mount).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+    expect(useShareDialogStore.getState().target).toEqual({ kind: 'timelapse', targetId: 'workspace:ws-1', title: 'Timelapse · ws-1' })
+    useShareDialogStore.getState().close()
+  })
+
+  it('hides Share for a target that is not a git repository', async () => {
+    respond(409, { error: 'not-a-git-repo' })
+    renderView()
+    expect(await screen.findByText('Timelapse needs a git repository.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull()
   })
 })
