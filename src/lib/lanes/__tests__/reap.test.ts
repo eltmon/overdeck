@@ -320,4 +320,23 @@ describe('reapLane and a nested repository (PAN-6845)', () => {
       expect(deps.archiveByName).not.toHaveBeenCalled();
     });
   }
+
+  // 0xff is not UTF-8, so the path git prints cannot be turned back into the name on disk.
+  for (const [name, key, nested] of [['refuses a lane with one', 'bytes-inner', true], ['still reaps a lane without one', 'bytes-plain', false]] as const) {
+    it(`${name} in a tracked directory whose name is not UTF-8`, async () => {
+      const { name: lane, cwd } = builderLane(key);
+      const inLane = (script: string) => execFileSync('sh', ['-c', `bad=$(printf 'd\\377'); ${script}`], { cwd, env: GIT_ENV, stdio: 'pipe' });
+      inLane('mkdir -p "$bad/in" && echo d > "$bad/in/d.txt" && git add -A && git commit -q -m dir');
+      if (nested) inLane('git init -q "$bad/in" && git -C "$bad/in" add -A && git -C "$bad/in" commit -q -m inner');
+      const deps = { ...harness().deps, git: undefined as never };
+
+      if (nested) {
+        expect((await rejection(reapLane(lane, {}, deps))).message).toMatch(/nested git repository at d\uFFFD\/in/);
+        expect(existsSync(cwd)).toBe(true);
+      } else {
+        await reapLane(lane, {}, deps);
+        expect(existsSync(cwd)).toBe(false);
+      }
+    });
+  }
 });

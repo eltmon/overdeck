@@ -10,7 +10,7 @@
  * snapshots, vault captures and edit workspaces leave nested repositories out of `git add`
  * (`nestedRepositoryExcludes`, PAN-6845).
  */
-import { lstat, readFile } from 'node:fs/promises';
+import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 
 import { parseGitlinks } from '../cloister/bookkeeping-paths.js';
@@ -92,6 +92,25 @@ export async function nestedRepositoryPaths(dir: string, git: NestedRepoGit): Pr
 }
 
 /**
+ * The paths on disk that git's output `path` can name under `dir`, as bytes. A name that is not UTF-8
+ * reaches us with U+FFFD in place of the lost bytes, so it is matched against the folder's real names.
+ */
+async function pathsOnDisk(dir: string, path: string): Promise<Buffer[]> {
+  let found: Buffer[] = [Buffer.from(dir)];
+  for (const name of path.split('/')) {
+    const next: Buffer[] = [];
+    for (const parent of found) {
+      const names = name.includes('\uFFFD')
+        ? (await readdir(parent, { encoding: 'buffer' }).catch(() => [])).filter((entry) => entry.toString('utf8') === name)
+        : [Buffer.from(name)];
+      for (const entry of names) next.push(Buffer.concat([parent, Buffer.from('/'), entry]));
+    }
+    found = next;
+  }
+  return found;
+}
+
+/**
  * PAN-6850: the directories under `dir` that hold tracked files and are also repositories of their own.
  * git lists such a repository nowhere: the directory is not untracked and its files are not replaced.
  * `git add` stages the files and does not enter it, so only a caller about to delete `dir` needs this.
@@ -102,7 +121,11 @@ export async function trackedDirectoryRepositories(dir: string, git: NestedRepoG
     for (let parent = posix.dirname(path); parent !== '.' && !directories.has(parent); parent = posix.dirname(parent)) directories.add(parent);
   }
   const found: string[] = [];
-  for (const path of directories) if (await lstat(join(dir, path, '.git')).then(() => true, () => false)) found.push(path);
+  for (const path of directories) {
+    for (const onDisk of await pathsOnDisk(dir, path)) {
+      if (await lstat(Buffer.concat([onDisk, Buffer.from('/.git')])).then(() => true, () => false)) found.push(path);
+    }
+  }
   return found;
 }
 
