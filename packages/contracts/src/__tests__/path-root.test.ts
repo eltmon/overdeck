@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { resolvePathRoot } from "../path-root"
+import { parseTargetRootValue, resolvePathRoot, targetRootId } from "../path-root"
 
 const projects = [
   { key: "overdeck", path: "/home/u/Projects/overdeck" },
@@ -59,5 +59,56 @@ describe("resolvePathRoot", () => {
       projectKey: "overdeck",
       rootId: "project:overdeck",
     })
+  })
+
+  it("maps a path under a target outside every project to a target root", () => {
+    const targets = [{ projectKey: "overdeck", path: "/home/u/other/repo-worktree" }]
+    expect(resolvePathRoot("/home/u/other/repo-worktree/src/x.ts", projects, [], targets)).toEqual({
+      kind: "root",
+      projectKey: "overdeck",
+      rootId: targetRootId("overdeck", "/home/u/other/repo-worktree"),
+    })
+  })
+
+  it("prefers the project root over a target nested inside it", () => {
+    const targets = [{ projectKey: "overdeck", path: "/home/u/Projects/overdeck/docs-site" }]
+    expect(resolvePathRoot("/home/u/Projects/overdeck/docs-site/page.mdx", projects, [], targets)).toEqual({
+      kind: "root",
+      projectKey: "docs",
+      rootId: "project:docs",
+    })
+  })
+
+  it("picks the longest target path, then the alphabetically first key on a tie", () => {
+    const outer = [
+      { projectKey: "overdeck", path: "/t" },
+      { projectKey: "overdeck", path: "/t/inner" },
+    ]
+    expect(resolvePathRoot("/t/inner/f", [], [], outer)).toMatchObject({
+      rootId: targetRootId("overdeck", "/t/inner"),
+    })
+
+    const tied = [
+      { projectKey: "zeta", path: "/t2" },
+      { projectKey: "alpha", path: "/t2" },
+    ]
+    expect(resolvePathRoot("/t2/f", [], [], tied)).toEqual({
+      kind: "root",
+      projectKey: "alpha",
+      rootId: targetRootId("alpha", "/t2"),
+    })
+  })
+
+  it("behaves identically to before when no targets are passed", () => {
+    expect(resolvePathRoot("/home/u/elsewhere", projects, [])).toEqual({ kind: "outside" })
+    expect(resolvePathRoot("/home/u/elsewhere", projects, [], [])).toEqual({ kind: "outside" })
+  })
+
+  it("round-trips targetRootId through parseTargetRootValue and rejects malformed values", () => {
+    const id = targetRootId("k", "/a/b c:d")
+    expect(parseTargetRootValue(id.slice("target:".length))).toEqual({ projectKey: "k", path: "/a/b c:d" })
+    expect(parseTargetRootValue("a:b:%2Fx")).toEqual({ projectKey: "a:b", path: "/x" })
+    expect(parseTargetRootValue("k:%E0")).toBeNull()
+    expect(parseTargetRootValue("k:relative")).toBeNull()
   })
 })

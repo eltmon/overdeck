@@ -63,6 +63,17 @@ describe('useConversationMutations — pull requests (PAN-3822)', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('someone/else is not a repository of this project', expect.anything()));
   });
 
+  it('shows the server explanation when the conversation has no repository (PAN-6721)', async () => {
+    const error = 'Cannot resolve "#42": project "norepo" has no repository configured. Set github_repo or gitlab_repo for it in projects.yaml, or paste the full pull request URL.';
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error, code: 'invalid_ref' }), { status: 400 }));
+    const { view } = setup();
+
+    act(() => { view.result.current.linkPullRequest({ name: 'conv-a', ref: '#42' }); });
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(error, expect.anything()));
+    expect(toast.error).not.toHaveBeenCalledWith('Failed to link pull request', expect.anything());
+  });
+
   it('unlinks via DELETE with the ref in the query string', async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ unlinked: true }), { status: 200 }));
     const { view } = setup();

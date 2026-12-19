@@ -1186,5 +1186,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   returns `null` when Herdr does not answer. A reader that turns it into `[]` drops every pending
   conversation question; the pending-input feed answers 503 `liveness-unknown`, and `buildNeedsYou()`
   keeps its last successful list.
+- **Only the dashboard and the deacon child wire an activity store** (`setActivityEventStoreProvider`,
+  `src/lib/activity-logger.ts`). In a CLI process (`pan admin specialists done`, the verification
+  worker) `emitActivityEntry` drops the entry silently. Code that may run there emits with
+  `emitActivityEntryOncePortable` (HTTP append-once fallback) or journals for a patrol to announce.
 
 <!-- last-verified: 2026-11-04 -->
