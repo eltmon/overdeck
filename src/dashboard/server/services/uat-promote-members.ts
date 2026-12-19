@@ -127,8 +127,9 @@ export async function readPromoteMemberStates(
         memberStates.set(issueId, { eligible: false, reason: `is not ready to merge: ${refusal}` });
         return;
       }
-      // PAN-5786: and only at the heads its review approved.
-      const moved = polyrepo ? await memberReviewedHeadsRefusal(member) : null;
+      // PAN-5786: and only at the heads its review approved. PAN-5926: the
+      // check runs git (the door's chain check), so it shares the deadline.
+      const moved = polyrepo ? await withDeadline(memberReviewedHeadsRefusal(member), PROMOTE_MEMBER_READ_DEADLINE_MS) : null;
       memberStates.set(issueId, readyIds && !(await readyIds).has(issueId)
         ? { eligible: false, reason: 'is not ready to merge: one of its member-repo PRs or MRs is not ready' }
         : moved ? { eligible: false, reason: moved } : { eligible: true });

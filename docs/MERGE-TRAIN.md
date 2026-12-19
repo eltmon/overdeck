@@ -151,16 +151,34 @@ per-issue merge route reads; see "Polyrepo reviewed heads" in
 - **Build.** The reconciler's polyrepo ready set passes through
   `pinReadySetToReviewedHeads` (`src/dashboard/server/services/uat-reviewed-heads.ts`).
   A member whose record refuses (no approval, an unproven one, a newer review
-  round), or one of whose repos' pushed branch (`origin/<branch>`) is not its
-  reviewed head, is left out of the batch with the reason `needs re-review: …`,
-  for example `needs re-review: api moved after approval (pushed 9f1c…,
-  reviewed 2b7e…)`. The reason is logged and posted to the activity feed once
-  per member and reason. The other members proceed. Each
-  kept contribution carries `reviewedSha`, and assembly merges that commit by
-  SHA (`mergeBranch(branch, sha)`), so a push after the check cannot change
-  what lands. Nothing falls back to the pushed branch. A left-out member
-  returns to the ready set once a new review records its heads, which
-  rebuilds the batch.
+  round), or one of whose repos' pushed branch (`origin/<branch>`) is not an
+  accepted head, is left out of the batch with the reason `needs re-review: …`,
+  for example `needs re-review: api's branch at 9f1c… is not its reviewed head
+  2b7e… plus bookkeeping-only commits and clean merges of main: commit 9f1c…
+  changes src/app.ts, …`. The reason is logged and posted to the activity feed
+  once per member and reason. The other members proceed.
+
+  An accepted head is the reviewed head, or (PAN-5926) the reviewed head
+  followed only by what the per-issue merge door accepts: commits that touch
+  only review-free bookkeeping paths (`.pan/**` such as a continue-file
+  commit, but not `.pan/skills/`, `.pan/skill-overrides/`, `.pan/context/` or
+  `.overdeck/memory/`, which `REVIEW_REQUIRED_BOOKKEEPING_PREFIXES` in
+  `src/lib/cloister/bookkeeping-paths.ts` still sends to review) and clean
+  merges of the target. The check is the door's own
+  (`doorMergeChainCheck` in
+  `src/dashboard/server/routes/workspaces/polyrepo-member-update.ts`), run in
+  the project's member checkout. A git failure during the check skips the
+  reconcile tick, the same as a pushed head that cannot be read, so an outage
+  never drops a member.
+
+  Each kept contribution carries `reviewedSha`, the pushed head that passed
+  the check, and assembly merges that commit by SHA (`mergeBranch(branch,
+  sha)`), so a push after the check cannot change what lands. The pin is the
+  pushed head, not the reviewed SHA, because the reconciler compares the
+  member anchor assembly stores with the branch head it reads live; a
+  reviewed-SHA pin under a branch with bookkeeping commits would read stale on
+  every tick. A left-out member returns to the ready set once a new review
+  records its heads, which rebuilds the batch.
 - **Promote.** See "Promote member check" below.
 
 The batch window and auto-promote still apply only to GitHub monorepo auto
@@ -691,13 +709,16 @@ member before anything merges (PAN-5680):
   keeps the gate's refusal.
 - A polyrepo member must have been merged into the batch at its reviewed
   heads (PAN-5786, `memberReviewedHeadsRefusal`). Each repo head the batch
-  merged (`uat_generation_member_repos.head_sha`) is compared with the head
-  the server recorded for the member's approval. A repo that moved, a member
-  with no record, or a member the batch recorded no repo head for is
-  ineligible with a `needs re-review: …` reason, for example `needs re-review:
-  api moved after approval (the batch merged 9f1c…, the review approved
-  2b7e…)`. The reconciler then rebuilds the batch without that member, and
-  the rest promote.
+  merged (`uat_generation_member_repos.head_sha`) must be the head the server
+  recorded for the member's approval, or that head plus only bookkeeping-only
+  commits and clean merges of the target (PAN-5926, the same chain check as at
+  build). A repo that moved otherwise, a member with no record, or a member
+  the batch recorded no repo head for is ineligible with a `needs re-review: …`
+  reason, and the reconciler then rebuilds the batch without that member, so
+  the rest promote. A head the check cannot read makes the member's state
+  unreadable instead: the promote stays blocked, the reconciler skips its
+  ticks while the read keeps failing, and the promote can be retried once git
+  reads recover.
 - All of these reads share one deadline, `PROMOTE_MEMBER_READ_DEADLINE_MS`
   (60 seconds). A member whose read fails or runs past it is ineligible with
   the reason `state could not be read (<error>)`.
