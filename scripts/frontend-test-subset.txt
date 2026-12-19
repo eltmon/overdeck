@@ -91,6 +91,7 @@ src/components/CommandDeck/__tests__/useConversationMutations.retitle.test.tsx
 src/components/CommandDeck/__tests__/useConversationMutations.stop.test.tsx
 src/components/CommandDeck/__tests__/useConversationMutations.triage.test.tsx
 src/components/CommandDeck/__tests__/useDefaultDeckSelection.test.ts
+src/components/CommandDeck/__tests__/useReconnectQueryRefresh.test.tsx
 src/components/CommandPalette.test.tsx
 src/components/DeaconPauseToggle.test.tsx
 src/components/DialogProvider.test.tsx
