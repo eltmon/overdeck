@@ -18,6 +18,9 @@ vi.mock('../../../../src/lib/overdeck/pr-cache-policy.js', async (importOriginal
   return { ...actual, shouldListPullRequests: async () => true };
 });
 
+// The repository a listing names is covered in pr-listing-repo.test.ts (PAN-6813).
+vi.mock('../../../../src/lib/overdeck/github-listing-repos.js', () => ({ gitHubRepoForListing: async () => null }));
+
 import { PR_CACHE_TTL_MS, readOpenRepoPullRequests } from '../../../../src/lib/overdeck/pr-listing.js';
 
 function openRows(count: number) {

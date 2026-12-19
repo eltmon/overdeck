@@ -13,6 +13,7 @@ import { resolve } from 'node:path';
 import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js';
 import { invalidateOpenPullRequestsSnapshot } from '../../../lib/pipeline-membership-gather.js';
 import { invalidateOpenRepoPullRequests, invalidateRepoPullRequests } from '../../../lib/overdeck/pr-listing.js';
+import { polyrepoMemberPathsForRepo } from '../../../lib/overdeck/github-listing-repos.js';
 import { setWebhookHealthProvider } from '../../../lib/overdeck/pr-freshness.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
@@ -52,8 +53,17 @@ function warnStep(repoFullName: string, step: string, err: unknown): void {
  * Each step is independently guarded so one failure never stops the rest.
  * An untracked or unresolvable repo (not in the project registry) has no PR
  * data of ours to invalidate, so nothing is invalidated for it.
+ *
+ * PAN-6816: a polyrepo project's PRs are cached per member checkout, never at
+ * its root, so for a polyrepo project, or a repo no `github_repo` names, the
+ * member checkouts whose origin is this repo are invalidated. Only those: a
+ * webhook says nothing about the other members, and re-reading each of them
+ * costs GraphQL points. Finding them reads git, so the derived-state refresh
+ * waits for it; a refresh started first would read the old listing.
  */
 function fire(repoFullName: string, issueIds: ReadonlySet<string>, reasons: ReadonlySet<string>, change: PrWebhookChange): void {
+  const invalidate = change === 'pr-status' ? invalidateOpenRepoPullRequests : invalidateRepoPullRequests;
+  let polyrepo = false;
   let resolved: ReturnType<typeof resolveProjectForRepo> = null;
   try {
     resolved = resolveProjectForRepo(repoFullName);
@@ -63,8 +73,8 @@ function fire(repoFullName: string, issueIds: ReadonlySet<string>, reasons: Read
 
   if (resolved) {
     try {
-      const invalidate = change === 'pr-status' ? invalidateOpenRepoPullRequests : invalidateRepoPullRequests;
       const project = getProjectSync(resolved.projectKey);
+      polyrepo = project?.workspace?.type === 'polyrepo';
       if (project?.path) {
         invalidate(project.path);
         invalidate(resolve(project.path));
@@ -90,6 +100,19 @@ function fire(repoFullName: string, issueIds: ReadonlySet<string>, reasons: Read
     }
   }
 
+  if (resolved && !polyrepo) {
+    scheduleDerivedRefresh(repoFullName, issueIds);
+  } else {
+    void polyrepoMemberPathsForRepo(repoFullName)
+      .then((paths) => paths.forEach((path) => invalidate(path)))
+      .catch((err: unknown) => warnStep(repoFullName, 'invalidate member repo PR listing', err))
+      .then(() => scheduleDerivedRefresh(repoFullName, issueIds));
+  }
+
+  console.log(`[pr-webhook] ${repoFullName}: refreshed (${[...reasons].join(',')}, ${issueIds.size} issue(s), ${change})`);
+}
+
+function scheduleDerivedRefresh(repoFullName: string, issueIds: ReadonlySet<string>): void {
   if (issueIds.size > 0) {
     try {
       getSharedIssueService().scheduleDerivedStateRefreshForIssues(
@@ -99,8 +122,6 @@ function fire(repoFullName: string, issueIds: ReadonlySet<string>, reasons: Read
       warnStep(repoFullName, 'schedule derived-state refresh', err);
     }
   }
-
-  console.log(`[pr-webhook] ${repoFullName}: refreshed (${[...reasons].join(',')}, ${issueIds.size} issue(s), ${change})`);
 }
 
 /**

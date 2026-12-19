@@ -13,6 +13,7 @@ import {
   handlePullRequestReview,
   handlePullRequestReviewThread,
   handleStatus,
+  isPolyrepoMemberRepository,
   isTrackedRepository,
 } from '../../../../src/lib/webhook-handlers.js';
 import { runWebhookHandler, verifySignature, _resetWebhookSecretForTests, _setWebhookReplayGuardForTests } from '../../../../src/dashboard/server/routes/webhooks.ts';
@@ -34,6 +35,7 @@ vi.mock('../../../../src/lib/webhook-handlers.js', () => ({
   handlePullRequestReview: vi.fn(),
   handlePullRequestReviewThread: vi.fn(),
   handleStatus: vi.fn(),
+  isPolyrepoMemberRepository: vi.fn(async () => false),
   isTrackedRepository: vi.fn(() => true),
 }));
 
@@ -432,6 +434,20 @@ describe('runWebhookHandler', () => {
       await send('check_run');
 
       expect(resetPollCadence).not.toHaveBeenCalled();
+    });
+
+    it('accepts only PR freshness events from a polyrepo member repo no config names (PAN-6816)', async () => {
+      mockIsTrackedRepository.mockReturnValue(false);
+      vi.mocked(isPolyrepoMemberRepository).mockResolvedValue(true);
+
+      expect((await send('pull_request')).status).toBe(200);
+      expect(handlePullRequest).toHaveBeenCalledTimes(1);
+      for (const event of ['issues', 'issue_comment', 'deployment_status', 'pull_request_review_comment']) {
+        expect((await send(event)).status).toBe(403);
+      }
+      expect(delegateGitHub).not.toHaveBeenCalled();
+      expect(handleDeploymentStatus).not.toHaveBeenCalled();
+      vi.mocked(isPolyrepoMemberRepository).mockResolvedValue(false);
     });
 
     it('rejects an issues event from an untracked repo without a reset', async () => {
