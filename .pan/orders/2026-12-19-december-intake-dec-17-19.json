@@ -200,7 +200,9 @@
       "issue": "PAN-6712",
       "lane": "A",
       "order": 22,
-      "prereqs": [],
+      "prereqs": [
+        "PAN-6658"
+      ],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
       "addedBy": "conv-flywheel"
@@ -396,5 +398,5 @@
     }
   ],
   "createdAt": "2026-12-19T00:17:20.937Z",
-  "updatedAt": "2026-12-19T00:47:37.357Z"
+  "updatedAt": "2026-12-19T00:48:32.560Z"
 }
