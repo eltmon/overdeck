@@ -348,6 +348,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/projects/:projectKey/delivery-metrics/review-activity', kind: 'http', disposition: 'WRITE', door: 'delivery-facts.recordDeliveryFact review-minute (PAN-6519)' },
   { surface: 'GET /api/projects/:projectKey/timelapse',                 kind: 'http', disposition: 'READ',        door: 'timelapse-builds.get (PAN-6669)' },
   { surface: 'GET /api/workspace-registry/:id/timelapse',               kind: 'http', disposition: 'READ',        door: 'timelapse-builds.get (PAN-6669)' },
+  { surface: 'GET /api/projects/:projectKey/timelapse/export.html',     kind: 'http', disposition: 'READ',        door: 'timelapse-builds.get + renderStandalonePage (PAN-6669)' },
+  { surface: 'GET /api/workspace-registry/:id/timelapse/export.html',   kind: 'http', disposition: 'READ',        door: 'timelapse-builds.get + renderStandalonePage (PAN-6669)' },
   { surface: 'GET /api/projects/feedback-enabled', kind: 'http', disposition: 'READ', door: 'factory-signals.resolveFeedbackConfig over the feedback store (PAN-6522)' },
   { surface: 'GET /api/projects/:projectKey/feedback', kind: 'http', disposition: 'READ', door: 'factory-signals.readFeedbackView over the feedback store (PAN-6522)' },
   { surface: 'GET /api/projects/:projectKey/feedback/sources/:sourceId/preview', kind: 'http', disposition: 'READ', door: 'factory-signals.previewSource over the feedback store (PAN-6522)' },
