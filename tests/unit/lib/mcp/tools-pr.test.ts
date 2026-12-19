@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { PR_LINK_TOOLS, PR_WATCH_TOOLS } from '../../../../src/lib/mcp/tools-pr.js';
+import { PR_LINK_TOOLS, PR_WAIT_TOOLS, PR_WATCH_TOOLS } from '../../../../src/lib/mcp/tools-pr.js';
 import { callTool, connectClient, fakeApi, resultJson, resultText } from './harness.js';
 
 const SCOPES = ['read:conversations', 'tell'];
@@ -115,5 +115,53 @@ describe('MCP tools: watch_pull_request, list_pull_request_watches, unwatch_pull
     const result = await callTool(client, 'unwatch_pull_request', {});
     expect(result.isError).toBe(true);
     expect(api.calls).toEqual([]);
+  });
+});
+
+describe('MCP tools: wait_pull_request and wait_ci (PAN-6698 WI-9)', () => {
+  const SHA = 'a'.repeat(40);
+  const PR_WAIT = 'GET /api/github/pull-requests/eltmon/overdeck/42/wait?until=checks&timeoutMs=50000';
+
+  it('wait_pull_request answers pending with the call to make again', async () => {
+    const api = fakeApi({ [PR_WAIT]: { status: 200, json: { status: 'pending', pr: { headSha: SHA } } } });
+    const client = await connectClient(api, ['read:state'], true, PR_WAIT_TOOLS);
+    expect(resultJson(await callTool(client, 'wait_pull_request', { url: PR_URL, until: 'checks' }))).toEqual({
+      status: 'pending', pr: { headSha: SHA }, next: { tool: 'wait_pull_request', arguments: { url: PR_URL, until: 'checks' } },
+    });
+  });
+
+  it('wait_pull_request passes a done answer through', async () => {
+    const answer = { status: 'done', outcome: 'failure', reason: 'checks-red', pr: {} };
+    const api = fakeApi({ [PR_WAIT]: { status: 200, json: answer } });
+    const client = await connectClient(api, ['read:state'], true, PR_WAIT_TOOLS);
+    expect(resultJson(await callTool(client, 'wait_pull_request', { url: PR_URL, until: 'checks' }))).toEqual(answer);
+  });
+
+  it('wait_pull_request refuses an unknown until and a URL that is not a PR, sending no request', async () => {
+    const api = fakeApi({});
+    const client = await connectClient(api, ['read:state'], true, PR_WAIT_TOOLS);
+    expect((await callTool(client, 'wait_pull_request', { url: PR_URL, until: 'deployed' })).isError).toBe(true);
+    expect((await callTool(client, 'wait_pull_request', { url: 'https://github.com/eltmon/overdeck', until: 'checks' })).isError).toBe(true);
+    expect(api.calls).toEqual([]);
+  });
+
+  it('wait_ci names the commit it settled on in next, so a newer push does not move the wait', async () => {
+    const api = fakeApi({ 'GET /api/github/ci/eltmon/overdeck/wait?timeoutMs=50000': { status: 200, json: { status: 'pending', ci: { sha: SHA } } } });
+    const client = await connectClient(api, ['read:state'], true, PR_WAIT_TOOLS);
+    expect(resultJson(await callTool(client, 'wait_ci', { repository: 'eltmon/overdeck' }))).toEqual({
+      status: 'pending', ci: { sha: SHA }, next: { tool: 'wait_ci', arguments: { repository: 'eltmon/overdeck', commit: SHA } },
+    });
+  });
+
+  it('wait_ci sends the branch and commit, and refuses a repository that is not owner/repo', async () => {
+    const answer = { status: 'done', outcome: 'superseded', reason: 'ci-superseded', supersededBy: 'b'.repeat(40) };
+    const api = fakeApi({ [`GET /api/github/ci/eltmon/overdeck/wait?timeoutMs=50000&branch=main&sha=${SHA}`]: { status: 200, json: answer } });
+    const client = await connectClient(api, ['read:state'], true, PR_WAIT_TOOLS);
+    expect(resultJson(await callTool(client, 'wait_ci', { repository: 'eltmon/overdeck', branch: 'main', commit: SHA }))).toEqual(answer);
+    expect((await callTool(client, 'wait_ci', { repository: 'overdeck' })).isError).toBe(true);
+  });
+
+  it('watch_pull_request no longer promises a polling interval', () => {
+    expect(PR_WATCH_TOOLS.find((tool) => tool.name === 'watch_pull_request')?.description).not.toContain('once a minute');
   });
 });

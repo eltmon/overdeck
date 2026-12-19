@@ -119,6 +119,8 @@ it explicitly when you work on a different project's books.
 | `watch_pull_request` | Watches a GitHub pull request (`url`); get a message in this conversation when its checks fail or pass, its review changes, it gets merge conflicts, or it is merged or closed. | `tell` (agent tokens only) |
 | `list_pull_request_watches` | Lists your own pull request watches. | `read:state` (agent tokens only) |
 | `unwatch_pull_request` | Stops a watch by its `id` (from `watch_pull_request` or `list_pull_request_watches`). | `tell` (agent tokens only) |
+| `wait_pull_request` | Waits up to 50 s until a GitHub pull request (`url`) meets `until`: `checks`, `review`, `mergeable` or `merged`. Answers `done` with `outcome` and `reason`, or `pending` with `next`. | `read:state` (agent tokens only) |
+| `wait_ci` | Waits up to 50 s for CI on a commit of a `repository` (optional `branch` and `commit`). Answers `done` with `outcome` `success`, `failure` or `superseded` (with `supersededBy`, the newer commit), or `pending` with `next`. | `read:state` (agent tokens only) |
 | `link_machine` | Asks the operator to link a machine the agent was told about, by a `hint` such as "my desk Mac"; answers a `requestId` and `next`, the `link_machine_wait` call to make. | `tell` (agent tokens only) |
 | `link_machine_wait` | Waits up to 50 s. Answers `pending` with `next`, `linked` with `machine` (`environmentId` and `label`), `declined` or `expired`. | `read:state` (agent tokens only) |
 | `memory_add` | Records a curated memory fact by running `pan memory add` in the agent's checkout: `id`, `type` (`feedback`, `project`, `reference`, `user`), a one-line `description`, optional `title`, `body`, `tags` and `store` (`project` by default, `user` for type `user`, or `machine`). A project fact is written uncommitted, so the agent commits `.overdeck/memory/<id>.md`. | `tell` (agent tokens only) |
@@ -818,7 +820,8 @@ An agent that gets the `overdeck` server above is told "Overdeck tools": prefer
 the MCP tools to `pan`; never poll, call `next` again when a wait tool answers
 `running` or `pending`; checklist with `task_claim`/`task_done`, finish with
 `done`; get a secret with `request_secret`; link a machine the operator names
-with `link_machine`; link a PR with `link_pull_request`/`watch_pull_request`.
+with `link_machine`; link a PR with `link_pull_request`/`watch_pull_request`;
+wait on a PR or on CI with `wait_pull_request`/`wait_ci`.
 Every other agent is told "Overdeck commands" instead, with the `pan` equivalent for
 each: `pi`, `kimi-code`, `ohmypi`, `muse`, `prime-agent`, any agent in a Docker
 workspace, and every agent when `mcp.agents` is `false`.

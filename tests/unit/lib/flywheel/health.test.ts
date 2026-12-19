@@ -1,4 +1,8 @@
+import type { ProjectCiSnapshot } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { runGh } = vi.hoisted(() => ({ runGh: vi.fn() }));
+vi.mock('../../../../src/lib/github-quota/run-gh.js', () => ({ runGh }));
 
 import {
   deriveFlywheelHealth,
@@ -38,14 +42,13 @@ function fakeGit(script: GitScript) {
   });
 }
 
-function fakeGh(runs: unknown[] = [{ conclusion: 'success', head_sha: VERDICT, html_url: 'https://github.com/o/r/actions/runs/1', updated_at: at(13) }]) {
-  return vi.fn(async (_path: string) => ({ workflow_runs: runs }));
-}
+const verdict = { conclusion: 'success', sha: VERDICT, url: 'https://github.com/o/r/actions/runs/1', at: at(13) };
+const ciRecord = (suites: ProjectCiSnapshot['suites']): ProjectCiSnapshot => ({ projectKey: 'r', repo: 'o/r', branch: 'main', headSha: VERDICT, suites, updatedAt: at(13, 30) });
 
 function deps(overrides: FlywheelHealthDeps = {}): FlywheelHealthDeps {
   return {
     git: fakeGit({}),
-    ghApi: fakeGh(),
+    readMainCi: () => ({ verdict, record: null }),
     githubRepo: () => 'o/r',
     defaultBranch: () => 'main',
     buildCommit: () => BUILD,
@@ -64,38 +67,29 @@ const logLine = (sha: string, when: string, subject: string) => [sha, when, subj
 beforeEach(() => resetFlywheelHealthMemo());
 
 describe('deriveFlywheelHealth (PAN-5283 WI-8)', () => {
-  it('mainCi takes the newest decisive completed CI run', async () => {
-    const ghApi = fakeGh();
-    const { health } = await deriveFlywheelHealth({ projectRoot: '/repo', deps: deps({ ghApi }) });
-    expect(health.mainCi).toEqual({ conclusion: 'success', sha: VERDICT, url: 'https://github.com/o/r/actions/runs/1', at: at(13) });
-    expect(ghApi).toHaveBeenCalledWith('repos/o/r/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=20');
+  it('mainCi is the newest decisive CI result, and no GitHub call is made for it (PAN-6698)', async () => {
+    const readMainCi = vi.fn(() => ({ verdict, record: ciRecord({ 2: { status: 'in_progress', conclusion: null } }) }));
+    const { health } = await deriveFlywheelHealth({ projectRoot: '/repo', deps: deps({ readMainCi }) });
+    expect(health.mainCi).toEqual(verdict);
+    expect(readMainCi).toHaveBeenCalledWith('o/r', 'main');
+    expect(runGh).not.toHaveBeenCalled();
   });
 
-  it('mainCi skips a superseded cancelled run for the newest decisive one (PAN-6765)', async () => {
-    const older = 'def'.padEnd(40, '0');
-    const ghApi = fakeGh([
-      { conclusion: 'cancelled', head_sha: VERDICT, html_url: 'https://github.com/o/r/actions/runs/3', updated_at: at(13, 30) },
-      { conclusion: 'failure', head_sha: older, html_url: 'https://github.com/o/r/actions/runs/2', updated_at: at(13) },
-      { conclusion: 'success', head_sha: 'f'.repeat(40), html_url: 'https://github.com/o/r/actions/runs/1', updated_at: at(12) },
-    ]);
-    const { health } = await deriveFlywheelHealth({ projectRoot: '/repo', deps: deps({ ghApi }) });
-    expect(health.mainCi).toEqual({ conclusion: 'failure', sha: older, url: 'https://github.com/o/r/actions/runs/2', at: at(13) });
-  });
-
-  it('mainCi falls back to the newest completed run when none is decisive', async () => {
-    const ghApi = fakeGh([
-      { conclusion: 'cancelled', head_sha: VERDICT, html_url: 'https://github.com/o/r/actions/runs/3', updated_at: at(13, 30) },
-    ]);
-    const { health } = await deriveFlywheelHealth({ projectRoot: '/repo', deps: deps({ ghApi }) });
-    expect(health.mainCi?.conclusion).toBe('cancelled');
-    expect(health.mainCi?.sha).toBe(VERDICT);
+  it.each([
+    ['success', { 1: { status: 'completed', conclusion: 'success' }, 2: { status: 'completed', conclusion: 'skipped' } }],
+    ['failure', { 1: { status: 'completed', conclusion: 'success' }, 2: { status: 'completed', conclusion: 'timed_out' } }],
+    ['cancelled', { 1: { status: 'completed', conclusion: 'success' }, 2: { status: 'completed', conclusion: 'cancelled' } }],
+    [undefined, { 1: { status: 'completed', conclusion: 'success' }, 2: { status: 'in_progress', conclusion: null } }],
+    [undefined, {}],
+  ])('with no decisive result, mainCi maps the read model CI record to %s', async (conclusion, suites) => {
+    const { health } = await deriveFlywheelHealth({ projectRoot: '/repo', deps: deps({ readMainCi: () => ({ verdict: null, record: ciRecord(suites) }) }) });
+    expect(health.mainCi).toEqual(conclusion === undefined ? null : { conclusion, sha: VERDICT, url: `https://github.com/o/r/commit/${VERDICT}/checks`, at: at(13, 30) });
+    expect(runGh).not.toHaveBeenCalled();
   });
 
   it('mainCi is null when the project has no GitHub repo', async () => {
-    const ghApi = fakeGh();
-    const { health } = await deriveFlywheelHealth({ projectRoot: '/repo', deps: deps({ ghApi, githubRepo: () => null }) });
+    const { health } = await deriveFlywheelHealth({ projectRoot: '/repo', deps: deps({ githubRepo: () => null }) });
     expect(health.mainCi).toBeNull();
-    expect(ghApi).not.toHaveBeenCalled();
   });
 
   it('deployed reports commits behind the CI verdict', async () => {
@@ -180,7 +174,7 @@ describe('deriveFlywheelHealth (PAN-5283 WI-8)', () => {
     });
     const { health, shipped } = await deriveFlywheelHealth({
       projectRoot: '/repo',
-      deps: deps({ git, ghApi: async () => { throw new Error('rate limited'); } }),
+      deps: deps({ git, readMainCi: async () => { throw new Error('no state'); } }),
     });
     expect(health.mainCi).toBeNull();
     expect(health.deployed).toEqual({ buildCommit: BUILD, behindVerdict: null });
@@ -197,24 +191,16 @@ describe('deriveFlywheelHealth (PAN-5283 WI-8)', () => {
 
     it('the health result is reused within 30 seconds and refreshed after', async () => {
       const git = fakeGit({});
-      const ghApi = fakeGh();
-      const live = deps({ git, ghApi, now: () => Date.now() });
+      const live = deps({ git, now: () => Date.now() });
       await deriveFlywheelHealth({ projectRoot: '/repo', deps: live });
       const gitCalls = git.mock.calls.length;
       await vi.advanceTimersByTimeAsync(10_000);
       await deriveFlywheelHealth({ projectRoot: '/repo', deps: live });
       expect(git.mock.calls.length).toBe(gitCalls);
-      expect(ghApi).toHaveBeenCalledTimes(1);
 
       await vi.advanceTimersByTimeAsync(31_000);
       await deriveFlywheelHealth({ projectRoot: '/repo', deps: live });
       expect(git.mock.calls.length).toBeGreaterThan(gitCalls);
-      // The forge read keeps its own 60 s memo (NFR-5): 41 s in, gh is not asked again.
-      expect(ghApi).toHaveBeenCalledTimes(1);
-
-      await vi.advanceTimersByTimeAsync(31_000);
-      await deriveFlywheelHealth({ projectRoot: '/repo', deps: live });
-      expect(ghApi).toHaveBeenCalledTimes(2);
     });
   });
 });

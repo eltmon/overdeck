@@ -14,7 +14,10 @@
  *   - the project's `workspaces/feature-*` directories, their derived issue
  *     state, and the last entry of each pipeline journal,
  *   - the control-settings policies,
- *   - the `running` order book under the plan home's `.pan/`.
+ *   - the `running` order book under the plan home's `.pan/`,
+ *   - the GitHub pause file, and the dashboard's CI state for the project
+ *     (PAN-6698), which reads GitHub only when a webhook or its repair
+ *     interval makes a read due.
  *
  * Every source is an injectable dependency, so the unit test needs no DB, no
  * terminal backend, and no forge. The defaults import their modules lazily so
@@ -32,6 +35,7 @@ import type {
   FlywheelConversationSummary,
   FlywheelDerivedStatus,
   FlywheelFreshness,
+  FlywheelGitHubStatus,
   FlywheelInFlightRow,
   FlywheelOrderBookSummary,
   FlywheelPolicies,
@@ -68,6 +72,14 @@ import {
 export interface FlywheelWorkspace {
   issueId: string;
   workspacePath: string;
+}
+
+/** The fields of the CI state route's answer (`CiStateView`) the status reads. */
+export interface FlywheelCiState {
+  readonly sha: string | null;
+  readonly suites: ReadonlyArray<{ readonly status: string; readonly isCi: boolean }>;
+  readonly verdict: { readonly sha: string; readonly conclusion: string; readonly at: string } | null;
+  readonly observedAt: string;
 }
 
 export interface DeriveFlywheelStatusDeps {
@@ -123,6 +135,10 @@ export interface DeriveFlywheelStatusDeps {
   readStrikePr?: (projectPath: string, issueId: string) => DerivedPrState | null | Promise<DerivedPrState | null>;
   policies?: () => FlywheelPolicies | Promise<FlywheelPolicies>;
   runningBook?: (panDir: string) => FlywheelOrderBookSummary | null | Promise<FlywheelOrderBookSummary | null>;
+  /** Active GitHub rate-limit pauses (PAN-6698). */
+  readGitHubPauses?: () => FlywheelGitHubStatus['pauses'] | Promise<FlywheelGitHubStatus['pauses']>;
+  /** The project's default-branch CI state; null when it is unknown (PAN-6698). */
+  readCiState?: (projectRoot: string) => Promise<FlywheelCiState | null>;
   now?: () => number;
 }
 
@@ -402,6 +418,31 @@ async function defaultRunningBook(panDir: string): Promise<FlywheelOrderBookSumm
   if (!book) return null;
   const progress = computeBookProgress(book);
   return { id: book.id, name: book.name, status: book.status, landed: progress.landed, total: progress.total };
+}
+
+async function defaultReadGitHubPauses(): Promise<FlywheelGitHubStatus['pauses']> {
+  const { readActivePause } = await import('../github-quota/pause-gate.js');
+  return readActivePause();
+}
+
+/** Asks the dashboard, which holds the CI state; unknown when it is not running. */
+async function defaultReadCiState(projectRoot: string): Promise<FlywheelCiState | null> {
+  const { findProjectByPath } = await import('../projects.js');
+  const project = findProjectByPath(projectRoot);
+  if (!project?.github_repo) return null;
+  const { dashboardFetch } = await import('../dashboard-client/agent-credential.js');
+  const branch = encodeURIComponent(project.workspace?.default_branch ?? 'main');
+  const response = await dashboardFetch(`/api/github/ci/${project.github_repo}?branch=${branch}`, { signal: AbortSignal.timeout(CI_STATE_TIMEOUT_MS) });
+  return response.ok ? (await response.json()) as FlywheelCiState : null;
+}
+
+const CI_STATE_TIMEOUT_MS = 20_000;
+
+/** The newest decisive result, else the CI head without a conclusion: a queued, running or cancelled run is no verdict (PAN-6765). */
+function mainCiStatus(ci: FlywheelCiState | null): FlywheelGitHubStatus['mainCi'] {
+  if (ci?.verdict) return { headSha: ci.verdict.sha, status: 'completed', conclusion: ci.verdict.conclusion, observedAt: ci.verdict.at };
+  if (!ci?.sha) return null;
+  return { headSha: ci.sha, status: ci.suites.find((suite) => suite.isCi)?.status ?? 'queued', conclusion: null, observedAt: ci.observedAt };
 }
 
 /** One conversation row as board facts; its pane state comes from the inventory. */
@@ -739,9 +780,11 @@ export async function deriveFlywheelStatus(options: DeriveFlywheelStatusOptions 
     }))
     .sort((a, b) => a.issueId.localeCompare(b.issueId) || a.role.localeCompare(b.role));
 
-  const [policies, orderBook] = await Promise.all([
+  const [policies, orderBook, pauses, ciState] = await Promise.all([
     (deps.policies ?? defaultPolicies)(),
     (deps.runningBook ?? defaultRunningBook)(panDir),
+    attempt<FlywheelGitHubStatus['pauses']>(() => (deps.readGitHubPauses ?? defaultReadGitHubPauses)(), []),
+    attempt(() => (deps.readCiState ?? defaultReadCiState)(projectRoot), null),
   ]);
 
   return {
@@ -757,6 +800,7 @@ export async function deriveFlywheelStatus(options: DeriveFlywheelStatusOptions 
     // with no conversation or no tick, the workspace census is all there is.
     inFlightSource: conv && lastTick ? 'tick' : 'census',
     orderBook,
+    github: { pauses, throttles: [], mainCi: mainCiStatus(ciState) },
     projectRoot,
     generatedAt: new Date(now).toISOString(),
   };

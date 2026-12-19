@@ -86,7 +86,7 @@ export const PR_SYNC_FAILURE_THRESHOLD = 3;
 const BRANCH_READ_CONCURRENCY = 8;
 const LOG_PREFIX = '[pr-sync]';
 
-const GH_PR_VIEW_FIELDS = 'number,url,title,state,mergedAt,mergeable,headRefName,baseRefName,isDraft,reviewDecision,reviewRequests,statusCheckRollup,updatedAt,closedAt,author';
+const GH_PR_VIEW_FIELDS = 'number,url,title,state,mergedAt,mergeable,headRefName,headRefOid,baseRefName,isDraft,reviewDecision,reviewRequests,statusCheckRollup,updatedAt,closedAt,author';
 
 let bootTimer: ReturnType<typeof setTimeout> | null = null;
 let intervalTimer: ReturnType<typeof setInterval> | null = null;
@@ -398,7 +398,7 @@ async function refreshUnlistedLinks(
 }
 
 /** `gh pr view` for one PR by key; null when the read fails. */
-async function readGithubPullRequest(key: PullRequestKey): Promise<GhPrRow | null> {
+export async function readGithubPullRequest(key: PullRequestKey): Promise<GhPrRow | null> {
   try {
     const { stdout } = await runGh([
       'pr', 'view', String(key.number), '--repo', `${key.host}/${key.repository}`, '--json', GH_PR_VIEW_FIELDS,

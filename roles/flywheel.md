@@ -47,14 +47,15 @@ drop. Read `vision.mdx` for why the loop exists.
 
 ```bash
 pan flywheel start | stop | abort | pause | resume | report
-pan flywheel status --json      # policies and the derived loop state
+pan flywheel status --json      # policies, in-flight PR state, main CI, GitHub pauses
 pan orders show <book-id>       # the bound order book, if any
 pan start <id>                  # plan if unplanned, then launch work
 pan status                      # live sessions
 pan show <id>                   # agent state, pipeline journal, health
 pan review restart <id>         # re-dispatch reviewers missing a report
 pan reload                      # after an Overdeck merge lands with green CI
-gh pr list / gh pr view         # PR, review and check state
+pan pr wait <pr> --until <c>    # block on checks, review, mergeable or merged
+pan ci wait main --commit <sha> # block on CI of one commit
 ```
 
 Nothing records a run. Every fact the loop acts on is read live from `.pan/`,
@@ -67,12 +68,16 @@ the tracker, the PR and the terminal backend.
   state file and the report.
 - **Keep `main` green.** A red or unknown `main` is P0: every PR inherits the
   failing check.
-  > Main's CI verdict is the newest `CI` run on `main` that concluded `success` or
-  > `failure`: `gh run list --branch main --workflow CI --limit 20 --json headSha,status,conclusion --jq '[.[] | select(.conclusion == "success" or .conclusion == "failure")][0]'`.
-  > Queued, in-progress and `cancelled` runs are no verdict (a newer push cancels a
-  > superseded run), and bookkeeping pushes (only `.pan/**` or
-  > `.overdeck/memory/**` changed) run no CI (PAN-4618), so the verdict's `headSha`
-  > is usually older than `origin/main` HEAD. That is expected, not "unknown".
+  > Main's CI verdict is `.github.mainCi` in `pan flywheel status --json`: the newest
+  > `CI` run on `main` that concluded `success` or `failure`. Queued, in-progress and
+  > `cancelled` runs are no verdict (a newer push cancels a superseded run), and
+  > bookkeeping pushes (only `.pan/**` or `.overdeck/memory/**` changed) run no CI
+  > (PAN-4618), so the verdict's `headSha` is usually older than `origin/main` HEAD.
+  > That is expected, not "unknown". `main` is unknown only when `mainCi` is null or
+  > its `conclusion` is null.
+- **Never loop over `gh`.** GitHub state comes from `pan flywheel status --json`; to
+  block on a PR or on CI use `pan pr wait`, `pan ci wait`, `wait_pull_request` or
+  `wait_ci`.
 - **Fix at the root.** A workaround is a failed tick. File the substrate bug
   (`substrate-improvement` label) and launch its fix with `pan start`. Read the
   code to the exact `file:line` before you file: an issue that restates an
@@ -117,9 +122,10 @@ the tracker, the PR and the terminal backend.
   passes. Never admin-merge while `main` is red.
 - **Deploys.** Only after an Overdeck merge lands with green CI, and only
   through `pan reload`.
-  > Deploy with `pan reload` only when the newest `CI` run on `main` succeeded:
-  > `gh run list --branch main --workflow CI --limit 1 --json status,conclusion,headSha`
-  > must show `status: completed` and `conclusion: success`. Queued or in progress:
-  > wait for it. Cancelled: only an operator cancels the newest run, so ask; do not
-  > deploy. Bookkeeping commits run no CI (PAN-4618), so this run's `headSha` may be
-  > older than HEAD; the build is the same code.
+  > Deploy with `pan reload` only when CI passed on the merge commit: run
+  > `pan ci wait main --commit <merge sha> --timeout 30m` (or call `wait_ci`). Exit 0
+  > means CI passed on that commit. Exit 1 means it failed: do not deploy. Exit 5
+  > means a newer commit superseded it: wait on the newer head the command prints.
+  > Exit 2 means CI is still running: wait again on a later tick. Exit 3 means the
+  > dashboard could not be asked, so the result is unknown: do not deploy on it.
+  > A bookkeeping commit runs no CI (PAN-4618), so pass the merge commit, not HEAD.

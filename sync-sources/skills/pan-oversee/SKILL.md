@@ -95,7 +95,8 @@ echo "Completed: ${COMPLETED:-NO}"
 # derived state is computed from the tracker, the branch, and the pull request.
 REVIEW_STATE=$(pan show "$ISSUE_ID" --json 2>/dev/null)
 echo "Derived state: $REVIEW_STATE"
-(cd "$WS_PATH" && gh pr view --json state,reviewDecision,mergeable,statusCheckRollup) 2>/dev/null || true
+# The PR's state as the dashboard holds it: prints it and gives up after 15 seconds.
+pan pr wait "$ISSUE_ID" --until merged --timeout 15s 2>&1 || true
 
 # 6b. Branch-portable xBRIEF pipeline mirror (corroborating, not authoritative)
 PIPELINE_MIRROR=""
@@ -251,13 +252,13 @@ curl -s http://localhost:3011/api/specialists | jq '.[] | select(.name == "revie
 # Watch review agent output
 curl -s "http://localhost:3011/api/agents/agent-pan-{ID}-review/output?lines=50" | jq -r .output
 
-# Check review progression on the PR itself
-(cd "$WS_PATH" && gh pr view --json reviewDecision,reviews) | jq '{reviewDecision, latest: (.reviews | last)}'
+# Block until the review decides, without polling GitHub
+pan pr wait "$ISSUE_ID" --until review
 ```
 
 **Expected outcomes:**
-- `reviewDecision: "APPROVED"` → proceeds to test
-- `reviewDecision: "CHANGES_REQUESTED"` → feedback sent to work agent
+- exit 0, `approved` → proceeds to test
+- exit 1, `changes-requested` → feedback sent to work agent
 
 **Common failures:**
 - Review agent not waking up (Cloister not running, specialist not initialized)
@@ -303,7 +304,7 @@ After review passes, test-agent should run:
 ```bash
 # The test verdict: the artifact the test role writes, then the PR comment
 cat "$WS_PATH/.pan/test/result.json" 2>/dev/null | jq .
-(cd "$WS_PATH" && gh pr view --json statusCheckRollup) | jq '.statusCheckRollup'
+pan pr wait "$ISSUE_ID" --until checks
 
 # Watch test agent
 curl -s "http://localhost:3011/api/agents/agent-pan-{ID}-test/output?lines=50" | jq -r .output
@@ -321,8 +322,8 @@ curl -s "http://localhost:3011/api/agents/agent-pan-{ID}-test/output?lines=50" |
 After tests pass:
 
 ```bash
-# Final check — the forge's own account of the PR
-(cd "$WS_PATH" && gh pr view --json reviewDecision,mergeable,statusCheckRollup) | jq .
+# Final check: each exits 0 only when its condition holds
+pan pr wait "$ISSUE_ID" --until review && pan pr wait "$ISSUE_ID" --until checks && pan pr wait "$ISSUE_ID" --until mergeable
 ```
 
 **Expected final state:** the PR is approved, its checks are green, and the

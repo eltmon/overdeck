@@ -99,6 +99,9 @@ function baseDeps(overrides: DeriveFlywheelStatusDeps = {}): DeriveFlywheelStatu
     batchingPausedUntil: () => null,
     policies: () => ({ auto_pickup_backlog: false, require_uat_before_merge: true, merge_train_enabled: false }),
     runningBook: () => null,
+    // PAN-6698: no test reads the host's pause file or asks a running dashboard.
+    readGitHubPauses: () => [],
+    readCiState: async () => null,
     now: () => NOW,
     ...overrides,
   };
@@ -787,6 +790,33 @@ describe('deriveFlywheelStatus (PAN-3964 FR-1)', () => {
     const spies = Object.fromEntries(Object.entries(deps).map(([k, v]) => [k, vi.fn(v as (...a: unknown[]) => unknown)]));
     await deriveFlywheelStatus({ deps: spies as DeriveFlywheelStatusDeps });
     expect(Object.keys(spies).every((key) => !/^(set|write|create|mark|append|delete)/.test(key))).toBe(true);
+  });
+});
+
+describe('github (PAN-6698 FR-22)', () => {
+  const HEAD = 'a'.repeat(40);
+  const OLDER = 'b'.repeat(40);
+  const github = async (overrides: DeriveFlywheelStatusDeps) => (await deriveFlywheelStatus({ deps: baseDeps(overrides) })).github;
+
+  it('carries the active pauses, no throttles yet, and the newest decisive CI result over a running head', async () => {
+    const pause = { pool: 'user', bucket: 'rest', family: 'actions', kind: 'secondary', caller: 'agent', since: '2026-09-23T09:59:00.000Z', until: '2026-09-23T10:01:00.000Z' } as const;
+    const readCiState = vi.fn(async () => ({
+      sha: HEAD, suites: [{ status: 'in_progress', isCi: true }], verdict: { sha: OLDER, conclusion: 'success', at: '2026-09-23T09:30:00.000Z' }, observedAt: '2026-09-23T09:59:00.000Z',
+    }));
+    expect(await github({ readGitHubPauses: () => [pause], readCiState })).toEqual({
+      pauses: [pause], throttles: [], mainCi: { headSha: OLDER, status: 'completed', conclusion: 'success', observedAt: '2026-09-23T09:30:00.000Z' },
+    });
+    expect(readCiState).toHaveBeenCalledWith('/repos/overdeck');
+  });
+
+  it('reports the CI head without a conclusion when there is no decisive result yet', async () => {
+    const readCiState = async () => ({ sha: HEAD, suites: [{ status: 'completed', isCi: false }, { status: 'in_progress', isCi: true }], verdict: null, observedAt: '2026-09-23T09:59:00.000Z' });
+    expect((await github({ readCiState }))?.mainCi).toEqual({ headSha: HEAD, status: 'in_progress', conclusion: null, observedAt: '2026-09-23T09:59:00.000Z' });
+  });
+
+  it('a failed read leaves the status standing with unknown facts', async () => {
+    const fail = async () => { throw new Error('ECONNREFUSED'); };
+    expect(await github({ readCiState: fail, readGitHubPauses: fail })).toEqual({ pauses: [], throttles: [], mainCi: null });
   });
 });
 
