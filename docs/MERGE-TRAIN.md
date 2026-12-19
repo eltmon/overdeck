@@ -218,7 +218,11 @@ wait read `manual` and `skipped` as pending for an automatic merge too
 (`requirePipelineRun`), except on a `ci: none` member. A member with a failed
 browser UAT at its head blocks when UAT is required, as in the one-PR gate. A
 member whose source branch is gone with no merged PR/MR found, but whose
-reviewed head its target does not contain, holds the whole set. The scheduler, the schedule door and
+reviewed head its target does not contain, holds the whole set. A merged PR/MR
+found by branch name alone (the member has no stored link) counts only when
+the member's reviewed head is an ancestor of that PR/MR's head; an earlier
+merge on the same branch name reads as no merged PR/MR found (PAN-5994, see
+"Single Merge Oracle" in [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)). The scheduler, the schedule door and
 the executor reach it through `automaticMergeGate` /
 `automaticMergeEligibility`; every other issue still gets the one-PR gate.
 

@@ -386,6 +386,39 @@ describe('coordinated polyrepo merge completeness gate', () => {
     ]);
   });
 
+  // PAN-5994: repo-b has no stored link and its branch is gone, so the forge is
+  // asked by branch name and answers with a PR an earlier round of the issue merged.
+  it('does not count an earlier merged PR on the same branch name as a member the door already merged', async () => {
+    const reviewedB = 'a'.repeat(40);
+    const earlierHead = 'c'.repeat(40);
+    mocks.mergeSet = mergeSet([
+      repo('repo-a', { artifactUrl: 'https://github.com/org/repo-a/pull/1' }),
+      repo('repo-b'),
+    ]);
+    mocks.reviewedHeads = { 'repo-a': 'current-head-sha', 'repo-b': reviewedB };
+    mocks.exec.mockImplementation(async (command, options) => {
+      const inRepoB = String(options?.cwd ?? '').endsWith('/repo-b');
+      if (inRepoB && command.startsWith("git fetch origin 'feature/pan-2467'")) {
+        throw Object.assign(new Error("fatal: couldn't find remote ref feature/pan-2467"), { stderr: "fatal: couldn't find remote ref feature/pan-2467" });
+      }
+      if (command === `git merge-base --is-ancestor ${reviewedB} ${earlierHead}`) throw Object.assign(new Error('Command failed'), { code: 1, stderr: '' });
+      return {
+        stdout: command.includes('rev-list --count') ? '2\n' : command.includes('rev-parse') ? 'current-head-sha\n' : '',
+        stderr: '',
+      };
+    });
+    mocks.findMergedArtifact.mockImplementation(async ({ cwd }: { cwd: string }) => (cwd.endsWith('repo-b')
+      ? { forge: 'github', created: false, id: '7', url: 'https://github.com/org/repo-b/pull/7', headSha: earlierHead }
+      : null));
+
+    await triggerMerge('PAN-2467');
+
+    expect(mocks.exec).toHaveBeenCalledWith(`git merge-base --is-ancestor ${reviewedB} ${earlierHead}`, expect.objectContaining({ cwd: '/project/repo-b' }));
+    const repoB = mocks.mergeSet.repos.find((entry: { repoKey: string }) => entry.repoKey === 'repo-b');
+    expect(repoB).toEqual(expect.objectContaining({ repoMerge: 'skipped' }));
+    expect(repoB.artifactUrl).toBeUndefined();
+  });
+
   it('restores an idle-stopped stack before post-rebase verification runs its gates (PAN-5250)', async () => {
     mocks.qualityGates = { typecheck: { command: 'npm run typecheck', path: 'repo-b' } };
     mocks.mergeSet = mergeSet([
