@@ -55,7 +55,7 @@ export interface ClipController {
   pause(): void
   seek(t: number): void
   setSpeed(x: number): void
-  getStats(): { t: number; endT: number; playing: boolean; speed: number }
+  getStats(): { t: number; endT: number; playing: boolean; speed: number; startT?: number }
   startCapture(options?: { fps?: number; maxWidth?: number }): { stream: MediaStream; width: number; height: number; stop(): void }
 }
 

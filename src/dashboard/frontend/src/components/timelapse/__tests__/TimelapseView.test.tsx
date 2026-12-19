@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { TimelapseView, type TimelapseActions } from '../TimelapseView'
+import { TimelapseView, type TimelapseActions, type TimelapseViewProps } from '../TimelapseView'
 
 const player = vi.hoisted(() => {
   const controller = {
@@ -20,8 +20,9 @@ const player = vi.hoisted(() => {
     setColorBy: vi.fn(),
     appendEvents: vi.fn(),
     destroy: vi.fn(),
-    getStats: vi.fn(() => ({ frames: 0, elapsedMs: 0, p95FrameMs: 0, playing: false, t: 0, endT: 0 })),
+    getStats: vi.fn(() => ({ frames: 0, elapsedMs: 0, p95FrameMs: 0, playing: false, t: 0, endT: 0, startT: 0, speed: 1 })),
     getLegend: vi.fn(() => []),
+    startCapture: vi.fn(),
   }
   return { controller, mount: vi.fn((..._args: unknown[]) => controller) }
 })
@@ -51,10 +52,10 @@ function actions(): TimelapseActions & Record<string, ReturnType<typeof vi.fn>> 
   }
 }
 
-function renderView(a: TimelapseActions = actions()) {
+function renderView(a: TimelapseActions = actions(), extra: Partial<TimelapseViewProps> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  return render(<TimelapseView target={{ kind: 'project', projectKey: 'alpha' }} actions={a} />, { wrapper })
+  return render(<TimelapseView target={{ kind: 'project', projectKey: 'alpha' }} actions={a} {...extra} />, { wrapper })
 }
 
 type MountOptions = { onSelectFile(path: string, info: { lastCommit?: string }): void; onTrackClick(point: { t: number; href?: string }): void; autoplay: boolean }
@@ -73,13 +74,19 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+class SupportedRecorder {
+  static isTypeSupported(type: string): boolean {
+    return type.startsWith('video/mp4')
+  }
+}
+
 describe('TimelapseView', () => {
   it('shows the build phase while the server builds', async () => {
     respond(202, { status: 'building', phase: 'attribution', startedAt: 1 })
     renderView()
     expect(await screen.findByText('Building timelapse: attributing commits…')).toBeTruthy()
     expect(player.mount).not.toHaveBeenCalled()
-    expect((screen.getByRole('button', { name: 'Export HTML' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('mounts the player once with the ready data and offers the export link', async () => {
@@ -89,7 +96,8 @@ describe('TimelapseView', () => {
     expect(player.mount.mock.calls[0][1]).toEqual(DATA)
     expect(mountOptions().autoplay).toBe(false)
     expect(player.controller.play).toHaveBeenCalled()
-    expect(screen.getByRole('link', { name: 'Export HTML' }).getAttribute('href')).toBe('/api/projects/alpha/timelapse/export.html')
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+    expect(screen.getByRole('menuitem', { name: 'HTML page' }).getAttribute('href')).toBe('/api/projects/alpha/timelapse/export.html')
     expect(screen.getByTestId('timelapse-host').dataset.themeBackground).toBeDefined()
   })
 
@@ -149,5 +157,47 @@ describe('TimelapseView', () => {
     await waitFor(() => expect(player.mount).toHaveBeenCalled())
     view.unmount()
     expect(player.controller.destroy).toHaveBeenCalledTimes(1)
+  })
+
+  it('lists HTML page and Video clip… under Export', async () => {
+    vi.stubGlobal('MediaRecorder', SupportedRecorder)
+    respond(200, { status: 'ready', headSha: 'h1', forkT: null, data: DATA })
+    renderView()
+    await waitFor(() => expect(player.mount).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+    expect(screen.getByRole('menuitem', { name: 'HTML page' })).toBeTruthy()
+    expect((screen.getByRole('menuitem', { name: 'Video clip…' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('disables Video clip… when the browser cannot record', async () => {
+    vi.stubGlobal('MediaRecorder', undefined)
+    respond(200, { status: 'ready', headSha: 'h1', forkT: null, data: DATA })
+    renderView()
+    await waitFor(() => expect(player.mount).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+    const item = screen.getByRole('menuitem', { name: 'Video clip…' }) as HTMLButtonElement
+    expect(item.disabled).toBe(true)
+    expect(item.title).toBe('This browser cannot record video')
+  })
+
+  it('opens the clip dialog and holds theme remounts while recording', async () => {
+    vi.stubGlobal('MediaRecorder', SupportedRecorder)
+    respond(200, { status: 'ready', headSha: 'h1', forkT: null, data: DATA })
+    const recording = { done: new Promise<null>(() => {}), stop: vi.fn(), cancel: vi.fn() }
+    const recordClip = vi.fn(() => recording)
+    const view = renderView(actions(), { label: 'Timelapse · alpha', clipDeps: { recordClip, saveBlob: vi.fn() } })
+    await waitFor(() => expect(player.mount).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Video clip…' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Record' }))
+    expect(recordClip).toHaveBeenCalledTimes(1)
+    document.documentElement.className = 'light'
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(player.mount).toHaveBeenCalledTimes(1)
+    view.unmount()
+    expect(recording.cancel).toHaveBeenCalled()
+    document.documentElement.className = ''
   })
 })

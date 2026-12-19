@@ -31,5 +31,5 @@ export function TimelapsePane({ pane, ctx }: PaneWrapperProps) {
     // The deck's session tree keys an agent's pane by the agent id, not by a harness session id.
     openAgentSession: (_sessionId, issueId, agentId) => openSessionPaneIn(deckKey, agentId, issueId, agentId),
   }
-  return <TimelapseView target={target} actions={actions} />
+  return <TimelapseView target={target} actions={actions} label={pane.label} />
 }

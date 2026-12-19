@@ -14,8 +14,11 @@
  *   to the player, and a remount at the same head re-applies them.
  */
 import type { Attributes, TimelapseController, TrackPoint } from '@overdeck/timelapse'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
+import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu'
+import { ClipExportDialog, type ClipExportDeps } from './ClipExportDialog'
+import { pickClipMimeType, type ClipRecording } from './clipRecorder'
 import { TimelapsePlayer } from './TimelapsePlayer'
 import { useTimelapseLive, type LiveAppend } from './useTimelapseLive'
 import { timelapseExportUrl, useTimelapseData, type TimelapseFetchResult, type TimelapseTarget } from './useTimelapseData'
@@ -32,6 +35,10 @@ export interface TimelapseActions {
 export interface TimelapseViewProps {
   target: TimelapseTarget
   actions: TimelapseActions
+  /** The pane label; it names exported clips. */
+  label?: string
+  /** Test seam for the clip dialog (PAN-6708). */
+  clipDeps?: Partial<ClipExportDeps>
 }
 
 export const COLOR_BY_OPTIONS = [
@@ -89,7 +96,7 @@ function attributesOf(data: unknown): Attributes {
   return attributes && typeof attributes === 'object' ? (attributes as Attributes) : {}
 }
 
-export function TimelapseView({ target, actions }: TimelapseViewProps) {
+export function TimelapseView({ target, actions, label, clipDeps }: TimelapseViewProps) {
   const query = useTimelapseData(target)
   const result = query.data
   const ready = result?.state === 'ready' ? result : null
@@ -97,6 +104,13 @@ export function TimelapseView({ target, actions }: TimelapseViewProps) {
   const [shown, setShown] = useState<ReadyResult | null>(ready)
   if (ready && ready.headSha !== shown?.headSha) setShown(ready)
   const controllerRef = useRef<TimelapseController | null>(null)
+  const [controller, setController] = useState<TimelapseController | null>(null)
+  const [exportOpen, setExportOpen] = useState(false)
+  const exportButtonRef = useRef<HTMLButtonElement>(null)
+  const [clipFromT, setClipFromT] = useState<number | null>(null)
+  /** The open clip recording (PAN-6708 D8): holds theme remounts and is cancelled before the player goes away. */
+  const [recording, setRecording] = useState<ClipRecording | null>(null)
+  const recordingRef = useRef<ClipRecording | null>(null)
   const [colorBy, setColorBy] = useState<ColorByKey>('extension')
   const [selection, setSelection] = useState<Selection | null>(null)
   /** Live commits applied to the player since its data was fetched, and the head they apply to. */
@@ -111,7 +125,9 @@ export function TimelapseView({ target, actions }: TimelapseViewProps) {
   })
 
   const onController = (controller: TimelapseController | null) => {
+    if (!controller) recordingRef.current?.cancel()
     controllerRef.current = controller
+    setController(controller)
     if (!controller || !shown) return
     // A remount at the same head (theme switch) re-applies the live commits; a new head starts over.
     if (liveHeadRef.current === shown.headSha) {
@@ -123,6 +139,18 @@ export function TimelapseView({ target, actions }: TimelapseViewProps) {
   }
 
   const attributes = attributesOf(shown?.data)
+  const clipMimeType = pickClipMimeType()
+
+  useEffect(() => {
+    recordingRef.current = recording
+  }, [recording])
+
+  const openClipDialog = () => {
+    setExportOpen(false)
+    const current = controllerRef.current
+    if (!current) return
+    setClipFromT(shown?.forkT ?? current.getStats().startT)
+  }
 
   const status = statusText(result, query.isError)
   const blocked = result !== undefined && result.state !== 'ready' && result.state !== 'building'
@@ -154,15 +182,47 @@ export function TimelapseView({ target, actions }: TimelapseViewProps) {
             ))}
           </select>
         </label>
-        {ready ? (
-          <a className={styles.button} href={timelapseExportUrl(target)} download>
-            Export HTML
-          </a>
-        ) : (
-          <button type="button" className={styles.button} disabled>
-            Export HTML
+        <span className="relative inline-flex">
+          <button
+            ref={exportButtonRef}
+            type="button"
+            className={styles.button}
+            aria-haspopup="menu"
+            aria-expanded={exportOpen}
+            disabled={!ready}
+            onClick={() => setExportOpen((open) => !open)}
+          >
+            Export
           </button>
-        )}
+          {exportOpen && ready && (
+            <>
+              <MenuOverlay onClick={() => setExportOpen(false)} />
+              <MenuSurface
+                aria-label="Export timelapse"
+                onClose={() => setExportOpen(false)}
+                returnFocusRef={exportButtonRef}
+                className="absolute left-0 top-full z-[1000] mt-1 min-w-[180px]"
+              >
+                <a
+                  role="menuitem"
+                  className="relative flex w-full cursor-pointer select-none items-center gap-2 rounded px-3 py-1.5 text-left text-xs text-foreground no-underline outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground"
+                  href={timelapseExportUrl(target)}
+                  download
+                  onClick={() => setExportOpen(false)}
+                >
+                  HTML page
+                </a>
+                <MenuItemButton
+                  disabled={clipMimeType === null || controller === null}
+                  title={clipMimeType === null ? 'This browser cannot record video' : undefined}
+                  onClick={openClipDialog}
+                >
+                  Video clip…
+                </MenuItemButton>
+              </MenuSurface>
+            </>
+          )}
+        </span>
         {live && <span className={styles.status}>Live</span>}
         {status && <span className={styles.status}>{status}</span>}
         {(result?.state === 'failed' || query.isError) && (
@@ -177,6 +237,7 @@ export function TimelapseView({ target, actions }: TimelapseViewProps) {
           data={shown.data}
           forkT={shown.forkT}
           colorBy={colorBy}
+          holdRemount={recording !== null}
           onController={onController}
           onSelectFile={(path, info) => {
             const sha = info.lastCommit ?? null
@@ -225,6 +286,16 @@ export function TimelapseView({ target, actions }: TimelapseViewProps) {
             Close
           </button>
         </div>
+      )}
+      {clipFromT !== null && controller && (
+        <ClipExportDialog
+          controller={controller}
+          label={label ?? 'Timelapse'}
+          defaultFromT={clipFromT}
+          onRecording={setRecording}
+          onClose={() => setClipFromT(null)}
+          deps={clipDeps}
+        />
       )}
     </div>
   )

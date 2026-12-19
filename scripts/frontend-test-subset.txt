@@ -841,6 +841,7 @@ src/components/team-social/TaskNotesPanel.test.tsx
 src/components/team-social/TeamInboxPanel.test.tsx
 src/components/terminal/TerminalDrawer.pending.test.tsx
 src/components/terminal/terminalControlFrames.test.ts
+src/components/timelapse/__tests__/ClipExportDialog.test.tsx
 src/components/timelapse/__tests__/TimelapsePlayer.test.tsx
 src/components/timelapse/__tests__/TimelapseView.test.tsx
 src/components/timelapse/__tests__/clipRecorder.test.ts
