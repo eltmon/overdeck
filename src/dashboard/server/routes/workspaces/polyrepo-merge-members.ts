@@ -50,7 +50,7 @@ export async function resolveMergeSetMembers(
 ): Promise<MergeSetMembers | { missing: string }> {
   const ensureMergeSet = deps.ensureMergeSet ?? ensureMergeSetForIssue;
   const discoverArtifact = deps.discoverArtifact ?? defaultDiscoverArtifact;
-  const assess = deps.assess ?? assessRepoMergeCompleteness;
+  const assess = deps.assess ?? ((repo: MergeSetRepoState) => assessRepoMergeCompleteness(repo, issueId));
   // PAN-5963: ensure adds configured repos the stored set lacks.
   let mergeSet = ensureMergeSet(issueId);
   if (!mergeSet) return { missing: `No merge set found for ${issueId}` };

@@ -1,22 +1,19 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T13:02:59.139444Z · model: claude-opus-5-5 · open: 803_
+_Last sequenced: 2026-12-19T14:06:31.343123Z · model: claude-opus-5-5 · open: 801_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
-| 1 | PAN-6809 | S | high | ok |  |  | CodeRabbit on merged PR #6806: recheck operator hold before auto close-out, validate delay, document merge-time fallback. |
+| 1 | PAN-6814 | S | medium | ok |  |  | Raw flywheel-tick marker line shows at the end of every Flywheel chat message; hide it or show a small chip linking to /flywheel. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 10 | PAN-6698 | L | critical | ok |  |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
-| 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5994 | S | high | ok |  |  | Deleted-branch MR lookup can count an older merged MR on the same branch name; require reviewed head as ancestor of merged head. |
 | 14 | PAN-6006 | M | high | ok |  |  | Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones. |
-| 15 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
-| 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
 | 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
 | 15 | PAN-5863 | S | high | ok |  |  | pan close refuses a merged polyrepo issue with no primary-repo MR; use the member-repo forge-merge evidence it already has. |
 | 15 | PAN-5868 | S | high | ok |  |  | Follow-up PRs on a branch other than feature/<issue> still cannot be reviewed after #5861; make the convention explicit. |
@@ -27,6 +24,7 @@ _Last sequenced: 2026-12-19T13:02:59.139444Z · model: claude-opus-5-5 · open: 
 | 15 | PAN-6113 | M | high | ok |  |  | Verification's merge-main commit plus review push cancels in-flight PR CI (23 of 69 cancellations); merge only when needed. |
 | 15 | PAN-6129 | M | high | ok |  |  | Resumed agents reuse launch-time isolation policy; post-reboot reviewers still recreate .git/config.lock; security fixes miss them. |
 | 15 | PAN-6339 | S | high | ok |  |  | PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time. |
+| 15 | PAN-6813 | S | high | ok |  |  | Cached PR listings pass no --repo, so a fork checkout (bot-land) lists the upstream's PRs and misses the project's own. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
 | 16 | PAN-6007 | S | high | ok |  |  | pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits. |
@@ -819,9 +817,9 @@ New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.
 
-### PAN-6809 (rank 1)
+### PAN-6814 (rank 1)
 
-New in-pipeline CodeRabbit follow-up to PAN-4547; pinned at rank 1 per the in-pipeline rule. Two Major findings guard the new close-out patrol against closing operator-held issues.
+New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained conversation-renderer fix from an operator report, with the marker kept in the transcript for the Flywheel page parser.
 
 ### PAN-6133 (rank 8)
 
@@ -830,10 +828,6 @@ Rank held but condition set to needs-refinement and score lowered: PAN-6134 merg
 ### PAN-6698 (rank 10)
 
 New substrate-improvement issue: on 2026-12-18 the Actions API's secondary limit returned 403 for 20 minutes and stalled merges and deploys, so GitHub polling now caps pipeline throughput. The first phase is a PRD that inventories every GitHub caller and replaces agent and Flywheel polling with a webhook-fed store and wait verbs; it ranks with the other critical pipeline blockers because every merge, review and close-out caller depends on that quota.
-
-### PAN-4554 (rank 14)
-
-New issue, ranked into the open rank-7 slot beside PAN-4553. The paved road (pan start with auto-planning) promises the work agent starts after planning finalizes, but on mind-your-now seven issues reached planned with no work agent, so every auto-planned start silently stalls until an operator re-runs pan start. It ranks high rather than critical because a manual second pan start is a working fallback, and it may share a cause with the PAN-4553 workspace-setup abort that preceded it. A 2026-11-14 comment adds an overdeck instance (PAN-5232), so it is not polyrepo-only; rank and importance unchanged because a second pan start still works. PAN-5526 (its likely root cause) merged on 2026-11-18, so the first step is to re-test and close if fixed; rank unchanged.
 
 ### PAN-5527 (rank 14)
 
@@ -847,17 +841,9 @@ New substrate follow-up from the #5991 review (PAN-5964/PAN-5963, merged): a fal
 
 Its dependency PAN-5990 merged (PR #6005) and closed, so it is now unblocked and takes rank 14 as the remaining reaper data-loss follow-up.
 
-### PAN-4547 (rank 15)
-
-Operator decision 2026-10-04 after the Flywheel closed 19 deployed issues by hand. With false DoD refusals fixed by PAN-4543, auto close-out only needs a patrol on the existing verify-on-main path and live settings. High because unclosed issues distort every pipeline view.
-
 ### PAN-5791 (rank 15)
 
 New substrate issue ranked just behind its prerequisite: it routes eight GitHub PR listings through the polyrepo-aware helper that PAN-5789 adds, and until then the auto-merge scheduler schedules nothing for botland. Prerequisite PAN-5789 merged (PR #5793) on 2026-12-01, so this is now unblocked; rank holds.
-
-### PAN-5794 (rank 15)
-
-New CodeRabbit follow-up with one Major finding in project-pr-listing.ts: the approval refresher cannot refresh member PRs, so polyrepo approvals stay blind; ranked beside the comparable PAN-5787 follow-up. Prerequisite PAN-5789 merged (PR #5793) on 2026-12-01, so this is now unblocked; rank holds.
 
 ### PAN-5824 (rank 15)
 
@@ -898,6 +884,10 @@ New substrate issue ranked with the high merge/pipeline fixes: resumed reviewers
 ### PAN-6339 (rank 15)
 
 New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flywheel and agent watchers merge, celebrate or rework on false notices; cause and tests are specified, and the cancellation volume from PAN-6113 makes it frequent.
+
+### PAN-6813 (rank 15)
+
+New substrate issue found while fixing PAN-5791: after PR #6812 the botland member read succeeds but gh still resolves the upstream repository, so the ready set, merge-train board and auto-merge scheduler miss the project's PRs and could read an upstream PR as its own. It ranks beside PAN-5791 because botland scheduling needs both; the fix is an explicit --repo on three calls in pr-listing.ts.
 
 ### PAN-4511 (rank 16)
 
@@ -1131,6 +1121,14 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
 
 New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.
 
+### PAN-6205 (rank 24)
+
+New issue. Spend for every non-Anthropic Claude Code transcript collapses to one event, so cost totals and the PAN-6086 public report undercount; it sits beside PAN-6094 (unpriced usage dropped) at the same data-loss severity, with a clear per-entry synthetic key fix.
+
+### PAN-6301 (rank 24)
+
+New PAN-6231 follow-up with a substrate label, so the high floor applies. It is explicitly non-blocking and isolation is off by default, so it sits in the small-hardening band at 24 rather than beside the audit findings at 20.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1138,10 +1136,10 @@ New substrate issue: tiny observability change that makes admission-queue cost m
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T13:02:59.139444Z",
+  "generatedAt": "2026-12-19T14:06:31.343123Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 803,
+  "openCount": 801,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1171,15 +1169,15 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "planning": "auto"
     },
     {
-      "issue": "PAN-6809",
+      "issue": "PAN-6814",
       "rank": 1,
       "size": "S",
-      "importance": "high",
-      "score": 70,
+      "importance": "medium",
+      "score": 50,
       "condition": "ok",
       "dependsOn": [],
-      "why": "CodeRabbit on merged PR #6806: recheck operator hold before auto close-out, validate delay, document merge-time fallback.",
-      "rationale": "New in-pipeline CodeRabbit follow-up to PAN-4547; pinned at rank 1 per the in-pipeline rule. Two Major findings guard the new close-out patrol against closing operator-held issues.",
+      "why": "Raw flywheel-tick marker line shows at the end of every Flywheel chat message; hide it or show a small chip linking to /flywheel.",
+      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained conversation-renderer fix from an operator report, with the marker kept in the transcript for the Flywheel page parser.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1206,19 +1204,6 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "dependsOn": [],
       "why": "GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API.",
       "rationale": "New substrate-improvement issue: on 2026-12-18 the Actions API's secondary limit returned 403 for 20 minutes and stalled merges and deploys, so GitHub polling now caps pipeline throughput. The first phase is a PRD that inventories every GitHub caller and replaces agent and Flywheel polling with a webhook-fed store and wait verbs; it ranks with the other critical pipeline blockers because every merge, review and close-out caller depends on that quota.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-4554",
-      "rank": 14,
-      "size": "S",
-      "importance": "high",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged.",
-      "rationale": "New issue, ranked into the open rank-7 slot beside PAN-4553. The paved road (pan start with auto-planning) promises the work agent starts after planning finalizes, but on mind-your-now seven issues reached planned with no work agent, so every auto-planned start silently stalls until an operator re-runs pan start. It ranks high rather than critical because a manual second pan start is a working fallback, and it may share a cause with the PAN-4553 workspace-setup abort that preceded it. A 2026-11-14 comment adds an overdeck instance (PAN-5232), so it is not polyrepo-only; rank and importance unchanged because a second pan start still works. PAN-5526 (its likely root cause) merged on 2026-11-18, so the first step is to re-test and close if fixed; rank unchanged.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1262,19 +1247,6 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "planning": "auto"
     },
     {
-      "issue": "PAN-4547",
-      "rank": 15,
-      "size": "M",
-      "importance": "high",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917",
-      "rationale": "Operator decision 2026-10-04 after the Flywheel closed 19 deployed issues by hand. With false DoD refusals fixed by PAN-4543, auto close-out only needs a patrol on the existing verify-on-main path and live settings. High because unclosed issues distort every pipeline view.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5791",
       "rank": 15,
       "size": "M",
@@ -1284,19 +1256,6 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "dependsOn": [],
       "why": "GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules.",
       "rationale": "New substrate issue ranked just behind its prerequisite: it routes eight GitHub PR listings through the polyrepo-aware helper that PAN-5789 adds, and until then the auto-merge scheduler schedules nothing for botland. Prerequisite PAN-5789 merged (PR #5793) on 2026-12-01, so this is now unblocked; rank holds.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5794",
-      "rank": 15,
-      "size": "XS",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close.",
-      "rationale": "New CodeRabbit follow-up with one Major finding in project-pr-listing.ts: the approval refresher cannot refresh member PRs, so polyrepo approvals stay blind; ranked beside the comparable PAN-5787 follow-up. Prerequisite PAN-5789 merged (PR #5793) on 2026-12-01, so this is now unblocked; rank holds.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1427,6 +1386,19 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "dependsOn": [],
       "why": "PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time.",
       "rationale": "New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flywheel and agent watchers merge, celebrate or rework on false notices; cause and tests are specified, and the cancellation volume from PAN-6113 makes it frequent.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6813",
+      "rank": 15,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Cached PR listings pass no --repo, so a fork checkout (bot-land) lists the upstream's PRs and misses the project's own.",
+      "rationale": "New substrate issue found while fixing PAN-5791: after PR #6812 the botland member read succeeds but gh still resolves the upstream repository, so the ready set, merge-train board and auto-merge scheduler miss the project's PRs and could read an upstream PR as its own. It ranks beside PAN-5791 because botland scheduling needs both; the fix is an explicit --repo on three calls in pr-listing.ts.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11889,13 +11861,6 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "confidence": 0.4
     },
     {
-      "from": "PAN-4547",
-      "to": "PAN-6809",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
       "from": "PAN-4552",
       "to": "PAN-2416",
       "type": "informs",
@@ -11922,13 +11887,6 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.8
-    },
-    {
-      "from": "PAN-4675",
-      "to": "PAN-4547",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
     },
     {
       "from": "PAN-4705",
@@ -12069,6 +12027,13 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-5791",
+      "to": "PAN-6813",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-5824",
@@ -12580,6 +12545,13 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6813",
+      "to": "PAN-6285",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-750",

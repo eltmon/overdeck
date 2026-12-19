@@ -1395,7 +1395,7 @@ const postForgeMergeRoute = HttpRouter.add(
             upsertMergeSet(mergeSet);
             console.log(`[forge-merge] Discovered artifact for ${issueId}/${repo.repoKey}: ${artifactUrl}`);
           } else {
-            const classification = await assessRepoMergeCompleteness(repo);
+            const classification = await assessRepoMergeCompleteness(repo, issueId);
             if (classification.state === 'merged') {
               mergeSet = withRepoState(mergeSet, repo.repoKey, { repoMerge: 'merged' });
               results.push({ repoKey: repo.repoKey, merged: true });
