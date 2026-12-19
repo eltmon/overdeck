@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6712",
   "created": "2026-12-19T00:11:41.668Z",
-  "updated": "2026-12-19T02:19:41.940Z",
+  "updated": "2026-12-19T02:20:41.945Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,10 @@
       "doneAt": "2026-12-19T02:13:37.860Z"
     },
     "generate": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-6712",
-      "claimedAt": "2026-12-19T02:19:41.939Z"
+      "claimedAt": "2026-12-19T02:19:41.939Z",
+      "doneAt": "2026-12-19T02:20:41.944Z"
     },
     "cli-generate": {
       "status": "pending"
@@ -191,6 +192,22 @@
     "layout-maven.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T02:19:08.179Z"
+    },
+    "generate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:20:41.944Z"
+    },
+    "generate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:20:41.944Z"
+    },
+    "generate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:20:41.944Z"
+    },
+    "generate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:20:41.944Z"
     }
   },
   "agentModel": "claude-opus-5-5"
