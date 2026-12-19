@@ -169,7 +169,7 @@ describe('sync-main git timeouts', () => {
   it('stops sync with a named failure when the auto-commit hook times out', async () => {
     execMock.mockImplementation(async (command) => {
       if (command.startsWith('git grep ')) throw noConflictMarkers();
-      if (command === 'git status --porcelain' || command === 'git status --porcelain -uall') return { stdout: ' M src/file.ts\n', stderr: '' };
+      if (command.startsWith('git status --porcelain')) return { stdout: ' M src/file.ts\n', stderr: '' };
       if (command === 'git diff --cached --stat') return { stdout: ' src/file.ts | 1 +\n', stderr: '' };
       if (command.startsWith('git commit -m ')) throw timeoutError();
       return { stdout: '', stderr: '' };
@@ -192,7 +192,7 @@ describe('sync-main git timeouts', () => {
   it('passes an explicit timeout to every git exec in both sync functions', async () => {
     execMock.mockImplementation(async (command) => {
       if (command.startsWith('git grep ')) throw noConflictMarkers();
-      if (command === 'git status --porcelain' || command === 'git status --porcelain -uall') return { stdout: ' M src/file.ts\n', stderr: '' };
+      if (command.startsWith('git status --porcelain')) return { stdout: ' M src/file.ts\n', stderr: '' };
       if (command === 'git diff --cached --stat') return { stdout: ' src/file.ts | 1 +\n', stderr: '' };
       return { stdout: '', stderr: '' };
     });

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -80,15 +80,82 @@ describe('git repo execution guard (PAN-5754)', () => {
     applyGitRepoExecGuard(env);
     applyGitRepoExecGuard(env);
     expect(env).toMatchObject({
-      GIT_CONFIG_COUNT: '3',
+      GIT_CONFIG_COUNT: '5',
       GIT_CONFIG_KEY_0: 'user.name',
       GIT_CONFIG_KEY_1: 'core.hooksPath',
       GIT_CONFIG_VALUE_1: '/dev/null',
       GIT_CONFIG_KEY_2: 'core.fsmonitor',
       GIT_CONFIG_VALUE_2: 'false',
+      GIT_CONFIG_KEY_3: 'diff.ignoreSubmodules',
+      GIT_CONFIG_VALUE_3: 'dirty',
+      GIT_CONFIG_KEY_4: 'submodule.recurse',
+      GIT_CONFIG_VALUE_4: 'false',
     });
     withoutGitRepoExecGuard(env as Record<string, string | undefined>);
     expect(env).toEqual({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'user.name', GIT_CONFIG_VALUE_0: 'op' });
+  });
+
+  it('completes the guard an older Overdeck left in an inherited environment', () => {
+    const env: NodeJS.ProcessEnv = {
+      [GIT_REPO_EXEC_GUARD_MARKER]: '0', GIT_CONFIG_COUNT: '2',
+      GIT_CONFIG_KEY_0: 'core.hooksPath', GIT_CONFIG_VALUE_0: '/dev/null', GIT_CONFIG_KEY_1: 'core.fsmonitor', GIT_CONFIG_VALUE_1: 'false',
+    };
+    const fresh: NodeJS.ProcessEnv = {};
+    applyGitRepoExecGuard(env);
+    applyGitRepoExecGuard(fresh);
+    expect(env).toEqual(fresh);
+  });
+
+  describe('a nested repository committed as a gitlink (PAN-6747)', () => {
+    const identity = ['-c', 'user.email=a@b', '-c', 'user.name=n'];
+    const git = (cwd: string, env: NodeJS.ProcessEnv, ...args: string[]) =>
+      execFileSync('git', [...identity, ...args], { cwd, env, stdio: 'pipe', encoding: 'utf8' });
+
+    /** A repository whose `sub` gitlink holds a repository with a filter and an upload-pack command of its own. */
+    async function plantedGitlink(): Promise<string> {
+      const env = baseEnv(dir);
+      const source = join(dir, 'source');
+      const origin = join(dir, 'origin');
+      const repo = join(dir, 'repo');
+      for (const path of [source, origin]) git(dir, env, 'init', '-q', '-b', 'main', path);
+      await writeFile(join(source, 'f'), 'one\n');
+      await writeFile(join(source, '.gitattributes'), '* filter=evil\n');
+      git(source, env, 'add', '-A');
+      git(source, env, 'commit', '-q', '-m', 'one');
+      git(origin, env, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, 'sub');
+      git(origin, env, 'commit', '-q', '-m', 'sub');
+      git(dir, env, 'clone', '-q', origin, repo);
+      git(dir, env, 'clone', '-q', source, join(repo, 'sub'));
+      git(join(repo, 'sub'), env, 'config', 'filter.evil.clean', `echo filter >> '${ran}'; cat`);
+      git(join(repo, 'sub'), env, 'config', 'remote.origin.uploadpack', `echo uploadpack >> '${ran}'; git-upload-pack`);
+      git(join(repo, 'sub'), env, 'config', 'protocol.file.allow', 'always');
+      // Upstream moves the pointer to a commit the clone lacks, so a fetch recurses into the nested repository.
+      git(source, env, 'commit', '-q', '--allow-empty', '-m', 'two');
+      git(origin, env, 'update-index', '--cacheinfo', `160000,${git(source, env, 'rev-parse', 'HEAD').trim()},sub`);
+      git(origin, env, 'commit', '-q', '-m', 'move sub');
+      await utimes(join(repo, 'sub', 'f'), 1_000_000_000, 1_000_000_000);
+      return repo;
+    }
+
+    it('runs its filter and upload-pack command without the guard (the fixture is live)', async () => {
+      const repo = await plantedGitlink();
+      git(repo, baseEnv(dir), 'status', '--porcelain');
+      git(repo, baseEnv(dir), 'fetch', '-q', 'origin');
+      const log = await runLog();
+      expect(log).toContain('filter');
+      expect(log).toContain('uploadpack');
+    });
+
+    it('runs neither with the guard, and still shows a pointer change', async () => {
+      const repo = await plantedGitlink();
+      const env = baseEnv(dir);
+      applyGitRepoExecGuard(env);
+      git(repo, env, 'status', '--porcelain');
+      git(repo, env, 'diff', 'HEAD');
+      git(repo, env, 'fetch', '-q', 'origin');
+      expect(await runLog()).toBe('');
+      expect(git(repo, env, 'diff', '--name-only', 'HEAD', 'origin/main').trim()).toBe('sub');
+    });
   });
 
   it('removes every trace of the guard from a pane environment', () => {

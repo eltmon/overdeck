@@ -28,7 +28,7 @@ import {
 } from './sync-main-git.js';
 import { syncMainAcrossWorkspaceRepos, type SyncMainRepoResult, type SyncMainResult } from './sync-main-workspace.js';
 import { isProjectMemoryPath, PROJECT_MEMORY_PATH } from '../state-plane.js';
-import { reviewedRepoDirs } from './pre-sync-bookkeeping.js';
+import { preSyncPathspec, reviewedRepoDirs } from './pre-sync-bookkeeping.js';
 import { changedGitlinks, parseGitlinks, parseRawDiffZ, pathsNeedingReview } from './bookkeeping-paths.js';
 export type { SyncMainRepoResult, SyncMainResult } from './sync-main-workspace.js';
 
@@ -140,13 +140,14 @@ export async function autoCommitWorkspaceChangesBeforeSync(
 
     // -uall: list untracked files individually, so a mount point inside an otherwise-untracked
     // directory is still classified instead of collapsing into one `?? dir/` line (PAN-6162).
-    const { stdout: statusOut } = await run('git status --porcelain -uall');
+    const { stdout: statusOut } = await run('git status --porcelain -uall --ignore-submodules=dirty');
     if (!statusOut.trim()) return { success: true, committed: false, reason: 'no uncommitted changes' };
     // PAN-6162: an isolated agent's open sandbox command leaves empty read-only mount points; never commit them.
     const mountPoints = await sandboxMountPointPaths(statusOut, projectPath, gitEnv);
 
+    const pathspec = await preSyncPathspec(projectPath, signal, gitEnv); // PAN-6747: no nested repository
     stagedForReview = reviewed;
-    await run('git add -A');
+    await run(`git add -A -- ${pathspec}`);
     const resetPaths = AUTO_COMMIT_EXCLUDED_PATHS.map((p) => p.endsWith('/') ? p.slice(0, -1) : p).join(' ');
     // PAN-3957 D17: un-stage machine-local .overdeck/ files but keep curated facts staged.
     await run(`git reset HEAD -- ${resetPaths} ':(exclude)${PROJECT_MEMORY_PATH}'`);
@@ -824,7 +825,7 @@ async function syncMainIntoRepo(
     }
     if (autoCommit.committed) console.log(`[sync-main] Auto-commit successful`);
 
-    const { stdout: postCommitStatus } = await run('git status --porcelain');
+    const { stdout: postCommitStatus } = await run(`git status --porcelain --ignore-submodules=dirty -- ${await preSyncPathspec(repoDir, signal, gitEnv)}`);
     if (postCommitStatus.trim()) {
       // PAN-6162: a mount point the pre-sync commit just unstaged is still untracked here; never abort on it.
       const mountPoints = new Set(await sandboxMountPointPaths(postCommitStatus, repoDir, gitEnv));

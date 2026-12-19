@@ -12,10 +12,16 @@
  * `process.env` is kept, so the dashboard's `GIT_CONFIG_*` guard (`git-repo-exec-guard.ts`) still
  * applies. A repository that is not a worktree of the registered checkout is refused: there is no
  * fallback to discovery from the working directory.
+ *
+ * PAN-6747: `GIT_DIR` does not reach a repository nested in the workspace repository, so one the
+ * registered checkout does not have is refused too, and the submodule guard is always added.
  */
+import { execFile } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
+import { promisify } from 'node:util';
 
+import { withSubmoduleGuard } from '../git-repo-exec-guard.js';
 import {
   computeWorkspaceRepoRoots,
   resolveProjectReposForIssue,
@@ -23,19 +29,32 @@ import {
   type WorkspaceRepoRoot,
 } from '../project-repos.js';
 import { trustedGitDir } from '../work/branch-push.js';
+import { assertNoUntrustedNestedRepository, NestedRepositoryError } from './nested-repositories.js';
+
+const execFileAsync = promisify(execFile);
+/** A listing of every index entry outgrows the 1 MiB default in a large repository. */
+const INDEX_LIST_MAX_BUFFER = 256 * 1024 * 1024;
 
 /** The git dir of the checkout at `dir`, found from the registered checkout; throws when there is none. */
 export type ResolveGitDir = (dir: string, sourceRepoPath: string) => Promise<string>;
 
 const defaultResolveGitDir: ResolveGitDir = (dir, sourceRepoPath) => trustedGitDir(dir, sourceRepoPath);
 
-/** The environment for host git in the repository at `dir`: `process.env` plus `GIT_DIR` and `GIT_WORK_TREE`. */
+/**
+ * The environment for host git in the repository at `dir`: `process.env` plus `GIT_DIR`,
+ * `GIT_WORK_TREE` and the submodule guard. Throws `NestedRepositoryError` when the repository holds
+ * a nested one the registered checkout does not have.
+ */
 export async function trustedGitEnv(
   dir: string,
   sourceRepoPath: string,
   resolveGitDir: ResolveGitDir = defaultResolveGitDir,
 ): Promise<NodeJS.ProcessEnv> {
-  return { ...process.env, GIT_DIR: await resolveGitDir(dir, sourceRepoPath), GIT_WORK_TREE: resolve(dir) };
+  const env = withSubmoduleGuard({ ...process.env, GIT_DIR: await resolveGitDir(dir, sourceRepoPath), GIT_WORK_TREE: resolve(dir) });
+  const run = async (args: readonly string[], options: { cwd?: string; env?: NodeJS.ProcessEnv }) =>
+    (await execFileAsync('git', [...args], { ...options, encoding: 'utf8', maxBuffer: INDEX_LIST_MAX_BUFFER })).stdout;
+  await assertNoUntrustedNestedRepository(dir, (args) => run(args, { cwd: dir, env }), (args) => run(args, { cwd: sourceRepoPath }));
+  return env;
 }
 
 /** A workspace repository root with the environment host git must run it with. */
@@ -136,7 +155,8 @@ export async function registeredWorktreeGitEnv(
   for (const repo of resolveProjectReposForIssue(issueId) ?? []) {
     try {
       return await trustedGitEnv(dir, repo.repoPath, resolveGitDir);
-    } catch {
+    } catch (error) {
+      if (error instanceof NestedRepositoryError) throw new Error(`Refused to run git in ${dir}: ${error.message}.`);
       // Not a worktree of this repository: try the next one.
     }
   }

@@ -40,6 +40,8 @@ let stateRoot: string;
 function rebaseStateAnswer(command: string): { stdout: string; stderr: string } | null {
   const match = /^git rev-parse --path-format=absolute --git-path (rebase-merge|rebase-apply)$/.exec(command);
   if (match) return { stdout: `${join(stateRoot, match[1]!)}\n`, stderr: '' };
+  // PAN-6747: the index listing the trusted environment reads; this repository has no submodule.
+  if (command === 'git ls-files -s -z') return { stdout: '', stderr: '' };
   return null;
 }
 

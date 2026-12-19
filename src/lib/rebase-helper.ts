@@ -23,16 +23,17 @@
  * with its own `origin`, `core.sshCommand` or credential helper. So every git command here runs
  * with `GIT_DIR` set to the git dir found from the project's registered checkout
  * (`trustedGitDir`, shared with `pan task push`) and `GIT_WORK_TREE` set to the workspace
- * repository. A workspace that is not a worktree of the registered checkout is refused.
+ * repository (`trustedGitEnv`). A workspace that is not a worktree of the registered checkout, or
+ * that holds a nested repository the checkout does not have (PAN-6747), is refused.
  */
 
 import { exec, execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { MergeSet } from './merge-set.js';
-import { trustedGitDir } from './work/branch-push.js';
+import { trustedGitEnv } from './git/trusted-git-env.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile); // PAN-5702 (F-15): conflicted file names as argv, never through a shell
@@ -65,7 +66,6 @@ export async function rebaseAndPushRepos(
   mergeSet: MergeSet,
   deps: RebaseHelperDeps = {},
 ): Promise<RebaseAllResult> {
-  const resolveGitDir = deps.resolveGitDir ?? ((dir: string, sourceRepoPath: string) => trustedGitDir(dir, sourceRepoPath));
   const results: RebaseResult[] = [];
 
   for (const repo of mergeSet.repos) {
@@ -80,7 +80,7 @@ export async function rebaseAndPushRepos(
 
     let gitEnv: NodeJS.ProcessEnv;
     try {
-      gitEnv = { ...process.env, GIT_DIR: await resolveGitDir(repoPath, repo.repoPath), GIT_WORK_TREE: resolve(repoPath) };
+      gitEnv = await trustedGitEnv(repoPath, repo.repoPath, deps.resolveGitDir);
     } catch (err: any) {
       const failure: RebaseResult = {
         repoKey: repo.repoKey,
