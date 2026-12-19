@@ -1223,15 +1223,18 @@ given and never materializes the rest of the config into the file. Four keys:
   automatic close-out routine (`src/lib/cloister/auto-close-out-patrol.ts`)
   closes an open GitHub issue labelled `verifying-on-main` once every
   Definition-of-Done row passes, with no `--accept-*` override. It skips an
-  issue with the `parked` label or an operator-paused work agent. A missed
+  issue with the `parked` label or an operator-paused work agent, and reads
+  the pause again just before teardown (PAN-6809). A missed
   row leaves the issue open and posts one activity entry naming the row.
   PAN-3917 had removed automatic close-out; this restores it.
 - `auto_delay_minutes` — how long automatic close-out waits, in whole
   minutes from 0 to 10080 (one week). Default `60`. The wait starts at the
   first observation of a live build that contains the merge, recorded as a
   `close-out.deploy-observed` pipeline journal entry so a reload does not
-  restart it. When the deploy check does not apply to the project, the wait
-  starts at the merge.
+  restart it. When the deploy check does not apply to the project (the live
+  dashboard serves another repo), the wait starts at the merge, so the
+  close-out can come before that project deploys. A value that is not a
+  number turns automatic close-out off.
 
 The PUT endpoint takes `{ key, value }`: a boolean for the first three keys
 and a whole number for `auto_delay_minutes`; any other value is HTTP 400.

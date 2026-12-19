@@ -30,6 +30,7 @@ const {
   mockClearAgentOperatorGatesForIssueSync,
   mockArchiveIssueHandoffSuccessors,
   mockRemoveHandoffWorktrees,
+  mockGetIssuePause,
 } = vi.hoisted(() => ({
   mockExecAsync: vi.fn().mockResolvedValue({ stdout: '', stderr: '' }),
   mockClearReviewStatus: vi.fn(),
@@ -57,6 +58,7 @@ const {
   mockClearAgentOperatorGatesForIssueSync: vi.fn().mockReturnValue([]),
   mockArchiveIssueHandoffSuccessors: vi.fn(async () => ({ steps: [] as unknown[], archived: [] as unknown[] })),
   mockRemoveHandoffWorktrees: vi.fn(async () => [] as unknown[]),
+  mockGetIssuePause: vi.fn((): { status: string; reason?: string } => ({ status: 'unpaused' })),
 }));
 
 vi.mock('../../../../src/lib/lifecycle/handoff-successors.js', () => ({
@@ -175,6 +177,7 @@ vi.mock('../../../../src/lib/agents/agent-state.js', async (importOriginal) => {
   return {
     ...actual,
     clearAgentOperatorGatesForIssue: mockClearAgentOperatorGatesForIssueSync,
+    getIssuePause: mockGetIssuePause,
   };
 });
 
@@ -264,6 +267,7 @@ describe('workflows', () => {
     mockHealUatPromotionVerification.mockResolvedValue(null);
     mockGetReviewStatus.mockResolvedValue(null);
     mockReadIssueRecord.mockResolvedValue(null);
+    mockGetIssuePause.mockReturnValue({ status: 'unpaused' });
     mockEvaluateDodGate.mockResolvedValue({
       passed: true,
       misses: [],
@@ -416,6 +420,30 @@ describe('workflows', () => {
       });
       expect(result.steps.some(step => step.step.startsWith('archive-planning:'))).toBe(false);
       expect(tracker.transitionIssue).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [{ status: 'paused' }, 'operator paused'],
+      [{ status: 'unknown', reason: 'state.json is unparsable' }, 'could not be read'],
+    ])('stops an automatic close-out before cleanup when the pause reads %j after the gate (PAN-6809)', async (pause, text) => {
+      mockGetIssuePause.mockReturnValue(pause);
+      const tracker = successfulTracker();
+      const result = await closeOut({ issueId: 'PAN-100', projectPath: testDir, auto: true }, { tracker });
+
+      expect(result.success).toBe(false);
+      expect(mockGetIssuePause).toHaveBeenCalledWith('PAN-100');
+      expect(result.steps.at(-1)).toMatchObject({ step: 'close-out:operator-hold', error: expect.stringContaining(text) });
+      expect(result.steps.some(step => step.step.startsWith('archive-planning:'))).toBe(false);
+      expect(result.steps.some(step => step.step.startsWith('teardown:'))).toBe(false);
+      expect(tracker.transitionIssue).not.toHaveBeenCalled();
+    });
+
+    it('does not read the pause for an operator-run close-out (PAN-6809)', async () => {
+      mockGetIssuePause.mockReturnValue({ status: 'paused' });
+      const result = await closeOut({ issueId: 'PAN-100', projectPath: testDir }, { tracker: successfulTracker() });
+
+      expect(mockGetIssuePause).not.toHaveBeenCalled();
+      expect(result.steps.some(step => step.step === 'close-out:operator-hold')).toBe(false);
     });
 
     it('skips the gate and records the disposition for an abandoned issue (PAN-3211)', async () => {
