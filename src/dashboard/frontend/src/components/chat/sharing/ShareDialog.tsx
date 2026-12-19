@@ -11,6 +11,11 @@
  * text to `POST /api/shares/:code/prompts` with the draft's author, so the prompt joins the queue.
  * While a viewer controls (PAN-4478 WI-8), the suggestions are read-only until the host reclaims.
  *
+ * Timelapse shares (PAN-6708 WI-18): a `TimelapseShareTarget` (from the timelapse pane's **Share**)
+ * creates `{ timelapseTarget }`. Its dialog is titled "Share timelapse", says viewers see the
+ * history, its merged PRs and its daily token spend, and has no contributor actions, no queue and no
+ * suggestions: a timelapse share takes no prompts.
+ *
  * The share list is polled once a second while the dialog is open (D-6). **End share** asks for
  * confirmation inside this dialog rather than through `useConfirm()`: the confirm dialog renders
  * inside the app root, under this portaled Modal and outside its focus trap.
@@ -20,7 +25,7 @@ import { create } from 'zustand';
 import { useQueryClient } from '@tanstack/react-query';
 import { Copy, Users } from 'lucide-react';
 import { toast } from 'sonner';
-import { shareScopeId, type ShareCommand, type ShareView } from '@overdeck/contracts';
+import { shareScopeId, type CreateShareRequest, type ShareCommand, type ShareView } from '@overdeck/contracts';
 
 import type { Conversation } from '../../CommandDeck/ConversationList';
 import { MenuItemButton } from '../../shared/ContextMenu';
@@ -30,10 +35,35 @@ import { createShare, endShare, sendShareCommand, sendSharePrompt, ShareApiError
 import { SharingLobbyPanel } from './SharingLobbyPanel';
 import { queueStatusText, SuggestionList, type SuggestionItem } from './SuggestionList';
 
-export interface ShareTarget {
+export interface ConversationShareTarget {
+  /** Optional, so existing callers that pass `{ name }` stay conversation targets. */
+  kind?: 'conversation';
   /** The local conversation name. */
   name: string;
   title?: string;
+}
+
+/** A project's or workspace's timelapse (PAN-6708). */
+export interface TimelapseShareTarget {
+  kind: 'timelapse';
+  /** `project:<key>` or `workspace:<id>`. */
+  targetId: string;
+  title: string;
+}
+
+export type ShareTarget = ConversationShareTarget | TimelapseShareTarget;
+
+/** The dialog host's key: one dialog per target. */
+export function shareTargetKey(target: ShareTarget): string {
+  return target.kind === 'timelapse' ? `timelapse:${target.targetId}` : `conversation:${target.name}`;
+}
+
+function targetScope(target: ShareTarget): { kind: 'conversation' | 'timelapse'; id: string } {
+  return target.kind === 'timelapse' ? { kind: 'timelapse', id: target.targetId } : { kind: 'conversation', id: target.name };
+}
+
+function createRequest(target: ShareTarget): CreateShareRequest {
+  return target.kind === 'timelapse' ? { timelapseTarget: target.targetId } : { conversationName: target.name };
 }
 
 interface ShareDialogStore {
@@ -56,7 +86,7 @@ export function ShareDialogHost() {
   const target = useShareDialogStore((s) => s.target);
   const close = useShareDialogStore((s) => s.close);
   if (!target) return null;
-  return <ShareDialog key={target.name} target={target} onClose={close} />;
+  return <ShareDialog key={shareTargetKey(target)} target={target} onClose={close} />;
 }
 
 /** The ⋮ menu item; renders nothing for a conversation this machine does not run. */
@@ -148,7 +178,9 @@ function ConnectionLine({ share }: { share: ShareView }) {
 export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => void }) {
   const queryClient = useQueryClient();
   const shares = useShares({ enabled: true });
-  const share = shares.data?.find((s) => s.scope.kind === 'conversation' && shareScopeId(s.scope) === target.name) ?? null;
+  const scope = targetScope(target);
+  const timelapse = target.kind === 'timelapse';
+  const share = shares.data?.find((s) => s.scope.kind === scope.kind && shareScopeId(s.scope) === scope.id) ?? null;
   const [createError, setCreateError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [confirmingEnd, setConfirmingEnd] = useState(false);
@@ -159,7 +191,7 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
     setBusy(true);
     setCreateError(null);
     try {
-      await createShare(target.name);
+      await createShare(createRequest(target));
       await refresh();
     } catch (error) {
       setCreateError(error);
@@ -238,13 +270,17 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
           </button>
         </div>
         <ConnectionLine share={share} />
-        <SharingLobbyPanel share={share} onCommand={(command) => void onCommand(command)} pending={busy} />
-        <QueuePanel share={share} />
-        <SuggestionList
-          items={(share.drafts ?? []).map((draft) => ({ githubId: draft.githubId, login: draft.login, avatarUrl: draft.avatarUrl, text: draft.text }))}
-          mode={ownerControls(share) ? 'controller' : 'view'}
-          onSend={onSendSuggestion}
-        />
+        <SharingLobbyPanel share={share} onCommand={(command) => void onCommand(command)} pending={busy} allowContributors={!timelapse} />
+        {timelapse ? null : (
+          <>
+            <QueuePanel share={share} />
+            <SuggestionList
+              items={(share.drafts ?? []).map((draft) => ({ githubId: draft.githubId, login: draft.login, avatarUrl: draft.avatarUrl, text: draft.text }))}
+              mode={ownerControls(share) ? 'controller' : 'view'}
+              onSend={onSendSuggestion}
+            />
+          </>
+        )}
       </div>
     );
   } else if (signedOut) {
@@ -255,7 +291,14 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
       </div>
     );
   } else {
-    body = <p className="text-xs">Create a link that people can use to ask to join. You admit each person.</p>;
+    body = timelapse ? (
+      <p className="text-xs">
+        Create a link that people can use to ask to join. You admit each person. Viewers see this history, its merged PRs and its daily
+        token spend.
+      </p>
+    ) : (
+      <p className="text-xs">Create a link that people can use to ask to join. You admit each person.</p>
+    );
   }
 
   const listError = shares.error && !shares.data ? errorMessage(shares.error) : null;
@@ -291,7 +334,13 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
   }
 
   return (
-    <Modal title="Share conversation" description={target.title ?? target.name} onClose={onClose} pinned={pinned} footer={footer}>
+    <Modal
+      title={timelapse ? 'Share timelapse' : 'Share conversation'}
+      description={target.kind === 'timelapse' ? target.title : (target.title ?? target.name)}
+      onClose={onClose}
+      pinned={pinned}
+      footer={footer}
+    >
       <div className="py-4">{body}</div>
     </Modal>
   );
