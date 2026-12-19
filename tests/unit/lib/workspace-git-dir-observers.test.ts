@@ -40,6 +40,9 @@ const { checkWorkspaceUncommittedWork } = await import('../../../src/lib/workspa
 const { snapshotWorkspaceHeads } = await import('../../../src/lib/git-utils.js');
 const { defaultGetSlotBranchAheadCount, defaultIsSlotWorktreeClean } = await import('../../../src/lib/cloister/deacon-swarm-completion.js');
 const { defaultIsSlotBranchPushed } = await import('../../../src/lib/cloister/swarm-blocked-slot.js');
+const { syncWorkspaceRootsToPrHead } = await import('../../../src/lib/cloister/workspace-pr-head-sync.js');
+const { workspaceChangesetHasContent } = await import('../../../src/lib/cloister/verification-runner.js');
+const { workspacePathGitEnv } = await import('../../../src/lib/git/trusted-git-env.js');
 
 const GIT_ENV_KEYS = ['GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_GLOBAL', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL'] as const;
 
@@ -232,5 +235,58 @@ describe('swarm slot checks git dir (PAN-6772)', () => {
     await expect(defaultIsSlotWorktreeClean(slotWorkspace)).resolves.toBe(true);
     await expect(defaultGetSlotBranchAheadCount(workspace, 'PAN-1', 'feature/pan-1-slot-1')).resolves.toBe(1);
     expect(existsSync(marker)).toBe(false);
+  });
+});
+
+describe('verification git dir (PAN-6772)', () => {
+  it('moves the member to its PR head through the registered git dir and runs no filter', async () => {
+    git(member, 'push', '-q', 'origin', 'feature/pan-1');
+    // Another checkout pushes a commit to the PR branch, so the member is behind its PR head and the
+    // sync reads `git status` before it fast-forwards.
+    const other = join(root, 'other');
+    git(root, 'clone', '-q', '-b', 'feature/pan-1', origin, other);
+    commitFile(other, 'more.txt', 'more\n', 'pushed elsewhere');
+    git(other, 'push', '-q', 'origin', 'feature/pan-1');
+    const prHead = git(other, 'rev-parse', 'HEAD');
+    pointAtDecoy(member, 'decoy');
+
+    const failures = await syncWorkspaceRootsToPrHead('PAN-1', workspace, 'test', { journal: () => {} });
+
+    expect(existsSync(marker)).toBe(false);
+    expect(failures).toEqual([]);
+    expect(registeredHead()).toBe(prHead);
+  });
+
+  it('fails the sync for a member that is no worktree of the registered checkout, running no git there', async () => {
+    rmSync(member, { recursive: true, force: true });
+    git(checkout, 'worktree', 'prune');
+    git(root, 'clone', '-q', origin, member);
+
+    const failures = await syncWorkspaceRootsToPrHead('PAN-1', workspace, 'test', { journal: () => {} });
+
+    expect(failures).toEqual([expect.objectContaining({ repoName: 'api', success: false, errorOutput: expect.stringMatching(/Refused to run git in .*is not a worktree of/) })]);
+  });
+
+  it('reads the changeset from the registered branch, not the decoy', async () => {
+    pointAtDecoy(member, 'decoy');
+
+    // The decoy sits on main, so through it the changeset would be empty.
+    await expect(workspaceChangesetHasContent('PAN-1', workspace)).resolves.toBe(true);
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it('gives the workspace path its trusted env: a root gets its git dir, a wrapper plain git, a refused member throws', async () => {
+    await expect(workspacePathGitEnv('PAN-1', workspace)).resolves.toBeUndefined();
+
+    const mono = join(root, 'workspaces', 'feature-pan-2');
+    git(checkout, 'worktree', 'add', '-q', '--no-track', '-b', 'feature/pan-2', mono, 'origin/main');
+    repos.value = [{ ...repo('p', checkout), sourceBranch: 'feature/pan-2' }];
+    await expect(workspacePathGitEnv('PAN-2', mono)).resolves.toMatchObject({ GIT_DIR: git(mono, 'rev-parse', '--absolute-git-dir'), GIT_WORK_TREE: mono });
+
+    repos.value = [repo('api', checkout), repo('fe', join(root, 'fe-checkout'))];
+    rmSync(member, { recursive: true, force: true });
+    git(checkout, 'worktree', 'prune');
+    git(root, 'clone', '-q', origin, member);
+    await expect(workspacePathGitEnv('PAN-1', workspace)).rejects.toThrow(/is not a worktree of/);
   });
 });

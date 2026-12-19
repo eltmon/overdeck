@@ -12,6 +12,10 @@ import {
   syncWorkspaceToPrHead,
 } from '../../../../src/lib/cloister/workspace-pr-head-sync.js';
 import type { WorkspaceRepoRoot } from '../../../../src/lib/project-repos.js';
+import { trustedGitEnv } from '../../../../src/lib/git/trusted-git-env.js';
+
+/** PAN-6772: each fixture repository is its own registered checkout, so git runs through its git dir. */
+const ownCheckout = (_issueId: string, root: WorkspaceRepoRoot) => trustedGitEnv(root.dir, root.dir);
 
 const BRANCH = 'feature/pan-1';
 
@@ -243,7 +247,7 @@ describe('syncWorkspaceToPrHead (PAN-4810)', () => {
       const prHead = pushFromElsewhere();
       const journal = vi.fn();
 
-      await expect(syncWorkspaceRootsToPrHead('PAN-1', ws, 'test', { roots: roots(), journal })).resolves.toEqual([]);
+      await expect(syncWorkspaceRootsToPrHead('PAN-1', ws, 'test', { resolveGitEnv: ownCheckout, roots: roots(), journal })).resolves.toEqual([]);
       expect(journal).toHaveBeenCalledWith(ws, {
         type: 'workspace.synced-to-pr-head',
         issueId: 'PAN-1',
@@ -255,7 +259,7 @@ describe('syncWorkspaceToPrHead (PAN-4810)', () => {
     it('journals nothing when the workspace is already at the PR head', async () => {
       const journal = vi.fn();
 
-      await expect(syncWorkspaceRootsToPrHead('PAN-1', ws, 'test', { roots: roots(), journal })).resolves.toEqual([]);
+      await expect(syncWorkspaceRootsToPrHead('PAN-1', ws, 'test', { resolveGitEnv: ownCheckout, roots: roots(), journal })).resolves.toEqual([]);
       expect(journal).not.toHaveBeenCalled();
     });
 
@@ -264,7 +268,7 @@ describe('syncWorkspaceToPrHead (PAN-4810)', () => {
       pushFromElsewhere();
       const journal = vi.fn();
 
-      const failures = await syncWorkspaceRootsToPrHead('PAN-1', ws, 'test', { roots: roots(), journal });
+      const failures = await syncWorkspaceRootsToPrHead('PAN-1', ws, 'test', { resolveGitEnv: ownCheckout, roots: roots(), journal });
       expect(failures).toHaveLength(1);
       expect(failures[0]).toMatchObject({ repoDir: ws, targetBranch: BRANCH, success: false });
       expect(failures[0].errorOutput).toContain('(diverged)');
@@ -295,10 +299,10 @@ describe('syncWorkspaceToPrHead (PAN-4810)', () => {
       for (let round = 1; round <= 3; round += 1) {
         moveMain(round);
         // What the runner does before a gate defers: sync to the PR head, then merge main. Nothing is pushed.
-        await syncWorkspaceRootsToPrHead('PAN-1', ws, 'test', { roots: roots(), journal: vi.fn() });
+        await syncWorkspaceRootsToPrHead('PAN-1', ws, 'test', { resolveGitEnv: ownCheckout, roots: roots(), journal: vi.fn() });
         await syncSingleRepo(ws, 'main');
         workspaceHeads.add(git(ws, 'rev-parse', 'HEAD'));
-        await expect(readPrHeadIdentity('PAN-1', ws, { roots: roots() })).resolves.toBe(prHead);
+        await expect(readPrHeadIdentity('PAN-1', ws, { resolveGitEnv: ownCheckout, roots: roots() })).resolves.toBe(prHead);
       }
       // The workspace head moved every round; the PR head identity did not.
       expect(workspaceHeads.size).toBe(3);
@@ -306,15 +310,15 @@ describe('syncWorkspaceToPrHead (PAN-4810)', () => {
 
     it('changes when the agent pushes', async () => {
       const pushed = pushFromElsewhere();
-      await syncWorkspaceRootsToPrHead('PAN-1', ws, 'test', { roots: roots(), journal: vi.fn() });
-      await expect(readPrHeadIdentity('PAN-1', ws, { roots: roots() })).resolves.toBe(pushed.slice(0, 8));
+      await syncWorkspaceRootsToPrHead('PAN-1', ws, 'test', { resolveGitEnv: ownCheckout, roots: roots(), journal: vi.fn() });
+      await expect(readPrHeadIdentity('PAN-1', ws, { resolveGitEnv: ownCheckout, roots: roots() })).resolves.toBe(pushed.slice(0, 8));
     });
 
     it('names each member in a polyrepo, and has no identity for a degraded one', async () => {
       const prHead = git(ws, 'rev-parse', 'HEAD').slice(0, 8);
       const member = { ...roots()[0], repoKey: 'api', isPolyrepo: true } as WorkspaceRepoRoot;
-      await expect(readPrHeadIdentity('PAN-1', ws, { roots: [member] })).resolves.toBe(`api@${prHead}`);
-      await expect(readPrHeadIdentity('PAN-1', ws, { roots: [{ ...member, degradedPolyrepo: true } as WorkspaceRepoRoot] })).resolves.toBeUndefined();
+      await expect(readPrHeadIdentity('PAN-1', ws, { resolveGitEnv: ownCheckout, roots: [member] })).resolves.toBe(`api@${prHead}`);
+      await expect(readPrHeadIdentity('PAN-1', ws, { resolveGitEnv: ownCheckout, roots: [{ ...member, degradedPolyrepo: true } as WorkspaceRepoRoot] })).resolves.toBeUndefined();
     });
   });
 });

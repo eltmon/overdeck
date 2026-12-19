@@ -176,7 +176,7 @@ export async function defaultGetSlotBranchAheadCount(
 }
 
 export async function defaultIsSlotWorktreeClean(slotWorkspacePath: string): Promise<boolean> {
-  const match = /feature-([a-z]+-\d+)-slot-\d+$/.exec(slotWorkspacePath);
+  const match = /feature-([a-z][a-z0-9]*-\d+)-slot-\d+$/.exec(slotWorkspacePath);
   if (!match) return false;
   const issueId = match[1].toUpperCase();
   const roots = resolveWorkspaceRepoRoots(issueId, slotWorkspacePath);

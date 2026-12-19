@@ -38,6 +38,7 @@ vi.mock('node:fs', async (importOriginal) => {
 vi.mock('../../project-repos.js', () => ({
   // PAN-6772: the workspace clone is its own registered checkout, so its head is read through its git dir.
   resolveProjectReposForIssue: () => [{ repoKey: 'pan-1', repoPath: mocks.workspace, required: true }],
+  computeWorkspaceRepoRoots: () => [{ repoKey: 'pan-1', dir: mocks.workspace, sourceBranch: 'feature/pan-1', targetBranch: 'main', isPolyrepo: false }],
   resolveWorkspaceRepoRoots: () => [{
     repoKey: 'pan-1',
     dir: mocks.workspace,
