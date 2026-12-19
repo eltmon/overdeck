@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6707",
   "created": "2026-12-19T04:14:05.112Z",
-  "updated": "2026-12-19T04:27:45.309Z",
+  "updated": "2026-12-19T04:27:52.271Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "links-worker-package.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T04:27:45.308Z"
+    },
+    "links-worker-routes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6707",
+      "claimedAt": "2026-12-19T04:27:52.271Z"
     }
   }
 }
