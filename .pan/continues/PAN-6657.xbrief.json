@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6657",
   "created": "2026-12-19T00:04:17.039Z",
-  "updated": "2026-12-19T00:49:20.556Z",
+  "updated": "2026-12-19T00:49:22.462Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,6 +92,11 @@
     "cli-open-link.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T00:49:20.556Z"
+    },
+    "server-repo-resolve": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6657",
+      "claimedAt": "2026-12-19T00:49:22.461Z"
     }
   }
 }
