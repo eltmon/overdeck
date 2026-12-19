@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6476",
   "created": "2026-12-19T08:46:14.676Z",
-  "updated": "2026-12-19T09:00:37.370Z",
+  "updated": "2026-12-19T09:00:42.112Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,6 +92,11 @@
     "w4-list-sessions-bounded-option.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T09:00:37.370Z"
+    },
+    "w5-tmux-probe-bounds": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6476",
+      "claimedAt": "2026-12-19T09:00:42.111Z"
     }
   }
 }
