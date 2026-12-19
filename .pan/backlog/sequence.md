@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T08:29:11.811755Z · model: claude-opus-5-5 · open: 816_
+_Last sequenced: 2026-12-19T08:59:35.665600Z · model: claude-opus-5-5 · open: 816_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -15,6 +15,7 @@ _Last sequenced: 2026-12-19T08:29:11.811755Z · model: claude-opus-5-5 · open: 
 | 10 | PAN-6579 | XS | high | ok |  |  | oauth-service eviction test (51 real file-store writes) times out at 5 s on CI. Covered by PAN-6580; take alone only if 6580 stalls. |
 | 10 | PAN-6698 | L | critical | ok |  |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
+| 11 | PAN-6792 | M | critical | ok |  |  | Herdr work-agent kickoff pasted, Enter lost; agent idle 14h while health said HEALTHY. Verify turn start, add never-started state. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 13 | PAN-6346 | XS | high | ok |  |  | Skill ends idle loops with phase=idle but the watchdog stands down only on phase=stopping, so it re-sends /pan-flywheel every 20 min. |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -741,7 +742,6 @@ _Last sequenced: 2026-12-19T08:29:11.811755Z · model: claude-opus-5-5 · open: 
 | 755 | PAN-898 | M | low | ok |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
 | 756 | PAN-853 | L | low | needs-refinement |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
 | 759 | PAN-4347 | S | low | ok |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
-| 760 | PAN-6708 | L | low | ok |  |  | Timelapse MP4 export and a timelapse share kind in Shared Sessions; deferred feature 7 of PAN-6669. |
 | 760 | PAN-797 | M | low | needs-refinement |  |  | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
 | 761 | PAN-4275 | S | low | ok |  |  | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
 | 761 | PAN-6568 | S | low | ok |  |  | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
@@ -863,6 +863,10 @@ New substrate-improvement issue: on 2026-12-18 the Actions API's secondary limit
 ### PAN-5926 (rank 11)
 
 New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.
+
+### PAN-6792 (rank 11)
+
+New substrate bug with clear acceptance criteria: a work agent whose kickoff submit was dropped sat idle for 14 hours while liveness reported it healthy, which silently stalls any issue in the pipeline. It ranks with the critical liveness and pipeline-stall work (rank 11) because the fix (confirm the turn started, retry the submit, and classify a missing transcript after spawn as never-started) also covers the remote Fly variant PAN-6012 and the older large-paste bug PAN-1571.
 
 ### PAN-5967 (rank 12)
 
@@ -1140,10 +1144,6 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
 
 New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the sign-in or OAuth flow could act for the operator, so it ranks beside the other isolation fence fixes from PAN-6231.
 
-### PAN-6334 (rank 20)
-
-New follow-up from #6314: unconfirmed sign-ins leave lasting account state (and open-signup admission), a correctness and abuse gap that sits with the other PAN-6231 audit fixes at rank 20.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1151,7 +1151,7 @@ New follow-up from #6314: unconfirmed sign-ins leave lasting account state (and 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T08:29:11.811755Z",
+  "generatedAt": "2026-12-19T08:59:35.665600Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 816,
@@ -1284,6 +1284,19 @@ New follow-up from #6314: unconfirmed sign-ins leave lasting account state (and 
       "dependsOn": [],
       "why": "UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch.",
       "rationale": "New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6792",
+      "rank": 11,
+      "size": "M",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Herdr work-agent kickoff pasted, Enter lost; agent idle 14h while health said HEALTHY. Verify turn start, add never-started state.",
+      "rationale": "New substrate bug with clear acceptance criteria: a work agent whose kickoff submit was dropped sat idle for 14 hours while liveness reported it healthy, which silently stalls any issue in the pipeline. It ranks with the critical liveness and pipeline-stall work (rank 11) because the fix (confirm the turn started, retry the submit, and classify a missing transcript after spawn as never-started) also covers the remote Fly variant PAN-6012 and the older large-paste bug PAN-1571.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10506,18 +10519,6 @@ New follow-up from #6314: unconfirmed sign-ins leave lasting account state (and 
       "planning": "auto"
     },
     {
-      "issue": "PAN-6708",
-      "rank": 760,
-      "size": "L",
-      "importance": "low",
-      "score": 20,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Timelapse MP4 export and a timelapse share kind in Shared Sessions; deferred feature 7 of PAN-6669.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-797",
       "rank": 760,
       "size": "M",
@@ -12793,6 +12794,27 @@ New follow-up from #6314: unconfirmed sign-ins leave lasting account state (and 
     {
       "from": "PAN-6698",
       "to": "PAN-6339",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6792",
+      "to": "PAN-1571",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6792",
+      "to": "PAN-2179",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6792",
+      "to": "PAN-6012",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
