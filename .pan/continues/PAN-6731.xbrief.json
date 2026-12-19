@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6731",
   "created": "2026-12-19T00:34:33.473Z",
-  "updated": "2026-12-19T01:35:07.741Z",
+  "updated": "2026-12-19T01:35:13.412Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "funnel-routine-counted.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T01:35:07.740Z"
+    },
+    "oauth-signin-events": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6731",
+      "claimedAt": "2026-12-19T01:35:13.412Z"
     }
   }
 }
