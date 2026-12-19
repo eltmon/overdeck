@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6770",
+  "created": "2026-12-19T05:11:46.649Z",
+  "updated": "2026-12-19T05:11:46.649Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "banner-env-key-guidance": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6770",
+      "claimedAt": "2026-12-19T05:11:46.649Z"
+    }
+  }
+}
