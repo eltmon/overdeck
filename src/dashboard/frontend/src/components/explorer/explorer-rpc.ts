@@ -6,6 +6,7 @@
 
 import {
   PanRpcError,
+  parseTargetRootValue,
   WS_METHODS,
   type ExplorerBeginEditResult,
   type ExplorerCodeLinkResult,
@@ -170,7 +171,7 @@ export function explorerErrorMessage(error: unknown): string {
   return String(error)
 }
 
-export type ExplorerRootKind = 'project' | 'issue' | 'workspace'
+export type ExplorerRootKind = 'project' | 'issue' | 'workspace' | 'target'
 
 /** Split a root id on its first ':'. Returns null for an unknown kind or an empty key. */
 export function parseRootId(rootId: string): { kind: ExplorerRootKind; key: string } | null {
@@ -179,15 +180,27 @@ export function parseRootId(rootId: string): { kind: ExplorerRootKind; key: stri
   const kind = rootId.slice(0, at)
   const key = rootId.slice(at + 1)
   if (!key) return null
-  if (kind !== 'project' && kind !== 'issue' && kind !== 'workspace') return null
+  if (kind !== 'project' && kind !== 'issue' && kind !== 'workspace' && kind !== 'target') return null
   return { kind, key }
 }
 
-/** The header label of a root: the project key, the issue id, or "workspace <id>". */
+/** The last segment of a path, or the whole path when it has none. */
+function lastSegment(path: string): string {
+  const trimmed = path.replace(/\/+$/, '')
+  const at = trimmed.lastIndexOf('/')
+  return at >= 0 ? trimmed.slice(at + 1) : trimmed
+}
+
+/** The header label of a root: the project key, the issue id, "workspace <id>", or a target's folder name. */
 export function rootLabel(rootId: string): string {
   const parsed = parseRootId(rootId)
   if (!parsed) return rootId
-  return parsed.kind === 'workspace' ? `workspace ${parsed.key}` : parsed.key
+  if (parsed.kind === 'workspace') return `workspace ${parsed.key}`
+  if (parsed.kind === 'target') {
+    const target = parseTargetRootValue(parsed.key)
+    return target ? lastSegment(target.path) : rootId
+  }
+  return parsed.key
 }
 
 /** The download route of PAN-5188 (parent WI-12), as an attachment. */

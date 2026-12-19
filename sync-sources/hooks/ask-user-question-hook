@@ -15,7 +15,7 @@
 # regular text and waits for a normal response.
 #
 # This hook's REASON string is a load-bearing contract with
-# src/lib/agent-enrichment.ts. It MUST contain both the literal '(PAN-1520)' marker
+# src/lib/ask-user-question-signals.ts. It MUST contain both the literal '(PAN-1520)' marker
 # and the stable phrase 'surfaced to the operator'. The detector accepts either
 # signal, but a future copy-edit that drops both will silently break pending-input
 # detection and the dashboard AskUserQuestion popup. Update
@@ -44,7 +44,7 @@ fi
 # PAN-4514 — reject non-decision calls (placeholders, status-only "questions")
 # before anything reaches the dashboard. The reason below MUST NOT contain the
 # PAN-1520 marker or the 'surfaced to the operator' phrase, or the detector in
-# src/lib/agent-enrichment.ts would treat the call as pending and show a modal.
+# src/lib/ask-user-question-signals.ts would treat the call as pending and show a modal.
 GUARD_REASON=$(echo "$INPUT" | jq -r '
   def norm: (. // "") | tostring | gsub("^\\s+|\\s+$"; "");
   def status_only_re: "no action (is )?(needed|required)|status (check|update) only|informational only|(this is|purely|just) (informational|an fyi|fyi)|not a decision( point)?|nothing to decide|no decision (is )?(needed|required)";

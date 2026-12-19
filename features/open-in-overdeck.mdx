@@ -69,7 +69,9 @@ Every portable link starts with `http://localhost:3011`, the default dashboard a
 
 ### Paths Overdeck cannot open
 
-- **A path outside every project.** `pan open` prints `<path> isn't in a registered project. Add it with: pan project add <folder>`. The `/open` link asks **Add it as a project?** and **Add project** opens the add-project dialog with that folder already chosen. For a file, the folder offered is the file's parent.
+- **A path outside every project.** `pan open` prints `<path> isn't in a registered project. Add it with: pan project add <folder>`. The `/open` link asks **Add it as a project?** and **Add project** opens the add-project dialog with that folder already chosen. The folder named is the git repository root (found with `git rev-parse --show-toplevel` in the file's parent folder), not just the file's immediate parent — so a file several directories deep in a repo still offers to register the repo's own root.
+- **A git worktree of a registered project.** When the folder's common `.git` directory matches a registered project's, the suggestion is `pan project add-target <key> --path <folder>` instead (PAN-6653): the worktree is checked out from a project you already have, so it registers as that project's target rather than as a new, unrelated project. The `/open` link shows this as a toast ("`<folder>` is a worktree of `<key>`. Register it with: `<command>`") instead of the Add-project dialog.
+- **A file inside a project's registered secondary target, or inside an active `--target-path` scratch workspace outside the project's own folder.** Both open read-only in the project's deck, under a `target:` root — see [File Explorer](/features/file-explorer#read-only-targets).
 - **A folder under a project's `workspaces/` that is not a feature or scratch workspace.** It answers `<path> is inside <project> but not in a feature or scratch workspace`.
 - **Overdeck is not running.** `pan open` prints `Overdeck isn't running. Start it with: pan up`. It does not start the dashboard for you.
 

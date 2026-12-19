@@ -16,3 +16,8 @@ export function initialsFor(model: string | undefined): string {
   const num = (match?.[2] ?? '').split('.')[0];
   return `${word.slice(0, 1).toUpperCase()}${num}`.slice(0, 3);
 }
+
+/** "Claude Opus 5.5 (1M context)" -> "Opus 5.5". */
+export function shortModelLabel(label: string): string {
+  return label.replace(/^Claude /, '').replace(/ \([^)]*\)$/, '');
+}

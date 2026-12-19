@@ -58,6 +58,7 @@ async function openOnB(registered: boolean) {
     {
       listProjects: async () => projects.map(({ key, path }) => ({ key, path })),
       listScratch: async () => [],
+      listTargets: async () => [],
       resolveRoot: async () => ({ absPath: b, projectKey: 'widget' }),
       publish: () => 0,
       locateRepoLink: (r, p) =>

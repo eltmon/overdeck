@@ -116,7 +116,12 @@ async function resolveOpen(request: OpenRequest, handlers: ResolveHandlers): Pro
       return
     }
     if (body['error'] === 'outside-projects') {
-      handlers.onOutside(folderOf(request.path, body['kind']))
+      const folder = typeof body['folder'] === 'string' ? body['folder'] : folderOf(request.path, body['kind'])
+      if (typeof body['worktreeOf'] === 'string') {
+        toast.error(`${folder} is a worktree of ${body['worktreeOf']}. Register it with: ${String(body['suggestion'])}`)
+      } else {
+        handlers.onOutside(folder)
+      }
     } else if (body['error'] === 'no-root') {
       toast.error(`${request.path} is inside ${String(body['projectKey'])} but not in a feature or scratch workspace`)
     } else if (body['error'] === 'not-found') {

@@ -7,7 +7,7 @@
 
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { resolvePathRoot } from '@overdeck/contracts'
+import { parseTargetRootValue, resolvePathRoot } from '@overdeck/contracts'
 import { fetchRegisteredProjects } from '../CommandDeck/UnknownProjectState'
 import { useDashboardStore, selectIssues } from '../../lib/store'
 
@@ -93,6 +93,14 @@ export function rootLabelFor(rootId: string, ctx: RootContext & { issueTitles: R
   }
   if (kind === 'workspace') {
     return ctx.workspaces.find((w) => w.id === value)?.name || 'Edit workspace'
+  }
+  if (kind === 'target') {
+    const target = parseTargetRootValue(value)
+    if (!target) return rootId
+    const project = ctx.projects.find((p) => p.key === target.projectKey)
+    const projectName = project?.name || target.projectKey
+    const basename = trimSlash(target.path).split('/').pop() || target.path
+    return `${projectName} · ${basename}`
   }
   return rootId
 }

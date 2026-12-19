@@ -100,6 +100,19 @@ describe('Timeline', () => {
     expect(timeline.endT).toBe(700);
     expect(timeline.applyUntil(700)).toEqual({ added: ['new.ts'], removed: [], touched: [] });
   });
+
+  it('rebuilds when appended events are at the current time', () => {
+    const timeline = new Timeline(EVENTS);
+    timeline.seek(600);
+    const result = timeline.append([{ t: 600, path: 'same.ts', action: 'A' }]);
+    expect(result).toEqual({ rebuilt: true });
+    expect(timeline.alive.has('same.ts')).toBe(true);
+  });
+
+  it('keeps the fast path before anything is applied', () => {
+    const timeline = new Timeline(EVENTS);
+    expect(timeline.append([{ t: 600, path: 'n.ts', action: 'A' }])).toEqual({ rebuilt: false });
+  });
 });
 
 describe('milestonesCrossed', () => {

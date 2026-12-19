@@ -2,8 +2,9 @@
 //
 // Shared by the server's `POST /api/ui/open` and the frontend's
 // `rootIdForConversation`. Root ids: `workspace:<id>` (scratch workspace),
-// `issue:<ID>` (feature workspace), `project:<key>` (primary checkout). Pure:
-// callers pass real (symlink-resolved) paths when that matters.
+// `issue:<ID>` (feature workspace), `project:<key>` (primary checkout),
+// `target:<key>:<enc>` (a project's registered secondary target, PAN-6653).
+// Pure: callers pass real (symlink-resolved) paths when that matters.
 
 export type PathRootResult =
   | { readonly kind: "root"; readonly projectKey: string; readonly rootId: string }
@@ -20,8 +21,34 @@ export interface PathRootScratch {
   readonly path: string
 }
 
+export interface PathRootTarget {
+  readonly projectKey: string
+  readonly path: string
+}
+
 function trimSlash(path: string): string {
   return path.length > 1 ? path.replace(/\/+$/, "") : path
+}
+
+/** `target:<projectKey>:<encodeURIComponent(path)>` — a read-only project target root (PAN-6653). */
+export function targetRootId(projectKey: string, path: string): string {
+  return `target:${projectKey}:${encodeURIComponent(trimSlash(path))}`
+}
+
+/** The value after `target:` → { projectKey, path }, or null when malformed. Splits on the LAST ':'. */
+export function parseTargetRootValue(value: string): { projectKey: string; path: string } | null {
+  const at = value.lastIndexOf(":")
+  if (at <= 0 || at === value.length - 1) return null
+  const projectKey = value.slice(0, at)
+  const encodedPath = value.slice(at + 1)
+  let path: string
+  try {
+    path = decodeURIComponent(encodedPath)
+  } catch {
+    return null
+  }
+  if (!path.startsWith("/")) return null
+  return { projectKey, path }
 }
 
 function isAtOrUnder(path: string, base: string): boolean {
@@ -44,12 +71,14 @@ function owningProject(path: string, projects: readonly PathRootProject[]): Path
  * 2. `<projectPath>/workspaces/feature-<x>/…` → `issue:<X>`;
  * 3. any other folder under `<projectPath>/workspaces/` → `no-root`;
  * 4. the longest project path containing it → `project:<key>`;
- * 5. otherwise `outside`.
+ * 5. the longest target path containing it → `target:<key>:<enc>`;
+ * 6. otherwise `outside`.
  */
 export function resolvePathRoot(
   absPath: string,
   projects: readonly PathRootProject[],
   scratch: readonly PathRootScratch[],
+  targets: readonly PathRootTarget[] = [],
 ): PathRootResult {
   const path = trimSlash(absPath)
 
@@ -84,5 +113,27 @@ export function resolvePathRoot(
   }
 
   const project = owningProject(path, projects)
-  return project ? { kind: "root", projectKey: project.key, rootId: `project:${project.key}` } : { kind: "outside" }
+  if (project) return { kind: "root", projectKey: project.key, rootId: `project:${project.key}` }
+
+  let bestTarget: { target: PathRootTarget; length: number } | null = null
+  for (const target of targets) {
+    const base = trimSlash(target.path)
+    if (!isAtOrUnder(path, base)) continue
+    if (
+      !bestTarget ||
+      base.length > bestTarget.length ||
+      (base.length === bestTarget.length && target.projectKey.localeCompare(bestTarget.target.projectKey) < 0)
+    ) {
+      bestTarget = { target, length: base.length }
+    }
+  }
+  if (bestTarget) {
+    return {
+      kind: "root",
+      projectKey: bestTarget.target.projectKey,
+      rootId: targetRootId(bestTarget.target.projectKey, bestTarget.target.path),
+    }
+  }
+
+  return { kind: "outside" }
 }

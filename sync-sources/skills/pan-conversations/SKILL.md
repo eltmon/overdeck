@@ -66,7 +66,10 @@ pan conversations enrich [ids...] [--tier <n>] [--deep] [--full] [--upgrade] [--
   anything for sessions not yet seen. `--dry-run` previews without writing.
 - **`search`** is the full-text + filterable query surface; `--semantic <query>`
   and `--similar <id>` need embeddings generated first via `embed`. `--format ids`
-  is useful for piping session IDs into another command.
+  is useful for piping session IDs into another command. A `--semantic` run that
+  prints a single `Semantic search failed: …` line and exits 1 is a provider or
+  key problem, not an Overdeck bug — tell the operator the fix the line names, or
+  retry without `--semantic`.
 - **`list`** is `search` without the free-text query — structured filters only.
 - **`show <id>`** resolves `<id>` as a full conversation name first (for
   example `20261208-3568`), then — when it is all digits — a **conversation**
@@ -100,6 +103,7 @@ pan conversations enrich [ids...] [--tier <n>] [--deep] [--full] [--upgrade] [--
   conversation so its row and header show the PR badge. `<query>` resolves like
   `move`; `pan conv current` names your own conversation. Only a repository
   configured for the conversation's project is accepted (`#42` = that repo).
+  With no configured repository, a full PR URL is accepted and `#42` is refused.
   Inside an agent the source is `agent`. Branch detection links a PR on its
   own only for a conversation in a linked git worktree, or an agent
   conversation, never one in the primary checkout. Unlinking hides the PR from
