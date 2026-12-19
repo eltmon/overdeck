@@ -14,7 +14,7 @@
  */
 import { homedir } from 'node:os';
 import { editGitConfig } from '../../../../lib/git/config-in-place.js';
-import { NESTED_LIST_MAX_BUFFER, nestedRepositoryExcludes } from '../../../../lib/git/nested-repositories.js';
+import { NESTED_LIST_MAX_BUFFER, NestedRepositoryError, nestedRepositoryExcludes } from '../../../../lib/git/nested-repositories.js';
 import { EditWorkspaceError } from './edit-workspace-errors.js';
 import { runGit } from './git-exec.js';
 
@@ -68,6 +68,9 @@ export async function commitAll(
     const listed = await git(cwd, args, { timeoutMs: ADD_TIMEOUT_MS, maxBytes: NESTED_LIST_MAX_BUFFER });
     if (listed.code !== 0) throw new EditWorkspaceError('COMMIT_REFUSED', 422, `Listing the changes failed: ${tail(listed.stderr)}`);
     return listed.stdout.toString('utf8');
+  }).catch((error: unknown) => {
+    if (!(error instanceof NestedRepositoryError)) throw error;
+    throw new EditWorkspaceError('COMMIT_REFUSED', 422, `The workspace cannot be committed: ${error.message}`);
   });
   // `runGit` makes every pathspec literal; the excludes need pathspec magic and are literal themselves.
   const add = await git(cwd, ['--no-literal-pathspecs', 'add', '-A', '--', '.', ...excludes], { timeoutMs: ADD_TIMEOUT_MS });

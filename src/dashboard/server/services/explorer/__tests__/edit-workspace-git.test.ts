@@ -113,6 +113,15 @@ describe('commitAll', () => {
     expect(existsSync(marker)).toBe(false);
     expect((await repo.git('show', '--name-only', '--format=', 'HEAD')).trim()).toBe('new [1].txt');
   });
+
+  it('rejects COMMIT_REFUSED for a nested repository whose path is not UTF-8 (PAN-6845)', async () => {
+    const { repo } = await repoWithRemote();
+    await execFileAsync('sh', ['-c', `git init -q "$(printf 's\\377')"`], { cwd: repo.dir });
+    await expect(commitAll(repo.dir, 'chore: x', BASE, { operatorIdentity: fakeIdentity })).rejects.toMatchObject({
+      code: 'COMMIT_REFUSED',
+      status: 422,
+    });
+  });
 });
 
 describe('pushHead', () => {

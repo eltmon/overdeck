@@ -8,7 +8,7 @@
  * run through the `.git` file would run the filter on the host and leave a marker file.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -491,6 +491,43 @@ describe('promisor remote of a nested repository at a registered submodule path 
     expect(git(member, 'symbolic-ref', '--short', 'HEAD')).toBe('feature/pan-1');
     expect(git(member, 'rev-parse', 'HEAD')).toBe(head);
   });
+
+  // A partial clone keeps its on-demand fetches, so there git must be kept from the submodule another way.
+  describe('when the registered checkout is a partial clone', () => {
+    const rebase = () => rebaseAndPushRepos(workspace, { workspaceType: 'polyrepo', repos: [repos.value[0]!] } as never);
+
+    beforeEach(() => {
+      git(checkout, 'config', 'remote.origin.promisor', 'true');
+      git(checkout, 'config', 'remote.origin.partialclonefilter', 'blob:none');
+    });
+
+    for (const [name, run] of [
+      ['pan sync-main', () => syncMainIntoWorkspace(workspace, 'PAN-1')],
+      ['the pan done rebase', rebase],
+    ] as const) {
+      it(`${name} runs no command of an unpopulated submodule, which git opens in the git dir`, async () => {
+        commitFile(member, '.gitmodules', '[submodule "sub"]\n\tpath = sub\n\turl = https://git.example/sub\n', 'gitmodules');
+        mkdirSync(join(adminDir, 'modules'));
+        renameSync(join(sub, '.git'), join(adminDir, 'modules', 'sub'));
+
+        const result = await run();
+
+        expect(existsSync(marker)).toBe(false);
+        expect(result.success).toBe(false);
+      });
+    }
+
+    it('the pan done rebase runs no command of a submodule the branch moved and then deleted', async () => {
+      git(member, 'rm', '-q', '--cached', 'sub');
+      git(member, 'commit', '-q', '-m', 'delete sub');
+      expect(git(member, 'ls-files', '-s')).not.toContain('160000');
+
+      const result = await rebase();
+
+      expect(existsSync(marker)).toBe(false);
+      expect(result.success).toBe(false);
+    });
+  });
 });
 
 describe('on-demand fetches in a registered checkout that is a partial clone (PAN-6847)', () => {
@@ -518,6 +555,15 @@ describe('on-demand fetches in a registered checkout that is a partial clone (PA
 
     expect(result.success, result.reason).toBe(true);
     expect(git(member, 'show', 'HEAD:value.txt')).toBe('newer upstream');
+  });
+
+  it('turns them off while the git dir holds a submodule repository, even when no commit changes one', async () => {
+    registerPartialClone();
+    expect((await registeredWorktreeGitEnv('PAN-1', member)).GIT_NO_LAZY_FETCH).toBeUndefined();
+
+    mkdirSync(join(git(member, 'rev-parse', '--absolute-git-dir'), 'modules'));
+
+    expect((await registeredWorktreeGitEnv('PAN-1', member)).GIT_NO_LAZY_FETCH).toBe('1');
   });
 
   it('turns them off while the workspace holds a nested repository', async () => {

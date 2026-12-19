@@ -296,14 +296,14 @@ leftover changes before it merges, but not a moved submodule pointer. The agent 
 lists it as an uncommitted change until then.
 
 Conversation snapshots, the Session Vault's code snapshots and the pull request of an edit workspace leave nested
-repositories out: they carry no submodule pointer you or an agent moved but did not commit, and no untracked
+repositories out: they carry no submodule pointer that was moved but not staged, and no untracked
 repository. `pan lane reap --park` refuses a lane that holds one, because a patch cannot hold its work.
 
 When the branch and the target both moved a submodule, `pan sync-main` and `pan done` do not fetch the submodule's
 missing commits. They report a conflict on the submodule, and the agent fetches inside it and resolves the conflict.
 If your registered checkout is itself a partial clone (`git clone --filter`), git still fetches its missing files on
-demand, except while the workspace holds a populated submodule. If a merge then fails with
-`could not fetch … from promisor remote`, run `git submodule deinit <path>` in the workspace and try again.
+demand, except when the workspace has an initialized submodule or the branch changed one. If a merge then fails with
+`could not fetch … from promisor remote`, have the agent merge the target branch itself in its workspace.
 
 A plain `git push` inside the sandbox still works only over https through a git credential helper. The sandbox
 denies `~/.ssh` and every socket, so the ssh agent, `libsecret` (D-Bus) and `git credential-cache` do not work

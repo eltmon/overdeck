@@ -141,12 +141,13 @@ async function captureCheckpointBody(cwd: string, agentId: string, turnId: strin
     // This still captures all meaningful code edits; it just won't add new untracked files
     // if the -A pass fails. Better than dropping the entire checkpoint.
     // PAN-6845: both passes enter a nested repository and run its filters, so leave those out.
+    // The excludes need pathspec magic, which an inherited GIT_LITERAL_PATHSPECS would turn off.
     const excludes = await nestedRepositoryExcludes(cwd, async (args) =>
       (await execFileAsync('git', [...args], { cwd, env, encoding: 'utf-8', maxBuffer: NESTED_LIST_MAX_BUFFER })).stdout)
     try {
-      await execFileAsync('git', ['add', '-A', '--', '.', ...excludes], { cwd, env })
+      await execFileAsync('git', ['--no-literal-pathspecs', 'add', '-A', '--', '.', ...excludes], { cwd, env })
     } catch {
-      await execFileAsync('git', ['add', '-u', '--', '.', ...excludes], { cwd, env })
+      await execFileAsync('git', ['--no-literal-pathspecs', 'add', '-u', '--', '.', ...excludes], { cwd, env })
     }
 
     // Explicitly exclude workspace-only .pan/ artifacts from checkpoints.

@@ -109,6 +109,35 @@ describe('captureCheckpoint and a nested repository (PAN-6845)', () => {
     expect(git(repo, 'show', `refs/pan/turn/${AGENT}/turn-1:pkg/a.txt`)).toBe('changed');
   });
 
+  for (const [name, folder] of [['the repository root', '.'], ['a subfolder', 'pkg']] as const) {
+    it(`keeps a tracked file that a nested repository replaced, with or without commits of its own, from ${name}`, async () => {
+      const files = ['one', 'two'].map((file) => join(repo, 'pkg', file));
+      for (const file of files) writeFileSync(file, 'tracked\n');
+      git(repo, 'add', '-A');
+      git(repo, 'commit', '-q', '-m', 'files');
+      for (const file of files) rmSync(file);
+      createNested(files[0]!);
+      git(root, 'init', '-q', files[1]!);
+      makeStale(files[0]!);
+
+      await capture(join(repo, folder), 'turn-1');
+
+      expect(existsSync(marker)).toBe(false);
+      for (const file of ['one', 'two']) expect(git(repo, 'show', `refs/pan/turn/${AGENT}/turn-1:pkg/${file}`)).toBe('tracked');
+    });
+  }
+
+  it('still captures when the environment makes pathspecs literal', async () => {
+    createNested(join(repo, 'sub'));
+    writeFileSync(join(repo, 'new.txt'), 'new\n');
+    vi.stubEnv('GIT_LITERAL_PATHSPECS', '1');
+
+    await capture(repo, 'turn-1');
+
+    expect(captured('turn-1')).toContain('new.txt');
+    expect(captured('turn-1')).not.toContain('sub');
+  });
+
   it('takes no snapshot when a nested repository has a path no exclude can name', async () => {
     createNested(join(repo, 'sub'));
     // 0xff is not UTF-8, so the path git lists cannot be turned back into the path on disk.

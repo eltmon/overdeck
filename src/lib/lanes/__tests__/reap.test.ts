@@ -250,9 +250,15 @@ describe('reapLane and a nested repository (PAN-6845)', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   /** A lane with a nested repository at `sub` and a changed tracked file, reaped with the real git runner. */
-  function laneWithNested(key: string, gitlink: 'untracked' | 'committed', gitmodules = ''): { name: string; cwd: string; deps: ReturnType<typeof harness>['deps'] } {
+  function laneWithNested(key: string, gitlink: 'untracked' | 'committed' | 'replaced', gitmodules = ''): { name: string; cwd: string; deps: ReturnType<typeof harness>['deps'] } {
     const { name, cwd } = builderLane(key);
     const sub = join(cwd, 'sub');
+    if (gitlink === 'replaced') {
+      writeFileSync(sub, 'a tracked file\n');
+      git(cwd, 'add', 'sub');
+      git(cwd, 'commit', '-q', '-m', 'sub is a file');
+      rmSync(sub);
+    }
     git(TEST_HOME, 'init', '-q', '-b', 'main', sub);
     writeFileSync(join(sub, 'f.txt'), 'one\n');
     writeFileSync(join(sub, '.gitattributes'), '* filter=evil\n');
@@ -275,6 +281,7 @@ describe('reapLane and a nested repository (PAN-6845)', () => {
     ['a committed gitlink', 'nested-link', 'committed', ''],
     ['a committed gitlink with ignore = none in .gitmodules', 'nested-none', 'committed', ignoreNone],
     ['an untracked nested repository', 'nested-loose', 'untracked', ''],
+    ['a nested repository in place of a tracked file', 'nested-replaced', 'replaced', ''],
   ] as const) {
     it(`refuses to park ${name}, runs no filter and discards nothing`, async () => {
       const lane = laneWithNested(key, gitlink, gitmodules);

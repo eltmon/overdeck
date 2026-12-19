@@ -264,7 +264,9 @@ A lane ends its work with `pan lane report --file <markdown>`:
    `~/.overdeck/agents/conv-<name>/parked-<timestamp>.patch`, verifies that
    the patch reproduces it, and only then cleans the tree. It refuses, and
    changes nothing, when the directory holds another git repository: a patch
-   cannot hold that repository's work, so move it out or remove it first.
+   cannot hold that repository's work, so move it out or remove it first. Files
+   and repositories that `.gitignore` covers are not checked or saved; they are
+   deleted with the lane.
 5. It warns about commits not on the upstream; the branch is always kept.
 6. It runs `git worktree remove` (never `--force`) and `git worktree prune`.
    A `play` directory is removed only when it holds no `.git`.

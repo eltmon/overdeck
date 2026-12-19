@@ -6,8 +6,9 @@
  * there runs on the host. `SUBMODULE_GUARD_ENTRIES` (`git-repo-exec-guard.ts`) stops `git status`,
  * `git diff` and `git fetch`, but not `git add -A`, and an `ignore` setting in the agent's
  * `.gitmodules` outranks it (probed with git 2.43.0). So `trustedGitEnv` refuses a nested repository
- * at a path where the registered checkout has no submodule, and every host `git add -A` in a folder an
- * agent can write leaves nested repositories out (`nestedRepositoryExcludes`, PAN-6845).
+ * at a path where the registered checkout has no submodule, and the pre-sync commit, conversation
+ * snapshots, vault captures and edit workspaces leave nested repositories out of `git add`
+ * (`nestedRepositoryExcludes`, PAN-6845).
  */
 import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -72,13 +73,22 @@ export async function assertNoUntrustedNestedRepository(dir: string, git: Nested
 /** The largest index or untracked listing a caller's git runner should accept from `nestedRepositoryPaths`. */
 export const NESTED_LIST_MAX_BUFFER = 256 * 1024 * 1024;
 
-/** Every nested repository under `dir`, relative to it: gitlinks that hold a repository, and untracked ones. */
+/**
+ * Every nested repository under `dir`, relative to it: gitlinks that hold a repository, untracked ones,
+ * and ones that replaced a tracked file. One that .gitignore covers is left out, as `git add` does.
+ */
 export async function nestedRepositoryPaths(dir: string, git: NestedRepoGit): Promise<string[]> {
   // git lists an untracked nested repository as `<path>/`, and every other untracked file by its own path.
   const untracked = (await git(['ls-files', '-o', '--exclude-standard', '-z'])).split('\0')
     .filter((path) => path.endsWith('/'))
     .map((path) => path.slice(0, -1));
-  return [...await populatedGitlinks(dir, git), ...untracked];
+  // `ls-files -o` omits a path the index holds. One replaced by a repository is listed here, as type-changed, or as
+  // deleted while that repository has no commit.
+  const replaced: string[] = [];
+  for (const path of (await git(['diff-files', '--ignore-submodules=all', '--relative', '--name-only', '--diff-filter=TD', '-z'])).split('\0')) {
+    if (path && await lstat(join(dir, path, '.git')).then(() => true, () => false)) replaced.push(path);
+  }
+  return [...await populatedGitlinks(dir, git), ...untracked, ...replaced];
 }
 
 /**

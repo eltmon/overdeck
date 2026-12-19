@@ -185,7 +185,7 @@ export async function buildWipCommit(cwd: string, vaultId = 'snapshot'): Promise
     }
     const env = { GIT_INDEX_FILE: tempIndex };
     const excludes = await nestedRepositoryExcludes(root, (args) => runWipGit(root, [...args], { env, maxBuffer: NESTED_LIST_MAX_BUFFER }));
-    await runWipGit(root, ['add', '-A', '--', '.', ...excludes], { env });
+    await runWipGit(root, ['--no-literal-pathspecs', 'add', '-A', '--', '.', ...excludes], { env });
     const tree = (await runWipGit(root, ['write-tree'], { env })).trim();
     const wip = (
       await runWipGit(root, ['commit-tree', '--no-gpg-sign', tree, '-p', base, '-m', `overdeck wip ${vaultId}`])
