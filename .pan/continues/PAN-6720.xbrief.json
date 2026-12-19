@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6720",
   "created": "2026-12-19T00:42:48.343Z",
-  "updated": "2026-12-19T01:45:18.569Z",
+  "updated": "2026-12-19T01:45:59.705Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,26 @@
       "doneAt": "2026-12-19T01:20:45.624Z"
     },
     "wi3-event-router-settle": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6720",
-      "claimedAt": "2026-12-19T01:45:18.569Z"
+      "claimedAt": "2026-12-19T01:45:18.569Z",
+      "doneAt": "2026-12-19T01:45:59.705Z"
+    },
+    "wi3-event-router-settle.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:45:59.705Z"
+    },
+    "wi3-event-router-settle.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:45:59.705Z"
+    },
+    "wi3-event-router-settle.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:45:59.705Z"
+    },
+    "wi3-event-router-settle.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:45:59.705Z"
     }
   }
 }
