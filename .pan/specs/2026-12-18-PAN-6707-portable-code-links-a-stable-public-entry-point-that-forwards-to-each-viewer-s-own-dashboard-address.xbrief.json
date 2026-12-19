@@ -4,17 +4,17 @@
     "created": "2026-12-18T23:31:47Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6707: Portable code links: a stable public entry point that forwards to each viewer's own dashboard address",
-    "updated": "2026-12-18T23:37:54.961Z"
+    "updated": "2026-12-19T04:13:47.820Z"
   },
   "plan": {
     "id": "pan-6707",
     "title": "Portable code links: a stable public entry point that forwards to each viewer's own dashboard address",
-    "status": "proposed",
+    "status": "running",
     "uid": "056e235a-a06c-418b-af46-128e21cb6d71",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-18T23:31:47Z",
-    "updated": "2026-12-18T23:37:54.961Z",
+    "updated": "2026-12-19T04:13:47.820Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6707",
@@ -544,5 +544,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
