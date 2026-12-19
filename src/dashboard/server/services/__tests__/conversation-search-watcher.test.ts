@@ -611,6 +611,66 @@ describe('conversation search watcher', () => {
       expect(getConversationSearchHealth().watcher).toBeNull();
     });
   });
+  describe('syncConversationSearchWatcher serializes overlapping calls (PAN-6770)', () => {
+    it('overlapping syncs orphan no watcher', async () => {
+      const watchers: FakeWatcher[] = [];
+      let resolveFirstClose!: () => void;
+      const firstCloseGate = new Promise<void>((resolve) => {
+        resolveFirstClose = resolve;
+      });
+      const options: ConversationSearchWatcherOptions = {
+        config: config(),
+        watchFactory: vi.fn(() => {
+          const fake = new FakeWatcher();
+          if (watchers.length === 0) fake.close = vi.fn(() => firstCloseGate);
+          watchers.push(fake);
+          return fake;
+        }),
+        indexAll: vi.fn(async () => EMPTY_INDEX_RESULT),
+        indexFile: vi.fn(async () => EMPTY_INDEX_RESULT),
+        log: { log: vi.fn(), warn: vi.fn() },
+      };
+
+      await syncConversationSearchWatcher({ ...options, roots: ['/tmp/a'] });
+      await vi.advanceTimersByTimeAsync(0);
+
+      // Two syncs run without awaiting in between, racing to replace the roots-a watcher.
+      const p1 = syncConversationSearchWatcher({ ...options, roots: ['/tmp/b'] });
+      const p2 = syncConversationSearchWatcher({ ...options, roots: ['/tmp/c'] });
+      resolveFirstClose();
+      const [w1, w2] = await Promise.all([p1, p2]);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(w2?.signature).not.toBe(w1?.signature);
+      expect(await syncConversationSearchWatcher({ ...options, roots: ['/tmp/c'] })).toBe(w2);
+
+      await stopConversationSearchWatcher();
+      await vi.advanceTimersByTimeAsync(0);
+
+      for (const fake of watchers) expect(fake.close).toHaveBeenCalled();
+    });
+
+    it('a rejected sync does not wedge the queue', async () => {
+      const options: ConversationSearchWatcherOptions = {
+        config: config(),
+        roots: ['/tmp/conversations'],
+        watchFactory: vi.fn(() => new FakeWatcher()),
+        indexAll: vi.fn(async () => EMPTY_INDEX_RESULT),
+        indexFile: vi.fn(async () => EMPTY_INDEX_RESULT),
+        log: { log: vi.fn(), warn: vi.fn() },
+      };
+      const bad = Object.defineProperty({ ...options }, 'config', {
+        get(): never {
+          throw new Error('boom');
+        },
+      }) as ConversationSearchWatcherOptions;
+
+      await expect(syncConversationSearchWatcher(bad)).rejects.toThrow('boom');
+
+      const watcher = await syncConversationSearchWatcher(options);
+      expect(watcher).not.toBeNull();
+    });
+  });
   describe('a replaced OpenAI key restarts the watcher (PAN-6733)', () => {
     it('a different saved key produces a new instance; an unchanged key keeps the existing one', async () => {
       vi.stubEnv('OPENAI_API_KEY', '');
