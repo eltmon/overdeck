@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6686",
   "created": "2026-12-18T22:46:45.495Z",
-  "updated": "2026-12-19T00:58:33.150Z",
+  "updated": "2026-12-19T00:59:32.228Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -286,6 +286,11 @@
     "player-rebuild.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T00:58:33.150Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6686",
+      "claimedAt": "2026-12-19T00:59:32.227Z"
     }
   }
 }
