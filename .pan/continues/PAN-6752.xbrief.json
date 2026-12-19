@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6752",
   "created": "2026-12-19T02:50:31.748Z",
-  "updated": "2026-12-19T03:27:48.382Z",
+  "updated": "2026-12-19T03:27:54.812Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -136,6 +136,11 @@
     "eviction-module.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T03:27:48.381Z"
+    },
+    "rebuild-evicts-and-retries": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6752",
+      "claimedAt": "2026-12-19T03:27:54.811Z"
     }
   }
 }
