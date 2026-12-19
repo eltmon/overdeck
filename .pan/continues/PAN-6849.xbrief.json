@@ -1,0 +1,75 @@
+{
+  "version": "1",
+  "issueId": "PAN-6849",
+  "created": "2026-12-19T19:56:49.317Z",
+  "updated": "2026-12-19T20:04:38.286Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "guard-cli-finisher": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6849",
+      "claimedAt": "2026-12-19T19:56:49.317Z",
+      "doneAt": "2026-12-19T19:59:31.863Z"
+    },
+    "guard-cli-finisher.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T19:59:31.863Z"
+    },
+    "guard-cli-finisher.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T19:59:31.863Z"
+    },
+    "guard-cli-finisher.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T19:59:31.863Z"
+    },
+    "guard-cli-finisher.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T19:59:31.863Z"
+    },
+    "guard-cli-finisher.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T19:59:31.863Z"
+    },
+    "hidden-chunk-cli-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6849",
+      "claimedAt": "2026-12-19T19:59:40.087Z",
+      "doneAt": "2026-12-19T20:02:22.715Z"
+    },
+    "hidden-chunk-cli-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T20:02:22.715Z"
+    },
+    "hidden-chunk-cli-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T20:02:22.715Z"
+    },
+    "hidden-chunk-cli-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T20:02:22.715Z"
+    },
+    "document-exit-code-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6849",
+      "claimedAt": "2026-12-19T20:02:27.185Z",
+      "doneAt": "2026-12-19T20:04:38.286Z"
+    },
+    "document-exit-code-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T20:04:38.286Z"
+    },
+    "document-exit-code-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T20:04:38.286Z"
+    },
+    "document-exit-code-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T20:04:38.286Z"
+    }
+  }
+}
