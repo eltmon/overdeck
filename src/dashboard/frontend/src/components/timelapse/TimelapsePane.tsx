@@ -31,5 +31,8 @@ export function TimelapsePane({ pane, ctx }: PaneWrapperProps) {
     // The deck's session tree keys an agent's pane by the agent id, not by a harness session id.
     openAgentSession: (_sessionId, issueId, agentId) => openSessionPaneIn(deckKey, agentId, issueId, agentId),
   }
-  return <TimelapseView target={target} actions={actions} label={pane.label} />
+  // Clips and shares are named after this label (PAN-6708). A project tab is labelled just
+  // "Timelapse", so name the project (the deck key is the project's name, else its key).
+  const label = target.kind === 'project' ? `Timelapse · ${deckKey}` : pane.label
+  return <TimelapseView target={target} actions={actions} label={label} />
 }

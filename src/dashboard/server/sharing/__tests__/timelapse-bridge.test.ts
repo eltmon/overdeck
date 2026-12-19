@@ -143,4 +143,15 @@ describe('TimelapseBridge', () => {
     await flush();
     expect(s.payloads[0]).toMatchObject({ kind: 'data', title: 'project:alpha' });
   });
+
+  it('answers build_failed when the export data cannot be built', async () => {
+    const d = deps([]);
+    d.exportData.mockImplementationOnce(() => {
+      throw new Error('bad data');
+    });
+    const s = sink();
+    await new TimelapseBridge('project:alpha', d).attach(s);
+    await flush();
+    expect(s.payloads).toEqual([{ kind: 'unavailable', reason: 'build_failed' }]);
+  });
 });

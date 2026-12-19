@@ -87,11 +87,14 @@ export class TimelapseBridge {
   private start(target: TimelapseTarget): void {
     if (this.running) return;
     this.running = true;
-    void this.run(target).finally(() => {
-      this.running = false;
-      // A sink that attached after the last answer went out starts a new wait.
-      if (!this.closed && this.waiters.size > 0) this.start(target);
-    });
+    void this.run(target)
+      // A throw while building the payload (for example in the sanitizer) must not leave viewers waiting.
+      .catch(() => this.finish(unavailable('build_failed')))
+      .finally(() => {
+        this.running = false;
+        // A sink that attached after the last answer went out starts a new wait.
+        if (!this.closed && this.waiters.size > 0) this.start(target);
+      });
   }
 
   private async run(target: TimelapseTarget): Promise<void> {
