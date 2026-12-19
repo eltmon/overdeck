@@ -4,17 +4,17 @@
     "created": "2026-12-19T09:15:06Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6135: Half-made polyrepo workspace is not completed on retry; planning leaves an empty root git repo that blocks the work agent",
-    "updated": "2026-12-19T09:22:35.390Z"
+    "updated": "2026-12-19T09:23:01.373Z"
   },
   "plan": {
     "id": "pan-6135",
     "title": "Half-made polyrepo workspace is not completed on retry; planning leaves an empty root git repo that blocks the work agent",
-    "status": "proposed",
+    "status": "running",
     "uid": "9d7d7705-7ad6-42d8-95a7-c18c1bb9724d",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-19T09:15:06Z",
-    "updated": "2026-12-19T09:22:35.390Z",
+    "updated": "2026-12-19T09:23:01.373Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6135",
@@ -379,5 +379,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
