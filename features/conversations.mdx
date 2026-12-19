@@ -1843,6 +1843,16 @@ environment variable. Voyage has no Providers row; set `VOYAGE_API_KEY` in the e
 Ollama needs no key. `pan` loads `~/.overdeck.env` before anything else, so a key stored there works
 for every `pan conv` command too.
 
+When a `--semantic` search's provider fails, `pan conv search` prints one line and exits 1
+instead of a stack trace — for an expired OpenAI key, exactly:
+
+```
+Semantic search failed: the OpenAI API key has expired. Replace it in Settings → Providers → OpenAI, or search without --semantic.
+```
+
+The fix is to replace the key in Settings → Providers → OpenAI: a key saved there takes
+precedence over `OPENAI_API_KEY`, so that is where a renewed key actually takes effect.
+
 ## See also
 
 - [Conversation Commands](/cli/conversation-commands): full CLI reference for `pan conv`, `pan handoff`, `pan fork`, `pan tell`, `pan resume`, `pan unarchive-conversation`, `pan open` and `pan share`
