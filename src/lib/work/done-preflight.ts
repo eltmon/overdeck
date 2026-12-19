@@ -1,12 +1,11 @@
 import { exec } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Cause, Effect, Exit } from 'effect';
 
 import { sandboxMountPointPaths } from '../agent-isolation/mount-point-shape.js';
-import { resolveWorkspaceRepoRoots } from '../project-repos.js';
+import { resolveTrustedWorkspaceRepoRoots, type TrustedWorkspaceRepoRoot } from '../git/trusted-git-env.js';
 import { isOverdeckOwnedOnlyStatus, parsePorcelainStatusPaths } from '../state-plane.js';
 import { readWorkspacePlan } from '../xbrief/io.js';
 import { subItemsOf, type XBriefDocument } from '../xbrief/types.js';
@@ -64,45 +63,57 @@ export function filterUncommittedPorcelainLines(porcelain: string): string[] {
 }
 
 /** PAN-6162: drop `pan done` lines for sandbox mount points (`sandboxMountPointPaths`). */
-export async function dropSandboxMountPointLines(lines: readonly string[], repoRoot: string): Promise<string[]> {
-  const drop = new Set(await sandboxMountPointPaths(lines.join('\n'), repoRoot));
+export async function dropSandboxMountPointLines(lines: readonly string[], repoRoot: string, gitEnv?: NodeJS.ProcessEnv): Promise<string[]> {
+  const drop = new Set(await sandboxMountPointPaths(lines.join('\n'), repoRoot, gitEnv));
   // Decode with the same parser sandboxMountPointPaths uses, so a quoted or escaped path still matches.
   return lines.filter((line) => !(line.startsWith('?? ') && drop.has(parsePorcelainStatusPaths(line)[0] ?? '')));
 }
 
-async function checkUncommittedChanges(workspacePath: string): Promise<string[]> {
-  if (existsSync(join(workspacePath, '.git'))) {
-    try {
-      // -uall: list untracked files individually instead of collapsing dirs, so
-      // state-plane paths (.pan/review/ etc.) inside an untracked .pan/ dir are
-      // still matched and filtered — a collapsed `?? .pan/` line is not.
-      const lines = await dropSandboxMountPointLines(filterUncommittedPorcelainLines((await execAsync('git status --porcelain -uall', { cwd: workspacePath })).stdout), workspacePath);
-      return lines.length === 0 ? [] : ['  Uncommitted changes:', ...lines.map((line) => `    ${line}`)];
-    } catch { return []; }
-  }
+async function uncommittedLines(dir: string, gitEnv?: NodeJS.ProcessEnv): Promise<string[]> {
+  // -uall: list untracked files individually instead of collapsing dirs, so
+  // state-plane paths (.pan/review/ etc.) inside an untracked .pan/ dir are
+  // still matched and filtered — a collapsed `?? .pan/` line is not.
+  const { stdout } = await execAsync('git status --porcelain -uall', { cwd: dir, ...(gitEnv ? { env: gitEnv } : {}) });
+  return dropSandboxMountPointLines(filterUncommittedPorcelainLines(stdout), dir, gitEnv);
+}
+
+/**
+ * PAN-6702: git runs only in the registered repository roots, each through its trusted git
+ * environment, never through a `.git` the workspace holds. A monorepo workspace is its own root. A
+ * polyrepo workspace's wrapper is checked by no git at all: the sandbox write-denies its `.git` only
+ * when one existed at launch, so the agent may have created it.
+ */
+async function checkUncommittedChanges(workspacePath: string, roots: readonly TrustedWorkspaceRepoRoot[]): Promise<string[]> {
+  const top = resolve(workspacePath);
   const failures: string[] = [];
-  try {
-    for (const entry of readdirSync(workspacePath, { withFileTypes: true })) {
-      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
-      const path = join(workspacePath, entry.name);
-      if (!existsSync(join(path, '.git'))) continue;
-      try {
-        const lines = await dropSandboxMountPointLines(filterUncommittedPorcelainLines((await execAsync('git status --porcelain -uall', { cwd: path })).stdout), path);
-        if (lines.length > 0) failures.push(`  Uncommitted changes in ${entry.name}/:`, ...lines.map((line) => `    ${line}`));
-      } catch { /* ignore unreadable sub-repositories */ }
-    }
-  } catch { /* ignore unreadable workspace */ }
+  for (const root of roots) {
+    try {
+      const lines = await uncommittedLines(root.dir, root.gitEnv);
+      if (lines.length === 0) continue;
+      failures.push(resolve(root.dir) === top ? '  Uncommitted changes:' : `  Uncommitted changes in ${relative(top, root.dir)}/:`, ...lines.map((line) => `    ${line}`));
+    } catch { /* ignore an unreadable repository */ }
+  }
   return failures;
 }
 
-/** Run the `pan done` preflight checks and return every failure line (empty when clean). */
-export async function runPreflightChecks(workspacePath: string, issueId: string, testWaived?: string): Promise<string[]> {
+/**
+ * Run the `pan done` preflight checks and return every failure line (empty when clean). `gitRoots`:
+ * the workspace's repository roots with their trusted git environments (PAN-6702), resolved here
+ * when the caller has none.
+ */
+export async function runPreflightChecks(
+  workspacePath: string,
+  issueId: string,
+  testWaived?: string,
+  gitRoots?: readonly TrustedWorkspaceRepoRoot[],
+): Promise<string[]> {
+  const roots = gitRoots ?? await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath);
   const failures = [
     ...await checkIncompletePlanItems(workspacePath, issueId),
-    ...await checkUncommittedChanges(workspacePath),
-    ...await Effect.runPromise(runTestRequirementCheck(workspacePath, issueId, testWaived)),
+    ...await checkUncommittedChanges(workspacePath, roots),
+    ...await Effect.runPromise(runTestRequirementCheck(workspacePath, issueId, testWaived, roots)),
   ];
   // PAN-6299: contract gates judge the committed tree, so they run only once the cheaper checks pass.
   if (failures.length > 0) return failures;
-  return runContractGateCheck(resolveWorkspaceRepoRoots(issueId, workspacePath), issueId);
+  return runContractGateCheck(roots, issueId);
 }

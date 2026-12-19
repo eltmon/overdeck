@@ -1,0 +1,611 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T00:25:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6731: Public MCP: every request becomes an Activity row, and a Claude client re-handshakes every ~20 s",
+    "updated": "2026-12-19T00:32:04.116Z"
+  },
+  "plan": {
+    "id": "pan-6731",
+    "title": "Public MCP: every request becomes an Activity row, and a Claude client re-handshakes every ~20 s",
+    "status": "running",
+    "uid": "b17823c9-9dc6-4e1b-8c7f-bf0338b03042",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-19T00:25:00Z",
+    "updated": "2026-12-19T00:32:04.116Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6731",
+        "label": "PAN-6731",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6731.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "public-mcp",
+      "activity",
+      "dashboard-server",
+      "settings-anywhere",
+      "oauth"
+    ],
+    "narratives": {
+      "Problem": "Every public MCP request writes one Activity row (src/dashboard/server/public-mcp-funnel.ts, the audit closure at lines 98-108 called from Effect.onExit at line 118). The OAuth client 'Claude' (odc_7958a38b8804055c4284000cadbe5709, over the overdeck.ai relay) produces a 200/202/200 handshake triplet about every 20 s, ~30 rows per 10 minutes, burying useful rows. Planning found the cause: /mcp is stateless (routes/mcp.ts:109, sessionIdGenerator undefined) so Overdeck never ends a session; each triplet is a new Claude Code session starting up and loading the operator's claude.ai 'Overdeck' connector (14 of 14 session starts on 2026-12-18/19 matched a triplet 1-3 s later; evidence table in the PRD).",
+      "Proposal": "Count routine public MCP requests (status < 400) per OAuth client in 10-minute buckets (rolled up into daily totals kept 7 days) in a new usage store (src/dashboard/server/public-mcp-usage.ts, persisted to <OVERDECK_HOME>/public-mcp-usage.json) instead of writing Activity rows. Keep today's exact Activity rows for every non-routine request (4xx, 5xx, failure, 429), except the funnel's duplicate row for an expected version probe, which the /mcp route already records once. Add Activity rows for a client's first connection (durable seenClients marker, seeded from mcp-oauth.json on upgrade) and, from the OAuth service, for sign-ins granted and ended (operator, client, code reuse, refresh reuse, access token revoked). Return the counts on GET /api/mcp/public as an optional usage field and show them in Settings > Anywhere > Public MCP for hosted bots as 'Requests by client' (last hour, last 24 hours, last 7 days). Document the handshake finding in configuration/mcp.mdx, comment it on the issue, and file a follow-up issue about managed Claude Code sessions inheriting the claude.ai connector.",
+      "NonGoals": "- Changing how managed Claude Code sessions load claude.ai connectors (a follow-up issue is filed instead)\n- Making /mcp stateful or issuing Mcp-Session-Id headers\n- Changing the message, level or details of any non-routine funnel Activity row, or any row the /mcp route writes itself ('MCP POST /mcp ... refused', 'MCP POST /mcp 400 expected version probe: ...'); the only funnel row removed beyond routine traffic is the duplicate 'Public MCP POST /mcp 400 (version probe)'\n- A new per-request access log or a new HTTP route; the Requests by client list is the only audit view\n- Changing any rate limit\n- Counting by surface, ingress or IP address; counter keys are only credential-derived OAuth client ids plus one null bucket\n- Using the authorize page's client_id query value as a counter key\n- Changing telemetry-mcp-seen.json or PostHog MCP telemetry\n- Storing counters in overdeck.db or adding a schema migration"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Overdeck does not cause the re-handshakes; no session fix is made.",
+        "rationale": "/mcp is stateless JSON mode (routes/mcp.ts:109) and never issues or ends Mcp-Session-Id; GET /mcp is 405 so no stream drops; every triplet followed a Claude Code session start by 1-3 s (14/14 in the sample). The claude.ai connector is inherited from the operator's Claude login, not injected by Overdeck (agent-injection.ts passes only the overdeck server via --mcp-config)."
+      },
+      {
+        "summary": "Routine = status below 400, or an expected version probe; routine requests write no funnel Activity row and every request is counted.",
+        "rationale": "Matches the issue's list of what stays in Activity (refusals, 429, errors) and keeps every non-routine row byte-for-byte unchanged. An expected probe (about 9/day, 63 in the week before 2026-12-19) wrote two rows; the /mcp route's own info row remains its record."
+      },
+      {
+        "summary": "Counters persist in <OVERDECK_HOME>/public-mcp-usage.json, not memory or overdeck.db.",
+        "rationale": "pan reload restarts the dashboard after most merges, so memory would make 'last 24 hours' wrong; a JSON file avoids a schema migration; telemetry-mcp-seen.json is the precedent."
+      },
+      {
+        "summary": "10-minute buckets for the last hour and 24 hours, rolled up into per-client daily totals kept 7 UTC days.",
+        "rationale": "The panel must show 'last hour', which hourly buckets cannot answer; daily totals keep routine traffic on record as long as the Activity feed did on this machine (oldest row 7 days old on 2026-12-19), honoring the issue's 'keep the security audit'."
+      },
+      {
+        "summary": "Counter keys are only credential-derived oauthClientId values plus a null bucket.",
+        "rationale": "The authorize page client_id query value is attacker-chosen and would allow unbounded keys from the public internet."
+      },
+      {
+        "summary": "First connection uses a durable seenClients marker, seeded from mcp-oauth.json families when the file is missing.",
+        "rationale": "Deriving it from pruned buckets would re-announce clients daily; seeding avoids a false 'first time' row for clients that connected before the upgrade."
+      },
+      {
+        "summary": "Grant and revoke Activity rows are emitted by the OAuth service through a new onSignInChange dependency (default no-op).",
+        "rationale": "Today the only trace is the funnel's 200 row on /oauth/mcp/token and /oauth/mcp/revoke, which this change removes; the service is the one choke point that knows the client, level and reason; a default no-op keeps existing tests unchanged."
+      },
+      {
+        "summary": "No new access log; the Requests by client list (hour, 24 h, 7 days, ok vs refused) is the Public MCP audit view, and every security-relevant single event stays in Activity.",
+        "rationale": "No access log exists; the removed rows carried only method, path, status, client id and ingress of authorized successful calls."
+      },
+      {
+        "summary": "Usage is an optional field on the existing GET/PUT /api/mcp/public answer, not a new route.",
+        "rationale": "A new route needs a no-loss-matrix row and route contract gates; an optional field keeps the existing exact-body route test and four frontend mocks valid."
+      },
+      {
+        "summary": "The PR states the finding through an item title, the configuration/mcp.mdx paragraph and an issue comment.",
+        "rationale": "buildPrBody (src/cli/commands/done.ts:190) prints only item titles, so the verdict must live in a title and committed docs to reach the PR without a judgment call."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "17 files across dashboard server, lib/mcp, the Settings frontend and docs; one coherent behavior change (routine traffic leaves Activity) whose pieces only make sense together.",
+      "canonicalFilename": "2026-12-19-PAN-6731-public-mcp-every-request-becomes-an-activity-row-and-a-claude-client-re-handshakes-every-20-s.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "usage-store",
+        "title": "Add the public MCP usage store: per-client 10-minute counters, 7-day daily totals and a durable first-connection marker",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T00:25:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6731",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "funnel-routine-counted",
+            "api-usage-field"
+          ],
+          "files_scope": [
+            "src/dashboard/server/public-mcp-usage.ts",
+            "src/dashboard/server/__tests__/public-mcp-usage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/public-mcp-usage.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "public-mcp-usage.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/server/public-mcp-usage.ts exactly as PRD WI-1 specifies (exports BUCKET_MS, HOUR_BUCKETS, DAY_BUCKETS, WEEK_DAYS, USAGE_FILENAME, PublicMcpUsageCounts, PublicMcpUsageRow, PublicMcpUsageView, FirstConnection, PublicMcpUsageRecorder, PublicMcpUsageStore, createPublicMcpUsageStore, publicMcpUsage, emitFirstConnectionEntry). File <OVERDECK_HOME>/public-mcp-usage.json, v:1, { seenClients, buckets, days }. Lazy async load; seed seenClients from readMcpOAuthData(now).families when the file is missing or invalid. record() is synchronous, wrapped in try/catch, chained on an internal promise queue, never awaited. ok when status < 400 else refused. A routine record from an unseen non-null client id marks it seen, calls onFirstConnection once (name looked up from the OAuth store, null on failure) and schedules a write with delay 0; otherwise writes are debounced (30 s, unref'd timer). A pure rollUp helper (run on every write and snapshot) moves buckets older than 144 buckets into per-(UTC day, client) daily totals in a `days` array and drops daily totals older than 7 UTC days; writes use fs/promises only, temp file + rename, mode 0o600. snapshot() sums lastHour (6 buckets), lastDay (all live buckets) and lastWeek (live buckets + kept daily totals), joins client names, drops keys with a zero week total, sorts by day total then week total desc. emitFirstConnectionEntry writes info 'Public MCP: <label> connected for the first time' with details {clientId, ingress} and link /settings/anywhere. Write the tests listed in PRD WI-1 using a temp OVERDECK_HOME, injected now/readOAuth, and vi.useFakeTimers for the debounce."
+        },
+        "items": [
+          {
+            "id": "usage-store.ac1",
+            "title": "Given a store with fake timers, when 50 routine records arrive, then the usage file is written exactly once after advanceTimersByTimeAsync(30000) and not before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-store.ac2",
+            "title": "Given an unseen client id, when it makes two routine POST /mcp records and a new store instance then loads the written file and records again, then onFirstConnection is called exactly once in total",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-store.ac3",
+            "title": "Given no usage file and an OAuth store with a family for client A, when A records a routine request, then onFirstConnection is not called, and a refused record from unseen client B does not mark B seen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-store.ac4",
+            "title": "snapshot() returns lastHour counts that exclude a bucket 60 minutes old while lastDay includes it; a bucket 24 h + 10 min old moves into the file's days array and still counts in lastWeek; a daily total 7 UTC days old is dropped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-store.ac5",
+            "title": "record() does not throw when readOAuth rejects or the write fails, and the written file contains no odk_ or odr_ token prefix and no IP address",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "funnel-routine-counted",
+        "title": "Funnel middleware writes no Activity row for a successful public MCP request and counts it instead",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T00:25:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6731",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/public-mcp-funnel.ts",
+            "src/dashboard/server/__tests__/public-mcp-funnel.test.ts",
+            "src/dashboard/server/__tests__/mcp-version-probe.test.ts",
+            "src/dashboard/server/__tests__/public-mcp-acceptance.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/public-mcp-funnel.test.ts src/dashboard/server/__tests__/mcp-version-probe.test.ts src/dashboard/server/__tests__/public-mcp-acceptance.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "public-mcp-funnel.test.ts, mcp-version-probe.test.ts and public-mcp-acceptance.test.ts pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In public-mcp-funnel.ts add optional `usage?: PublicMcpUsageRecorder` to PublicMcpFunnelDeps and replace the 429 branch's audit(429) and the onExit callback with one finish(status, note) helper that calls deps.usage?.record({ clientId: oauthClientId ?? null, status, ingress }) for every request and calls the unchanged audit(status, note) only when status >= 400 and note?.expectedProbe !== true (PRD WI-2 snippet). Never use queryClientId as the counter key. Production layer passes usage: publicMcpUsage from ./public-mcp-usage.js. Rewrite the header's D-8 paragraph. Update tests by rewriting assertions in place (never delete, skip or .only an it block): public-mcp-funnel.test.ts expectations for status < 400 become 'no audit call, one record call'; keep detail/no-secret checks by driving a 401 route; add the three PAN-6731 tests from PRD WI-2 (burst of 30 -> 0 audit calls and lastHour.ok 30 with the real store; 61 calls -> one warn 'Public MCP POST /mcp 429' row and ok 60 / refused 1; a new client announced once). Rewrite the 'names an expected version probe' funnel test in place to expect no audit call and one record with status 400. mcp-version-probe.test.ts:135-139: the 'Public MCP' message list becomes [] while the route's single info probe row stays. public-mcp-acceptance.test.ts:145 becomes toHaveBeenCalledTimes(2) (the plain-token 403 and the 429). Leave tests/integration/mcp-relay/*loopback.test.ts alone (they pass audit: () => {} and no usage)."
+        },
+        "items": [
+          {
+            "id": "funnel-routine-counted.ac1",
+            "title": "Given an OAuth token over a public ingress, when 30 POST /mcp calls answer 200, then the audit sink receives 0 calls and the real usage store snapshot shows lastHour.ok === 30 for that client id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "funnel-routine-counted.ac2",
+            "title": "Given 61 POST /mcp calls with one OAuth token in a minute, when the 61st is limited, then exactly one audit call is made with level warn and message 'Public MCP POST /mcp 429', and the snapshot shows ok 60 and refused 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "funnel-routine-counted.ac3",
+            "title": "A POST /mcp refused with 400 (refused: invalid-json) still emits the same funnel message, level and details as before the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "funnel-routine-counted.ac4",
+            "title": "Given the claude.ai probe-then-handshake replay in mcp-version-probe.test.ts, then the funnel emits no 'Public MCP' row, the route emits exactly one info row 'MCP POST /mcp 400 expected version probe: server/discover 2026-07-28', and nothing is logged at warn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "funnel-routine-counted.ac5",
+            "title": "Given an authorize request whose client_id query is a valid-shaped odc_ id, when it answers 200, then usage.record is called with clientId null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "oauth-signin-events",
+        "title": "OAuth service writes Activity rows when a sign-in is granted or ended",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T00:25:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6731",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/oauth-service.ts",
+            "tests/unit/lib/mcp/oauth-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/oauth-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "oauth-service.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-3: add exported types SignInEndReason and SignInChange and a new McpOAuthServiceDeps member onSignInChange(event) defaulting to a no-op; wrap each call in try/catch with logFailure. Give endFamily a reason parameter; when its mutation finds the active family, capture clientId and the client's name and call onSignInChange({kind:'ended', reason, clientId, clientName}) after the mutation; keep its boolean return. Reasons at call sites: code reuse (two sites) 'code-reuse', retired refresh 'refresh-reuse', access token revoked outside 'access-token-revoked', revokeToken 'client', revokeFamily 'operator'. In exchangeCode, just before the final success return, emit {kind:'granted', via:'authorization-code', clientId, clientName: client.name, level: code.level}; in issueHeadless before its success return emit via:'headless'. Add emitSignInChangeEntry next to emitApprovalExpiredEntry writing the exact FR-4/FR-5 messages (warn only for code-reuse and refresh-reuse) with details {clientId, level} or {clientId, reason}, label via mcpClientLabel, never a token, code, hash or family id; pass it to the production instance at the bottom of the file. Add the describe('sign-in change events (PAN-6731)') tests from PRD WI-3."
+        },
+        "items": [
+          {
+            "id": "oauth-signin-events.ac1",
+            "title": "Given an authorize, approve and code exchange flow, when the exchange succeeds, then onSignInChange is called once with kind granted, via authorization-code and the approved level; issueHeadless calls it with via headless",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "oauth-signin-events.ac2",
+            "title": "Given an active family, when revokeFamily is called, then the service emits onSignInChange with reason operator, a second revokeFamily on it emits nothing, and revokeToken with its access token emits reason client",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "oauth-signin-events.ac3",
+            "title": "Presenting a retired refresh token emits reason refresh-reuse and presenting an authorization code twice emits reason code-reuse",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "oauth-signin-events.ac4",
+            "title": "emitSignInChangeEntry writes level warn for code-reuse and refresh-reuse and info otherwise, with the exact PRD FR-4/FR-5 messages, and the serialized entries contain no odk_ or odr_ prefix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "api-usage-field",
+        "title": "GET /api/mcp/public returns per-client request counts as an optional usage field",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:25:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6731",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/mcp-public.ts",
+            "src/dashboard/server/__tests__/mcp-public-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/mcp-public-route.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "mcp-public-route.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-4: add `usage?: () => Promise<PublicMcpUsageView>` to McpPublicRouteDeps; make status() async and include usage only when the dep exists and resolves (a rejected read leaves the key out, still 200); both GET and PUT handlers await it with Effect.promise. Production deps pass usage: () => publicMcpUsage.snapshot(). Mention usage in the module header. Leave the existing exact-body toEqual test unchanged (its deps omit usage) and add the two PAN-6731 tests."
+        },
+        "items": [
+          {
+            "id": "api-usage-field.ac1",
+            "title": "Given route deps with a usage function returning a view, when GET /api/mcp/public is called with the internal token, then the JSON body includes that usage view next to enabled, funnelCommands, funnelOffCommands and mcpUrl",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "api-usage-field.ac2",
+            "title": "Given a usage function that rejects, when GET /api/mcp/public is called, then it returns 200 with no usage key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "api-usage-field.ac3",
+            "title": "Given route deps without usage, when GET /api/mcp/public is called, then it returns exactly { enabled, funnelCommands, funnelOffCommands, mcpUrl } as the unchanged test at mcp-public-route.test.ts line 96 asserts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "panel-requests-by-client",
+        "title": "Settings > Anywhere > Public MCP panel shows Requests by client for the last hour, 24 hours and 7 days",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:25:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6731",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/anywhereApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/PublicMcpPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/PublicMcpPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/anywhere/__tests__/PublicMcpPanel.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "PublicMcpPanel.test.tsx passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-5: in anywhereApi.ts add PublicMcpUsageCounts, PublicMcpUsageRow and PublicMcpUsage mirroring the server view and an optional `usage?: PublicMcpUsage` on PublicMcpStatus. In PublicMcpPanel.tsx add a local PublicMcpUsageList rendered inside the loaded branch in both switch states whenever data.usage is defined: a container data-component='public-mcp-usage', the label 'Requests by client', an empty line 'No public MCP requests in the last 7 days.' or a table with headers 'Client', 'Last hour', 'Last 24 hours', 'Last 7 days', one row per client (data-client-id = clientId or 'none'), client cell clientName ?? clientId ?? 'No client (sign-in pages, file links)', counts as '<ok>' or '<ok> · <refused> refused'. Load the pan-style-guide skill first; reuse the panel's existing text-xs / text-muted-foreground / text-foreground classes; no new colors, badges or bold. Add the four PAN-6731 tests from PRD WI-5. Browser checks use an isolated Playwright profile."
+        },
+        "items": [
+          {
+            "id": "panel-requests-by-client.ac1",
+            "title": "Given a /api/mcp/public answer with a usage row for Claude (hour ok 12, day ok 40 refused 2, week ok 300 refused 5) and a null-client row, when the panel renders, then it shows 'Requests by client', 'Last 7 days', 'Claude', '12', '40 · 2 refused', '300 · 5 refused' and 'No client (sign-in pages, file links)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-requests-by-client.ac2",
+            "title": "Given usage.clients is empty, when the panel renders, then it shows 'No public MCP requests in the last 7 days.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-requests-by-client.ac3",
+            "title": "Given the switch is off and usage has rows, when the panel renders, then the Requests by client list is still shown; given an answer without usage, then no list renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-requests-by-client.ac4",
+            "title": "In a browser (isolated Playwright profile) on the running dashboard, Settings > Anywhere renders the Requests by client list with 'Last hour', 'Last 24 hours' and 'Last 7 days' columns under Public MCP for hosted bots",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user-finding",
+        "title": "Docs: each Claude Code session start opens one public MCP session (Overdeck's stateless /mcp ends none); successful requests are counted, not logged",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:25:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6731",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/mcp.mdx",
+            "changelog.d/pan-6731.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c 'Requests by client' configuration/mcp.mdx",
+            "grep -c 'Why a Claude connector shows many handshakes' configuration/mcp.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "both greps print a count of at least 1",
+            "grep -c 'Every public request writes one entry' configuration/mcp.mdx prints 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-6: in configuration/mcp.mdx 'Public MCP for hosted bots', rewrite the start of the Audit paragraph so it says successful requests (status below 400) write no activity entry and are counted under Settings > Anywhere > Public MCP for hosted bots > Requests by client (last hour, last 24 hours and last 7 days per OAuth client, 10-minute steps, kept across restarts), and list what still reaches Activity (refusals and errors with the unchanged message format, 429, 'Public MCP: <client> connected for the first time', 'MCP sign-in granted to <client> (level <level>)', 'MCP sign-in issued for ...', and the five sign-in-ended messages). Keep the refusal/version-probe/no-token text but drop the claim that the public entry reads 'Public MCP POST /mcp 400 (version probe)' (a probe is now recorded once by the route entry); delete the sentence about the sign-in page writing one entry every 2 seconds. Add a paragraph headed 'Why a Claude connector shows many handshakes.' explaining that a claude.ai Overdeck connector makes every starting Claude Code session (Overdeck's agents included) connect once (initialize, notifications/initialized, tools/list), that this is one count per session start, and that Overdeck's /mcp keeps no sessions so it ends none. Add changelog.d/pan-6731.md with the exact #### Improved entry from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-user-finding.ac1",
+            "title": "configuration/mcp.mdx contains 'Requests by client' and a paragraph headed 'Why a Claude connector shows many handshakes' stating that each starting Claude Code session connects once and that Overdeck's /mcp keeps no sessions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user-finding.ac2",
+            "title": "configuration/mcp.mdx no longer contains 'Every public request writes one entry', the sentence about the sign-in page writing one entry every 2 seconds, or 'the public entry reads `Public MCP POST /mcp 400 (version probe)`', and it lists the first-connection, granted and ended Activity messages",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user-finding.ac3",
+            "title": "changelog.d/pan-6731.md exists with a single '#### Improved' section linking issue 6731, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-dev-followup",
+        "title": "Developer docs name the usage store; issue comment records the re-handshake finding and links a follow-up on inherited claude.ai connectors",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:25:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6731",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-AUTH.md",
+            "docs/MCP-RELAY.md",
+            "integrations/grok-bot/docs/bot-tasks-checkpoint.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c 'public-mcp-usage.ts' docs/DASHBOARD-AUTH.md",
+            "grep -c 'Requests by client' docs/MCP-RELAY.md",
+            "gh issue view 6731 --comments",
+            "grep -c 'Requests by client' integrations/grok-bot/docs/bot-tasks-checkpoint.md"
+          ],
+          "expected_outputs": [
+            "DASHBOARD-AUTH.md names public-mcp-usage.ts at least once",
+            "MCP-RELAY.md runbook step 4 names Requests by client",
+            "issue 6731 has a 'Re-handshake finding' comment that links the follow-up issue",
+            "bot-tasks-checkpoint.md names Requests by client in its pass criterion"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-7: in docs/DASHBOARD-AUTH.md change the public-mcp-funnel.ts bullet (~line 1668) to say it writes a best-effort activity entry only for a non-routine request (status >= 400 or failure), counts every request per OAuth client in public-mcp-usage.ts (<OVERDECK_HOME>/public-mcp-usage.json, 10-minute buckets, 24 hours) and announces a client's first routine POST /mcp; add that GET/PUT /api/mcp/public answers carry usage; in the version-probe paragraph (~lines 355-365) replace \"funnel entry reads `Public MCP POST /mcp 400 (version probe)`\" with a statement that the funnel writes no entry for an expected probe and none for a successful handshake (PAN-6731), keeping the (refused: <reason>) text. In docs/MCP-RELAY.md runbook step 4 (~line 498) replace the 'Activity feed shows Public MCP POST /mcp 200 with ingress relay' pass criterion with the Requests-by-client count plus the granted and first-connection Activity rows, and change its 'A Claude connect may also show one Public MCP POST /mcp 400 (version probe)' to the route's 'MCP POST /mcp 400 expected version probe: server/discover 2026-07-28' entry; leave the dated results table (line 512) unchanged. Then post one comment on issue 6731 headed 'Re-handshake finding' containing the PRD's Finding section (verdict, three points, evidence table) via gh issue comment 6731 --body-file, and file a follow-up issue titled 'Managed Claude Code sessions inherit the operator's claude.ai Overdeck connector' (one handshake per session start; managed agents list claude.ai Overdeck tools that act with the operator's OAuth grant to 'Claude' next to their fenced per-agent server, so check whether that reaches data their own token would not; 36 Public MCP POST /mcp 429 rows in the week before 2026-12-19 suggest launch bursts exhaust the shared token's 60/min limit; ask whether managed launches should exclude claude.ai connectors and check which Claude Code switch does that, noting --strict-mcp-config drops every non --mcp-config server). Link the follow-up from the 6731 comment. Also update integrations/grok-bot/docs/bot-tasks-checkpoint.md: its pass criterion (Activity rows 'Public MCP GET /mcp/bot-file 200/206') becomes the Last hour count of the 'No client (sign-in pages, file links)' row under Requests by client rising during the bot's run, and its Fail line's 'no GET /mcp/bot-file entry' becomes 'no rise in that count'; leave integrations/grok-bot/docs/verification.md (a dated record) unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-dev-followup.ac1",
+            "title": "docs/DASHBOARD-AUTH.md contains 'public-mcp-usage.ts', states that the funnel logs an activity entry only for non-routine requests, and its /api/mcp/public bullet contains 'usage'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-dev-followup.ac2",
+            "title": "docs/MCP-RELAY.md step 4 contains 'Requests by client' and no longer contains the pass criterion 'Public MCP POST /mcp 200` with ingress', while the dated results table at line 512 keeps its 2026-12-06 entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-dev-followup.ac4",
+            "title": "integrations/grok-bot/docs/bot-tasks-checkpoint.md pass criterion contains 'Requests by client' and no longer contains 'Public MCP GET /mcp/bot-file 200'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-dev-followup.ac3",
+            "title": "gh issue view 6731 --comments shows a comment headed 'Re-handshake finding' with the evidence table and a link to the newly created follow-up issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "usage-store",
+        "to": "funnel-routine-counted",
+        "type": "blocks"
+      },
+      {
+        "from": "usage-store",
+        "to": "api-usage-field",
+        "type": "blocks"
+      },
+      {
+        "from": "api-usage-field",
+        "to": "panel-requests-by-client",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

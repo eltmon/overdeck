@@ -211,6 +211,11 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   since closed, so a server close (which fails every request) still
   resubscribes each stream once. EventRouter's domain stream opts out
   (`restartOnSilentReconnect: false`) and keeps its staleness watchdog.
+  Retries log through `lib/wsOutageLog.ts` (PAN-6720): one "connection lost"
+  line per outage per `TransportPool`, then one "reconnected after N s" line
+  when a subscription proves the socket is back, instead of one warning per
+  retry per subscription. A silent reconnect logs one line naming the
+  re-issued count, not one per subscription.
 - Outage handling never blocks the UI: see [Degraded mode (PAN-4279)](#degraded-mode-pan-4279).
 - Store: Zustand with shared reducers from `@overdeck/contracts`
 - The Command Deck project list (`command-deck-projects`), project registry
@@ -219,6 +224,8 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   backoff (1s, 2s, 4s, 8s, 16s) and, when EventRouter re-bootstraps after a
   `/ws/rpc` reconnect, cancels in-flight fetches and refetches them, so a failed
   or hung fetch during a dashboard restart does not leave the left column empty.
+  The reconnect refetch follows EventRouter's settled re-bootstrap (PAN-6720):
+  it fires once the automatic reconnect has held, not on every flap.
 - The Command Deck's pipeline-membership banner (`ProjectMembershipBoundary`,
   PAN-3527) tells a temporary outage from a settled answer. While a restarted
   server's snapshot warms, `GET /api/pipeline/membership` returns 503 with
@@ -311,6 +318,37 @@ editor. Browser coverage lives in
 the composer through `components/home/homeComposerSeed.ts` (a zustand store with
 a nonce; the one consumer in `HomeComposer` writes the text into the editor and
 focuses it).
+
+**Conversation composer toolbar** (PAN-6714): `ComposerToolbar.tsx` wraps its
+row in `.composerToolbarContainer`, the size container named
+`conversation-composer` (`container: conversation-composer / inline-size`).
+The container sits on this wrapper and not on `ComposerFooter`'s card
+(`.composerBox`, which only carries `data-testid="conversation-composer-card"`):
+a size container is the containing block for `position: fixed` descendants,
+and the editor's `/`, `$` and `@` menus (`TriggerMenu`, positioned from
+viewport coordinates) render inside the card and must stay unaffected
+(NFR-5). The model, Thinking, Send and readout controls each sit in a slot
+div (`composerModelSlot`, `composerEffortSlot`, `composerSendSlot`,
+`composerReadoutSlot`); a `composerToolbarEnd` group (`margin-left: auto`)
+replaced the old spacer so Send stays pinned right when the row wraps
+(`flex-wrap` on `.composerToolbar`, the safety wrap of last resort). Three
+container-query tiers, by toolbar container width: below 720px
+`LimitsReadout`'s `[data-limits-readout-text]` hides (its title/aria-label
+still name every value) and `ModelPicker`'s `collapsible` prop shows the
+short name (`lib/model-names.ts` `shortModelLabel`); below 600px
+`EffortPicker` and `SendModeMenu`'s `collapsible` prop swaps in their
+icon-plus-value `pickerLabelCompact` span; below 480px the Thinking and Send
+slots hide and `ComposerOverflowMenu` (a small `…` button plus a
+non-portaled panel) holds a second, non-collapsible `EffortPicker` and
+`SendModeMenu`, titled from `composerControlLabels.ts`'s `effortButtonLabel`
+and `sendModeButtonLabel`. The panel closes on `Escape` or an outside
+pointerdown, except when the pointerdown lands inside a portaled picker
+dropdown (`.pickerDropdown`, appended to `document.body`): closing on that
+would unmount the picker before its own click handler runs.
+`tests/pan-6714-composer-toolbar-width.spec.ts` proves a 560px card keeps
+every value visible, sweeps 760 down to 360px, and checks the overflow menu,
+long values, a long catalog model name and the NFR-5 trigger-menu
+regression.
 
 **Home sheet** (PAN-6033): Simple and Advanced Home are one sheet with the same
 order — heading and status line, composer, Get set up while a required check
@@ -766,6 +804,11 @@ door that does not exist; a real record read door would be a separate change.
     instead of one pair per turn, and caches its result for 30 seconds keyed by the
     transcript's size and mtime (repo `HEAD` is not part of the key, since `git diff
     <base> -- <paths>` compares against the working tree either way).
+  - The diffs and changes routes' `:name` accepts the conversation's name, its numeric
+    row id, or its session id `conv-<name>` (the value of `$OVERDECK_CONVERSATION`): an
+    exact name match wins, and only then does a `conv-<name>` id resolve by the name
+    without `conv-` — the same two spellings the isolated-agent fence authorizes
+    (PAN-6704).
   - `/diffs/vs-main` (conversations and agents) diffs the repository three-dot
     (`<base>...HEAD`, committed changes only) against the project's configured default
     branch (`workspace.repos[].default_branch`, then `workspace.default_branch`, then
@@ -1499,7 +1542,62 @@ The helpers live in `src/lib/diffs/diff-output.ts` (`DiffOptions`,
 `diffHead` and `diffMode` (plus the usual `diffFilePath`). `DiffPanel` shows the
 "Compare…" chip only when it gets a `repoPath` prop: `ConversationPanel` passes
 the conversation cwd, and the `/popout/diff` route passes its `repo` param. The
-panel's pop-out button carries `repo` and the compare keys.
+panel's pop-out button carries `repo` and the compare keys. `/popout/diff`
+renders compare mode at once, without waiting for or requiring `prefix`, and
+shows a one-line "Turn list unavailable" notice when the summaries source
+failed or is missing; outside compare mode a 4xx from `prefix` shows the
+server's `error` text and stops the 5 s poll, while a 5xx or network error
+keeps polling (PAN-6704).
+
+**Branch review routes (PAN-6703).** Two more routes in `diff-compare.ts` feed
+the branch review page. They use the same origin check and, for `repo`, the
+same allowed-roots rule as the compare route, so they need no `ROUTE_SCOPES`
+row:
+
+- `GET /api/diffs/review-repos` returns `{ projects: [{ key, name, repos: [{
+  name, path }] }] }`: every registered project with its review repositories,
+  one per `workspace.repos[]` member of a polyrepo, else the project root named
+  `.`. Paths are realpath'd; a path that does not exist is left out
+  (`listReviewRepos` in `src/lib/diffs/review-base.ts`).
+- `GET /api/diffs/branches?repo=` returns `{ repoRoot, defaultBase: { ref, sha }
+  | null, branches, truncated }`. `branches` are the local branches ahead of
+  the default base, newest commit first; each has `name`, `sha`, `subject`,
+  `date`, `ahead` (capped at 1000, `aheadCapped`), `parent`, `base`,
+  `aheadOfBase` and `upstream: { ref, ahead, behind, gone } | null`
+  (`listReviewBranches` in `src/lib/diffs/branch-review.ts`). At most 200
+  branches are read, with at most 8 git processes at once; `truncated` is set
+  when more exist. Failures are the compare route's `INVALID_REPO`,
+  `REPO_NOT_ALLOWED` and `NOT_A_GIT_REPO`.
+
+The **default base** is the first candidate name that exists: the configured
+PR target (`repo.pr_target ?? workspace.pr_target ?? repo.default_branch ??
+workspace.default_branch`, repo-level fields only for a polyrepo member), the
+branch `origin/HEAD` points at, `main`, `master`. For each name
+`origin/<name>` wins over the local `<name>`, because a pull request targets
+the remote branch. The local branch that is the default base itself is never
+listed.
+
+A branch's **stack parent** is the nearest other local branch whose tip is one
+of the branch's own commits (`git rev-list --topo-order --max-count=1001
+<head> ^<default base>`; the lowest index wins, a tie at one sha goes to the
+name that sorts first). The local branch that is the default base itself
+(`main` for `origin/main`) is never a stack parent, so a branch built on a
+local `main` that is ahead of `origin/main` is still reviewed against
+`origin/main`, the branch its pull request targets. A stacked branch's `base` is its parent and
+`aheadOfBase` counts its commits on top of the parent; otherwise `base` is the
+default base and `aheadOfBase` equals `ahead`.
+
+**Branch review page (PAN-6703).** `/review` is a standalone route matched in
+`App()` like `/popout/diff`, with no dashboard chrome
+(`components/review/BranchReviewPage.tsx`). The URL is the only selection
+state: `project`, `repo`, `diffBase`, `diffHead`, `diffMode` and
+`diffFilePath`, built only by `branchReviewPath()` in `@overdeck/contracts`.
+The page lists each review repo's ready-to-PR branches and mounts
+`DiffPanel` with `compareOnly`, which reads the URL as a compare selection
+without `diff`/`diffTurnId`, defaults to three-dot, hides the turn strip and
+the pop-out button, and calls `onCompareChange` after the compare bar applies.
+`pan review-branch` runs the same library functions in-process and opens this
+URL.
 
 ## Supervisor deployment (PAN-5729)
 
@@ -2017,8 +2115,11 @@ Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`
   Retry) only when the tab has no snapshot at all (no cache, no bootstrap) and
   the phase is `unreachable` or `restarting`. It is the only full-page outage
   state. With a snapshot, the boundary always renders its children. It keeps
-  one duty: when the phase leaves `unreachable`/`restarting`, it invalidates
-  every React Query so queries that failed during the outage refetch.
+  one duty: when the phase leaves `unreachable`/`restarting`, it requests a
+  coalesced refresh through `lib/fullQueryRefresh.ts` (PAN-6720) — a 1 s
+  trailing window shared with CommandDeck's reconnect refresh, so a flapping
+  recovery refetches every React Query once instead of once per boundary —
+  and cancels a refresh still waiting when a new outage starts.
 - **Bootstrap.** EventRouter races `getSnapshot` against a 20 s timeout
   (`BOOTSTRAP_TIMEOUT_MS`). A timed-out or failed attempt sets the stream
   down, probes health, and schedules a reconnect on a fresh transport with the
@@ -2046,6 +2147,11 @@ Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`
   stream sets `restartOnSilentReconnect: false`, so the transport never
   re-issues it: it recovers through the 35 s staleness watchdog, which
   resubscribes it on the live socket and bootstraps once.
+- **Settled reconnect (PAN-6720).** An automatic reconnect re-bootstraps only
+  after it has held for `RECONNECT_SETTLE_MS` (2 s) with no new stream
+  failure, capped by `RECONNECT_SETTLE_MAX_WAIT_MS` (15 s) under endless
+  flapping. Retry, the staleness watchdog and failed-bootstrap reconnects stay
+  immediate.
 - **Retry.** The banner's and first-load screen's Retry calls
   `requestReconnect()`. EventRouter registers that on mount: it abandons any
   in-flight attempt (even one that will never settle), resets the backoff, and
@@ -2502,6 +2608,24 @@ scan reads the last 512 KB of a transcript, so a blob can be inside that
 window while the question it copies, and its answer, are not. Reading the
 copy re-showed an answered question dated "now". Every record type other
 than `assistant` and `user` is skipped for this reason.
+
+**Questions older than the scan window (PAN-6682).** The window is the last
+512 KB of the transcript, aligned to a line start `W`
+(`readPendingInputWindow` in `src/lib/pending-input-window.ts`). A
+hook-denied AskUserQuestion whose `tool_use` line falls before `W` stays
+pending until an operator turn — the same rule as above — but more than
+512 KB of non-operator records (task notifications, `api-request-blob`
+copies, large attachments) between the denial and `W` used to push it out of
+the window and drop it from Needs-You. `carriedAsksBefore`, also in
+`pending-input-window.ts`, closes that gap with a second, capped scan over
+`[W - 16 MiB, W)` that `scanPendingInputs` merges ahead of the window's own
+questions. The carry adds only AskUserQuestions; it never carries
+`EnterPlanMode`/`ExitPlanMode` state, which stays scoped to the live window.
+A per-transcript memo (`(path, ino, offset)`, 512-entry LRU) makes a rescan
+of an unchanged transcript read only the bytes appended since the last
+scan; a cold scan (no memo hit, or a different inode) reads at most 16 MiB
+before `W`. An operator turn found inside the window resolves everything
+before it too, so the scan skips the carry entirely for that turn.
 
 **Detection.** `src/dashboard/server/services/needs-you-push-service.ts` feeds
 one dispatcher from four sources:
@@ -4513,7 +4637,9 @@ per agent. PRD: `.pan/drafts/pan-6440.md`.
 - **Pending-input scans**: `scanPendingInputs()` stats the transcript
   asynchronously and returns a cached result while its `(size, mtimeMs)` holds
   (`src/lib/pending-inputs-cache.ts`, 512-entry LRU, structured clones). A
-  failed read is never cached.
+  failed read is never cached. A second, separate 512-entry LRU in
+  `src/lib/pending-input-window.ts` memoizes the PAN-6682 carry scan by
+  `(path, ino, offset)` so a rescan reads only newly appended bytes.
 - **Needs-You**: `buildNeedsYou()` and the push service share one
   pending-input conversation read (`readConversationsPendingInputShared()` in
   `services/needs-you-feed.ts`): one read in flight, a success reused 5 s, a

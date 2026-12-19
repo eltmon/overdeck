@@ -5,6 +5,7 @@ import { recordDockerContainerLifecycleSnapshot } from '../docker-stats.js';
 import { collectDockerContainerLifecycleSnapshot, getWorkspaceStackHealth, type DockerContainerLifecycle } from '../workspace/stack-health.js';
 import { ensureUiContainersRunning, restoreReclaimedStackForSpawn } from '../workspace/stack-restore.js';
 import { resolveIssueStackDiskHold } from '../workspace/disk-cost.js';
+import { DOCKER_DAEMON_JSON_PATH } from '../docker-bridge-pool.js';
 import { getPrFacts } from '../cloister/pr-facts.js';
 import { wipeVolumesHint } from '../cloister/deferred-verification.js';
 import type { Role } from './role.js';
@@ -58,10 +59,44 @@ async function startUiForTestSpawn(
  * bounded by a cooldown + attempt cap so a stack that genuinely cannot be
  * rebuilt escalates to a human instead of looping `docker compose` forever.
  */
-const spawnStackRebuildState: Map<string, { lastAttempt: number; attempts: number; escalated: boolean; hostFallbackNoticed?: boolean }> =
-  new Map();
+const spawnStackRebuildState: Map<string, {
+  lastAttempt: number;
+  attempts: number;
+  escalated: boolean;
+  hostFallbackNoticed?: boolean;
+  /** PAN-6748: the last automatic rebuild's failure, repeated on cooldown and exhausted refusals. */
+  lastRebuildError?: string;
+}> = new Map();
+
 const SPAWN_STACK_REBUILD_COOLDOWN_MS = 15 * 60 * 1000;
 const SPAWN_STACK_REBUILD_MAX_ATTEMPTS = 3;
+
+/**
+ * PAN-6748: a refused work spawn carries why the stack could not be brought
+ * up (the failed rebuild's error) as the Error's `cause`, so the
+ * spawn route can put it in its 422 instead of only the health reasons. A
+ * full Docker bridge pool otherwise read as "No Docker containers found".
+ */
+export function stackSpawnRefusalDetail(err: unknown): string | undefined {
+  return err instanceof Error && typeof err.cause === 'string' ? err.cause : undefined;
+}
+
+/** The line of a failed `docker compose` run that says why, e.g. the daemon's refusal. */
+function summarizeRebuildError(error: string): string {
+  const lines = error.split('\n').map((line) => line.trim()).filter(Boolean);
+  return lines.findLast((line) => /error|failed/i.test(line) && !line.startsWith('Command failed:'))
+    ?? lines[0]
+    ?? error;
+}
+
+/**
+ * PAN-6748: Docker refused the stack's network because its bridge pool is
+ * full. Only the daemon knows: subnets that overlap host routes are skipped,
+ * so a host refused at 30 networks while the PAN-3053 count said one was free.
+ */
+const BRIDGE_POOL_EXHAUSTED_RE = /all predefined address pools have been fully subnetted/i;
+const BRIDGE_POOL_FIX = 'Docker\'s bridge network pool is full: free a network by bringing down an idle workspace stack '
+  + `('docker compose -p <project> down'), or add default-address-pools to ${DOCKER_DAEMON_JSON_PATH} and restart Docker (see 'pan doctor').`;
 
 /**
  * Spawn a role-based Overdeck run. Work delegates to the existing work-agent
@@ -188,7 +223,7 @@ export async function assertWorkspaceStackHealthyForSpawn(
     return;
   }
 
-  const blockWork = (markerMessage: string, errDetails: string, thrown = message): never => {
+  const blockWork = (markerMessage: string, errDetails: string, thrown = message, cause?: string): never => {
     if (!record.escalated) {
       record.escalated = true;
       spawnStackRebuildState.set(normalizedIssue, record);
@@ -200,7 +235,7 @@ export async function assertWorkspaceStackHealthyForSpawn(
         details: errDetails,
       });
     }
-    throw new Error(thrown);
+    throw new Error(thrown, cause ? { cause } : undefined);
   };
 
   if (record.attempts >= SPAWN_STACK_REBUILD_MAX_ATTEMPTS) {
@@ -216,6 +251,7 @@ export async function assertWorkspaceStackHealthyForSpawn(
       `agent-spawn-stack-rebuild-exhausted: ${normalizedIssue}`,
       `Workspace docker stack still unhealthy after ${record.attempts} rebuild attempts: ${details}. Manual 'pan workspace rebuild ${normalizedIssue}' or retry with --host --yes needed. ${wipeVolumesHint(normalizedIssue)}`,
       `${message} Automatic rebuilds failed ${record.attempts} times. ${wipeVolumesHint(normalizedIssue)}`,
+      record.lastRebuildError ? `Automatic rebuilds failed ${record.attempts} times; the last failed with: ${record.lastRebuildError}` : undefined,
     );
   }
 
@@ -226,7 +262,12 @@ export async function assertWorkspaceStackHealthyForSpawn(
       fallbackToHost('rebuild on cooldown');
       return;
     }
-    blockWork(`agent-spawn-blocked-stack-unhealthy: ${normalizedIssue}`, details);
+    blockWork(
+      `agent-spawn-blocked-stack-unhealthy: ${normalizedIssue}`,
+      details,
+      message,
+      record.lastRebuildError ? `The last automatic rebuild failed with: ${record.lastRebuildError}` : undefined,
+    );
   }
 
   // PAN-4961: a rebuild that would breach the disk floor is held; it counts no attempt.
@@ -259,9 +300,24 @@ export async function assertWorkspaceStackHealthyForSpawn(
   }
 
   console.warn(`[agents] Workspace stack rebuild failed for ${normalizedIssue}: ${result.error}`);
+  record.lastRebuildError = summarizeRebuildError(result.error ?? 'unknown error');
+  if (BRIDGE_POOL_EXHAUSTED_RE.test(result.error ?? '')) {
+    // PAN-6748: the stack is not broken; the host is out of networks. Give the
+    // attempt back and skip the cooldown, so the first retry after a network
+    // frees rebuilds instead of finding the three attempts spent.
+    record.attempts -= 1;
+    record.lastAttempt = 0;
+    record.lastRebuildError = `${record.lastRebuildError}. ${BRIDGE_POOL_FIX}`;
+  }
+  spawnStackRebuildState.set(normalizedIssue, record);
   if (hostFallbackEligible) {
     fallbackToHost(`rebuild failed: ${result.error ?? 'unknown'}`);
     return;
   }
-  blockWork(`agent-spawn-stack-rebuild-failed: ${normalizedIssue}`, result.error ?? details);
+  blockWork(
+    `agent-spawn-stack-rebuild-failed: ${normalizedIssue}`,
+    result.error ?? details,
+    `${message} Automatic rebuild failed: ${record.lastRebuildError}`,
+    `Automatic rebuild failed: ${record.lastRebuildError}`,
+  );
 }

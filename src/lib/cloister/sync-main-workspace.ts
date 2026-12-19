@@ -1,5 +1,6 @@
 import { DeftLiftError, withDeftInstallLifted } from '../deft/lift.js';
-import { resolveWorkspaceRepoRoots } from '../project-repos.js';
+import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
+import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
 
 export interface SyncMainRepoResult {
   repoKey: string;
@@ -26,10 +27,14 @@ type SyncRepo = (
   repoDir: string,
   issueId: string,
   targetBranch: string,
-  signal?: AbortSignal,
+  signal: AbortSignal | undefined,
+  gitEnv: NodeJS.ProcessEnv,
 ) => Promise<Omit<SyncMainRepoResult, 'repoKey' | 'skipped'>>;
 
 type LogActivity = (action: string, details: string, issueId?: string) => void;
+
+/** PAN-6702: the trusted git environment of a workspace repository root (`workspaceRootGitEnv`). */
+type ResolveRootGitEnv = (issueId: string, root: WorkspaceRepoRoot) => Promise<NodeJS.ProcessEnv>;
 
 export async function syncMainAcrossWorkspaceRepos(
   projectPath: string,
@@ -37,6 +42,7 @@ export async function syncMainAcrossWorkspaceRepos(
   signal: AbortSignal | undefined,
   syncRepo: SyncRepo,
   logActivity: LogActivity,
+  resolveGitEnv: ResolveRootGitEnv = (id, root) => workspaceRootGitEnv(id, root),
 ): Promise<SyncMainResult> {
   console.log(`[sync-main] Starting sync of main into workspace for ${issueId}`);
   logActivity('sync_main_start', `Starting sync for ${issueId}`);
@@ -60,15 +66,20 @@ export async function syncMainAcrossWorkspaceRepos(
       console.log(`[sync-main] [${root.repoKey}] Syncing origin/${root.targetBranch}`);
       logActivity('sync_main_repo_start', `[${root.repoKey}] Syncing origin/${root.targetBranch}`);
     }
+    // PAN-6702: every git process below runs through the registered git dir, never `<root>/.git`.
     // PAN-4820: a hidden Deft install is lifted so skip-worktree files do not abort the merge.
-    const result = await withDeftInstallLifted(
-      root.dir,
-      `origin/${root.targetBranch}`,
-      () => syncRepo(root.dir, issueId, root.targetBranch, signal),
-    ).catch((error: unknown): Awaited<ReturnType<SyncRepo>> => {
-      if (error instanceof DeftLiftError) return { success: false, reason: error.message };
-      throw error;
-    });
+    const result = await resolveGitEnv(issueId, root).then(
+      (gitEnv) => withDeftInstallLifted(
+        root.dir,
+        `origin/${root.targetBranch}`,
+        (liftedEnv) => syncRepo(root.dir, issueId, root.targetBranch, signal, liftedEnv ?? gitEnv),
+        gitEnv,
+      ).catch((error: unknown): Awaited<ReturnType<SyncRepo>> => {
+        if (error instanceof DeftLiftError) return { success: false, reason: error.message };
+        throw error;
+      }),
+      (error: unknown): Awaited<ReturnType<SyncRepo>> => ({ success: false, reason: (error as Error).message }),
+    );
     const prefixPaths = (paths: string[] | undefined) => root.isPolyrepo && paths
       ? paths.map(path => `${root.repoKey}/${path}`)
       : paths;
