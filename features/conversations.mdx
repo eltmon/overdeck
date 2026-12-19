@@ -1871,11 +1871,13 @@ When a `--semantic` search's provider fails, `pan conv search` prints one line a
 instead of a stack trace — for an expired OpenAI key, exactly:
 
 ```
-Semantic search failed: the OpenAI API key has expired. Replace it in Settings → Providers → OpenAI, or search without --semantic.
+Semantic search failed: the OpenAI API key has expired. Replace it in Settings → Providers → OpenAI (http://localhost:3011/settings#provider-openai), or search without --semantic.
 ```
 
 The fix is to replace the key in Settings → Providers → OpenAI: a key saved there takes
-precedence over `OPENAI_API_KEY`, so that is where a renewed key actually takes effect.
+precedence over `OPENAI_API_KEY`, so that is where a renewed key actually takes effect. The URL
+in the message opens Settings scrolled and focused on that field (PAN-6733); its host matches
+the dashboard this CLI talks to.
 
 ## See also
 

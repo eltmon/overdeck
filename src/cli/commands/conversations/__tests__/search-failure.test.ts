@@ -56,10 +56,13 @@ const openaiExpiredBody = JSON.stringify({
 
 beforeEach(() => {
   mockExit();
+  // PAN-6733: the failure line's Settings URL comes from the dashboard URL resolver.
+  vi.stubEnv('OVERDECK_DASHBOARD_URL', 'http://127.0.0.1:3011');
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -72,7 +75,7 @@ describe('searchAction --semantic failure (PAN-6730)', () => {
     await expect(searchAction(undefined, { semantic: 'find x' })).rejects.toThrow('exit 1');
 
     expect(errors).toEqual([
-      'Semantic search failed: the OpenAI API key has expired. Replace it in Settings → Providers → OpenAI, or search without --semantic.',
+      'Semantic search failed: the OpenAI API key has expired. Replace it in Settings → Providers → OpenAI (http://127.0.0.1:3011/settings#provider-openai), or search without --semantic.',
     ]);
     expect(logs).toEqual([]);
     expect(errors[0]).not.toContain('EmbedHttpError');
