@@ -21,6 +21,8 @@ import { UiCommand } from "./ui-commands"
 import {
   ExplorerBeginEditInput,
   ExplorerBeginEditResult,
+  ExplorerCodeLinkInput,
+  ExplorerCodeLinkResult,
   ExplorerCopyInput,
   ExplorerCreateInput,
   ExplorerDeleteInput,
@@ -104,6 +106,8 @@ export const WS_METHODS = {
   explorerSearchContent: "pan.explorerSearchContent",
   explorerWatch: "pan.explorerWatch",
   explorerBeginEdit: "pan.explorerBeginEdit",
+  // Portable code link for a file or folder (PAN-6657)
+  explorerCodeLink: "pan.explorerCodeLink",
 
   // Wiki browse (PAN-6388)
   wikiRoots: "pan.wikiRoots",
@@ -636,6 +640,13 @@ export const ExplorerBeginEditRpc = Rpc.make(WS_METHODS.explorerBeginEdit, {
   error: PanRpcError,
 })
 
+/** The portable code link for a file or folder in a root (PAN-6657). */
+export const ExplorerCodeLinkRpc = Rpc.make(WS_METHODS.explorerCodeLink, {
+  payload: ExplorerCodeLinkInput,
+  success: ExplorerCodeLinkResult,
+  error: PanRpcError,
+})
+
 /** Wiki browse (PAN-6388): the wikis an explorer root holds. */
 export const WikiRootsRpc = Rpc.make(WS_METHODS.wikiRoots, {
   payload: WikiRootsInput,
@@ -968,6 +979,7 @@ export const PanRpcGroup = RpcGroup.make(
   ExplorerSearchContentRpc,
   ExplorerWatchRpc,
   ExplorerBeginEditRpc,
+  ExplorerCodeLinkRpc,
   WikiRootsRpc,
   WikiIndexRpc,
   TerminalOpenRpc,

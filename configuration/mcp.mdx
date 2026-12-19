@@ -782,6 +782,17 @@ The token's scopes follow the agent's role:
 A resumed, recovered or relaunched agent keeps the same server and reuses its
 live token. Stopping the agent revokes the token.
 
+**claude.ai connectors stay out of agents.** Claude Code normally loads the
+connectors you added on claude.ai (for example the Overdeck connector) into every
+session, whatever `--mcp-config` lists. Overdeck starts every Claude Code agent
+pane except an operator conversation with `ENABLE_CLAUDEAI_MCP_SERVERS=false`,
+so the agent gets no claude.ai connectors. A connector acts with the access you
+granted it on claude.ai, not with the agent's own token, so an isolated agent
+could otherwise reach conversations and issues outside its fence. Each connector
+also does one public MCP handshake per session start. The agent's `overdeck`
+server, project and role servers, and your user-scope servers still load.
+Operator conversations, handoffs and the Flywheel keep your connectors.
+
 Work agents and the review security lane also get a `semgrep` MCP server when
 Semgrep's MCP server is on; see [Semgrep](/configuration/semgrep#semgrep-mcp-server).
 

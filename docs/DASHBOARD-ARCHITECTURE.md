@@ -5135,7 +5135,8 @@ resubscribes never receives a command published before it subscribed.
 - **Stream:** `pan.subscribeUiCommands` (`WS_METHODS.subscribeUiCommands`,
   payload `{}`, success `UiCommand` from `packages/contracts/src/ui-commands.ts`),
   scope `read:events`. The only command type today is `open-path`, carrying a
-  `UiOpenResolution` (`projectKey`, `deckKey`, `rootId`, `relPath`, `kind`, `line?`, `column?`).
+  `UiOpenResolution` (`projectKey`, `deckKey`, `rootId`, `relPath`, `kind`, `line?`, `column?`,
+  `refNotice?`).
   `projectKey` and `rootId` use the registered key; `deckKey` is the project's name, or its key
   when it has none (`projectDeckKey`), because the dashboard keys decks by name (PAN-5398).
 - **Route:** `POST /api/ui/open { path, line?, column?, dryRun? }`
@@ -5154,6 +5155,24 @@ resubscribes never receives a command published before it subscribed.
   matches a registered project's, because the folder is a git worktree of a
   project Overdeck already knows). It never lists a directory or reads file
   contents.
+- **Repo form (PAN-6657):** `POST /api/ui/open { repo, path?, line?, column?, ref?, dryRun? }`
+  opens a portable code link. `parseRepoForm` in
+  `src/dashboard/server/services/ui-open-repo.ts` validates `repo`, `path` and `ref`
+  with the `isSafe*` checks in `packages/contracts/src/code-link.ts` before any git
+  call; a bad field answers 400 `{ error: 'invalid-link', field }`. `locateRepoLink`
+  reads the git top level and `origin` repo key of each project path and each
+  polyrepo `join(path, repo.path)` (`readRepoIdentity` in `src/lib/code-links.ts`),
+  keeps the matches, and returns the first checkout whose real path holds the
+  repo-relative path: matching primaries in registry order, then each match's
+  `workspaces/feature-*` dirs in ascending order. No match answers 404
+  `{ error: 'repo-not-found', repo }`; a match without the path, or a path outside
+  every explorer root, answers 404 `{ error: 'not-in-checkout', repo, path,
+  projectKey }`. With `ref`, `checkLinkRef` (`git rev-parse` and
+  `git diff --quiet <ref> -- <path>`) adds `refNotice` (`state: 'missing' | 'changed'`)
+  when the commit is absent or the file differs from it; `openPathInDeck` shows it as
+  a warning toast with `refNoticeText`. `pan open --link` and the code pane's
+  **Copy link** build these links locally with `codeLinkForPath`; the link base is
+  `PORTABLE_LINK_BASE` (`http://localhost:3011`).
 - **Leader tab:** `src/dashboard/frontend/src/lib/uiCommands/leaderTab.ts` records the most recently
   focused tab in `localStorage['overdeck.ui.leaderTab']`. `useUiCommands`
   (mounted once by `UiCommandsHost` inside `DeckNavigationProvider`) acts at
@@ -5163,15 +5182,18 @@ resubscribes never receives a command published before it subscribed.
   `openPathInDeck`, focuses the window and calls the desktop bridge's
   `raiseWindow`. The toast and the CLI success line after an open are both
   `uiOpenSummary(resolution)` (PAN-5398).
-- **Link:** `/open?path=…` is handled by `OpenPathHost`, which resolves with
+- **Link:** `/open?path=…` and `/open?repo=…` are handled by `OpenPathHost`, which resolves with
   `dryRun: true` so other tabs do not act too, then replaces the URL with
-  `/command-deck/<deckKey>`. `pan open` opens this link when `delivered` is 0 or
+  `/command-deck/<deckKey>`. A `repo-not-found` answer shows `MissingRepoDialog`
+  (clone with the HTTPS URL prefilled, then retry; or open the file on its forge). `pan open` opens this link when `delivered` is 0 or
   with `--new-tab`.
 
 ## File explorer server (PAN-5183)
 
 The file explorer's server half lives in `src/dashboard/server/services/explorer/`
-and is reached only through the 14 `pan.explorer*` RPC methods on `/ws/rpc`. Their
+and is reached only through the 15 `pan.explorer*` RPC methods on `/ws/rpc`, the newest
+being `pan.explorerCodeLink` (PAN-6657), which returns a file's portable code link
+through `codeLinkForPath`. Their
 handlers are in `src/dashboard/server/ws-rpc-explorer.ts`, which ws-rpc.ts spreads
 into `PanRpcGroup.of`. Schemas are in `packages/contracts/src/explorer.ts`. The
 methods have no `RPC_METHOD_SCOPES` entry, so they default to the `admin` scope.
@@ -5495,6 +5517,16 @@ PAN-5188's `pickViewer` how to show a file: a binary or large-text read renders
 the `FileViewer` host (images, PDF, audio, fonts, archives, large text); a text
 file a viewer can show (CSV, TSV, SVG) opens in Preview with an Edit tab that
 switches to Monaco, and the preview shows the live draft.
+
+**Layout containment (PAN-6718).** The deck pane (`.pane` in `Stage/stage.module.css`) is
+`overflow: auto`, and Monaco's `automaticLayout` keeps its DOM at the last measured pixel
+size until its ResizeObserver runs. The code pane's root is therefore `min-w-0
+overflow-clip`: no stale editor size can give the deck pane a scrollbar. Without it, a
+scrollbar's width rewraps the editor bar, Monaco relayouts, the scrollbar goes away, and
+the pane flickers forever at some widths. The Monaco wrapper is deliberately not clipped,
+so hovers on line 1 still paint over the editor bar.
+`tests/pan-6718-code-pane-flicker.spec.ts` sweeps two main-checkout panes 1 px at a time
+with real scrollbars (`--hide-scrollbars` dropped) to guard it.
 
 **Preview tabs.** Every caller opens files through `openCodePane(deck,
 { rootId, path, line?, column?, preview? })`. A single click on a file row in

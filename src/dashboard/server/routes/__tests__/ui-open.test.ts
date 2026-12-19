@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpServerResponse } from 'effect/unstable/http';
 import { targetRootId } from '@overdeck/contracts';
 import { handleUiOpen, type UiOpenDeps } from '../ui-open.js';
+import { locateRepoLink } from '../../services/ui-open-repo.js';
 
 let base: string;
 let project: string;
@@ -230,5 +231,72 @@ describe('POST /api/ui/open', () => {
       expect(result.status).toBe(200);
       expect(result.body).toMatchObject({ rootId: 'project:demo' });
     });
+  });
+});
+
+describe('POST /api/ui/open repo form (PAN-6657)', () => {
+  const repo = 'github.com/acme/widget';
+
+  it('answers 400 invalid-link naming the bad field before locating anything', async () => {
+    const locate = vi.fn();
+    for (const [body, field] of [
+      [{ repo: 'not a repo' }, 'repo'],
+      [{ repo, path: '../x' }, 'path'],
+      [{ repo, path: '/abs' }, 'path'],
+      [{ repo, path: 'a.ts', ref: '-x' }, 'ref'],
+    ] as const) {
+      const result = await call(body, { locateRepoLink: locate });
+      expect(result.status).toBe(400);
+      expect(result.body).toEqual({ error: 'invalid-link', field });
+    }
+    expect(locate).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 repo-not-found and not-in-checkout', async () => {
+    const missing = await call({ repo, path: 'a.ts' }, { locateRepoLink: async () => ({ kind: 'repo-not-found' }) });
+    expect(missing.status).toBe(404);
+    expect(missing.body).toEqual({ error: 'repo-not-found', repo });
+    const absent = await call({ repo, path: 'a.ts' }, { locateRepoLink: async () => ({ kind: 'not-in-checkout', projectKey: 'demo' }) });
+    expect(absent.status).toBe(404);
+    expect(absent.body).toEqual({ error: 'not-in-checkout', repo, path: 'a.ts', projectKey: 'demo' });
+  });
+
+  it('answers the same resolution the absolute form gives for a found file', async () => {
+    const abs = join(project, 'README.md');
+    const locate = vi.fn(async () => ({ kind: 'found' as const, abs, checkout: { projectKey: 'demo', dir: project, kind: 'primary' as const } }));
+    const viaRepo = await call({ repo: 'GitHub.com/acme/widget', path: 'README.md', line: 7 }, { locateRepoLink: locate });
+    const viaPath = await call({ path: abs, line: 7 });
+    expect(locate).toHaveBeenCalledWith(repo, 'README.md');
+    expect(viaRepo.status).toBe(200);
+    expect(viaRepo.body).toEqual(viaPath.body);
+    expect(viaRepo.body).toMatchObject({ projectKey: 'demo', rootId: 'project:demo', relPath: 'README.md', line: 7 });
+  });
+
+  it('answers not-in-checkout for a repo file outside the registered project folder', async () => {
+    const outside = join(base, 'elsewhere', 'note.txt');
+    const result = await call(
+      { repo, path: 'elsewhere/note.txt' },
+      { locateRepoLink: async () => ({ kind: 'found', abs: outside, checkout: { projectKey: 'demo', dir: base, kind: 'primary' } }) },
+    );
+    expect(result.status).toBe(404);
+    expect(result.body).toEqual({ error: 'not-in-checkout', repo, path: 'elsewhere/note.txt', projectKey: 'demo' });
+    expect(result.publish).not.toHaveBeenCalled();
+  });
+
+  it('opens a link in a project registered at a subfolder of its repository, and refuses a repo file outside it', async () => {
+    // The repository's top level is `base`; the project is registered at `base/demo`.
+    const locate = (r: string, p: string) =>
+      locateRepoLink(r, p, {
+        listProjects: async () => [{ key: 'demo', path: project, repos: [] }],
+        readRepoIdentity: async (d) => (d === project ? { top: base, repo } : null),
+        listFeatureWorkspaceDirs: async () => [],
+      });
+    const viaRepo = await call({ repo, path: 'demo/README.md', line: 7 }, { locateRepoLink: locate });
+    const viaPath = await call({ path: join(project, 'README.md'), line: 7 });
+    expect(viaRepo.status).toBe(200);
+    expect(viaRepo.body).toEqual(viaPath.body);
+    const outside = await call({ repo, path: 'elsewhere/note.txt' }, { locateRepoLink: locate });
+    expect(outside.status).toBe(404);
+    expect(outside.body).toEqual({ error: 'not-in-checkout', repo, path: 'elsewhere/note.txt', projectKey: 'demo' });
   });
 });
