@@ -10,7 +10,7 @@
  * the `.git` file would run the filter on the host and leave a marker file.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -39,7 +39,7 @@ const { buildReviewContext } = await import('../../../src/lib/cloister/review-co
 const { checkWorkspaceUncommittedWork } = await import('../../../src/lib/workspaces/uncommitted-work.js');
 const { snapshotWorkspaceHeads } = await import('../../../src/lib/git-utils.js');
 const { defaultGetSlotBranchAheadCount, defaultIsSlotWorktreeClean } = await import('../../../src/lib/cloister/deacon-swarm-completion.js');
-const { defaultIsSlotBranchPushed } = await import('../../../src/lib/cloister/swarm-blocked-slot.js');
+const { archiveBlockedSwarmSlot, defaultIsSlotBranchPushed, SlotArchiveRefusedError } = await import('../../../src/lib/cloister/swarm-blocked-slot.js');
 const { syncSingleRepo, syncWorkspaceRootsToPrHead } = await import('../../../src/lib/cloister/workspace-pr-head-sync.js');
 const { readWorkspaceHeadShort } = await import('../../../src/lib/cloister/verification-decided-stop.js');
 const { readStartGateStatus, resolveStartGateGit } = await import('../../../src/lib/workspaces/start-gate-git.js');
@@ -264,6 +264,58 @@ describe('swarm slot checks git dir (PAN-6772)', () => {
     await expect(defaultIsSlotWorktreeClean(slotWorkspace)).resolves.toBe(true);
     await expect(defaultGetSlotBranchAheadCount(workspace, 'PAN-1', 'feature/pan-1-slot-1')).resolves.toBe(1);
     expect(existsSync(marker)).toBe(false);
+  });
+});
+
+describe('archive blocked swarm slot git dir (PAN-6788)', () => {
+  const now = new Date('2026-12-19T00:00:00Z');
+  let slotWorkspace: string;
+  let slotMember: string;
+
+  beforeEach(() => {
+    slotWorkspace = `${workspace}-slot-1`;
+    slotMember = join(slotWorkspace, 'api');
+    mkdirSync(slotWorkspace, { recursive: true });
+    git(checkout, 'worktree', 'add', '-q', '--no-track', '-b', 'feature/pan-1-slot-1', slotMember, 'feature/pan-1');
+    git(checkout, 'push', '-q', 'origin', 'feature/pan-1-slot-1');
+  });
+
+  it('refuses a slot whose .git names another repository\'s worktree admin, before any write', async () => {
+    const foreign = join(root, 'foreign');
+    git(root, 'clone', '-q', origin, foreign);
+    git(foreign, 'worktree', 'add', '-q', '-b', 'f', join(root, 'foreign-wt'));
+    const before = readFileSync(join(foreign, '.git', 'worktrees', 'foreign-wt', 'gitdir'), 'utf8');
+    writeFileSync(join(slotMember, '.git'), `gitdir: ${join(foreign, '.git', 'worktrees', 'foreign-wt')}\n`);
+
+    const error = await archiveBlockedSwarmSlot('PAN-1', workspace, 1, 'feature/pan-1-slot-1', now).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(SlotArchiveRefusedError);
+    expect((error as Error).message).toMatch(/does not name its registered worktree admin/);
+
+    expect(readFileSync(join(foreign, '.git', 'worktrees', 'foreign-wt', 'gitdir'), 'utf8')).toBe(before);
+    expect(existsSync(slotWorkspace)).toBe(true);
+    expect(readdirSync(join(root, 'workspaces')).some((name) => name.includes('-blocked-'))).toBe(false);
+    expect(git(checkout, 'ls-remote', '--heads', 'origin')).not.toContain('-blocked-');
+  });
+
+  it('refuses a slot whose .git is a directory, before any write', async () => {
+    rmSync(join(slotMember, '.git'));
+    git(slotMember, 'init', '-q');
+
+    await expect(archiveBlockedSwarmSlot('PAN-1', workspace, 1, 'feature/pan-1-slot-1', now))
+      .rejects.toThrow(/is not a worktree \.git file/);
+
+    expect(existsSync(slotWorkspace)).toBe(true);
+    expect(git(checkout, 'ls-remote', '--heads', 'origin')).not.toContain('-blocked-');
+  });
+
+  it('archives a slot through the admin the registered checkout records', async () => {
+    const admin = git(slotMember, 'rev-parse', '--absolute-git-dir');
+
+    const result = await archiveBlockedSwarmSlot('PAN-1', workspace, 1, 'feature/pan-1-slot-1', now);
+
+    expect(readFileSync(join(admin, 'gitdir'), 'utf8').trim()).toBe(join(result.archivedWorktree, 'api', '.git'));
+    expect(git(join(result.archivedWorktree, 'api'), 'branch', '--show-current')).toBe(result.archivedBranch);
+    expect(git(checkout, 'ls-remote', '--heads', 'origin', result.archivedBranch)).not.toBe('');
   });
 });
 
