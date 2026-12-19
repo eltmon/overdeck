@@ -3487,6 +3487,23 @@ live, instead of only the manual reindex's own progress bar. PRD: `.pan/drafts/P
   kept, so the next event tries again. Full reindexes and the index upgrade
   keep their own handles.
 
+## GitHub state store (PAN-6698)
+
+The primary dashboard holds pull request state in memory, written by webhooks and
+one reader (`services/github-state-service.ts`). It runs in shadow mode: nothing is
+served from it yet. [GITHUB-STATE.md](GITHUB-STATE.md) has the modes, the cadence
+and the comparison.
+
+- **Routes:** `GET /api/github/pull-requests/:owner/:repo/:number[/wait]`,
+  `GET /api/github/pull-requests/by-issue/:issueId` and
+  `GET /api/github/ci/:owner/:repo[/wait]` answer from the existing listing and the
+  commit ring. With `github_reader.mode: serve`, pull requests come from the store.
+- **Events:** `github.pr_state_changed` carries one pull request's complete view and
+  `github.ci_state_changed` one branch's CI. Both are in-memory only (`emitOnly`,
+  never stored, never replayed).
+- **Read model:** `githubPrs` holds the open pull requests by `<host>/<repo>#<number>`,
+  at most 200, newest first. A finished one leaves it.
+
 ## Plan usage (PAN-6054)
 
 The lower-left plan-usage widget shows Claude and Codex subscription limits.
