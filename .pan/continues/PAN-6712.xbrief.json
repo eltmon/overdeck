@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6712",
   "created": "2026-12-19T00:11:41.668Z",
-  "updated": "2026-12-19T01:55:56.707Z",
+  "updated": "2026-12-19T01:55:58.435Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -43,7 +43,7 @@
       "status": "pending"
     },
     "docs": {
-      "status": "blocked"
+      "status": "pending"
     }
   },
   "agentModel": "claude-opus-5-5"
