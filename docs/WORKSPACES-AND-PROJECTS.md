@@ -27,9 +27,9 @@ Representative exports:
   `getProjectByKey`, `getProjectByPath`, `listProjects`, `listProjectTargets`,
   `listPinnedDocs`, `resolveWorkspaceForCwd`.
 - **Writes** (`writer.ts`): `upsertProjectFromConfig`, `addProjectTarget`,
-  `createWorkspace`, `touchWorkspaceAccessed`, `updateWorkspaceLayout`,
-  `setWorkspaceFavorite`, `archiveWorkspace`, `unarchiveWorkspace`,
-  `deleteWorkspace`, `pinDoc`, `unpinDoc`.
+  `removeProjectTarget`, `createWorkspace`, `touchWorkspaceAccessed`,
+  `updateWorkspaceLayout`, `setWorkspaceFavorite`, `archiveWorkspace`,
+  `unarchiveWorkspace`, `deleteWorkspace`, `pinDoc`, `unpinDoc`.
 
 ## Tables
 
@@ -37,7 +37,7 @@ Representative exports:
 |---|---|---|
 | `projects` | `ProjectRow` (`id`, `name`, `primaryPath`, `createdAt`, `lastAccessedAt`, `isSystem`) | One row per registered `projects.yaml` entry, keyed by its YAML key. |
 | `workspaces` | `WorkspaceRow` (`id`, `projectId`, `kind`, `name`, `path`, `branchName`, `parentBranch`, `parentBranchGuessed`, `isGitRepository`, `issueId`, `layoutConfig`, `isFavorite`, `isArchived`, `title`, `createdAt`, `lastAccessedAt`) | One row per git worktree Overdeck knows about. |
-| `project_targets` | `ProjectTargetRow` (`projectId`, `path`, `isPrimary`, `createdAt`, `lastUsedAt`) | Secondary target paths for a project (e.g. a mirror or secondary checkout) — exactly one `isPrimary` at a time. |
+| `project_targets` | `ProjectTargetRow` (`projectId`, `path`, `isPrimary`, `createdAt`, `lastUsedAt`) | Secondary target paths for a project (e.g. a mirror or secondary checkout) — at most one `isPrimary` at a time; `pan project remove-target` deletes a row (PAN-6697). |
 | `pinned_docs` | `PinnedDocRow` (`id`, `scope`, `scopeId`, `docPath`, `createdAt`) | Docs injected under the knowledge budget at prompt time, pinned at `project` or `workspace` scope. |
 
 ## Kinds and cardinalities

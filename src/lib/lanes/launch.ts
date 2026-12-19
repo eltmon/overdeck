@@ -695,10 +695,16 @@ interface OwnerLaunchPlan {
   result: (name: string, cwd: string, branch: string | null, ownerWarnings: string[]) => LaneLaunchResult;
 }
 
-/** A name free in `conversations` and claimed in the stand-in store (D-4638-2). */
-async function allocateRemoteName(): Promise<string> {
+/**
+ * A name free in `conversations` and claimed in the stand-in store (D-4638-2).
+ * `exclude` keeps a name-taken retry from drawing a name already tried this
+ * call — generateConversationName's 4-digit suffix leaves a small chance of
+ * a repeat draw, which otherwise retries against the same rejected name.
+ */
+async function allocateRemoteName(exclude: ReadonlySet<string> = new Set()): Promise<string> {
   for (let attempt = 0; attempt < NAME_ATTEMPTS; attempt += 1) {
     const name = generateConversationName();
+    if (exclude.has(name)) continue;
     if (!getConversationByName(name) && (await reserveRemoteLane(name))) return name;
   }
   throw new LaneLaunchError(500, `could not allocate a free conversation name in ${NAME_ATTEMPTS} attempts`);
@@ -712,8 +718,10 @@ async function allocateRemoteName(): Promise<string> {
  */
 async function launchOnOwner(plan: OwnerLaunchPlan): Promise<LaneLaunchResult> {
   const { remote } = plan;
+  const triedNames = new Set<string>();
   for (let retry = 0; ; retry += 1) {
-    const name = await allocateRemoteName();
+    const name = await allocateRemoteName(triedNames);
+    triedNames.add(name);
     let answer: { status: number; body: Record<string, unknown> };
     try {
       answer = await remote.launch(plan.spec(name));

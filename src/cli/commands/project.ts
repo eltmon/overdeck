@@ -16,7 +16,9 @@ import {
 } from '../../lib/projects.js';
 import { registerProjectFromPath, DuplicateProjectError } from '../../lib/project-registration.js';
 import { installGitHooksForRepo } from '../../lib/git-hooks.js';
-import { addProjectTarget, upsertProjectFromConfig } from '../../lib/workspaces/writer.js';
+import { addProjectTarget, removeProjectTarget, upsertProjectFromConfig } from '../../lib/workspaces/writer.js';
+import { listProjectTargets } from '../../lib/workspaces/resolver.js';
+import { createTargetReader, formatRemoveTargetCommand, targetDirectoryExists } from '../../lib/workspaces/stale-targets.js';
 import {
   resolveProjectCreateIntent,
   toPublicProjectIntent,
@@ -542,6 +544,8 @@ export async function projectListCommand(options: ListOptions = {}): Promise<voi
 
   console.log(chalk.bold('\nRegistered Projects:\n'));
 
+  const targetReader = createTargetReader();
+
   for (const { key, config } of projects) {
     const exists = existsSync(config.path);
     const statusIcon = exists ? chalk.green('✓') : chalk.red('✗');
@@ -559,7 +563,29 @@ export async function projectListCommand(options: ListOptions = {}): Promise<voi
     if (config.issue_routing && config.issue_routing.length > 0) {
       console.log(`  ${chalk.dim(`Routes: ${config.issue_routing.length} rules`)}`);
     }
+    const targets = targetReader.read(key);
+    if (targets.length > 0) {
+      console.log(`  ${chalk.dim('Targets:')}`);
+      for (const target of targets) {
+        const targetExists = targetDirectoryExists(target.path);
+        const targetIcon = targetExists ? chalk.green('✓') : chalk.red('✗');
+        const suffixParts: string[] = [];
+        if (!targetExists) suffixParts.push('missing');
+        if (target.isPrimary) suffixParts.push('primary');
+        const suffix = suffixParts.length > 0 ? ` (${suffixParts.join('; ')})` : '';
+        console.log(`    ${targetIcon} ${target.path}${suffix}`);
+        if (!targetExists) {
+          console.log(
+            `      ${chalk.dim(`Drop with: ${formatRemoveTargetCommand(key, target.path, target.isPrimary)}`)}`,
+          );
+        }
+      }
+    }
     console.log('');
+  }
+
+  if (targetReader.error() !== null) {
+    console.log(chalk.dim(`Targets unavailable: ${targetReader.error()}`));
   }
 
   console.log(chalk.dim(`Config: ${PROJECTS_CONFIG_FILE}`));
@@ -701,6 +727,57 @@ export async function projectAddTargetCommand(key: string, options: AddTargetOpt
   console.log(chalk.green(`✓ Added target '${targetPath}' to project '${key}'${options.primary ? ' (primary)' : ''}`));
 }
 
+interface RemoveTargetOptions {
+  path?: string;
+  primary?: boolean;
+}
+
+export async function projectRemoveTargetCommand(key: string, options: RemoveTargetOptions): Promise<void> {
+  if (!options.path) {
+    console.error(chalk.red('--path is required'));
+    return exitCli(1);
+  }
+
+  const config = getProjectSync(key);
+  if (!config) {
+    console.error(chalk.red(`No project registered with key '${key}'`));
+    return exitCli(1);
+  }
+
+  const targetPath = resolve(options.path);
+  const targets = listProjectTargets(key);
+  const row = targets.find((t) => t.path === targetPath);
+
+  if (!row) {
+    if (targetPath === resolve(config.path)) {
+      console.error(
+        chalk.red(`'${targetPath}' is the project path, not a secondary target; use 'pan project remove ${key}' to remove the project itself`),
+      );
+      return exitCli(1);
+    }
+    if (targets.length === 0) {
+      console.error(chalk.red(`Project '${key}' has no registered targets`));
+    } else {
+      console.error(
+        chalk.red(`'${targetPath}' is not a registered target of project '${key}'. Registered target paths: ${targets.map((t) => t.path).join(', ')}`),
+      );
+    }
+    return exitCli(1);
+  }
+
+  if (row.isPrimary && !options.primary) {
+    console.error(chalk.red(`'${targetPath}' is the primary target of project '${key}'; rerun with --primary to remove it`));
+    return exitCli(1);
+  }
+
+  if (!removeProjectTarget(key, targetPath)) {
+    console.error(chalk.red(`'${targetPath}' is not a registered target of project '${key}'`));
+    return exitCli(1);
+  }
+
+  console.log(chalk.green(`✓ Removed target '${targetPath}' from project '${key}'${row.isPrimary ? ' (was primary)' : ''}`));
+}
+
 export function registerProjectCommands(command: Command): void {
   command
     .command('add <path>')
@@ -769,4 +846,11 @@ export function registerProjectCommands(command: Command): void {
     .option('--path <path>', 'Target path to add')
     .option('--primary', 'Make this the primary target (demotes any existing primary)')
     .action(projectAddTargetCommand);
+
+  command
+    .command('remove-target <project>')
+    .description('Remove a secondary target path from a registered project')
+    .option('--path <path>', 'Target path to remove (need not exist on disk)')
+    .option('--primary', 'Allow removing the primary target (the project is left with no primary target)')
+    .action(projectRemoveTargetCommand);
 }
