@@ -1,0 +1,604 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T00:25:16Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6733: Expired API key banner should link to the configuration setting for that key",
+    "updated": "2026-12-19T00:50:11.569Z"
+  },
+  "plan": {
+    "id": "pan-6733",
+    "title": "Expired API key banner should link to the configuration setting for that key",
+    "status": "running",
+    "uid": "30566630-783d-48a3-b4c0-0f47edec80dc",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-19T00:25:16Z",
+    "updated": "2026-12-19T00:50:11.569Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6733",
+        "label": "PAN-6733",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6730",
+        "label": "PAN-6730",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "conversation-search",
+      "dashboard",
+      "settings",
+      "api-keys",
+      "cli"
+    ],
+    "narratives": {
+      "Problem": "When the OpenAI key conversation search embeds with expires or is rejected, the dashboard banner shows only the provider's raw text ('Your API key has expired. Create a new API key to continue.') under 'Conversation search is not working': it does not name the provider, say what the key is for, or link to where it is replaced. The status payload does not say whether the key came from an env var (which overrides Settings in the dashboard path), a replaced key in Settings is not picked up until the dashboard restarts (cache signatures omit the key), Settings has no URL deep link, and the CLI line from PAN-6730 names Settings only in words.",
+      "Proposal": "Add a pure contracts module that classifies expired/rejected key text and builds /settings#provider-<id> URLs. Report provider and key source (env var name or settings, never the key) in the existing status payload. Put a key fingerprint into the watcher and query-handle signatures so a key saved in Settings takes effect live. Give the banner a key-failure branch with exact strings: a 'Replace OpenAI key' button into Settings → Providers → OpenAI for a settings key, or the env var name and restart instruction for an env key. Support /settings#<section-id> URLs. After PAN-6730 merges, insert the Settings URL into its OpenAI key-failure line. Document all of it.",
+      "NonGoals": "- Changing PAN-6730's classifier, catch, or its Voyage/Ollama lines (only the OpenAI URL insertion)\n- Adding a second try/catch to searchAction while PAN-6730 is unmerged\n- Changing the Conversations page 'Semantic search unavailable' text or the Ctrl+K palette's per-query error lines\n- Adding a Voyage row to Settings → Providers or any CLI command that sets API keys\n- Changing key precedence (env over Settings in the dashboard path, Settings over env in the CLI path)\n- Resetting conversation-search health on a settings save\n- Changing the existing missing-key, credit/billing, watcher or generic banner text\n- Adding a new HTTP route\n- Returning or logging any key value or key fingerprint\n- Mobile app banners"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Classify key failures from the health reason text in a pure @overdeck/contracts module (expired: expired_secret_key / 'api key has expired'; rejected: invalid_api_key / 'incorrect api key' / 'invalid api key' / revoked-disabled-deactivated); bare 401 never matches",
+        "rationale": "Health recorders store strings (several pass firstError.message), the frontend must import the classifier, and a bare 401 pattern would mislabel unrelated failures."
+      },
+      {
+        "summary": "Report key source (env var name or settings) in the existing status payload and give an env-sourced key no Settings button",
+        "rationale": "In the dashboard path env[apiKeyRef] wins over Settings, so a Settings link would send the operator to a fix that does nothing; the env var is the exact setting for that source."
+      },
+      {
+        "summary": "Include a sha256 key fingerprint in the watcher and query-handle signatures so a key saved in Settings takes effect without a restart",
+        "rationale": "Signatures omit the key today, so the expired key stays in use after the operator follows the link; a fingerprint detects the change without holding the key in the signature."
+      },
+      {
+        "summary": "Add /settings#<section-id> URL deep links and use /settings#provider-openai as the URL the CLI prints",
+        "rationale": "The issue asks the CLI to point to the same place by settings URL or command; no pan command sets provider keys and PAN-6730 rejects config-set commands because they put secrets in shell history."
+      },
+      {
+        "summary": "The CLI URL insertion waits for PAN-6730 to merge; if it has not merged, block the item and raise pan ask instead of adding a second catch",
+        "rationale": "PAN-6730 owns the CLI catch and failure line; a parallel catch would conflict and duplicate it."
+      },
+      {
+        "summary": "Do not reset health on settings save; the restarted watcher's startup index records success and the 60 s status poll clears the banner",
+        "rationale": "Keeps the banner honest about real embed outcomes and needs no new state."
+      }
+    ],
+    "items": [
+      {
+        "id": "embedding-key-contract",
+        "title": "Add the embedding-key contract module (classifier, key source type, settings URL)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:25:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6733",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/embedding-key.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/embedding-key.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/embedding-key.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "embedding-key.test.ts passes",
+            "lint:changed exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-8",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "status-key-source",
+            "banner-key-failure",
+            "cli-settings-url"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create packages/contracts/src/embedding-key.ts exactly as the PRD snippet: EmbeddingKeyFailure, EmbeddingKeySource, classifyEmbeddingKeyFailure (EXPIRED_RE tested before REJECTED_RE; bare 401 never matches), providerKeySettingsSection, providerKeySettingsUrl. Contracts style: double quotes, no semicolons. Export it from packages/contracts/src/index.ts next to `export * from \"./conversation-search-activity\"`. Write packages/contracts/src/__tests__/embedding-key.test.ts with the PRD cases."
+        },
+        "items": [
+          {
+            "id": "embedding-key-contract.ac1",
+            "title": "classifyEmbeddingKeyFailure returns \"expired\" for 'Your API key has expired. Create a new API key to continue.' and for a body containing '\"code\": \"expired_secret_key\"'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "embedding-key-contract.ac2",
+            "title": "classifyEmbeddingKeyFailure returns \"rejected\" for 'Incorrect API key provided: sk-proj-****abcd' and for 'invalid_api_key'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "embedding-key-contract.ac3",
+            "title": "classifyEmbeddingKeyFailure returns null for 'You have no credits remaining.', 'insufficient_quota', 'Request failed with status 401', '' and null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "embedding-key-contract.ac4",
+            "title": "providerKeySettingsUrl('http://localhost:3011/', 'openai') returns 'http://localhost:3011/settings#provider-openai', and @overdeck/contracts re-exports all five names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "status-key-source",
+        "title": "Report the embedding provider and key source in the conversation-search status payload",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:25:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6733",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversation-search/embedding-provider.ts",
+            "src/dashboard/server/services/conversation-search-status.ts",
+            "src/lib/conversation-search/__tests__/embedding-provider.test.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-status.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversation-search/__tests__/embedding-provider.test.ts src/dashboard/server/services/__tests__/conversation-search-status.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "embedding-provider.test.ts and conversation-search-status.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. resolveOpenAiApiKey returns source ({kind:'env', envVar} when env[ref] is set, envVar = ref only if /^[A-Z_][A-Z0-9_]*$/ matches else 'the configured environment variable'; {kind:'settings'} for the apiKeys.openai fallback). ConversationEmbeddingProvider gains apiKeySource?: EmbeddingKeySource (type from @overdeck/contracts), set on the enabled provider. getConversationSearchStatus's available shape adds provider and apiKeySource (spread only when present); disabled/unavailable shapes unchanged. No new route. Update the exact toEqual expectations in conversation-search-status.test.ts instead of loosening them."
+        },
+        "items": [
+          {
+            "id": "status-key-source.ac1",
+            "title": "Given env OPENAI_API_KEY='sk-x', createConversationEmbeddingProvider returns apiKeySource equal to { kind: 'env', envVar: 'OPENAI_API_KEY' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-key-source.ac2",
+            "title": "Given no env key and apiKeys.openai set in config, the provider returns apiKeySource equal to { kind: 'settings' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-key-source.ac3",
+            "title": "Given apiKeyRef 'sk-proj-literal' and env { 'sk-proj-literal': 'v' }, apiKeySource.envVar equals 'the configured environment variable' and JSON.stringify(apiKeySource) does not contain 'sk-proj-literal'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-key-source.ac4",
+            "title": "getConversationSearchStatus for an available search returns provider 'openai' and the provider's apiKeySource, and no field of the response contains the key value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "key-change-restarts-search",
+        "title": "Rebuild the conversation-search watcher, query handle and worker provider when the OpenAI key changes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:25:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6733",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversation-search/embedding-provider.ts",
+            "src/dashboard/server/services/conversation-search-watcher.ts",
+            "src/dashboard/server/services/conversation-search-service.ts",
+            "src/lib/conversation-search/__tests__/embedding-provider.test.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-watcher.test.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-service.test.ts",
+            "src/lib/conversation-search/chunk-search-jobs.ts",
+            "src/lib/conversation-search/__tests__/chunk-search-jobs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversation-search/__tests__/embedding-provider.test.ts src/lib/conversation-search/__tests__/chunk-search-jobs.test.ts src/dashboard/server/services/__tests__/conversation-search-watcher.test.ts src/dashboard/server/services/__tests__/conversation-search-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add conversationEmbeddingKeyFingerprint(config, env = process.env) to embedding-provider.ts (sha256 of the resolved key, first 16 hex chars, '' when no key; reuses resolveOpenAiApiKey with envWasExplicit = env !== process.env). Add keyFingerprint: conversationEmbeddingKeyFingerprint(config) to watcherSignature (conversation-search-watcher.ts) and signatureForConfig (conversation-search-service.ts). In chunk-search-jobs.ts providerFor, call clearConfigCache() (from '../config-yaml.js') on a cache miss before createConversationEmbeddingProvider, so the DB worker's own 1 s config-stat cooldown cannot cache the old apiKeys.openai under a new providerGeneration. FR-7 is about a key saved in Settings (apiKeys.openai via loadConfigSync), so tests mock loadConfigSync to return apiKeys.openai 'sk-a' then 'sk-b' with vi.stubEnv('OPENAI_API_KEY', '') and vi.unstubAllEnvs() in afterEach; the env var never changes in a running server. Never log or return the fingerprint. Use fake timers, no real delays."
+        },
+        "items": [
+          {
+            "id": "key-change-restarts-search.ac1",
+            "title": "conversationEmbeddingKeyFingerprint returns different 16-hex-char strings for two different keys, the same string for the same key, '' when no key resolves, and a string that does not contain the key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "key-change-restarts-search.ac2",
+            "title": "Given OPENAI_API_KEY empty and loadConfigSync returning apiKeys.openai 'sk-a', when loadConfigSync then returns 'sk-b' and syncConversationSearchWatcher runs again, it returns a new watcher instance; with 'sk-a' unchanged it returns the same instance",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "key-change-restarts-search.ac3",
+            "title": "Given OPENAI_API_KEY empty and apiKeys.openai changing from 'sk-a' to 'sk-b' between two searchConversationChunks calls, the embedding provider factory runs twice; given the same key, it runs once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "key-change-restarts-search.ac4",
+            "title": "Given an index job with a new providerGeneration, providerFor calls clearConfigCache before it creates the provider, and a repeated job with the same generation reuses the cached provider without clearing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-hash-deep-link",
+        "title": "Open a Settings section from a /settings#<section-id> URL",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:25:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6733",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/settingsSection.ts",
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/settingsSection.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/__tests__/settingsSection.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "settingsSection.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add settingsSectionFromHash(hash) to settingsSection.ts (regex /^#([a-z0-9][a-z0-9-]*)$/, else null). In SettingsPage.tsx's deep-link mount effect use `consumePendingSettingsSection() ?? settingsSectionFromHash(window.location.hash)` so an in-app intent wins. No other Settings changes. The UAT check runs in an isolated Playwright browser profile."
+        },
+        "items": [
+          {
+            "id": "settings-hash-deep-link.ac1",
+            "title": "settingsSectionFromHash returns 'provider-openai' for '#provider-openai' and 'usage' for '#usage'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-hash-deep-link.ac2",
+            "title": "settingsSectionFromHash returns null for '', '#', '#agent=x', '#Provider-OpenAI' and '#a b'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-hash-deep-link.ac4",
+            "title": "sharedRouteCode('#provider-openai') returns null, so loading /settings#provider-openai never triggers the shared-session reload in App.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-hash-deep-link.ac3",
+            "title": "Given the dashboard in an isolated Playwright profile, when the browser loads /settings#provider-openai, then the OpenAI provider row renders expanded and document.activeElement.id equals 'provider-openai-api-key'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "banner-key-failure",
+        "title": "Name the expired or rejected OpenAI key in the conversation-search banner and link to its setting",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:25:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6733",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/ConversationSearchBanner.tsx",
+            "src/dashboard/frontend/src/hooks/useConversationSearchStatus.ts",
+            "src/dashboard/frontend/src/components/__tests__/ConversationSearchBanner.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/__tests__/ConversationSearchBanner.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ConversationSearchBanner.test.tsx passes, including its existing cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Add provider and apiKeySource (EmbeddingKeySource from @overdeck/contracts) to ConversationSearchStatus. In the banner compute keyFailure = status.available && recentlyFailing ? classifyEmbeddingKeyFailure(health?.lastErrorReason) : null and envSource from apiKeySource. Use the PRD's exact title, detail, tooltip and button strings; title precedence is missingKey, then key failure, then existing titles. Settings source shows a 'Replace OpenAI key' button calling the existing openKeySettings; env source shows the env var and ~/.overdeck.env in <code>, no button. Existing branches keep their exact text. Update the component's doc comment. Add src/components/__tests__/ConversationSearchBanner.test.tsx to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "banner-key-failure.ac1",
+            "title": "Given an available search whose newer failure reason is 'Your API key has expired. Create a new API key to continue.' and apiKeySource { kind: 'settings' }, the banner renders 'Conversation search: OpenAI API key expired' and does not render 'Conversation search is not working'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "banner-key-failure.ac2",
+            "title": "Clicking the 'Replace OpenAI key' button calls requestSettingsSection('provider-openai') once and onOpenSettings once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "banner-key-failure.ac3",
+            "title": "Given reason 'Incorrect API key provided: sk-proj-****abcd', the banner renders 'Conversation search: OpenAI API key rejected'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "banner-key-failure.ac4",
+            "title": "Given an expired-key failure and apiKeySource { kind: 'env', envVar: 'OPENAI_API_KEY' }, the banner renders 'OPENAI_API_KEY' and 'restart the dashboard' and renders no 'Replace OpenAI key' button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "banner-key-failure.ac5",
+            "title": "Given an isolated Playwright profile with GET /api/settings/conversation-search/status intercepted to return the settings-source expired payload, clicking 'Replace OpenAI key' lands on /settings with #provider-openai-api-key focused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-key-banner",
+        "title": "Document the key-failure banner, the Settings URL deep link and the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:25:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6733",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "reference/settings.mdx",
+            "changelog.d/pan-6733.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 (dashboard parts). features/conversations.mdx 'When search is not working': change 'in one of three cases' to 'in one of four cases' and add an 'Expired or rejected key' bullet quoting both banner titles, the Replace OpenAI key button, the env-var override with restart, and that a key saved in Settings clears the banner within about a minute without a restart. reference/settings.mdx line 7: replace 'There are no per-section URLs.' with the /settings#<section-id> and /settings#provider-<id> behavior. Add changelog.d/pan-6733.md with one '#### Improved' bullet linking #6733."
+        },
+        "items": [
+          {
+            "id": "docs-key-banner.ac1",
+            "title": "features/conversations.mdx contains 'Conversation search: OpenAI API key expired', 'Replace OpenAI key' and 'in one of four cases'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-key-banner.ac2",
+            "title": "reference/settings.mdx no longer contains 'There are no per-section URLs' and contains '/settings#provider-openai'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-key-banner.ac3",
+            "title": "changelog.d/pan-6733.md has a '#### Improved' heading with one bullet linking https://github.com/eltmon/overdeck/issues/6733, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-settings-url",
+        "title": "Insert the Settings URL into PAN-6730's OpenAI key-failure line for pan conversations search --semantic",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:25:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6733",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/embeddings/failure.ts",
+            "src/cli/commands/conversations/search.ts",
+            "src/lib/conversations/__tests__/embedding-failure.test.ts",
+            "src/cli/commands/conversations/__tests__/search-failure.test.ts",
+            "features/conversations.mdx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/conversations/__tests__/embedding-failure.test.ts src/cli/commands/conversations/__tests__/search-failure.test.ts",
+            "npm run lint:changed",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "embedding-failure.test.ts and search-failure.test.ts pass",
+            "lint:changed and lint:docs exit 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 implementation checkpoint. First run `git fetch origin && git log origin/main --oneline --grep 'PAN-6730'`. If PAN-6730 merged: `pan sync-main PAN-6733`, then insert ' (<url>)' right after 'Settings → Providers → OpenAI' in PAN-6730's OpenAI missing/expired/rejected key fix text, with url = providerKeySettingsUrl(getDashboardApiUrl(), 'openai') resolved in the CLI layer and passed into the pure module; update PAN-6730's exact-string tests with OVERDECK_DASHBOARD_URL stubbed to http://127.0.0.1:3011; add one sentence to features/conversations.mdx 'For keys' naming the URL. Voyage and Ollama lines unchanged. If PAN-6730 has not merged: add no catch to searchAction; task_block this item with reason 'waits for PAN-6730 (CLI failure line) to merge' and raise `pan ask PAN-6733`."
+        },
+        "items": [
+          {
+            "id": "cli-settings-url.ac1",
+            "title": "Given PAN-6730 merged and OVERDECK_DASHBOARD_URL=http://127.0.0.1:3011, searchAction for an expired OpenAI key prints exactly 'Semantic search failed: the OpenAI API key has expired. Replace it in Settings → Providers → OpenAI (http://127.0.0.1:3011/settings#provider-openai), or search without --semantic.' and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-settings-url.ac2",
+            "title": "Given a Voyage expired-key failure, PAN-6730's module produces a line byte-identical to the line it produced before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "embedding-key-contract",
+        "to": "status-key-source",
+        "type": "blocks"
+      },
+      {
+        "from": "embedding-key-contract",
+        "to": "banner-key-failure",
+        "type": "blocks"
+      },
+      {
+        "from": "embedding-key-contract",
+        "to": "cli-settings-url",
+        "type": "blocks"
+      },
+      {
+        "from": "status-key-source",
+        "to": "key-change-restarts-search",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-hash-deep-link",
+        "to": "cli-settings-url",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-key-banner",
+        "to": "cli-settings-url",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The lint counts 27 files and 8 subsystems, but four of them are single files: features/conversations.mdx, reference/settings.mdx, changelog.d/pan-6733.md and scripts/frontend-test-subset.txt. The code touches four areas: packages/contracts, src/lib, src/dashboard and src/cli. They ship one user-facing fix: the banner names the expired key, links to its setting, and the saved key takes effect. A banner link without the status key source or without live key pickup would send the operator to a fix that does nothing. The issue explicitly requires the CLI pointer, so the work cannot be split into independently useful siblings. The file count is high because each slice carries its own test file.",
+      "canonicalFilename": "2026-12-19-PAN-6733-expired-api-key-banner-should-link-to-the-configuration-setting-for-that-key.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

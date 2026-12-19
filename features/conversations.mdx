@@ -1796,11 +1796,18 @@ indexing stays quiet. The chip disappears 2 seconds after indexing finishes.
 ### When search is not working
 
 Conversation search shows a banner in the system notices row when it is enabled but cannot serve
-queries, in one of three cases:
+queries, in one of four cases:
 
 - **Missing key.** A `Conversation search needs an OpenAI API key` banner, with an `Add OpenAI key`
   button that opens Settings → Providers with the OpenAI key field ready to fill in. Until you add
   one, `⌘K` / `Ctrl+K` finds conversations by title only.
+- **Expired or rejected key.** A `Conversation search: OpenAI API key expired` or `… rejected`
+  banner. When the key came from Settings, a `Replace OpenAI key` button opens Settings → Providers
+  → OpenAI with the key field focused. When the key came from `OPENAI_API_KEY` (or the custom
+  environment variable named by `apiKeyRef`), that variable overrides Settings in the dashboard, so
+  the banner names it instead and asks you to replace it there and restart the dashboard; it shows
+  no Settings button, since Settings can't fix it. After you save a working key in Settings, the
+  banner clears within about a minute, without a restart.
 - **Recent embedding failures**, such as exhausted credits, billing or quota problems, or a network
   error. A `Conversation search is not working` banner names the reason, with an `OpenAI billing`
   link when the reason points to credits, billing or quota.
@@ -1874,11 +1881,13 @@ When a `--semantic` search's provider fails, `pan conv search` prints one line a
 instead of a stack trace — for an expired OpenAI key, exactly:
 
 ```
-Semantic search failed: the OpenAI API key has expired. Replace it in Settings → Providers → OpenAI, or search without --semantic.
+Semantic search failed: the OpenAI API key has expired. Replace it in Settings → Providers → OpenAI (http://localhost:3011/settings#provider-openai), or search without --semantic.
 ```
 
 The fix is to replace the key in Settings → Providers → OpenAI: a key saved there takes
-precedence over `OPENAI_API_KEY`, so that is where a renewed key actually takes effect.
+precedence over `OPENAI_API_KEY`, so that is where a renewed key actually takes effect. The URL
+in the message opens Settings scrolled and focused on that field (PAN-6733); its host matches
+the dashboard this CLI talks to.
 
 ## See also
 

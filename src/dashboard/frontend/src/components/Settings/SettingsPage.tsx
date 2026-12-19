@@ -5,7 +5,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { SettingsConfig, type VoiceHardwareSettings, type VoiceSettings } from './types';
-import { consumePendingSettingsSection, SETTINGS_SECTION_EVENT } from '../../lib/settingsSection';
+import { consumePendingSettingsSection, settingsSectionFromHash, SETTINGS_SECTION_EVENT } from '../../lib/settingsSection';
 import { useUIPreferences } from '../../hooks/useUIPreferences';
 import { useDiffPreferences } from '../../hooks/useDiffPreferences';
 import { useCodexAuthStatus } from '../../hooks/useCodexAuthStatus';
@@ -374,7 +374,8 @@ export function SettingsPage() {
   // both cases: navigated-then-mounted (consume the pending intent on mount) and
   // already-open (react to the live event) — PAN-1600.
   useEffect(() => {
-    const pending = consumePendingSettingsSection();
+    // PAN-6733: /settings#<section-id> is the URL form of requestSettingsSection; an in-app intent wins.
+    const pending = consumePendingSettingsSection() ?? settingsSectionFromHash(window.location.hash);
     if (pending) scrollToSection(pending);
     const handler = (e: Event) => {
       const id = (e as CustomEvent<string>).detail;

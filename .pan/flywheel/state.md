@@ -1138,3 +1138,9 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **What happened:** GitHub's secondary limit on the Actions API stalled merges and deploys for about 20 minutes, and the REST quota ran out again soon after. The PAN-6698 PRD's measurement (local quota ledger, 19:00–21:18 UTC) ranked `conv-flywheel` as the top agent-shim user, with 353 `gh` processes, ahead of any work agent.
 - **Cause:** the scratchpad merge and deploy watchers each poll `gh run list --workflow CI` (which also lists workflows) and `gh pr view/checks` every 60 s, and several ran at once.
 - **Learning:** until PAN-6698's wait API ships, run at most one watcher per stage, poll no faster than every 3 minutes, use `gh run list --branch main -L 6 --json workflowName,…` and filter on `workflowName` instead of `--workflow CI`, and prefer checking state once per tick over background loops. Then switch the watchers to `pan pr wait` and `pan ci wait`.
+
+## 2026-12-19 — CI queue: superseded main runs starve everything
+
+- **What happened:** at 03:25 UTC seven `main` CI runs were queued and none running, behind ~10 PR runs. `ci.yml` gives every main push its own concurrency group and never cancels, so a merge burst queues a full 22-job, 113-runner-minute run per merge, and the free tier runs about one CI run at a time. Deploys waited over an hour.
+- **What the Flywheel did:** cancelled the six older queued main runs (`gh run cancel <id>`), kept the newest, and deployed every pending merge from that one run with a single `deploy-close.sh <newest-sha> <all issues>`. Deploys only use the newest run, and close-out accepts green CI on a descendant commit (PAN-6591).
+- **Until PAN-6765 lands:** after a merge burst, cancel queued main runs that a newer queued main run supersedes, and batch deploys onto the newest commit. Never cancel the newest main run or a running one.

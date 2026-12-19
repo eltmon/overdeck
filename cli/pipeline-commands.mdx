@@ -102,6 +102,8 @@ subcommand computes locally and prints JSON. It is unrelated to the `/pan-map` s
 codebase orientation files.
 
 ```bash
+pan map generate --project overdeck --dry-run
+pan map generate --project mind-your-now --force
 pan map list
 pan map validate .pan/maps/architecture.map.json
 pan map impact PAN-123
@@ -111,6 +113,7 @@ pan map impact --since 7d --summary
 
 | Command | What it does |
 | --- | --- |
+| `pan map generate` | Drafts a map from the project's packages, imports and message topics and writes `.pan/maps/<name>.map.json` without committing it; `--project <key>`, `--name <name>` (default `architecture`), `--out <file>`, `--force` (replace an existing file), `--dry-run` (print, write nothing), `--no-imports`, `--no-topics` |
 | `pan map list` | Lists the project's maps with their titles, box and edge counts and any validation errors; `--project <key>` |
 | `pan map show [name]` | Prints one validated map, with repo keys filled in; without a name, `architecture`, else the only map; `--project <key>`, `--map-file <path>` |
 | `pan map validate <file>` | Prints `valid: <n> boxes, <m> edges`, or one error per line with its location and exits 1; `--project <key>` (checks repo keys) |

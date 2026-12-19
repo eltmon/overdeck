@@ -515,6 +515,117 @@ describe('headless issue and the sign-in list (D-12)', () => {
   });
 });
 
+describe('sign-in change events (PAN-6731)', () => {
+  let signInChange: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    signInChange = vi.fn();
+    service = serviceModule.createMcpOAuthService({ now: () => Date.now() + offset, onSignInChange: signInChange });
+  });
+
+  it('a full authorize to approve to exchange flow calls onSignInChange once with kind granted, via authorization-code and the approved level', async () => {
+    const clientId = await register('Claude Desktop');
+    const code = await approvedCode(clientId, 'operate');
+    const result = await service.exchangeCode(exchangeForm(clientId, code));
+    expect(result.ok).toBe(true);
+    expect(signInChange).toHaveBeenCalledTimes(1);
+    expect(signInChange).toHaveBeenCalledWith({ kind: 'granted', via: 'authorization-code', clientId, clientName: 'Claude Desktop', level: 'operate' });
+  });
+
+  it('issueHeadless calls onSignInChange with via headless', async () => {
+    const issued = await service.issueHeadless('xAI', 'message');
+    if (!issued.ok) throw new Error('issue failed');
+    expect(signInChange).toHaveBeenCalledTimes(1);
+    expect(signInChange).toHaveBeenCalledWith({ kind: 'granted', via: 'headless', clientId: issued.body.clientId, clientName: 'xAI', level: 'message' });
+  });
+
+  it('revokeFamily on an active family calls onSignInChange with reason operator; a second revokeFamily calls nothing', async () => {
+    const clientId = await register('Claude Desktop');
+    const code = await approvedCode(clientId, 'operate');
+    await service.exchangeCode(exchangeForm(clientId, code));
+    signInChange.mockClear();
+    const family = (await store.readMcpOAuthData(Date.now())).families[0]!;
+    await expect(service.revokeFamily(family.familyId)).resolves.toBe(true);
+    expect(signInChange).toHaveBeenCalledTimes(1);
+    expect(signInChange).toHaveBeenCalledWith({ kind: 'ended', reason: 'operator', clientId, clientName: 'Claude Desktop' });
+    signInChange.mockClear();
+    await expect(service.revokeFamily(family.familyId)).resolves.toBe(false);
+    expect(signInChange).not.toHaveBeenCalled();
+  });
+
+  it('revokeToken with the access token calls onSignInChange with reason client', async () => {
+    const clientId = await register('Claude Desktop');
+    const code = await approvedCode(clientId, 'operate');
+    const result = await service.exchangeCode(exchangeForm(clientId, code));
+    if (!result.ok) throw new Error('exchange failed');
+    signInChange.mockClear();
+    await service.revokeToken(result.body.access_token);
+    expect(signInChange).toHaveBeenCalledTimes(1);
+    expect(signInChange).toHaveBeenCalledWith({ kind: 'ended', reason: 'client', clientId, clientName: 'Claude Desktop' });
+  });
+
+  it('presenting a retired refresh token calls onSignInChange with reason refresh-reuse', async () => {
+    const clientId = await register('Claude Desktop');
+    const code = await approvedCode(clientId, 'operate');
+    const first = await service.exchangeCode(exchangeForm(clientId, code));
+    if (!first.ok) throw new Error('exchange failed');
+    const rotated = await service.refresh(refreshForm(clientId, first.body.refresh_token));
+    if (!rotated.ok) throw new Error('refresh failed');
+    signInChange.mockClear();
+    await expect(service.refresh(refreshForm(clientId, first.body.refresh_token))).resolves.toMatchObject({ ok: false });
+    expect(signInChange).toHaveBeenCalledTimes(1);
+    expect(signInChange).toHaveBeenCalledWith({ kind: 'ended', reason: 'refresh-reuse', clientId, clientName: 'Claude Desktop' });
+  });
+
+  it('presenting a code twice calls onSignInChange with reason code-reuse', async () => {
+    const clientId = await register('Claude Desktop');
+    const code = await approvedCode(clientId, 'operate');
+    const first = await service.exchangeCode(exchangeForm(clientId, code));
+    expect(first.ok).toBe(true);
+    signInChange.mockClear();
+    await expect(service.exchangeCode(exchangeForm(clientId, code))).resolves.toMatchObject({ ok: false });
+    expect(signInChange).toHaveBeenCalledTimes(1);
+    expect(signInChange).toHaveBeenCalledWith({ kind: 'ended', reason: 'code-reuse', clientId, clientName: 'Claude Desktop' });
+  });
+
+  it('emitSignInChangeEntry writes warn for both reuse reasons and info otherwise, with the exact messages, and no secret', async () => {
+    const emitActivityEntry = vi.fn();
+    vi.resetModules();
+    vi.doMock('../../../../src/lib/activity-logger.js', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('../../../../src/lib/activity-logger.js')>()),
+      emitActivityEntry,
+    }));
+    registry = await import('../../../../src/lib/access-tokens.js');
+    store = await import('../../../../src/lib/mcp/oauth-store.js');
+    serviceModule = await import('../../../../src/lib/mcp/oauth-service.js');
+
+    const CLIENT_A = `odc_${'a'.repeat(32)}`;
+    const CLIENT_B = `odc_${'b'.repeat(32)}`;
+    const CLIENT_C = `odc_${'c'.repeat(32)}`;
+    serviceModule.emitSignInChangeEntry({ kind: 'granted', via: 'authorization-code', clientId: CLIENT_A, clientName: 'Claude Desktop', level: 'operate' });
+    serviceModule.emitSignInChangeEntry({ kind: 'granted', via: 'headless', clientId: CLIENT_B, clientName: 'xAI', level: 'message' });
+    serviceModule.emitSignInChangeEntry({ kind: 'ended', reason: 'operator', clientId: CLIENT_C, clientName: 'Claude Desktop' });
+    serviceModule.emitSignInChangeEntry({ kind: 'ended', reason: 'client', clientId: CLIENT_C, clientName: 'Claude Desktop' });
+    serviceModule.emitSignInChangeEntry({ kind: 'ended', reason: 'code-reuse', clientId: CLIENT_C, clientName: null });
+    serviceModule.emitSignInChangeEntry({ kind: 'ended', reason: 'refresh-reuse', clientId: CLIENT_C, clientName: null });
+    serviceModule.emitSignInChangeEntry({ kind: 'ended', reason: 'access-token-revoked', clientId: CLIENT_C, clientName: 'Claude Desktop' });
+
+    expect(emitActivityEntry).toHaveBeenCalledTimes(7);
+    const entries = emitActivityEntry.mock.calls.map(([entry]) => entry as { level: string; message: string; details: string });
+    expect(entries[0]).toMatchObject({ level: 'info', message: 'MCP sign-in granted to Claude Desktop (level operate)', details: JSON.stringify({ clientId: CLIENT_A, level: 'operate' }) });
+    expect(entries[1]).toMatchObject({ level: 'info', message: 'MCP sign-in issued for xAI (level message)' });
+    expect(entries[2]).toMatchObject({ level: 'info', message: 'MCP sign-in for Claude Desktop revoked' });
+    expect(entries[3]).toMatchObject({ level: 'info', message: 'Claude Desktop ended its MCP sign-in' });
+    expect(entries[4]).toMatchObject({ level: 'warn', message: `MCP sign-in for ${CLIENT_C} ended: an authorization code was used twice` });
+    expect(entries[5]).toMatchObject({ level: 'warn', message: `MCP sign-in for ${CLIENT_C} ended: an old refresh token was used again` });
+    expect(entries[6]).toMatchObject({ level: 'info', message: 'MCP sign-in for Claude Desktop ended: its access token was revoked' });
+    const logged = JSON.stringify(emitActivityEntry.mock.calls);
+    expect(logged).not.toContain('odk_');
+    expect(logged).not.toContain('odr_');
+    vi.doUnmock('../../../../src/lib/activity-logger.js');
+  });
+});
+
 describe('gateway sign-ins (PAN-6240 D-8)', () => {
   async function registerGateway(): Promise<string> {
     const result = await service.registerClient({ client_name: 'ChatGPT', redirect_uris: [REDIRECT] }, { ingress: 'gateway' });

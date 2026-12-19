@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EmitActivityOptions } from '../../../../lib/activity-logger.js';
 import type { MessageDeliveryOutcome } from '../../../../lib/agents/messaging.js';
@@ -28,6 +28,13 @@ let activity: EmitActivityOptions[];
 let pendingInput: string[] | null;
 let sendConversationMessage: ReturnType<typeof vi.fn<(name: string, message: string) => Promise<{ status: number; body: unknown }>>>;
 let messageAgent: ReturnType<typeof vi.fn<(agentId: string, message: string, caller: string) => Promise<MessageDeliveryOutcome>>>;
+
+// The service module graph is large. Importing it cold inside the first test can pass the 5 s test
+// timeout on a loaded CI runner, and a retried test then sees the late attempt's activity entry.
+beforeAll(async () => {
+  await import('../../services/bot-tasks.js');
+  await import('../../../../lib/overdeck/infra.js');
+}, 60_000);
 
 beforeEach(async () => {
   originalHome = process.env.HOME;

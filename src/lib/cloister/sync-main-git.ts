@@ -43,11 +43,16 @@ interface SyncGitExecOptions {
   signal?: AbortSignal;
   /** Bytes of output allowed before the command fails; exec's default (1 MiB) when unset. */
   maxBuffer?: number;
+  /**
+   * PAN-6702: the trusted git environment of the workspace repository (`trustedGitEnv`), so git
+   * never reads the workspace's `.git` file. The process environment when unset.
+   */
+  env?: NodeJS.ProcessEnv;
 }
 
 const execDetached = exec as unknown as (
   command: string,
-  options: { cwd: string; encoding: BufferEncoding; detached: boolean; timeout: number; maxBuffer?: number },
+  options: { cwd: string; encoding: BufferEncoding; detached: boolean; timeout: number; maxBuffer?: number; env?: NodeJS.ProcessEnv },
   callback: (error: ExecException | null, stdout: string, stderr: string) => void,
 ) => ChildProcess;
 
@@ -85,6 +90,7 @@ export function runSyncGitCommand(
       detached: process.platform !== 'win32',
       timeout: options.timeout,
       ...(options.maxBuffer ? { maxBuffer: options.maxBuffer } : {}),
+      ...(options.env ? { env: options.env } : {}),
     }, (error, stdout, stderr) => {
       clearTimeout(timeout);
       options.signal?.removeEventListener('abort', onAbort);
@@ -114,6 +120,7 @@ export async function probeGitOperationHeads(
   projectPath: string,
   timeoutMs: number,
   signal?: AbortSignal,
+  env?: NodeJS.ProcessEnv,
 ): Promise<OperationHeadProbeResult> {
   const present: string[] = [];
   for (const operationHead of GIT_OPERATION_HEADS) {
@@ -122,6 +129,7 @@ export async function probeGitOperationHeads(
         cwd: projectPath,
         timeout: timeoutMs,
         signal,
+        env,
       });
       present.push(operationHead);
     } catch (error) {
@@ -142,6 +150,7 @@ export async function ensureSyncGitQuiescent(
   projectPath: string,
   abortMerge: boolean,
   timeoutMs = 30_000,
+  env?: NodeJS.ProcessEnv,
 ): Promise<void> {
   const controller = new AbortController();
   const deadline = Date.now() + timeoutMs;
@@ -166,6 +175,7 @@ export async function ensureSyncGitQuiescent(
       lockCleanup = await cleanupStaleLocks(projectPath, {
         signal: controller.signal,
         processProbeTimeoutMs: remaining('checking Git lock owners'),
+        ...(env?.GIT_DIR ? { gitDir: env.GIT_DIR } : {}),
       });
     } catch (error) {
       throw new UnsafeSyncMainStateError(
@@ -188,6 +198,7 @@ export async function ensureSyncGitQuiescent(
         projectPath,
         remaining('checking Git operation state'),
         controller.signal,
+        env,
       );
     } catch (error) {
       throw new UnsafeSyncMainStateError(
@@ -214,6 +225,7 @@ export async function ensureSyncGitQuiescent(
           cwd: projectPath,
           timeout: remaining('aborting the timed-out merge'),
           signal: controller.signal,
+          env,
         });
       } catch (error) {
         throw new UnsafeSyncMainStateError(
@@ -230,6 +242,7 @@ export async function ensureSyncGitQuiescent(
         projectPath,
         remaining('verifying Git cleanup'),
         controller.signal,
+        env,
       );
     } catch (error) {
       throw new UnsafeSyncMainStateError(

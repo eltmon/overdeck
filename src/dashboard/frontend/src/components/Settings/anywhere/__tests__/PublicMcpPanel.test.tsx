@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
+import type { PublicMcpUsage } from '../anywhereApi';
 import { PublicMcpPanel } from '../PublicMcpPanel';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -21,7 +22,7 @@ const OFF_COMMANDS = [
   'tailscale funnel --https=8443 --set-path=/oauth off',
 ];
 
-let state: { enabled: boolean; mcpUrl: string | null };
+let state: { enabled: boolean; mcpUrl: string | null; usage?: PublicMcpUsage };
 let fetchMock: ReturnType<typeof vi.fn>;
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -29,7 +30,13 @@ function jsonResponse(status: number, body: unknown): Response {
 }
 
 function body() {
-  return { enabled: state.enabled, funnelCommands: COMMANDS, funnelOffCommands: OFF_COMMANDS, mcpUrl: state.mcpUrl };
+  return {
+    enabled: state.enabled,
+    funnelCommands: COMMANDS,
+    funnelOffCommands: OFF_COMMANDS,
+    mcpUrl: state.mcpUrl,
+    ...(state.usage ? { usage: state.usage } : {}),
+  };
 }
 
 function renderPanel(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })) {
@@ -109,5 +116,55 @@ describe('PublicMcpPanel (PAN-4947)', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     await user.click(screen.getByRole('button', { name: 'Copy Funnel command 1' }));
     expect(writeText).toHaveBeenCalledWith(COMMANDS[0]);
+  });
+
+  it('lists requests by client for the last hour and 24 hours (PAN-6731)', async () => {
+    state.enabled = true;
+    state.usage = {
+      bucketMinutes: 10,
+      clients: [
+        {
+          clientId: `odc_${'a'.repeat(32)}`,
+          clientName: 'Claude',
+          lastHour: { ok: 12, refused: 0 },
+          lastDay: { ok: 40, refused: 2 },
+          lastWeek: { ok: 300, refused: 5 },
+        },
+        { clientId: null, clientName: null, lastHour: { ok: 1, refused: 0 }, lastDay: { ok: 3, refused: 0 }, lastWeek: { ok: 9, refused: 0 } },
+      ],
+    };
+    renderPanel();
+    expect(await screen.findByText('Requests by client')).toBeInTheDocument();
+    expect(screen.getByText('Last 7 days')).toBeInTheDocument();
+    expect(screen.getByText('Claude')).toBeInTheDocument();
+    expect(screen.getByText('12')).toBeInTheDocument();
+    expect(screen.getByText('40 · 2 refused')).toBeInTheDocument();
+    expect(screen.getByText('300 · 5 refused')).toBeInTheDocument();
+    expect(screen.getByText('No client (sign-in pages, file links)')).toBeInTheDocument();
+  });
+
+  it('shows the empty line when no client made a request (PAN-6731)', async () => {
+    state.enabled = true;
+    state.usage = { bucketMinutes: 10, clients: [] };
+    renderPanel();
+    expect(await screen.findByText('No public MCP requests in the last 7 days.')).toBeInTheDocument();
+  });
+
+  it('shows the list while the switch is off (PAN-6731)', async () => {
+    state.enabled = false;
+    state.usage = {
+      bucketMinutes: 10,
+      clients: [{ clientId: `odc_${'a'.repeat(32)}`, clientName: 'Claude', lastHour: { ok: 1, refused: 0 }, lastDay: { ok: 1, refused: 0 }, lastWeek: { ok: 1, refused: 0 } }],
+    };
+    renderPanel();
+    expect(await screen.findByText('Requests by client')).toBeInTheDocument();
+    expect(screen.getByText('Claude')).toBeInTheDocument();
+  });
+
+  it('renders no list when the answer has no usage field', async () => {
+    state.enabled = true;
+    renderPanel();
+    await screen.findByText(COMMANDS[0] as string);
+    expect(screen.queryByText('Requests by client')).toBeNull();
   });
 });

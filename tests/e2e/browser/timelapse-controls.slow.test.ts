@@ -3,11 +3,11 @@
  * and accessible names, Space and the speed buttons, the rail slider, and
  * the Focus directory input with Escape.
  *
- * Run: npx vitest run --configLoader runner tests/e2e/timelapse-controls.spec.ts
+ * Run: VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/timelapse-controls.slow.test.ts
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chromium, type Browser, type Page } from 'playwright';
-import { CHROMIUM_ARGS, serveHarness, type Harness } from './fixtures/timelapse-harness.js';
+import { CHROMIUM_ARGS, serveHarness, type Harness } from '../fixtures/timelapse-harness.js';
 
 let browser: Browser;
 let harness: Harness;
