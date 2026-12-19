@@ -229,6 +229,7 @@ describe('SupervisorWatchdog', () => {
       config: { ...config, failThreshold: 3, bootGraceMs: 300_000 },
       now: () => Date.parse('2026-05-17T15:30:00.000Z'),
       log: () => undefined,
+      portListenerPidsFn: async () => [nextListenerPid++],
       spawnRestart: () => {
         spawns.count += 1;
         return { pid: 1000 + spawns.count, error: null };
@@ -497,6 +498,7 @@ describe('SupervisorWatchdog', () => {
       config: { ...config, failThreshold: 3, busyFailThreshold: 12, bootGraceMs: 300_000 },
       now: () => now,
       log: () => undefined,
+      portListenerPidsFn: async () => [nextListenerPid++],
       spawnRestart: () => {
         spawns.count += 1;
         return { pid: 1000 + spawns.count, error: null };
@@ -787,6 +789,7 @@ describe('SupervisorWatchdog', () => {
         config,
         now: () => Date.parse('2026-05-17T15:30:00.000Z'),
         log: (msg) => logs.push(msg),
+        portListenerPidsFn: async () => [nextListenerPid++],
         spawnRestart: () => {
           vi.useFakeTimers();
           resolveSpawned();
