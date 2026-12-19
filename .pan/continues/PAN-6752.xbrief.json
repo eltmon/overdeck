@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6752",
   "created": "2026-12-19T02:50:31.748Z",
-  "updated": "2026-12-19T03:12:15.885Z",
+  "updated": "2026-12-19T03:12:20.840Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,6 +92,11 @@
     "eviction-docker-primitives.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T03:12:15.885Z"
+    },
+    "journal-stack-evicted": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6752",
+      "claimedAt": "2026-12-19T03:12:20.839Z"
     }
   }
 }
