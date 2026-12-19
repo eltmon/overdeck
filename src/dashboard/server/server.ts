@@ -118,6 +118,7 @@ import { timelapseRouteLayer } from './routes/timelapse.js'
 import { archMapsRouteLayer } from './routes/arch-maps.js'
 import { factorySignalsRouteLayer } from './routes/factory-signals.js'
 import { costsDigestRouteLayer } from './routes/costs-digest.js'
+import { issueWorkspaceRouteLayer } from './routes/issue-workspace.js'
 import { displayCurrencyRouteLayer } from './routes/display-currency.js'
 import { fleetUsageRouteLayer } from './routes/fleet-usage.js'
 import { settingsResolvedRouteLayer } from './routes/settings-resolved.js'
@@ -662,6 +663,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   archMapsRouteLayer,
   factorySignalsRouteLayer,
   costsDigestRouteLayer,
+  issueWorkspaceRouteLayer,
   displayCurrencyRouteLayer,
   fleetUsageRouteLayer,
   settingsResolvedRouteLayer,

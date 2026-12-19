@@ -24,9 +24,9 @@ Design: [PAN-4837 PRD](../../.pan/drafts/PAN-4837.md) (this app) and the epic
 | `ios/App/OverdeckWidgets/` | The widget extension (`ai.overdeck.app.widgets`) that draws the Live Activity on the lock screen and in the Dynamic Island. `ios/scripts/add-widgets-target.rb` adds it to `App.xcodeproj` (already done; run it again only to repair the target). |
 
 The app imports the dashboard frontend by relative path. `vite.config.ts` dedupes React and
-React Query, maps `@overdeck/contracts` to its source, and gives the channel browser stand-ins for
-`events` and `sodium-native`. The frontend's `public/` folder is shared, so the stylesheet's fonts
-load inside the WebView.
+React Query, maps `@overdeck/contracts` and `@overdeck/timelapse` (its browser core) to their
+source, and gives the channel browser stand-ins for `events` and `sodium-native`. The frontend's
+`public/` folder is shared, so the stylesheet's fonts load inside the WebView.
 
 ## Build
 

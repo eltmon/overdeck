@@ -15,6 +15,19 @@ export function mobileBrowserPath(tabId: string | null, owner: BrowserTabOwner |
   return `/m/browser${search ? `?${search}` : ''}`;
 }
 
+/** PAN-6709: what a phone timelapse shows: a project's default branch or a workspace registry row's head. */
+export type MobileTimelapseTarget = { kind: 'project'; projectKey: string } | { kind: 'workspace'; workspaceId: string };
+
+/** PAN-6709 D2: `/m/timelapse`, the project list or one target's timelapse. */
+export function mobileTimelapsePath(target: MobileTimelapseTarget | null, issueId: string | null = null): string {
+  const params = new URLSearchParams();
+  if (target?.kind === 'workspace') params.set('workspace', target.workspaceId);
+  else if (target?.kind === 'project') params.set('project', target.projectKey);
+  if (target && issueId) params.set('issue', issueId);
+  const search = params.toString();
+  return `/m/timelapse${search ? `?${search}` : ''}`;
+}
+
 /** Goes to a `/m` path from outside the shell's own callbacks (the conversation and issue entry points). */
 export function navigateMobilePath(path: string): void {
   if (`${window.location.pathname}${window.location.search}` !== path) window.history.pushState({}, '', path);

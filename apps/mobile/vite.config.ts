@@ -4,7 +4,8 @@
  * its source because the package exports only `dist/`. The channel needs browser stand-ins for
  * Node built-ins: `events` → `bare-events` and `sodium-native` → `sodium-javascript`, resolved
  * from `packages/anywhere-channel` because bun's isolated layout hides them from other packages
- * (see `packages/anywhere-channel/cp1/vite.config.ts`). The frontend's `public/` is shared so the
+ * (see `packages/anywhere-channel/cp1/vite.config.ts`). `@overdeck/timelapse` maps to its browser
+ * core source for the same reason (PAN-6709). The frontend's `public/` is shared so the
  * stylesheet's `/fonts/*.woff2` URLs resolve inside the WebView. The React Compiler runs with the
  * dashboard's shared options (`src/dashboard/frontend/reactCompiler.ts`, PAN-4561), so the phone app
  * ships, and its Vitest suite tests, the same compiled components.
@@ -29,6 +30,8 @@ export default defineConfig({
     dedupe: ['react', 'react-dom', '@tanstack/react-query'],
     alias: [
       { find: /^@overdeck\/contracts$/, replacement: path.resolve(here, '../../packages/contracts/src/index.ts') },
+      // PAN-6709 D15: the timelapse player from source; CI never builds packages/timelapse/dist for the phone.
+      { find: /^@overdeck\/timelapse$/, replacement: path.resolve(here, '../../packages/timelapse/src/core/index.ts') },
       { find: /^events$/, replacement: channelRequire.resolve('bare-events') },
       { find: /^sodium-native$/, replacement: channelRequire.resolve('sodium-javascript') },
     ],
