@@ -6,7 +6,7 @@
  * conversations list and the registered projects are seeded once; the expected
  * totals are computed by the pure builders over that same fixture, never typed in.
  */
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentSnapshot, FlywheelLastTick } from '@overdeck/contracts';
@@ -23,6 +23,7 @@ import { flywheelStatus } from '../../components/flywheel/__tests__/fixtures';
 import { NeedsYouIndicator } from '../../components/flywheel/NeedsYouIndicator';
 import { NeedsYouStrip } from '../../components/KanbanBoard/NeedsYouStrip';
 import { HomePage } from '../../pages/HomePage';
+import { ActivityFeed } from '../../components/activityFeed/ActivityFeed';
 import { AgentsMenu } from '../topbar/AgentsMenu';
 import { SimpleHomePage } from '../../components/simple/SimpleHomePage';
 import { DialogProvider } from '../../components/DialogProvider';
@@ -465,5 +466,67 @@ describe('top bar and Kanban Needs-you strip counts agree (PAN-5413)', () => {
       expect(within(row).queryByText(/Flaky E2E test investigation/)).toBeNull();
       expect(within(row).queryByText(/Review findings on the ingest job/)).toBeNull();
     }
+  });
+});
+
+// PAN-6848 — the Activity feed pins its own cards, so it may list more than the
+// top bar counts, but never less. Same fixture as the two suites above.
+describe('the Activity feed lists what the top bar counts (PAN-6848)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(NOW));
+    const routes: Record<string, unknown> = {
+      ...ROUTES_5371,
+      '/api/activity/feed': { rows: [] },
+      '/api/flywheel/status': {
+        ...base5371,
+        lastTick: { ...LAST_TICK_5371, needsYouItems: [{ text: 'decide the release window' }, { text: 'PAN-13 needs a sign-in <https://example.com/console>' }] },
+      },
+    };
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      return url in routes ? Response.json(routes[url]) : new Response('not found', { status: 404 });
+    }));
+    seedDashboardStore({
+      ...INITIAL_READ_MODEL_STATE,
+      issuesRaw: ISSUES_5371,
+      agentsById: AGENTS_5371,
+      derivedIssueStateByIssueId: DERIVED_5371,
+    } as Parameters<typeof seedDashboardStore>[0]);
+  });
+
+  afterEach(() => {
+    useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE });
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('shows a Flywheel request, its link and an issue that needs you, each with the top bar action', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <DialogProvider>
+          <NeedsYouIndicator />
+          <ActivityFeed selectedProjectKey={null} />
+        </DialogProvider>
+      </QueryClientProvider>,
+    );
+
+    // PAN-11's question, the helper's question, PAN-12's attention and the two Flywheel requests.
+    await waitFor(() => expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent('Needs you · 5'));
+    const section = screen.getByRole('region', { name: 'Needs you' });
+    expect(section).toHaveTextContent('Needs you 5');
+    expect(within(section).getByTestId('needs-you-row-PAN-12')).toHaveTextContent('Dashboard flakiness investigation');
+
+    const [release, signIn] = within(section).getAllByTestId('needs-you-flywheel-row');
+    expect(release).toHaveTextContent('decide the release window');
+    expect(signIn).toHaveTextContent('Write onboarding docs');
+    expect(signIn).toHaveTextContent('PAN-13 needs a sign-in');
+    expect(within(signIn!).getByRole('link')).toHaveAttribute('href', 'https://example.com/console');
+    expect(within(release!).queryByRole('link')).not.toBeInTheDocument();
+
+    fireEvent.click(within(release!).getByRole('button', { name: 'Open Flywheel' }));
+    expect(window.location.pathname).toBe('/flywheel');
   });
 });

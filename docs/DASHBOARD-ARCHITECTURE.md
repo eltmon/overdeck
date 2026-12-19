@@ -2547,7 +2547,9 @@ most 1000). `ActivityFeedTab` and `RightColumn` render the same feed component
 the narrow layout, so the 320 px panel and a phone look the same. The feed follows the
 selected project (`isRealProjectKey`); system rows show only under All projects. Its
 Needs you section keeps the inline decision cards (MCP sign-in, held kickoff, agent
-requests). The agent-request card (`components/chat/PendingAgentRequestCard.tsx`) also
+requests). `activityFeed/needsYou.ts` also takes the top bar's list (`useNeedsYouItems()`)
+and adds each item no decision or feed row stands for, such as a Flywheel request, so the
+feed can list more than the top bar counts but never less (PAN-6848). The agent-request card (`components/chat/PendingAgentRequestCard.tsx`) also
 pins to the top of the owner's `ConversationPanel` (PAN-5541 WI-6).
 
 **Issue titles in notifications (PAN-6118).** The event store stamps the

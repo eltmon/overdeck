@@ -1,13 +1,15 @@
 /**
- * The pinned Needs you section (PAN-6732 FR-7): every decision `useDecisions` knows, plus the feed
- * rows that stay until a person acts. Decisions render through DecisionsPanel's `DecisionCard`
+ * The pinned Needs you section (PAN-6732 FR-7): every decision `useDecisions` knows, whatever else the
+ * top bar counts (PAN-6848), and the feed rows that stay until a person acts. Decisions render through DecisionsPanel's `DecisionCard`
  * switch, so a kind with its own card (MCP sign-in, secret request, budget hold…) keeps its controls.
  * Never filtered by project or by a dismissed dialog: this is where a decision is found again.
  */
 import type { FeedEntryRow, FeedIssueRow } from '@overdeck/contracts';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
+import { targetHostLabel } from '../../lib/needsYouTarget';
 import { describePendingInput } from '../../lib/pendingInput';
+import type { NeedsYouItem as CountedItem } from '../../lib/selectors/needsYou';
 import { useDashboardStore } from '../../lib/store';
 import type { Decision } from '../../lib/useDecisions';
 import { DecisionCard, DeftExternalNotes } from '../DecisionsPanel';
@@ -116,6 +118,41 @@ function NeedsYouIssueRow({ row, now }: { row: FeedIssueRow; now: Date }) {
   );
 }
 
+/** An item only the top bar's list knows. It opens what the top bar opens. */
+function CountedFeedRow({ item, now }: { item: CountedItem; now: Date }) {
+  const issueTitle = useIssueTitle(item.issueId);
+  const flywheel = item.kind === 'flywheel';
+  const title = issueTitle ?? (item.issueId ? item.ask : item.title);
+  return (
+    <FeedRow
+      testId={flywheel ? 'needs-you-flywheel-row' : `needs-you-row-${item.issueId ?? item.key}`}
+      id={item.issueId}
+      title={title}
+      badge={<StageBadge stage="needs-you" />}
+      at={item.since ?? ''}
+      now={now}
+      summary={title === item.ask ? undefined : item.ask}
+      note={flywheel && item.issueId && <span>Flywheel request</span>}
+      onOpen={item.open}
+      actions={
+        <>
+          <FeedButton onClick={item.open}>{flywheel ? 'Open Flywheel' : item.issueId ? 'Open issue' : 'Open'}</FeedButton>
+          {item.target && (
+            <a
+              href={item.target}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="self-center text-[12px] text-primary-ink underline-offset-[3px] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {targetHostLabel(item.target)}
+            </a>
+          )}
+        </>
+      }
+    />
+  );
+}
+
 const CONDITIONS: Partial<Record<FeedEntryRow['family'], string>> = {
   memory: 'Memory is critical',
   cpu: 'The CPU is overloaded',
@@ -153,9 +190,11 @@ export function NeedsYouSection({ items, now }: { items: readonly NeedsYouItem[]
           <li key={item.key} className={item.kind === 'decision' ? '[&>*]:!rounded-none [&>*]:!border-0 [&>*]:!bg-transparent' : undefined}>
             {item.kind === 'decision'
               ? <DecisionCard decision={item.decision} renderRow={(decision) => <DecisionFeedRow decision={decision} issueRow={item.issueRow} now={now} />} />
-              : item.kind === 'issue'
-                ? <NeedsYouIssueRow row={item.row} now={now} />
-                : <NeedsYouEntryRow row={item.row} now={now} />}
+              : item.kind === 'counted'
+                ? <CountedFeedRow item={item.item} now={now} />
+                : item.kind === 'issue'
+                  ? <NeedsYouIssueRow row={item.row} now={now} />
+                  : <NeedsYouEntryRow row={item.row} now={now} />}
           </li>
         ))}
       </FeedSectionList>
