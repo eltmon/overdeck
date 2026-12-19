@@ -5,7 +5,10 @@
  * `data` is the packed timelapse data of `@overdeck/timelapse` (schema v1, format
  * `overdeck-timelapse-packed`). It is typed `unknown` here because contracts cannot depend on
  * the timelapse package; the dashboard passes it to the player's `mount()`, which validates it.
+ *
+ * `TimelapseLiveBatch` is the item type of the `pan.subscribeTimelapseLive` stream (PRD D13).
  */
+import { Schema } from "effect"
 
 export type TimelapseBuildPhase = "git" | "attribution" | "spend" | "assemble"
 
@@ -43,3 +46,37 @@ export function projectTimelapsePath(projectKey: string): string {
 export function workspaceTimelapsePath(workspaceId: string): string {
   return `/api/workspace-registry/${encodeURIComponent(workspaceId)}/timelapse`
 }
+
+/** One file change of a live commit: the timelapse schema v1 event. */
+export const TimelapseLiveEvent = Schema.Struct({
+  t: Schema.Number,
+  path: Schema.String,
+  action: Schema.Literals(["A", "M", "D"]),
+  author: Schema.optional(Schema.String),
+  commit: Schema.optional(Schema.String),
+})
+export type TimelapseLiveEvent = typeof TimelapseLiveEvent.Type
+
+/**
+ * `append`: the workspace head moved forward; `events` and `attributes` cover the new commits.
+ * `reset`: the head changed any other way (rebase, reset); refetch the whole timelapse.
+ */
+export const TimelapseLiveBatch = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("append"),
+    headSha: Schema.String,
+    events: Schema.Array(TimelapseLiveEvent),
+    attributes: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("reset"),
+    headSha: Schema.String,
+  }),
+])
+export type TimelapseLiveBatch = typeof TimelapseLiveBatch.Type
+
+export const SubscribeTimelapseLiveInput = Schema.Struct({
+  workspaceId: Schema.String,
+  /** The head sha the client's data was built from. */
+  fromSha: Schema.String,
+})
