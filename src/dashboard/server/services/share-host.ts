@@ -62,6 +62,7 @@ import {
 } from '../../../lib/sharing/share-service.js';
 import { controlRefusal, type ControlRefusal } from '../sharing/controller.js';
 import { PeerHub, productionPeerHubDeps, type HostHub, type PeerHubContext } from '../sharing/peer-hub.js';
+import { productionTimelapsePeerHubDeps } from '../sharing/timelapse-share.js';
 
 export const PING_INTERVAL_MS = 30_000;
 export const PONG_TIMEOUT_MS = 75_000;
@@ -632,7 +633,10 @@ function productionDeps(): ShareManagerDeps {
     records: { read: readShareRecords, put: putShareRecord, remove: removeShareRecord },
     openSocket: defaultOpenSocket,
     now: () => new Date(),
-    createHub: (ctx) => new PeerHub(ctx, productionPeerHubDeps(shareScopeId(ctx.scope))),
+    createHub: (ctx) =>
+      ctx.scope.kind === 'timelapse'
+        ? new PeerHub(ctx, productionTimelapsePeerHubDeps(ctx.scope.targetId))
+        : new PeerHub(ctx, productionPeerHubDeps(ctx.scope.conversationId)),
   };
 }
 
