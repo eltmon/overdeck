@@ -1,13 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T15:22:31.096952Z · model: claude-opus-5-5 · open: 801_
+_Last sequenced: 2026-12-19T15:23:38.630625Z · model: claude-opus-5-5 · open: 799_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
-| 1 | PAN-6814 | S | medium | ok |  |  | Raw flywheel-tick marker line shows at the end of every Flywheel chat message; hide it or show a small chip linking to /flywheel. |
 | 1 | PAN-6825 | M | medium | ok |  |  | Left column hides the operator's conversations among agents'; add Mine / Agents / All and say No project on New conversation. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 10 | PAN-6698 | L | critical | ok |  |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
@@ -517,7 +516,6 @@ _Last sequenced: 2026-12-19T15:22:31.096952Z · model: claude-opus-5-5 · open: 
 | 469 | PAN-3354 | XS | medium | ok |  |  | The archive write door accepts kind=main, hiding a project's singleton workspace with no unarchive affordance in the UI. |
 | 470 | PAN-3178 | XL | medium | ok |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
 | 470 | PAN-5571 | XS | medium | ok |  |  | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
-| 470 | PAN-6736 | S | medium | ok |  |  | Project home reuses the sidebar New conversation split button (model, effort, N shortcut) instead of its own Claude/Codex menu. |
 | 471 | PAN-3017 | S | medium | ok |  |  | The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu. |
 | 472 | PAN-5174 | XS | medium | ok |  |  | Flaky CI test: share/rate-limit.test.ts flips 201/429 under CI timing; quarantine or make deterministic. |
 | 473 | PAN-3873 | M | medium | ok |  |  | GitHub event delivery: support gh webhook forward alongside smee with guided setup, settings exposure, and docs |
@@ -816,10 +814,6 @@ New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN
 ### PAN-6663 (rank 1)
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.
-
-### PAN-6814 (rank 1)
-
-New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained conversation-renderer fix from an operator report, with the marker kept in the transcript for the Flywheel page parser.
 
 ### PAN-6825 (rank 1)
 
@@ -1129,6 +1123,10 @@ New issue. Spend for every non-Anthropic Claude Code transcript collapses to one
 
 New PAN-6231 follow-up with a substrate label, so the high floor applies. It is explicitly non-blocking and isolation is off by default, so it sits in the small-hardening band at 24 rather than beside the audit findings at 20.
 
+### PAN-6302 (rank 24)
+
+New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is non-blocking, so it joins the small-hardening band at 24.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1136,10 +1134,10 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T15:22:31.096952Z",
+  "generatedAt": "2026-12-19T15:23:38.630625Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 801,
+  "openCount": 799,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1165,19 +1163,6 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
       "dependsOn": [],
       "why": "PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6814",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 50,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Raw flywheel-tick marker line shows at the end of every Flywheel chat message; hide it or show a small chip linking to /flywheel.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained conversation-renderer fix from an operator report, with the marker kept in the transcript for the Flywheel page parser.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7700,19 +7685,6 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
       "dependsOn": [],
       "why": "Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back.",
       "rationale": "New issue; ranked beside PAN-3354 (archive door with no unarchive path), a related small archive-visibility bug.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6736",
-      "rank": 470,
-      "size": "S",
-      "importance": "medium",
-      "score": 36,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Project home reuses the sidebar New conversation split button (model, effort, N shortcut) instead of its own Claude/Codex menu.",
-      "rationale": "Rank pinned while in the pipeline; PR #6737 merged on 2026-12-19, so only verification on main and close-out remain.",
       "gate": "auto",
       "planning": "auto"
     },
