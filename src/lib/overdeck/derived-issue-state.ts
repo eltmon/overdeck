@@ -345,7 +345,7 @@ function approvedAtEveryHead(
   pr: LoadedPr,
   approvalAtHead: (issueId: string, headSha: string | null | undefined, url?: string) => boolean | undefined,
 ): boolean {
-  return (pr.openHeads ?? [{ headSha: pr.headSha, url: undefined }]).every(({ headSha, url }) => approvalAtHead(issueId, headSha, url) === true);
+  return pr.openHeads?.every(({ headSha, url }) => approvalAtHead(issueId, headSha, url) === true) ?? approvalAtHead(issueId, pr.headSha) === true;
 }
 
 /** PAN-4605: an open, non-draft PR on exactly the issue's pipeline branch. */
