@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6712",
   "created": "2026-12-19T00:11:41.668Z",
-  "updated": "2026-12-19T02:11:46.250Z",
+  "updated": "2026-12-19T02:12:23.711Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -37,9 +37,10 @@
       "status": "pending"
     },
     "edges-imports": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-6712",
-      "claimedAt": "2026-12-19T02:09:56.791Z"
+      "claimedAt": "2026-12-19T02:09:56.791Z",
+      "doneAt": "2026-12-19T02:12:23.711Z"
     },
     "edges-topics": {
       "status": "pending",
@@ -111,6 +112,22 @@
     "layout-gradle.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T02:11:46.250Z"
+    },
+    "edges-imports.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:12:23.711Z"
+    },
+    "edges-imports.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:12:23.711Z"
+    },
+    "edges-imports.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:12:23.711Z"
+    },
+    "edges-imports.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:12:23.711Z"
     }
   },
   "agentModel": "claude-opus-5-5"
