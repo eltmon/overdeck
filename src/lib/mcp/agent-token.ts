@@ -175,9 +175,9 @@ export async function revokeAgentMcpTokens(agentId: string, opts: { agentKind?: 
       await removeAgentSecretsDir(dir);
     }
     // PAN-5754: the owner's private package cache lives exactly as long as its token. PAN-6862: it
-    // also holds the owner's GitHub quota ledger, so keep the last hour of that first.
-    await foldAgentLedger({ kind: agentKind, id: tokenDirSegment(id) });
-    await rm(agentCacheDir(agentKind, tokenDirSegment(id)), { recursive: true, force: true });
+    // also holds the owner's GitHub quota ledger, so the last hour of that is kept.
+    await foldAgentLedger({ kind: agentKind, id: tokenDirSegment(id) }, () =>
+      rm(agentCacheDir(agentKind, tokenDirSegment(id)), { recursive: true, force: true }));
     // PAN-4943: a stopped agent watches nothing. Its own try/catch, so a
     // corrupt watch store never skips the token-file and secrets cleanup above.
     try {

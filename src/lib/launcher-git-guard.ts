@@ -436,8 +436,10 @@ function trailerProbeLines(optOut: TrailerOptOut): string[] {
  *     is refused whole, because its file can carry labels;
  *   - `gh label edit|delete` naming one, which changes it on every issue;
  *   - `gh api` calls whose effective method is not GET, with a label carrier (a
- *     `labels…=` or `new_name=` field, a `labels/<name>` path, or a body file
- *     sent to an issue or label endpoint) naming one;
+ *     `labels…=` or `new_name=` field, a `labels/<name>` path, or a file sent to
+ *     an issue or label endpoint) naming one;
+ *   - `gh api` calls that replace or clear an issue's whole label list, which
+ *     would drop one without naming it;
  *   - GraphQL label writes, whatever the label: they name labels by id, so the
  *     shim cannot tell which one is meant;
  *   - a body it cannot read (stdin, a pipe) sent to one of those endpoints.
@@ -490,8 +492,11 @@ const GRANT_LABEL_DENY_SH = [
   '    done',
   '    ;;',
   '  label:edit|label:delete)',
+  '    _og_next=0',
   '    for _og_arg in "$@"; do',
+  '      if [ "$_og_next" = 1 ]; then _og_next=0; continue; fi',
   '      case "$_og_arg" in',
+  '        -d|--description|-c|--color|-R|--repo) _og_next=1; continue ;;',
   '        --name=*) _og_arg="${_og_arg#--name=}" ;;',
   '        -n?*) _og_arg="${_og_arg#-n}"; _og_arg="${_og_arg#=}" ;;',
   '      esac',
@@ -499,13 +504,23 @@ const GRANT_LABEL_DENY_SH = [
   '    done',
   '    ;;',
   '  api:*)',
-  '    if [ "$(_overdeck_gh_api_method "$@")" != GET ]; then',
-  '      _og_hit=""',
+  '    _og_method="$(_overdeck_gh_api_method "$@")"',
+  '    if [ "$_og_method" != GET ]; then',
+  '      _og_hit=""; _og_set=0',
+  '      _og_path="$(_overdeck_gh_api_path)"',
+  '      case "$_og_path" in',
+  '        */labels/?*)',
+  '          _og_v="${_og_path##*/labels/}"',
+  '          _og_hit="$(_overdeck_gh_grant_in "${_og_v%%/*}")" ;;',
+  '      esac',
+  // Only a field's name says it carries labels: a comment may mention one.
   '      for _og_arg in "$@"; do',
   '        _og_low="$(printf \'%s\' "$_og_arg" | tr \'[:upper:]\' \'[:lower:]\')"',
-  '        case "$_og_low" in',
-  '          *labels*=*|*new_name=*|*labels/*)',
-  '            case "$_og_low" in',
+  '        case "$_og_low" in --field=*|--raw-field=*) _og_low="${_og_low#*=}" ;; *=*) ;; *) continue ;; esac',
+  '        case "${_og_low%%=*}" in',
+  '          *labels*|*new_name)',
+  '            _og_set=1',
+  '            case "${_og_low#*=}" in',
   '              *released*) _og_hit=released ;;',
   '              *auto-merge*) _og_hit=auto-merge ;;',
   '              *hold-for-uat*) _og_hit=hold-for-uat ;;',
@@ -516,7 +531,7 @@ const GRANT_LABEL_DENY_SH = [
   '      done',
   '      [ -z "$_og_hit" ] || _overdeck_gh_refuse "$_og_hit"',
   '      _og_kind=""',
-  '      case "$(_overdeck_gh_api_path)" in',
+  '      case "$_og_path" in',
   '        */graphql/) _og_kind=graphql ;;',
   '        */labels/*) _og_kind=rest ;;',
   '        */issues/*/?*/) ;;',
@@ -529,7 +544,7 @@ const GRANT_LABEL_DENY_SH = [
   '            _overdeck_gh_refuse_unseen "the shim cannot read this request\'s body" "Pass it as fields, or with --input and a regular file." ;;',
   '        esac',
   '        if [ "$_og_kind" = graphql ]; then',
-  '          case "$*$_og_files" in',
+  '          case "$(_overdeck_gh_api_query "$@")" in',
   '            *addLabelsToLabelable*|*removeLabelsFromLabelable*|*clearLabelsFromLabelable*|*updateLabel*|*deleteLabel*|*labelIds*)',
   '              _overdeck_gh_refuse_unseen "a GraphQL label write names the label by id" "Use gh issue edit or gh pr edit with --add-label or --remove-label." ;;',
   '          esac',
@@ -539,7 +554,15 @@ const GRANT_LABEL_DENY_SH = [
   '            *\'"auto-merge"\'*) _overdeck_gh_refuse auto-merge ;;',
   '            *\'"hold-for-uat"\'*) _overdeck_gh_refuse hold-for-uat ;;',
   '            *\'"vetoed"\'*) _overdeck_gh_refuse vetoed ;;',
+  '            *\'"labels"\'*) _og_set=1 ;;',
   '          esac',
+  '          case "$_og_method:$_og_path" in',
+  '            PUT:*/issues/*/labels/|DELETE:*/issues/*/labels/) _og_set=2 ;;',
+  '            PATCH:*/labels/*) ;;',
+  '            PATCH:*) [ "$_og_set" = 0 ] || _og_set=2 ;;',
+  '          esac',
+  '          [ "$_og_set" != 2 ] ||',
+  '            _overdeck_gh_refuse_unseen "this call replaces every label on the issue" "Use gh issue edit or gh pr edit with --add-label or --remove-label."',
   '        fi',
   '      fi',
   '    fi',

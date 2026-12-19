@@ -870,23 +870,38 @@ describe('generateLauncherScript', () => {
       _overdeck_gh_api_files() {
         _ogb_next=0
         for _ogb_arg in "\\$@"; do
-          _ogb_file=""
+          _ogb_file=""; _ogb_label=0
           if [ "\\$_ogb_next" = 1 ]; then
             _ogb_next=0; _ogb_file="\\$_ogb_arg"
           else
             case "\\$_ogb_arg" in
               --input) _ogb_next=1; continue ;;
               --input=*) _ogb_file="\\\${_ogb_arg#--input=}" ;;
-              *query=@*|*labels*=@*) _ogb_file="\\\${_ogb_arg#*=@}" ;;
+              *query=@*) _ogb_file="\\\${_ogb_arg#*=@}" ;;
+              *labels*=@*|*new_name=@*) _ogb_file="\\\${_ogb_arg#*=@}"; _ogb_label=1 ;;
               *) continue ;;
             esac
           fi
           if [ "\\$_ogb_file" != - ] && [ -f "\\$_ogb_file" ] && [ -r "\\$_ogb_file" ]; then
-            cat -- "\\$_ogb_file"
+            if [ "\\$_ogb_label" = 1 ]; then
+              printf '"%s"\\n' "\\$(tr -d '[:space:]' < "\\$_ogb_file")"
+            else
+              cat -- "\\$_ogb_file"
+            fi
           else
             echo "overdeck-unreadable-body"
           fi
         done
+      }
+      _overdeck_gh_api_query() {
+        for _ogq_arg in "\\$@"; do
+          case "\\$_ogq_arg" in --field=*|--raw-field=*) _ogq_arg="\\\${_ogq_arg#*=}" ;; esac
+          case "\\\${_ogq_arg%%=*}" in
+            *query) printf '%s\\n' "\\$_ogq_arg" ;;
+            *) printf '%s\\n' "\\\${_ogq_arg%%=*}" ;;
+          esac
+        done
+        _overdeck_gh_api_files "\\$@"
       }
       if [ -n "\\$_overdeck_gh_cmd" ] && [ "\\$_overdeck_gh_cmd" != api ]; then
         _oga_hit="\\$(GH_NO_UPDATE_NOTIFIER=1 "\\$_OVERDECK_REAL_GH" alias list </dev/null 2>/dev/null | tr -d '\\042\\047\\134' | while IFS= read -r _oga_line; do
@@ -943,8 +958,11 @@ describe('generateLauncherScript', () => {
           done
           ;;
         label:edit|label:delete)
+          _og_next=0
           for _og_arg in "\\$@"; do
+            if [ "\\$_og_next" = 1 ]; then _og_next=0; continue; fi
             case "\\$_og_arg" in
+              -d|--description|-c|--color|-R|--repo) _og_next=1; continue ;;
               --name=*) _og_arg="\\\${_og_arg#--name=}" ;;
               -n?*) _og_arg="\\\${_og_arg#-n}"; _og_arg="\\\${_og_arg#=}" ;;
             esac
@@ -952,13 +970,22 @@ describe('generateLauncherScript', () => {
           done
           ;;
         api:*)
-          if [ "\\$(_overdeck_gh_api_method "\\$@")" != GET ]; then
-            _og_hit=""
+          _og_method="\\$(_overdeck_gh_api_method "\\$@")"
+          if [ "\\$_og_method" != GET ]; then
+            _og_hit=""; _og_set=0
+            _og_path="\\$(_overdeck_gh_api_path)"
+            case "\\$_og_path" in
+              */labels/?*)
+                _og_v="\\\${_og_path##*/labels/}"
+                _og_hit="\\$(_overdeck_gh_grant_in "\\\${_og_v%%/*}")" ;;
+            esac
             for _og_arg in "\\$@"; do
               _og_low="\\$(printf '%s' "\\$_og_arg" | tr '[:upper:]' '[:lower:]')"
-              case "\\$_og_low" in
-                *labels*=*|*new_name=*|*labels/*)
-                  case "\\$_og_low" in
+              case "\\$_og_low" in --field=*|--raw-field=*) _og_low="\\\${_og_low#*=}" ;; *=*) ;; *) continue ;; esac
+              case "\\\${_og_low%%=*}" in
+                *labels*|*new_name)
+                  _og_set=1
+                  case "\\\${_og_low#*=}" in
                     *released*) _og_hit=released ;;
                     *auto-merge*) _og_hit=auto-merge ;;
                     *hold-for-uat*) _og_hit=hold-for-uat ;;
@@ -969,7 +996,7 @@ describe('generateLauncherScript', () => {
             done
             [ -z "\\$_og_hit" ] || _overdeck_gh_refuse "\\$_og_hit"
             _og_kind=""
-            case "\\$(_overdeck_gh_api_path)" in
+            case "\\$_og_path" in
               */graphql/) _og_kind=graphql ;;
               */labels/*) _og_kind=rest ;;
               */issues/*/?*/) ;;
@@ -982,7 +1009,7 @@ describe('generateLauncherScript', () => {
                   _overdeck_gh_refuse_unseen "the shim cannot read this request's body" "Pass it as fields, or with --input and a regular file." ;;
               esac
               if [ "\\$_og_kind" = graphql ]; then
-                case "\\$*\\$_og_files" in
+                case "\\$(_overdeck_gh_api_query "\\$@")" in
                   *addLabelsToLabelable*|*removeLabelsFromLabelable*|*clearLabelsFromLabelable*|*updateLabel*|*deleteLabel*|*labelIds*)
                     _overdeck_gh_refuse_unseen "a GraphQL label write names the label by id" "Use gh issue edit or gh pr edit with --add-label or --remove-label." ;;
                 esac
@@ -992,7 +1019,15 @@ describe('generateLauncherScript', () => {
                   *'"auto-merge"'*) _overdeck_gh_refuse auto-merge ;;
                   *'"hold-for-uat"'*) _overdeck_gh_refuse hold-for-uat ;;
                   *'"vetoed"'*) _overdeck_gh_refuse vetoed ;;
+                  *'"labels"'*) _og_set=1 ;;
                 esac
+                case "\\$_og_method:\\$_og_path" in
+                  PUT:*/issues/*/labels/|DELETE:*/issues/*/labels/) _og_set=2 ;;
+                  PATCH:*/labels/*) ;;
+                  PATCH:*) [ "\\$_og_set" = 0 ] || _og_set=2 ;;
+                esac
+                [ "\\$_og_set" != 2 ] ||
+                  _overdeck_gh_refuse_unseen "this call replaces every label on the issue" "Use gh issue edit or gh pr edit with --add-label or --remove-label."
               fi
             fi
           fi
@@ -1012,7 +1047,7 @@ describe('generateLauncherScript', () => {
           if [ "\\$_ogd_method" != GET ]; then
             case "\\$(_overdeck_gh_api_path)" in
               */graphql/)
-                case "\\$*\\$(_overdeck_gh_api_files "\\$@")" in
+                case "\\$(_overdeck_gh_api_query "\\$@")" in
                   *mergePullRequest*|*enablePullRequestAutoMerge*|*enqueuePullRequest*|*mergeBranch*)
                     _overdeck_gh_refuse_op "api graphql" "merge pull requests" ;;
                 esac ;;
@@ -1657,23 +1692,38 @@ describe('generateLauncherScript', () => {
       _overdeck_gh_api_files() {
         _ogb_next=0
         for _ogb_arg in "\\$@"; do
-          _ogb_file=""
+          _ogb_file=""; _ogb_label=0
           if [ "\\$_ogb_next" = 1 ]; then
             _ogb_next=0; _ogb_file="\\$_ogb_arg"
           else
             case "\\$_ogb_arg" in
               --input) _ogb_next=1; continue ;;
               --input=*) _ogb_file="\\\${_ogb_arg#--input=}" ;;
-              *query=@*|*labels*=@*) _ogb_file="\\\${_ogb_arg#*=@}" ;;
+              *query=@*) _ogb_file="\\\${_ogb_arg#*=@}" ;;
+              *labels*=@*|*new_name=@*) _ogb_file="\\\${_ogb_arg#*=@}"; _ogb_label=1 ;;
               *) continue ;;
             esac
           fi
           if [ "\\$_ogb_file" != - ] && [ -f "\\$_ogb_file" ] && [ -r "\\$_ogb_file" ]; then
-            cat -- "\\$_ogb_file"
+            if [ "\\$_ogb_label" = 1 ]; then
+              printf '"%s"\\n' "\\$(tr -d '[:space:]' < "\\$_ogb_file")"
+            else
+              cat -- "\\$_ogb_file"
+            fi
           else
             echo "overdeck-unreadable-body"
           fi
         done
+      }
+      _overdeck_gh_api_query() {
+        for _ogq_arg in "\\$@"; do
+          case "\\$_ogq_arg" in --field=*|--raw-field=*) _ogq_arg="\\\${_ogq_arg#*=}" ;; esac
+          case "\\\${_ogq_arg%%=*}" in
+            *query) printf '%s\\n' "\\$_ogq_arg" ;;
+            *) printf '%s\\n' "\\\${_ogq_arg%%=*}" ;;
+          esac
+        done
+        _overdeck_gh_api_files "\\$@"
       }
       if [ -n "\\$_overdeck_gh_cmd" ] && [ "\\$_overdeck_gh_cmd" != api ]; then
         _oga_hit="\\$(GH_NO_UPDATE_NOTIFIER=1 "\\$_OVERDECK_REAL_GH" alias list </dev/null 2>/dev/null | tr -d '\\042\\047\\134' | while IFS= read -r _oga_line; do
@@ -1730,8 +1780,11 @@ describe('generateLauncherScript', () => {
           done
           ;;
         label:edit|label:delete)
+          _og_next=0
           for _og_arg in "\\$@"; do
+            if [ "\\$_og_next" = 1 ]; then _og_next=0; continue; fi
             case "\\$_og_arg" in
+              -d|--description|-c|--color|-R|--repo) _og_next=1; continue ;;
               --name=*) _og_arg="\\\${_og_arg#--name=}" ;;
               -n?*) _og_arg="\\\${_og_arg#-n}"; _og_arg="\\\${_og_arg#=}" ;;
             esac
@@ -1739,13 +1792,22 @@ describe('generateLauncherScript', () => {
           done
           ;;
         api:*)
-          if [ "\\$(_overdeck_gh_api_method "\\$@")" != GET ]; then
-            _og_hit=""
+          _og_method="\\$(_overdeck_gh_api_method "\\$@")"
+          if [ "\\$_og_method" != GET ]; then
+            _og_hit=""; _og_set=0
+            _og_path="\\$(_overdeck_gh_api_path)"
+            case "\\$_og_path" in
+              */labels/?*)
+                _og_v="\\\${_og_path##*/labels/}"
+                _og_hit="\\$(_overdeck_gh_grant_in "\\\${_og_v%%/*}")" ;;
+            esac
             for _og_arg in "\\$@"; do
               _og_low="\\$(printf '%s' "\\$_og_arg" | tr '[:upper:]' '[:lower:]')"
-              case "\\$_og_low" in
-                *labels*=*|*new_name=*|*labels/*)
-                  case "\\$_og_low" in
+              case "\\$_og_low" in --field=*|--raw-field=*) _og_low="\\\${_og_low#*=}" ;; *=*) ;; *) continue ;; esac
+              case "\\\${_og_low%%=*}" in
+                *labels*|*new_name)
+                  _og_set=1
+                  case "\\\${_og_low#*=}" in
                     *released*) _og_hit=released ;;
                     *auto-merge*) _og_hit=auto-merge ;;
                     *hold-for-uat*) _og_hit=hold-for-uat ;;
@@ -1756,7 +1818,7 @@ describe('generateLauncherScript', () => {
             done
             [ -z "\\$_og_hit" ] || _overdeck_gh_refuse "\\$_og_hit"
             _og_kind=""
-            case "\\$(_overdeck_gh_api_path)" in
+            case "\\$_og_path" in
               */graphql/) _og_kind=graphql ;;
               */labels/*) _og_kind=rest ;;
               */issues/*/?*/) ;;
@@ -1769,7 +1831,7 @@ describe('generateLauncherScript', () => {
                   _overdeck_gh_refuse_unseen "the shim cannot read this request's body" "Pass it as fields, or with --input and a regular file." ;;
               esac
               if [ "\\$_og_kind" = graphql ]; then
-                case "\\$*\\$_og_files" in
+                case "\\$(_overdeck_gh_api_query "\\$@")" in
                   *addLabelsToLabelable*|*removeLabelsFromLabelable*|*clearLabelsFromLabelable*|*updateLabel*|*deleteLabel*|*labelIds*)
                     _overdeck_gh_refuse_unseen "a GraphQL label write names the label by id" "Use gh issue edit or gh pr edit with --add-label or --remove-label." ;;
                 esac
@@ -1779,7 +1841,15 @@ describe('generateLauncherScript', () => {
                   *'"auto-merge"'*) _overdeck_gh_refuse auto-merge ;;
                   *'"hold-for-uat"'*) _overdeck_gh_refuse hold-for-uat ;;
                   *'"vetoed"'*) _overdeck_gh_refuse vetoed ;;
+                  *'"labels"'*) _og_set=1 ;;
                 esac
+                case "\\$_og_method:\\$_og_path" in
+                  PUT:*/issues/*/labels/|DELETE:*/issues/*/labels/) _og_set=2 ;;
+                  PATCH:*/labels/*) ;;
+                  PATCH:*) [ "\\$_og_set" = 0 ] || _og_set=2 ;;
+                esac
+                [ "\\$_og_set" != 2 ] ||
+                  _overdeck_gh_refuse_unseen "this call replaces every label on the issue" "Use gh issue edit or gh pr edit with --add-label or --remove-label."
               fi
             fi
           fi
@@ -1799,7 +1869,7 @@ describe('generateLauncherScript', () => {
           if [ "\\$_ogd_method" != GET ]; then
             case "\\$(_overdeck_gh_api_path)" in
               */graphql/)
-                case "\\$*\\$(_overdeck_gh_api_files "\\$@")" in
+                case "\\$(_overdeck_gh_api_query "\\$@")" in
                   *mergePullRequest*|*enablePullRequestAutoMerge*|*enqueuePullRequest*|*mergeBranch*)
                     _overdeck_gh_refuse_op "api graphql" "merge pull requests" ;;
                 esac ;;

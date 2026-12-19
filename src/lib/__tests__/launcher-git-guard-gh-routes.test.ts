@@ -70,7 +70,9 @@ beforeAll(() => {
 
   writeFileSync(join(home, 'grant.json'), '{"labels": ["bug", "Released"]}');
   writeFileSync(join(home, 'rename.json'), '{"new_name":"vetoed"}');
-  writeFileSync(join(home, 'plain.json'), JSON.stringify({ body: 'Say "released" in the labels section', labels: ['bug'] }));
+  writeFileSync(join(home, 'plain.json'), JSON.stringify({ body: 'Say "released" in the "labels" section' }));
+  writeFileSync(join(home, 'bug.json'), '{"labels":["bug"]}');
+  writeFileSync(join(home, 'label.txt'), 'Released\n');
   writeFileSync(join(home, 'merge.graphql'), 'mutation($id: ID!) {\n  mergePullRequest(input: {pullRequestId: $id}) { clientMutationId }\n}\n');
   writeFileSync(join(home, 'merge.json'), '{"query":"mutation { enablePullRequestAutoMerge(input: {}) { clientMutationId } }"}');
   writeFileSync(join(home, 'ids.json'), '{"query":"mutation($i: CreateIssueInput!) { createIssue(input: $i) { issue { id } } }","variables":{"i":{"labelIds":["LA_1"]}}}');
@@ -134,12 +136,19 @@ const GRANT_WRITES: string[][] = [
   ['api', '--raw-field=labels[]=released', 'repos/o/r/issues/1/labels'],
   ['api', 'repos/o/r/issues/1/labels', '-f', 'labels[]=released', '-q', '-XGET'],
   ['api', 'repos/o/r/issues/1/labels', '-F', 'labels[]=@label.txt'],
+  ['api', 'repos/o/r/issues', '-f', 'title=t', '--field=labels[]=@label.txt'],
+  ['api', '-X', 'PATCH', 'repos/o/r/labels/bug', '-F', 'new_name=@label.txt'],
   ['api', 'https://api.github.com/repos/o/r/issues/1/labels', '--input', 'grant.json'],
   ['api', '-X', 'PATCH', 'repos/o/r/issues/1', '--input=grant.json'],
   ['api', '/repos/{owner}/{repo}/issues', '--input', 'grant.json'],
   ['api', '-X', 'PATCH', 'repos/o/r/labels/bug', '-f', 'new_name=released'],
   ['api', '-X', 'PATCH', 'repos/o/r/labels/bug', '--input', 'rename.json'],
   ['api', '-X', 'PATCH', 'repos/o/r/labels/Released', '-f', 'new_name=old'],
+  // These replace or clear the whole list, which drops a grant label without naming it.
+  ['api', '-X', 'PUT', 'repos/o/r/issues/1/labels', '-f', 'labels[]=bug'],
+  ['api', '-X', 'DELETE', 'repos/o/r/issues/1/labels'],
+  ['api', '-X', 'PATCH', 'repos/o/r/issues/1', '-f', 'labels[]=bug'],
+  ['api', '-X', 'PATCH', 'repos/o/r/issues/1', '--input', 'bug.json'],
   // GraphQL names labels by id, so every label write is refused.
   ['api', 'graphql', '-f', 'query=mutation { addLabelsToLabelable(input: {}) { clientMutationId } }'],
   ['api', '/graphql', '--raw-field=query=mutation { removeLabelsFromLabelable(input: {}) { clientMutationId } }'],
@@ -267,7 +276,12 @@ describe('what the refusals leave alone (PAN-6861)', () => {
     [['issue', 'list', '--label', 'released']],
     [['label', 'list', '--search', 'released']],
     [['label', 'edit', 'bug', '--name', 'defect']],
+    [['label', 'edit', 'bug', '--description', 'released', '-c', 'ff0000']],
     [['search', 'issues', 'released']],
+    [['api', 'repos/o/r/issues/5/labels', '-f', 'labels[]=bug']],
+    [['api', 'repos/o/released/issues/5/labels', '--input', 'bug.json']],
+    [['api', 'repos/o/r/pulls/5/comments/9/replies', '-f', 'body=The shim matches */labels/* and labels=x so released is refused']],
+    [['api', 'graphql', '-f', 'query=mutation { addComment(input: {}) { clientMutationId } }', '-f', 'body=mergePullRequest and labelIds']],
     [['api', 'repos/o/r/pulls/5/merge']],
     [['api', 'repos/o/r/releases/latest']],
     [['api', '-X', 'PUT', 'repos/o/r/contents/docs/releases/merges', '-f', 'message=m']],

@@ -11,7 +11,8 @@
  * without following a symlink or waiting on a pipe, and read up to a size limit.
  * An entry is rebuilt from scratch: only the time, pid, bucket, operation and
  * family come from the line, each checked. A line can never be a rate-limit
- * sample, a refusal, another caller's call or cost more than one point.
+ * sample, a refusal, another caller's call or cost more than one point. Nothing
+ * here throws for what an agent did to its directory: its own lines are skipped.
  *
  * Sync reads, like `readLedgerWindow`, which is the only reader of these files
  * besides `foldAgentLedger`. The number of directories is bounded: the launcher
@@ -69,7 +70,11 @@ export function listAgentLedgerOwners(): AgentLedgerOwner[] {
 }
 
 function hasLedgerDir(owner: AgentLedgerOwner): boolean {
-  return lstatSync(agentLedgerDir(owner), { throwIfNoEntry: false })?.isDirectory() === true;
+  try {
+    return lstatSync(agentLedgerDir(owner)).isDirectory();
+  } catch {
+    return false; // Missing, or an agent made its own directory unreadable.
+  }
 }
 
 /** The start of a regular file, or '' for anything else. Never blocks on a pipe. */

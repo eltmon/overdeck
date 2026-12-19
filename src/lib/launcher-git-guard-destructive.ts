@@ -228,28 +228,46 @@ const GH_API_METHOD_SH = [
   '  printf \'/%s/\' "${_overdeck_gh_sub%%[?#]*}" | tr \'[:upper:]\' \'[:lower:]\'',
   '}',
   // The text of every file the call sends as its body, its GraphQL query or a
-  // label. Anything but a regular file (stdin, a pipe, a missing file) cannot
-  // be read without taking it from gh, so it prints a marker instead.
+  // label; a label file holds the bare name, so it is printed in quotes like a
+  // JSON string. Anything but a regular file (stdin, a pipe, a missing file)
+  // cannot be read without taking it from gh, so it prints a marker instead.
   '_overdeck_gh_api_files() {',
   '  _ogb_next=0',
   '  for _ogb_arg in "$@"; do',
-  '    _ogb_file=""',
+  '    _ogb_file=""; _ogb_label=0',
   '    if [ "$_ogb_next" = 1 ]; then',
   '      _ogb_next=0; _ogb_file="$_ogb_arg"',
   '    else',
   '      case "$_ogb_arg" in',
   '        --input) _ogb_next=1; continue ;;',
   '        --input=*) _ogb_file="${_ogb_arg#--input=}" ;;',
-  '        *query=@*|*labels*=@*) _ogb_file="${_ogb_arg#*=@}" ;;',
+  '        *query=@*) _ogb_file="${_ogb_arg#*=@}" ;;',
+  '        *labels*=@*|*new_name=@*) _ogb_file="${_ogb_arg#*=@}"; _ogb_label=1 ;;',
   '        *) continue ;;',
   '      esac',
   '    fi',
   '    if [ "$_ogb_file" != - ] && [ -f "$_ogb_file" ] && [ -r "$_ogb_file" ]; then',
-  '      cat -- "$_ogb_file"',
+  '      if [ "$_ogb_label" = 1 ]; then',
+  '        printf \'"%s"\\n\' "$(tr -d \'[:space:]\' < "$_ogb_file")"',
+  '      else',
+  '        cat -- "$_ogb_file"',
+  '      fi',
   '    else',
   '      echo "overdeck-unreadable-body"',
   '    fi',
   '  done',
+  '}',
+  // The query of a GraphQL call, the names of its other fields and the text of
+  // its files. A field's value is left out: a comment may mention a mutation.
+  '_overdeck_gh_api_query() {',
+  '  for _ogq_arg in "$@"; do',
+  '    case "$_ogq_arg" in --field=*|--raw-field=*) _ogq_arg="${_ogq_arg#*=}" ;; esac',
+  '    case "${_ogq_arg%%=*}" in',
+  '      *query) printf \'%s\\n\' "$_ogq_arg" ;;',
+  '      *) printf \'%s\\n\' "${_ogq_arg%%=*}" ;;',
+  '    esac',
+  '  done',
+  '  _overdeck_gh_api_files "$@"',
   '}',
 ];
 
@@ -273,7 +291,7 @@ const GH_DESTRUCTIVE_DENY_SH = [
   '    if [ "$_ogd_method" != GET ]; then',
   '      case "$(_overdeck_gh_api_path)" in',
   '        */graphql/)',
-  '          case "$*$(_overdeck_gh_api_files "$@")" in',
+  '          case "$(_overdeck_gh_api_query "$@")" in',
   '            *mergePullRequest*|*enablePullRequestAutoMerge*|*enqueuePullRequest*|*mergeBranch*)',
   '              _overdeck_gh_refuse_op "api graphql" "merge pull requests" ;;',
   '          esac ;;',

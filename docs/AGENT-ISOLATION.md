@@ -410,7 +410,8 @@ and `$2`. The parser follows `gh`: before the subcommand, any `--flag` or `-f` w
 | `gh label edit` or `gh label delete` on a grant label, or a rename to one | Refused: it changes the label on every issue. |
 | `gh issue create --recover` and `gh pr create --recover` | Refused: the file can carry labels. |
 | An alias from `gh alias set`, nested (`pr mg`) and `--shell` aliases too | Refused; the agent runs the command itself. `gh co`, as `gh` ships it, still works. |
-| `gh api` REST: label endpoints, `pulls/<n>/merge`, `merges`, `releases`, any DELETE | Refused when the effective method is not GET. A body file sent to an issue or label endpoint is read for grant labels. |
+| `gh api` REST: label endpoints, `pulls/<n>/merge`, `merges`, `releases`, any DELETE | Refused when the effective method is not GET. A file sent to an issue or label endpoint is read for grant labels. |
+| `gh api` PUT or DELETE on `issues/<n>/labels`, or PATCH of an issue with `labels` | Refused for every label: it replaces the whole list, so it can drop a grant label without naming it. |
 | `gh api graphql`: `mergePullRequest`, `enablePullRequestAutoMerge`, `enqueuePullRequest`, `mergeBranch` | Refused, inline or in a query or body file. |
 | `gh api graphql` label writes (`addLabelsToLabelable`, `labelIds`, …) | Refused for every label, because GraphQL names labels by id. Use `gh issue edit --add-label`. |
 | A body the shim cannot read (stdin, a pipe) sent to GraphQL, an issue or a label endpoint | Refused. Use fields, or `--input` with a regular file. |
@@ -467,9 +468,11 @@ can write. Both paths are fixed at launch, and an unsandboxed shim always succee
   github-quota` and the dashboard count them under `agent`. The content is untrusted input: symlinks and anything that
   is not a regular file are skipped, at most 1 MB of a file is read, and each entry is rebuilt. Only the time, pid,
   bucket, `op` and `family` come from the line, each checked. The agent id is the directory name, the cost is always
-  1, and a line can never be a sample or a refusal. What is left to an agent is a wrong count of its own calls.
-- **Lifetime.** `revokeAgentMcpTokens` deletes the cache when the agent stops. It first copies the checked entries of the
-  current and previous hour into the shared ledger (`foldAgentLedger`). Files older than 3 hours are deleted on the
+  1, and a line can never be a sample or a refusal. An agent that makes its directory unreadable hides only its own
+  lines. What is left to an agent is a wrong count of its own calls.
+- **Lifetime.** `revokeAgentMcpTokens` deletes the cache when the agent stops, then copies the checked entries of the
+  current and previous hour into the shared ledger (`foldAgentLedger`). When the delete fails nothing is copied, so no
+  call counts twice. Files older than 3 hours are deleted on the
   hour rollover, like the shared ones.
 - **Not covered.** A `gh` call that `pan` makes inside the sandbox is metered by `pan`, not by the shim
   (`OVERDECK_GH_METERED=1`), and its line is still lost there.

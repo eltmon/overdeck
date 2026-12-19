@@ -161,7 +161,40 @@ describe('reading agent ledger files as untrusted input (PAN-6862)', () => {
   });
 });
 
+describe('one agent cannot hide the others (PAN-6862)', () => {
+  it('keeps the shared ledger, its samples and other agents readable when a cache directory is unreadable', async () => {
+    const resetAt = new Date(Date.now() + HOUR).toISOString();
+    await appendLedgerEntry({
+      kind: 'sample', caller: 'quota-sampler', pool: 'user', bucket: 'graphql', cost: 0, estimated: false, outcome: 'ok',
+      remaining: 0, limit: 5000, resetAt,
+    });
+    writeAgentLedger('agent-locked', line());
+    writeAgentLedger('agent-pan-2', line());
+    const old = join(ledgerDir('agent-pan-2'), basename(ledgerFilePath(Date.now() - 5 * HOUR)));
+    writeFileSync(old, line());
+    chmodSync(agentCacheDir('agent', 'agent-locked'), 0o000);
+    try {
+      const entries = readLedgerWindow(Date.now() + 1_000);
+      expect(aggregateLedger(entries).samples.user?.graphql).toMatchObject({ remaining: 0, resetAt });
+      expect(entries.filter((entry) => entry.kind === 'call').map((entry) => entry.agent)).toEqual(['agent-pan-2']);
+      const { pruneAllLedgers } = await import('../../../../src/lib/github-quota/ledger.js');
+      await expect(pruneAllLedgers(Date.now())).resolves.toBeUndefined();
+      expect(existsSync(old)).toBe(false);
+    } finally {
+      chmodSync(agentCacheDir('agent', 'agent-locked'), 0o755);
+    }
+  });
+});
+
 describe('the life of an agent ledger file (PAN-6862)', () => {
+  it('does not count calls twice when the cache cannot be deleted', async () => {
+    const owner = { kind: 'agent', id: 'agent-pan-1' } as const;
+    writeAgentLedger(owner.id, line());
+    const { foldAgentLedger } = await import('../../../../src/lib/github-quota/ledger.js');
+    await expect(foldAgentLedger(owner, () => Promise.reject(new Error('EACCES')))).rejects.toThrow('EACCES');
+    expect(readLedgerWindow(Date.now() + 1_000)).toHaveLength(1);
+  });
+
   it('moves the last hour into the shared ledger when the agent stops and its cache is deleted', async () => {
     writeAgentLedger('agent-pan-1', line() + line({ kind: 'sample', remaining: 0, limit: 1 }) + line({ cost: 500, op: 'run list' }));
     await revokeAgentMcpTokens('agent-pan-1');

@@ -239,11 +239,19 @@ export function readLedgerWindow(nowMs: number, windowMs = HOUR_MS): LedgerEntry
   try {
     const files = [ledgerFilePath(nowMs - HOUR_MS), ledgerFilePath(nowMs)];
     const names = files.map((file) => basename(file));
-    const agentEntries = listAgentLedgerOwners().flatMap((owner) => readAgentLedger(owner, names));
-    return [...files.flatMap(readLedgerFile), ...agentEntries].filter((entry) => {
+    return [...files.flatMap(readLedgerFile), ...readAllAgentLedgers(names)].filter((entry) => {
       const ms = Date.parse(entry.ts);
       return Number.isFinite(ms) && ms >= startMs && ms <= nowMs;
     });
+  } catch {
+    return [];
+  }
+}
+
+/** Every isolated agent's calls. Its own `catch`, so no agent file can hide the shared ledger. */
+function readAllAgentLedgers(names: readonly string[]): LedgerEntry[] {
+  try {
+    return listAgentLedgerOwners().flatMap((owner) => readAgentLedger(owner, names));
   } catch {
     return [];
   }
@@ -342,15 +350,19 @@ export async function pruneAllLedgers(nowMs: number, dir: string = getGitHubQuot
 }
 
 /**
- * PAN-6862: copy an isolated owner's calls from the current and previous hour
- * into the shared ledger. Call it right before the owner's cache directory is
- * deleted, so the last hour still counts an agent that has stopped. Never throws.
+ * PAN-6862: delete an isolated owner's cache with `removeCache`, and keep its
+ * calls from the current and previous hour in the shared ledger, so the last
+ * hour still counts an agent that has stopped. The calls are copied only after
+ * the delete: when it fails its error propagates, and the files still count
+ * where they are.
  */
-export async function foldAgentLedger(owner: AgentLedgerOwner, nowMs: number = Date.now()): Promise<void> {
+export async function foldAgentLedger(owner: AgentLedgerOwner, removeCache: () => Promise<void>, nowMs: number = Date.now()): Promise<void> {
+  const kept = [ledgerFilePath(nowMs - HOUR_MS), ledgerFilePath(nowMs)]
+    .map((file) => ({ file, entries: readAgentLedger(owner, [basename(file)]) }))
+    .filter(({ entries }) => entries.length > 0);
+  await removeCache();
   try {
-    for (const file of [ledgerFilePath(nowMs - HOUR_MS), ledgerFilePath(nowMs)]) {
-      const entries = readAgentLedger(owner, [basename(file)]);
-      if (entries.length === 0) continue;
+    for (const { file, entries } of kept) {
       await mkdir(getGitHubQuotaDir(), { recursive: true });
       await appendFile(file, entries.map((entry) => `${JSON.stringify(entry)}\n`).join(''));
     }
