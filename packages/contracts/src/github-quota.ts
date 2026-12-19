@@ -8,9 +8,10 @@ import { Schema } from "effect"
 // "bucket"), so a rate-limit refusal can be explained instead of guessed at.
 
 /**
- * The closed list of logical GitHub callers. A call made outside any
- * `withGitHubCaller` context is recorded as `other` (or `app-rest` when it
- * goes through the GitHub App REST door).
+ * The closed list of logical GitHub callers. Every call names one (PAN-6698
+ * FR-3). `other` and `app-rest` are what a call with no name records in
+ * production; under a test runner such a call throws instead. `pr-sync` stays
+ * so older ledger lines still parse.
  */
 export const GITHUB_QUOTA_CALLERS = [
   "pipeline-membership",
@@ -25,15 +26,26 @@ export const GITHUB_QUOTA_CALLERS = [
   "agent",
   "pr-adoption",
   "other",
+  // PAN-6698 D-11.
+  "github-state",
+  "merge",
+  "review",
+  "ci-feedback",
+  "lifecycle",
+  "pr-facts",
+  "cli",
+  "ui",
+  "plan-usage",
+  "mirror",
 ] as const
 export const GitHubQuotaCaller = Schema.Literals(GITHUB_QUOTA_CALLERS)
 export type GitHubQuotaCaller = typeof GitHubQuotaCaller.Type
 
 /**
- * Read-model pollers whose data can be stale for minutes without harm. Only
- * these callers are skipped while a pause is active; every other caller
- * (merge, verdict recording, tracker writes, agents) is essential and never
- * paused.
+ * Read-model pollers and user-interface reads whose data can be stale for
+ * minutes without harm. Only these callers are skipped while a pause is
+ * active; every other caller (merge, verdict recording, tracker writes,
+ * agents) is essential and never paused.
  */
 export const NON_ESSENTIAL_GITHUB_CALLERS: ReadonlySet<GitHubQuotaCaller> = new Set<GitHubQuotaCaller>([
   "pipeline-membership",
@@ -42,6 +54,8 @@ export const NON_ESSENTIAL_GITHUB_CALLERS: ReadonlySet<GitHubQuotaCaller> = new 
   "ci-repair",
   "issue-poller",
   "close-out",
+  "github-state",
+  "ui",
 ])
 
 /**
@@ -57,6 +71,11 @@ export type GitHubQuotaPool = typeof GitHubQuotaPool.Type
 export const GITHUB_QUOTA_BUCKETS = ["graphql", "rest"] as const
 export const GitHubQuotaBucket = Schema.Literals(GITHUB_QUOTA_BUCKETS)
 export type GitHubQuotaBucket = typeof GitHubQuotaBucket.Type
+
+/** PAN-6698: the endpoint family of one call; burst limits apply per family. */
+export const GITHUB_QUOTA_FAMILIES = ["graphql", "core", "actions", "checks", "search", "other"] as const
+export const GitHubQuotaFamily = Schema.Literals(GITHUB_QUOTA_FAMILIES)
+export type GitHubQuotaFamily = typeof GitHubQuotaFamily.Type
 
 /** Primary = the hourly budget; secondary = GitHub's burst/abuse limit. */
 export const GitHubRateLimitKind = Schema.Literals(["primary", "secondary"])
@@ -92,10 +111,15 @@ export const GitHubQuotaSample = Schema.Struct({
 })
 export type GitHubQuotaSample = typeof GitHubQuotaSample.Type
 
-/** An active pause on one pool and bucket (`~/.overdeck/github-quota/pause.json`). */
+/**
+ * An active pause (`~/.overdeck/github-quota/pause.json`). Without `family`
+ * it pauses the whole pool and bucket; with `family` (PAN-6698, a secondary
+ * limit) it pauses only that endpoint family of the pool and bucket.
+ */
 export const GitHubQuotaPause = Schema.Struct({
   pool: GitHubQuotaPool,
   bucket: GitHubQuotaBucket,
+  family: Schema.optional(GitHubQuotaFamily),
   kind: GitHubRateLimitKind,
   /** The caller whose refused call started the pause. */
   caller: GitHubQuotaCaller,
@@ -105,6 +129,57 @@ export const GitHubQuotaPause = Schema.Struct({
   until: Schema.String,
 })
 export type GitHubQuotaPause = typeof GitHubQuotaPause.Type
+
+/** PAN-6698: one caller's metered usage in one endpoint family over the last hour. */
+export const GitHubQuotaFamilyUsage = Schema.Struct({
+  caller: GitHubQuotaCaller,
+  /** `unknown` counts lines that carry no family (written before PAN-6698, or by an older agent shim). */
+  family: Schema.Literals([...GITHUB_QUOTA_FAMILIES, "unknown"]),
+  points: Schema.Number,
+  calls: Schema.Number,
+})
+export type GitHubQuotaFamilyUsage = typeof GitHubQuotaFamilyUsage.Type
+
+/** PAN-6698: one operation's metered usage over the last hour (`pr view`, `GET repos/:o/:r/actions/runs`). */
+export const GitHubQuotaOpUsage = Schema.Struct({
+  op: Schema.String,
+  family: Schema.optional(GitHubQuotaFamily),
+  points: Schema.Number,
+  calls: Schema.Number,
+})
+export type GitHubQuotaOpUsage = typeof GitHubQuotaOpUsage.Type
+
+/** PAN-6698: one rate-limit refusal seen in the last hour, with what GitHub said about it. */
+export const GitHubQuotaRefusalRecord = Schema.Struct({
+  /** ISO time of the refused call. */
+  ts: Schema.String,
+  kind: GitHubRateLimitKind,
+  caller: GitHubQuotaCaller,
+  pool: GitHubQuotaPool,
+  bucket: GitHubQuotaBucket,
+  family: Schema.optional(GitHubQuotaFamily),
+  op: Schema.optional(Schema.String),
+  /** HTTP status of the refusal. */
+  status: Schema.optional(Schema.Number),
+  /** `x-ratelimit-resource`: the GitHub limit the refusal was charged to. */
+  resource: Schema.optional(Schema.String),
+  /** `x-ratelimit-remaining` on the refusal. */
+  remaining: Schema.optional(Schema.Number),
+  /** `retry-after` seconds. */
+  retryAfterSec: Schema.optional(Schema.Number),
+})
+export type GitHubQuotaRefusalRecord = typeof GitHubQuotaRefusalRecord.Type
+
+/**
+ * PAN-6698: points the latest sample of one pool and bucket shows spent that
+ * no metered caller claims. `null` when the pool and bucket have no sample.
+ */
+export const GitHubQuotaUnattributed = Schema.Struct({
+  pool: GitHubQuotaPool,
+  bucket: GitHubQuotaBucket,
+  points: Schema.NullOr(Schema.Number),
+})
+export type GitHubQuotaUnattributed = typeof GitHubQuotaUnattributed.Type
 
 /**
  * The operator-facing quota view — identical to the body of
@@ -128,5 +203,13 @@ export const GitHubQuotaSnapshot = Schema.Struct({
   unattributed: Schema.Number,
   /** Refusals observed in the last hour. */
   refusals: Schema.Struct({ primary: Schema.Number, secondary: Schema.Number }),
+  /** PAN-6698: usage per caller and endpoint family, highest points first. */
+  families: Schema.optional(Schema.Array(GitHubQuotaFamilyUsage)),
+  /** PAN-6698: the ten operations that spent the most points. */
+  topOps: Schema.optional(Schema.Array(GitHubQuotaOpUsage)),
+  /** PAN-6698: the last hour's refusals, newest first (at most 50). */
+  refusalLog: Schema.optional(Schema.Array(GitHubQuotaRefusalRecord)),
+  /** PAN-6698: the unattributed gap for `user graphql`, `user rest` and `app rest`. */
+  unattributedByPool: Schema.optional(Schema.Array(GitHubQuotaUnattributed)),
 })
 export type GitHubQuotaSnapshot = typeof GitHubQuotaSnapshot.Type

@@ -16,7 +16,7 @@ export async function countMainPushRuns(owner: string, repo: string, sha: string
   const { stdout } = await runGh(
     ['api', `repos/${owner}/${repo}/actions/runs?head_sha=${encodeURIComponent(sha)}&branch=main&event=push&per_page=1`,
       '-H', 'Accept: application/vnd.github+json'],
-    { timeout: 15000, maxBuffer: 8 * 1024 * 1024, exec },
+    { caller: 'lifecycle', timeout: 15000, maxBuffer: 8 * 1024 * 1024, exec },
   );
   const payload = JSON.parse(stdout) as { total_count?: number };
   return payload.total_count ?? 0;

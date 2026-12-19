@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import { listPullRequestsForHead } from '../github-app.js';
 import { appCoversRepo } from '../github-app-installations.js';
+import { runGh } from '../github-quota/run-gh.js';
 import { getMergeSet } from '../merge-set.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
 import { assessMergeCompleteness, hasPositiveMergedEvidence } from './merge-completeness.js';
@@ -151,7 +152,6 @@ export async function verifyMergedBeforeLifecycle(
   // PAN-1531: GitHub PR state remains the authoritative merge oracle. A caller-
   // supplied merged ref is only accepted when git proves it is reachable from main.
   const branchName = sourceBranch?.trim() || `feature/${issueId.toLowerCase()}`;
-  const quotedBranch = shellQuote(branchName);
 
   // Batch promotion across several repos proves itself directly: each repo's
   // merge commit must be an ancestor of the branch it was published to, checked
@@ -233,9 +233,9 @@ export async function verifyMergedBeforeLifecycle(
       return { merged: false, reason: `GitHub PR for ${branchName} is open and not merged` };
     }
 
-    const { stdout } = await execAsync(
-      `gh pr list --repo ${shellQuote(`${owner}/${repo}`)} --state all --head ${quotedBranch} --json number,state,mergedAt,headRefOid --limit 5`,
-      { cwd: projectPath },
+    const { stdout } = await runGh(
+      ['pr', 'list', '--repo', `${owner}/${repo}`, '--state', 'all', '--head', branchName, '--json', 'number,state,mergedAt,headRefOid', '--limit', '5'],
+      { caller: 'merge', cwd: projectPath, timeout: 0 },
     );
     const prs = JSON.parse(stdout || '[]') as Array<{ number: number; state: 'open' | 'closed' | 'MERGED'; mergedAt: string | null; headRefOid?: string }>;
     const mergedPr = prs.find((pr) => (pr.state === 'closed' || pr.state === 'MERGED') && pr.mergedAt != null);

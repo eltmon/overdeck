@@ -43,8 +43,13 @@ runs these steps in order. Each step that fails returns early with the named
    Then skip the run if this head already used its `VERIFICATION_MAX_CYCLES`
    (3) attempts (outcome `skipped`, no `failedCheck`).
 1. Snapshot the head for the test-skip waiver.
-2. Merge the target branch into each repo root (`syncSingleRepo`), unless the
-   project sets `syncTargetBranch: false` — `failedCheck: sync-target-branch`.
+2. Bring in the target branch, unless the run sets `syncTargetBranch: false`
+   — `failedCheck: sync-target-branch`. A single-repo project whose CI tests
+   the PR merged with its target keeps its PR head when the target merges
+   cleanly and the branch is not too far behind (`skipCleanTargetMerge`). See
+   [Verifying the PR head](#verifying-the-pr-head-without-a-merge-commit-pan-6113).
+   Every other root gets the merge (`syncSingleRepo`), and a conflict fails
+   the run.
 3. Pick the gates to run: the project's declared `quality_gates`, or
    `DEFAULT_GATES` when it declares none; drop the gate named `test` in `ci`
    tests mode (`selectLocalVerificationGates`).
@@ -86,8 +91,8 @@ runs these steps in order. Each step that fails returns early with the named
    (see [Deacon-lite](#deacon-lite-sixteen-routines)). The third consecutive
    review-door deferral at the same PR head stops the retries. The count is
    keyed on the PR head on origin (`readPrHeadIdentity`, every member repo in
-   a polyrepo), never on the workspace head: a deferred run's own merge of
-   `origin/<target>` is never pushed, so the workspace head moves every
+   a polyrepo), never on the workspace head: a deferred run can merge
+   `origin/<target>` without pushing it, so the workspace head can move every
    round. A push, or a run that reaches a verdict, starts the count over.
    The runner only journals the deferral: it runs in the detached
    verification worker, which has no activity store, so anything it
@@ -939,6 +944,41 @@ already queued, without killing them:
   relieve a stall, free memory or lower `resources.governor_soft_reserve_gb`;
   queued gates pick up the new value on their next poll.
 
+### Verifying the PR head without a merge commit (PAN-6113)
+
+A push to the PR starts CI. Verification used to merge `origin/<target>` into
+the branch on every run, and the push before review sent that merge commit to
+the PR. The push cancelled the CI run in flight (`cancel-in-progress`) and
+started another, although CI on `pull_request` already tests the PR merged
+with its target (`refs/pull/<n>/merge`).
+
+The runner now leaves the branch at its PR head when all of these hold. The
+verified head, the review anchor and the head CI is testing are then the same
+commit, and the push before review has nothing new to send.
+
+- The project is a single repository and its tests mode is `ci`.
+- CI tests the merged tree (`targetMergeSkipLimit` in
+  `cloister/verification-tests-mode.ts`): a GitHub Actions workflow in the
+  project root runs the test job on `pull_request`, without a `paths` or
+  `paths-ignore` filter, and no `actions/checkout` step in it sets `ref`. A
+  `pull_request_target` or push-only workflow does not count, nor does GitLab
+  or commit-status CI.
+- The branch is at most `verification.max_commits_behind` commits behind the
+  target (default 50; `0` merges whenever the branch is behind).
+- `git merge-tree` merges the target cleanly. It changes no HEAD, index or
+  file. GitHub's `mergeable` is not used, because it is null right after a push.
+
+Otherwise, and on any git error in these checks, the runner merges the target
+as before. The local gates then run on the PR head, and CI covers the merged
+tree. `{{CHANGED_BASE}}` is the merge base instead of `origin/<target>`, so a
+gate that diffs two-dot does not see the target's newer commits.
+
+CI tests the merge with the target as it was when the run started. The merge
+door merges a PR that GitHub reports as clean directly, without a rebase, even
+when the branch is behind; commits that reached the target after that CI run
+are not tested with the PR before it lands. See
+[Merge-executor escalation](MERGE-WORKFLOW.md#merge-executor-escalation).
+
 ### Same head: joining or restarting a live worker (PAN-4527)
 
 Verification runs in a detached worker process
@@ -948,8 +988,8 @@ workspace, so the workspace HEAD can move while it runs. One rule,
 head the worker launched on:
 
 - **same** — the head has not moved.
-- **synced** — the head is the worker's own target-branch sync: a merge commit
-  whose first parent is the launch head and whose second parent is on
+- **synced** — the head is the worker's own target-branch sync, when the run
+  made one ([PAN-6113](#verifying-the-pr-head-without-a-merge-commit-pan-6113)): a merge commit whose first parent is the launch head and whose second parent is on
   `origin/<target>`, or a fast-forward of the launch head onto it. This still
   counts as the launch head.
 - **moved** — anything else, such as an agent commit since launch. An
@@ -3430,15 +3470,24 @@ App pool's usage, which has no separate GraphQL source wired up.
 **Installation lookup (PAN-5153).** Before an App call, Overdeck looks up
 which installation covers the repository (`GET /repos/{owner}/{repo}/installation`
 with the App JWT) and caches the answer for 6 hours: a positive answer in
-memory, a 404 in `repo-notes.json`. The lookup is not recorded in the quota
-ledger. `pan doctor` forgets the cached answers and asks again. Every
+memory, a 404 in `repo-notes.json`. The lookup spends the App's JWT limit, not
+an installation's hourly budget, so the ledger records it at cost 0 (PAN-6698);
+so are token mints and `GET /app`. `pan doctor` forgets the cached answers and asks again. Every
 process re-reads `repo-notes.json` when the file changes, so a running
 dashboard sees a note that `pan doctor` cleared on its next lookup.
 
 **The ledger.** Every metered call and every `/rate_limit` sample appends one
 JSON line to `~/.overdeck/github-quota/ledger-<YYYYMMDDHH>.jsonl` (UTC hour):
 `{ ts, pid, kind: 'call' | 'sample', caller, pool, bucket, cost, estimated,
-outcome, remaining?, limit?, resetAt?, agent? }`. Within one process,
+outcome, remaining?, limit?, resetAt?, agent?, family?, op?, status?,
+notModified?, resource?, retryAfterSec? }`. `family` is the endpoint family of
+the call (`graphql`, `core`, `actions`, `checks`, `search` or `other`) and `op`
+names the operation without its ids: the `gh` subcommand pair (`pr view`) or
+the REST method plus a path template (`GET repos/:o/:r/actions/runs`). A REST
+door also records the HTTP `status`, `notModified` for a 304, and the
+`x-ratelimit-resource` header as `resource`; a refusal records `retryAfterSec`
+(PAN-6698). A line from an older process or agent shim has no `family`, and
+readers count it as `unknown`. Within one process,
 appends land in call order: each write starts after the previous one
 settles, and an entry's `ts` and file are fixed when the call is metered.
 Lines from different processes interleave in arrival order. The pool is
@@ -3455,7 +3504,20 @@ except `ship`, the shim also refuses `gh pr merge`, `gh release`,
 "Agent git and gh refusals" in WORKSPACES-AND-PROJECTS.md).
 `src/lib/github-quota/` owns it: `runGh` (metered `gh` exec),
 `withGitHubCaller` (the caller context), the App/PAT metering in
-`rest-meter.ts`, and the pause gate. PAN-6442: the `gh` reads in
+`rest-meter.ts`, `createMeteredOctokit` (`octokit-meter.ts`), and the pause gate.
+
+**Every call goes through a door (PAN-6698).** Code in `src/` reaches GitHub
+only through `runGh`, the App REST door (`githubApi` and `appRestFetch`), the
+PAT client (`ghFetch`) or `createMeteredOctokit`. `RAW_GITHUB_SELECTORS` in
+`.eslintrc.cjs` rejects a raw `gh` exec, a raw `fetch` of `api.github.com` and
+`new Octokit` anywhere else. Every call names its caller: `opts.caller`, else
+the enclosing `withGitHubCaller`, else the door's own default
+(`fallbackCaller`, `withDefaultGitHubCaller`). A call with none records
+`other` (or `app-rest` at the App door) in production and throws under a test
+runner, so an unlabelled call is found in tests. Two reads stay outside the
+doors on purpose: the release check in `update-manager.ts` and the Mnemos
+installer read other repositories' public releases without a token, so they
+spend none of the three pools. PAN-6442: the `gh` reads in
 `pull-requests.ts`, `github-pr-lookup.ts` and the `pr-facts.ts` reviews read go
 through `runGh`, and `getPrFacts` shares one in-flight read per issue and caller tier.
 The merged-issue Docker reconcile reads PR facts as `close-out`, with at most 4 reads at a time.
@@ -3467,19 +3529,26 @@ process writes `~/.overdeck/github-quota/pause.json` for that pool and bucket
 - Primary limit, the latest sample for that `(pool, bucket)` has a `resetAt` later than now: pause until that `resetAt` when the sample also shows `remaining == 0`; otherwise pause 10 minutes, capped at that `resetAt` when it is sooner. The sample's age does not matter — its `resetAt` is the current window's real reset either way (PAN-4291; there is no 60-second floor here).
 - Primary limit, no sample or the sample's `resetAt` has already passed: pause 10 minutes.
 - Every new sample reconciles the active primary pause on its exact `(pool, bucket)`: a sample showing headroom (`remaining > 0`) lifts the pause immediately, and a still-exhausted sample with a future `resetAt` moves the pause to that `resetAt` instead of riding out the original 10-minute guess.
-- Secondary limit: pause for `retry-after` seconds when present. Otherwise pause 60 seconds, doubling on each consecutive secondary refusal within 30 minutes, capped at 15 minutes.
+- Secondary limit: pause for `retry-after` seconds when present. Otherwise pause 60 seconds, doubling on each consecutive secondary refusal within 30 minutes, capped at 15 minutes. When the door knows the call's endpoint family, the pause and its doubling cover that family only (`pause.json` key `<pool>:<bucket>:<family>`): a burst limit on `actions` leaves `core` and `checks` calls running (PAN-6698).
+- A refusal that says "API rate limit exceeded" while budget is left is a burst limit, not an exhausted hour, and is recorded as secondary on its family (PAN-6698). Two cases: its own response headers show `x-ratelimit-remaining` above 0; or it has no headers (a `gh` exec), its bucket is REST, and a sample of the same pool taken less than 10 minutes ago shows more than 5 % remaining. The second case never applies to GraphQL, whose hidden per-user limit the samples under-report, nor to a refusal whose own headers were read.
 - For a **primary** refusal only, an `x-ratelimit-reset` header on the refused response wins over the sample-based rules, floored at 60 seconds. A **secondary** refusal ignores `x-ratelimit-reset`, because that header describes the hourly window, not the burst limit.
 
-A pause blocks only its exact `(pool, bucket)`: a GraphQL pause never stops
-REST calls, and a `pat` pause never stops the `user` or `app` pools.
+A pause blocks only its exact `(pool, bucket)`, or one family of it: a GraphQL
+pause never stops REST calls, a `pat` pause never stops the `user` or `app`
+pools, and a family pause never stops the bucket's other families.
 
 **Who is paused.** Only the non-essential read-model pollers skip GitHub
 during a pause: `pipeline-membership`, `pr-cache`, `pr-sync`, `ci-repair`,
-`issue-poller` and `close-out` (the deacon's closed-issue reaper, started
-every 60-second patrol tick).
-Every other caller is essential and is never paused: `tracker-client`,
-`app-rest`, `quota-sampler`, `agent` and `other` — merges, verdict recording,
-tracker writes, agents, `closeOut()` and `pan close`.
+`issue-poller`, `close-out` (the deacon's closed-issue reaper, started
+every 60-second patrol tick), `github-state` (board-only reads) and `ui`
+(reads a dashboard user asked for; the read fails at once with the pause end
+time). A write is never paused: it names an essential caller with
+`withGitHubCaller` or `opts.caller`, which no enclosing context overrides.
+Every other caller is essential and is never paused: `merge`, `review`,
+`ci-feedback`, `lifecycle`, `pr-facts`, `cli`, `mirror`, `plan-usage`,
+`tracker-client`, `pr-adoption`, `quota-sampler`, `agent`, and the unlabelled
+defaults `app-rest` and `other` — merges, verdict recording, tracker writes,
+agents, `closeOut()` and `pan close`.
 
 **Never "no data".** A skipped call throws `GitHubQuotaPausedError` and a
 refused call throws `GitHubRateLimitedError`. Callers keep their "failed"
@@ -3508,10 +3577,16 @@ failures, and the closed-issue reaper treats the issue as not closed.
 user GraphQL budget and lists the top callers; a banner in the system notices
 row names the pause end time and whether this machine's own use explains it;
 `pan doctor github-quota [--json]` prints the caller table, latest samples,
-the active pause, skipped projects and repos without the App.
-`GET /api/github-quota` returns the dashboard's snapshot. Calls from the ~35
-unmigrated `gh` sites show up only as the snapshot's `unattributed` points
-(migrating them is tracked in PAN-4302).
+the active pause, skipped projects and repos without the App. Since PAN-6698
+it also prints four sections after the caller table: **Calls by family**
+(caller rows, family columns), **Top operations** (the ten that spent the most
+points), **Refusals, last hour** (time, kind, family, caller, pool, and what
+GitHub said: HTTP status, `x-ratelimit-resource`, remaining, `retry-after`),
+and **Unattributed by pool** for `user graphql`, `user rest` and `app rest`
+(points the latest sample shows spent that no metered caller claims: another
+tool or machine on the same identity, or a call outside the doors).
+`GET /api/github-quota` returns the dashboard's snapshot, with the same four
+lists as `families`, `topOps`, `refusalLog` and `unattributedByPool`.
 
 ## The pipeline journal (post-Cut follow-up to PAN-3917)
 
@@ -3878,7 +3953,7 @@ for the issue is in flight, the route answers 202 with `adopting: true` and
 starts nothing; the adoption starts the review itself when it finishes.
 "The worktree exists" does not mean "ready to verify": adoption creates the
 worktree before its final head check, and a verification started in that
-window merges `origin/main` into the workspace, moves its head and makes
+window can merge `origin/main` into the workspace, moving its head and making
 adoption refuse with `workspace-head-mismatch`. Adoption's head check stays
 exact.
 

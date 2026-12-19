@@ -36,7 +36,9 @@ export function readGraphqlRateLimit(stdout: string): Partial<LedgerEntry> {
 }
 
 function defaultExec(args: string[]): Promise<{ stdout: string }> {
-  return runGh(args, { timeout: 30_000, maxBuffer: 4 * 1024 * 1024, onSuccess: readGraphqlRateLimit });
+  return runGh(args, {
+    fallbackCaller: 'pipeline-membership', timeout: 30_000, maxBuffer: 4 * 1024 * 1024, onSuccess: readGraphqlRateLimit,
+  });
 }
 
 function defaultDelay(ms: number): Promise<void> {

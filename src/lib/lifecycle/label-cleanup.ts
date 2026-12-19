@@ -8,14 +8,11 @@
  * Adds:    merged (unless `addMergedLabel: false` — an open epic's slice merge, PAN-5279)
  */
 
-import { exec } from 'child_process';
-import { promisify } from 'util';
 import { Effect } from 'effect';
 import type { LifecycleContext, StepResult } from './types.js';
 import { stepOk, stepSkipped, stepFailed, getLinearApiKey } from './types.js';
 import { extractNumber, extractPrefix } from '../issue-id.js';
-
-const execAsync = promisify(exec);
+import { runGh } from '../github-quota/run-gh.js';
 
 const MERGED_LABEL = 'merged';
 const MERGED_COLOR = '0e8a16'; // green
@@ -68,24 +65,28 @@ async function cleanupLabelsGitHub(ctx: LifecycleContext, addMerged: boolean): P
   try {
     if (addMerged) {
       // Ensure merged label exists
-      await execAsync(
-        `gh label create "${MERGED_LABEL}" --repo ${owner}/${repo} --color "${MERGED_COLOR}" --description "Merged to main" --force 2>/dev/null || true`,
-        { encoding: 'utf-8' },
-      );
+      try {
+        await runGh(
+          ['label', 'create', MERGED_LABEL, '--repo', `${owner}/${repo}`, '--color', MERGED_COLOR, '--description', 'Merged to main', '--force'],
+          { caller: 'lifecycle', timeout: 0 },
+        );
+      } catch {
+        // The shell form ended in `|| true`: a failed label create never stopped the edit below.
+      }
 
       // Add merged label
-      await execAsync(
-        `gh issue edit ${number} --repo ${owner}/${repo} --add-label "${MERGED_LABEL}"`,
-        { encoding: 'utf-8' },
+      await runGh(
+        ['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, '--add-label', MERGED_LABEL],
+        { caller: 'lifecycle', timeout: 0 },
       );
     }
 
     // Fetch current labels to avoid 404 spam from removing non-existent labels (PAN-925)
     let currentLabels: string[] = [];
     try {
-      const { stdout: labelJson } = await execAsync(
-        `gh issue view ${number} --repo ${owner}/${repo} --json labels --jq '.labels[].name'`,
-        { encoding: 'utf-8' },
+      const { stdout: labelJson } = await runGh(
+        ['issue', 'view', String(number), '--repo', `${owner}/${repo}`, '--json', 'labels', '--jq', '.labels[].name'],
+        { caller: 'lifecycle', timeout: 0 },
       );
       currentLabels = labelJson.trim().split('\n').filter(Boolean);
     } catch {
@@ -96,9 +97,9 @@ async function cleanupLabelsGitHub(ctx: LifecycleContext, addMerged: boolean): P
     // Remove only labels that actually exist on the issue
     const labelsToRemove = LABELS_TO_REMOVE.filter(l => currentLabels.includes(l));
     for (const label of labelsToRemove) {
-      await execAsync(
-        `gh issue edit ${number} --repo ${owner}/${repo} --remove-label "${label}"`,
-        { encoding: 'utf-8' },
+      await runGh(
+        ['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, '--remove-label', label],
+        { caller: 'lifecycle', timeout: 0 },
       );
     }
 

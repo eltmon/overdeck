@@ -50,7 +50,7 @@ async function listPullRequestsWithGh(
       '--json', 'number,state,mergedAt,updatedAt',
       '--limit', '20',
     ],
-    { timeout: 15_000 },
+    { fallbackCaller: 'pr-facts', timeout: 15_000 },
   );
   const trimmed = stdout.trim();
   if (!trimmed) return [];

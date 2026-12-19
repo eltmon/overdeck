@@ -9,6 +9,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { getAgentState, getAgentRuntimeState, messageAgent, transitionIssueToInProgress } from '../../../../lib/agents.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
 import { commentOnArtifact, parseArtifactRef } from '../../../../lib/forge.js';
+import { runGh } from '../../../../lib/github-quota/run-gh.js';
 import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { getDerivedIssueState } from '../../services/derived-issue-state.js';
@@ -20,7 +21,6 @@ import { syncBranchSteps } from '../workspaces/merge-agent-sync-steps.js';
 import { killSession } from '../../../../lib/tmux.js';
 import {
   _serverManagedMerges,
-  execFileAsync,
   firePostMergeLifecycle,
   readJsonBody,
   specialistEventRole,
@@ -355,10 +355,9 @@ const postSpecialistsDoneRoute = HttpRouter.add(
             if (prMatch) {
               const [, owner, repo, prNumber] = prMatch;
               const commentBody = `## Merge Failed\n\n${notes || 'Merge could not be completed.'}\n\nThe issue has been moved back to In Progress. The work agent needs to resolve conflicts and resubmit.`;
-              await execFileAsync(
-                'gh',
+              await runGh(
                 ['api', `repos/${owner}/${repo}/issues/${prNumber}/comments`, '--field', `body=${commentBody}`],
-                { encoding: 'utf-8' },
+                { caller: 'review', timeout: 0 },
               );
               console.log(`[specialists/done] Posted merge failure comment on ${prUrl}`);
             }

@@ -11,7 +11,6 @@
  * - Instant serve from cache (sub-100ms dashboard loads)
  */
 
-import { Octokit } from '@octokit/rest';
 import { Effect } from 'effect';
 import { existsSync } from 'fs';
 import { stat } from 'fs/promises';
@@ -29,6 +28,7 @@ import { findPlan, readWorkspacePlan } from '../../../lib/xbrief/io.js';
 import type { XBriefDocument } from '../../../lib/xbrief/types.js';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
 import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';
+import { createMeteredOctokit } from '../../../lib/github-quota/octokit-meter.js';
 import { patRestPauseDelayMs, recordOctokitFailure, recordOctokitPage } from '../../../lib/github-quota/rest-meter.js';
 import { displayStatusForCanonical, getCanonicalStatus, mapRallyStateToCanonical, shouldRefreshPlanningStateForIssue } from './issue-status-mapping.js';
 export { displayStatusForCanonical, getCanonicalStatus, shouldRefreshPlanningStateForIssue } from './issue-status-mapping.js';
@@ -1064,7 +1064,7 @@ export class IssueDataService {
     }
 
     const allIssues: any[] = [];
-    const octokit = new Octokit({ auth: config.token });
+    const octokit = createMeteredOctokit({ auth: config.token }, null); // PAN-6698: no hooks; each page is metered below
 
     for (const { owner, repo, prefix } of config.repos) {
       try {
@@ -1107,7 +1107,7 @@ export class IssueDataService {
   }
 
   private async fetchGitHubRepoIssues(
-    octokit: Octokit,
+    octokit: ReturnType<typeof createMeteredOctokit>,
     owner: string,
     repo: string,
     state: 'open' | 'closed',
@@ -1143,7 +1143,7 @@ export class IssueDataService {
       // Use paginate to fetch ALL pages (not just the first 100)
       let newEtag: string | undefined;
       const allData = await octokit.paginate(octokit.issues.listForRepo, requestParams, (response) => {
-        void recordOctokitPage('issue-poller', response.headers);
+        void recordOctokitPage('issue-poller', response.headers, 'core');
         // Extract rate limit from each response
         const remaining = parseInt(response.headers['x-ratelimit-remaining'] as string);
         const total = parseInt(response.headers['x-ratelimit-limit'] as string);
@@ -1231,7 +1231,7 @@ export class IssueDataService {
           return issue;
         });
       }
-      await recordOctokitFailure('issue-poller', err);
+      await recordOctokitFailure('issue-poller', err, 'core');
       throw err;
     }
   }

@@ -119,7 +119,7 @@ async function defaultIsMerged(ref: BlockerRef): Promise<boolean> {
     const facts = await getPrFacts(ref.id, {}, { preferBranch: `feature/${ref.id.toLowerCase()}` });
     return facts.merged === true;
   }
-  const { stdout } = await runGh(['pr', 'view', String(ref.number), '--repo', ref.repo, '--json', 'state']);
+  const { stdout } = await runGh(['pr', 'view', String(ref.number), '--repo', ref.repo, '--json', 'state'], { fallbackCaller: 'pr-facts' });
   return (JSON.parse(stdout) as { state?: string }).state === 'MERGED';
 }
 

@@ -277,6 +277,42 @@ names the term that set the delay:
 | Dashboard cold load | 3-5s | <100ms (from SQLite) |
 | Dashboard restart recovery | Full re-fetch | Instant (SQLite persists) |
 
+## GitHub quota attribution (PAN-6698)
+
+The cache and the poller above cut how often Overdeck asks GitHub. The quota
+ledger says who asked. PAN-4264 added it; PAN-6698 made it answer "which
+endpoint, and which subsystem" for every call. The policy (pause rules, who is
+paused) is in [PIPELINE-GATES.md](PIPELINE-GATES.md#github-quota-policy-pan-4264).
+
+- **Family.** GitHub's burst limits apply per endpoint family, and the hourly
+  budget does not show them: on 2026-12-18 every Actions call was refused while
+  the REST budget showed 4,630 of 5,000 left. So each ledger line records a
+  `family`: `graphql`, `core`, `actions` (any `/actions/` path, `gh run`,
+  `gh workflow`), `checks` (`/check-runs`, `/check-suites`, `/status`,
+  `/statuses`), `search` or `other`. `src/lib/github-quota/family.ts` derives
+  it from the `gh` arguments or the REST path.
+- **Op.** Each line also records an `op` with ids removed, so calls group:
+  `pr view`, `run list`, `GET repos/:o/:r/actions/runs`,
+  `POST repos/:o/:r/issues/:n/comments`.
+- **Doors.** A GitHub call in `src/` goes through one of four doors, each of
+  which checks the pause gate and writes the ledger line: `runGh` (the `gh`
+  CLI, user pool, or the App pool when given an App `GH_TOKEN`), the App REST
+  door in `github-app.ts` and `rest-meter.ts`, the PAT client `ghFetch`, and
+  `createMeteredOctokit`. ESLint (`RAW_GITHUB_SELECTORS` in `.eslintrc.cjs`)
+  rejects a raw `gh` exec, a raw `api.github.com` fetch and `new Octokit`
+  outside the door files.
+- **Callers.** Every call names the subsystem that made it. PAN-6698 added
+  `merge`, `review`, `ci-feedback`, `lifecycle`, `pr-facts`, `cli`, `ui`,
+  `plan-usage`, `mirror` and `github-state`, so the old catch-all names
+  `other` and `app-rest` mean "a call nobody labelled". Under a test runner
+  such a call throws.
+- **Refusals.** A refused call's line keeps what GitHub said: the HTTP
+  status, `x-ratelimit-resource`, `x-ratelimit-remaining` and `retry-after`.
+  `pan doctor github-quota` lists them under "Refusals, last hour".
+- **The PAT client never waits for the hourly reset.** With fewer than 5 calls
+  left it fails with `RateLimited` at once, where it used to hold its caller
+  until the reset.
+
 ## Verification
 
 1. **Rate limit**: After 10 minutes, verify `gh api graphql -f query='{rateLimit(dryRun:true){used remaining resetAt}}'` shows `remaining` near 5000 (PAN-4291: REST `/rate_limit`'s GraphQL bucket does not track this)

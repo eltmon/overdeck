@@ -171,7 +171,7 @@ Workspace setup records a content hash of each agent-template file and of the re
 | `{{PROJECTS_DIR}}` | `/home/user/projects` | Parent directory of the project root |
 | `{{WORKSPACE_PATH}}` | `/home/user/projects/myapp/workspaces/feature-min-123` | Workspace directory |
 | `{{HOME}}` | `/home/user` | Home directory |
-| `{{CHANGED_BASE}}` | `origin/main` | Git ref quality gates diff against (set only when quality gates run) |
+| `{{CHANGED_BASE}}` | `origin/main` | Git ref quality gates diff against (set only when quality gates run); the merge base commit when verification did not merge the target branch |
 
 ## What Your Project Needs to Provide
 

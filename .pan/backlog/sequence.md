@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T16:16:18.229665Z · model: claude-opus-5-5 · open: 796_
+_Last sequenced: 2026-12-19T16:33:31.455051Z · model: claude-opus-5-5 · open: 795_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -15,7 +15,6 @@ _Last sequenced: 2026-12-19T16:16:18.229665Z · model: claude-opus-5-5 · open: 
 | 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
 | 15 | PAN-5863 | S | high | ok |  |  | pan close refuses a merged polyrepo issue with no primary-repo MR; use the member-repo forge-merge evidence it already has. |
 | 15 | PAN-5868 | S | high | ok |  |  | Follow-up PRs on a branch other than feature/<issue> still cannot be reviewed after #5861; make the convention explicit. |
-| 15 | PAN-5999 | S | high | ok |  |  | Covered by open PR #6834 (PAN-5863), do not start: close-out can't find a sibling issue's PR that closes the issue. |
 | 15 | PAN-6113 | M | high | ok |  |  | Verification's merge-main commit plus review push cancels in-flight PR CI (23 of 69 cancellations); merge only when needed. |
 | 15 | PAN-6339 | S | high | ok |  |  | PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
@@ -38,14 +37,12 @@ _Last sequenced: 2026-12-19T16:16:18.229665Z · model: claude-opus-5-5 · open: 
 | 16 | PAN-6284 | S | high | ok |  |  | Isolated agent can commit .claude/settings.json into a forwarded --cwd subdir; deny **/.claude writes, no pre-trust of subdirs. |
 | 16 | PAN-6335 | S | high | ok |  |  | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
 | 16 | PAN-6543 | M | high | ok |  |  | 15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result). |
-| 16 | PAN-6828 | S | high | ok |  |  | Covered by open PR #6834 (PAN-5863), do not start: close-out keeps finished handoff worktrees over their own brief file. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
 | 18 | PAN-5913 | S | high | needs-refinement |  |  | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
 | 18 | PAN-6009 | S | high | ok |  |  | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
 | 18 | PAN-6423 | S | high | ok |  |  | pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only. |
-| 18 | PAN-6817 | S | high | ok |  |  | Polyrepo GitHub issues approved only by marker comment stay in-review on the board; judge undecided member rows by their own facts. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 19 | PAN-5969 | S | high | ok |  |  | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
 | 19 | PAN-5971 | S | high | ok |  |  | heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal. |
@@ -493,7 +490,7 @@ _Last sequenced: 2026-12-19T16:16:18.229665Z · model: claude-opus-5-5 · open: 
 | 455 | PAN-6216 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6212 reconciler fix: eventsImported undercount, oversized unterminated last line unreported. |
 | 455 | PAN-6323 | S | medium | ok |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
 | 455 | PAN-6757 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6689 CI warning: read all workflow pages before reporting absence, normalize repo identity. |
-| 455 | PAN-6832 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PR #6822: changelog overclaims GitLab approval (fix before release); shared head SHA lookup. |
+| 455 | PAN-6832 | XS | medium | ok |  |  | Covered by open PR #6836 (PAN-6830), do not start: changelog overclaims GitLab approval; shared head SHA approval lookup. |
 | 456 | PAN-5560 | S | medium | ok |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
 | 456 | PAN-5903 | M | medium | ok |  |  | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
 | 457 | PAN-2976 | L | medium | ok |  |  | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
@@ -800,7 +797,9 @@ _Last sequenced: 2026-12-19T16:16:18.229665Z · model: claude-opus-5-5 · open: 
 | 905 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
 | 906 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 909 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
+| 910 | PAN-5999 | S | low | ok |  |  | Fixed by merged PR #6834, do not start: close-out now finds another issue's merged PR by closing reference. Verify and close. |
 | 910 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
+| 910 | PAN-6828 | S | low | ok |  |  | Fixed by merged PR #6834, do not start: close-out now ignores the handoff brief and Android build output. Verify and close. |
 
 ## Rationale detail
 
@@ -843,10 +842,6 @@ New substrate issue: close-out for polyrepo issues reads one primary-repo PR, so
 ### PAN-5868 (rank 15)
 
 Rank unchanged; dependency PAN-5851 merged (#5861), so it is dropped from dependsOn and this issue is now unblocked.
-
-### PAN-5999 (rank 15)
-
-Rank unchanged: open PR #6834 (PAN-5863) also closes this issue, so it needs no separate pickup while that PR is open.
 
 ### PAN-6113 (rank 15)
 
@@ -936,10 +931,6 @@ New follow-up from #6314: the confirmation step is already live, and if Android 
 
 New follow-up on the just-merged multi-tenant ACL work; several Major findings touch access enforcement (member streams that outlive membership, connections left open when token persistence fails), so it ranks beside other merged-PR CodeRabbit follow-ups in the high tier. Each finding is either fixed or closed with a reason.
 
-### PAN-6828 (rank 16)
-
-Rank unchanged: open PR #6834 (PAN-5863) also closes this issue, so it needs no separate pickup while that PR is open; it still matters because 64 finished worktrees hold 37.8 GB on a 95% full disk.
-
 ### PAN-5833 (rank 17)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
@@ -963,10 +954,6 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
 ### PAN-6423 (rank 18)
 
 New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.
-
-### PAN-6817 (rank 18)
-
-New substrate follow-up from the review of PR #6812 (PAN-5791): botland issues never show ready on the board, but merging is not blocked because the ready set and merge gate read the markers themselves, so it ranks behind PAN-6813 and PAN-6816.
 
 ### PAN-4544 (rank 19)
 
@@ -1124,6 +1111,18 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
 
 PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocked; rank held at 19 near the top tier because its offenders are already measured and file-referenced.
 
+### PAN-6340 (rank 26)
+
+New: misleading review artifacts caused no bad merge, but readers and tools misread them as approvals; small, well-specified fix, so medium priority among pipeline hygiene items.
+
+### PAN-5962 (rank 27)
+
+New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate vault syncs after a restart. Small fix with a ready regression test, but no label and limited blast radius, so medium.
+
+### PAN-6623 (rank 27)
+
+PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unblocked; rank held with other CI-test repairs.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1131,10 +1130,10 @@ PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocke
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T16:16:18.229665Z",
+  "generatedAt": "2026-12-19T16:33:31.455051Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 796,
+  "openCount": 795,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1264,19 +1263,6 @@ PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocke
       "dependsOn": [],
       "why": "Follow-up PRs on a branch other than feature/<issue> still cannot be reviewed after #5861; make the convention explicit.",
       "rationale": "Rank unchanged; dependency PAN-5851 merged (#5861), so it is dropped from dependsOn and this issue is now unblocked.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5999",
-      "rank": 15,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Covered by open PR #6834 (PAN-5863), do not start: close-out can't find a sibling issue's PR that closes the issue.",
-      "rationale": "Rank unchanged: open PR #6834 (PAN-5863) also closes this issue, so it needs no separate pickup while that PR is open.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1567,19 +1553,6 @@ PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocke
       "planning": "auto"
     },
     {
-      "issue": "PAN-6828",
-      "rank": 16,
-      "size": "S",
-      "importance": "high",
-      "score": 73,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Covered by open PR #6834 (PAN-5863), do not start: close-out keeps finished handoff worktrees over their own brief file.",
-      "rationale": "Rank unchanged: open PR #6834 (PAN-5863) also closes this issue, so it needs no separate pickup while that PR is open; it still matters because 64 finished worktrees hold 37.8 GB on a 95% full disk.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5833",
       "rank": 17,
       "size": "M",
@@ -1654,19 +1627,6 @@ PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocke
       "dependsOn": [],
       "why": "pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only.",
       "rationale": "New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6817",
-      "rank": 18,
-      "size": "S",
-      "importance": "high",
-      "score": 64,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Polyrepo GitHub issues approved only by marker comment stay in-review on the board; judge undecided member rows by their own facts.",
-      "rationale": "New substrate follow-up from the review of PR #6812 (PAN-5791): botland issues never show ready on the board, but merging is not blocked because the ready set and merge gate read the markers themselves, so it ranks behind PAN-6813 and PAN-6816.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7398,8 +7358,8 @@ PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocke
       "score": 44,
       "condition": "ok",
       "dependsOn": [],
-      "why": "2 Minor CodeRabbit findings on merged PR #6822: changelog overclaims GitLab approval (fix before release); shared head SHA lookup.",
-      "rationale": "New follow-up ranked with the other two-finding Minor CodeRabbit follow-ups; the changelog wording should be corrected before the next release.",
+      "why": "Covered by open PR #6836 (PAN-6830), do not start: changelog overclaims GitLab approval; shared head SHA approval lookup.",
+      "rationale": "Rank unchanged: open PR #6836 (PAN-6830) also closes this issue, so it needs no separate pickup while that PR is open.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11207,6 +11167,19 @@ PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocke
       "isEpic": true
     },
     {
+      "issue": "PAN-5999",
+      "rank": 910,
+      "size": "S",
+      "importance": "low",
+      "score": 10,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Fixed by merged PR #6834, do not start: close-out now finds another issue's merged PR by closing reference. Verify and close.",
+      "rationale": "Demoted from rank 15: PR #6834 (PAN-5863) merged 2026-12-19 and declares it closes this issue, so only verification and close-out remain.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-6455",
       "rank": 910,
       "size": "S",
@@ -11216,6 +11189,19 @@ PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocke
       "dependsOn": [],
       "why": "Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work.",
       "rationale": "Kept at rank 909 and dependency on PAN-6448 cleared: PR #6454 merged to main (b382fbe8f1a) with the fix and a covering test, so this issue only needs closing.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6828",
+      "rank": 910,
+      "size": "S",
+      "importance": "low",
+      "score": 10,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Fixed by merged PR #6834, do not start: close-out now ignores the handoff brief and Android build output. Verify and close.",
+      "rationale": "Demoted from rank 16: PR #6834 (PAN-5863) merged 2026-12-19 and declares it closes this issue, so only verification and close-out remain.",
       "gate": "auto",
       "planning": "auto"
     }
@@ -12454,20 +12440,6 @@ PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocke
       "confidence": 0.6
     },
     {
-      "from": "PAN-6817",
-      "to": "PAN-6830",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6817",
-      "to": "PAN-6832",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-6824",
       "to": "PAN-6829",
       "type": "informs",
@@ -12478,8 +12450,8 @@ PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocke
       "from": "PAN-6830",
       "to": "PAN-6832",
       "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.7
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-750",

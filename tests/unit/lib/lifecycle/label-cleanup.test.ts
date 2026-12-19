@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 // Use vi.hoisted to avoid initialization order issues
-const { mockExecAsync, mockGetLinearApiKey } = vi.hoisted(() => ({
+const { mockExecAsync, mockRunGh, mockGetLinearApiKey } = vi.hoisted(() => ({
   mockExecAsync: vi.fn().mockResolvedValue({ stdout: '', stderr: '' }),
+  mockRunGh: vi.fn().mockResolvedValue({ stdout: '' }),
   mockGetLinearApiKey: vi.fn().mockReturnValue(null),
 }));
 
@@ -16,6 +17,8 @@ vi.mock('util', async (importOriginal) => {
     promisify: () => mockExecAsync,
   };
 });
+// PAN-6698: every gh call goes through the metered door, as an argument vector.
+vi.mock('../../../../src/lib/github-quota/run-gh.js', () => ({ runGh: mockRunGh }));
 
 vi.mock('../../../../src/lib/lifecycle/types.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../src/lib/lifecycle/types.js')>();
@@ -51,9 +54,16 @@ describe('cleanupMergedLabels', () => {
     vi.clearAllMocks();
     mockGetLinearApiKey.mockReturnValue(null); // Default: no Linear
     mockExecAsync.mockResolvedValue({ stdout: '', stderr: '' });
+    mockRunGh.mockReset();
+    mockRunGh.mockResolvedValue({ stdout: '' });
   });
 
   describe('GitHub', () => {
+    const door = { caller: 'lifecycle', timeout: 0 };
+    const ghCalls = (): string[][] => mockRunGh.mock.calls.map((c: any[]) => c[0] as string[]);
+    const isLabelRead = (args: string[]) =>
+      args[0] === 'issue' && args[1] === 'view' && args[args.indexOf('--json') + 1] === 'labels';
+
     const ctx = {
       issueId: 'PAN-338',
       projectPath: '/tmp/test',
@@ -72,58 +82,71 @@ describe('cleanupMergedLabels', () => {
     it('calls gh label create to ensure merged label exists', async () => {
       await cleanupMergedLabels(ctx);
 
-      const calls = mockExecAsync.mock.calls.map((c: any[]) => c[0] as string);
-      expect(calls.some(c => c.includes('gh label create') && c.includes('"merged"'))).toBe(true);
+      // The description has spaces: it arrives as one argument.
+      expect(mockRunGh).toHaveBeenCalledWith(
+        ['label', 'create', 'merged', '--repo', 'eltmon/overdeck', '--color', '0e8a16', '--description', 'Merged to main', '--force'],
+        door,
+      );
+    });
+
+    it('still adds the merged label when creating it fails', async () => {
+      mockRunGh.mockImplementation(async (args: string[]) => {
+        if (args[0] === 'label' && args[1] === 'create') throw new Error('label create refused');
+        return { stdout: '' };
+      });
+
+      const result = await cleanupMergedLabels(ctx);
+
+      expect(result.success).toBe(true);
+      expect(mockRunGh).toHaveBeenCalledWith(['issue', 'edit', '338', '--repo', 'eltmon/overdeck', '--add-label', 'merged'], door);
     });
 
     it('calls gh issue edit to add merged label', async () => {
       await cleanupMergedLabels(ctx);
 
-      const calls = mockExecAsync.mock.calls.map((c: any[]) => c[0] as string);
-      expect(calls.some(c => c.includes('--add-label') && c.includes('"merged"'))).toBe(true);
+      expect(mockRunGh).toHaveBeenCalledWith(['issue', 'edit', '338', '--repo', 'eltmon/overdeck', '--add-label', 'merged'], door);
     });
 
     // PAN-5279: an open epic's slice merge strips workflow labels but never adds `merged`.
     it('removes workflow labels without adding merged when addMergedLabel is false', async () => {
-      mockExecAsync.mockImplementation(async (command: string) => {
-        if (command.includes('gh issue view') && command.includes('--json labels')) {
-          return { stdout: 'in-review\nepic\n', stderr: '' };
-        }
-        return { stdout: '', stderr: '' };
+      mockRunGh.mockImplementation(async (args: string[]) => {
+        if (isLabelRead(args)) return { stdout: 'in-review\nepic\n' };
+        return { stdout: '' };
       });
 
       const result = await cleanupMergedLabels(ctx, { addMergedLabel: false });
 
-      const calls = mockExecAsync.mock.calls.map((c: any[]) => c[0] as string);
+      const calls = ghCalls();
       expect(calls.some(c => c.includes('--add-label'))).toBe(false);
-      expect(calls.some(c => c.includes('gh label create'))).toBe(false);
-      expect(calls.filter(c => c.includes('--remove-label'))).toEqual([expect.stringContaining('"in-review"')]);
+      expect(calls.some(c => c[0] === 'label' && c[1] === 'create')).toBe(false);
+      expect(calls).toContainEqual(['issue', 'view', '338', '--repo', 'eltmon/overdeck', '--json', 'labels', '--jq', '.labels[].name']);
+      expect(calls.filter(c => c.includes('--remove-label'))).toEqual([
+        ['issue', 'edit', '338', '--repo', 'eltmon/overdeck', '--remove-label', 'in-review'],
+      ]);
       expect(result.success).toBe(true);
     });
 
     it('calls gh issue edit to remove workflow labels that are present on the issue', async () => {
-      mockExecAsync.mockImplementation(async (command: string) => {
-        if (command.includes('gh issue view') && command.includes('--json labels')) {
-          return { stdout: 'in-review\nin-progress\n', stderr: '' };
-        }
-        return { stdout: '', stderr: '' };
+      mockRunGh.mockImplementation(async (args: string[]) => {
+        if (isLabelRead(args)) return { stdout: 'in-review\nin-progress\n' };
+        return { stdout: '' };
       });
 
       await cleanupMergedLabels(ctx);
 
-      const calls = mockExecAsync.mock.calls.map((c: any[]) => c[0] as string);
-      const removeCalls = calls.filter(c => c.includes('--remove-label'));
+      const removeCalls = ghCalls().filter(c => c.includes('--remove-label'));
       expect(removeCalls.length).toBe(2);
       expect(removeCalls).toEqual(
         expect.arrayContaining([
-          expect.stringContaining('"in-review"'),
-          expect.stringContaining('"in-progress"'),
+          ['issue', 'edit', '338', '--repo', 'eltmon/overdeck', '--remove-label', 'in-review'],
+          ['issue', 'edit', '338', '--repo', 'eltmon/overdeck', '--remove-label', 'in-progress'],
         ]),
       );
+      for (const [, options] of mockRunGh.mock.calls) expect(options).toEqual(door);
     });
 
     it('returns stepFailed when gh CLI throws', async () => {
-      mockExecAsync.mockRejectedValue(new Error('gh: command not found'));
+      mockRunGh.mockRejectedValue(new Error('gh: command not found'));
 
       const result = await cleanupMergedLabels(ctx);
 

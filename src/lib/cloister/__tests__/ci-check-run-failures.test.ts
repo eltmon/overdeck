@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -9,7 +8,9 @@ import {
   withoutAggregateChecks,
 } from '../ci-check-run-failures.js';
 
-vi.mock('node:child_process', () => ({ execFile: vi.fn() }));
+// PAN-6698: every gh read goes through the metered door.
+const runGh = vi.hoisted(() => vi.fn());
+vi.mock('../../github-quota/run-gh.js', () => ({ runGh }));
 
 describe('extractTestFailureExcerpt (PAN-4534)', () => {
   it('takes the Vitest failure section, not the head of the log', () => {
@@ -129,12 +130,12 @@ describe('extractSemgrepFindingsExcerpt (PAN-4592)', () => {
 describe('collectCheckRunFailures with a Semgrep check (PAN-4592)', () => {
   it('excerpts a failing semgrep Actions job with the Semgrep extractor', async () => {
     const run = { id: 77, name: 'semgrep', conclusion: 'failure', details_url: 'https://github.com/o/r/actions/runs/1/job/77', html_url: null, app: { slug: 'github-actions' } };
-    vi.mocked(execFile).mockImplementation(((_file: string, args: string[], _opts: unknown, callback: (error: Error | null, stdout: string) => void) => {
+    runGh.mockImplementation(async (args: string[]) => {
       const path = args[args[1] === '--paginate' ? 2 : 1]!;
-      if (path.startsWith('repos/o/r/commits/abc123/check-runs')) callback(null, `${JSON.stringify(run)}\n`);
-      else if (path === 'repos/o/r/actions/jobs/77/logs') callback(null, SEMGREP_LOG);
-      else callback(new Error(`unexpected gh call: ${args.join(' ')}`), '');
-    }) as unknown as typeof execFile);
+      if (path.startsWith('repos/o/r/commits/abc123/check-runs')) return { stdout: `${JSON.stringify(run)}\n` };
+      if (path === 'repos/o/r/actions/jobs/77/logs') return { stdout: SEMGREP_LOG };
+      throw new Error(`unexpected gh call: ${args.join(' ')}`);
+    });
 
     const failures = await collectCheckRunFailures('o', 'r', 'abc123');
 
@@ -144,5 +145,24 @@ describe('collectCheckRunFailures with a Semgrep check (PAN-4592)', () => {
       url: 'https://github.com/o/r/actions/runs/1/job/77',
       excerpt: extractSemgrepFindingsExcerpt(SEMGREP_LOG),
     }]);
+    // The check-run list keeps the 1 MiB default buffer; the job log asks for 16 MiB.
+    expect(runGh.mock.calls).toEqual([
+      [
+        ['api', '--paginate', 'repos/o/r/commits/abc123/check-runs?per_page=100', '--jq', '.check_runs[] | {id, name, conclusion, details_url, html_url, app: {slug: .app.slug}}'],
+        { caller: 'ci-feedback', timeout: 30_000, maxBuffer: 1024 * 1024 },
+      ],
+      [
+        ['api', 'repos/o/r/actions/jobs/77/logs'],
+        { caller: 'ci-feedback', timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
+      ],
+    ]);
+  });
+
+  it('is null when the check runs cannot be read', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    runGh.mockReset();
+    runGh.mockRejectedValue(new Error('gh: 502'));
+
+    await expect(collectCheckRunFailures('o', 'r', 'abc123')).resolves.toBeNull();
   });
 });

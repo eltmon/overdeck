@@ -46,6 +46,27 @@ async function writeUserGraphqlSample(remaining: number, resetAtMs: number, ageM
   });
 }
 
+async function writeSample(
+  pool: 'user' | 'pat' | 'app',
+  bucket: 'graphql' | 'rest',
+  remaining: number,
+  takenAtMs = NOW - 2 * MINUTE,
+): Promise<void> {
+  await appendLedgerEntry({
+    ts: new Date(takenAtMs).toISOString(),
+    kind: 'sample',
+    caller: 'quota-sampler',
+    pool,
+    bucket,
+    cost: 0,
+    estimated: false,
+    outcome: 'ok',
+    remaining,
+    limit: 5000,
+    resetAt: new Date(Date.now() + 40 * MINUTE).toISOString(),
+  });
+}
+
 describe('GitHub pause gate (PAN-4264)', () => {
   let home: string;
   const originalHome = process.env.OVERDECK_HOME;
@@ -243,6 +264,126 @@ describe('GitHub pause gate (PAN-4264)', () => {
     expect(events).toEqual([
       { caller: 'pr-sync', pool: 'user', bucket: 'graphql', kind: 'primary', ownUsageLow: true },
     ]);
+  });
+
+  describe('family-scoped secondary pauses (PAN-6698 D-7, D-8)', () => {
+    /** The 2026-12-18 refusal: a `gh` exec (no headers) refused on Actions while REST showed budget. */
+    const hiddenActionsRefusal = { kind: 'primary', family: 'actions' } as const;
+
+    it('records a headerless REST refusal with a fresh healthy sample as a 60-second pause on its family only', async () => {
+      await writeSample('user', 'rest', 4624);
+
+      const pause = await recordGitHubRefusal({
+        pool: 'user', bucket: 'rest', caller: 'pipeline-membership', refusal: hiddenActionsRefusal,
+      });
+
+      expect(pause).toMatchObject({ pool: 'user', bucket: 'rest', family: 'actions', kind: 'secondary' });
+      expect(untilMs(pause)).toBe(NOW + 60_000);
+      const file = JSON.parse(readFileSync(join(getGitHubQuotaDir(), 'pause.json'), 'utf8')) as { pauses: Record<string, unknown> };
+      expect(Object.keys(file.pauses)).toEqual(['user:rest:actions']);
+
+      // A non-essential caller still reads other REST families; only Actions calls are refused.
+      expect(() => assertGitHubCallAllowed('ci-repair', 'user', 'rest', Date.now(), 'core')).not.toThrow();
+      expect(() => assertGitHubCallAllowed('ci-repair', 'user', 'rest', Date.now(), 'checks')).not.toThrow();
+      expect(() => assertGitHubCallAllowed('ci-repair', 'user', 'rest')).not.toThrow();
+      expect(() => assertGitHubCallAllowed('ci-repair', 'user', 'rest', Date.now(), 'actions'))
+        .toThrowError(/GitHub rest calls paused until \d{2}:\d{2} \(secondary rate limit on actions calls\)/);
+      expect(() => assertGitHubCallAllowed('agent', 'user', 'rest', Date.now(), 'actions')).not.toThrow();
+      expect(activeGitHubPause('user', 'rest')).toBeUndefined();
+      expect(activeGitHubPause('user', 'rest', Date.now(), 'actions')).toMatchObject({ family: 'actions' });
+
+      expect(readLedgerWindow(Date.now()).filter((e) => e.kind === 'call')).toEqual([
+        expect.objectContaining({ outcome: 'secondary_limited', family: 'actions' }),
+      ]);
+    });
+
+    it('doubles a second refusal on the same family within 30 minutes to 120 seconds', async () => {
+      await writeSample('user', 'rest', 4624);
+      await recordGitHubRefusal({ pool: 'user', bucket: 'rest', caller: 'ci-repair', refusal: hiddenActionsRefusal });
+      await vi.advanceTimersByTimeAsync(61_000);
+
+      const start = Date.now();
+      const second = await recordGitHubRefusal({ pool: 'user', bucket: 'rest', caller: 'ci-repair', refusal: hiddenActionsRefusal });
+      expect(untilMs(second) - start).toBe(120_000);
+
+      // Another family starts its own doubling.
+      const other = await recordGitHubRefusal({
+        pool: 'user', bucket: 'rest', caller: 'ci-repair', refusal: { kind: 'primary', family: 'checks' },
+      });
+      expect(other).toMatchObject({ family: 'checks', kind: 'secondary' });
+      expect(untilMs(other) - start).toBe(60_000);
+    });
+
+    it('keeps a primary refusal with a zero-remaining sample as a whole-bucket pause', async () => {
+      await writeSample('user', 'rest', 0);
+
+      const pause = await recordGitHubRefusal({
+        pool: 'user', bucket: 'rest', caller: 'ci-repair', refusal: hiddenActionsRefusal,
+      });
+
+      expect(pause.kind).toBe('primary');
+      expect(pause.family).toBeUndefined();
+      expect(untilMs(pause)).toBe(NOW + 40 * MINUTE);
+      expect(() => assertGitHubCallAllowed('ci-repair', 'user', 'rest', Date.now(), 'core'))
+        .toThrowError(GitHubQuotaPausedError);
+      expect(() => assertGitHubCallAllowed('ci-repair', 'user', 'rest', Date.now(), 'actions'))
+        .toThrowError(GitHubQuotaPausedError);
+    });
+
+    it('keeps a headerless GraphQL refusal primary even when a fresh sample shows 80 % remaining', async () => {
+      await writeSample('user', 'graphql', 4000);
+
+      const pause = await recordGitHubRefusal({
+        pool: 'user', bucket: 'graphql', caller: 'pr-cache', refusal: { kind: 'primary', family: 'graphql' },
+      });
+
+      expect(pause.kind).toBe('primary');
+      expect(pause.family).toBeUndefined();
+      expect(untilMs(pause)).toBe(NOW + 10 * MINUTE);
+      expect(() => assertGitHubCallAllowed('pr-cache', 'user', 'graphql')).toThrowError(GitHubQuotaPausedError);
+    });
+
+    it('keeps a REST refusal whose own headers were read primary even when a fresh sample shows 90 % remaining', async () => {
+      await writeSample('app', 'rest', 4500);
+      const resetAtSec = Math.floor((NOW + 30 * MINUTE) / 1000);
+
+      const pause = await recordGitHubRefusal({
+        pool: 'app', bucket: 'rest', caller: 'ci-repair',
+        refusal: { kind: 'primary', family: 'actions', remaining: 0, resetAtSec, headersSeen: true },
+      });
+
+      expect(pause.kind).toBe('primary');
+      expect(pause.family).toBeUndefined();
+      expect(untilMs(pause)).toBe(resetAtSec * 1000);
+    });
+
+    it('keeps the bucket pause when the only sample is 10 minutes old or shows 5 % or less', async () => {
+      await writeSample('user', 'rest', 4624, NOW - 10 * MINUTE);
+      const stale = await recordGitHubRefusal({ pool: 'user', bucket: 'rest', caller: 'ci-repair', refusal: hiddenActionsRefusal });
+      expect(stale.kind).toBe('primary');
+
+      await writeSample('pat', 'rest', 250);
+      const low = await recordGitHubRefusal({ pool: 'pat', bucket: 'rest', caller: 'issue-poller', refusal: { kind: 'primary', family: 'core' } });
+      expect(low.kind).toBe('primary');
+    });
+
+    it('pauses the whole bucket for a secondary refusal whose family is unknown', async () => {
+      const pause = await recordGitHubRefusal({
+        pool: 'user', bucket: 'rest', caller: 'ci-repair', refusal: { kind: 'secondary' },
+      });
+      expect(pause.family).toBeUndefined();
+      expect(() => assertGitHubCallAllowed('ci-repair', 'user', 'rest', Date.now(), 'core'))
+        .toThrowError(GitHubQuotaPausedError);
+    });
+
+    it('leaves a family pause alone when a sample reconciles the bucket', async () => {
+      await writeSample('user', 'rest', 4624);
+      await recordGitHubRefusal({ pool: 'user', bucket: 'rest', caller: 'ci-repair', refusal: hiddenActionsRefusal });
+
+      await reconcileGitHubPauseWithSample({ pool: 'user', bucket: 'rest', remaining: 4600 });
+
+      expect(activeGitHubPause('user', 'rest', Date.now(), 'actions')).toMatchObject({ kind: 'secondary' });
+    });
   });
 
   it('reads no pause when pause.json is missing or corrupt', () => {

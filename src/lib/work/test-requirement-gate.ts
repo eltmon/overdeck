@@ -15,6 +15,7 @@ import { getLinearApiKey } from '../shadow-utils.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
 import { createJiraTrackerForIssue } from '../tracker/factory.js';
 import { ProcessSpawnError } from '../errors.js';
+import { runGh } from '../github-quota/run-gh.js';
 
 const execAsync = promisify(exec);
 
@@ -138,9 +139,9 @@ export function fetchIssueBodyForGate(issueId: string): Effect.Effect<string | n
     const ghInfo = resolveGitHubIssue(issueId);
 
     if (ghInfo.isGitHub) {
-      const command = `gh issue view ${ghInfo.number} --repo ${ghInfo.owner}/${ghInfo.repo} --json body --jq '.body'`;
-      const result = yield* Effect.tryPromise<{ stdout: string; stderr: string }, TrackerFetchError>({
-        try: () => execAsync(command),
+      const args = ['issue', 'view', String(ghInfo.number), '--repo', `${ghInfo.owner}/${ghInfo.repo}`, '--json', 'body', '--jq', '.body'];
+      const result = yield* Effect.tryPromise<{ stdout: string }, TrackerFetchError>({
+        try: () => runGh(args, { caller: 'lifecycle', timeout: 0 }),
         catch: (cause) =>
           new TrackerFetchError({
             issueId,

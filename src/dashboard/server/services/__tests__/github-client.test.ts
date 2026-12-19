@@ -363,6 +363,34 @@ describe('GitHubClient quota metering (PAN-4264)', () => {
     expect(readActivePause()).toEqual([expect.objectContaining({ pool: 'pat', bucket: 'rest', kind: 'primary' })]);
   });
 
+  it('fails with RateLimited at once, without a fetch, when the last response left under 5 calls (PAN-6698 FR-5)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 18, 21, 0));
+    try {
+      const resetAtSec = Math.floor(Date.now() / 1000) + 1800;
+      mockFetch.mockResolvedValueOnce(new Response(JSON.stringify({
+        number: 7, title: 't', body: '', state: 'open', labels: [], html_url: 'u',
+      }), { status: 200, headers: { 'x-ratelimit-remaining': '3', 'x-ratelimit-reset': String(resetAtSec) } }));
+
+      const { GitHubClient, GitHubClientLive } = await import('../github-client.js');
+      const { RateLimited } = await import('../typed-errors.js');
+      const secondCall = await runProgram(Effect.gen(function* () {
+        const client = yield* GitHubClient;
+        yield* client.getIssue('owner', 'repo', 7);
+        return yield* Effect.exit(client.getIssue('owner', 'repo', 7));
+      }).pipe(Effect.provide(GitHubClientLive)));
+
+      // No timer was advanced: the second call failed without waiting for the reset.
+      expect(Exit.isFailure(secondCall)).toBe(true);
+      const err = Exit.isFailure(secondCall) ? Cause.squash(secondCall.cause) : null;
+      expect(err).toBeInstanceOf(RateLimited);
+      expect((err as InstanceType<typeof RateLimited>).retryAfter).toBe(1800);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('appends a pat-pool ledger line for a successful call', async () => {
     mockFetch.mockResolvedValueOnce(new Response(JSON.stringify({
       number: 7, title: 't', body: '', state: 'open', labels: [], html_url: 'u',

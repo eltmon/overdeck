@@ -9,6 +9,7 @@ import type { ExecResult } from '../interface.js';
 const h = vi.hoisted(() => ({
   home: '',
   hostCommands: [] as string[],
+  ghCalls: [] as Array<{ args: string[]; opts: Record<string, unknown> }>,
   ghToken: 'test-github-token',
 }));
 
@@ -23,11 +24,19 @@ vi.mock('child_process', async (importOriginal) => {
     ...actual,
     exec: (command: string, _opts: unknown, cb: (err: Error | null, out?: { stdout: string; stderr: string }) => void) => {
       h.hostCommands.push(command);
-      if (command === 'gh auth token') cb(null, { stdout: `${h.ghToken}\n`, stderr: '' });
-      else cb(new Error(`unexpected host command: ${command}`));
+      cb(new Error(`unexpected host command: ${command}`));
     },
   };
 });
+
+// PAN-6698: `gh auth token` goes through the metered door, not a shell string.
+vi.mock('../../github-quota/run-gh.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../github-quota/run-gh.js')>()),
+  runGh: async (args: string[], opts: Record<string, unknown>) => {
+    h.ghCalls.push({ args, opts });
+    return { stdout: `${h.ghToken}\n` };
+  },
+}));
 
 vi.mock('../../claude-permissions.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../claude-permissions.js')>();
@@ -58,6 +67,7 @@ const decodeEcho = (command: string) => Buffer.from(/echo '([^']+)'/.exec(comman
 beforeEach(() => {
   h.home = mkdtempSync(join(tmpdir(), 'vm-setup-test-'));
   h.hostCommands = [];
+  h.ghCalls = [];
 });
 
 afterEach(() => {
@@ -88,7 +98,11 @@ describe('syncGitHubAuth', () => {
     const { run, commands } = recorder();
 
     expect(await syncGitHubAuth(run)).toBe(true);
-    expect(h.hostCommands).toEqual(['gh auth token']);
+    expect(h.hostCommands).toEqual([]);
+    expect(h.ghCalls.map((call) => call.args)).toEqual([['auth', 'token']]);
+    expect(h.ghCalls[0].opts).toMatchObject({ caller: 'cli', timeout: 10000 });
+    // The token read calls no GitHub API, so the ledger records it at cost 0.
+    expect((h.ghCalls[0].opts.onSuccess as () => unknown)()).toEqual({ cost: 0, estimated: false });
     expect(commands).toEqual([`echo '${b64(h.ghToken)}' | base64 -d | gh auth login --with-token && gh auth setup-git`]);
     expect(commands[0]).not.toContain(h.ghToken);
   });

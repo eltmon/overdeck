@@ -25,7 +25,9 @@
  * branch is not on origin yet is left as it is. A move is journaled as
  * `workspace.synced-to-pr-head`.
  *
- * `syncSingleRepo` (the merge of `origin/<target>`) lives here too.
+ * `syncSingleRepo` (the merge of `origin/<target>`) lives here too, and so does
+ * `skipCleanTargetMerge` (PAN-6113), which leaves the branch at its PR head
+ * when CI already tests it merged with the target.
  *
  * PAN-6772: every git process runs through the git dir the project's
  * registered checkout records for the root (`workspaceRootGitEnv`), never the
@@ -51,6 +53,10 @@ export interface SyncResult {
   targetBranch: string;
   success: boolean;
   alreadyUpToDate?: boolean;
+  /** PAN-6113: the target merges cleanly and was left out; HEAD is this many commits behind it. */
+  commitsBehind?: number;
+  /** Set with `commitsBehind`: where the branch left the target. */
+  mergeBase?: string;
   hasConflicts?: boolean;
   conflictLines?: string;
   errorOutput?: string;
@@ -89,6 +95,37 @@ export async function syncSingleRepo(gitDir: string, targetBranch: string, env?:
     const rawOutput = mergeOut || mergeErr.message || '(no output)';
     const errorOutput = rawOutput.length > 3000 ? rawOutput.slice(0, 3000) + '\n...(truncated)' : rawOutput;
     return { repoDir: gitDir, repoName, targetBranch, success: false, errorOutput };
+  }
+}
+
+/**
+ * PAN-6113: verification's merge of `origin/<target>` was pushed for review,
+ * and that push cancelled the CI run already testing the PR merged with the
+ * target. Returns a successful result, with nothing merged, when the branch is
+ * at most `maxBehind` commits behind the target and merges cleanly
+ * (`git merge-tree`, which touches neither HEAD, the index nor the tree).
+ * Returns null when the caller must merge (`syncSingleRepo`): a conflict, a
+ * branch further behind, or any git error. GitHub's own `mergeable` is not
+ * read: it is null right after a push, which is when verification runs.
+ */
+export async function skipCleanTargetMerge(
+  gitDir: string,
+  targetBranch: string,
+  maxBehind: number,
+  env?: NodeJS.ProcessEnv,
+): Promise<SyncResult | null> {
+  const git = env ? prHeadGitWithEnv(env) : defaultGit;
+  const target = `origin/${targetBranch}`;
+  const result = { repoDir: gitDir, repoName: basename(gitDir), targetBranch, success: true };
+  try {
+    await git(gitDir, ['fetch', 'origin', targetBranch]);
+    const commitsBehind = Number(await git(gitDir, ['rev-list', '--count', `HEAD..${target}`]));
+    if (commitsBehind === 0) return { ...result, alreadyUpToDate: true };
+    if (!(commitsBehind <= maxBehind)) return null;
+    await git(gitDir, ['merge-tree', '--write-tree', 'HEAD', target]);
+    return { ...result, commitsBehind, mergeBase: await git(gitDir, ['merge-base', 'HEAD', target]) };
+  } catch {
+    return null;
   }
 }
 

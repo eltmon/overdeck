@@ -14,16 +14,15 @@
  * stay owned by ../workspaces.js and are imported here.
  */
 
-import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { parseIssueId, extractPrefix } from '../../../../lib/issue-id.js';
+import { runGh } from '../../../../lib/github-quota/run-gh.js';
 import {
   resolveProjectFromIssueSync,
   getProjectSync,
@@ -71,8 +70,6 @@ import {
   readWorkspaceGitStatus,
 } from '../../services/workspace-status-reader.js';
 
-const execFileAsync = promisify(execFile);
-
 function getWorkspaceLocation(issueId: string): 'local' | 'remote' | undefined {
   try {
     const meta = loadWorkspaceMetadata(issueId);
@@ -84,7 +81,7 @@ async function getMrUrlAsync(issueId: string, workspacePath: string): Promise<st
   try {
     const issueLower = issueId.toLowerCase();
     const branchName = `feature/${issueLower}`;
-    const { stdout } = await execFileAsync('gh', ['pr', 'view', branchName, '--json', 'url', '--jq', '.url'], { cwd: workspacePath, encoding: 'utf-8' });
+    const { stdout } = await runGh(['pr', 'view', branchName, '--json', 'url', '--jq', '.url'], { caller: 'ui', cwd: workspacePath, timeout: 0 });
     const url = stdout.trim();
     if (url) return url;
   } catch {

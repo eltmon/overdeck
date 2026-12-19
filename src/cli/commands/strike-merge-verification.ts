@@ -1,5 +1,6 @@
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
+import { runGh } from '../../lib/github-quota/run-gh.js';
 
 const execAsync = promisify(exec);
 
@@ -109,9 +110,9 @@ export async function verifyStrikeBranchMergedIntoMain(issueId: string, projectP
   }
 
   try {
-    const { stdout } = await execAsync(
-      `gh pr list --head ${quotedBranch} --state merged --json headRefOid,mergeCommit --limit 1`,
-      { cwd: projectPath, encoding: 'utf-8', timeout: 15000 },
+    const { stdout } = await runGh(
+      ['pr', 'list', '--head', branchName, '--state', 'merged', '--json', 'headRefOid,mergeCommit', '--limit', '1'],
+      { caller: 'cli', cwd: projectPath, timeout: 15000 },
     );
     const prs = JSON.parse(stdout) as Array<{ headRefOid?: string; mergeCommit?: { oid?: string } }>;
     const pr = prs[0];
