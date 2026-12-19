@@ -156,6 +156,42 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
       expect((await verdict(ws)).reason).toContain(`cannot tell which branch holds the commits in ${clone}`);
     });
 
+    describe('a checkout inside a gitignored folder (PAN-6006)', () => {
+      beforeEach(() => {
+        writeFileSync(join(projectPath, '.git', 'info', 'exclude'), 'vendor/\n');
+      });
+
+      it('keeps a separate clone whose own main holds an unpushed commit', async () => {
+        const clone = join(ws, 'vendor', 'x');
+        git(root, ['clone', '-q', join(root, 'origin.git'), clone]);
+        commitFile(clone, 'unpushed.ts', 'unpushed\n', 'unpushed work');
+        expect(git(ws, ['status', '--porcelain', '--untracked-files=all'])).toBe('');
+
+        expect((await verdict(ws)).reason).toContain(`cannot tell which branch holds the commits in ${clone}`);
+      });
+
+      it('judges a worktree of the same repository by its commits', async () => {
+        const worktree = join(ws, 'vendor', 'deep', 'wt');
+        git(projectPath, ['worktree', 'add', '-q', '--detach', worktree, BRANCH]);
+        expect(await verdict(ws)).toEqual({ clean: true });
+
+        commitFile(worktree, 'lost.ts', 'lost\n', 'detached work');
+        expect((await verdict(ws)).reason).toContain(`detached HEAD in ${worktree}`);
+      });
+
+      it('does not look inside node_modules or build output', async () => {
+        git(root, ['clone', '-q', join(root, 'origin.git'), join(ws, 'node_modules', 'dep')]);
+        git(root, ['clone', '-q', join(root, 'origin.git'), join(ws, 'vendor', 'dist', 'dep')]);
+        expect(await verdict(ws)).toEqual({ clean: true });
+      });
+
+      it('keeps the workspace when an ignored folder is nested too deeply to search', async () => {
+        mkdirSync(join(ws, 'vendor', ...Array.from({ length: 18 }, (_, depth) => `d${depth}`)), { recursive: true });
+        write(join(ws, 'vendor', 'file.txt'), 'x\n');
+        expect((await verdict(ws)).reason).toContain('nested too deeply to look for git checkouts');
+      });
+    });
+
     describe('a member cloned into the workspace (its refs die with the folder)', () => {
       let member: string;
 

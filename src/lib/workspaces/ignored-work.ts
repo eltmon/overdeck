@@ -19,8 +19,18 @@
  * itself a reason to keep the workspace. Git does not list ignored files
  * inside an untracked folder; such a folder's untracked files keep the
  * workspace through `git status` already.
+ *
+ * PAN-6006: a git checkout inside an ignored folder (`vendor/x/`) is ignored
+ * with it, so no `git status` shows it and nothing above names it.
+ * `findIgnoredNestedCheckouts` walks the collapsed ignored folders for a
+ * `.git`, never into `node_modules/`, build, cache or Overdeck output, and not
+ * below a checkout it found. The walk is bounded in folders and depth; past a
+ * bound it throws, and the caller keeps the workspace.
  */
 import { execFile } from 'node:child_process';
+import type { Dirent } from 'node:fs';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
@@ -28,6 +38,10 @@ const GIT_TIMEOUT_MS = 30_000;
 const GIT_MAX_BUFFER = 32 * 1024 * 1024;
 /** Collapsed ignored folders listed one level further before the scan gives up. */
 const MAX_FOLDERS_TO_LIST = 50;
+
+/** Bounds on one checkout's walk for nested checkouts; the largest ignored trees seen hold hundreds of folders, nine deep. */
+const MAX_NESTED_WALK_FOLDERS = 20_000;
+const MAX_NESTED_WALK_DEPTH = 16;
 
 /** Collapsed ignored folders that hold build, cache or Overdeck output, never kept. */
 const NOT_LISTED_FOLDERS = new Set([
@@ -101,6 +115,45 @@ export async function findPreciousIgnoredFiles(
     for (const path of await listIgnored(dir, ['--', folder, ':(exclude,glob)**/node_modules/**'], env)) {
       if (isPreciousIgnoredPath(path) && !generated.has(path)) found.push(path);
     }
+  }
+  return found;
+}
+
+/**
+ * The git checkouts (absolute paths) inside the gitignored folders of the
+ * checkout at `dir`: any folder there that holds a `.git`. `.tmp/` is left to
+ * `findPreciousIgnoredFiles`, which keeps it whatever it holds. Throws when
+ * the listing fails or the walk exceeds its bounds.
+ */
+export async function findIgnoredNestedCheckouts(dir: string, env?: NodeJS.ProcessEnv): Promise<string[]> {
+  const found: string[] = [];
+  let walked = 0;
+  const walk = async (folder: string, depth: number): Promise<void> => {
+    if (depth > MAX_NESTED_WALK_DEPTH) throw new Error(`${folder} is nested too deeply to look for git checkouts`);
+    if (++walked > MAX_NESTED_WALK_FOLDERS) {
+      throw new Error(`more than ${MAX_NESTED_WALK_FOLDERS} gitignored folders to look through for git checkouts`);
+    }
+    let entries: Dirent[];
+    try {
+      entries = await readdir(folder, { withFileTypes: true });
+    } catch (err) {
+      // Removed since the listing: nothing is left to lose.
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+      throw err;
+    }
+    if (entries.some((entry) => entry.name === '.git')) {
+      found.push(folder);
+      return;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name === 'node_modules' || NOT_LISTED_FOLDERS.has(entry.name)) continue;
+      await walk(join(folder, entry.name), depth + 1);
+    }
+  };
+  for (const entry of await listIgnored(dir, ['--directory', '--no-empty-directory'], env)) {
+    if (!entry.endsWith('/') || isPreciousIgnoredPath(entry)) continue;
+    if (segments(entry).some((part) => part === 'node_modules' || NOT_LISTED_FOLDERS.has(part))) continue;
+    await walk(join(dir, entry), 0);
   }
   return found;
 }

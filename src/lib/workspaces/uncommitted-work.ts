@@ -31,6 +31,8 @@
  *   (`ignored-work.ts`);
  * - gitignored files in the root's synced `.claude/skills|commands|agents/`
  *   that the sync did not write.
+ * PAN-6006: a git checkout inside a gitignored folder (`vendor/x/`) is found
+ * too (`findIgnoredNestedCheckouts`) and judged like every other checkout.
  *
  * PAN-6772: every checkout but a polyrepo wrapper runs git through the git dir
  * the project's registered checkout records for it (`registeredWorktreeGitEnv`),
@@ -57,7 +59,7 @@ import {
   parsePorcelainStatusEntries,
   type PorcelainStatusEntry,
 } from '../state-plane.js';
-import { findPreciousIgnoredFiles, findUnwrittenSyncFolderFiles } from './ignored-work.js';
+import { findIgnoredNestedCheckouts, findPreciousIgnoredFiles, findUnwrittenSyncFolderFiles } from './ignored-work.js';
 import { isOverdeckRuntimeFile } from './overdeck-runtime-files.js';
 import { loadOverdeckWrittenPaths } from './overdeck-written-paths.js';
 import { findUnheldCommitWork, type CheckoutGitEnvOf, type CheckoutRole } from './unheld-commits.js';
@@ -166,7 +168,7 @@ export async function checkWorkspaceUncommittedWork(
     return { clean: false, reason: `cannot list the checkouts in ${workspacePath}: ${errorLine(err)}` };
   }
 
-  // Every checkout's git dir is settled before any git runs.
+  // Every checkout the scan found has its git dir settled before any git runs.
   const polyrepo = roots.some((root) => root.isPolyrepo || root.degradedPolyrepo);
   const envs = new Map<string, NodeJS.ProcessEnv>();
   for (const dir of checkouts) {
@@ -178,6 +180,28 @@ export async function checkWorkspaceUncommittedWork(
     }
   }
   const envOf: CheckoutGitEnvOf = (dir) => envs.get(dir);
+
+  // PAN-6006: a checkout inside a gitignored folder (`vendor/x/`) shows in no
+  // `git status`. Each settled checkout lists its ignored folders, and a
+  // checkout found there is settled in turn before any git runs in it; the
+  // loop reaches those it appends.
+  for (const dir of checkouts) {
+    let nested: string[];
+    try {
+      nested = await findIgnoredNestedCheckouts(dir, envOf(dir));
+    } catch (err) {
+      return { clean: false, reason: `cannot look for git checkouts in the gitignored folders of ${dir}: ${errorLine(err)}` };
+    }
+    for (const found of nested) {
+      if (checkouts.includes(found)) continue;
+      try {
+        envs.set(found, await resolveGitEnv(issueId, found));
+      } catch (err) {
+        return { clean: false, reason: `cannot check ${found} safely: ${errorLine(err)}` };
+      }
+      checkouts.push(found);
+    }
+  }
 
   let written: Set<string>;
   try {
