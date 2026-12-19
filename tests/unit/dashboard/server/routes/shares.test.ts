@@ -7,7 +7,7 @@
 import { EventEmitter } from 'node:events';
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,16 +23,11 @@ import { _resetDashboardSessionTokenForTests } from '../../../../../src/dashboar
 import { ShareManager, setShareManagerForTests, type ShareManagerDeps, type ShareSocket } from '../../../../../src/dashboard/server/services/share-host.js';
 import type { HostHub, PeerHubContext } from '../../../../../src/dashboard/server/sharing/peer-hub.js';
 
-const mocks = vi.hoisted(() => ({ byName: vi.fn(), project: vi.fn(), workspace: vi.fn() }));
+const mocks = vi.hoisted(() => ({ byName: vi.fn(), build: vi.fn() }));
 
-vi.mock('../../../../../src/lib/projects.js', async (importOriginal) => ({
+vi.mock('../../../../../src/dashboard/server/services/timelapse-builds.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  getProjectSync: mocks.project,
-}));
-
-vi.mock('../../../../../src/lib/workspaces/resolver.js', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  getWorkspaceById: mocks.workspace,
+  getTimelapseBuildService: () => ({ get: mocks.build, idle: async () => undefined }),
 }));
 
 vi.mock('../../../../../src/lib/overdeck/conversations.js', async (importOriginal) => ({
@@ -318,23 +313,13 @@ describe('POST /api/shares/:code/prompts (PAN-4476)', () => {
 });
 
 describe('/api/shares timelapse targets (PAN-6708)', () => {
-  let gitRepo: string;
-  let plainDir: string;
-
-  beforeEach(async () => {
-    gitRepo = join(home, 'alpha');
-    plainDir = join(home, 'plain');
-    await mkdir(join(gitRepo, '.git'), { recursive: true });
-    await mkdir(plainDir, { recursive: true });
-    mocks.project.mockReset().mockImplementation((key: string) => {
-      if (key === 'alpha') return { name: 'Alpha', path: gitRepo };
-      if (key === 'plain') return { name: 'Plain', path: plainDir };
-      return null;
-    });
-    mocks.workspace.mockReset().mockImplementation((id: string) => {
-      if (id === 'ws-1') return { id, name: 'ws one', isGitRepository: true };
-      if (id === 'ws-plain') return { id, name: 'plain', isGitRepository: false };
-      return null;
+  beforeEach(() => {
+    // The build service decides what exists and what is a git repository, as for the pane's data route.
+    mocks.build.mockReset().mockImplementation(async (target: { kind: string; projectKey?: string; workspaceId?: string }) => {
+      const id = target.kind === 'project' ? target.projectKey : target.workspaceId;
+      if (id === 'alpha' || id === 'ws-1') return { status: 'building', phase: 'git', startedAt: 1 };
+      if (id === 'plain' || id === 'ws-plain') return { status: 'not-git' };
+      return { status: 'not-found', error: target.kind === 'project' ? 'unknown-project' : 'unknown-workspace' };
     });
   });
 
@@ -343,6 +328,7 @@ describe('/api/shares timelapse targets (PAN-6708)', () => {
     expect(created.status).toBe(201);
     expect(created.body).toMatchObject({ shortCode: 'BCDFGHJK', scope: { kind: 'timelapse', targetId: 'project:alpha' } });
     expect(store.BCDFGHJK).toMatchObject({ scopeKind: 'timelapse', scopeId: 'project:alpha' });
+    expect(mocks.build).toHaveBeenCalledWith({ kind: 'project', projectKey: 'alpha' });
   });
 
   it('creates a timelapse share for a git workspace', async () => {
@@ -359,6 +345,11 @@ describe('/api/shares timelapse targets (PAN-6708)', () => {
     expect(sockets).toHaveLength(0);
   });
 
+  it('creates the share when the build failed; viewers learn why from the bridge', async () => {
+    mocks.build.mockResolvedValueOnce({ status: 'failed', error: 'boom' });
+    expect((await call('POST', '/api/shares', { timelapseTarget: 'project:alpha' })).status).toBe(201);
+  });
+
   it('answers 400 for a malformed target or both keys', async () => {
     expect(await call('POST', '/api/shares', { timelapseTarget: 'project:' })).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
     expect(await call('POST', '/api/shares', { timelapseTarget: 'issue:PAN-1' })).toMatchObject({ status: 400 });
@@ -368,5 +359,6 @@ describe('/api/shares timelapse targets (PAN-6708)', () => {
       body: { error: 'invalid_request' },
     });
     expect(sockets).toHaveLength(0);
+    expect(mocks.build).not.toHaveBeenCalled();
   });
 });
