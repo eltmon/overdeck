@@ -39,8 +39,8 @@ vi.mock('../drawer/DrawerAgentSession', () => ({
       )}
     </div>
   ),
-  pickDefaultDrawerAgent: (agents: readonly Agent[]) =>
-    agents.find((a) => a.role === 'work' && a.status === 'running') ?? agents[0] ?? null,
+  pickDefaultSessionId: (agents: readonly Agent[], conversations: readonly { name: string }[]) =>
+    (agents.find((a) => a.role === 'work' && a.status === 'running') ?? agents[0])?.id ?? conversations[0]?.name ?? null,
 }));
 vi.mock('../drawer/DrawerActivityRail', () => ({ default: () => <div data-testid="mock-activity-rail" /> }));
 vi.mock('../IssueActionMenu', () => ({
@@ -632,5 +632,17 @@ describe('IssueDetail Team tab (PAN-6521)', () => {
     renderDetail(<TeamDetail initialTab="team" />, qc);
     expect(screen.getByText('Loading notes…')).toBeInTheDocument();
     expect(screen.queryByText('This project is not shared with a team.')).not.toBeInTheDocument();
+  });
+});
+
+describe('linked conversations (PAN-6824)', () => {
+  it('selects the conversation linked to an issue that has no agent', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    qc.setQueryData(['conversations'], [
+      { name: '20261219-aaaa', issueId: 'PAN-99', createdAt: '2026-12-19T12:00:00.000Z', sessionAlive: true },
+      { name: '20261219-6193', issueId: 'PAN-12', createdAt: '2026-12-19T10:00:00.000Z', sessionAlive: true },
+    ]);
+    renderDetail(<IssueDetail issueId="PAN-12" density="drawer" agents={[]} tab="conversation" onSelectTab={vi.fn()} />, qc);
+    expect(screen.getByTestId('mock-agent-session-conversation')).toHaveAttribute('data-agent-id', '20261219-6193');
   });
 });

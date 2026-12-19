@@ -806,8 +806,18 @@ by its own URL (`evaluateMemberPrApprovalAtHead` in `merge-gate.ts`),
 because the one-PR gate (`evaluateIssueMergeGate`) finds an issue's PR only
 through the project's single GitHub repo, never a member repo. Approval
 answers are kept per PR, so one issue's member PRs each keep their own
-(PAN-5794). Derived state starts reading a GitHub member head once
-[#5791](https://github.com/eltmon/overdeck/issues/5791) lands.
+(PAN-5794). Derived state needs the answer at every open writable member
+PR's head before it derives `ready` (PAN-5791). A member repo without branch protection
+reports no review decision, so the refresher judges such a green, mergeable
+PR by its own facts (a trusted marker, or a trusted standing review of the
+head) before it asks the gate
+([#6817](https://github.com/eltmon/overdeck/issues/6817)). The same holds for
+a GitLab polyrepo issue's member MRs. The one-PR gate reads only the first
+member with an open MR, so the refresher records each member MR's answer from
+that MR's own facts, where a named approver is the approval
+([#6818](https://github.com/eltmon/overdeck/issues/6818)). Every member that
+is due is judged in the same tick
+([#6823](https://github.com/eltmon/overdeck/issues/6823)).
 
 **GitLab and polyrepo projects (PAN-3657).** The merge train's ready set
 reads every forge the project uses (`src/lib/overdeck/ready-set.ts`). A GitLab

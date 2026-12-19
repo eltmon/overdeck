@@ -369,6 +369,13 @@ describe('an outside PR is the operator\'s move', () => {
     expect(derived.prOutsidePipeline).toEqual(outside);
   });
 
+  it('derives no attention while a conversation works on the branch (PAN-6824)', () => {
+    const working = { ...outside, workingConversation: '20261219-6193' };
+    const derived = deriveIssueState(facts({ prOutsidePipeline: working }));
+    expect(derived.attention).toBeUndefined();
+    expect(derived.prOutsidePipeline).toEqual(working);
+  });
+
   it('derives neither for a closed issue', () => {
     const derived = deriveIssueState(facts({ issueOpen: false, prOutsidePipeline: outside }));
     expect(derived.attention).toBeUndefined();

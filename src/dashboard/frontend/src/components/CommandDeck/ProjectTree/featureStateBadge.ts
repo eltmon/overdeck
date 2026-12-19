@@ -55,6 +55,9 @@ export function resolveFeatureStateBadge(input: FeatureStateBadgeInput): Feature
   }
 
   if (state !== null) {
+    if (input.prOutsidePipeline?.workingConversation) {
+      return { key: 'pr-in-conversation', label: 'In a conversation', tone: 'machine', title: input.prOutsidePipeline.fix };
+    }
     if (input.prOutsidePipeline) {
       return { key: 'pr-outside-pipeline', label: 'Review never started', tone: 'human', title: input.prOutsidePipeline.fix };
     }

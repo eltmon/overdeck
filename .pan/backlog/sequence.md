@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T15:23:38.630625Z · model: claude-opus-5-5 · open: 799_
+_Last sequenced: 2026-12-19T15:45:12.579459Z · model: claude-opus-5-5 · open: 798_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -14,13 +14,11 @@ _Last sequenced: 2026-12-19T15:23:38.630625Z · model: claude-opus-5-5 · open: 
 | 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
 | 15 | PAN-5863 | S | high | ok |  |  | pan close refuses a merged polyrepo issue with no primary-repo MR; use the member-repo forge-merge evidence it already has. |
 | 15 | PAN-5868 | S | high | ok |  |  | Follow-up PRs on a branch other than feature/<issue> still cannot be reviewed after #5861; make the convention explicit. |
-| 15 | PAN-5915 | S | high | ok |  |  | Merge queue CI wait ends early on one failed forge read and drops the entry; treat read errors as still waiting. |
 | 15 | PAN-5999 | S | high | ok |  |  | Close-out can't find a PR on another branch that closes the issue, so issues fixed in a sibling PR never finish close-out. |
 | 15 | PAN-6113 | M | high | ok |  |  | Verification's merge-main commit plus review push cancels in-flight PR CI (23 of 69 cancellations); merge only when needed. |
 | 15 | PAN-6339 | S | high | ok |  |  | PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time. |
 | 15 | PAN-6813 | S | high | ok |  |  | Cached PR listings pass no --repo, so a fork checkout (bot-land) lists the upstream's PRs and misses the project's own. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
-| 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
 | 16 | PAN-6007 | S | high | ok |  |  | pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits. |
 | 16 | PAN-6008 | S | high | ok |  |  | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
 | 16 | PAN-6012 | M | high | ok |  |  | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
@@ -41,7 +39,8 @@ _Last sequenced: 2026-12-19T15:23:38.630625Z · model: claude-opus-5-5 · open: 
 | 16 | PAN-6284 | S | high | ok |  |  | Isolated agent can commit .claude/settings.json into a forwarded --cwd subdir; deny **/.claude writes, no pre-trust of subdirs. |
 | 16 | PAN-6335 | S | high | ok |  |  | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
 | 16 | PAN-6543 | M | high | ok |  |  | 15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result). |
-| 16 | PAN-6816 | S | high | ok |  |  | Covered by open PR #6826 (PAN-6813), do not start: PR webhooks never refresh polyrepo member PR listings, stale up to 15 min. |
+| 16 | PAN-6816 | S | high | ok |  |  | Fixed on main by merged PR #6826 (PAN-6813): PR webhooks now refresh polyrepo member listings; close, do not start. |
+| 16 | PAN-6828 | S | high | ok |  |  | Close-out keeps every finished handoff worktree over its own brief file; 64 hold 37.8 GB on a 95% full disk. Exact ignore-list fix. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -843,10 +842,6 @@ New substrate issue: close-out for polyrepo issues reads one primary-repo PR, so
 
 Rank unchanged; dependency PAN-5851 merged (#5861), so it is dropped from dependsOn and this issue is now unblocked.
 
-### PAN-5915 (rank 15)
-
-Rank unchanged: its dependency PAN-5876 (merge queue CI wait, PR #5914) merged on 2026-12-03, so the edit target now exists on main and it is unblocked.
-
 ### PAN-5999 (rank 15)
 
 New substrate bug with a concrete fix and tests: two linked issues fixed in one PR leave the second stuck in close-out and its residue unreaped. Sits with the other close-out gaps (PAN-5863, PAN-4547).
@@ -866,10 +861,6 @@ New substrate issue found while fixing PAN-5791: after PR #6812 the botland memb
 ### PAN-4511 (rank 16)
 
 pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
-
-### PAN-6000 (rank 16)
-
-New follow-up to the in-pipeline UAT train fix. Three Major findings are concurrency holes in UAT promote and teardown, so it ranks with PAN-5995 (UAT train follow-ups) rather than the low CodeRabbit tail.
 
 ### PAN-6007 (rank 16)
 
@@ -953,7 +944,11 @@ New follow-up on the just-merged multi-tenant ACL work; several Major findings t
 
 ### PAN-6816 (rank 16)
 
-Rank unchanged: PAN-5791 closed, and PR #6826 for PAN-6813 also covers the member listing refresh on PR webhooks, so this needs no separate pickup while that PR is open.
+Rank unchanged: PR #6826 merged on 2026-12-19 with the member listing refresh on PR webhooks and names this issue as closed, so it needs closing and no separate pickup.
+
+### PAN-6828 (rank 16)
+
+New substrate issue: the documented handoff pattern writes a gitignored brief that keepReason in handoff-worktree.ts counts as a file to keep, so finished worktrees pile up (64 of them, 37.8 GB) while the disk is 95% full. A full disk would stop every agent, and the fix is a small, fully specified ignore-list change, so it ranks with the other pipeline-integrity follow-ups at 16.
 
 ### PAN-5833 (rank 17)
 
@@ -1127,6 +1122,10 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
 
 New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is non-blocking, so it joins the small-hardening band at 24.
 
+### PAN-6561 (rank 25)
+
+New issue. A flaky CI test fails unrelated PRs (seen on #6555 shard 2/4), which stalls the merge pipeline, so it ranks with the other quality-gate-admission test hardening (PAN-4705) near the top; the fix is a small change to the drive budget or to fake-time-only admission in one test file.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1134,10 +1133,10 @@ New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T15:23:38.630625Z",
+  "generatedAt": "2026-12-19T15:45:12.579459Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 799,
+  "openCount": 798,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1258,19 +1257,6 @@ New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is 
       "planning": "auto"
     },
     {
-      "issue": "PAN-5915",
-      "rank": 15,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merge queue CI wait ends early on one failed forge read and drops the entry; treat read errors as still waiting.",
-      "rationale": "Rank unchanged: its dependency PAN-5876 (merge queue CI wait, PR #5914) merged on 2026-12-03, so the edit target now exists on main and it is unblocked.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5999",
       "rank": 15,
       "size": "S",
@@ -1332,19 +1318,6 @@ New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is 
       "dependsOn": [],
       "why": "pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch",
       "rationale": "pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6000",
-      "rank": 16,
-      "size": "S",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits.",
-      "rationale": "New follow-up to the in-pipeline UAT train fix. Three Major findings are concurrency holes in UAT promote and teardown, so it ranks with PAN-5995 (UAT train follow-ups) rather than the low CodeRabbit tail.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1616,8 +1589,21 @@ New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is 
       "score": 72,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Covered by open PR #6826 (PAN-6813), do not start: PR webhooks never refresh polyrepo member PR listings, stale up to 15 min.",
-      "rationale": "Rank unchanged: PAN-5791 closed, and PR #6826 for PAN-6813 also covers the member listing refresh on PR webhooks, so this needs no separate pickup while that PR is open.",
+      "why": "Fixed on main by merged PR #6826 (PAN-6813): PR webhooks now refresh polyrepo member listings; close, do not start.",
+      "rationale": "Rank unchanged: PR #6826 merged on 2026-12-19 with the member listing refresh on PR webhooks and names this issue as closed, so it needs closing and no separate pickup.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6828",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 73,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Close-out keeps every finished handoff worktree over its own brief file; 64 hold 37.8 GB on a 95% full disk. Exact ignore-list fix.",
+      "rationale": "New substrate issue: the documented handoff pattern writes a gitignored brief that keepReason in handoff-worktree.ts counts as a file to keep, so finished worktrees pile up (64 of them, 37.8 GB) while the disk is 95% full. A full disk would stop every agent, and the fix is a small, fully specified ignore-list change, so it ranks with the other pipeline-integrity follow-ups at 16.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12144,13 +12130,6 @@ New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6000",
-      "to": "PAN-6009",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
     },
     {
       "from": "PAN-6004",

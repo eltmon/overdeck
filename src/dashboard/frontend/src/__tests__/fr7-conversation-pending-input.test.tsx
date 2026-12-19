@@ -66,6 +66,7 @@ vi.mock('../components/drawer/DrawerAgentSession', () => ({
     </div>
   ),
   pickDefaultDrawerAgent: vi.fn((agents: any) => agents?.[0] ?? null),
+  pickDefaultSessionId: vi.fn((agents: any) => agents?.[0]?.id ?? null),
 }));
 
 // Mock HomeComposer to avoid unrelated requests
