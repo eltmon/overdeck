@@ -4,17 +4,17 @@
     "created": "2026-12-19T00:21:16Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6720: Dashboard WsTransport: sleep/wake reconnect floods console (one warn per subscription per retry) and invalidates all query caches on every flap",
-    "updated": "2026-12-19T00:23:42.346Z"
+    "updated": "2026-12-19T00:41:56.618Z"
   },
   "plan": {
     "id": "pan-6720",
     "title": "Dashboard WsTransport: sleep/wake reconnect floods console (one warn per subscription per retry) and invalidates all query caches on every flap",
-    "status": "proposed",
+    "status": "running",
     "uid": "8d985ceb-676a-47ae-b307-653349766bc8",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-19T00:21:16Z",
-    "updated": "2026-12-19T00:23:42.346Z",
+    "updated": "2026-12-19T00:41:56.618Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6720",
@@ -585,5 +585,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
