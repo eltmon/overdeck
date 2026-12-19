@@ -1,0 +1,665 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T19:43:17Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-4733: Move browser e2e specs out of the default Vitest shards into a gating test-e2e lane; root-cause and un-quarantine the title-bar spec",
+    "updated": "2026-12-18T19:48:55.945Z"
+  },
+  "plan": {
+    "id": "pan-4733",
+    "title": "Move browser e2e specs out of the default Vitest shards into a gating test-e2e lane; root-cause and un-quarantine the title-bar spec",
+    "status": "running",
+    "uid": "de03b331-840f-4ae0-9288-bbe0a94f3013",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-18T19:43:17Z",
+    "updated": "2026-12-18T19:48:55.945Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4733",
+        "label": "PAN-4733",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4732",
+        "label": "PAN-4732",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6112",
+        "label": "PAN-6112",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "ci",
+      "testing",
+      "e2e",
+      "playwright",
+      "vitest",
+      "flaky-tests"
+    ],
+    "metadata": {
+      "sizeJustification": "One CI lane change. The projected surface counts each depth-2 file (package.json, scripts/flaky-quarantine.txt, scripts/test-wall-clock-baseline.txt, docs/TESTING.md, docs/SHARED-SESSIONS.md) as its own subsystem, and the moves are 12 renames (24 paths) whose stale-path references sit in 4 doc files. The renames, the lane script, the gating job and the shard-install removal must land together: removing the shard install before every browser spec is out of the default run turns the shards red, and moving specs without the gating job leaves them unrun on CI.",
+      "canonicalFilename": "2026-12-18-PAN-4733-move-browser-e2e-specs-out-of-the-default-vitest-shards-into-a-gating-test-e2e-lane-root-cause-and-un-quarantine-the-title-bar-spec.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Twelve root Vitest browser specs (tests/e2e/*.spec.ts; five start a Vite dev server, all launch Chromium) run inside the four loaded default CI shards because vitest.config.ts includes tests/**/*.spec.ts. Each shard also installs Chromium only for them. PAN-4732 quarantined linked-conversation-title-bar after its warm-up goto timed out at 180 s on main. Its root cause is already fixed on main: the harness passed the frontend Tailwind config, whose cwd-relative content globs scanned all of <repo>/src including the frontend node_modules from the repo root; PAN-6513 (#6533) anchored the globs and PAN-6532 (#6536) shared them as harnessTailwindConfig. Main flake-lane file time fell from 111-196 s to 21-30 s, 12 of 12 green since.",
+      "Proposal": "git mv the twelve specs to tests/e2e/browser/<name>.slow.test.ts so the existing **/*.slow.test.ts exclusion drops them from the default run; add the npm script test:e2e:browser (VITEST_INCLUDE_SLOW=1, tests/e2e/browser/, --maxWorkers=1); add a dedicated test-browser CI job (build, root Playwright Chromium install with a launch check, run the lane) and add it to the required test aggregator; remove the root Chromium install from test-shard; remove the title-bar quarantine entry; document the lane in docs/TESTING.md and the codebase map; prove the lane with ten consecutive green test-browser attempts on a draft PR before pan done.",
+      "NonGoals": "- No step added to, removed from or reordered in the test-e2e job, and no split of test-e2e (#6112).\n- No change to vitest.config.ts, scripts/run-flake-lane.sh or the flake-lane job.\n- No change to any moved spec's test cases, assertions, timeouts or fixtures (only import paths and header comments).\n- No move of tests/playwright/conversation-supervisor-uat.test.ts (quarantined, PAN-2371) or of src/dashboard/frontend/tests/*.spec.ts (frontend Playwright runner, PAN-6567).\n- No move of tests/e2e/*.test.ts files that launch no browser (work-flow, handoff-planning-complete, handoff-stuck-escalation).\n- No guard test that greps the tree for browser launches (lint:source-introspection refuses source-reading tests).\n- No restoring the test-shard Chromium install as a fallback.\n- No changelog.d entry (CI and test layout only)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Move all twelve browser specs, not the four the issue names",
+        "rationale": "Six timelapse-* specs and token-report-timelapse (PAN-6668) and participant-roster landed after the issue was filed; the issue's acceptance criterion ('default shards collect no file that starts a Vite dev server or launches Chromium') and dropping the shard Chromium install both require all of them."
+      },
+      {
+        "summary": "Run the lane in a new test-browser job gated by the test aggregator instead of as a step in test-e2e",
+        "rationale": "test-e2e now runs 19-27 min (runs 50366112927, 50365386936, 50363443806) against timeout-minutes 30; ~3.5 min of serial browser specs would time some runs out and fail test. The issue's own comment flags test-e2e as the critical path. A parallel job keeps the gate (it is in test's needs) without lengthening test-e2e; the name test-browser matches isCiTestCheckName so failure feedback routes normally."
+      },
+      {
+        "summary": "Treat the title-bar root cause as already fixed and un-quarantine with no spec change",
+        "rationale": "git history and main flake-lane timings show the cause was Tailwind's cwd-relative content scan, fixed by PAN-6513/PAN-6532 on 2026-12-14; 12/12 main flake-lane runs since then pass in 21-30 s."
+      },
+      {
+        "summary": "Run the ten-attempt proof on a draft PR opened by the work agent before pan done",
+        "rationale": "ci.yml runs only on pull_request and main/uat pushes, and pan done adopts an already-open PR (openOrUpdatePullRequests) and marks it ready, so the proof can finish before the checklist closes."
+      },
+      {
+        "summary": "test-browser installs Chromium with the exact test-shard step (root npx playwright install --with-deps chromium, two attempts, then browser-only on apt failure)",
+        "rationale": "The browser specs are green under that setup today, including the fonts and libraries the styleguide and SwiftShader WebGL timelapse specs render with; installing through root playwright also avoids depending on the frontend @playwright/test version."
+      },
+      {
+        "summary": "Map the issue's test-e2e-worded acceptance criteria to the test-browser job, and key the ten-attempt proof on the last commit that changes a file outside .pan/",
+        "rationale": "test-browser is the job that runs the lane (decision D2); pan task done and pan done push .pan/ commits that start fresh one-attempt pull_request runs, so the final PR head cannot carry ten attempts."
+      }
+    ],
+    "items": [
+      {
+        "id": "move-vite-harness-specs",
+        "title": "Move the four Vite harness browser specs to tests/e2e/browser/*.slow.test.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:43:17Z",
+        "metadata": {
+          "issueLabel": "pan-4733",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "test",
+          "requiresInspection": false,
+          "files_scope": [
+            "tests/e2e/issue-tree.spec.ts",
+            "tests/e2e/merge-train.spec.ts",
+            "tests/e2e/styleguide-conformance.spec.ts",
+            "tests/e2e/participant-roster.spec.ts",
+            "tests/e2e/browser/issue-tree.slow.test.ts",
+            "tests/e2e/browser/merge-train.slow.test.ts",
+            "tests/e2e/browser/styleguide-conformance.slow.test.ts",
+            "tests/e2e/browser/participant-roster.slow.test.ts",
+            "scripts/test-wall-clock-baseline.txt",
+            "design/style-guide/STYLE-GUIDE.md",
+            "sync-sources/dev-skills/pan-style-guide/SKILL.md",
+            "docs/SHARED-SESSIONS.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner --maxWorkers=1 tests/e2e/browser/issue-tree.slow.test.ts tests/e2e/browser/merge-train.slow.test.ts tests/e2e/browser/styleguide-conformance.slow.test.ts tests/e2e/browser/participant-roster.slow.test.ts",
+            "npm run lint:test-wall-clock",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "4 test files pass (issue-tree, merge-train, styleguide-conformance, participant-roster)",
+            "lint:test-wall-clock exits 0",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. mkdir -p tests/e2e/browser; git mv tests/e2e/<name>.spec.ts tests/e2e/browser/<name>.slow.test.ts for issue-tree, merge-train, styleguide-conformance, participant-roster. In each moved file change the import './fixtures/vite-harness.js' to '../fixtures/vite-harness.js' (nothing else is path-relative: projectRoot is process.cwd()). Update participant-roster's header 'Run:' line to 'VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/participant-roster.slow.test.ts'. Run 'node scripts/lint-test-wall-clock.mjs --update' so the three stale baseline rows (issue-tree 5, merge-train 6, styleguide-conformance 31) are dropped; commit the baseline with the moves. Replace the old path with the new one in design/style-guide/STYLE-GUIDE.md line 12, sync-sources/dev-skills/pan-style-guide/SKILL.md line 58 (styleguide-conformance) and docs/SHARED-SESSIONS.md line 526 (participant-roster). Do not change any test case, assertion or timeout. Run named files only (never the directory) because the local admission queue sizes a directory run as the full suite."
+        },
+        "items": [
+          {
+            "id": "move-vite-harness-specs.ac1",
+            "title": "Given the item is committed, when `ls tests/e2e/browser/` runs, then it lists issue-tree.slow.test.ts, merge-train.slow.test.ts, styleguide-conformance.slow.test.ts and participant-roster.slow.test.ts, and `git log --follow` on each shows the rename from tests/e2e/<name>.spec.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "move-vite-harness-specs.ac2",
+            "title": "Given VITEST_INCLUDE_SLOW=1, when the four moved files are run by name with --maxWorkers=1, then Vitest reports 4 passed test files with the same it() case count as before the move",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "move-vite-harness-specs.ac3",
+            "title": "When `npm run lint:test-wall-clock` runs, then it exits 0 and `grep -E 'tests/e2e/(issue-tree|merge-train|styleguide-conformance)' scripts/test-wall-clock-baseline.txt` returns no rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "move-vite-harness-specs.ac4",
+            "title": "When `git grep -n -E 'tests/e2e/(styleguide-conformance|participant-roster)\\.spec' -- ':!.pan/'` runs, then it returns no match (STYLE-GUIDE.md, the pan-style-guide SKILL.md and SHARED-SESSIONS.md name the new paths)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "move-title-bar-spec",
+        "title": "Move the title-bar browser spec to tests/e2e/browser/ and remove its quarantine entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:43:17Z",
+        "metadata": {
+          "issueLabel": "pan-4733",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "test",
+          "requiresInspection": false,
+          "files_scope": [
+            "tests/e2e/linked-conversation-title-bar.spec.ts",
+            "tests/e2e/browser/linked-conversation-title-bar.slow.test.ts",
+            "scripts/flaky-quarantine.txt",
+            "src/dashboard/frontend/src/components/chat/__tests__/ConversationMachineBanner.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/linked-conversation-title-bar.slow.test.ts",
+            "npm run lint:quarantine-audit",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "linked-conversation-title-bar.slow.test.ts passes 4 tests",
+            "lint:quarantine-audit exits 0",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. git mv tests/e2e/linked-conversation-title-bar.spec.ts tests/e2e/browser/linked-conversation-title-bar.slow.test.ts; change './fixtures/vite-harness.js' to '../fixtures/vite-harness.js'; replace header line 10 ('* Run: npm run build && npm run test:e2e -- linked-conversation-title-bar') with '* Run: VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/linked-conversation-title-bar.slow.test.ts'. In the same commit delete line 10 of scripts/flaky-quarantine.txt ('tests/e2e/linked-conversation-title-bar.spec.ts  # PAN-4733'), keeping the header and all other entries. In src/dashboard/frontend/src/components/chat/__tests__/ConversationMachineBanner.test.tsx line 92 replace the old spec path in the comment with the new one. Root cause of the old timeout is already fixed on main (Tailwind cwd-relative content globs, PAN-6513 #6533 / PAN-6532 #6536); do not change the spec's timeouts, cases or assertions."
+        },
+        "items": [
+          {
+            "id": "move-title-bar-spec.ac1",
+            "title": "When `grep -c linked-conversation-title-bar scripts/flaky-quarantine.txt` runs, then it prints 0, and `npm run lint:quarantine-audit` exits 0 with the remaining entries intact",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "move-title-bar-spec.ac2",
+            "title": "Given VITEST_INCLUDE_SLOW=1, when tests/e2e/browser/linked-conversation-title-bar.slow.test.ts runs by name, then Vitest reports 4 passed tests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "move-title-bar-spec.ac3",
+            "title": "When `git diff origin/main -M --stat` runs, then it shows the spec as a rename into tests/e2e/browser/ and the diff of the moved file changes only the import line and the header Run: line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "move-title-bar-spec.ac4",
+            "title": "When `grep -n 'linked-conversation-title-bar' src/dashboard/frontend/src/components/chat/__tests__/ConversationMachineBanner.test.tsx` runs, then the comment names tests/e2e/browser/linked-conversation-title-bar.slow.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "move-timelapse-specs",
+        "title": "Move the seven timelapse browser specs to tests/e2e/browser/*.slow.test.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:43:17Z",
+        "metadata": {
+          "issueLabel": "pan-4733",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "test",
+          "requiresInspection": false,
+          "files_scope": [
+            "tests/e2e/timelapse-*.spec.ts",
+            "tests/e2e/token-report-timelapse.spec.ts",
+            "tests/e2e/browser/timelapse-*.slow.test.ts",
+            "tests/e2e/browser/token-report-timelapse.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run build:timelapse",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner --maxWorkers=1 tests/e2e/browser/timelapse-cli.slow.test.ts tests/e2e/browser/timelapse-controls.slow.test.ts tests/e2e/browser/timelapse-gestures.slow.test.ts tests/e2e/browser/timelapse-mount.slow.test.ts tests/e2e/browser/timelapse-overlays.slow.test.ts tests/e2e/browser/timelapse-rail.slow.test.ts tests/e2e/browser/token-report-timelapse.slow.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "build:timelapse writes packages/timelapse/dist/timelapse.global.js and dist/cli.js",
+            "7 test files pass",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. git mv each of tests/e2e/timelapse-cli, timelapse-controls, timelapse-gestures, timelapse-mount, timelapse-overlays, timelapse-rail and token-report-timelapse (.spec.ts) to tests/e2e/browser/<name>.slow.test.ts (seven files: exactly what `ls tests/e2e/timelapse-*.spec.ts tests/e2e/token-report-timelapse.spec.ts` prints). In each change './fixtures/timelapse-harness.js' to '../fixtures/timelapse-harness.js'. In timelapse-cli also change '../../packages/timelapse/src/__tests__/helpers/temp-repo.js' to '../../../packages/timelapse/src/__tests__/helpers/temp-repo.js'. Update each header 'Run:' line to 'VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/<name>.slow.test.ts'. These specs need packages/timelapse/dist: run `npm run build:timelapse` before testing. Do not change test cases."
+        },
+        "items": [
+          {
+            "id": "move-timelapse-specs.ac1",
+            "title": "Given the item is committed, when `ls tests/e2e/*.spec.ts tests/e2e/browser/` runs, then no timelapse-* or token-report-timelapse .spec.ts remains in tests/e2e/ and the seven <name>.slow.test.ts files exist in tests/e2e/browser/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "move-timelapse-specs.ac2",
+            "title": "Given `npm run build:timelapse` has run and VITEST_INCLUDE_SLOW=1, when the seven moved files run by name with --maxWorkers=1, then Vitest reports 7 passed test files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "move-timelapse-specs.ac3",
+            "title": "When `grep -n \"from '\\.\\./\\.\\./\\.\\./packages/timelapse\" tests/e2e/browser/timelapse-cli.slow.test.ts` runs, then it returns the temp-repo import, and no moved file imports './fixtures/'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-lane-script",
+        "title": "Add the test:e2e:browser npm script that runs tests/e2e/browser/ serially",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:43:17Z",
+        "metadata": {
+          "issueLabel": "pan-4733",
+          "inspectionDepth": "fast",
+          "difficulty": "trivial",
+          "kind": "infra",
+          "requiresInspection": false,
+          "files_scope": [
+            "package.json"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "CI=true npx vitest list --configLoader runner --filesOnly tests/e2e",
+            "VITEST_INCLUDE_SLOW=1 CI=true npx vitest list --configLoader runner --filesOnly tests/e2e/browser/"
+          ],
+          "expected_outputs": [
+            "the first list contains no path with browser/ and no .spec.ts file",
+            "the second list contains exactly the twelve tests/e2e/browser/*.slow.test.ts files"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In package.json, after the line '\"test:e2e\": \"vitest run --configLoader runner tests/e2e\",' add '\"test:e2e:browser\": \"VITEST_INCLUDE_SLOW=1 vitest run --configLoader runner tests/e2e/browser/ --maxWorkers=1\",'. Verify collection with `vitest list` only. Do NOT run `npm run test:e2e:browser` on the host: the directory filter makes the local admission queue size it as the full suite (project memory vitest-dirs-sized-as-full-suite); CI skips admission."
+        },
+        "items": [
+          {
+            "id": "browser-lane-script.ac1",
+            "title": "When `node -e \"console.log(require('./package.json').scripts['test:e2e:browser'])\"` runs, then it prints `VITEST_INCLUDE_SLOW=1 vitest run --configLoader runner tests/e2e/browser/ --maxWorkers=1`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-lane-script.ac2",
+            "title": "When `VITEST_INCLUDE_SLOW=1 CI=true npx vitest list --configLoader runner --filesOnly tests/e2e/browser/` runs, then it lists exactly twelve files, all under tests/e2e/browser/ and ending in .slow.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-lane-script.ac3",
+            "title": "When `CI=true npx vitest list --configLoader runner --filesOnly tests/e2e` runs without VITEST_INCLUDE_SLOW, then the output contains no tests/e2e/browser/ path and no .spec.ts file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "test-browser-ci-job",
+        "title": "Add a test-browser CI job that runs the browser lane and gate the test aggregator on it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:43:17Z",
+        "metadata": {
+          "issueLabel": "pan-4733",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "infra",
+          "requiresInspection": true,
+          "foundationFor": [
+            "drop-shard-chromium-install",
+            "ten-run-proof"
+          ],
+          "files_scope": [
+            ".github/workflows/ci.yml"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "node -e \"require('yaml').parse(require('fs').readFileSync('.github/workflows/ci.yml','utf8'))\"",
+            "node -e \"const y=require('yaml').parse(require('fs').readFileSync('.github/workflows/ci.yml','utf8'));console.log(y.jobs.test.needs.join(','));console.log(y.jobs['test-browser'].steps.at(-1).run)\""
+          ],
+          "expected_outputs": [
+            "ci.yml parses without error",
+            "test needs prints test-shard,test-e2e,test-browser,mobile-android,integrations and the last test-browser step prints npm run test:e2e:browser"
+          ],
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 (decision D2: a separate job, because test-e2e already runs 19-27 min of its 30-minute cap). In .github/workflows/ci.yml insert the test-browser job exactly as written in the PRD, directly after the test-e2e job (after the step 'run: cd src/dashboard/frontend && npm run test:playwright') and before the comment '# PAN-4837 FR-15, D-10: the phone app'. Steps: checkout, Node 22, Bun, 'bun install --frozen-lockfile', 'npm run build', 'Install Playwright browsers (root)' copied from today's test-shard step (two timed attempts of `npx playwright install --with-deps chromium`, then the ::warning:: line and `npx playwright install chromium` if apt is unavailable; decision D9: the setup the specs already pass under, fonts and SwiftShader libraries included), 'Browser specs' running `npm run test:e2e:browser`; timeout-minutes: 20. In the `test` aggregator add test-browser to needs, add an echo line 'test-browser:   ${{ needs.test-browser.result }}' after the test-e2e echo, add 'test \"${{ needs.test-browser.result }}\" = success' after the test-e2e assertion, and name test-browser in the comment above the job. Do not change test-e2e. If pushing ci.yml is refused for missing workflow scope, push over SSH (git push git@github.com:eltmon/overdeck.git HEAD:feature/pan-4733). The echo line is load-bearing: withoutAggregateChecks (src/lib/cloister/ci-check-run-failures.ts) drops the test aggregate from failure feedback only when test's log reports 'test-browser: failure'. The CI observation that the job runs and passes is checked in ten-run-proof."
+        },
+        "items": [
+          {
+            "id": "test-browser-ci-job.ac1",
+            "title": "When ci.yml is parsed, then jobs.test.needs contains test-browser and the aggregator script contains both `echo \"test-browser:   ${{ needs.test-browser.result }}\"` and `test \"${{ needs.test-browser.result }}\" = success`, so a failed test-browser job fails the required test check and is reported as `test-browser: failure`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-browser-ci-job.ac2",
+            "title": "When ci.yml is parsed, then jobs['test-browser'] has timeout-minutes 20, a step that runs `npx playwright install --with-deps chromium`, and a last step that runs `npm run test:e2e:browser`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-browser-ci-job.ac3",
+            "title": "When `git diff origin/main -- .github/workflows/ci.yml` runs, then no line inside the test-e2e job is added or removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-browser-ci-job.ac4",
+            "title": "When the comment above the test aggregator is read, then it names test-browser among the jobs that must pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drop-shard-chromium-install",
+        "title": "Remove the root Playwright Chromium install step from the test-shard job",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:43:17Z",
+        "metadata": {
+          "issueLabel": "pan-4733",
+          "inspectionDepth": "fast",
+          "difficulty": "trivial",
+          "kind": "infra",
+          "requiresInspection": false,
+          "files_scope": [
+            ".github/workflows/ci.yml"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "node -e \"require('yaml').parse(require('fs').readFileSync('.github/workflows/ci.yml','utf8'))\"",
+            "node -e \"const y=require('yaml').parse(require('fs').readFileSync('.github/workflows/ci.yml','utf8'));console.log(y.jobs['test-shard'].steps.map(s=>s.name).join('|'))\""
+          ],
+          "expected_outputs": [
+            "ci.yml parses without error",
+            "the test-shard step names contain no 'Install Playwright browsers'; flake-lane, test-e2e and test-browser each still list one"
+          ],
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 (decision D8). Delete the test-shard step that starts '- name: Install Playwright browsers (root) for vitest e2e' (main lines 466-472, through 'npx playwright install chromium') and its blank line. Leave the flake-lane, test-e2e and test-browser installs alone. Implementation checkpoint with fallback: if a test-shard job on the PR then fails with Playwright's \"Executable doesn't exist\", find the file in the log; if it launches Chromium, git mv it into tests/e2e/browser/<name>.slow.test.ts (as in move-vite-harness-specs) and note it in the PR proof comment. Never restore the shard install."
+        },
+        "items": [
+          {
+            "id": "drop-shard-chromium-install.ac1",
+            "title": "When the test-shard job's step names are printed from parsed ci.yml, then none contains 'Install Playwright browsers', and `grep -c 'Install Playwright browsers (root) for vitest e2e' .github/workflows/ci.yml` prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drop-shard-chromium-install.ac2",
+            "title": "When the flake-lane, test-e2e and test-browser jobs' step names are printed from parsed ci.yml, then each still contains its own Playwright install step",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "document-browser-lane",
+        "title": "Document the browser lane in TESTING.md and the codebase map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:43:17Z",
+        "metadata": {
+          "issueLabel": "pan-4733",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/TESTING.md",
+            ".overdeck/context/codebase/conventions.md",
+            ".overdeck/context/codebase/stack.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:last-verified",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:last-verified exits 0",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7, steps 1-7 give the exact text. docs/TESTING.md: in the suites table change the test:e2e scope to 'End-to-end tests, except browser specs' and add a test:e2e:browser row; add a '### Browser specs (tests/e2e/browser/)' section directly before '### Frontend Playwright specs in CI (PAN-6567)' that states: browser specs (Vite dev server or Chromium) live in tests/e2e/browser/<name>.slow.test.ts; the test-browser CI job builds, installs Chromium via root playwright and runs `npm run test:e2e:browser` one file at a time and the test check fails when it fails; the test shards install no browser; local runs name files, at most 10 per command (`VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner --maxWorkers=1 tests/e2e/browser/<file>`), never the directory, and need `npm run build:timelapse` for the timelapse specs; a Tailwind harness passes harnessTailwindConfig (the cwd-relative globs made the title-bar first load take 110-195 s until PAN-6513). Rewrite the slow-test sentence at TESTING.md line 262 ('CI runs a slow file only when a workflow step names it ...') to name both two-machine-ac1 in test-e2e and tests/e2e/browser/ in test-browser; add browser/ under e2e/ in the Test Structure tree. conventions.md lines 98-101: replace the 'run inside the default unit shards' sentence with the tests/e2e/browser/ + test-browser statement and delete 'the serial browser lane is PAN-4733.'. stack.md Tests bullet (lines 37-38): add the browser-lane sentence. Never change a <!-- last-verified: --> line. No changelog.d entry (D11)."
+        },
+        "items": [
+          {
+            "id": "document-browser-lane.ac1",
+            "title": "When `grep -n '### Browser specs (tests/e2e/browser/)' docs/TESTING.md` runs, then it returns one heading whose section names test-browser, `npm run test:e2e:browser`, the 10-files-per-command local limit and harnessTailwindConfig",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-browser-lane.ac2",
+            "title": "When `grep -n 'default unit' .overdeck/context/codebase/conventions.md` runs, then it returns no match, and conventions.md and stack.md each name tests/e2e/browser/ and the test-browser job",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-browser-lane.ac3",
+            "title": "When `git diff origin/main -- .overdeck/context/codebase/` runs, then no `<!-- last-verified:` line is added or removed, and `npm run lint:last-verified` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-browser-lane.ac4",
+            "title": "When TESTING.md's 'Wall-clock tests (*.slow.test.ts)' section is read, then it names tests/e2e/browser/ in test-browser as the second slow set CI runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ten-run-proof",
+        "title": "Prove the browser lane with ten consecutive green test-browser attempts on the PR",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T19:43:17Z",
+        "metadata": {
+          "issueLabel": "pan-4733",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "test",
+          "requiresInspection": false,
+          "files_scope": [
+            ".github/workflows/ci.yml"
+          ],
+          "files_scope_confidence": "medium",
+          "readiness": "sequential",
+          "verify_commands": [
+            "gh pr view feature/pan-4733 --json comments --jq '.comments[].body' | grep -c 'PAN-4733 test-browser proof'",
+            "git log -1 --format=%H -- . ':!.pan'"
+          ],
+          "expected_outputs": [
+            "the proof comment count is 1 or more",
+            "the printed SHA (last commit changing a file outside .pan/) equals the commit SHA named in the proof comment"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8, decisions D10 and D12. Runs after every other item is committed, pushed and marked done with pan task done. Step 0: pan task done needs a pushed commit carrying 'Item: ten-run-proof' plus 'Item: ten-run-proof.ac1/.ac2/.ac3' lines; make it first as an empty commit (git commit --allow-empty) and push it. It changes no file, so the code tree is unchanged. Push the branch; if no PR exists open a draft: gh pr create --draft --base main --head feature/pan-4733 --title \"PAN-4733: browser specs move to a gating test-browser job\" --body \"Draft for the PAN-4733 ten-attempt test-browser proof. pan done marks it ready.\" (pan done adopts an open PR: openOrUpdatePullRequests in src/cli/commands/done.ts). Get ids with `gh run list --branch feature/pan-4733 --workflow CI --limit 1 --json databaseId,headSha` and `gh run view <run-id> --json jobs --jq '.jobs[] | select(.name==\"test-browser\") | .databaseId'`. Wait with `gh run watch <run-id> --exit-status` in the background (no polling loops). Rerun with `gh run rerun <run-id> --job <job-id>`; re-read the job id after each attempt. Push nothing while the proof runs: a push cancels the in-progress PR run (cancel-in-progress). The run must be on the branch's last commit that changes a file outside .pan/ (`git log -1 --format=%H -- . ':!.pan'`), because later .pan/ pushes from pan task done and pan done start fresh one-attempt runs. Counting: an attempt counts when the 'Browser specs' step succeeds; a failed 'Browser specs' step resets the count to zero, and you must find the root cause before fixing (never add retries or raise timeouts to hide it), then push and restart on the new commit; an attempt that fails before 'Browser specs' for an infrastructure reason neither counts nor resets. In that run also confirm the Browser specs log reports 12 passed test files and the four test-shard (n/4) jobs passed with no Playwright \"Executable doesn't exist\" error (if one fails that way, apply the drop-shard-chromium-install fallback). Post one `gh pr comment` titled 'PAN-4733 test-browser proof' listing the commit SHA, each attempt's job URL and Browser specs step duration, and the title-bar root cause (Tailwind cwd-relative content globs scanned all of src/ including the frontend node_modules; fixed by PAN-6513 #6533 and PAN-6532 #6536; main flake-lane file time fell from 111-196 s to 21-30 s). Then pan task done for the item and its ACs, then pan done."
+        },
+        "items": [
+          {
+            "id": "ten-run-proof.ac1",
+            "title": "Given the branch's last commit that changes a file outside .pan/, when its CI run's test-browser attempts are listed, then ten consecutive attempts each have a successful 'Browser specs' step with no failed 'Browser specs' attempt between them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ten-run-proof.ac2",
+            "title": "Given that same run, when its job logs are read, then test-browser's Browser specs log reports 12 passed test files and all four test-shard (n/4) jobs concluded success with no Playwright \"Executable doesn't exist\" error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ten-run-proof.ac3",
+            "title": "When `gh pr view feature/pan-4733 --json comments` runs, then one comment titled 'PAN-4733 test-browser proof' names that commit SHA, ten attempt job URLs with their Browser specs step durations, and the title-bar root cause",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "move-vite-harness-specs",
+        "to": "browser-lane-script",
+        "type": "blocks"
+      },
+      {
+        "from": "move-title-bar-spec",
+        "to": "browser-lane-script",
+        "type": "blocks"
+      },
+      {
+        "from": "move-timelapse-specs",
+        "to": "browser-lane-script",
+        "type": "blocks"
+      },
+      {
+        "from": "browser-lane-script",
+        "to": "test-browser-ci-job",
+        "type": "blocks"
+      },
+      {
+        "from": "test-browser-ci-job",
+        "to": "drop-shard-chromium-install",
+        "type": "blocks"
+      },
+      {
+        "from": "drop-shard-chromium-install",
+        "to": "ten-run-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "document-browser-lane",
+        "to": "ten-run-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "test-browser-ci-job",
+        "to": "ten-run-proof",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

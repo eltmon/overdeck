@@ -1,0 +1,254 @@
+{
+  "version": "1",
+  "issueId": "PAN-6657",
+  "created": "2026-12-19T00:04:17.039Z",
+  "updated": "2026-12-19T03:26:53.132Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T03:26Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-19T03:26:53.132Z"
+    }
+  ],
+  "items": {
+    "code-links-contract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6657",
+      "claimedAt": "2026-12-19T00:04:17.039Z",
+      "doneAt": "2026-12-19T00:14:54.188Z"
+    },
+    "code-links-contract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:14:54.188Z"
+    },
+    "code-links-contract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:14:54.188Z"
+    },
+    "code-links-contract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:14:54.188Z"
+    },
+    "code-links-contract.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:14:54.188Z"
+    },
+    "ref-notice-contract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6657",
+      "claimedAt": "2026-12-19T00:15:01.460Z",
+      "doneAt": "2026-12-19T00:27:30.393Z"
+    },
+    "ref-notice-contract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:27:30.393Z"
+    },
+    "ref-notice-contract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:27:30.393Z"
+    },
+    "ref-notice-contract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:27:30.393Z"
+    },
+    "code-link-builder": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6657",
+      "claimedAt": "2026-12-19T00:27:40.340Z",
+      "doneAt": "2026-12-19T00:33:45.999Z"
+    },
+    "code-link-builder.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:33:45.999Z"
+    },
+    "code-link-builder.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:33:45.999Z"
+    },
+    "code-link-builder.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:33:45.999Z"
+    },
+    "code-link-builder.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:33:45.999Z"
+    },
+    "cli-open-link": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6657",
+      "claimedAt": "2026-12-19T00:33:51.790Z",
+      "doneAt": "2026-12-19T00:49:20.556Z"
+    },
+    "cli-open-link.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:49:20.556Z"
+    },
+    "cli-open-link.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:49:20.556Z"
+    },
+    "cli-open-link.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:49:20.556Z"
+    },
+    "cli-open-link.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:49:20.556Z"
+    },
+    "server-repo-resolve": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6657",
+      "claimedAt": "2026-12-19T00:49:22.461Z",
+      "doneAt": "2026-12-19T00:50:04.028Z"
+    },
+    "server-repo-resolve.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:50:04.028Z"
+    },
+    "server-repo-resolve.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:50:04.028Z"
+    },
+    "server-repo-resolve.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:50:04.028Z"
+    },
+    "server-repo-resolve.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:50:04.028Z"
+    },
+    "server-repo-resolve.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:50:04.028Z"
+    },
+    "server-ref-notice": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6657",
+      "claimedAt": "2026-12-19T00:50:20.792Z",
+      "doneAt": "2026-12-19T00:57:13.608Z"
+    },
+    "server-ref-notice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:57:13.608Z"
+    },
+    "server-ref-notice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:57:13.608Z"
+    },
+    "server-ref-notice.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:57:13.608Z"
+    },
+    "server-ref-notice.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:57:13.608Z"
+    },
+    "frontend-open-repo-link": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6657",
+      "claimedAt": "2026-12-19T01:05:51.639Z",
+      "doneAt": "2026-12-19T01:06:31.934Z"
+    },
+    "frontend-ref-notice-toast": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6657",
+      "claimedAt": "2026-12-19T01:05:53.422Z",
+      "doneAt": "2026-12-19T01:07:11.516Z"
+    },
+    "frontend-open-repo-link.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:06:31.934Z"
+    },
+    "frontend-open-repo-link.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:06:31.934Z"
+    },
+    "frontend-open-repo-link.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:06:31.934Z"
+    },
+    "frontend-open-repo-link.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:06:31.934Z"
+    },
+    "frontend-ref-notice-toast.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:07:11.516Z"
+    },
+    "frontend-ref-notice-toast.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:07:11.516Z"
+    },
+    "explorer-code-link-rpc": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6657",
+      "claimedAt": "2026-12-19T01:21:14.148Z",
+      "doneAt": "2026-12-19T01:21:52.743Z"
+    },
+    "explorer-code-link-rpc.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:21:52.743Z"
+    },
+    "explorer-code-link-rpc.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:21:52.743Z"
+    },
+    "explorer-code-link-rpc.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:21:52.743Z"
+    },
+    "code-pane-copy-link": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6657",
+      "claimedAt": "2026-12-19T01:24:02.463Z",
+      "doneAt": "2026-12-19T01:25:17.031Z"
+    },
+    "code-pane-copy-link.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:25:17.031Z"
+    },
+    "code-pane-copy-link.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:25:17.031Z"
+    },
+    "code-pane-copy-link.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:25:17.031Z"
+    },
+    "code-pane-copy-link.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:25:17.031Z"
+    },
+    "docs-portable-links": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6657",
+      "claimedAt": "2026-12-19T01:25:23.509Z",
+      "doneAt": "2026-12-19T01:26:01.608Z"
+    },
+    "docs-portable-links.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:26:01.608Z"
+    },
+    "docs-portable-links.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:26:01.608Z"
+    },
+    "docs-portable-links.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:26:01.608Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-19T03:26:53Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6657\n\nPull request: https://github.com/eltmon/overdeck/pull/6764 (head `12fab607`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/155620989697/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50436026839/job/155620989697  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m packages/contracts/src/__tests__/explorer.test.ts\u001b[2m > \u001b[22mexplorer contract surface\u001b[2m > \u001b[22madds 14 pan.explorer* methods to WS_METHODS and PanRpcGroup\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m packages/contracts/src/__tests__/explorer.test.ts\u001b[2m > \u001b[22mexplorer contract surface\u001b[2m > \u001b[22madds 14 pan.explorer* methods to WS_METHODS and PanRpcGroup\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ 'pan.explorerListDir', …(14) ] to have a length of 14 but got 15\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- 14\u001b[39m\n\u001b[31m+ 15\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m packages/contracts/src/__tests__/explorer.test.ts:\u001b[2m83:21\u001b[22m\u001b[39m\n    \u001b[90m 81|\u001b[39m   it(\"adds 14 pan.explorer* methods to WS_METHODS and PanRpcGroup\", ()…\n    \u001b[90m 82|\u001b[39m     const methods = Object.values(WS_METHODS).filter((v) => v.startsWi…\n    \u001b[90m 83|\u001b[39m     \u001b[34mexpect\u001b[39m(methods)\u001b[33m.\u001b[39m\u001b[34mtoHaveLength\u001b[39m(\u001b[34m14\u001b[39m)\n    \u001b[90m   |\u001b[39m                     \u001b[31m^\u001b[39m\n    \u001b[90m 84|\u001b[39m     \u001b[35mconst\u001b[39m groupTags \u001b[33m=\u001b[39m \u001b[35mnew\u001b[39m \u001b[33mSet\u001b[39m(\u001b[33mPanRpcGroup\u001b[39m\u001b[33m.\u001b[39mrequests\u001b[33m.\u001b[39m\u001b[34mkeys\u001b[39m())\n    \u001b[90m 85|\u001b[39m     for (const method of methods) expect(groupTags.has(method)).toBe(t…\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m999 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (1001)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

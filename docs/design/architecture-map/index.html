@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8">
+<title>Architecture map view (mockup, PAN-6711)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  PAN-6711 WI-6: interactive mockup of the architecture map view that PAN-6725 builds.
+  Self-contained: inline CSS and JavaScript, fixture data from fixture.js, system fonts,
+  no network requests, opens from file://. URL parameters (used by tools/shots.mjs):
+    placement=deck|page   theme=light|dark   view=map|entry|empty   box=<boxId>   open=beside|replace
+  Colour tokens are copied from the Broadsheet blocks of src/dashboard/frontend/src/index.css.
+-->
+<style>
+  [data-theme="broadsheet"] {
+    --background: hsl(0 0% 96.5%);
+    --foreground: hsl(35 10% 14%);
+    --card: hsl(30 8% 94.5%);
+    --card-2: hsl(30 6% 91.5%);
+    --popover: hsl(30 8% 94.5%);
+    --muted: hsl(30 8% 94.5%);
+    --muted-foreground: hsl(35 5% 42%);
+    --body-foreground: hsl(35 8% 28%);
+    --faint-foreground: hsl(35 3% 62%);
+    --border: hsl(30 4% 88.5%);
+    --input: hsl(30 4% 88.5%);
+    --primary: oklch(0.488 0.217 264);
+    --primary-ink: oklch(0.42 0.19 264);
+    --info: #3b82f6;
+    --info-foreground: #1d4ed8;
+    --success: #10b981;
+    --success-foreground: #047857;
+    --warning: #f59e0b;
+    --warning-foreground: #b45309;
+    --radius: 6px;
+    --shadow-floating: 0 8px 24px -6px rgb(0 0 0 / 0.18), 0 2px 6px -2px rgb(0 0 0 / 0.12);
+    --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  .dark[data-theme="broadsheet"] {
+    --background: hsl(0 0% 12.5%);
+    --foreground: hsl(30 8% 94%);
+    --card: hsl(0 0% 17%);
+    --card-2: hsl(0 0% 20%);
+    --popover: hsl(0 0% 18%);
+    --muted: hsl(0 0% 15%);
+    --muted-foreground: hsl(30 2% 66%);
+    --body-foreground: hsl(30 2% 88%);
+    --faint-foreground: hsl(30 1% 48%);
+    --border: hsl(0 0% 22.7%);
+    --input: hsl(0 0% 22.7%);
+    --primary: oklch(0.588 0.217 264);
+    --primary-ink: oklch(0.7 0.19 264);
+    --info-foreground: #60a5fa;
+    --success-foreground: #34d399;
+    --warning-foreground: #fbbf24;
+    --shadow-floating: 0 10px 28px -6px rgb(0 0 0 / 0.6), 0 2px 8px -2px rgb(0 0 0 / 0.5);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--background); color: var(--foreground);
+    font: 400 13px/1.6 var(--font-body); -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  .mono { font-family: var(--font-mono); }
+  .muted { color: var(--muted-foreground); }
+  .faint { color: var(--faint-foreground); }
+  .eyebrow { font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-foreground); }
+
+  /* Mockup chrome: the switches that are not part of the product. */
+  .mock-bar {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 8px 16px; border-bottom: 1px dashed var(--border); background: var(--card-2);
+  }
+  .mock-bar .title { font-weight: 600; margin-right: 8px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .seg button { border: 0; background: transparent; padding: 3px 10px; cursor: pointer; color: var(--muted-foreground); }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button[aria-pressed="true"] { background: var(--background); color: var(--foreground); font-weight: 500; }
+
+  /* App frame */
+  .app { display: flex; height: calc(100vh - 41px); }
+  .nav { width: 216px; flex: none; border-right: 1px solid var(--border); background: var(--card); padding: 12px 10px; overflow: auto; }
+  .nav .brand { font-weight: 600; margin: 0 6px 12px; display: flex; align-items: center; gap: 8px; }
+  .nav .brand svg { color: var(--primary); }
+  .nav .item { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: var(--radius); color: var(--body-foreground); }
+  .nav .item.active { background: var(--background); color: var(--foreground); font-weight: 500; }
+  .nav .group { margin: 14px 6px 4px; }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+  /* Deck tab strip */
+  .tabs { display: flex; align-items: end; gap: 2px; padding: 6px 10px 0; border-bottom: 1px solid var(--border); background: var(--card); }
+  .tab { padding: 5px 12px; border: 1px solid transparent; border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; color: var(--muted-foreground); display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+  .tab.active { background: var(--background); border-color: var(--border); color: var(--foreground); margin-bottom: -1px; }
+  .tab .x { color: var(--faint-foreground); }
+
+  /* Page header (full-page placement) */
+  .page-head { display: flex; align-items: center; gap: 12px; padding: 14px 20px 10px; border-bottom: 1px solid var(--border); }
+  .page-head h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+  select, .field {
+    background: var(--background); border: 1px solid var(--input); border-radius: var(--radius); padding: 3px 8px; height: 28px;
+  }
+
+  .body { flex: 1; min-height: 0; display: flex; }
+  .pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .pane + .pane { border-left: 1px solid var(--border); }
+
+  /* Toolbar */
+  .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); white-space: nowrap; }
+  .chip button { border: 0; background: none; cursor: pointer; color: var(--faint-foreground); padding: 0; line-height: 1; }
+  .chip.dashed { border-style: dashed; background: transparent; color: var(--muted-foreground); }
+  .chip.dashed input { border: 0; outline: 0; background: transparent; width: 92px; }
+  .sep { width: 1px; height: 20px; background: var(--border); }
+  .legend { margin-left: auto; display: flex; gap: 12px; align-items: center; color: var(--muted-foreground); }
+  .legend .sw { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
+  /* Canvas */
+  .canvas-wrap { flex: 1; min-height: 0; overflow: auto; position: relative; }
+  .canvas { position: relative; margin: 16px; }
+  .region { position: absolute; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: color-mix(in srgb, var(--card) 55%, transparent); }
+  .region .eyebrow { position: absolute; top: 8px; left: 12px; }
+  svg.edges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+  svg.edges path { fill: none; stroke: var(--faint-foreground); stroke-width: 1.2; }
+  svg.edges text { font: 10px var(--font-mono); fill: var(--muted-foreground); }
+  svg.edges .label-bg { fill: var(--background); }
+  .box {
+    position: absolute; width: 184px; padding: 8px 10px 9px; border-radius: var(--radius);
+    background: var(--background); border: 1px solid var(--border); cursor: pointer; text-align: left;
+  }
+  .box:hover { border-color: var(--muted-foreground); }
+  .box .label { font-weight: 500; font-size: 13px; line-height: 1.35; color: var(--foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .box .counts { font: 10.5px/1.45 var(--font-mono); color: var(--muted-foreground); margin-top: 1px; }
+  .box.untouched .label { color: var(--muted-foreground); }
+  .box.untouched .counts { color: var(--faint-foreground); }
+  /* D-11: one coloured signal per box, its headline state. */
+  .box.state-made { border-color: color-mix(in srgb, var(--success) 45%, transparent); box-shadow: inset 3px 0 0 var(--success); background: color-mix(in srgb, var(--success) 8%, var(--background)); }
+  .box.state-in_progress { border-color: color-mix(in srgb, var(--info) 45%, transparent); box-shadow: inset 3px 0 0 var(--info); background: color-mix(in srgb, var(--info) 8%, var(--background)); }
+  .box.state-proposed { border: 1.5px dashed var(--muted-foreground); }
+  .box.selected { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+  .below { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 0 16px 16px; }
+  .card { border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); padding: 10px 12px; }
+  .card h3 { margin: 0 0 6px; font-size: 13px; font-weight: 500; }
+  .warn { display: flex; gap: 8px; align-items: baseline; color: var(--body-foreground); }
+
+  /* Side panel */
+  .side { width: 400px; flex: none; border-left: 1px solid var(--border); background: var(--card); overflow: auto; }
+  .side header { padding: 12px 14px 8px; border-bottom: 1px solid var(--border); display: flex; align-items: start; gap: 8px; }
+  .side header h2 { font-size: 15px; font-weight: 600; margin: 0; }
+  .side .close { margin-left: auto; border: 0; background: none; cursor: pointer; color: var(--muted-foreground); font-size: 16px; }
+  .badge { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 500; border: 1px solid var(--border); color: var(--muted-foreground); }
+  .badge.made { color: var(--success-foreground); background: color-mix(in srgb, var(--success) 8%, transparent); border-color: color-mix(in srgb, var(--success) 32%, transparent); }
+  .badge.in_progress { color: var(--info-foreground); background: color-mix(in srgb, var(--info) 8%, transparent); border-color: color-mix(in srgb, var(--info) 32%, transparent); }
+  .badge.proposed { border-style: dashed; }
+  .side section { padding: 8px 14px 4px; }
+  .side section > .eyebrow { margin: 4px 0 4px; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; margin: 0 -6px; border-radius: var(--radius); }
+  .row:hover { background: var(--background); }
+  .row .path { font: 12px var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .meta { font-size: 11px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .grow { flex: 1; min-width: 0; }
+  .btn { border: 1px solid var(--border); background: var(--background); border-radius: var(--radius); padding: 1px 8px; cursor: pointer; font-size: 12px; }
+  .btn:disabled { cursor: not-allowed; color: var(--faint-foreground); background: transparent; border-style: dashed; }
+  .btn.primary { color: var(--primary-ink); }
+  .sub { font-size: 11px; color: var(--faint-foreground); margin: 6px 0 2px; }
+
+  /* Code pane */
+  .code-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--card); }
+  .code { flex: 1; overflow: auto; margin: 0; padding: 10px 0; font: 12px/1.7 var(--font-mono); color: var(--body-foreground); counter-reset: ln; }
+  .code span { display: block; padding: 0 14px; }
+  .code span::before { counter-increment: ln; content: counter(ln); display: inline-block; width: 30px; color: var(--faint-foreground); }
+
+  /* Entry points and empty state */
+  .gallery { padding: 18px 20px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; overflow: auto; }
+  .frame { border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--card); overflow: hidden; }
+  .frame > .cap { padding: 8px 12px; border-bottom: 1px solid var(--border); display: flex; gap: 8px; align-items: baseline; }
+  .frame > .inner { padding: 14px; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .actions .btn { padding: 3px 10px; }
+  .actions .btn.hl { outline: 2px solid var(--primary); outline-offset: 1px; }
+  .menu { width: 260px; background: var(--popover); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-floating); padding: 4px; }
+  .menu div { padding: 5px 10px; border-radius: 4px; color: var(--body-foreground); }
+  .menu div.hl { background: var(--background); color: var(--foreground); outline: 2px solid var(--primary); outline-offset: -2px; }
+  .menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+  .term { background: #141414; color: #e5e5e5; border-radius: var(--radius); padding: 12px 14px; font: 12px/1.6 var(--font-mono); white-space: pre; overflow: auto; }
+  .term .p { color: #9ca3af; }
+  .term .link { color: #93c5fd; text-decoration: underline; }
+  .empty { margin: 48px auto; max-width: 560px; text-align: left; }
+  .empty h2 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+  .empty pre { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; font: 12px/1.6 var(--font-mono); overflow: auto; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="mock-bar" role="toolbar" aria-label="Mockup switches">
+  <span class="title">Mockup · PAN-6711</span>
+  <span class="muted">Placement</span>
+  <span class="seg" data-switch="placement"><button data-value="deck">Deck tab</button><button data-value="page">Full page</button></span>
+  <span class="muted">Show</span>
+  <span class="seg" data-switch="view"><button data-value="map">Map</button><button data-value="entry">Entry points</button><button data-value="empty">No maps</button></span>
+  <span class="muted">Open files</span>
+  <span class="seg" data-switch="open"><button data-value="beside">Beside the map</button><button data-value="replace">Replace the map tab</button></span>
+  <span class="muted">Theme</span>
+  <span class="seg" data-switch="theme"><button data-value="light">Light</button><button data-value="dark">Dark</button></span>
+</div>
+
+<div class="app">
+  <nav class="nav" aria-label="Dashboard navigation">
+    <div class="brand">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/><circle cx="18" cy="6" r="2.4" fill="currentColor"/></svg>
+      Overdeck
+    </div>
+    <div id="nav-items"></div>
+  </nav>
+  <div class="main" id="main"></div>
+</div>
+
+<script src="fixture.js"></script>
+<script>
+(() => {
+  const F = window.ARCH_MAP_FIXTURE;
+  const params = new URLSearchParams(location.search);
+  const state = {
+    placement: params.get('placement') === 'page' ? 'page' : 'deck',
+    view: ['map', 'entry', 'empty'].includes(params.get('view')) ? params.get('view') : 'map',
+    open: params.get('open') === 'replace' ? 'replace' : 'beside',
+    theme: params.get('theme') === 'dark' ? 'dark' : 'light',
+    box: params.get('box'),
+    file: null,
+    since: 'Off',
+    issues: [...F.impact.inputs.issues],
+    ranges: [...F.impact.inputs.ranges],
+    mapName: F.list.defaultMap,
+  };
+
+  const STATE_WORDS = { made: 'made', in_progress: 'in progress', proposed: 'proposed' };
+  const ORDER = ['made', 'in_progress', 'proposed'];
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const impactBox = (id) => F.impact.boxes.find((b) => b.boxId === id) || null;
+  const countLine = (counts) => ORDER.filter((s) => counts[s] > 0).map((s) => `${counts[s]} ${STATE_WORDS[s]}`).join(' · ');
+
+  // ----- switches -----
+  function syncSwitches() {
+    document.documentElement.classList.toggle('dark', state.theme === 'dark');
+    for (const seg of document.querySelectorAll('[data-switch]')) {
+      for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(state[seg.dataset.switch] === b.dataset.value));
+    }
+  }
+  document.querySelectorAll('[data-switch] button').forEach((b) => b.addEventListener('click', () => {
+    state[b.parentElement.dataset.switch] = b.dataset.value;
+    if (b.parentElement.dataset.switch !== 'theme') state.file = null;
+    render();
+  }));
+
+  // ----- nav -----
+  function renderNav() {
+    const items = state.placement === 'page'
+      ? [['Home', false], ['Command Deck', false], ['Architecture', true], ['Pipeline', false], ['Analytics', false], ['Settings', false]]
+      : [['Home', false], ['Command Deck', true], ['Pipeline', false], ['Analytics', false], ['Settings', false]];
+    let html = items.map(([n, a]) => `<div class="item${a ? ' active' : ''}">${n}</div>`).join('');
+    if (state.placement === 'deck') {
+      html += `<div class="group eyebrow">overdeck</div>
+        <div class="item">PAN-6711 <span class="faint">· work</span></div>
+        <div class="item">PAN-6725 <span class="faint">· planned</span></div>
+        <div class="item">Wiki</div>`;
+    }
+    document.getElementById('nav-items').innerHTML = html;
+  }
+
+  // ----- canvas layout -----
+  const BOX_W = 184, BOX_H = 78, GAP_Y = 22, GAP_X = 24, PAD = 34, COL_GAP = 52;
+  function layout() {
+    const groups = F.map.groups;
+    const pos = {}, regions = [];
+    let x = 0;
+    for (const g of groups) {
+      const boxes = F.map.boxes.filter((b) => b.group === g.id);
+      const cols = boxes.length > 4 ? 2 : 1;
+      const rows = Math.ceil(boxes.length / cols);
+      boxes.forEach((b, i) => {
+        const c = Math.floor(i / rows), r = i % rows;
+        pos[b.id] = { x: x + 14 + c * (BOX_W + COL_GAP), y: PAD + r * (BOX_H + GAP_Y) };
+      });
+      const w = cols * BOX_W + (cols - 1) * COL_GAP + 28;
+      regions.push({ g, x, w, h: PAD + rows * (BOX_H + GAP_Y) });
+      x += w + GAP_X;
+    }
+    const height = Math.max(...regions.map((r) => r.h));
+    regions.forEach((r) => (r.h = height));
+    return { pos, regions, width: x - GAP_X, height };
+  }
+
+  function edgePath(a, b) {
+    const ax = a.x + BOX_W / 2, ay = a.y + BOX_H / 2, bx = b.x + BOX_W / 2, by = b.y + BOX_H / 2;
+    let x1, y1, x2, y2;
+    if (Math.abs(ax - bx) < 4) { x1 = ax; x2 = bx; y1 = ay < by ? a.y + BOX_H : a.y; y2 = ay < by ? b.y : b.y + BOX_H; }
+    else { x1 = ax < bx ? a.x + BOX_W : a.x; x2 = ax < bx ? b.x : b.x + BOX_W; y1 = ay; y2 = by; }
+    const mx = (x1 + x2) / 2;
+    const d = Math.abs(ax - bx) < 4 ? `M${x1},${y1} L${x2},${y2}` : `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+    return { d, lx: (x1 + x2) / 2, ly: (y1 + y2) / 2 };
+  }
+
+  function renderCanvas() {
+    const { pos, regions, width, height } = layout();
+    const regionHtml = regions.map((r) => `<div class="region" style="left:${r.x}px;top:0;width:${r.w}px;height:${r.h}px"><span class="eyebrow">${esc(r.g.label)}</span></div>`).join('');
+    const edges = (F.map.edges || []).map((e) => {
+      const p = edgePath(pos[e.from], pos[e.to]);
+      const label = e.label ? `<rect class="label-bg" x="${p.lx - e.label.length * 3.1 - 3}" y="${p.ly - 8}" width="${e.label.length * 6.2 + 6}" height="13" rx="2"/><text x="${p.lx}" y="${p.ly + 2}" text-anchor="middle">${esc(e.label)}</text>` : '';
+      return `<path d="${p.d}" marker-end="url(#arrow)"/>${label}`;
+    }).join('');
+    const boxes = F.map.boxes.map((b) => {
+      const hit = impactBox(b.id);
+      const cls = hit ? `state-${hit.state}` : 'untouched';
+      const counts = hit ? countLine(hit.counts) : 'no changes';
+      return `<button class="box ${cls}${state.box === b.id ? ' selected' : ''}" data-box="${b.id}" style="left:${pos[b.id].x}px;top:${pos[b.id].y}px;height:${BOX_H}px"
+        aria-label="${esc(b.label)}: ${hit ? STATE_WORDS[hit.state] : 'untouched'}">
+        <div class="eyebrow" style="font-size:10px">${esc(b.kind || 'box')}</div>
+        <div class="label">${esc(b.label)}</div>
+        <div class="counts">${counts}</div></button>`;
+    }).join('');
+    return `<div class="canvas" style="width:${width}px;height:${height}px">${regionHtml}
+      <svg class="edges" width="${width}" height="${height}"><defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" style="fill:var(--faint-foreground);stroke:none"/></marker></defs>${edges}</svg>
+      ${boxes}</div>`;
+  }
+
+  // ----- toolbar -----
+  function renderToolbar() {
+    const picker = F.list.maps.length > 1
+      ? `<select aria-label="Map">${F.list.maps.map((m) => `<option${m.name === state.mapName ? ' selected' : ''}>${esc(m.title)} (${esc(m.name)})</option>`).join('')}</select>` : '';
+    const chips = [
+      ...state.issues.map((v) => ['issue', v]),
+      ...F.impact.inputs.plans.map((v) => ['plan', v]),
+      ...state.ranges.map((v) => ['range', v]),
+    ].map(([k, v]) => `<span class="chip"><span class="faint">${k}</span><span class="mono">${esc(v)}</span><button data-remove="${k}:${esc(v)}" aria-label="Remove ${esc(v)}">×</button></span>`).join('');
+    const since = ['Off', '24h', '7d', '30d', '90d'].map((s) => `<button data-since="${s}" aria-pressed="${state.since === s}">${s}</button>`).join('');
+    const legend = `<span class="legend">
+      <span><span class="sw" style="background:color-mix(in srgb,var(--success) 25%,transparent);box-shadow:inset 3px 0 0 var(--success)"></span>made</span>
+      <span><span class="sw" style="background:color-mix(in srgb,var(--info) 25%,transparent);box-shadow:inset 3px 0 0 var(--info)"></span>in progress</span>
+      <span><span class="sw" style="border:1.5px dashed var(--muted-foreground)"></span>proposed</span>
+      <span><span class="sw" style="border:1px solid var(--border)"></span>untouched</span></span>`;
+    return `<div class="toolbar">${picker}${chips}
+      <span class="chip dashed">+ <input placeholder="Add issue" aria-label="Add issue" id="add-issue"></span>
+      <span class="sep"></span><span class="muted">Changed since</span><span class="seg">${since}</span>${legend}</div>`;
+  }
+
+  // ----- side panel -----
+  function sourceGroup(c) {
+    const k = c.source.kind;
+    if (k === 'plan-item') return 'Plan items';
+    if (k === 'pull-request') return 'Pull requests';
+    if (k === 'workspace') return 'Workspace';
+    return 'Commits';
+  }
+  function sourceMeta(c) {
+    const s = c.source;
+    if (s.kind === 'plan-item') return `${s.issueId || 'plan'} · ${esc(s.itemTitle)}`;
+    if (s.kind === 'pull-request') return `${s.issueId} · PR #${s.url.split('/').pop()} · ${s.state}`;
+    if (s.kind === 'workspace') return `${s.issueId} · ${s.uncommitted ? 'uncommitted' : 'committed on the branch'}`;
+    return `${s.sha.slice(0, 8)} · ${esc(s.subject)}`;
+  }
+  function fileRow(c, i) {
+    const open = c.open
+      ? `<button class="btn primary" data-open="${i}" title="Open ${esc(c.open.rootId)}/${esc(c.open.path)}">Open</button>`
+      : `<button class="btn" disabled title="This file is not in this machine's checkout">Open</button>`;
+    return `<div class="row"><div class="grow"><div class="path" title="${esc(c.path)}">${esc(c.path)}</div><div class="meta">${sourceMeta(c)}</div></div>
+      <span class="badge ${c.state}">${STATE_WORDS[c.state]}</span>${open}</div>`;
+  }
+  let panelChanges = [];
+  function renderSide() {
+    const box = F.map.boxes.find((b) => b.id === state.box);
+    if (!box) return '';
+    const hit = impactBox(box.id);
+    panelChanges = hit ? hit.changes : [];
+    let body = '';
+    if (!hit) body = `<section><p class="muted">No change in the current inputs touches this box.</p></section>`;
+    else {
+      for (const group of ['Plan items', 'Pull requests', 'Workspace', 'Commits']) {
+        const rows = panelChanges.map((c, i) => [c, i]).filter(([c]) => sourceGroup(c) === group);
+        if (rows.length === 0) continue;
+        let inner;
+        if (group === 'Workspace') {
+          const committed = rows.filter(([c]) => !c.source.uncommitted), uncommitted = rows.filter(([c]) => c.source.uncommitted);
+          inner = (committed.length ? `<div class="sub">Committed</div>${committed.map(([c, i]) => fileRow(c, i)).join('')}` : '')
+            + (uncommitted.length ? `<div class="sub">Uncommitted</div>${uncommitted.map(([c, i]) => fileRow(c, i)).join('')}` : '');
+        } else inner = rows.map(([c, i]) => fileRow(c, i)).join('');
+        body += `<section><div class="eyebrow">${group} · ${rows.length}</div>${inner}</section>`;
+      }
+    }
+    const paths = box.paths.flatMap((p) => p.globs).join(', ');
+    return `<aside class="side" aria-label="${esc(box.label)} changes"><header><div>
+      <div class="eyebrow">${esc(box.kind || 'box')}</div><h2>${esc(box.label)}</h2>
+      <div class="meta muted" style="font-size:12px">${esc(box.description || '')}</div>
+      <div class="mono faint" style="font-size:11px">${esc(paths || 'no paths (external)')}</div>
+      <div style="margin-top:6px">${hit ? `<span class="badge ${hit.state}">${STATE_WORDS[hit.state]}</span> <span class="mono muted" style="font-size:11px">${countLine(hit.counts)}</span>` : '<span class="badge">untouched</span>'}</div>
+      </div><button class="close" data-close aria-label="Close">×</button></header>${body}</aside>`;
+  }
+
+  function renderBelow() {
+    const un = F.impact.unmapped;
+    return `<div class="below">
+      <div class="card"><h3>Unmapped <span class="mono muted">${un.length}</span></h3>
+        <div class="muted" style="font-size:12px;margin-bottom:4px">Changed files no box covers.</div>
+        ${un.map((c) => `<div class="row"><div class="grow"><div class="path">${esc(c.path)}</div><div class="meta">${sourceMeta(c)}</div></div><span class="badge ${c.state}">${STATE_WORDS[c.state]}</span></div>`).join('')}</div>
+      <div class="card"><h3>Warnings <span class="mono muted">${F.impact.warnings.length}</span></h3>
+        ${F.impact.warnings.map((w) => `<div class="warn"><span aria-hidden="true">ⓘ</span><span>${esc(w)}</span></div>`).join('')}
+        <div class="faint" style="font-size:11px;margin-top:8px;overflow-wrap:anywhere">Computed <span class="mono">${esc(F.impact.generatedAt)}</span> from <span class="mono">${esc(F.impact.map.file)}</span></div></div>
+    </div>`;
+  }
+
+  function renderCode() {
+    const c = state.file;
+    const lines = [
+      `// ${c.open.rootId} : ${c.open.path}`,
+      '// The code pane opens this file with openCodePane(deckKey, { rootId, path }).',
+      '// The server computed the target (PAN-6711 D-5); the dashboard never opens an absolute path.',
+      '',
+      ...(c.path.endsWith('.md') || c.path.endsWith('.mdx') ? ['# …', '', 'File contents load here.'] : ["import { … } from '…';", '', 'export function …() {', '  // File contents load here.', '}']),
+    ];
+    return `<div class="pane"><div class="code-head"><span class="mono">${esc(c.path.split('/').pop())}</span>
+      <span class="faint mono" style="font-size:11px">${esc(c.open.rootId)}</span>
+      <button class="btn" data-close-file style="margin-left:auto">Close</button></div>
+      <pre class="code">${lines.map((l) => `<span>${esc(l)}</span>`).join('')}</pre></div>`;
+  }
+
+  function mapPane() {
+    return `<div class="pane">${renderToolbar()}<div class="canvas-wrap">${renderCanvas()}${renderBelow()}</div></div>`;
+  }
+
+  // ----- entry points -----
+  function summaryLines() {
+    return F.impact.boxes.map((b) => `${b.state} ${b.label}  ${ORDER.map((s) => `${STATE_WORDS[s]} ${b.counts[s]}`).join(' · ')}`)
+      .concat([`unmapped: ${F.impact.unmapped.length}`]);
+  }
+  function renderEntryPoints() {
+    const viewUrl = state.placement === 'page'
+      ? 'http://localhost:3011/architecture/overdeck?map=architecture&issue=PAN-6711'
+      : 'http://localhost:3011/deck/overdeck?tab=architecture-map&map=architecture&issue=PAN-6711';
+    return `<div class="gallery">
+      <div class="frame"><div class="cap"><span class="eyebrow">1 · Project Home</span><span class="muted">a card beside Workspaces and Wiki</span></div><div class="inner">
+        <div class="card" style="background:var(--background)"><div style="display:flex;align-items:baseline;gap:8px"><h3 style="margin:0">Architecture</h3><span class="mono muted" style="font-size:11px">.pan/maps/</span></div>
+        ${F.list.maps.map((m) => `<div class="row"><div class="grow"><div>${esc(m.title)} <span class="mono faint" style="font-size:11px">${esc(m.name)}</span></div><div class="meta mono">${m.boxes} boxes · ${m.edges} edges${m.name === F.list.defaultMap ? ' · default' : ''}</div></div><button class="btn primary">Open map</button></div>`).join('')}
+        </div></div></div>
+      <div class="frame"><div class="cap"><span class="eyebrow">2 · Issue tab</span><span class="muted">an action in the issue's action row</span></div><div class="inner">
+        <div style="margin-bottom:8px"><span class="mono">PAN-6711</span> Architecture map view: impact overlay in the dashboard</div>
+        <div class="actions"><button class="btn">Plan</button><button class="btn">Changes</button><button class="btn">Files</button><button class="btn hl">Architecture map</button><button class="btn">Open PR</button></div>
+        <div class="muted" style="font-size:12px;margin-top:8px">Opens the default map with this issue as the input.</div></div></div>
+      <div class="frame"><div class="cap"><span class="eyebrow">3 · Conversation tab</span><span class="muted">an item in the tab's ⋯ menu</span></div><div class="inner">
+        <div class="menu"><div>Rename</div><div>Show changes</div><div>Open files</div><div class="hl">Show on architecture map</div><hr><div>Archive</div></div>
+        <div class="muted" style="font-size:12px;margin-top:8px">Uses the conversation's issue, or its workspace changes when it has none.</div></div></div>
+      <div class="frame"><div class="cap"><span class="eyebrow">4 · Terminal</span><span class="muted"><span class="mono">pan map impact</span> prints a link</span></div><div class="inner">
+        <div class="term"><span class="p">$ pan map impact PAN-6711 --summary</span>
+${summaryLines().map(esc).join('\n')}
+view: <span class="link">${esc(viewUrl)}</span></div></div></div>
+    </div>`;
+  }
+
+  function renderEmpty() {
+    return `<div class="empty"><div class="eyebrow">Architecture</div><h2>This project has no architecture maps yet</h2>
+      <p class="muted">A map is a JSON file in the project's plan home at <span class="mono">.pan/maps/&lt;name&gt;.map.json</span>. It names boxes, the repo paths each box covers, and the edges between them. The dashboard shows maps once they are on the project's main checkout.</p>
+      <pre>{
+  "version": 1,
+  "name": "architecture",
+  "title": "My project",
+  "boxes": [
+    { "id": "api", "label": "API", "paths": [{ "globs": ["src/api/**"] }] }
+  ]
+}</pre>
+      <p class="muted">Check a map before you commit it:</p><pre>pan map validate .pan/maps/architecture.map.json</pre></div>`;
+  }
+
+  // ----- frame -----
+  function renderMain() {
+    const main = document.getElementById('main');
+    let content;
+    if (state.view === 'entry') content = renderEntryPoints();
+    else if (state.view === 'empty') content = renderEmpty();
+    else if (state.file && state.open === 'replace') content = `<div class="body">${renderCode()}</div>`;
+    else content = `<div class="body">${mapPane()}${state.file ? renderCode() : renderSide()}</div>`;
+
+    let head;
+    if (state.placement === 'deck') {
+      const mapTab = state.file && state.open === 'replace' ? '' : ' active';
+      const codeTab = state.file ? `<div class="tab${state.open === 'replace' ? ' active' : ''}"><span class="mono">${esc(state.file.path.split('/').pop())}</span><span class="x">×</span></div>` : '';
+      head = `<div class="tabs"><div class="tab">PAN-6711 · work</div><div class="tab">Wiki</div>
+        <div class="tab${state.view === 'map' ? mapTab : ' active'}">Architecture map <span class="faint mono" style="font-size:11px">${esc(state.mapName)}</span><span class="x">×</span></div>${codeTab}</div>`;
+    } else {
+      head = `<div class="page-head"><h1>Architecture</h1>
+        <select aria-label="Project">${F.projects.map((p) => `<option${p.key === F.list.projectKey ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+        <span class="muted">project</span></div>`;
+    }
+    main.innerHTML = head + content;
+  }
+
+  function render() {
+    syncSwitches();
+    renderNav();
+    renderMain();
+  }
+
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-box],[data-close],[data-open],[data-close-file],[data-since],[data-remove]');
+    if (!t) return;
+    if (t.dataset.box) { state.box = state.box === t.dataset.box ? null : t.dataset.box; state.file = null; }
+    else if ('close' in t.dataset) state.box = null;
+    else if (t.dataset.open) state.file = panelChanges[Number(t.dataset.open)];
+    else if ('closeFile' in t.dataset) state.file = null;
+    else if (t.dataset.since) state.since = t.dataset.since;
+    else if (t.dataset.remove) {
+      const [k, ...rest] = t.dataset.remove.split(':'); const v = rest.join(':');
+      if (k === 'issue') state.issues = state.issues.filter((x) => x !== v);
+      if (k === 'range') state.ranges = state.ranges.filter((x) => x !== v);
+    }
+    render();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.target.id === 'add-issue' && e.key === 'Enter' && /^[A-Za-z]+-\d+$/.test(e.target.value)) {
+      state.issues.push(e.target.value.toUpperCase());
+      render();
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

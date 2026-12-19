@@ -355,6 +355,12 @@ browser must not become a way around isolation:
 Residual: a harness's own loopback server on an ephemeral port (for example OpenCode `serve`) is
 not named by any rule; `browser.agent_access.private_network: none` blocks all loopback.
 
+PAN-6755: the operator's claude.ai connectors (the claude.ai "Overdeck" connector among them) act with the
+operator's claude.ai OAuth grant, not the agent token, so the fence never sees them. `claudeLaunchEnv`
+(`src/lib/terminal-backends/launch.ts`) sets `ENABLE_CLAUDEAI_MCP_SERVERS=false` on every Claude Code pane whose
+role is not `conversation`, whatever the isolation switch says. That variable drops only the claude.ai connectors
+(Claude Code 2.1.353); `--strict-mcp-config` would also drop the user-scope servers.
+
 ## Residual risks
 
 R-1 … R-13 are listed on the user page (follow-ups: R-1 and R-13 epic #6004, R-7 #5996, R-10 #5997, R-11

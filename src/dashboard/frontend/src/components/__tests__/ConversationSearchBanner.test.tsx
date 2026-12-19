@@ -148,6 +148,77 @@ describe('ConversationSearchBanner', () => {
     expect(screen.queryByText(/restarting/)).not.toBeInTheDocument();
   });
 
+  it('names an expired OpenAI key from Settings and offers to replace it (PAN-6733)', () => {
+    mockUseStatus.mockReturnValue({
+      data: makeStatus({
+        apiKeySource: { kind: 'settings' },
+        health: {
+          lastErrorAt: '2026-12-18T12:00:00.000Z',
+          lastErrorReason: 'Your API key has expired. Create a new API key to continue.',
+          lastSuccessAt: '2026-12-18T02:00:00.000Z',
+        },
+      }),
+    } as ReturnType<typeof useConversationSearchStatus>);
+    const onOpenSettings = vi.fn();
+    render(<ConversationSearchBanner onOpenSettings={onOpenSettings} />);
+
+    expect(screen.getByText('Conversation search: OpenAI API key expired')).toBeInTheDocument();
+    expect(screen.queryByText('Conversation search is not working')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /replace openai key/i }));
+    expect(requestSettingsSection).toHaveBeenCalledWith('provider-openai');
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('names a rejected OpenAI key from Settings (PAN-6733)', () => {
+    mockUseStatus.mockReturnValue({
+      data: makeStatus({
+        apiKeySource: { kind: 'settings' },
+        health: {
+          lastErrorAt: '2026-12-18T12:00:00.000Z',
+          lastErrorReason: 'Incorrect API key provided: sk-proj-****abcd',
+          lastSuccessAt: '2026-12-18T02:00:00.000Z',
+        },
+      }),
+    } as ReturnType<typeof useConversationSearchStatus>);
+    render(<ConversationSearchBanner />);
+
+    expect(screen.getByText('Conversation search: OpenAI API key rejected')).toBeInTheDocument();
+  });
+
+  it('names the overriding env var for an expired key and offers no Settings button (PAN-6733)', () => {
+    mockUseStatus.mockReturnValue({
+      data: makeStatus({
+        apiKeySource: { kind: 'env', envVar: 'OPENAI_API_KEY' },
+        health: {
+          lastErrorAt: '2026-12-18T12:00:00.000Z',
+          lastErrorReason: 'Your API key has expired. Create a new API key to continue.',
+          lastSuccessAt: '2026-12-18T02:00:00.000Z',
+        },
+      }),
+    } as ReturnType<typeof useConversationSearchStatus>);
+    render(<ConversationSearchBanner />);
+
+    expect(screen.getByText('Conversation search: OpenAI API key expired')).toBeInTheDocument();
+    expect(screen.getByText('OPENAI_API_KEY')).toBeInTheDocument();
+    expect(screen.getByText(/restart the dashboard/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /replace openai key/i })).not.toBeInTheDocument();
+  });
+
+  it('stays hidden for a key failure when a success is newer than the recorded failure (PAN-6733)', () => {
+    mockUseStatus.mockReturnValue({
+      data: makeStatus({
+        apiKeySource: { kind: 'settings' },
+        health: {
+          lastErrorAt: '2026-12-18T02:00:00.000Z',
+          lastErrorReason: 'Your API key has expired. Create a new API key to continue.',
+          lastSuccessAt: '2026-12-18T12:00:00.000Z',
+        },
+      }),
+    } as ReturnType<typeof useConversationSearchStatus>);
+    const { container } = render(<ConversationSearchBanner />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it('stays hidden once a failed watcher has been restarted (PAN-3915)', () => {
     mockUseStatus.mockReturnValue({
       data: makeStatus({

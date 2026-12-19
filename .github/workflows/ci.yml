@@ -17,17 +17,17 @@ on:
 # runner until completion. A quick follow-up push (or PR update) replaces the
 # in-flight run for the same ref/PR rather than queuing behind it.
 #
-# PAN-6630: `main` gets its own group per commit (the `github.sha` arm),
-# instead of sharing one group per ref like PR and uat/** runs. Auto-merge
-# can land a PR on main every 10-15 minutes while a full run takes ~35
-# minutes. Disabling cancel-in-progress for a *shared* main group is not
-# enough: GitHub's concurrency queue also replaces a *pending* run in the
-# same group, so a third push landing before the first run finishes would
-# still cancel the middle one. A per-commit group means a main run never
-# shares a slot with another main run, so every main push that starts a run
-# gets a verdict for its own commit.
+# PAN-6765: `main` pushes share one group (`ci-refs/heads/main`) with
+# cancel-in-progress off. A running main run always finishes, so main always
+# gets a verdict (the PAN-6630 problem). While it runs, a newer push waits as
+# the group's one pending run and replaces any older pending run, which
+# GitHub marks `cancelled`. During a merge burst only the oldest and newest
+# pushes run in full; the ones between are covered by the newer run that
+# contains them. Every reader of main's CI already skips `cancelled` runs:
+# see "Bookkeeping commits skip CI and superseded runs are cancelled" in
+# docs/PIPELINE-GATES.md.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || (github.ref == 'refs/heads/main' && github.sha) || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # PAN-1659: skip the heavy docs-index build in CI. The docs-RAG index is a
@@ -463,23 +463,18 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Install Playwright browsers (root) for vitest e2e
-        run: |
-          for i in 1 2; do timeout 300 npx playwright install --with-deps chromium && exit 0; echo "playwright --with-deps attempt $i failed or timed out"; sleep 20; done
-          # PAN-5156: an Ubuntu mirror outage (failing or hanging apt) must not fail CI. The runner image ships
-          # Chrome and its libraries, so the browser alone is enough.
-          echo "::warning::apt dependencies unavailable; installing Chromium without --with-deps"
-          npx playwright install chromium
-
       # PAN-3847 (FR-13): CI runs vitest on every push. The overdeck/test commit
       # status only records that the verification gate passed; it is never read here.
       - name: Test (shard ${{ matrix.shard }}/4)
         run: npx vitest run --configLoader runner --shard=${{ matrix.shard }}/4
 
-  # Everything `test` ran after the root suite, in parallel with the shards:
-  # the frontend subset from `npm test`, the benchmark, and the Command Deck
-  # Playwright spec against a live dashboard server.
-  test-e2e:
+  # Everything `test` ran after the root suite, in parallel with the shards,
+  # split into two jobs that run side by side (PAN-6765): `test-frontend` runs
+  # the frontend subset from `npm test`, the desktop suite and the benchmark;
+  # `test-e2e` runs the Anywhere two-machine test and the Command Deck
+  # Playwright spec against a live dashboard server. As one job they took ~27
+  # minutes, the whole run's critical path; each half takes ~13-15.
+  test-frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -522,6 +517,38 @@ jobs:
       - name: Resource discovery benchmark
         run: VITEST_INCLUDE_BENCH=1 npx vitest run src/dashboard/server/services/resource-discovery.bench.ts
 
+  test-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install ripgrep
+        run: |
+          RG_VERSION=15.1.0
+          curl -fsSL -o /tmp/ripgrep.tar.gz "https://github.com/BurntSushi/ripgrep/releases/download/${RG_VERSION}/ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          tar -xzf /tmp/ripgrep.tar.gz -C /tmp
+          sudo install "/tmp/ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl/rg" /usr/local/bin/rg
+
+          rg --version
+
+      - name: Build
+        run: npm run build
+
       - name: Anywhere AC-1 two-machine test
         run: |
           sudo apt-get update && sudo apt-get install -y tmux
@@ -562,6 +589,46 @@ jobs:
         env:
           DASHBOARD_URL: http://localhost:3011
         run: cd src/dashboard/frontend && npm run test:playwright
+
+  # PAN-4733: the browser specs (tests/e2e/browser/*.slow.test.ts: Vite dev
+  # server and/or Chromium) run here, one file at a time, instead of in the
+  # loaded test shards. It is its own job so test-e2e, already near its
+  # 30-minute cap, does not grow. It feeds the `test` aggregator below, so a
+  # red browser spec blocks merge.
+  test-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        run: npm run build
+
+      - name: Install Playwright browsers (root)
+        run: |
+          # The setup the browser specs passed under in test-shard (D9).
+          for i in 1 2; do timeout 300 npx playwright install --with-deps chromium && exit 0; echo "playwright --with-deps attempt $i failed or timed out"; sleep 20; done
+          # PAN-5156: an Ubuntu mirror outage (failing or hanging apt) must not fail CI. The runner image ships
+          # Chrome and its libraries, so the browser alone is enough.
+          echo "::warning::apt dependencies unavailable; installing Chromium without --with-deps"
+          npx playwright install chromium
+
+      - name: Browser specs
+        run: npm run test:e2e:browser
 
   # PAN-4837 FR-15, D-10: the phone app (apps/mobile) builds its web bundle,
   # passes its unit tests, and assembles the Android debug APK. It feeds the
@@ -683,22 +750,26 @@ jobs:
 
   # `test` is the check name the close-out gate requires on main
   # (DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS in src/lib/lifecycle/dod-gate.ts), so
-  # it stays one job: green only when every shard, test-e2e, mobile-android and
-  # integrations passed.
+  # it stays one job: green only when every shard, test-frontend, test-e2e,
+  # test-browser, mobile-android and integrations passed.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [test-shard, test-e2e, mobile-android, integrations]
+    needs: [test-shard, test-frontend, test-e2e, test-browser, mobile-android, integrations]
     if: always()
     steps:
       - name: All test jobs passed
         run: |
           echo "test-shard:     ${{ needs.test-shard.result }}"
+          echo "test-frontend:  ${{ needs.test-frontend.result }}"
           echo "test-e2e:       ${{ needs.test-e2e.result }}"
+          echo "test-browser:   ${{ needs.test-browser.result }}"
           echo "mobile-android: ${{ needs.mobile-android.result }}"
           echo "integrations:   ${{ needs.integrations.result }}"
           test "${{ needs.test-shard.result }}" = success
+          test "${{ needs.test-frontend.result }}" = success
           test "${{ needs.test-e2e.result }}" = success
+          test "${{ needs.test-browser.result }}" = success
           test "${{ needs.mobile-android.result }}" = success
           test "${{ needs.integrations.result }}" = success
 

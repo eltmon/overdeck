@@ -22,10 +22,11 @@ import type { ArchMap, ImpactResult, ImpactState } from '@overdeck/contracts';
 
 import { computeImpact, projectRepoRefs } from '../../lib/arch-map/impact.js';
 import type { ProjectRepoRef } from '../../lib/arch-map/match.js';
+import { buildImpactRequest, ISSUE_ID_TARGET, NOTHING_TO_COMPUTE_ERROR, SINCE_ERROR } from '../../lib/arch-map/request.js';
+import type { ImpactQueryError } from '../../lib/arch-map/request.js';
 import { isValidRange } from '../../lib/arch-map/source-history.js';
 import { listArchMaps, loadArchMap, readArchMapFile } from '../../lib/arch-map/store.js';
 import type { ArchMapContext } from '../../lib/arch-map/validate.js';
-import { parseSince } from '../../lib/overdeck/project-changes.js';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
 import { resolveConfiguredRepos } from '../../lib/project-repos.js';
 import type { ResolvedProjectRepo } from '../../lib/project-repos.js';
@@ -50,8 +51,6 @@ export interface MapProjectOptions {
   project?: string;
 }
 
-const ISSUE_TARGET = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
-
 /** D-3: the cwd's plan home when the cwd is inside the project, else the project's. */
 function planHomeFor(projectPath: string, cwd: string): string {
   const rel = relative(resolve(projectPath), resolve(cwd));
@@ -65,7 +64,7 @@ function planHomeFor(projectPath: string, cwd: string): string {
  * resolves; throws for an unknown `--project`.
  */
 export async function resolveMapProject(options: MapProjectOptions, targets: readonly string[] = []): Promise<MapProject | null> {
-  const firstIssue = targets.find((target) => ISSUE_TARGET.test(target))?.toUpperCase() ?? null;
+  const firstIssue = targets.find((target) => ISSUE_ID_TARGET.test(target))?.toUpperCase() ?? null;
   let key: string | null = options.project ?? null;
   if (key === null && firstIssue) key = resolveProjectFromIssueSync(firstIssue)?.projectKey ?? null;
   if (key === null) key = await resolveProjectKeyForCwdAsync(process.cwd());
@@ -178,7 +177,7 @@ export async function classifyImpactTarget(target: string, cwd: string): Promise
   } catch {
     // Not a file: try the other forms.
   }
-  if (ISSUE_TARGET.test(target)) return { kind: 'issue', id: target.toUpperCase() };
+  if (ISSUE_ID_TARGET.test(target)) return { kind: 'issue', id: target.toUpperCase() };
   if (target.includes('..')) {
     return isValidRange(target)
       ? { kind: 'range', range: target }
@@ -205,6 +204,18 @@ export function formatImpactSummary(result: ImpactResult): string[] {
   return lines;
 }
 
+/** Builder errors as CLI lines: flag-valued problems name their flag, as before the builder existed. */
+export function impactErrorLines(error: ImpactQueryError, projectKey: string, options: MapImpactOptions): string[] {
+  if (error.kind === 'unknown-project') return [`unknown project ${JSON.stringify(projectKey)}`];
+  if (error.kind === 'map-unavailable') return error.errors;
+  return error.errors.map((line) => {
+    if (line === SINCE_ERROR) return `--since ${JSON.stringify(options.since ?? '')}: --${SINCE_ERROR}`;
+    if (line.startsWith('repo "')) return `--${line}`;
+    if (line === NOTHING_TO_COMPUTE_ERROR) return line.replace(/pass since$/, 'pass --since');
+    return line;
+  });
+}
+
 export async function mapImpactCommand(targets: string[], options: MapImpactOptions): Promise<void> {
   const cwd = process.cwd();
   const issues: string[] = [];
@@ -221,16 +232,6 @@ export async function mapImpactCommand(targets: string[], options: MapImpactOpti
     else ranges.push(classified.range);
   }
 
-  let since: { raw: string; iso: string } | null = null;
-  if (options.since !== undefined) {
-    const parsed = parseSince(options.since, Date.now());
-    if (!parsed.ok) {
-      await fail([`--since "${options.since}": --since takes <n>d, <n>h or a date at most 90 days back`]);
-      return;
-    }
-    since = { raw: options.since, iso: parsed.iso };
-  }
-
   let project: MapProject | null;
   try {
     project = await resolveMapProject(options, issues);
@@ -242,33 +243,25 @@ export async function mapImpactCommand(targets: string[], options: MapImpactOpti
     await fail([NO_PROJECT]);
     return;
   }
-  if (options.repo !== undefined && !project.ctx.repoKeys.includes(options.repo)) {
-    await fail([`--repo "${options.repo}" is not a repo of ${project.key} (one of ${project.ctx.repoKeys.join(', ')})`]);
-    return;
-  }
 
-  const loaded = await loadMapForCommand(project, options.map ?? null, options.mapFile);
-  if (!loaded.ok) {
-    await fail(loaded.errors);
+  const built = await buildImpactRequest({
+    projectKey: project.key,
+    planHome: project.planHome,
+    map: options.mapFile ? { file: resolve(cwd, options.mapFile) } : { name: options.map ?? null },
+    issues,
+    plans,
+    ranges,
+    repo: options.repo ?? null,
+    since: options.since ?? null,
+  });
+  if (!built.ok) {
+    await fail(impactErrorLines(built.error, project.key, options));
     return;
   }
 
   let result: ImpactResult;
   try {
-    result = await computeImpact({
-      projectKey: project.key,
-      projectPath: project.path,
-      projectConfig: project.config,
-      repos: project.repos,
-      map: loaded.map,
-      mapFile: loaded.file,
-      planHome: project.planHome,
-      issues,
-      plans,
-      ranges,
-      repo: options.repo ?? null,
-      since,
-    });
+    result = await computeImpact(built.request);
   } catch (err) {
     await fail([errorMessage(err)]);
     return;

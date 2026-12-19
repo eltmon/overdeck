@@ -4,7 +4,7 @@ sidebarTitle: "Settings reference"
 description: "What each of the 30 Settings page sections controls, where it saves, and which page documents it in full."
 ---
 
-Settings is one scrolling page at `/settings`, with every section listed in a left-hand nav in a fixed order. There are no per-section URLs. Most controls save automatically as you make them; most sections write to `~/.overdeck/config.yaml`, and a few write elsewhere, named in the table below. The Conversation Search part of Conversations is the one exception to autosave: it marks itself unsaved as you edit it and only writes when you click its own **Save embeddings** button. The Experimental switch, in the last section, hides eight dashboard views from the More menu; it does not hide any Settings section, and every section below stays visible and usable regardless of that switch.
+Settings is one scrolling page at `/settings`, with every section listed in a left-hand nav in a fixed order. `/settings#<section-id>` opens Settings scrolled to that section; `/settings#provider-<id>` (for example `/settings#provider-openai`) also focuses that provider's key field. Most controls save automatically as you make them; most sections write to `~/.overdeck/config.yaml`, and a few write elsewhere, named in the table below. The Conversation Search part of Conversations is the one exception to autosave: it marks itself unsaved as you edit it and only writes when you click its own **Save embeddings** button. The Experimental switch, in the last section, hides eight dashboard views from the More menu; it does not hide any Settings section, and every section below stays visible and usable regardless of that switch.
 
 | Section | What it controls | Where it is saved | More |
 | --- | --- | --- | --- |

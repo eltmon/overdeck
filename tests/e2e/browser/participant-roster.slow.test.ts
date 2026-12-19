@@ -8,7 +8,7 @@
  * and Escape returning focus to the trigger. Writes 6 screenshots to
  * test-results/participant-roster/<theme>-<mode>-<width>-<scene>.png.
  *
- * Run: npx vitest run --configLoader runner tests/e2e/participant-roster.spec.ts
+ * Run: VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/participant-roster.slow.test.ts
  */
 import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chromium, type Browser, type Page } from 'playwright';
 
-import { createViteCacheDir, harnessTailwindConfig, pdfjsAssetsAlias, removeViteCacheDir } from './fixtures/vite-harness.js';
+import { createViteCacheDir, harnessTailwindConfig, pdfjsAssetsAlias, removeViteCacheDir } from '../fixtures/vite-harness.js';
 
 // Kept in sync with fixtures/participant-roster.ts's LONG_LOGIN: never import that fixture module
 // here, since the browser loads it through Vite and it is not meant to run under plain Node.

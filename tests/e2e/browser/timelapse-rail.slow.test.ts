@@ -2,11 +2,11 @@
  * PAN-6668 WI-11: milestone ticks on the timelapse rail in headless Chromium:
  * labels, the hover tooltip, and click-to-seek with onSeek.
  *
- * Run: npx vitest run --configLoader runner tests/e2e/timelapse-rail.spec.ts
+ * Run: VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/timelapse-rail.slow.test.ts
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chromium, type Browser, type Page } from 'playwright';
-import { CHROMIUM_ARGS, serveHarness, type Harness } from './fixtures/timelapse-harness.js';
+import { CHROMIUM_ARGS, serveHarness, type Harness } from '../fixtures/timelapse-harness.js';
 
 let browser: Browser;
 let harness: Harness;
