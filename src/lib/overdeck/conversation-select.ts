@@ -51,6 +51,7 @@ export interface LegacyConversationRow {
   vault_owner_label: string | null;
   environment_id: string | null;
   released_to: string | null;
+  started_by: string | null;
 }
 
 export const LEGACY_CONVERSATION_SELECT = `
@@ -105,6 +106,7 @@ export const LEGACY_CONVERSATION_SELECT = `
     c.vault_owner_label,
     c.environment_id,
     c.released_to,
+    c.started_by,
     (
       SELECT cf.locator
       FROM conversation_files cf
