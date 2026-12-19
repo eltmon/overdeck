@@ -5,18 +5,18 @@
  * strip and click-through into the file explorer, the issue view and the
  * conversation or agent session behind a commit.
  *
- * - The player is themed from the dashboard tokens (timelapseTheme.ts) and
- *   remounts when the theme changes, keeping its time and color-by key.
+ * - The player (TimelapsePlayer.tsx, PAN-6708) is themed from the dashboard
+ *   tokens and remounts when the theme changes, keeping its time and color-by key.
  * - A workspace timelapse opens at its fork point ("Left main") and plays.
  * - The mounted player stays while a later fetch answers 202; it remounts
  *   only for ready data with another head sha.
  * - A workspace timelapse is live (useTimelapseLive.ts): new commits append
  *   to the player, and a remount at the same head re-applies them.
  */
-import { mount, type Attributes, type TimelapseController, type TrackPoint } from '@overdeck/timelapse'
-import { useEffect, useRef, useState } from 'react'
+import type { Attributes, TimelapseController, TrackPoint } from '@overdeck/timelapse'
+import { useRef, useState } from 'react'
 
-import { timelapseTheme } from './timelapseTheme'
+import { TimelapsePlayer } from './TimelapsePlayer'
 import { useTimelapseLive, type LiveAppend } from './useTimelapseLive'
 import { timelapseExportUrl, useTimelapseData, type TimelapseFetchResult, type TimelapseTarget } from './useTimelapseData'
 import styles from './timelapse.module.css'
@@ -65,11 +65,7 @@ interface Selection {
   values: Record<string, string>
 }
 
-interface MountedPlayer {
-  controller: TimelapseController
-  headSha: string
-  themeVersion: number
-}
+type ReadyResult = Extract<TimelapseFetchResult, { state: 'ready' }>
 
 function statusText(result: TimelapseFetchResult | undefined, isError: boolean): string | null {
   if (isError) return 'Timelapse could not be loaded.'
@@ -97,99 +93,42 @@ export function TimelapseView({ target, actions }: TimelapseViewProps) {
   const query = useTimelapseData(target)
   const result = query.data
   const ready = result?.state === 'ready' ? result : null
-  const hostRef = useRef<HTMLDivElement>(null)
-  const playerRef = useRef<MountedPlayer | null>(null)
-  const actionsRef = useRef(actions)
-  const colorByRef = useRef<ColorByKey>('extension')
+  // The mounted player stays while a later fetch answers 202; it remounts only for ready data with another head sha.
+  const [shown, setShown] = useState<ReadyResult | null>(ready)
+  if (ready && ready.headSha !== shown?.headSha) setShown(ready)
+  const controllerRef = useRef<TimelapseController | null>(null)
   const [colorBy, setColorBy] = useState<ColorByKey>('extension')
-  const [themeVersion, setThemeVersion] = useState(0)
   const [selection, setSelection] = useState<Selection | null>(null)
-  /** Live commits applied to the player since its data was fetched. */
+  /** Live commits applied to the player since its data was fetched, and the head they apply to. */
   const liveAppendsRef = useRef<LiveAppend[]>([])
+  const liveHeadRef = useRef<string | null>(null)
 
   const live = useTimelapseLive({
     target,
     headSha: ready?.headSha ?? null,
-    getController: () => playerRef.current?.controller ?? null,
+    getController: () => controllerRef.current,
     remember: (append) => liveAppendsRef.current.push(append),
   })
 
-  useEffect(() => {
-    actionsRef.current = actions
-  })
-
-  // Follow Broadsheet/Ledger and light/dark switches without a reload.
-  useEffect(() => {
-    const observer = new MutationObserver(() => setThemeVersion((v) => v + 1))
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] })
-    return () => observer.disconnect()
-  }, [])
-
-  useEffect(() => {
-    const host = hostRef.current
-    if (!ready || !host) return
-    const previous = playerRef.current
-    if (previous && previous.headSha === ready.headSha && previous.themeVersion === themeVersion) return
-
-    const sameHead = previous?.headSha === ready.headSha
-    const resume = previous && sameHead ? previous.controller.getStats() : null
-    previous?.controller.destroy()
-    playerRef.current = null
-
-    const theme = timelapseTheme()
-    host.dataset.themeBackground = theme.background ?? ''
-    const attributes = attributesOf(ready.data)
-    const controller = mount(host, ready.data as Parameters<typeof mount>[1], {
-      theme,
-      autoplay: false,
-      wheelZoom: 'modifier',
-      colorBy: colorByRef.current,
-      onSelectFile(path, info) {
-        const sha = info.lastCommit ?? null
-        setSelection({ path, sha, values: sha ? (attributes[sha] ?? {}) : {} })
-        actionsRef.current.revealFile(path)
-      },
-      onTrackClick(point: TrackPoint) {
-        if (point.href?.startsWith('/issues/')) {
-          actionsRef.current.openIssue(decodeURIComponent(point.href.slice('/issues/'.length)))
-        } else {
-          controller.seek(point.t)
-        }
-      },
-    })
-    playerRef.current = { controller, headSha: ready.headSha, themeVersion }
-    if (sameHead) {
+  const onController = (controller: TimelapseController | null) => {
+    controllerRef.current = controller
+    if (!controller || !shown) return
+    // A remount at the same head (theme switch) re-applies the live commits; a new head starts over.
+    if (liveHeadRef.current === shown.headSha) {
       for (const append of liveAppendsRef.current) controller.appendEvents(append.events, append.attributes)
     } else {
       liveAppendsRef.current = []
+      liveHeadRef.current = shown.headSha
     }
+  }
 
-    if (resume) {
-      controller.seek(resume.t)
-      if (resume.playing) controller.play()
-    } else if (ready.forkT !== null) {
-      controller.seek(ready.forkT)
-      controller.play()
-    } else {
-      controller.play()
-    }
-  }, [ready, themeVersion])
-
-  useEffect(
-    () => () => {
-      playerRef.current?.controller.destroy()
-      playerRef.current = null
-    },
-    [],
-  )
+  const attributes = attributesOf(shown?.data)
 
   const status = statusText(result, query.isError)
   const blocked = result !== undefined && result.state !== 'ready' && result.state !== 'building'
 
   const chooseColorBy = (key: ColorByKey) => {
-    colorByRef.current = key
     setColorBy(key)
-    playerRef.current?.controller.setColorBy(key)
   }
 
   const issue = selection?.values.issue && selection.values.issue !== NO_ISSUE ? selection.values.issue : null
@@ -232,7 +171,29 @@ export function TimelapseView({ target, actions }: TimelapseViewProps) {
           </button>
         )}
       </div>
-      <div ref={hostRef} className={blocked ? styles.hostHidden : styles.host} data-testid="timelapse-host" />
+      {shown ? (
+        <TimelapsePlayer
+          className={blocked ? styles.hostHidden : styles.host}
+          data={shown.data}
+          forkT={shown.forkT}
+          colorBy={colorBy}
+          onController={onController}
+          onSelectFile={(path, info) => {
+            const sha = info.lastCommit ?? null
+            setSelection({ path, sha, values: sha ? (attributes[sha] ?? {}) : {} })
+            actions.revealFile(path)
+          }}
+          onTrackClick={(point: TrackPoint) => {
+            if (point.href?.startsWith('/issues/')) {
+              actions.openIssue(decodeURIComponent(point.href.slice('/issues/'.length)))
+            } else {
+              controllerRef.current?.seek(point.t)
+            }
+          }}
+        />
+      ) : (
+        <div className={blocked ? styles.hostHidden : styles.host} data-testid="timelapse-host" />
+      )}
       {selection && (
         <div className={styles.detail} data-testid="timelapse-detail">
           <span className={styles.path} title={selection.path}>
