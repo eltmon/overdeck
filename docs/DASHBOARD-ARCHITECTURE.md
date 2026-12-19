@@ -1532,7 +1532,10 @@ listed.
 A branch's **stack parent** is the nearest other local branch whose tip is one
 of the branch's own commits (`git rev-list --topo-order --max-count=1001
 <head> ^<default base>`; the lowest index wins, a tie at one sha goes to the
-name that sorts first). A stacked branch's `base` is its parent and
+name that sorts first). The local branch that is the default base itself
+(`main` for `origin/main`) is never a stack parent, so a branch built on a
+local `main` that is ahead of `origin/main` is still reviewed against
+`origin/main`, the branch its pull request targets. A stacked branch's `base` is its parent and
 `aheadOfBase` counts its commits on top of the parent; otherwise `base` is the
 default base and `aheadOfBase` equals `ahead`.
 
